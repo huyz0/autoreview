@@ -99,6 +99,12 @@ pub struct TaintSpec {
     pub sanitizers: Vec<NamePattern>,
 }
 
+impl TaintSpec {
+    pub(crate) fn sanitizes(&self, call: &str) -> bool {
+        self.sanitizers.iter().any(|pattern| pattern.matches(call))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct TaintFacts(HashMap<String, bool>);
 
@@ -140,7 +146,7 @@ fn apply(spec: &TaintSpec, facts: &TaintFacts, stmt: &Stmt, summaries: Option<&H
     let mut out = facts.0.clone();
     match stmt {
         Stmt::Call { target: crate::cfg::CallTarget::Named(name), args, assigned_to: Some(v), .. } => {
-            if spec.sanitizers.iter().any(|p| p.matches(name)) {
+            if spec.sanitizes(name) {
                 out.insert(v.clone(), false);
             } else if spec.sources.iter().any(|p| p.matches(name)) {
                 out.insert(v.clone(), true);

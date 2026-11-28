@@ -6,7 +6,7 @@ use crate::cfg::CallSite;
 use crate::lower::site::children;
 use crate::taint::{has_direct_source, scan_helper_calls, TaintHit, TaintSpec, TaintedCall};
 
-use super::program::{DefaultArgument, KotlinTarget};
+use super::program::{DefaultArgument, DefaultValue, KotlinTarget};
 use super::{KeyedUnit, Program};
 
 const HELPER_HOPS: usize = 2;
@@ -95,7 +95,7 @@ impl Analysis<'_, '_, '_> {
             KotlinTarget::Positional => self.program.target(from, call.name, call.site)?,
             KotlinTarget::Bound(target) => {
                 let frame = &self.program.frames[target];
-                bind_kotlin_arguments(call, &frame.params, &frame.kotlin_defaults)?;
+                bind_kotlin_arguments(call, &frame.params, &frame.kotlin_defaults, &self.spec)?;
                 target
             }
         };
@@ -126,23 +126,22 @@ impl Analysis<'_, '_, '_> {
     }
 }
 
-fn bind_kotlin_arguments(call: &mut TaintedCall<'_>, parameters: &[String], defaults: &[DefaultArgument]) -> Option<()> {
-    let sources = kotlin_argument_sources(call.site, parameters, defaults)?;
+fn bind_kotlin_arguments(call: &mut TaintedCall<'_>, parameters: &[String], defaults: &[DefaultArgument], spec: &TaintSpec) -> Option<()> {
+    let supplied = kotlin_argument_slots(call.site, parameters)?;
     let mut tainted = vec![None; call.site.arguments.len()];
-    for (index, argument) in call.arguments.drain(..) {
+    for &(index, argument) in &call.arguments {
         tainted[index] = Some(argument);
     }
-    call.arguments.extend(sources.into_iter().enumerate().filter_map(|(slot, source)| {
-        Some((slot, tainted[source?]?))
-    }));
+    let values = bind_omitted_defaults(&supplied, &tainted, defaults, spec)?;
+    call.arguments.clear();
+    call.arguments.extend(values.into_iter().enumerate().filter_map(|(slot, value)| value.map(|arg| (slot, arg))));
     Some(())
 }
 
-fn kotlin_argument_sources(site: &CallSite, parameters: &[String], defaults: &[DefaultArgument]) -> Option<Vec<Option<usize>>> {
-    if site.arguments.len() > parameters.len() || defaults.len() != parameters.len() {
+fn kotlin_argument_slots(site: &CallSite, parameters: &[String]) -> Option<Vec<Option<usize>>> {
+    if site.arguments.len() > parameters.len() {
         return None;
     }
-    // Each parameter points back to its supplied argument. Literal defaults have no source slot.
     let mut sources = vec![None; parameters.len()];
     let mut named = site.named_arguments.iter().peekable();
     let mut reordered = false;
@@ -157,21 +156,38 @@ fn kotlin_argument_sources(site: &CallSite, parameters: &[String], defaults: &[D
         }
         reordered |= slot != index;
     }
-    bind_omitted_defaults(&mut sources, defaults)?;
     Some(sources)
 }
 
-fn bind_omitted_defaults(sources: &mut [Option<usize>], defaults: &[DefaultArgument]) -> Option<()> {
-    for (slot, default) in defaults.iter().enumerate() {
-        if sources[slot].is_none() {
-            sources[slot] = match default {
-                DefaultArgument::Literal => None,
-                DefaultArgument::Alias(earlier) => sources[*earlier],
-                DefaultArgument::Required | DefaultArgument::Unsupported => return None,
-            };
-        }
+fn bind_omitted_defaults<'a>(
+    supplied: &[Option<usize>], tainted: &[Option<&'a str>], defaults: &[DefaultArgument], spec: &TaintSpec,
+) -> Option<Vec<Option<&'a str>>> {
+    if supplied.len() != defaults.len() {
+        return None;
     }
-    Some(())
+    let mut values = Vec::with_capacity(supplied.len());
+    for (source, default) in supplied.iter().zip(defaults) {
+        let value = match (source, default) {
+            (Some(index), _) => tainted[*index],
+            (None, DefaultArgument::Value(value)) => default_taint(value, &values, spec)?,
+            _ => return None,
+        };
+        values.push(value);
+    }
+    Some(values)
+}
+
+fn default_taint<'a>(value: &DefaultValue, earlier: &[Option<&'a str>], spec: &TaintSpec) -> Option<Option<&'a str>> {
+    match value {
+        DefaultValue::Literal => Some(None),
+        DefaultValue::Parameter(slot) => Some(earlier[*slot]),
+        DefaultValue::Concat(operands) => {
+            let left = default_taint(&operands.0, earlier, spec)?;
+            let right = default_taint(&operands.1, earlier, spec)?;
+            Some(left.or(right))
+        }
+        DefaultValue::Call(call) => spec.sanitizes(call).then_some(None),
+    }
 }
 
 fn eligible_helper(node: Node<'_>) -> bool {

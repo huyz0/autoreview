@@ -1,9 +1,12 @@
 use tree_sitter::Node;
 
-use crate::cfg::IdentityOperand;
-use crate::lower::site::{children, identifier, operand};
+use crate::lower::site::{children, identifier};
 
 use super::{CallSite, Program, Scope};
+
+mod defaults;
+pub(in crate::call_order::keyed) use defaults::{DefaultArgument, DefaultValue};
+use defaults::parse_default;
 
 #[derive(Clone, Copy)]
 pub(super) struct KotlinName {
@@ -24,13 +27,6 @@ pub(in crate::call_order::keyed) enum KotlinTarget {
     Positional,
     Declined,
     Bound(usize),
-}
-
-pub(in crate::call_order::keyed) enum DefaultArgument {
-    Required,
-    Literal,
-    Alias(usize),
-    Unsupported,
 }
 
 impl Program<'_, '_, '_> {
@@ -106,26 +102,19 @@ pub(super) fn kotlin_parameters(list: Node<'_>, source: &[u8]) -> Option<(Vec<St
         if parameter.kind() != "parameter" {
             return None;
         }
-        let name = children(parameter).find(|child| identifier(*child))?.utf8_text(source).ok()?;
+        let mut declaration = children(parameter);
+        let name = declaration.next().filter(|child| identifier(*child))?.utf8_text(source).ok()?;
+        let is_string = declaration.next().and_then(|ty| ty.utf8_text(source).ok())
+            .is_some_and(|ty| matches!(ty, "String" | "kotlin.String"));
         let default = if parts.next_if(|part| part.kind() == "=").is_some() {
-            default_argument(parts.next()?, source, &params)
+            parse_default(parts.next()?, source, &params)
         } else {
             DefaultArgument::Required
         };
-        params.push(name.to_owned());
+        params.push((name, is_string));
         defaults.push(default);
     }
-    Some((params, defaults))
-}
-
-fn default_argument(value: Node<'_>, source: &[u8], earlier: &[String]) -> DefaultArgument {
-    match operand(value, source) {
-        Some(IdentityOperand::Binding(name)) if name == "null" => DefaultArgument::Literal,
-        Some(IdentityOperand::Binding(name)) => earlier.iter().position(|parameter| *parameter == name)
-            .map_or(DefaultArgument::Unsupported, DefaultArgument::Alias),
-        Some(IdentityOperand::String(_) | IdentityOperand::Integer(_) | IdentityOperand::Boolean(_)) => DefaultArgument::Literal,
-        _ => DefaultArgument::Unsupported,
-    }
+    Some((params.into_iter().map(|(name, _)| name.to_owned()).collect(), defaults))
 }
 
 pub(super) fn direct_kotlin_scope(node: Node<'_>) -> bool {

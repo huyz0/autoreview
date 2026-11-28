@@ -112,6 +112,43 @@ class Terminal {
     }
 
     #[test]
+    fn kotlin_computed_defaults_propagate_concat_and_respect_sanitizers() {
+        let findings = review("Kotlin", &[
+            ("client/Computed.kt", r#"package client
+import transforms.joined
+import transforms.cleaned
+import transforms.checked
+fun handleComputed() {
+    val input = readInput()
+    joined("constant", input)
+    cleaned(input)
+    cleaned(input, output = input)
+    checked(input)
+}"#),
+            ("transforms/Defaults.kt", r#"package transforms
+fun joined(prefix: String, payload: String, output: String = prefix + (payload + "!")) {
+    emit(output)
+}
+fun cleaned(payload: String, output: String = "safe: " + validatedValue(payload)) {
+    emit(output)
+}
+fun checked(payload: String, output: String = validatedValue(payload)) {
+    sensitiveWrite("audit", output)
+    sensitiveWrite("audit", payload)
+}"#),
+            ("transforms/Sensitive.kt", r#"package transforms
+fun emit(raw: String) {
+    sensitiveWrite("audit", raw)
+}"#),
+        ], "client/Computed.kt");
+        assert_eq!(findings.len(), 3, "{findings:#?}");
+        for (finding, line) in findings.iter().zip([7, 9]) {
+            assert_path(finding, "client/Computed.kt", line, "transforms/Sensitive.kt", 3);
+        }
+        assert_path(&findings[2], "client/Computed.kt", 10, "transforms/Defaults.kt", 10);
+    }
+
+    #[test]
     fn kotlin_tracks_omitted_defaults_without_selecting_an_overload() {
         let findings = review("Kotlin", &[
             ("client/Handler.kt", r#"package client

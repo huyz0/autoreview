@@ -5,7 +5,7 @@ use tree_sitter::Node;
 use crate::cfg::{CallSite, CallTarget, Cfg, IdentityOperand, Stmt};
 mod build;
 mod kotlin;
-pub(super) use kotlin::{DefaultArgument, KotlinTarget};
+pub(super) use kotlin::{DefaultArgument, DefaultValue, KotlinTarget};
 mod signature;
 mod associated;
 use associated::Associated;
