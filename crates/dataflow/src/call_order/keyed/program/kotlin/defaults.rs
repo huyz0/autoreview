@@ -1,0 +1,68 @@
+use tree_sitter::Node;
+
+use crate::cfg::IdentityOperand;
+use crate::lower::site::{children, identifier, name, operand};
+
+const MAX_DEFAULT_DEPTH: usize = 16;
+
+pub(in crate::call_order::keyed) enum DefaultArgument {
+    Required,
+    Value(DefaultValue),
+    Unsupported,
+}
+
+pub(in crate::call_order::keyed) enum DefaultValue {
+    Literal,
+    Parameter(usize),
+    Concat(Box<(DefaultValue, DefaultValue)>),
+    Call(String),
+}
+
+pub(super) fn parse_default(value: Node<'_>, source: &[u8], params: &[(&str, bool)]) -> DefaultArgument {
+    parse_value(value, source, params, MAX_DEFAULT_DEPTH)
+        .map_or(DefaultArgument::Unsupported, |(value, _)| DefaultArgument::Value(value))
+}
+
+fn parse_value(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {
+    let depth = depth.checked_sub(1)?;
+    match value.kind() {
+        "parenthesized_expression" => parse_value(value.named_child(0)?, source, params, depth),
+        "binary_expression" => parse_concat(value, source, params, depth),
+        "call_expression" => parse_call(value, source, params).map(|call| (DefaultValue::Call(call), false)),
+        _ => parse_operand(value, source, params),
+    }
+}
+
+fn parse_concat(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {
+    if value.child_by_field_name("operator")?.kind() != "+" {
+        return None;
+    }
+    let (left, is_string) = parse_value(value.child_by_field_name("left")?, source, params, depth)?;
+    // Other types can overload plus and return a value unrelated to the operands.
+    if !is_string {
+        return None;
+    }
+    let (right, _) = parse_value(value.child_by_field_name("right")?, source, params, depth)?;
+    Some((DefaultValue::Concat(Box::new((left, right))), true))
+}
+
+fn parse_call(value: Node<'_>, source: &[u8], params: &[(&str, bool)]) -> Option<String> {
+    let callee = value.named_child(0)?;
+    if !identifier(callee) && !(callee.kind() == "navigation_expression" && children(callee).all(identifier)) {
+        return None;
+    }
+    let call = name(value, source)?;
+    (!params.iter().any(|(parameter, _)| *parameter == call)).then_some(call)
+}
+
+fn parse_operand(value: Node<'_>, source: &[u8], params: &[(&str, bool)]) -> Option<(DefaultValue, bool)> {
+    match operand(value, source)? {
+        IdentityOperand::Binding(name) if name == "null" => Some((DefaultValue::Literal, false)),
+        IdentityOperand::Binding(name) => params.iter().enumerate().find_map(|(slot, (param, is_string))| {
+            (*param == name).then_some((DefaultValue::Parameter(slot), *is_string))
+        }),
+        IdentityOperand::String(_) => Some((DefaultValue::Literal, true)),
+        IdentityOperand::Integer(_) | IdentityOperand::Boolean(_) => Some((DefaultValue::Literal, false)),
+        _ => None,
+    }
+}
