@@ -6,6 +6,8 @@ use crate::lower::{rust::element_access, site::children};
 
 use super::{descendants, in_body, Syntax};
 
+const MAX_ARITHMETIC_DEPTH: u8 = 64;
+
 pub(super) struct Indices<'a, 'src> {
     source: &'src [u8],
     syntax: &'a Syntax<'src>,
@@ -30,8 +32,25 @@ impl<'a, 'src> Indices<'a, 'src> {
     }
 
     pub(super) fn value(&self, node: Node<'_>) -> Option<usize> {
+        self.evaluate(node, MAX_ARITHMETIC_DEPTH)
+    }
+
+    fn evaluate(&self, node: Node<'_>, remaining: u8) -> Option<usize> {
         let value = element_access::ungroup(node);
-        if value.kind() != "identifier" { return None; }
+        match value.kind() {
+            "identifier" => self.binding_value(value),
+            "integer_literal" => element_access::literal_usize(value, self.source),
+            "binary_expression" if remaining > 0 => {
+                let operator = value.child_by_field_name("operator")?;
+                let left = self.evaluate(value.child_by_field_name("left")?, remaining - 1)?;
+                let right = self.evaluate(value.child_by_field_name("right")?, remaining - 1)?;
+                fold_arithmetic(operator.kind(), left, right)
+            }
+            _ => None,
+        }
+    }
+
+    fn binding_value(&self, value: Node<'_>) -> Option<usize> {
         let name = value.utf8_text(self.source).ok()?;
         if name.starts_with("r#") || self.raw_names.contains(name) { return None; }
         let at = value.start_byte();
@@ -47,9 +66,24 @@ impl<'a, 'src> Indices<'a, 'src> {
         let binding = element_access::immutable_let(declaration)?;
         if has_attributes(declaration) { return None; }
         let initializer = declaration.child_by_field_name("value")?;
-        let index = element_access::literal_usize(initializer, self.source).or_else(|| self.value(initializer))?;
+        let index = self.value(initializer)?;
         Some((binding.start_byte(), index))
     }
+}
+
+fn fold_arithmetic(operator: &str, left: usize, right: usize) -> Option<usize> {
+    // The analyzed target is unknown. Rust guarantees that usize is at least 16 bits wide.
+    let left = u16::try_from(left).ok()?;
+    let right = u16::try_from(right).ok()?;
+    let result = match operator {
+        "+" => left.checked_add(right),
+        "-" => left.checked_sub(right),
+        "*" => left.checked_mul(right),
+        "/" => left.checked_div(right),
+        "%" => left.checked_rem(right),
+        _ => None,
+    }?;
+    Some(usize::from(result))
 }
 
 fn has_attributes(declaration: Node<'_>) -> bool {
@@ -78,5 +112,26 @@ fn shadows_index(statement: Node<'_>, name: &str, after_binding: Option<&std::op
                 || children(statement).next().is_some_and(|node| node.kind() == "macro_invocation")
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fold_arithmetic;
+
+    #[test]
+    fn arithmetic_indices_require_portable_intermediate_values() {
+        let max = usize::from(u16::MAX);
+        for (operator, left, right, expected) in [
+            ("+", max - 1, 1, Some(max)),
+            ("+", max, 1, None),
+            ("-", 0, 1, None),
+            ("*", max, 2, None),
+            ("/", 0, 0, None),
+            ("%", 1, 0, None),
+            ("<<", 1, 1, None),
+        ] {
+            assert_eq!(fold_arithmetic(operator, left, right), expected, "{left} {operator} {right}");
+        }
     }
 }

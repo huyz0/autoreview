@@ -169,9 +169,14 @@ all its uses are supported element reads. Reading a selected leaf leaves
 sibling results eligible for discarded-result findings. Using a selected
 subaggregate as a whole observes its contents. Array indices can also come
 from an immutable local initialized with a literal `usize` value or copied
-from another such local. The analyzer follows lexical shadowing. An index
-stays unresolved when attributes, imports, or macros can change its binding.
-Arithmetic, mutable indices, runtime values, tuple
+from another such local. The analyzer folds `+`, `-`, `*`, `/`, and `%`
+over these values and literals, including in immutable initializers. It
+follows lexical shadowing and leaves an index unresolved when attributes,
+imports, or macros can change its binding. Each arithmetic intermediate must
+fit the smallest Rust `usize` width of 16 bits. Overflow, underflow, zero
+divisors, and excessively deep expressions stay unresolved. [Rust arithmetic operators](https://doc.rust-lang.org/reference/expressions/operator-expr.html#arithmetic-and-logical-binary-operators) [Rust numeric types](https://doc.rust-lang.org/reference/types/numeric.html#machine-dependent-integer-types)
+
+Mutable indices, runtime values, tuple
 structs, intermediate values with unknown shapes, borrows, mutation, and
 escapes of the original binding still need additional modeling. [Rust array indexing](https://doc.rust-lang.org/reference/expressions/array-expr.html#array-and-slice-indexing-expressions) [Rust tuple indexing](https://doc.rust-lang.org/reference/expressions/tuple-expr.html#tuple-indexing-expressions)
 

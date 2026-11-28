@@ -16,9 +16,7 @@ fn projection<'tree>(node: Node<'tree>, source: &[u8], known_index: &impl Fn(Nod
         }
         "index_expression" => {
             let mut operands = children(node);
-            let base = operands.next()?;
-            let index = ungroup(operands.next()?);
-            (base, literal_usize(index, source).or_else(|| known_index(index))?)
+            (operands.next()?, known_index(operands.next()?)?)
         }
         _ => return None,
     };
