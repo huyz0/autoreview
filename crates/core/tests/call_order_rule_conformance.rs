@@ -1724,6 +1724,66 @@ fn shadowed(parameter: usize) -> bool {
 }
 
 #[test]
+fn rust_array_indices_fold_arithmetic_and_immutable_initializers() {
+    let source = r#"use std::fs::remove_file;
+fn direct() -> bool {
+    [
+        remove_file("unused"),
+        remove_file("used"),
+    ][1 + 2 * 2 / 2 - 2].is_ok()
+}
+fn from_initializer(flag: bool) -> bool {
+    let base = 1usize;
+    let index = (base + 2) % 2;
+    let base = 0usize;
+    let _ = base;
+    let values = [
+        if flag { remove_file("unused") } else { Ok(()) },
+        remove_file("used"),
+    ];
+    values[index].is_ok()
+}
+fn mixed_chain() -> bool {
+    let row = 0usize;
+    let column = row + 1;
+    let matrix = ([
+        [remove_file("unused"), remove_file("used")],
+    ], ());
+    matrix.0[row + 0][column * 2 - 1].is_ok()
+}
+"#;
+    assert_rust_element_reads(source, &[("lib.rs", 4), ("lib.rs", 14), ("lib.rs", 23)]);
+}
+
+#[test]
+fn rust_array_arithmetic_keeps_unresolved_projections_conservative() {
+    let source = r#"use std::fs::remove_file;
+fn runtime(flag: bool, base: usize) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[base + 1].is_ok()
+}
+fn width_dependent(flag: bool) -> bool {
+    let base = 65_535usize;
+    let index = (base + 1) - base;
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[index].is_ok()
+}
+fn shift(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[1 >> 1].is_ok()
+}
+#[allow(unconditional_panic)]
+fn out_of_bounds(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[1 + 1].is_ok()
+}
+"#;
+    let root = write_single_file("lib.rs", source);
+    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
+    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 9, 13, 18]);
+}
+
+#[test]
 fn rust_array_indices_decline_uncertain_values_and_shadowing() {
     let source = r#"use std::fs::remove_file;
 const OTHER: usize = 1;
