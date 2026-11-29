@@ -186,6 +186,10 @@ fn default_taint<'a>(value: &DefaultValue, earlier: &[Option<&'a str>], spec: &T
             let right = default_taint(&operands.1, earlier, spec)?;
             Some(left.or(right))
         }
+        DefaultValue::Template(parts) => parts.iter().try_fold(None, |taint, part| {
+            let value = default_taint(part, earlier, spec)?;
+            Some(taint.or(value))
+        }),
         DefaultValue::Call(call) => spec.sanitizes(call).then_some(None),
     }
 }

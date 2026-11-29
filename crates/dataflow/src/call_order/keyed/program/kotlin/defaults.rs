@@ -15,6 +15,7 @@ pub(in crate::call_order::keyed) enum DefaultValue {
     Literal,
     Parameter(usize),
     Concat(Box<(DefaultValue, DefaultValue)>),
+    Template(Box<[DefaultValue]>),
     Call(String),
 }
 
@@ -28,9 +29,31 @@ fn parse_value(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: u
     match value.kind() {
         "parenthesized_expression" => parse_value(value.named_child(0)?, source, params, depth),
         "binary_expression" => parse_concat(value, source, params, depth),
+        "string_literal" | "multiline_string_literal" => parse_template(value, source, params, depth),
         "call_expression" => parse_call(value, source, params).map(|call| (DefaultValue::Call(call), false)),
         _ => parse_operand(value, source, params),
     }
+}
+
+fn parse_template(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {
+    let mut interpolations = Vec::new();
+    for part in children(value) {
+        match part.kind() {
+            "string_content" | "escape_sequence" => {}
+            "interpolation" => {
+                let expression = children(part).next()?;
+                let (parsed, _) = parse_value(expression, source, params, depth)?;
+                interpolations.push(parsed);
+            }
+            _ => return None,
+        }
+    }
+    let parsed = if interpolations.is_empty() {
+        DefaultValue::Literal
+    } else {
+        DefaultValue::Template(interpolations.into_boxed_slice())
+    };
+    Some((parsed, true))
 }
 
 fn parse_concat(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {
