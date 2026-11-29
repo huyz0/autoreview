@@ -180,7 +180,13 @@ The analyzer also folds `as usize` on nonnegative integer literals and
 known immutable locals. A literal must fit both its source type and a
 16-bit `usize`. A computed local qualifies when its evaluation also agrees
 for an 8-bit signed source. Direct casts of compound expressions, negative
-values, truncation, and casts to a shadowed type stay unresolved.
+values, truncation, and casts to a shadowed type stay unresolved at the
+final `as usize` conversion. Fixed-width casts before it can truncate,
+reinterpret sign bits, and sign-extend, including when intermediate
+values pass through immutable locals. For example, `257u16 as u8 as usize`
+selects index 1. The final value must be nonnegative and fit a 16-bit
+`usize`. Target-dependent conversions and `as isize` stages stay
+unresolved.
 [Rust numeric casts](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast)
 
 The analyzer follows lexical shadowing and leaves an index unresolved when

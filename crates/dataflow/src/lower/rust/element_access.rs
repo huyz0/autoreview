@@ -140,10 +140,14 @@ pub(crate) fn literal_usize(node: Node<'_>, source: &[u8]) -> Option<usize> {
 }
 
 pub(crate) fn parse_usize_digits(digits: &str) -> Option<usize> {
+    usize::try_from(parse_u128_digits(digits)?).ok()
+}
+
+pub(crate) fn parse_u128_digits(digits: &str) -> Option<u128> {
     let (digits, radix) = [("0x", 16), ("0o", 8), ("0b", 2)].into_iter()
         .find_map(|(prefix, radix)| Some((digits.strip_prefix(prefix)?, radix)))
         .unwrap_or((digits, 10));
-    usize::from_str_radix(&digits.replace('_', ""), radix).ok()
+    u128::from_str_radix(&digits.replace('_', ""), radix).ok()
 }
 
 pub(crate) fn ungroup(mut node: Node<'_>) -> Node<'_> {
