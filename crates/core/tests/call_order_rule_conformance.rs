@@ -1662,6 +1662,10 @@ fn nested_repeat(flag: bool) -> bool {
     pair.1[0].is_ok()
 }
 "#;
+    assert_rust_marked_element_reads(source);
+}
+
+fn assert_rust_marked_element_reads(source: &str) {
     let lines = source.lines().enumerate()
         .filter(|(_, line)| line.contains("remove_file(\"unused\")"))
         .map(|(index, _)| ("lib.rs", index as u32 + 1))
@@ -1718,9 +1722,7 @@ fn shadowed(parameter: usize) -> bool {
     }
 }
 "#;
-    let unused = source.lines().enumerate().filter(|(_, line)| line.contains("remove_file(\"unused\")"))
-        .map(|(index, _)| ("lib.rs", index as u32 + 1)).collect::<Vec<_>>();
-    assert_rust_element_reads(source, &unused);
+    assert_rust_marked_element_reads(source);
 }
 
 #[test]
@@ -1905,7 +1907,7 @@ fn signed_literal(flag: bool) -> bool {
     pair.1[signed as u8 as usize].is_ok()
 }
 "#);
-    assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 13), ("lib.rs", 20)]);
+    assert_rust_marked_element_reads(&source);
 }
 
 #[test]

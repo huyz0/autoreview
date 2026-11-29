@@ -54,11 +54,17 @@ impl<'a, 'src> Indices<'a, 'src> {
                 Known::Fixed(_) => None,
             },
             "integer_literal" => integer::literal(value, self.source),
-            "binary_expression" if remaining > 0 => self.binary(value, remaining - 1),
-            "unary_expression" if remaining > 0 && value.child(0).is_some_and(|operator| operator.kind() == "!") => {
-                self.evaluate(children(value).next()?, remaining - 1)?.complement()
+            _ => self.evaluate_operation(value, remaining.checked_sub(1)?),
+        }
+    }
+
+    fn evaluate_operation(&self, value: Node<'_>, remaining: u8) -> Option<Integer> {
+        match value.kind() {
+            "binary_expression" => self.binary(value, remaining),
+            "unary_expression" if value.child(0).is_some_and(|operator| operator.kind() == "!") => {
+                self.evaluate(children(value).next()?, remaining)?.complement()
             }
-            "type_cast_expression" if remaining > 0 => self.usize_cast(value, remaining - 1),
+            "type_cast_expression" => self.usize_cast(value, remaining),
             _ => None,
         }
     }
