@@ -112,6 +112,42 @@ class Terminal {
     }
 
     #[test]
+    fn kotlin_template_defaults_follow_interpolation_and_preserve_sanitizers() {
+        let findings = review("Kotlin", &[
+            ("client/Templates.kt", r#"package client
+import templates.render
+import templates.rawRender
+import templates.sanitized
+fun handleTemplates() {
+    val input = readInput()
+    render(input)
+    rawRender(input)
+    sanitized(input)
+}"#),
+            ("templates/Render.kt", r#"package templates
+fun render(payload: String, output: String = "escaped \$payload, real $payload-tail") {
+    emit(output)
+}
+fun rawRender(payload: String, output: String = """${validatedValue(payload)} then ${payload + "!"}""") {
+    emit(output)
+}
+fun sanitized(payload: String, output: String = "safe \$payload ${validatedValue(payload)}") {
+    sensitiveWrite("audit", output)
+    sensitiveWrite("audit", payload)
+}"#),
+            ("templates/Emit.kt", r#"package templates
+fun emit(raw: String) {
+    sensitiveWrite("audit", raw)
+}"#),
+        ], "client/Templates.kt");
+        assert_eq!(findings.len(), 3, "{findings:#?}");
+        for (finding, line) in findings.iter().zip([7, 8]) {
+            assert_path(finding, "client/Templates.kt", line, "templates/Emit.kt", 3);
+        }
+        assert_path(&findings[2], "client/Templates.kt", 9, "templates/Render.kt", 10);
+    }
+
+    #[test]
     fn kotlin_computed_defaults_propagate_concat_and_respect_sanitizers() {
         let findings = review("Kotlin", &[
             ("client/Computed.kt", r#"package client
