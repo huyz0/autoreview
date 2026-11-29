@@ -1722,7 +1722,9 @@ fn shadowed(parameter: usize) -> bool {
     }
 }
 "#;
-    assert_rust_marked_element_reads(source);
+    let unused = source.lines().enumerate().filter(|(_, line)| line.contains("remove_file(\"unused\")"))
+        .map(|(index, _)| ("lib.rs", index as u32 + 1)).collect::<Vec<_>>();
+    assert_rust_element_reads(source, &unused);
 }
 
 #[test]
