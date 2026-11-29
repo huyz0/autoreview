@@ -1,6 +1,7 @@
 use tree_sitter::Node;
 
 use crate::cfg::IdentityOperand;
+use crate::lower::kotlin::if_branches;
 use crate::lower::site::{children, identifier, name, operand};
 
 const MAX_DEFAULT_DEPTH: usize = 16;
@@ -15,6 +16,7 @@ pub(in crate::call_order::keyed) enum DefaultValue {
     Literal,
     Parameter(usize),
     Concat(Box<(DefaultValue, DefaultValue)>),
+    Conditional(Box<(DefaultValue, DefaultValue)>),
     Template(Box<[DefaultValue]>),
     Call(String),
 }
@@ -29,10 +31,35 @@ fn parse_value(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: u
     match value.kind() {
         "parenthesized_expression" => parse_value(value.named_child(0)?, source, params, depth),
         "binary_expression" => parse_concat(value, source, params, depth),
+        "if_expression" => parse_conditional(value, source, params, depth),
         "string_literal" | "multiline_string_literal" => parse_template(value, source, params, depth),
         "call_expression" => parse_call(value, source, params).map(|call| (DefaultValue::Call(call), false)),
         _ => parse_operand(value, source, params),
     }
+}
+
+fn parse_conditional(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {
+    let condition = value.child_by_field_name("condition")?.utf8_text(source).ok()?;
+    let [consequent, alternative] = if_branches(value);
+    let parse = |branch| parse_value(branch_expression(branch)?, source, params, depth);
+    let consequent = parse(consequent?);
+    let alternative = parse(alternative?);
+    let is_string = matches!(consequent, Some((_, true))) && matches!(alternative, Some((_, true)));
+    let value = match condition {
+        "true" => consequent?.0,
+        "false" => alternative?.0,
+        _ => DefaultValue::Conditional(Box::new((consequent?.0, alternative?.0))),
+    };
+    Some((value, is_string))
+}
+
+fn branch_expression(branch: Node<'_>) -> Option<Node<'_>> {
+    if branch.kind() != "block" {
+        return Some(branch);
+    }
+    let mut statements = children(branch);
+    let result = statements.next()?;
+    statements.next().is_none().then_some(result)
 }
 
 fn parse_template(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {

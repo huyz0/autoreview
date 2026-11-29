@@ -245,7 +245,7 @@ fn lower_if(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> 
     join
 }
 
-fn if_branches(stmt: Node<'_>) -> [Option<Node<'_>>; 2] {
+pub(crate) fn if_branches(stmt: Node<'_>) -> [Option<Node<'_>>; 2] {
     let condition = stmt.child_by_field_name("condition");
     let mut branches = [None, None];
     let mut index = 0;

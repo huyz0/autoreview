@@ -112,6 +112,42 @@ class Terminal {
     }
 
     #[test]
+    fn kotlin_if_defaults_join_branch_values_and_preserve_sanitizers() {
+        let findings = review("Kotlin", &[
+            ("client/Conditional.kt", r#"package client
+import branches.renderIf
+import branches.cleanIf
+import branches.constantIf
+fun handleConditional(flag: Boolean) {
+    val input = readInput()
+    renderIf(input, flag)
+    cleanIf(input)
+    constantIf(input)
+}"#),
+            ("branches/Defaults.kt", r#"package branches
+fun renderIf(payload: String, flag: Boolean, output: String = if (flag) { "fixed" } else { payload }) {
+    send(output)
+}
+fun cleanIf(payload: String, output: String = if (payload.isEmpty()) "empty" else validatedValue(payload)) {
+    sensitiveWrite("audit", output)
+    sensitiveWrite("audit", payload)
+}
+fun constantIf(payload: String, output: String = if (false) payload else validatedValue(payload)) {
+    sensitiveWrite("audit", output)
+    sensitiveWrite("audit", payload)
+}"#),
+            ("branches/Send.kt", r#"package branches
+fun send(raw: String) {
+    sensitiveWrite("audit", raw)
+}"#),
+        ], "client/Conditional.kt");
+        assert_eq!(findings.len(), 3, "{findings:#?}");
+        assert_path(&findings[0], "client/Conditional.kt", 7, "branches/Send.kt", 3);
+        assert_path(&findings[1], "client/Conditional.kt", 8, "branches/Defaults.kt", 7);
+        assert_path(&findings[2], "client/Conditional.kt", 9, "branches/Defaults.kt", 11);
+    }
+
+    #[test]
     fn kotlin_template_defaults_follow_interpolation_and_preserve_sanitizers() {
         let findings = review("Kotlin", &[
             ("client/Templates.kt", r#"package client
