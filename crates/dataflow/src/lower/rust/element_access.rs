@@ -136,7 +136,10 @@ pub(crate) fn literal_usize(node: Node<'_>, source: &[u8]) -> Option<usize> {
     let node = ungroup(node);
     if node.kind() != "integer_literal" { return None; }
     let spelling = node.utf8_text(source).ok()?;
-    let digits = spelling.strip_suffix("usize").unwrap_or(spelling);
+    parse_usize_digits(spelling.strip_suffix("usize").unwrap_or(spelling))
+}
+
+pub(crate) fn parse_usize_digits(digits: &str) -> Option<usize> {
     let (digits, radix) = [("0x", 16), ("0o", 8), ("0b", 2)].into_iter()
         .find_map(|(prefix, radix)| Some((digits.strip_prefix(prefix)?, radix)))
         .unwrap_or((digits, 10));

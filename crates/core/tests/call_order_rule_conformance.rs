@@ -1725,14 +1725,7 @@ fn shadowed(parameter: usize) -> bool {
 
 #[test]
 fn rust_array_indices_fold_arithmetic_and_immutable_initializers() {
-    let source = r#"use std::fs::remove_file;
-fn direct() -> bool {
-    [
-        remove_file("unused"),
-        remove_file("used"),
-    ][1 + 2 * 2 / 2 - 2].is_ok()
-}
-fn from_initializer(flag: bool) -> bool {
+    let source = rust_array_index_fixture("1 + 2 * 2 / 2 - 2", r#"fn from_initializer(flag: bool) -> bool {
     let base = 1usize;
     let index = (base + 2) % 2;
     let base = 0usize;
@@ -1751,8 +1744,8 @@ fn mixed_chain() -> bool {
     ], ());
     matrix.0[row + 0][column * 2 - 1].is_ok()
 }
-"#;
-    assert_rust_element_reads(source, &[("lib.rs", 4), ("lib.rs", 14), ("lib.rs", 23)]);
+"#);
+    assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 14), ("lib.rs", 23)]);
 }
 
 #[test]
@@ -1768,9 +1761,9 @@ fn width_dependent(flag: bool) -> bool {
     let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
     values[index].is_ok()
 }
-fn shift(flag: bool) -> bool {
+fn cast(flag: bool) -> bool {
     let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
-    values[1 >> 1].is_ok()
+    values[1u8 as usize].is_ok()
 }
 #[allow(unconditional_panic)]
 fn out_of_bounds(flag: bool) -> bool {
@@ -1781,6 +1774,59 @@ fn out_of_bounds(flag: bool) -> bool {
     let root = write_single_file("lib.rs", source);
     assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
     assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 9, 13, 18]);
+}
+
+#[test]
+fn rust_array_indices_fold_bitwise_operations_and_shifts() {
+    let source = rust_array_index_fixture("(0b10 | 1) ^ 0b10", r#"fn nested() -> bool {
+    let shift = 1u32;
+    let mask = !0b10usize;
+    let column = ((1usize << shift) >> 1) & mask;
+    let matrix = ([
+        [remove_file("unused"), remove_file("used")],
+    ], ());
+    matrix.0[0][column].is_ok()
+}
+"#);
+    assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 13)]);
+}
+
+fn rust_array_index_fixture(index: &str, functions: &str) -> String {
+    format!(r#"use std::fs::remove_file;
+fn direct() -> bool {{
+    [
+        remove_file("unused"),
+        remove_file("used"),
+    ][{index}].is_ok()
+}}
+{functions}"#)
+}
+
+#[test]
+fn rust_array_bitwise_indices_decline_unproven_shifts() {
+    let source = r#"use std::fs::remove_file;
+fn runtime(flag: bool, amount: u32) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[0usize << amount].is_ok()
+}
+fn width_dependent(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[((0x4000usize << 2) >> 16) & 1].is_ok()
+}
+fn narrow_count(flag: bool) -> bool {
+    let value: i8 = 64;
+    let count = (value << 1) & 1;
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[1usize >> count].is_ok()
+}
+fn complement_shift(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(()), Ok(()), Ok(())];
+    values[((!0usize) >> 15) & 3].is_ok()
+}
+"#;
+    let root = write_single_file("lib.rs", source);
+    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
+    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 13, 17]);
 }
 
 #[test]

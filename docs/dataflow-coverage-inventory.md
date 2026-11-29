@@ -171,13 +171,18 @@ subaggregate as a whole observes its contents. Array indices can also come
 from an immutable local initialized with a literal `usize` value or copied
 from another such local. The analyzer folds `+`, `-`, `*`, `/`, and `%`
 over these values and literals, including in immutable initializers. It
-follows lexical shadowing and leaves an index unresolved when attributes,
-imports, or macros can change its binding. Each arithmetic intermediate must
+also folds `&`, `|`, `^`, `!`, `<<`, and `>>` when the value is portable.
+For example, masking a complement can eliminate its target-width-dependent
+high bits. Shift counts must be under 16 and provably safe even if the
+count expression uses an 8-bit signed type. Left shifts that could discard
+bits on a 16-bit target and shifts of unmasked complements stay unresolved.
+The analyzer follows lexical shadowing and leaves an index unresolved when
+attributes, imports, or macros can change its binding. Each arithmetic intermediate must
 fit the smallest Rust `usize` width of 16 bits. Overflow, underflow, zero
 divisors, and excessively deep expressions stay unresolved. [Rust arithmetic operators](https://doc.rust-lang.org/reference/expressions/operator-expr.html#arithmetic-and-logical-binary-operators) [Rust numeric types](https://doc.rust-lang.org/reference/types/numeric.html#machine-dependent-integer-types)
 
-Mutable indices, runtime values, tuple
-structs, intermediate values with unknown shapes, borrows, mutation, and
+Mutable indices, runtime values, tuple structs, intermediate values with
+unknown shapes, borrows, mutation, and
 escapes of the original binding still need additional modeling. [Rust array indexing](https://doc.rust-lang.org/reference/expressions/array-expr.html#array-and-slice-indexing-expressions) [Rust tuple indexing](https://doc.rust-lang.org/reference/expressions/tuple-expr.html#tuple-indexing-expressions)
 
 An array repeat can use a supported `if` or `match` as its repeated value.
