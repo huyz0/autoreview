@@ -52,8 +52,18 @@ impl<'a, 'src> Indices<'a, 'src> {
             "unary_expression" if remaining > 0 && value.child(0).is_some_and(|operator| operator.kind() == "!") => {
                 self.evaluate(children(value).next()?, remaining - 1)?.complement()
             }
+            "type_cast_expression" if remaining > 0 => self.cast(value, remaining - 1),
             _ => None,
         }
+    }
+
+    fn cast(&self, cast: Node<'_>, remaining: u8) -> Option<Integer> {
+        let ty = cast.child_by_field_name("type")?;
+        if ty.utf8_text(self.source).ok()? != "usize" || !self.syntax.rust_primitive_unshadowed(ty, self.source) {
+            return None;
+        }
+        let operand = element_access::ungroup(cast.child_by_field_name("value")?);
+        self.evaluate(operand, remaining)?.cast_to_usize(operand.kind() == "integer_literal")
     }
 
     fn binding_value(&self, value: Node<'_>) -> Option<Integer> {
@@ -73,6 +83,10 @@ impl<'a, 'src> Indices<'a, 'src> {
         if has_attributes(declaration) { return None; }
         let initializer = declaration.child_by_field_name("value")?;
         let index = self.evaluate(initializer, MAX_EXPRESSION_DEPTH)?;
+        let index = declaration.child_by_field_name("type")
+            .filter(|ty| self.syntax.rust_primitive_unshadowed(*ty, self.source))
+            .and_then(|ty| ty.utf8_text(self.source).ok())
+            .map_or(index, |ty| index.with_annotation(ty));
         Some((binding.start_byte(), index))
     }
 }

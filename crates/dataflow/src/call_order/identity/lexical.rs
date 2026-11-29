@@ -60,6 +60,15 @@ fn last_name<'src>(node: Node<'_>, source: &'src [u8]) -> Option<&'src str> {
 }
 
 impl Syntax<'_> {
+    pub(in crate::call_order) fn rust_primitive_unshadowed(&self, ty: Node<'_>, source: &[u8]) -> bool {
+        let Ok(name) = ty.utf8_text(source) else { return false };
+        ty.kind() == "primitive_type"
+            && !self.shadows_type(name)
+            && std::iter::successors(ty.parent(), Node::parent)
+                .filter(|scope| matches!(scope.kind(), "block" | "declaration_list" | "source_file"))
+                .all(|scope| children(scope).all(|item| !shadows_primitive(item, name, source)))
+    }
+
     pub(in crate::call_order) fn taken_name_at(&self, name: &str, at: usize) -> bool {
         self.taken_name(name) || self.bindings.projected_binding(name, at, false).is_some()
     }
@@ -104,4 +113,27 @@ impl Syntax<'_> {
             value => value,
         }
     }
+}
+
+fn shadows_primitive(item: Node<'_>, name: &str, source: &[u8]) -> bool {
+    match item.kind() {
+        "use_declaration" => {
+            let mut names = Vec::new();
+            let known = item.child_by_field_name("argument")
+                .is_some_and(|path| import_names(path, source, None, &mut names));
+            !known || names.into_iter().any(|local| local.is_none_or(|local| rust_name_matches(local, name)))
+        }
+        "type_item" | "struct_item" | "enum_item" | "union_item" | "trait_item" | "mod_item" => item
+            .child_by_field_name("name")
+            .and_then(|node| node.utf8_text(source).ok())
+            .is_some_and(|local| rust_name_matches(local, name)),
+        // Item macros may introduce an alias anywhere in the enclosing scope.
+        "macro_invocation" => true,
+        "expression_statement" => children(item).next().is_some_and(|expr| expr.kind() == "macro_invocation"),
+        _ => false,
+    }
+}
+
+fn rust_name_matches(local: &str, name: &str) -> bool {
+    local.strip_prefix("r#").unwrap_or(local) == name
 }
