@@ -1834,11 +1834,11 @@ fn rust_array_indices_fold_portable_usize_casts() {
     let source = rust_array_index_fixture("1u8 as usize", r#"fn nested() -> bool {
     let fixed: i16 = 0x101;
     let alias = fixed;
-    let row = (0i32 as usize);
+    let row_value: u8 = 2 - 2;
     let matrix = ([
         [remove_file("unused"), remove_file("used")],
     ], ());
-    matrix.0[row][(alias as usize) & 1].is_ok()
+    matrix.0[row_value as usize][(alias as usize) & 1].is_ok()
 }
 fn unsuffixed() -> bool {
     let values = [
@@ -1864,8 +1864,9 @@ fn wide(flag: bool) -> bool {
 }
 fn computed_source(flag: bool) -> bool {
     let bits: i8 = 127;
+    let signed = bits << 1;
     let array = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
-    array[(((bits << 1) as usize) >> 8) & 1].is_ok()
+    array[((signed as usize) >> 8) & 1].is_ok()
 }
 #[allow(overflowing_literals)]
 fn signed_source(flag: bool) -> bool {
@@ -1881,7 +1882,7 @@ fn shadowed_type(flag: bool) -> bool {
 "#;
     let root = write_single_file("lib.rs", source);
     assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 12, 18, 23]);
+    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 13, 19, 24]);
 }
 
 #[test]

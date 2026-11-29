@@ -177,9 +177,10 @@ high bits. Shift counts must be under 16 and provably safe even if the
 count expression uses an 8-bit signed type. Left shifts that could discard
 bits on a 16-bit target and shifts of unmasked complements stay unresolved.
 The analyzer also folds `as usize` on nonnegative integer literals and
-immutable copies of proven literal values. The value must fit both its
-source type and a 16-bit `usize`. Casts from computed or negative operands,
-casts that can truncate, and casts to a shadowed type stay unresolved.
+known immutable locals. A literal must fit both its source type and a
+16-bit `usize`. A computed local qualifies when its evaluation also agrees
+for an 8-bit signed source. Direct casts of compound expressions, negative
+values, truncation, and casts to a shadowed type stay unresolved.
 [Rust numeric casts](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast)
 
 The analyzer follows lexical shadowing and leaves an index unresolved when

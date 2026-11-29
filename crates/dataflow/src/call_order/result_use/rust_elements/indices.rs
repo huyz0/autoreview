@@ -63,6 +63,9 @@ impl<'a, 'src> Indices<'a, 'src> {
             return None;
         }
         let operand = element_access::ungroup(cast.child_by_field_name("value")?);
+        if !matches!(operand.kind(), "identifier" | "integer_literal" | "type_cast_expression") {
+            return None;
+        }
         self.evaluate(operand, remaining)?.cast_to_usize(operand.kind() == "integer_literal")
     }
 

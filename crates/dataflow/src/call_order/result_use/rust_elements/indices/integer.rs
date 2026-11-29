@@ -68,6 +68,7 @@ impl Integer {
             // An unsuffixed literal directly under a cast defaults to i32.
             CastSource::InferredLiteral if direct_literal => u16::MAX,
             CastSource::InferredLiteral => i8::MAX as u16,
+            CastSource::Computed if self.fits_i8 => i8::MAX as u16,
             CastSource::Computed => return None,
         };
         (bits <= max).then_some(Self {
