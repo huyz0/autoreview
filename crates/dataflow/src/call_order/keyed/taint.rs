@@ -181,7 +181,7 @@ fn default_taint<'a>(value: &DefaultValue, earlier: &[Option<&'a str>], spec: &T
     match value {
         DefaultValue::Literal => Some(None),
         DefaultValue::Parameter(slot) => Some(earlier[*slot]),
-        DefaultValue::Concat(operands) => {
+        DefaultValue::Concat(operands) | DefaultValue::Conditional(operands) => {
             let left = default_taint(&operands.0, earlier, spec)?;
             let right = default_taint(&operands.1, earlier, spec)?;
             Some(left.or(right))
