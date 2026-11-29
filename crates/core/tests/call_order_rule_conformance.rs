@@ -1896,13 +1896,13 @@ fn rust_array_indices_fold_fixed_integer_cast_chains() {
     ], ());
     matrix.0[0][((extended as usize) >> 8) & 1].is_ok()
 }
-fn signed_literal() -> bool {
-    let signed = -255i16;
-    let values = [
+fn signed_literal(flag: bool) -> bool {
+    let signed = -256i16;
+    let pair = (
         remove_file("unused"),
-        remove_file("used"),
-    ];
-    values[signed as u8 as usize].is_ok()
+        [if flag { remove_file("used") } else { Ok(()) }; 1],
+    );
+    pair.1[signed as u8 as usize].is_ok()
 }
 "#);
     assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 13), ("lib.rs", 20)]);

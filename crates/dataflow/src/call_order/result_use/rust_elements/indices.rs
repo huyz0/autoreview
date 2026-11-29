@@ -54,18 +54,20 @@ impl<'a, 'src> Indices<'a, 'src> {
                 Known::Fixed(_) => None,
             },
             "integer_literal" => integer::literal(value, self.source),
-            "binary_expression" if remaining > 0 => {
-                let operator = value.child_by_field_name("operator")?;
-                let left = self.evaluate(value.child_by_field_name("left")?, remaining - 1)?;
-                let right = self.evaluate(value.child_by_field_name("right")?, remaining - 1)?;
-                left.binary(operator.kind(), right)
-            }
+            "binary_expression" if remaining > 0 => self.binary(value, remaining - 1),
             "unary_expression" if remaining > 0 && value.child(0).is_some_and(|operator| operator.kind() == "!") => {
                 self.evaluate(children(value).next()?, remaining - 1)?.complement()
             }
             "type_cast_expression" if remaining > 0 => self.usize_cast(value, remaining - 1),
             _ => None,
         }
+    }
+
+    fn binary(&self, value: Node<'_>, remaining: u8) -> Option<Integer> {
+        let operator = value.child_by_field_name("operator")?;
+        let left = self.evaluate(value.child_by_field_name("left")?, remaining)?;
+        let right = self.evaluate(value.child_by_field_name("right")?, remaining)?;
+        left.binary(operator.kind(), right)
     }
 
     fn usize_cast(&self, cast: Node<'_>, remaining: u8) -> Option<Integer> {
