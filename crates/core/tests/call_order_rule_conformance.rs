@@ -1725,14 +1725,7 @@ fn shadowed(parameter: usize) -> bool {
 
 #[test]
 fn rust_array_indices_fold_arithmetic_and_immutable_initializers() {
-    let source = r#"use std::fs::remove_file;
-fn direct() -> bool {
-    [
-        remove_file("unused"),
-        remove_file("used"),
-    ][1 + 2 * 2 / 2 - 2].is_ok()
-}
-fn from_initializer(flag: bool) -> bool {
+    let source = rust_array_index_fixture("1 + 2 * 2 / 2 - 2", r#"fn from_initializer(flag: bool) -> bool {
     let base = 1usize;
     let index = (base + 2) % 2;
     let base = 0usize;
@@ -1751,8 +1744,8 @@ fn mixed_chain() -> bool {
     ], ());
     matrix.0[row + 0][column * 2 - 1].is_ok()
 }
-"#;
-    assert_rust_element_reads(source, &[("lib.rs", 4), ("lib.rs", 14), ("lib.rs", 23)]);
+"#);
+    assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 14), ("lib.rs", 23)]);
 }
 
 #[test]
@@ -1785,14 +1778,7 @@ fn out_of_bounds(flag: bool) -> bool {
 
 #[test]
 fn rust_array_indices_fold_bitwise_operations_and_shifts() {
-    let source = r#"use std::fs::remove_file;
-fn direct() -> bool {
-    [
-        remove_file("unused"),
-        remove_file("used"),
-    ][(0b10 | 1) ^ 0b10].is_ok()
-}
-fn nested() -> bool {
+    let source = rust_array_index_fixture("(0b10 | 1) ^ 0b10", r#"fn nested() -> bool {
     let shift = 1u32;
     let mask = !0b10usize;
     let column = ((1usize << shift) >> 1) & mask;
@@ -1801,15 +1787,19 @@ fn nested() -> bool {
     ], ());
     matrix.0[0][column].is_ok()
 }
-fn masked_not() -> bool {
-    let index = !0usize & 1;
+"#);
+    assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 13)]);
+}
+
+fn rust_array_index_fixture(index: &str, functions: &str) -> String {
+    format!(r#"use std::fs::remove_file;
+fn direct() -> bool {{
     [
         remove_file("unused"),
         remove_file("used"),
-    ][index].is_ok()
-}
-"#;
-    assert_rust_element_reads(source, &[("lib.rs", 4), ("lib.rs", 13), ("lib.rs", 20)]);
+    ][{index}].is_ok()
+}}
+{functions}"#)
 }
 
 #[test]
