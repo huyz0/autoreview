@@ -37,8 +37,15 @@ fn parse_value(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: u
 
 fn parse_template(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {
     let mut interpolations = Vec::new();
-    for part in children(value) {
+    let mut parts = children(value).peekable();
+    while let Some(part) = parts.next() {
         match part.kind() {
+            "string_content" if part.utf8_text(source) == Ok("$") => {
+                // The grammar can split quoted $name into a dollar token and a text token.
+                let following = parts.peek().filter(|next| next.kind() == "string_content" && next.start_byte() == part.end_byte())
+                    .and_then(|next| next.utf8_text(source).ok()).unwrap_or_default();
+                interpolations.extend(short_interpolation(following, params)?);
+            }
             "string_content" | "escape_sequence" => {}
             "interpolation" => {
                 let expression = children(part).next()?;
@@ -54,6 +61,21 @@ fn parse_template(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth
         DefaultValue::Template(interpolations.into_boxed_slice())
     };
     Some((parsed, true))
+}
+
+fn short_interpolation(text: &str, params: &[(&str, bool)]) -> Option<Option<DefaultValue>> {
+    let could_reference = text.chars().next().is_some_and(|ch| {
+        ch.is_ascii_alphabetic() || matches!(ch, '_' | '`' | '{') || !ch.is_ascii()
+    });
+    if !could_reference {
+        return Some(None);
+    }
+    let slot = params.iter().position(|(name, _)| {
+        text.strip_prefix(*name).is_some_and(|rest| rest.chars().next().is_none_or(|ch| {
+            ch.is_ascii() && !ch.is_ascii_alphanumeric() && ch != '_'
+        }))
+    })?;
+    Some(Some(DefaultValue::Parameter(slot)))
 }
 
 fn parse_concat(value: Node<'_>, source: &[u8], params: &[(&str, bool)], depth: usize) -> Option<(DefaultValue, bool)> {

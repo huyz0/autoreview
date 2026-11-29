@@ -125,7 +125,7 @@ fun handleTemplates() {
     sanitized(input)
 }"#),
             ("templates/Render.kt", r#"package templates
-fun render(payload: String, output: String = "escaped \$payload, real $payload") {
+fun render(payload: String, output: String = "escaped \$payload, real $payload-tail") {
     emit(output)
 }
 fun rawRender(payload: String, output: String = """${validatedValue(payload)} then ${payload + "!"}""") {
