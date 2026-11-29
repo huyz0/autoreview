@@ -1,19 +1,21 @@
 use tree_sitter::Node;
 
-use crate::lower::rust::element_access::parse_usize_digits;
+use crate::lower::rust::element_access::parse_u128_digits;
+
+use super::fixed_cast::{FixedType, FixedValue};
 
 const INTEGER_TYPES: [&str; 12] = ["usize", "isize", "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128"];
 
 #[derive(Clone, Copy)]
 enum CastSource {
     InferredLiteral,
-    TypedLiteral(u16),
+    TypedLiteral(u128),
     Computed,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Integer {
-    bits: usize,
+    bits: u128,
     // When complemented, every bit above the portable low 16 bits is set.
     complemented: bool,
     // A shift count can have a different type from its left operand. Its
@@ -25,28 +27,27 @@ pub(super) struct Integer {
 pub(super) fn literal(node: Node<'_>, source: &[u8]) -> Option<Integer> {
     let spelling = node.utf8_text(source).ok()?;
     let (digits, cast_source) = INTEGER_TYPES.into_iter().find_map(|suffix| {
-        Some((spelling.strip_suffix(suffix)?, CastSource::TypedLiteral(portable_source_max(suffix)?)))
+        Some((spelling.strip_suffix(suffix)?, CastSource::TypedLiteral(source_max(suffix)?)))
     }).unwrap_or((spelling, CastSource::InferredLiteral));
-    let number = parse_usize_digits(digits)?;
-    Some(Integer { cast_source, ..Integer::plain(number) })
+    let number = parse_u128_digits(digits)?;
+    Some(Integer { bits: number, fits_i8: i8::try_from(number).is_ok(), cast_source, ..Integer::plain(0) })
 }
 
-fn portable_source_max(ty: &str) -> Option<u16> {
+fn source_max(ty: &str) -> Option<u128> {
     match ty {
-        "i8" => Some(i8::MAX as u16),
-        "u8" => Some(u8::MAX.into()),
-        "i16" | "isize" => Some(i16::MAX as u16),
-        _ => INTEGER_TYPES.contains(&ty).then_some(u16::MAX),
+        "usize" => Some(u16::MAX.into()),
+        "isize" => Some(i16::MAX as u128),
+        _ => Some(FixedType::parse(ty)?.positive_max()),
     }
 }
 
 impl Integer {
     fn plain(bits: usize) -> Self {
-        Self { bits, complemented: false, fits_i8: i8::try_from(bits).is_ok(), cast_source: CastSource::Computed }
+        Self { bits: bits as u128, complemented: false, fits_i8: i8::try_from(bits).is_ok(), cast_source: CastSource::Computed }
     }
 
     pub(super) fn index(self) -> Option<usize> {
-        (!self.complemented).then_some(self.bits)
+        (!self.complemented).then(|| usize::try_from(self.bits).ok()).flatten()
     }
 
     pub(super) fn complement(self) -> Option<Self> {
@@ -55,25 +56,28 @@ impl Integer {
     }
 
     pub(super) fn with_annotation(mut self, ty: &str) -> Self {
-        if let (CastSource::InferredLiteral, Some(max)) = (self.cast_source, portable_source_max(ty)) {
+        if let (CastSource::InferredLiteral, Some(max)) = (self.cast_source, source_max(ty)) {
             self.cast_source = CastSource::TypedLiteral(max);
         }
         self
     }
 
-    pub(super) fn cast_to_usize(self, direct_literal: bool) -> Option<Self> {
-        let bits = self.portable()?;
+    pub(super) fn cast_input(self, direct_literal: bool) -> Option<FixedValue> {
         let max = match self.cast_source {
             CastSource::TypedLiteral(max) => max,
             // An unsuffixed literal directly under a cast defaults to i32.
-            CastSource::InferredLiteral if direct_literal => u16::MAX,
-            CastSource::InferredLiteral => i8::MAX as u16,
-            CastSource::Computed if self.fits_i8 => i8::MAX as u16,
+            CastSource::InferredLiteral if direct_literal => i32::MAX as u128,
+            CastSource::InferredLiteral => i8::MAX as u128,
+            CastSource::Computed if self.fits_i8 => i8::MAX as u128,
             CastSource::Computed => return None,
         };
-        (bits <= max).then_some(Self {
-            cast_source: CastSource::TypedLiteral(u16::MAX),
-            ..Self::plain(usize::from(bits))
+        (!self.complemented && self.bits <= max).then_some(FixedValue::Nonnegative(self.bits))
+    }
+
+    pub(super) fn from_usize_cast(value: FixedValue) -> Option<Self> {
+        Some(Self {
+            cast_source: CastSource::TypedLiteral(u16::MAX.into()),
+            ..Self::plain(value.portable_index()?)
         })
     }
 

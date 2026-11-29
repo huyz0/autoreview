@@ -1662,6 +1662,10 @@ fn nested_repeat(flag: bool) -> bool {
     pair.1[0].is_ok()
 }
 "#;
+    assert_rust_marked_element_reads(source);
+}
+
+fn assert_rust_marked_element_reads(source: &str) {
     let lines = source.lines().enumerate()
         .filter(|(_, line)| line.contains("remove_file(\"unused\")"))
         .map(|(index, _)| ("lib.rs", index as u32 + 1))
@@ -1883,6 +1887,59 @@ fn shadowed_type(flag: bool) -> bool {
     let root = write_single_file("lib.rs", source);
     assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
     assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 13, 19, 24]);
+}
+
+#[test]
+fn rust_array_indices_fold_fixed_integer_cast_chains() {
+    let source = rust_array_index_fixture("0x1_0000_0000_0000_0001u128 as u8 as usize", r#"fn local_chain() -> bool {
+    let signed = 255u8 as i8;
+    let alias = signed;
+    let extended = alias as u16;
+    let matrix = ([
+        [remove_file("unused"), remove_file("used")],
+    ], ());
+    matrix.0[0][((extended as usize) >> 8) & 1].is_ok()
+}
+fn signed_literal(flag: bool) -> bool {
+    let signed = -256i16;
+    let pair = (
+        remove_file("unused"),
+        [if flag { remove_file("used") } else { Ok(()) }; 1],
+    );
+    pair.1[signed as u8 as usize].is_ok()
+}
+"#);
+    assert_rust_marked_element_reads(&source);
+}
+
+#[test]
+fn rust_array_indices_decline_target_dependent_cast_chains() {
+    let source = r#"use std::fs::remove_file;
+fn runtime(flag: bool, index: u32) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[index as u8 as usize].is_ok()
+}
+fn pointer_stage(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[1u32 as isize as u8 as usize].is_ok()
+}
+fn negative_before_usize(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[((255u8 as i8 as usize) >> 8) & 1].is_ok()
+}
+fn wide_before_usize(flag: bool) -> bool {
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[((65_537u64 as u32 as usize) >> 16) & 1].is_ok()
+}
+fn shadowed_stage(flag: bool) -> bool {
+    type u8 = u16;
+    let values = [if flag { remove_file("maybe used") } else { Ok(()) }, Ok(())];
+    values[((257u16 as u8 as usize) >> 8) & 1].is_ok()
+}
+"#;
+    let root = write_single_file("lib.rs", source);
+    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
+    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 11, 15, 20]);
 }
 
 #[test]
