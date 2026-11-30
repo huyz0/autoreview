@@ -111,7 +111,7 @@ fn builtin_rule_ids() -> BTreeMap<String, String> {
 
 fn resolve_rule_packs_with_ids(repo_root: &Path, cache_root: &Path, configured: &[RulePackConfig], ids: &mut BTreeMap<String, String>) -> Vec<(String, anyhow::Result<ResolvedRulePack>)> {
     configured.iter().map(|pack| {
-        let result = resolve_rule_pack(repo_root, cache_root, pack).and_then(|resolved| {
+        let result = resolve_rule_pack_source(repo_root, cache_root, pack).and_then(|resolved| {
             claim_rule_ids(&resolved, ids)?;
             Ok(resolved)
         });
@@ -150,7 +150,10 @@ fn claim_rule_ids(pack: &ResolvedRulePack, ids: &mut BTreeMap<String, String>) -
     Ok(())
 }
 
-fn resolve_rule_pack(repo_root: &Path, cache_root: &Path, pack: &RulePackConfig) -> anyhow::Result<ResolvedRulePack> {
+/// Resolves a single pack's source and validates its manifest. Replay uses
+/// this to inspect all definitions before selecting and freezing rules.
+/// Use `resolve_rule_packs` before running packs together.
+pub fn resolve_rule_pack_source(repo_root: &Path, cache_root: &Path, pack: &RulePackConfig) -> anyhow::Result<ResolvedRulePack> {
     let local_path = match &pack.source {
         RulePackSourceConfig::Local { path } => resolve_local_source(repo_root, path)?,
         RulePackSourceConfig::Git { url, r#ref, subpath } => resolve_git_source(cache_root, url, r#ref.as_deref(), subpath.as_deref())?,
@@ -256,7 +259,7 @@ fn refresh_one_git_pack(cache_root: &Path, expected_id: &str, url: &str, r#ref: 
 }
 
 /// Resolves `source` without an id to check against — the reverse of
-/// `resolve_rule_pack`, used by `autoreview rules packs add <source>`
+/// `resolve_rule_pack_source`, used by `autoreview rules packs add <source>`
 /// before the pack has been registered under any id at all. Returns the
 /// pack's own self-declared id (read from its `rulepack.yaml`) alongside
 /// the local path it resolved to, so the caller can register it under
