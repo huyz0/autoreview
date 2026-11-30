@@ -3,7 +3,7 @@ language: Kotlin
 category: performance
 severity: warning
 semantic: true
-message: "`RestTemplate` is constructed directly instead of being injected as a Spring-managed `@Bean` — each `RestTemplate()` gets its own `ClientHttpRequestFactory` and, by default, its own connection handling with no pooling shared across calls, so constructing one per request/method call is wasteful and, under load, can exhaust ephemeral ports. Define a single `RestTemplate` `@Bean` (ideally backed by a pooling `ClientHttpRequestFactory`) and inject it instead. (Heuristic: a script/test context may legitimately construct one directly, so this is flagged for a semantic check rather than reported outright.)"
+message: "This code constructs a RestTemplate directly. Inject a configured, reusable client when requests should share connection handling and timeout settings."
 metadata:
   confidence: MEDIUM
 rule:
@@ -18,3 +18,7 @@ rule:
         has:
           kind: annotation
           regex: "Bean"
+note: >-
+  For an injected Spring HTTP client, configure one RestTemplate with the request
+  factory and timeouts needed by the service. Reuse it across calls so they share those
+  settings and any connection pool from the chosen factory.

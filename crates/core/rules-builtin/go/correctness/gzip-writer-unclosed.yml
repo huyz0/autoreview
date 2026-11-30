@@ -14,3 +14,7 @@ contract:
   borrows: [Write, Flush]
 unless:
   - call: Close
+note: >-
+  For an HTTP response written through gzip.NewWriter, close the gzip writer before
+  finishing the response. Check the Close error when the caller can still act on it.
+  Flush alone does not write the footer, and Close does not close the underlying writer.

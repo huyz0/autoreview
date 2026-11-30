@@ -25,3 +25,7 @@ constraints:
     regex: '\.stream\s*\(|^((java\.util\.stream\.)?Stream)\.(of|iterate|generate)\s*\('
   TERMINAL:
     regex: '^(findFirst|findAny|anyMatch|noneMatch|allMatch)$'
+note: >-
+  If searching a stream for any archived order, call anyMatch directly on the stream.
+  Retain materialization when the pipeline must visit every element or another caller
+  also uses the list.

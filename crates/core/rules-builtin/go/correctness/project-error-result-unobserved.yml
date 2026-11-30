@@ -7,3 +7,7 @@ message: Observe, return, or explicitly handle the error returned by this call.
 contract:
   mode: must-use
   source: typed-go-error
+note: >-
+  If a helper writes a configuration file and returns an error, check it before using
+  that file. Wrap it with operation context or return it directly. If one expected
+  failure can be ignored, handle that case explicitly.

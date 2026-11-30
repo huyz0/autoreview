@@ -23,3 +23,8 @@ sinks:
   - call: Remove
   - call: RemoveAll
 sanitizers: []
+note: >-
+  For a file download, resolve a document ID to a server-owned filename after checking
+  access. Open the file within the intended storage root. If accepting filenames is
+  necessary, use a filesystem API that enforces containment during the open, including
+  symlink resolution.

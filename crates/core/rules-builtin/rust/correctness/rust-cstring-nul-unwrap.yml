@@ -20,3 +20,7 @@ constraints:
     has:
       kind: escape_sequence
       regex: '^\\(?:0|x00|u\{0[0_]*\})$'
+note: >-
+  To pass the literal report to a C API, use CString::new("report") and let the
+  constructor append its own terminator. For a dynamic name, propagate the constructor's
+  error when the name contains a NUL.

@@ -11,3 +11,7 @@ rule:
   inside:
     kind: for_statement
     stopBy: end
+note: >-
+  If a notification sends the same serialized metadata to many recipients, serialize it
+  once before the loop and reuse the result. Keep per-recipient serialization when
+  fields differ.

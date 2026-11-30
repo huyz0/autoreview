@@ -13,3 +13,7 @@ constraints:
     kind: identifier
   ASSERT:
     regex: '^to(Be|Equal|StrictEqual)$'
+note: >-
+  When testing the result of normalizeName, compare it with a fixed expected name in the
+  fixture. Comparing normalizedName with itself passes regardless of how normalization
+  changes.

@@ -8,3 +8,7 @@ rule:
     context: "class W { void w() { $T $R = Pattern.compile($$$ARGS); } }"
     selector: local_variable_declaration
   inside: { kind: for_statement, stopBy: end }
+note: >-
+  If every input line uses the same regular expression, create the compiled pattern
+  before the loop. Keep compilation inside only when the pattern genuinely depends on
+  that input.

@@ -2,6 +2,10 @@
 # Language variants retain the same rule IDs as standalone rules.
 
 async-foreach-callback:
+  note: >-
+    A handler that saves rows can return before a rows.forEach(async row => await
+    save(row)) finishes, leaving failures outside the caller's error handling. Use for
+    (const row of rows) await save(row) for ordered writes.
   category: correctness
   severity: warning
   semantic: true
@@ -25,6 +29,10 @@ async-foreach-callback:
   languages: {JavaScript: {}, TypeScript: {}}
 
 busy-select-loop:
+  note: >-
+    A worker waiting for a channel receive burns CPU between jobs if an empty default
+    immediately restarts the loop. Remove default and keep a cancellation case so an
+    idle worker blocks and can still shut down.
   category: performance
   severity: warning
   semantic: true
@@ -66,6 +74,10 @@ busy-select-loop:
     Go: {}
 
 direct-unconditional-recursion:
+  note: >-
+    A wrapper renamed during refactoring can accidentally call itself when it meant to
+    call the wrapped function. Restore the call to the wrapped function. For deliberate
+    recursion, handle the smallest input and make each recursive call move toward it.
   category: correctness
   severity: warning
   message: >-
@@ -180,6 +192,10 @@ direct-unconditional-recursion:
           - pattern: "function $F($P: $T): $R { return $F($P); }"
 
 for-counter-wrong-direction:
+  note: >-
+    In a forward walk from zero to n, decrementing i makes i < n stay true until
+    overflow or another exit. Use i++ for a forward walk. For a reverse walk, start at
+    the last valid index and stop after zero.
   category: correctness
   severity: warning
   message: >-
@@ -266,6 +282,10 @@ for-counter-wrong-direction:
     TypeScript: *web_counter_direction
 
 front-removal-while-draining-array:
+  note: >-
+    If a worker repeatedly calls jobs.shift() to drain a large array, replacing each
+    removal with jobs[head++] avoids reindexing. Keep FIFO order and release consumed
+    entries or periodically compact the backing array if it stays alive.
   category: performance
   severity: info
   semantic: true
@@ -293,6 +313,10 @@ front-removal-while-draining-array:
   languages: {JavaScript: {}, TypeScript: {}}
 
 includes-per-iteration:
+  note: >-
+    When filtering records by allowed ID, build const allowed = new Set(allowedIds)
+    before the loop and test allowed.has(record.id). Keep the original lookup if it was
+    checking a substring or observing changes to the array.
   category: performance
   severity: info
   semantic: true
@@ -314,6 +338,10 @@ includes-per-iteration:
   languages: {JavaScript: {}, TypeScript: {}}
 
 inclusive-len-index-loop:
+  note: >-
+    A Rust loop over 0..=items.len() can panic on its final iteration, including on
+    empty input. Use items.iter().enumerate() when both index and item are needed, or
+    0..items.len() for indexed access.
   category: correctness
   severity: warning
   semantic: true
@@ -339,6 +367,10 @@ inclusive-len-index-loop:
     Rust: {}
 
 inclusive-length-index-loop:
+  note: >-
+    A zero-based loop that reads items[i] with i <= length takes one extra iteration and
+    may read an undefined item or throw. Use i < length. Prefer direct iteration when
+    the index is unused.
   category: correctness
   severity: warning
   semantic: true
@@ -383,6 +415,9 @@ inclusive-length-index-loop:
     TypeScript: *web_length_index
 
 inclusive-size-index-loop:
+  note: >-
+    In Kotlin, for (i in 0..rows.size) attempts to read rows[rows.size]. Use for (i in
+    rows.indices), which also handles empty lists without special casing.
   category: correctness
   severity: warning
   semantic: true
@@ -409,6 +444,10 @@ inclusive-size-index-loop:
     Kotlin: {}
 
 list-membership-per-iteration:
+  note: >-
+    When classifying a batch of IDs against an unchanged list of exclusions, copy
+    exclusions to a set before iterating and perform membership tests there. Check that
+    the set uses the same equality semantics as the original lookup.
   category: performance
   severity: info
   semantic: true
@@ -492,6 +531,10 @@ list-membership-per-iteration:
         HAYSTACK: {kind: simple_identifier}
 
 nested-loop-field-join:
+  note: >-
+    If every order searches all line items by order ID, group line items by order ID
+    once. Store a list per ID and preserve the inner list's order when repeated IDs must
+    all produce output.
   category: performance
   severity: info
   semantic: true
@@ -537,6 +580,11 @@ nested-loop-field-join:
     TypeScript: *web_field_join
 
 overlapping-recursive-steps:
+  note: >-
+    A pure recurrence that asks for both the n - 1 and n - 2 results recomputes the n -
+    2 result through the first branch. For Fibonacci-style calculations use a loop
+    carrying the previous two values. If extra inputs affect the result, include them in
+    any memoization key.
   category: performance
   severity: info
   semantic: true
@@ -581,6 +629,10 @@ overlapping-recursive-steps:
           - pattern: "function $F($N: number): number { if ($N <= 1) return $N; return $F($N - 1) + $F($N - 2); }"
 
 react-hook-in-loop:
+  note: >-
+    If each row of a React list needs its own useState, render a Row component with
+    key={row.id} and call useState inside Row. The parent can then add or remove rows
+    while each Row maintains a consistent hook order.
   category: correctness
   severity: warning
   semantic: true
@@ -618,6 +670,10 @@ react-hook-in-loop:
   languages: {JavaScript: {}, TypeScript: {}}
 
 slice-membership-per-iteration:
+  note: >-
+    For repeated lookups of string IDs against an unchanged slice, build a membership
+    map in Go or a HashSet in Rust outside the loop. Retain the slice for operations
+    that rely on order or duplicate entries.
   category: performance
   severity: info
   semantic: true
@@ -663,6 +719,10 @@ slice-membership-per-iteration:
         COLLECTION_TYPE: {regex: '^&\s*\['}
 
 vec-front-removal-while-draining:
+  note: >-
+    If Rust code owns the entire Vec and drains it in order once, consume it with
+    into_iter(). Use VecDeque when the consumer also appends work and needs to remove
+    entries from the front.
   category: performance
   severity: info
   semantic: true

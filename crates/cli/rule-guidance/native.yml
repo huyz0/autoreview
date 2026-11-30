@@ -1,0 +1,341 @@
+# Fix explanations for built-in checks implemented in Rust.
+# Rule IDs come from the built-in catalog.
+github-actions-mutable-reference: >-
+  Pin a workflow action used for checkout or deployment to the full commit SHA from the
+  intended release. Leave the readable release tag in a comment and update the pin when
+  you review a new release. A branch or tag can move after the workflow is reviewed.
+github-actions-script-input: >-
+  A workflow that records a pull request title should pass the title through the step's
+  env block and read the quoted environment variable as data through a fixed output
+  format. This keeps GitHub expression substitution outside the shell script.
+github-actions-write-all: >-
+  Set contents: read on a job that only checks out source and runs tests. Give a release
+  job its required write scope on that job alone, so other jobs run with narrower
+  tokens.
+spring-session-cookie-without-secure: >-
+  In an HTTPS deployment, set server.servlet.session.cookie.secure=true in the
+  production properties profile. Check the cookie returned through the deployed proxy so
+  the production session is sent only on secure requests.
+spring-session-cookie-without-http-only: >-
+  Set server.servlet.session.cookie.http-only=true in the deployed profile. If frontend
+  code needs a display preference, expose it separately from the session identifier so
+  scripts never need to read the session cookie.
+postgres-concurrent-index-in-transaction: >-
+  Put CREATE INDEX CONCURRENTLY in a separate migration that your runner executes
+  outside a transaction. For a runner using executeInTransaction sidecars, set
+  executeInTransaction=false in that migration's .sql.conf and verify the runner honors
+  it.
+icu-translation-drops-placeholder: >-
+  If the reference greeting uses {name}, keep {name} in each translated greeting even
+  when the sentence order changes. Use the original placeholder name so formatting
+  receives the value passed by the application.
+icu-translation-missing-other-branch: >-
+  A translated plural with a one branch also needs other to cover values outside the
+  listed categories. For a count message, put the translator's default count text in
+  other and preserve the intended interpolation.
+protobuf-field-tag-reused: >-
+  If field 4 used to hold an account ID, keep existing readers compatible by assigning
+  the new field a fresh number. Reserve field 4 when removing the old field so later
+  declarations cannot reuse its wire identity.
+protobuf-removed-field-tag-not-reserved: >-
+  After removing a field declared with number 7, add reserved 7 in the same message. If
+  the schema also needs to protect the old name for JSON or text usage, reserve that
+  name separately.
+protobuf-incompatible-field-change: >-
+  For a field change that existing readers cannot decode safely, add the new
+  representation at a fresh tag. Roll out readers that can handle both forms, then
+  migrate writers and reserve the retired tag when removal is safe.
+outbox-direct-database-and-broker-write: >-
+  When creating an order also emits an event, write the order and an outbox record in
+  one database transaction. Publish committed records from a relay, and use event IDs so
+  a retry can be handled idempotently.
+express-route-entity-verification-required: >-
+  Before deleting a document, run the configured authorization verifier using the
+  document ID also passed to the delete call. Take the rejection path before the delete
+  call when access is denied.
+express-route-workload-limit-required: >-
+  If a search route's policy caps the query limit at 100, supply a positive limit such
+  as 50 in the configured options field. For client-supplied limits, validate them
+  against the same cap before starting work.
+express-route-shared-resource-check-then-act: >-
+  When a route checks that a slug is available and then inserts it, enforce uniqueness
+  in the data store and handle a conflicting insert. Both requests can observe
+  availability before either insert completes.
+rust-block-in-place-current-thread: >-
+  If an async current-thread test must read through a synchronous library, move the
+  blocking call into tokio::task::spawn_blocking and await the handle. The runtime
+  thread remains available to poll other tasks.
+rust-collection-strong-self-cycle: >-
+  If an entry needs to look up its registry, store Rc::downgrade(&registry) or
+  Arc::downgrade(&registry) in the entry. Handle a failed upgrade when the registry was
+  already dropped. The registry can then release its entries when the last outside owner
+  goes away.
+rust-detached-test-assertion: >-
+  If a Tokio test spawns a task to assert a decoded result, save the JoinHandle and
+  await it before the test ends. Check the join result so a panic inside the task fails
+  the test.
+rust-discarded-test-join-error: >-
+  Replace let _ = handle.await in a test with handle.await.expect("background assertion
+  failed") or propagate the JoinError from a fallible test. Polling the handle alone
+  does not fail the enclosing test on a task panic.
+rust-discarded-test-matches: >-
+  After decoding input, use assert!(matches!(decoded, Err(ParseError::InvalidHeader)))
+  to test for the expected error. A standalone matches! expression only computes a
+  Boolean and drops it.
+rust-feature-envy: >-
+  If an invoice formatter calculates an amount using several fields of a tax policy,
+  move the tax calculation to a method on the policy when it belongs to that type. Keep
+  formatting and presentation concerns in the invoice formatter.
+rust-forgotten-local-vec-drain: >-
+  When removing a processed prefix, use drop(values.drain(..processed)) so the drain
+  completes and the tail remains available. Use retain when the decision depends on each
+  element instead of its position.
+rust-interpolated-raw-sql: >-
+  For a lookup by account ID, send fixed SQL and bind the ID through the query API. Use
+  a closed mapping of sort options to predefined SQL fragments if a request controls
+  ordering.
+rust-mockall-fallback-shadows-expectation: >-
+  In a test with a default response and a special case for a specific ID, register the
+  ID matcher first and the catch-all expectation second. A broad earlier expectation can
+  consume the call intended for the special case.
+rust-mockall-temporary-static-context: >-
+  Bind the static mock context to a local variable before registering its expectation,
+  and keep the local alive through the tested call. A temporary context drops at
+  statement end and clears the expectation.
+rust-rusqlite-interpolated-value: >-
+  For a database lookup by name, put ?1 in the SQL and pass the name through the
+  rusqlite parameter list. Names containing quotes remain data and do not change the
+  statement.
+rust-sqlx-builder-interpolated-value: >-
+  When adding an optional account filter, push the fixed predicate text and then call
+  push_bind(account_id). Select column identifiers from closed choices because bind
+  parameters represent values.
+rust-sqlx-pool-write-during-transaction: >-
+  If creating an order and adjusting inventory are one unit of work, pass the same
+  transaction as the executor for both SQLx writes. A write using the pool can survive a
+  rollback of the order.
+rust-sqlx-query-per-row: >-
+  When a list of invoices needs customer names, fetch the customers for the invoice
+  customer IDs in one query and join by ID in memory. Keep invoice ordering and define
+  how to handle missing customers.
+rust-tautological-assertion: >-
+  For a test that normalizes a path, compare the actual result against an independently
+  written expected path. Comparing the result to itself passes even if normalization
+  changes.
+rust-test-mutates-current-dir: >-
+  For a test that reads a fixture, build its path with the test's temporary directory.
+  If testing a CLI that needs a given working directory, use Command::current_dir on the
+  child without changing the test runner's directory.
+rust-timeout-consumes-join-handle: >-
+  When a spawned request worker has a fixed time budget, pass the remaining duration
+  and &mut handle to timeout. If it expires, request cancellation and await the
+  handle when cleanup must finish before returning.
+rust-tls-invalid-certificates: >-
+  For a service with a private CA, add that CA to the client's trusted roots and keep
+  normal chain verification enabled. Test a connection using the expected CA and
+  hostname.
+rust-tls-invalid-hostnames: >-
+  If an internal endpoint's certificate names service.internal, connect using that DNS
+  name or provision a certificate for the actual endpoint name. Keep hostname checks
+  enabled even when the CA is trusted.
+rust-tokio-select-restarts-read-exact: >-
+  If a heartbeat competes with reading a frame header, pin the header read future
+  outside the select loop and poll it by mutable reference until it finishes. Recreating
+  the read after a heartbeat can discard partial progress.
+rust-tracing-guard-across-await: >-
+  For a request span that should cover an async operation, instrument the future and
+  then await it. Scope an entered guard to synchronous work so the span exits while the
+  task yields.
+rust-unconditional-drop-panic: >-
+  If finalizing an output can fail, expose finish() -> Result and let callers check it
+  before dropping the object. Have Drop do best-effort cleanup because another panic
+  might already be unwinding.
+rust-unconditional-ffi-panic: >-
+  If a C-callable function cannot complete an operation, return the failure status
+  defined by its ABI and fill any documented error output. Keep a Rust panic from
+  unwinding into a non-unwinding foreign interface.
+rust-vec-set-len-before-initialization: >-
+  For a vector that starts with a number of zero bytes, use vec![0; count] or resize an
+  existing vector. Allocating capacity reserves space but doesn't create initialized
+  elements.
+rust-wall-clock-elapsed-unwrap: >-
+  Start a retry timer with Instant::now() and measure using elapsed(). Keep SystemTime
+  for recorded timestamps and handle its error when comparing calendar times.
+express-request-to-axios-destination: >-
+  For a request that checks an integration, translate its integration ID to a
+  server-maintained endpoint. Apply the same destination policy to redirects and
+  constrain service egress to the endpoints it needs.
+express-request-to-node-exec: >-
+  If a request chooses a report type, map known types to fixed executables and options.
+  Pass separately validated values in an argument array using a process API that avoids
+  shell interpretation.
+express-request-to-pg-query-text: >-
+  For a lookup by customer ID, use fixed SQL with $1 and supply the ID in the
+  node-postgres values array. Use a fixed mapping for any client-selected column because
+  placeholders bind data values.
+express-session-cookie-without-http-only: >-
+  In a session middleware setup, keep cookie.httpOnly enabled. Expose any UI preference
+  the frontend must read through separate data so it never needs the session identifier.
+express-session-cookie-without-secure: >-
+  When deploying Express behind HTTPS, enable cookie.secure and set trust proxy for the
+  actual trusted proxy topology. Verify the session response through that proxy includes
+  Secure.
+go-context-cancel-on-all-paths: >-
+  After context.WithTimeout in a handler, immediately defer cancel() before returning on
+  validation or I/O failures. Transfer the cancel function when the caller is the owner
+  of a longer-lived operation.
+go-http-handler-discards-request-context: >-
+  If a Go handler fetches a profile from another service, pass r.Context() to
+  http.NewRequestWithContext. To cap the upstream call, derive a timeout from
+  r.Context() so client disconnects still cancel it.
+go-jwt-v5-claims-validation-disabled: >-
+  When a middleware accepts signed tokens for authentication, leave parser claim
+  validation enabled and enforce the expected issuer, audience, and expiration policy
+  before using the resulting identity.
+go-otel-span-discards-parent-context: >-
+  If a service method receives ctx from an instrumented request, start its database span
+  with tracer.Start(ctx, name). Pass the returned context into child operations so they
+  remain in the request's trace.
+go-otel-span-not-ended: >-
+  After starting a span for a request, defer span.End() before the first possible early
+  return. If the function returns the span for another owner to finish, make that
+  transfer explicit.
+go-sql-db-write-during-transaction: >-
+  When transferring funds, run both account updates through tx.ExecContext using the
+  same transaction. A db.ExecContext write can commit even if the other update causes
+  the transaction to roll back.
+go-testify-range-element-self-comparison: >-
+  For a parser test iterating over results, compare each element against expected[i]
+  from an independently defined fixture. Verify lengths first so a missing result also
+  fails the test.
+go-tls-verification-disabled-by-assignment: >-
+  For an outbound Go client connecting to a private service, configure RootCAs with the
+  trusted CA and retain normal certificate verification. Use the hostname covered by the
+  service certificate.
+go-zip-entry-name-to-filesystem-write: >-
+  When extracting an upload, open each destination through a filesystem API rooted in
+  the extraction directory that enforces containment while resolving paths. A string
+  join alone does not constrain the actual file reached through symlinks.
+java-constructor-calls-overridable-method: >-
+  If a base constructor calls configure() and a subclass reads fields initialized after
+  super(), the subclass can see default values. Initialize with a private helper and
+  invoke extension points after construction.
+java-executor-shutdown-hook-without-await: >-
+  In a shutdown hook for a background executor, call shutdown() and await termination
+  with a grace period. Define what to do when the period expires, and preserve the
+  thread's interrupt status if interrupted.
+java-hibernate-implicit-n-plus-one: >-
+  If a response accesses items for every order loaded by a typed query, measure the SQL
+  count. Fetch the needed association with an entity graph or fetch join where it
+  preserves results, or load items in a second batched query when paging orders.
+java-new-nullable-return-breaks-caller: >-
+  If a lookup now returns null for a missing account, update callers to handle that case
+  before dereferencing. If missing data is a caller error, preserve the non-null
+  boundary by reporting the failure in the lookup.
+java-otel-discarded-current-scope: >-
+  Wrap synchronous work that needs a span current in try (Scope scope =
+  span.makeCurrent()) { ... }. Closing the scope restores the context for the previous
+  request even if the work throws.
+java-spring-transaction-self-invocation: >-
+  When a batch method calls its own transactional per-item method in Spring proxy mode,
+  put the transaction on the public batch entry point if the batch should be atomic. For
+  separate item transactions, call the per-item method through a separate proxied bean.
+java-spring-unpaged-repository-endpoint: >-
+  For a listing API, accept a bounded page size and query a Page or Slice instead of
+  Pageable.unpaged(). Use stable ordering so clients can request the next page
+  consistently.
+javascript-fetch-json-without-status-check: >-
+  For a profile fetch, check response.ok before decoding and returning the success
+  payload. Map a 404 to the application's missing-profile handling and propagate other
+  unsuccessful statuses through its error path.
+javascript-fetch-response-body-read-twice: >-
+  If a handler logs and returns the decoded response, call response.json() once and
+  reuse the result. If two independent consumers need the stream, clone the Response
+  before either consumes it.
+javascript-tls-verification-disabled: >-
+  When building an HTTPS agent for a private API, supply its trusted CA while leaving
+  rejectUnauthorized enabled. Check that the connection still fails for an untrusted
+  certificate.
+javascript-webcrypto-digest-promise-as-array: >-
+  To turn a digest into bytes, await crypto.subtle.digest(algorithm, input) and pass the
+  resulting ArrayBuffer to Uint8Array. The returned promise itself contains no digest
+  bytes.
+jest-spy-not-restored: >-
+  If a test spies on a shared method, restore the spy in afterEach or set restoreMocks
+  in Jest configuration. Cleanup should run after a failed assertion so later tests get
+  the original implementation.
+kotlin-discarded-string-transformation: >-
+  If parsing a record requires trimming its key, store val key = raw.trim() and use key
+  in the lookup. String transformations return a new value and leave raw untouched.
+java-discarded-string-transformation: >-
+  If a lookup expects a trimmed string, use the return value of trim() as the key. A
+  standalone raw.trim() leaves the original string untouched.
+go-discarded-string-transformation: >-
+  If a configuration parser needs a trimmed value, assign value =
+  strings.TrimSpace(value) before validating it. Calling TrimSpace without using its
+  result leaves the original input untouched.
+javascript-discarded-string-transformation: >-
+  If reading a form field requires trimming, use const value = raw.trim() and pass value
+  to validation. The original string does not change.
+typescript-discarded-string-transformation: >-
+  If reading a form field requires trimming, use const value = raw.trim() and pass value
+  to validation. The original string does not change.
+rust-discarded-string-transformation: >-
+  If a parser needs a trimmed token, bind let token = input.trim() and parse token while
+  input lives. The borrowed trimmed string does not change input.
+node-aes-ecb-encryption: >-
+  For newly encrypted records that may contain repeated fields, use an authenticated
+  cipher such as AES-GCM with a distinct nonce per encryption under the same key. Store
+  the nonce and authentication tag and verify the tag before using decrypted data.
+node-jwt-ignores-expiration: >-
+  When verifying a login token with jsonwebtoken, keep expiration checking enabled.
+  Handle expired tokens through the application's refresh or reauthentication path
+  before accepting claims.
+node-jwt-ignores-not-before: >-
+  Keep the not-before check enabled when a service accepts a token. If clock skew needs
+  tolerance, configure a small bounded clock tolerance and test activation on both sides
+  of that window.
+node-tls-verification-disabled-by-environment: >-
+  For a private API called from Node, configure a trusted private CA for the needed
+  client or process. Keep the runtime's default TLS verification active for other
+  outbound requests.
+prisma-outer-client-write-in-transaction: >-
+  In an interactive transaction that creates an order and updates stock, use the
+  callback's tx client for both operations. A write through the outer prisma client can
+  succeed independently of rollback.
+rabbitmq-ack-in-finally: >-
+  After processing and persisting a message, acknowledge it on success. On failure,
+  choose reject, dead-lettering, or a bounded retry according to the consumer policy. An
+  unconditional finally acknowledgement loses the broker's retry opportunity.
+react-url-input-to-raw-html: >-
+  For a URL-derived page heading, render the value in JSX as text, for example
+  <h1>{title}</h1>. Use an HTML sanitizer for content that genuinely requires rendering
+  as markup.
+react-use-effect-interval-not-cleared: >-
+  In a polling effect, save the ID returned by setInterval and return () =>
+  clearInterval(id). Cleanup then stops the old poller when dependencies change or the
+  component unmounts.
+typescript-fetch-json-without-status-check: >-
+  For a profile fetch, check response.ok before decoding and returning the success
+  payload. Map a 404 to the application's missing-profile handling and propagate other
+  unsuccessful statuses through its error path.
+typescript-fetch-response-body-read-twice: >-
+  If a handler logs and returns the decoded response, call response.json() once and
+  reuse the result. If two independent consumers need the stream, clone the Response
+  before either consumes it.
+typescript-json-cast-without-validation: >-
+  When fetching a Profile, treat response.json() as unknown and validate its required
+  fields with a runtime schema or a type guard before returning it. A TypeScript
+  assertion has no effect on the server payload.
+typescript-tls-verification-disabled: >-
+  When building an HTTPS agent for a private API, supply its trusted CA while leaving
+  rejectUnauthorized enabled. Check that the connection still fails for an untrusted
+  certificate.
+typescript-webcrypto-digest-promise-as-array: >-
+  To turn a digest into bytes, await crypto.subtle.digest(algorithm, input) and pass the
+  resulting ArrayBuffer to Uint8Array. The returned promise itself contains no digest
+  bytes.
+web-url-input-to-dom-html: >-
+  If a query parameter supplies a search heading, assign the decoded value to
+  textContent. When the feature requires markup, sanitize it with an HTML sanitizer
+  configured for the required elements.

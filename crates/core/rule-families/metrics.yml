@@ -1,4 +1,8 @@
 micrometer-high-cardinality-tag:
+  note: >-
+    For an HTTP timer, use a bounded operation name or status group as the tag. Keep the
+    individual request ID in a trace or structured log so one request does not create
+    its own meter.
   category: performance
   severity: warning
   semantic: true
@@ -47,6 +51,10 @@ micrometer-high-cardinality-tag:
             (?i)^"(?:user[_.-]?id|request[_.-]?id|trace[_.-]?id|span[_.-]?id|session[_.-]?id|email|uuid)"$
 
 prom-client-high-cardinality-label:
+  note: >-
+    For a counter tracking completed requests, use labels such as method and a
+    normalized route template. Record the individual request ID in a trace. Using raw
+    URL paths can still produce unbounded labels when paths contain IDs.
   category: performance
   severity: warning
   semantic: true

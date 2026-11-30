@@ -2,6 +2,10 @@ id: go-no-self-comparison
 language: Go
 category: correctness
 severity: warning
-message: Comparing a value to itself is always true; this looks like a mistake (perhaps a typo for a different variable).
+message: "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
 rule:
   pattern: $A == $A
+note: >-
+  When a comparator needs to compare requestedID with resolvedID, check that both
+  operands refer to the intended values. If the expression deliberately tests NaN
+  behavior, use math.IsNaN to make the intent explicit.

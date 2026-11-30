@@ -2,7 +2,7 @@ id: javascript-regex-compiled-in-loop
 language: JavaScript
 category: performance
 severity: warning
-message: A new RegExp is constructed inside a loop — regex compilation is comparatively expensive; hoist the `new RegExp(...)` call outside the loop and reuse it across iterations instead of rebuilding it every time.
+message: "This loop constructs a regular expression on each iteration. Reuse it if its pattern and flags are invariant, and account for stateful flags."
 rule:
   pattern:
     context: "function f() { const $VAR = new RegExp($$$ARGS); }"
@@ -13,3 +13,7 @@ rule:
       - kind: for_statement
       - kind: for_in_statement
       - kind: while_statement
+note: >-
+  For a fixed pattern used to check each log line, create the RegExp before processing
+  the lines. If it uses the global or sticky flag, reset lastIndex before independent
+  checks or use a pattern without stateful flags.

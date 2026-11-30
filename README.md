@@ -220,6 +220,8 @@ Nothing is required. An empty repo with no `.autoreview/` directory at all
 runs with sensible defaults. Everything from budget caps to layer rules to
 which context files get fed to specialists is opt-in and documented in
 [docs/autoreview-directory-layout.md](docs/autoreview-directory-layout.md).
+See the [rule settings guide](docs/rule-settings.md) to find a rule by ID,
+enable a shared pack, or change a supported threshold.
 
 ## Extending the rule set
 

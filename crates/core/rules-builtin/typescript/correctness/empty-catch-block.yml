@@ -9,3 +9,6 @@ rule:
       $$$BODY
     } catch ($E) {
     }
+note: >-
+  If removing an optional cache file, handle the expected missing-file error explicitly
+  and rethrow other errors. An empty catch can also hide permission or I/O failures.

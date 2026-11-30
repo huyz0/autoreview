@@ -2,7 +2,7 @@ id: typescript-weak-hash
 language: TypeScript
 category: security
 severity: warning
-message: MD5 and SHA-1 are broken for security purposes (collision attacks) — use SHA-256 or better (`crypto.createHash("sha256")`) for anything security-sensitive (signatures, integrity checks, password-adjacent hashing).
+message: "MD5 and SHA-1 are unsuitable for collision-resistant hashing. Use a digest or authentication scheme appropriate to the purpose."
 metadata:
   cwe: ["CWE-327"]
   owasp: ["A02:2021"]
@@ -14,3 +14,7 @@ rule:
 constraints:
   ALG:
     regex: (?i)^(md5|sha-?1)$
+note: >-
+  For checking whether a file changed across releases, use a collision-resistant digest
+  such as SHA-256. If the digest must prove who produced the file, use an authenticated
+  mechanism such as a signature.

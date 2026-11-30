@@ -3,7 +3,7 @@ language: Go
 kind: pattern
 category: correctness
 severity: warning
-message: This filepath.Walk callback reaches a FileInfo method before checking the callback error or FileInfo. Handle the error before accessing FileInfo.
+message: "filepath.Walk can pass nil FileInfo to its callback on an error. Check the callback error before accessing FileInfo and return the error if the walk should stop."
 utils:
   use-file-info:
     any:
@@ -55,3 +55,7 @@ rule:
 constraints:
   INFO:
     kind: identifier
+note: >-
+  Check the callback error before calling methods such as info.IsDir(). Return the error
+  to propagate it, or handle and skip the entry if partial traversal is part of the
+  caller contract.

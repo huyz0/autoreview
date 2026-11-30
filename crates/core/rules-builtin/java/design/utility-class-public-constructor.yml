@@ -6,3 +6,7 @@ kind: threshold
 metric: utility-class-min-static-methods
 threshold: 2
 message: "Utility class with a public constructor"
+note: >-
+  The static-method threshold helps identify helper classes whose constructors are
+  public. For example, give StringTools a private constructor if its callers only use
+  static methods. Keep construction available when callers need instances.

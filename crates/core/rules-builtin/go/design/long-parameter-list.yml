@@ -10,3 +10,7 @@ kind: threshold
 metric: long-parameter-list
 threshold: 5
 message: "Long parameter list"
+note: >-
+  This counts parameters on one function or method. For example, pass a request-options
+  value when a fetch function takes several related timeout, retry, and paging
+  arguments. Keep unrelated dependencies explicit.

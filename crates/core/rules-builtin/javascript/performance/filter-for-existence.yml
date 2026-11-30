@@ -13,3 +13,7 @@ rule:
     - pattern: $ITEMS.filter($$$ARGS).length > 0
     - pattern: $ITEMS.filter($$$ARGS).length === 0
     - pattern: $ITEMS.filter($$$ARGS).length !== 0
+note: >-
+  If a handler only needs to find out whether any document is archived, use
+  documents.some(doc => doc.archived). Keep a full traversal when the predicate
+  intentionally has per-item side effects.

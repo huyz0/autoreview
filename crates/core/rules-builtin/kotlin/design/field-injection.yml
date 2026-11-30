@@ -8,3 +8,7 @@ rule:
   has:
     stopBy: end
     regex: ^@(Autowired|Inject|Resource)
+note: >-
+  Declare dependencies such as Clock and OrderRepository in the service constructor.
+  Callers and tests can then supply them when creating the service, and required fields
+  can be immutable.

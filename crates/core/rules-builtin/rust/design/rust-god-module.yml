@@ -10,3 +10,7 @@ message: An oversized Rust module with many declarations may serve several respo
 metadata:
   references:
     - https://doc.rust-lang.org/reference/items/modules.html
+note: >-
+  The declaration limit applies alongside a 300-code-line floor. For example, move
+  request parsing and transport into separate modules if the public API can keep re-
+  exporting their entry points.

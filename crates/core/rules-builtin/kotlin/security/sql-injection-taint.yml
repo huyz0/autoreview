@@ -20,3 +20,7 @@ sinks:
   - call: execute
   - call: createQuery
 sanitizers: []
+note: >-
+  For a lookup by account ID, prepare a SQL statement with a parameter and bind the ID
+  through PreparedStatement. For an ORM query, use the ORM's bind parameters. Pick sort
+  columns from a fixed list when the caller can choose the order.

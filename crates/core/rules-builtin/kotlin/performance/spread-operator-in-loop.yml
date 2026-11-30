@@ -2,7 +2,7 @@ id: kotlin-spread-operator-in-loop
 language: Kotlin
 category: performance
 severity: info
-message: "The spread operator (`*array`) copies the whole array before the call — doing that on every loop iteration is wasted allocation. Hoist the copy out of the loop, or restructure the call to avoid the spread."
+message: "This loop passes an array to a vararg through the spread operator, which can copy it on each call. Consider an API that accepts the existing array or list."
 rule:
   kind: spread_expression
   inside:
@@ -11,3 +11,7 @@ rule:
       - kind: for_statement
       - kind: while_statement
       - kind: do_while_statement
+note: >-
+  If each record passes the same flags to a vararg helper, consider an overload that
+  accepts the existing array or list directly. Moving the array construction outside the
+  loop alone can leave a spread copy at each call.

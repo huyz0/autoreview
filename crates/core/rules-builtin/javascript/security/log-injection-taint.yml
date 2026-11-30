@@ -18,3 +18,7 @@ sinks:
   - call: console.error
   - call: console.warn
 sanitizers: []
+note: >-
+  When recording a rejected form value, emit a fixed event name and put the value in a
+  structured field with an encoder that escapes control characters. A JSON string is a
+  possible quoted representation for a plain console log.

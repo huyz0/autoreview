@@ -77,3 +77,7 @@ rule:
             stopBy:
               kind: func_literal
             matches: test-check
+note: >-
+  After calling a parser, check both the error and a field from the decoded result that
+  the test is meant to protect. If a helper already reports failures through testing.T,
+  make that contract clear at the call site.

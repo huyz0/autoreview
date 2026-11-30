@@ -2,7 +2,7 @@ id: go-permissive-cors
 language: Go
 category: security
 severity: warning
-message: Access-Control-Allow-Origin set to "*" allows any website to make credentialed cross-origin requests to this endpoint — scope it to a known allowlist of origins instead.
+message: "This response allows cross-origin reads from any origin when browser credentials are omitted. Limit allowed origins when the endpoint is intended for specific clients."
 metadata:
   cwe: ["CWE-942"]
   owasp: ["A05:2021"]
@@ -11,3 +11,8 @@ metadata:
     - "https://cwe.mitre.org/data/definitions/942.html"
 rule:
   pattern: $W.Header().Set("Access-Control-Allow-Origin", "*")
+note: >-
+  For a private API used by a separate frontend origin, return
+  Access-Control-Allow-Origin only for known frontend origins. Add Vary: Origin when the
+  response depends on the request origin. A deliberately public, credential-free
+  endpoint may allow any origin.

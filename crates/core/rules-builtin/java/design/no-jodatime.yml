@@ -5,3 +5,7 @@ severity: warning
 message: Joda-Time is in maintenance mode — its own documentation recommends migrating to `java.time` (java.time.*, Java 8+), which superseded it as the standard date/time API. Avoid introducing new Joda-Time usage in a codebase that can target Java 8+.
 rule:
   pattern: import org.joda.time.$X;
+note: >-
+  For new date-only fields, use java.time.LocalDate when the project supports it. When
+  migrating timestamp and zone handling, test the existing behavior around time-zone
+  transitions before replacing the types.

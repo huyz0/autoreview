@@ -22,3 +22,6 @@ rule:
         context: "func w() { $RESP, $ERR := $CLIENT.Do($$$ARGS) }"
         selector: short_var_declaration
       not: *response_handled
+note: >-
+  After client.Do succeeds, defer resp.Body.Close before branching on the status. If
+  returning the body for streaming, transfer Close to the caller explicitly.

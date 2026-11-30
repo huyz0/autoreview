@@ -20,3 +20,7 @@ rule:
               stopBy: end
               regex: '^use\s+moka::(sync|future)::Cache\s*;$'
             stopBy: end
+note: >-
+  For a cache keyed by customer IDs, configure max_capacity to constrain storage and add
+  expiration when entries also have a freshness limit. Give memory-heavy values an
+  appropriate weight if capacity should measure more than the entry count.

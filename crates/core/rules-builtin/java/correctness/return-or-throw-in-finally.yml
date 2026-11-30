@@ -10,3 +10,7 @@ rule:
     any:
       - kind: return_statement
       - kind: throw_statement
+note: >-
+  If reading a file can fail, keep result selection and error propagation in the try or
+  catch block. Let finally release the resource so its control flow does not replace a
+  pending return or exception.

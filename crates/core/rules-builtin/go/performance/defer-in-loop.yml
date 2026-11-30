@@ -15,3 +15,7 @@ rule:
       any:
         - kind: func_literal
         - kind: function_declaration
+note: >-
+  If a job opens one file per record, move open, defer Close, and processing into a
+  helper called once per record. The file then closes after that record even when
+  processing fails.

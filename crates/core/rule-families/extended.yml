@@ -1,4 +1,8 @@
 discarded-property-check:
+  note: >-
+    A test that calls fc.check(property) and discards its result can pass when the
+    property fails. Use fc.assert(property), or assert that the result's failed flag is
+    false if the test needs to inspect the report.
   category: correctness
   severity: warning
   message: fast-check check() returns a result. Inspect its failed flag or use assert() so a failing property can fail the test.
@@ -19,6 +23,10 @@ discarded-property-check:
   languages: {JavaScript: {}, TypeScript: {}}
 
 jest-async-to-throw:
+  note: >-
+    To test that loadUser rejects, use await expect(loadUser()).rejects.toThrow('missing
+    user'). Calling toThrow on an async function checks for a synchronous throw, while
+    loadUser reports failure by rejecting a promise.
   category: correctness
   severity: warning
   message: This async callback returns a promise. Await a rejects matcher to check its rejection.
@@ -43,6 +51,10 @@ jest-async-to-throw:
   languages: {JavaScript: {}, TypeScript: {}}
 
 week-year-with-calendar-date:
+  note: >-
+    Dates near New Year can have a week-based year different from their calendar year.
+    For a calendar date in java.time use uuuu-MM-dd and test a date near both sides of
+    New Year.
   category: correctness
   severity: warning
   message: This formatter uses a week-based year with a calendar month and day. Use uuuu-MM-dd to format a calendar date.
@@ -82,6 +94,10 @@ week-year-with-calendar-date:
                     regex: '^import\s+java\.time\.format\.DateTimeFormatter\s*;?$'
 
 unstable-jsx-key:
+  note: >-
+    If a list uses key={Math.random()}, React remounts rows on the next render and can
+    reset local state. Use key={item.id}, with an ID that stays stable when siblings are
+    reordered.
   category: correctness
   severity: warning
   message: This JSX key changes each time the element renders. Use a stable identity from the item.
@@ -95,6 +111,10 @@ unstable-jsx-key:
   languages: {JavaScript: {}, Tsx: {}}
 
 concurrent-write-file:
+  note: >-
+    If saveSettings and saveDefaults can write the same path together, serialize the
+    writes and define which value should win. For independent outputs, give each write a
+    distinct path. Await completion before reporting that the settings were saved.
   category: correctness
   severity: warning
   semantic: true
@@ -116,6 +136,10 @@ concurrent-write-file:
   languages: {JavaScript: {}, TypeScript: {}}
 
 jsx-button-without-keyboard:
+  note: >-
+    For a clickable div that opens a dialog, use a button with type="button" and
+    preserve its accessible name. If a custom element is necessary, make it focusable
+    and handle Enter and Space in addition to click.
   category: correctness
   severity: warning
   semantic: true
@@ -145,6 +169,10 @@ jsx-button-without-keyboard:
   languages: {JavaScript: {}, Tsx: {}}
 
 otel-http-duration-unit:
+  note: >-
+    When a timer reports 250 milliseconds, record 0.25 in the standard HTTP request
+    duration histogram and declare its unit as s. Update the recording expression and
+    instrument declaration together.
   category: correctness
   severity: warning
   message: The OpenTelemetry HTTP request duration metric uses seconds. Convert the recorded value and declare the unit as s.
@@ -174,6 +202,10 @@ otel-http-duration-unit:
   languages: {JavaScript: {}, TypeScript: {}}
 
 otel-http-duration-recorded-milliseconds:
+  note: >-
+    If elapsed was computed in milliseconds, record elapsed / 1000 on the seconds-based
+    histogram. Do the conversion at the recording boundary when other callers still
+    consume elapsed in milliseconds.
   category: correctness
   severity: warning
   semantic: true
@@ -217,6 +249,10 @@ otel-http-duration-recorded-milliseconds:
   languages: {JavaScript: {}, TypeScript: {}}
 
 node-writable-ignored-backpressure:
+  note: >-
+    When exporting rows to a slow destination, write() returning false means the
+    Writable buffer has filled. Continue after drain or use stream.pipeline so producers
+    pause as needed and errors reach the caller.
   category: performance
   severity: warning
   semantic: true
@@ -249,6 +285,10 @@ node-writable-ignored-backpressure:
   languages: {JavaScript: {}, TypeScript: {}}
 
 http-client-disabled-timeout:
+  note: >-
+    A periodic Go health check can stay stuck on an unresponsive peer if the client and
+    request both lack deadlines. Set a client timeout or create the request with a
+    bounded context and release that context when done.
   category: correctness
   severity: warning
   message: This client explicitly disables its timeout and Get supplies no request context. Set a client timeout or use a request with a deadline.
@@ -266,6 +306,10 @@ http-client-disabled-timeout:
   languages: {Go: {}}
 
 http-retry-without-budget:
+  note: >-
+    A worker retrying a remote read should stop after a small attempt limit or when its
+    operation context expires. Add a delay between transient failures and return the
+    last failure if the budget runs out.
   category: correctness
   severity: warning
   semantic: true
@@ -287,6 +331,10 @@ http-retry-without-budget:
   languages: {Go: {}}
 
 http-retry-replays-post:
+  note: >-
+    If a POST creates an order, a client timeout can leave its outcome ambiguous. Retry
+    creation only with an endpoint that supports idempotency and reuse the same key for
+    the same operation, or check the outcome before sending again.
   category: correctness
   severity: info
   semantic: true
@@ -300,6 +348,10 @@ http-retry-replays-post:
   languages: {Go: {}}
 
 http-shutdown-with-canceled-context:
+  note: >-
+    On Go server shutdown, the signal context is typically already canceled when it
+    tells the server to stop. Create a fresh context with a deadline for Shutdown and
+    defer its cancel function.
   category: correctness
   severity: warning
   message: This context is already canceled when Shutdown starts. Give graceful shutdown its own timeout so it can wait for active requests.

@@ -18,3 +18,7 @@ constraints:
   METHOD:
     kind: field_identifier
     regex: '^(write|write_all|write_fmt|write_vectored|write_all_vectored)$'
+note: >-
+  To add to an existing log, open it with OpenOptions configured for append. To replace
+  it, use an explicit overwrite strategy so the choice to truncate is visible and
+  deliberate.

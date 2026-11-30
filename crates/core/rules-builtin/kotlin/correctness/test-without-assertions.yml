@@ -2,7 +2,7 @@ id: kotlin-test-without-assertions
 language: Kotlin
 category: correctness
 severity: warning
-message: This `@Test` function has no assertion (assert*, verify, fail) — it will always pass regardless of what the code under test does, giving false confidence. Add an assertion, or remove the test if it's no longer needed.
+message: "This test has no recognized assertion or verification call. Check that the test verifies the intended behavior, including any checks made by helpers."
 rule:
   all:
     - kind: function_declaration
@@ -14,3 +14,7 @@ rule:
           stopBy: end
           kind: call_expression
           regex: ^(assert\w*|verify|fail)\(
+note: >-
+  After running a parser with a representative input, check the decoded data or expected
+  exception. If a helper performs the verification, make that purpose clear at the call
+  site and confirm the helper reports failures.

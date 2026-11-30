@@ -9,3 +9,7 @@ rule:
     - pattern: "public class $NAME {}"
     - pattern: "final class $NAME {}"
     - pattern: "public final class $NAME {}"
+note: >-
+  If a class remains after its implementation moved, remove it and update references.
+  Keep an intentional marker or framework entry point when a consumer requires it, and
+  document that role.

@@ -19,3 +19,7 @@ rule:
     - pattern:
         context: "func f() { http.ListenAndServeTLS($$$ARGS) }"
         selector: expression_statement
+note: >-
+  For an HTTP API, configure http.Server with a finite ReadHeaderTimeout and
+  IdleTimeout. Choose request and response timeouts for the workload, giving streaming
+  endpoints a policy that permits intended long writes.

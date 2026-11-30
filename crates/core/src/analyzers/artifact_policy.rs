@@ -26,7 +26,7 @@ impl Rule {
         let entry = self.entry();
         let details = serde_json::json!({
             "id": self.id, "kind": entry.kind, "category": entry.category,
-            "enabledBy": self.enabled_by,
+            "enabledBy": self.enabled_by, "title": self.title,
             "metadata": self.metadata(),
         });
         Some(RuleDefinition {

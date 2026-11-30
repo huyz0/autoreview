@@ -21,3 +21,7 @@ rule:
 constraints:
   QUERY:
     regex: '".*"\s*\+'
+note: >-
+  For an account lookup, use fixed JDBC SQL with placeholders and bind the account ID on
+  PreparedStatement, or use an ORM query parameter. Map a caller's chosen sort field to
+  fixed expressions.

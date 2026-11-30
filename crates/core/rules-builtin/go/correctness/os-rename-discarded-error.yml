@@ -11,3 +11,7 @@ contract:
   mode: must-use
   import: os
   methods: [Rename]
+note: >-
+  When publishing a temporary file with os.Rename, return an error if the rename fails
+  and report success only after the destination is in place. Preserve the old
+  destination or clean up the temporary file according to the caller's contract.

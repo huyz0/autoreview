@@ -54,3 +54,7 @@ constraints:
     kind: identifier
   TYPE:
     regex: '^(java\.util\.)?WeakHashMap\s*(<|$)'
+note: >-
+  If a weak map records information about a view, store metadata that does not strongly
+  reference the view. A value that keeps its key reachable prevents automatic removal of
+  that entry.

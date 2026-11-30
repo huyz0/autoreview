@@ -13,3 +13,6 @@ rule:
         context: "class W { fun w() { val $R = $DAO.query($$$ARGS) } }"
         selector: property_declaration
       inside: { kind: for_statement, stopBy: end }
+note: >-
+  When displaying a list of orders and their customer names, load the relevant customers
+  in a batched query and match by ID. Preserve the behavior for missing customers.

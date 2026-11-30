@@ -16,3 +16,7 @@ sources:
 sinks:
   - call: query
 sanitizers: []
+note: >-
+  For a lookup by account ID, pass the SQL and the binding values separately through the
+  database client. Use the driver's placeholder syntax and map a user-selected sort
+  order to predefined SQL fragments.

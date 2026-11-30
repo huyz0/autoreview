@@ -60,3 +60,7 @@ rule:
               stopBy: end
               kind: import_spec
               regex: '^"testing"$'
+note: >-
+  If an assertion depends on a goroutine storing a result, send the result or close a
+  done channel after the store and wait for it before asserting. Keep a separate
+  deadline to fail a test that never completes.

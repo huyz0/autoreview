@@ -18,3 +18,7 @@ rule:
             has:
               pattern: import io.github.resilience4j.retry.RetryConfig;
             stopBy: end
+note: >-
+  For a service with a short request deadline, pick a small total attempt count and
+  backoff that fit within that deadline. Check that an exhausted retry returns a failure
+  the caller can handle.

@@ -37,3 +37,7 @@ constraints:
       any:
         - regex: '^"(?i:http://(?:[^"/\\?#:@]+\.)?localhost)\.?(?:[/:?#]|"$)'
         - regex: '^"(?i:http://)127\.'
+note: >-
+  If a client attaches a bearer token to an internal API request, configure an HTTPS
+  endpoint and use a trusted certificate for its hostname. Avoid relying on a redirect
+  from an authenticated HTTP request.

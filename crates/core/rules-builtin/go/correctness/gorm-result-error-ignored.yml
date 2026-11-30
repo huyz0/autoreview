@@ -34,3 +34,7 @@ rule:
                 kind: import_spec
                 stopBy: end
                 regex: '^"slices"$'
+note: >-
+  When creating a record, read db.Create(&record).Error and return it before reporting
+  success. Only inspect result metadata such as RowsAffected after checking the
+  operation's error.

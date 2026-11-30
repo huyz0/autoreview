@@ -1,7 +1,7 @@
 package example
 
-func copyValues(src []int) []int {
-	var dst []int
+func cloneBytes(src []byte) []byte {
+	var dst []byte
 	copy(dst, src)
 	return dst
 }

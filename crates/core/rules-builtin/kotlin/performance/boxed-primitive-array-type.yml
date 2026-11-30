@@ -14,3 +14,7 @@ rule:
           stopBy: end
           kind: type_identifier
           regex: ^(Int|Long|Short|Byte|Float|Double|Boolean|Char)$
+note: >-
+  For numeric sample storage that contains no nulls and needs no generic array
+  interface, declare IntArray in the API. Keep Array<Int?> when missing elements are
+  meaningful.

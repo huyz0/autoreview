@@ -71,3 +71,7 @@ constraints:
     regex: '^"[A-Za-z0-9_-][A-Za-z0-9._-]*"$'
     not:
       regex: '^"(?i:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.[^"]*)?"$'
+note: >-
+  When a helper unpacks files into a TempDir, hand the caller the directory owner as
+  well as the child path. Keep the owner alive through the last file operation, or
+  persist the directory and assign cleanup to the caller.

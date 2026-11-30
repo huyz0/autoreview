@@ -2,7 +2,7 @@ id: go-insecure-deserialization
 language: Go
 category: security
 severity: warning
-message: Decoding with encoding/gob has no size/depth limits — feeding it untrusted input (a network request body, an uploaded file) risks unbounded memory/CPU allocation (a decompression-bomb-style DoS), and gob has no allowlist mechanism to restrict which types get instantiated. If the source isn't fully trusted, validate/limit it before decoding, or use a schema-constrained format instead.
+message: "Decoding untrusted data with gob can consume substantial memory or CPU. Use a bounded, schema-constrained input format at that boundary."
 metadata:
   cwe: ["CWE-502"]
   owasp: ["A08:2021"]
@@ -11,3 +11,7 @@ metadata:
     - "https://cwe.mitre.org/data/definitions/502.html"
 rule:
   pattern: gob.NewDecoder($SRC).Decode($DST)
+note: >-
+  For an untrusted upload, use a schema-constrained representation, cap the input size,
+  and validate the decoded fields. Keep gob decoding behind a trust boundary because a
+  byte cap alone cannot bound decoder allocations.

@@ -24,3 +24,7 @@ rule:
           kind: import_spec
           stopBy: end
           regex: '^"github\.com/patrickmn/go-cache"$'
+note: >-
+  For a cache of remote lookups, choose a default TTL and a cleanup policy tied to the
+  data's freshness needs. If another component bounds and evicts every entry, keep that
+  responsibility explicit.

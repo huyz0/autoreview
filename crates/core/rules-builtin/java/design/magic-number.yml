@@ -14,3 +14,6 @@ rule:
         any:
           - has: {field: right, kind: decimal_integer_literal, regex: ^-?(0|1|2|10|100|1000)$}
           - has: {field: left, kind: decimal_integer_literal, regex: ^-?(0|1|2|10|100|1000)$}
+note: >-
+  If a comparison rejects a payload over 4096 bytes, use a name such as MAX_HEADER_BYTES
+  for the bound so future changes keep the unit and policy together.

@@ -21,3 +21,8 @@ sinks:
   - call: syscall.ForkExec
   - call: exec.Cmd{Path}
 sanitizers: []
+note: >-
+  If a form selects an export format, map each supported format to a fixed executable
+  and fixed options before starting the process. Reject unknown formats. When a command
+  accepts a user value, pass it as a separate argument and validate it against the
+  command's expected value type.

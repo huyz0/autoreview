@@ -19,3 +19,6 @@ constraints:
     regex: '^(resolves|rejects)$'
   MATCHER:
     regex: '^to[A-Z]'
+note: >-
+  To test a failed save, use await expect(save()).rejects.toThrow(...) or return the
+  assertion from the test. Otherwise the runner can finish before the assertion fails.

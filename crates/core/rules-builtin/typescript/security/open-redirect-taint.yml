@@ -16,3 +16,7 @@ sources:
 sinks:
   - call: redirect
 sanitizers: []
+note: >-
+  For an after-login redirect, map supported destination keys to application routes and
+  pass the mapped route to the response's redirect method. Fall back to the account page
+  for unknown keys.

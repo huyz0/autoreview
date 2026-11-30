@@ -6,3 +6,7 @@ message: "`any` opts this value out of type checking entirely — any property a
 rule:
   kind: predefined_type
   regex: "^any$"
+note: >-
+  When accepting a JSON payload, receive it as unknown and use a runtime guard to narrow
+  it to the expected shape. Type a function's return value so an unchecked value cannot
+  silently spread to callers.

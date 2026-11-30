@@ -17,3 +17,7 @@ sinks:
   - call: exec
   - call: execSync
 sanitizers: []
+note: >-
+  If a Node handler selects an export format, map supported values to fixed executables
+  and options. Use execFile with an argument array for validated values the tool accepts
+  and keep shell mode disabled.

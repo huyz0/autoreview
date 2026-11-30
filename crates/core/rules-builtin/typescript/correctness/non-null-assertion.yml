@@ -5,3 +5,7 @@ severity: warning
 message: "The non-null assertion operator (`!`) tells the type checker to trust that this value isn't `null`/`undefined` with no runtime check backing that promise — if the assertion is wrong, this throws a `TypeError` at the point of use instead of surfacing as a type error at compile time. Prefer an explicit check (`if (x == null) { ... }`, optional chaining `?.`, or a default via `??`) so the failure mode is visible and handled."
 rule:
   kind: non_null_expression
+note: >-
+  If document.querySelector can miss a required form, check the result and report the
+  missing form before using it. For optional UI, branch or use optional chaining
+  deliberately.

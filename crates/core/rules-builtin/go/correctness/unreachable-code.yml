@@ -18,3 +18,6 @@ rule:
       - kind: return_statement
       - kind: expression_statement
         regex: ^panic\(|^os\.Exit\(
+note: >-
+  If a handler logs failure after returning, move the log before the return or let the
+  caller log the returned error. Remove code that has no intended reachable path.

@@ -17,3 +17,7 @@ sources:
 sinks:
   - call: sendRedirect
 sanitizers: []
+note: >-
+  For a return link after signing in, map a known destination key to a route under the
+  application's context path before calling sendRedirect. Fall back to a fixed internal
+  page for unknown keys.

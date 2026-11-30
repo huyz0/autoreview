@@ -20,3 +20,7 @@ rule:
     - pattern: "$C{$$$A, HttpOnly: false}"
     - pattern: "$C{HttpOnly: false, $$$B}"
     - pattern: "$C{HttpOnly: false}"
+note: >-
+  For a session cookie on an HTTPS application, set Secure and HttpOnly. If frontend
+  code needs a display preference, send it separately so scripts never need to read the
+  session identifier.
