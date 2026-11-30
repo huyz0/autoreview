@@ -1,4 +1,8 @@
 discarded-remove-file-result:
+  note: >-
+    If an export job deletes a temporary file, use remove_file(path)? when failure
+    should fail the job. If the file may already be absent, handle NotFound explicitly
+    and propagate or report other errors.
   kind: call-sequence
   category: correctness
   severity: warning
@@ -10,6 +14,9 @@ discarded-remove-file-result:
   languages: {Rust: {}}
 
 discarded-objects-comparison:
+  note: >-
+    Calling Objects.equals(expected, actual) alone in a test never fails it. Assert the
+    comparison result or use the test framework's value equality assertion.
   kind: call-sequence
   category: correctness
   severity: warning
@@ -21,6 +28,10 @@ discarded-objects-comparison:
   languages: {Java: {}}
 
 tokio-blocking-task-detached:
+  note: >-
+    A request that needs the result of blocking work should await the JoinHandle and
+    handle a join failure. When work needs a longer lifetime, transfer the handle to a
+    supervisor with a defined completion policy.
   category: correctness
   severity: warning
   kind: call-sequence
@@ -34,6 +45,10 @@ tokio-blocking-task-detached:
   languages: {Rust: {}}
 
 discarded-run-catching-result:
+  note: >-
+    If a Kotlin function wraps a write in runCatching, discarding Result hides write
+    failures. Return the Result to a caller that handles it, or use getOrThrow when
+    failure should propagate.
   category: correctness
   kind: call-sequence
   severity: warning
@@ -45,6 +60,10 @@ discarded-run-catching-result:
   languages: {Kotlin: {}}
 
 nio-lines-unclosed:
+  note: >-
+    When reading a file with Files.lines, consume the stream inside a Java
+    try-with-resources block or Kotlin use block. Closing on exceptional paths also
+    releases the file handle.
   severity: warning
   kind: call-sequence
   category: correctness
@@ -57,6 +76,10 @@ nio-lines-unclosed:
   languages: {Kotlin: {}}
 
 owned-coroutine-scope-uncancelled:
+  note: >-
+    A screen that creates a CoroutineScope for background work should keep it for the
+    screen's lifetime and cancel it when disposed. For function-scoped work, use
+    coroutineScope to await its children.
   semantic: true
   category: correctness
   kind: call-sequence
@@ -74,6 +97,10 @@ owned-coroutine-scope-uncancelled:
   languages: {Kotlin: {}}
 
 msw-delay-unobserved-promise:
+  note: >-
+    If a test handler should return after simulated latency, write await delay(200)
+    before returning the response. A bare delay(200) lets the handler return
+    immediately.
   severity: warning
   category: correctness
   kind: call-sequence
@@ -85,6 +112,9 @@ msw-delay-unobserved-promise:
   languages: {JavaScript: {}, TypeScript: {}}
 
 msw-utils-delay-unobserved-promise:
+  note: >-
+    When simulating a slow response with the imported MSW delay helper, await it before
+    returning the response so the test can observe the loading state.
   severity: warning
   category: correctness
   kind: call-sequence
@@ -96,6 +126,9 @@ msw-utils-delay-unobserved-promise:
   languages: {JavaScript: {}, TypeScript: {}}
 
 node-fs-discarded-promise:
+  note: >-
+    If setup calls mkdir from node:fs/promises before writing a file, await mkdir so the
+    directory exists before the write starts and setup can report a failed creation.
   severity: warning
   category: correctness
   kind: call-sequence
@@ -107,6 +140,9 @@ node-fs-discarded-promise:
   languages: {JavaScript: {}, TypeScript: {}}
 
 node-file-handle-unclosed:
+  note: >-
+    After await open(path), put file reads or writes in try and use await handle.close()
+    in finally, so a failed I/O operation still releases the descriptor.
   kind: call-sequence
   category: correctness
   severity: warning
@@ -125,6 +161,10 @@ node-file-handle-unclosed:
   languages: {JavaScript: {}, TypeScript: {}}
 
 node-worker-outlives-owner:
+  note: >-
+    If a local worker handles a one-off task, release it when the operation ends,
+    including failed paths. For reusable workers, store them with a pool that owns and
+    awaits shutdown.
   category: correctness
   severity: warning
   semantic: true

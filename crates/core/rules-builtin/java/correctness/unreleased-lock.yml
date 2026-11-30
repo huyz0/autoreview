@@ -12,3 +12,7 @@ after:
 unless:
   - call: unlock
 checkBeforeReturn: true
+note: >-
+  If a locked lookup returns early on a cache hit, put the entire lookup inside try and
+  call unlock() on the same Lock in finally. Acquire the lock before entering try so a
+  failed acquisition does not run unlock().

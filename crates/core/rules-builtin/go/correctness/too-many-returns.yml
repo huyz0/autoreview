@@ -10,3 +10,7 @@ kind: threshold
 metric: too-many-returns
 threshold: 4
 message: "Too many return points"
+note: >-
+  This counts return statements in a function. For example, move parsing into a helper
+  when one function has distinct validation, transformation, and persistence exits.
+  Preserve useful early error guards.

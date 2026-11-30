@@ -19,3 +19,7 @@ constraints:
   ZERO:
     kind: integer_literal
     regex: '^(0[0_]*|0[xob][0_]*0[0_]*)([iu](8|16|32|64|128|size))?$'
+note: >-
+  If zero means caching is disabled, represent that state separately or retain the None
+  produced by NonZeroUsize::new. Construct a NonZero value only for a positive cache
+  capacity.

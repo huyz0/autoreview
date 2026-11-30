@@ -16,3 +16,7 @@ rule:
   any:
     - pattern: tokio::time::timeout($DEADLINE, tokio::spawn($TASK)).await
     - pattern: tokio::time::timeout_at($DEADLINE, tokio::spawn($TASK)).await
+note: >-
+  If reaching a deadline should stop a spawned request task, pass &mut handle to timeout
+  and keep the handle after expiry. Abort and await it when the caller must wait for the
+  task to stop.

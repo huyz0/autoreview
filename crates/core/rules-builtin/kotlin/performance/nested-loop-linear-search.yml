@@ -14,3 +14,6 @@ rule:
     inside:
       kind: for_statement
       stopBy: end
+note: >-
+  For an order-to-item join, group items by order ID before traversing orders. Keep all
+  matches and their order when duplicate IDs produce multiple output rows.

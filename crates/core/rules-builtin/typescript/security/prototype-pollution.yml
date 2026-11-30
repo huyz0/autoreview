@@ -2,7 +2,7 @@ id: typescript-prototype-pollution
 language: TypeScript
 category: security
 severity: error
-message: "Assigning directly to `__proto__` mutates the prototype every object of that shape inherits from — if the key/value being assigned is ever influenced by user input (e.g. a recursive merge/clone over a parsed JSON body), an attacker can inject `__proto__` as a key and pollute `Object.prototype` itself, affecting unrelated code across the whole process. Use `Object.create(null)`/`Map` for user-controlled key/value data, or `Object.defineProperty` with an explicit allowlist of keys instead of a bare assignment."
+message: "A direct prototype assignment changes inherited behavior for the target. Avoid it when processing external keys and use a dedicated data dictionary."
 metadata:
   cwe: ["CWE-1321"]
   owasp: ["A03:2021"]
@@ -13,3 +13,7 @@ rule:
   any:
     - pattern: $OBJ.__proto__ = $VAL
     - pattern: $OBJ["__proto__"] = $VAL
+note: >-
+  If an application needs a dictionary keyed by external field names, use a Map or a
+  null-prototype object. For nested configuration, copy only expected schema fields and
+  reject unexpected keys at that boundary.

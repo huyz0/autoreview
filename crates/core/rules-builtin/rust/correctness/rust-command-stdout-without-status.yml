@@ -48,3 +48,7 @@ constraints:
     any:
       - matches: constructor
       - matches: builder
+note: >-
+  If a helper reads a tool's generated path from stdout, first store the Output returned
+  by output() and check output.status.success(). On failure, return an error with
+  relevant diagnostics instead of parsing incomplete output.

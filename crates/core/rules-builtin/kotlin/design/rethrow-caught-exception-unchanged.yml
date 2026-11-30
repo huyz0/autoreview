@@ -14,3 +14,7 @@ rule:
         }
       }
     selector: try_expression
+note: >-
+  If a catch block cannot add useful context, rethrow the original exception. When
+  adding an operation-specific message, preserve the original as the cause so
+  diagnostics retain its stack.

@@ -17,3 +17,6 @@ rule:
     has:
       stopBy: end
       regex: "throw"
+note: >-
+  If a suspending load handles transient network errors, rethrow CancellationException
+  before applying any fallback. The owner can then cancel the load promptly.

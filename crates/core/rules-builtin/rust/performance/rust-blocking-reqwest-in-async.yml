@@ -33,3 +33,7 @@ rule:
         - kind: const_item
         - kind: static_item
         - kind: gen_block
+note: >-
+  In an async handler, use a shared async reqwest::Client and await send. If a
+  synchronous HTTP library must stay, run the entire blocking operation on a blocking
+  worker and observe its result.

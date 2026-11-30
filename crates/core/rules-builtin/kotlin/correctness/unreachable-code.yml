@@ -17,3 +17,7 @@ rule:
       - kind: jump_expression
       - kind: call_expression
         regex: ^(System\.exit|exitProcess)\(
+note: >-
+  If an error path should release a resource before throwing, move cleanup into
+  structured cleanup or put it before the throw. Remove any statement whose behavior was
+  never intended to run.

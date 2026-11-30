@@ -13,3 +13,7 @@ constraints:
   X:
     not:
       regex: "asSequence"
+note: >-
+  For a large list filtered and mapped into an output list, try asSequence before the
+  transformations and toList at the end. Check that callers do not depend on running
+  every filter before any mapping.

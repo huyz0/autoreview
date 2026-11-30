@@ -9,3 +9,7 @@ metadata:
     - "https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/with-lock.html"
 rule:
   pattern: $LOCK.lock()
+note: >-
+  For suspending code that updates shared state, put the critical section in
+  mutex.withLock { ... }. Scoped unlocking releases the mutex on cancellation or failure
+  after acquisition.

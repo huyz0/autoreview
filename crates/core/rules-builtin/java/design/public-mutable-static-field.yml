@@ -14,3 +14,7 @@ rule:
 constraints:
   MODS:
     regex: "^public static$"
+note: >-
+  Instead of exposing a public mutable timeout, pass configuration to the services that
+  use it. If the value really is fixed, publish it as a constant. Keep shared mutation
+  behind an owner when runtime changes are required.

@@ -32,3 +32,6 @@ rule:
         - kind: const_item
         - kind: static_item
         - kind: gen_block
+note: >-
+  When fetching a list of feeds, construct one reqwest::Client before the loop and use
+  its get method for each request so connections can be reused.

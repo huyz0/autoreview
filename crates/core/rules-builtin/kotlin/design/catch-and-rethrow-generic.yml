@@ -12,3 +12,7 @@ rule:
         throw RuntimeException($$$ARGS)
       }
     selector: try_expression
+note: >-
+  If a file error crosses a repository boundary, retain the original exception when the
+  API already exposes it. Otherwise wrap it in a domain-specific failure with the
+  original as its cause.

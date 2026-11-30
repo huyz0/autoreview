@@ -17,3 +17,6 @@ rule:
     - pattern:
         context: "class W { val x: Array<Boolean> = arrayOf() }"
         selector: user_type
+note: >-
+  When allocating samples for a histogram, use IntArray(bucketCount) to avoid boxing
+  each value. Keep the generic array when an API contract requires it.

@@ -10,3 +10,7 @@ kind: threshold
 metric: cyclomatic-complexity
 threshold: 10
 message: "High cyclomatic complexity"
+note: >-
+  This estimates independent control-flow paths by adding one to the branch count. For
+  example, move several independent export formats from one dispatcher into named format
+  handlers. Keep the cases for each format near its handler.

@@ -2,7 +2,7 @@ id: typescript-command-injection-concat
 language: TypeScript
 category: security
 severity: error
-message: A shell command built via string concatenation and passed to `child_process.exec`/`execSync` is vulnerable to command injection — `exec` always runs its argument through a shell. Use `execFile`/`spawn` with a separate argument array instead, which never invokes a shell.
+message: "This call builds shell source by concatenating strings. Use a fixed executable and pass validated values as separate arguments without invoking a shell."
 metadata:
   cwe: ["CWE-78"]
   owasp: ["A03:2021"]
@@ -18,3 +18,7 @@ rule:
 constraints:
   CMD:
     regex: '".*"\s*\+'
+note: >-
+  If a service selects a report format, map it to a known executable and options. Use
+  execFile or spawn with shell mode disabled and pass validated values through the
+  argument array.

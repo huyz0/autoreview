@@ -18,3 +18,7 @@ constraints:
   METHOD:
     kind: field_identifier
     regex: '^(read|read_exact|read_to_end|read_to_string|read_vectored|read_buf|read_buf_exact)$'
+note: >-
+  To read an existing settings file, use File::open so it is preserved. For in-place
+  updates, open with both read and write access and choose explicitly whether truncation
+  is intended.

@@ -51,3 +51,7 @@ rule:
         has:
           kind: import_statement
           regex: '^import\s*\{\s*LRUCache\s*\}\s*from\s*["'']lru-cache["'']'
+note: >-
+  For a cache keyed by user lookups, set max to the number of entries the service can
+  afford alongside its TTL. If it must be TTL-only, use ttlAutopurge and account for the
+  cost of expiry scheduling.

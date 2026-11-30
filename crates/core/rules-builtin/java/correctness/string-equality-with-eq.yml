@@ -12,3 +12,7 @@ rule:
 constraints:
   STR:
     kind: string_literal
+note: >-
+  For a status loaded from a request, use "ready".equals(status) to compare text
+  content. Identity comparison can give a different result for two string objects
+  containing the same text.

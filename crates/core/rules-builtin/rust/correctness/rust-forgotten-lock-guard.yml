@@ -48,3 +48,7 @@ constraints:
   GUARD_TYPE:
     kind: generic_type
     regex: '^(::\s*)?std\s*::\s*sync\s*::\s*(MutexGuard|RwLockReadGuard|RwLockWriteGuard)\s*<'
+note: >-
+  If a cache lock is needed only during insertion, put the insertion in an inner scope
+  or call drop(guard) immediately after it. Forgetting the guard prevents later callers
+  from acquiring the lock.

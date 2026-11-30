@@ -17,3 +17,6 @@ constraints:
   ZERO:
     kind: integer_literal
     regex: '^(0[0_]*|0[xob][0_]*0[0_]*)([iu](8|16|32|64|128|size))?$'
+note: >-
+  If a worker count comes from config, use NonZeroUsize::new(count). Convert None into a
+  configuration error or apply the documented default before starting workers.

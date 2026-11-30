@@ -19,3 +19,7 @@ constraints:
     regex: '^assert(Equals|Same|ArrayEquals)$'
   VALUE:
     kind: identifier
+note: >-
+  For a unit test that computes the total, assertEquals the independently calculated
+  fixture total against the result. Reusing the result as expected makes the test pass
+  regardless of the calculation.

@@ -12,3 +12,7 @@ constraints:
     regex: "^(trace|debug|info|warn|error)$"
   MSG:
     regex: '".*"\s*\+'
+note: >-
+  Use log.debug("Loaded account {}", accountId) for a debug event so the logger can
+  defer formatting. Guard an expensive calculation separately when preparing its
+  argument would still run eagerly.

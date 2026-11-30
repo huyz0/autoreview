@@ -2,7 +2,7 @@ id: go-tls-verification-disabled
 language: Go
 category: security
 severity: error
-message: InsecureSkipVerify disables TLS certificate validation entirely, making the connection vulnerable to man-in-the-middle attacks. Only acceptable in tests against a known-safe endpoint.
+message: "InsecureSkipVerify disables the default certificate and hostname checks. Keep verification enabled and trust the appropriate CA."
 metadata:
   cwe: ["CWE-295"]
   owasp: ["A02:2021"]
@@ -15,3 +15,7 @@ rule:
     - pattern: "$C{$$$A, InsecureSkipVerify: true}"
     - pattern: "$C{InsecureSkipVerify: true, $$$B}"
     - pattern: "$C{InsecureSkipVerify: true}"
+note: >-
+  If a test server uses a private CA, trust the test CA in that client's RootCAs and
+  connect with the expected hostname. Production endpoints should retain chain and
+  hostname verification too.

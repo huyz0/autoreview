@@ -3,7 +3,7 @@ language: Kotlin
 category: correctness
 severity: warning
 semantic: true
-message: "`async { }`'s result (a `Deferred`) is discarded instead of assigned — since `async` doesn't propagate an exception until `.await()` is called, a failure inside this block is silently swallowed with no signal anything went wrong, and any work it started is never awaited or joined. If the result truly isn't needed, use `launch { }` instead (which does report exceptions eagerly); otherwise keep the `Deferred` and call `.await()` on it."
+message: "The Deferred returned by async is discarded. Await it when its result is needed, or use a scoped launch for work that has no result."
 metadata:
   references:
     - "https://kotlinlang.org/docs/exception-handling.html#coroutineexceptionhandler"
@@ -19,3 +19,7 @@ rule:
         selector: call_expression
       inside:
         kind: statements
+note: >-
+  If a coroutine loads a user needed for the response, keep its Deferred and await it
+  before building the response. Use launch for work with no returned value when the
+  parent scope owns completion and failure.

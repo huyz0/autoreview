@@ -12,3 +12,7 @@ rule:
       has:
         field: name
         regex: ^main$
+note: >-
+  If argument handling fails inside a helper, return an error outcome. Let the CLI entry
+  point choose the process status so callers and tests can still handle the failure
+  normally.

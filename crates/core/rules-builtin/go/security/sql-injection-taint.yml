@@ -22,3 +22,7 @@ sinks:
   - call: Exec
   - call: ExecContext
 sanitizers: []
+note: >-
+  For a lookup by account ID, keep the SQL fixed and pass the ID as a separate argument
+  to QueryContext, using the placeholder syntax for your database driver. When a request
+  controls sort order, map it to a fixed list of column expressions.

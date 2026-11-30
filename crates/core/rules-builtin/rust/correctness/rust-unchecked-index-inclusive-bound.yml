@@ -24,3 +24,7 @@ constraints:
   ACCESS:
     kind: field_identifier
     regex: '^get_unchecked(_mut)?$'
+note: >-
+  To read the final available byte, use bytes.get(index) and handle None. If you must
+  keep an unchecked access, prove index < bytes.len() for the same unchanged slice at
+  the access.

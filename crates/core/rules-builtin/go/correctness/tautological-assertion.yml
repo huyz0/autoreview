@@ -21,3 +21,7 @@ constraints:
     regex: '^(assert|require)$'
   VALUE:
     kind: identifier
+note: >-
+  If a handler computes a status code, compare it to http.StatusAccepted or another
+  independently specified expected value. Passing the actual value as both arguments
+  cannot catch the regression.

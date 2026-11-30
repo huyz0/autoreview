@@ -2,7 +2,7 @@ id: go-test-without-assertions
 language: Go
 category: correctness
 severity: warning
-message: This test function has no assertion (t.Error/t.Errorf/t.Fatal/t.Fatalf, testify assert/require) and no subtests (t.Run) — it will always pass regardless of what the code under test does, giving false confidence. Add an assertion, or remove the test if it's no longer needed.
+message: "This test has no recognized assertion or subtest. Check that the intended behavior is verified, including any failure reported by helpers."
 rule:
   all:
     - kind: function_declaration
@@ -18,3 +18,7 @@ rule:
           stopBy: end
           kind: call_expression
           regex: ^t\.(Error|Errorf|Fatal|Fatalf|Run)\(|^(assert|require)\.\w+\(
+note: >-
+  After calling a parser, check both the error and a field from the decoded result that
+  the test is meant to protect. If a helper already reports failures through testing.T,
+  make that contract clear at the call site.

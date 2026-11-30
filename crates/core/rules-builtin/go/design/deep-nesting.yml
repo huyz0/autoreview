@@ -10,3 +10,7 @@ kind: threshold
 metric: deep-nesting
 threshold: 4
 message: "Deep nesting"
+note: >-
+  This measures how deeply control blocks nest. For example, in a loop, continue on
+  ineligible records and handle valid records at the outer loop level. Preserve the
+  guard conditions and evaluation order.

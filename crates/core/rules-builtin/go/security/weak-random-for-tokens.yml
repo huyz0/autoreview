@@ -16,3 +16,6 @@ rule:
 constraints:
   NAME:
     regex: (?i)(token|session|csrf|nonce)
+note: >-
+  When issuing session or reset tokens, draw bytes from crypto/rand and encode them for
+  use in the response. Keep math/rand for non-security uses such as jitter.

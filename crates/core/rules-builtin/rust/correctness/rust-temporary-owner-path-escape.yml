@@ -56,3 +56,7 @@ constraints:
   COPY:
     kind: field_identifier
     regex: '^(to_path_buf|to_owned)$'
+note: >-
+  If a later step consumes a temporary export, return the temporary file owner and
+  obtain its path when invoking the consumer. If the output must survive owner cleanup,
+  persist it and handle the persistence error.

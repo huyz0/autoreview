@@ -7,3 +7,7 @@ rule:
   any:
     - pattern: $F($A, $B, $C, $D)
     - pattern: $F($A, $B, $C, $D, $$$MORE)
+note: >-
+  For a Kotlin call with timeout and retry values of the same type, write named
+  arguments such as timeoutMs and maxAttempts. For a Java API that cannot accept Kotlin
+  named arguments, use a builder or a named wrapper when available.

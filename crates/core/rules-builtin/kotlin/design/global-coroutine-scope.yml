@@ -9,3 +9,7 @@ rule:
     - pattern: GlobalScope.async { $$$BODY }
     - pattern: GlobalScope.launch($$$ARGS)
     - pattern: GlobalScope.async($$$ARGS)
+note: >-
+  For work owned by a request or component, launch from that owner's scope so it is
+  canceled with the owner. Use an explicitly managed application scope for intentionally
+  longer-lived work.

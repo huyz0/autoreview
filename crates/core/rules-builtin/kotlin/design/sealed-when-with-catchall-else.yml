@@ -18,3 +18,7 @@ rule:
         stopBy: end
         kind: when_entry
         regex: "^else"
+note: >-
+  For a sealed load result, name the Success, Failure, and Pending branches explicitly.
+  A new subtype then receives a compiler exhaustiveness check. Keep a fallback if the
+  subject is open and unknown cases are part of the contract.

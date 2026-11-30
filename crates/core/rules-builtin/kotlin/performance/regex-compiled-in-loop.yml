@@ -8,3 +8,7 @@ rule:
     context: "class W { fun w() { val $R = Regex($$$ARGS) } }"
     selector: property_declaration
   inside: { kind: for_statement, stopBy: end }
+note: >-
+  If every input line uses the same regular expression, create the compiled pattern
+  before the loop. Keep compilation inside only when the pattern genuinely depends on
+  that input.

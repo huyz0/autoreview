@@ -10,3 +10,7 @@ rule:
       $A, $B := $DB.Query($$$ARGS)
       $$$
     }
+note: >-
+  If a list endpoint reads each customer's details in a loop, collect the IDs and issue
+  a batched query. Match the returned rows by ID and preserve the behavior for missing
+  customer records.

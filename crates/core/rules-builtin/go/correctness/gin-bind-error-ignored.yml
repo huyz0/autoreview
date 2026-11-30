@@ -18,3 +18,7 @@ rule:
     - pattern:
         context: "func f() { $C.ShouldBind($$$ARGS) }"
         selector: expression_statement
+note: >-
+  In a JSON write handler, use ShouldBindJSON and return a bad-request response on error
+  before reading the parsed struct. If using BindJSON, respect the response Gin already
+  wrote and return from the handler.

@@ -6,3 +6,7 @@ kind: threshold
 metric: data-class-min-accessors
 threshold: 3
 message: "Possible Data Class (all trivial accessors, no other behavior)"
+note: >-
+  The accessor threshold helps identify classes made up of fields and trivial accessors.
+  For example, keep a plain event payload as an explicit DTO, or move a balance
+  invariant into the account class that owns the related state.

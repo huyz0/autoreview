@@ -12,3 +12,6 @@ after:
 unless:
   - call: unlock
 checkBeforeReturn: true
+note: >-
+  If a locked lookup returns early on a cache hit, place the lookup inside lock.withLock
+  { ... }. The same scoped block also releases the lock if loading the value throws.

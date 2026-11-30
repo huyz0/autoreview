@@ -22,3 +22,6 @@ rule:
           has:
             stopBy: end
             kind: call_expression
+note: >-
+  For a private backend, put the private CA in the client's trust store and connect
+  using the certified hostname. Keep both certificate-chain and hostname checks enabled.

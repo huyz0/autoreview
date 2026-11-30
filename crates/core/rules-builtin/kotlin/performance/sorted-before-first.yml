@@ -14,3 +14,7 @@ rule:
   pattern:
     context: 'fun sample() { $ITEMS.sorted().firstOrNull() }'
     selector: call_expression
+note: >-
+  To select the lowest score, call minOrNull and define what should happen when there is
+  no score. For objects ordered by a field, use a minimum operation with the required
+  comparator and tie behavior.

@@ -22,3 +22,7 @@ rule:
             - kind: arrow_function
             - kind: function_expression
           regex: '^async(?:\s*\(|\s+[$A-Za-z_])'
+note: >-
+  If a promise wrapper awaits fetch and decoding, make the wrapper an async function and
+  return the decoded value. Use a synchronous Promise executor only when adapting a
+  callback API, and send its callback error to reject.

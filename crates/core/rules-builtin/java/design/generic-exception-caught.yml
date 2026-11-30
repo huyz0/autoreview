@@ -9,3 +9,7 @@ rule:
     stopBy: end
     kind: type_identifier
     regex: ^(Exception|Throwable)$
+note: >-
+  In a parser, catch the exception that means invalid input and return the corresponding
+  bad-input result. Let unrelated failures propagate unless this is the boundary that
+  reports unexpected failures.

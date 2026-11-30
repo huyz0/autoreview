@@ -19,3 +19,7 @@ constraints:
     any:
       - kind: arrow_function
       - kind: function_expression
+note: >-
+  Keep const onResize = () => updateLayout() and pass onResize to both addEventListener
+  and removeEventListener with the same capture option. A second arrow function creates
+  a different listener.

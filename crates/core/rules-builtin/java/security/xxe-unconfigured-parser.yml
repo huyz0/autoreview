@@ -3,7 +3,7 @@ language: Java
 category: security
 severity: warning
 kind: call-sequence
-message: "An XML parser factory was created and used to parse without first disabling external entity resolution — by default, `DocumentBuilderFactory`/`SAXParserFactory`/`XMLInputFactory` will fetch and expand external entities/DTDs referenced inside the XML it parses (XXE), letting an attacker read local files, trigger SSRF against internal services, or exhaust memory (a billion-laughs entity bomb) just by controlling the XML being parsed. Call `setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true)` (or the equivalent `setExpandEntityReferences(false)`/`XMLConstants.FEATURE_SECURE_PROCESSING`) on the factory before parsing."
+message: Configure the XML parser to reject DTDs or block external resource access before parsing untrusted XML.
 metadata:
   cwe: ["CWE-611"]
   owasp: ["A05:2021"]
@@ -18,3 +18,8 @@ unless:
   - call: setXIncludeAware
 before:
   - call: parse
+note: >-
+  For an XML upload that uses DocumentBuilderFactory and does not require a DTD, set
+  http://apache.org/xml/features/disallow-doctype-decl to true before creating the
+  builder. Reject the upload if the parser cannot apply the required setting. For other
+  factory APIs, use their documented DTD and external-access restrictions.

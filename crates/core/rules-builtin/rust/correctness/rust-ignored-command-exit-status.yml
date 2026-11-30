@@ -43,3 +43,7 @@ constraints:
   RUN:
     kind: field_identifier
     regex: '^(status|output)$'
+note: >-
+  When a child process generates a report, check that the status returned by status()?
+  is successful before consuming that report. The question mark handles a spawn or wait
+  error, while success() checks the child result.

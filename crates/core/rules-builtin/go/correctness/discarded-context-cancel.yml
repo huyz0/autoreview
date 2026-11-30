@@ -29,3 +29,7 @@ rule:
 constraints:
   FACTORY:
     regex: '^(WithCancel|WithCancelCause|WithDeadline|WithDeadlineCause|WithTimeout|WithTimeoutCause)$'
+note: >-
+  After context.WithTimeout for a database call, bind the second result and defer
+  cancel() in the owning function. This releases the context resources promptly when the
+  query returns.

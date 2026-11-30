@@ -7,3 +7,6 @@ rule:
   pattern:
     context: "func w() { for $INIT; $COND; $POST { $S = $S + $X } }"
     selector: for_statement
+note: >-
+  For a function joining formatted names, use a strings.Builder and write each part and
+  delimiter in order. Use strings.Join directly when the parts already exist as strings.

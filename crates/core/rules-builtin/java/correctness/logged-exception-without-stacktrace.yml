@@ -17,3 +17,7 @@ rule:
 constraints:
   METHOD:
     regex: "^(error|warn)$"
+note: >-
+  If loading settings fails, give the logger a message with the operation and pass the
+  Throwable itself, such as log.error("Settings load failed", e). The exception argument
+  preserves the cause chain.

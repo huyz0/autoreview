@@ -17,3 +17,7 @@ sources:
 sinks:
   - call: sqlx::raw_sql
     argPositions: [0]
+note: >-
+  For a search endpoint, decode the search term as a typed query field, keep the SQL
+  fixed, and bind the term through sqlx::query(...).bind(term). Use predefined queries
+  when callers can select a sort order.

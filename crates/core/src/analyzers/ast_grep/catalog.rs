@@ -167,6 +167,21 @@ pub fn find_rule_definition(
     if let Some(definition) = super::super::artifact_policy::rules().find(|rule| rule.id == rule_id).and_then(super::super::artifact_policy::Rule::definition) {
         return Some(definition);
     }
+    if let Some(rule) = super::super::rust_review::rust_review_rule(rule_id) {
+        let details = serde_json::json!({
+            "id": rule.id, "kind": "rust", "category": rule.category, "language": "Rust",
+            "semantic": rule.semantic, "title": rule.title, "message": rule.message,
+            "references": [rule.reference],
+        });
+        return Some(RuleDefinition {
+            id: rule.id.into(),
+            source_label: "builtin".into(),
+            kind: "rust".into(),
+            category: rule.category.into(),
+            semantic: rule.semantic,
+            yaml: serde_yaml::to_string(&details).ok()?,
+        });
+    }
     for root in rule_roots(registered_packs) {
         let source_label = match &root {
             RuleRoot::Embedded(_) => "builtin".to_string(),

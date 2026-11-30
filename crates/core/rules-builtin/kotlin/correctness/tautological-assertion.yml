@@ -23,3 +23,6 @@ constraints:
     kind: value_argument
     has:
       kind: simple_identifier
+note: >-
+  If a test parses a record, compare a parsed field to the expected fixture value.
+  Checking the same parsed field on both sides cannot catch a bad decode.

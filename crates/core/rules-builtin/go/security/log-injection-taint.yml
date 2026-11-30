@@ -19,3 +19,7 @@ sinks:
   - call: log.Println
   - call: log.Print
 sanitizers: []
+note: >-
+  When logging a rejected form value to a line-oriented log, use a fixed format and
+  quote the value with %q or use a structured logger whose encoder escapes line breaks.
+  Keep secrets out of the event fields.

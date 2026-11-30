@@ -11,3 +11,7 @@ rule:
     - pattern: $RECV.mkdirs();
     - pattern: $RECV.renameTo($TARGET);
     - pattern: $RECV.createNewFile();
+note: >-
+  When creating a cache directory, use Files.createDirectories to report I/O failures as
+  exceptions, or check mkdirs() and verify the directory already exists before
+  continuing.

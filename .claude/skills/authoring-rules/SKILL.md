@@ -66,6 +66,14 @@ whether a pattern is real, which `autoreview rules mine --from-*` cannot.
    per kind, the category taxonomy, and severity levels — don't guess these,
    they're validated exactly by `autoreview rules packs validate`.
 
+   - Write a diagnostic that says what the match shows. Add a `note` with
+     a representative use case, a concrete fix, and any conditions that
+     affect it. Verify API names and behavior against the relevant source or
+     documentation. If the rule is heuristic, identify the fact a reviewer
+     still needs to check.
+   - Record the settings that govern this rule in the pack documentation.
+     Give the exact key or CLI flag, the default where applicable, and a
+     small example of enabling, tuning, or verifying the rule.
    - **Rule pack path**: create (or extend) a local directory with a
      `rulepack.yaml` manifest (`id`, `version`, `description`) and one YAML
      file per rule, organized however the existing packs in this repo are

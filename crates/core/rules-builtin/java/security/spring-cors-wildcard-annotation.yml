@@ -13,3 +13,7 @@ rule:
   any:
     - pattern: '@CrossOrigin(origins = "*")'
     - pattern: '@CrossOrigin("*")'
+note: >-
+  For a browser app hosted on a known origin, set that origin explicitly on the
+  controller or in shared CORS configuration. Test both the expected origin and an
+  unrelated one.

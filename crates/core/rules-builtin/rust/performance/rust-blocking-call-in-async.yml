@@ -34,3 +34,7 @@ rule:
 constraints:
   CALL:
     regex: '^(::\s*)?std\s*::\s*(thread\s*::\s*sleep|fs\s*::\s*(read|read_to_string|write))$'
+note: >-
+  In an async polling task, use tokio::time::sleep so other tasks can run while it
+  waits. For a synchronous library operation without an async equivalent, use
+  spawn_blocking and await the result.

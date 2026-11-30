@@ -28,3 +28,7 @@ rule:
           stopBy: end
           kind: import_spec
           regex: '^"database/sql"$'
+note: >-
+  After scanning a list of rows, check rows.Err() before returning the list. If the
+  underlying connection failed, the caller can then distinguish a partial list from a
+  complete one.

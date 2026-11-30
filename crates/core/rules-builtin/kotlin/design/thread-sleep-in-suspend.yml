@@ -9,3 +9,6 @@ rule:
     stopBy: {any: [{kind: function_declaration}, {kind: anonymous_function}]}
     kind: function_declaration
     has: {kind: modifiers, has: {kind: function_modifier, regex: ^suspend$}}
+note: >-
+  When a suspending retry loop waits before its next attempt, use delay so other
+  coroutines can use the dispatcher thread during the wait.

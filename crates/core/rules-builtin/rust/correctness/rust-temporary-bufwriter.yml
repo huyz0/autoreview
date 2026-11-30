@@ -13,3 +13,7 @@ metadata:
     - https://doc.rust-lang.org/std/io/struct.BufWriter.html
 rule:
   pattern: std::io::BufWriter::new($WRITER).write_all($BYTES)
+note: >-
+  For an export, bind BufWriter to a local, write all records, then call writer.flush()?
+  before returning success. When durable storage is required, separately request
+  synchronization from the underlying file.

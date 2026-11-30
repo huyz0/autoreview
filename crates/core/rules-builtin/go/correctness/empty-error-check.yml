@@ -11,3 +11,7 @@ rule:
     - pattern: |
         if $INIT; $ERR != nil {
         }
+note: >-
+  If lookup(id) can fail, return its error or handle the specific condition and select a
+  fallback. An empty if err != nil block lets the caller proceed as though the lookup
+  succeeded.

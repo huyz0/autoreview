@@ -27,3 +27,7 @@ rule:
 constraints:
   BUILD:
     regex: '^(build|buildAsync)$'
+note: >-
+  When caching lookups for arbitrary account IDs, set maximumSize or a weight bound that
+  fits the service's memory budget. Add expiration when entries also have a freshness
+  limit.

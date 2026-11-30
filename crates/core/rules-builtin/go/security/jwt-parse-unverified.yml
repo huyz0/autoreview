@@ -2,7 +2,7 @@ id: go-jwt-parse-unverified
 language: Go
 category: security
 severity: error
-message: jwt.ParseUnverified skips signature verification entirely — any attacker-supplied token is accepted as valid. Use jwt.Parse/ParseWithClaims with a real key function instead.
+message: "ParseUnverified does not authenticate the token. Verify the signature and required claims before trusting the parsed identity."
 metadata:
   cwe: ["CWE-347"]
   owasp: ["A02:2021"]
@@ -11,3 +11,7 @@ metadata:
     - "https://cwe.mitre.org/data/definitions/347.html"
 rule:
   pattern: $TOK, $$$REST := jwt.ParseUnverified($$$ARGS)
+note: >-
+  Before using token claims to select an account, verify the signature through Parse or
+  ParseWithClaims using a trusted key. Restrict accepted algorithms and validate the
+  expected issuer, audience, and expiration policy.

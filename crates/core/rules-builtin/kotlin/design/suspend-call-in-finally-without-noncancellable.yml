@@ -18,3 +18,7 @@ rule:
     stopBy: {any: [{kind: function_declaration}, {kind: anonymous_function}]}
     kind: function_declaration
     has: {kind: modifiers, has: {kind: function_modifier, regex: ^suspend$}}
+note: >-
+  For a suspending close that must finish after cancellation, wrap only that cleanup in
+  withContext(NonCancellable) and keep it bounded. Use ordinary finally for cleanup that
+  does not suspend.
