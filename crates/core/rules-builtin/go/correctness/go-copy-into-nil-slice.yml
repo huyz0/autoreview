@@ -1,0 +1,35 @@
+id: go-copy-into-nil-slice
+language: Go
+kind: pattern
+category: correctness
+severity: warning
+message: The destination slice was declared without a value and has length zero. Allocate its length before copying, or clone the source slice.
+rule:
+  all:
+    - kind: var_declaration
+    - not:
+        has:
+          kind: var_spec
+          has:
+            field: value
+            kind: expression_list
+    - precedes:
+        kind: expression_statement
+        has:
+          pattern: copy($DEST, $SRC)
+    - any:
+        - pattern: var $DEST []$TYPE
+        - pattern: var $DEST, $OTHER []$TYPE
+        - pattern: var $OTHER, $DEST []$TYPE
+constraints:
+  DEST:
+    kind: identifier
+  SRC:
+    any:
+      - kind: identifier
+      - all:
+          - kind: selector_expression
+          - not:
+              has:
+                stopBy: end
+                kind: call_expression
