@@ -12,7 +12,8 @@ mod prisma;
 mod promise_value;
 mod rabbitmq;
 mod react;
-mod web;
+mod testing_library;
+pub(super) mod web;
 mod web_markup;
 
 pub use outbox::run_outbox_policy;
@@ -45,10 +46,13 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::PAGINATION_RULE,
         &java::NULLABILITY_REGRESSION_RULE,
         &jest::RULE,
+        &testing_library::USER_EVENT_RULE,
+        &testing_library::WAIT_FOR_RULE,
         &node_tls::RULE,
         &node_tls::JAVASCRIPT_RULE,
         &node_tls::TYPESCRIPT_RULE,
         &react::INTERVAL_RULE,
+        &react::LISTENER_RULE,
         &prisma::RULE,
         &rabbitmq::RULE,
         &go_cancel::JWT_RULE,
@@ -99,6 +103,7 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
+        web_findings.extend(testing_library::inspect(root, path, source, file));
         web_findings.extend(node_security::inspect(path, source, file));
         web_findings.extend(node_tls::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));

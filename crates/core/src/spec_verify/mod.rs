@@ -34,7 +34,7 @@ fn build_spec_verify_prompt(spec: &AcceptanceSpec, diff_text: &str) -> String {
         Change intent: {}\n\nAcceptance criteria to check, in order:\n{}\n\n\
         The diff:\n```diff\n{}\n```\n\n\
         For EACH criterion above, decide: \"satisfied\" (the diff clearly does this), \"not-satisfied\" (the diff clearly does NOT do this), or \"uncertain\" (the diff/surrounding code doesn't settle it either way — prefer this over guessing). \
-        Respond with ONLY a fenced ```json block containing a JSON array with exactly {} object(s), one per criterion in the same order, of the exact shape \
+        Copy each criterion's text exactly. Respond with ONLY a fenced ```json block containing a JSON array with exactly {} object(s), one per criterion in the same order, of the exact shape \
         [{{\"criterion\": \"...\", \"verdict\": \"satisfied\"|\"not-satisfied\"|\"uncertain\", \"evidence\": \"one sentence citing what you saw (or didn't see) in the diff\"}}].",
         spec.intent,
         numbered,
@@ -47,6 +47,7 @@ pub struct SpecVerifyResult {
     pub results: Vec<CriterionResult>,
     pub usage: Usage,
     pub wall_ms: u64,
+    pub completed: bool,
 }
 
 fn uncertain_fallback(spec: &AcceptanceSpec, reason: &str, usage: Usage, wall_ms: u64) -> SpecVerifyResult {
@@ -54,6 +55,7 @@ fn uncertain_fallback(spec: &AcceptanceSpec, reason: &str, usage: Usage, wall_ms
         results: spec.criteria.iter().map(|c| CriterionResult { criterion: c.clone(), verdict: CriterionVerdict::Uncertain, evidence: reason.to_string() }).collect(),
         usage,
         wall_ms,
+        completed: false,
     }
 }
 
@@ -80,7 +82,9 @@ pub fn run_spec_verify(backend: &dyn AgentBackend, spec: &AcceptanceSpec, diff_t
 
     let parsed = extract_last_fenced_block(&invoked.final_text).and_then(|block| serde_json::from_str::<Vec<CriterionResult>>(block).ok());
     match parsed {
-        Some(results) if results.len() == spec.criteria.len() => SpecVerifyResult { results, usage: invoked.usage, wall_ms: invoked.wall_ms },
+        Some(results) if results.iter().map(|result| &result.criterion).eq(spec.criteria.iter()) => {
+            SpecVerifyResult { results, usage: invoked.usage, wall_ms: invoked.wall_ms, completed: true }
+        }
         _ => uncertain_fallback(spec, "verification response did not match the expected contract (missing or malformed JSON array)", invoked.usage, invoked.wall_ms),
     }
 }
@@ -120,6 +124,7 @@ mod tests {
         let backend = ScriptedBackend { responses: RefCell::new(vec![Ok(response.to_string())]) };
         let result = run_spec_verify(&backend, &spec, "diff text", "haiku", 4, Path::new("/repo"));
         assert_eq!(result.results.len(), 2);
+        assert!(result.completed);
         assert_eq!(result.results[0].verdict, CriterionVerdict::Satisfied);
         assert_eq!(result.results[1].verdict, CriterionVerdict::NotSatisfied);
     }
@@ -130,6 +135,7 @@ mod tests {
         let backend = ScriptedBackend { responses: RefCell::new(vec![]) };
         let result = run_spec_verify(&backend, &spec, "diff text", "haiku", 4, Path::new("/repo"));
         assert_eq!(result.results.len(), 3, "a failed call must still report one uncertain verdict per criterion, not zero");
+        assert!(!result.completed);
         assert!(result.results.iter().all(|r| r.verdict == CriterionVerdict::Uncertain));
     }
 
@@ -155,5 +161,21 @@ mod tests {
         let result = run_spec_verify(&backend, &spec, "diff text", "haiku", 4, Path::new("/repo"));
         assert_eq!(result.results.len(), 2);
         assert!(result.results.iter().all(|r| r.verdict == CriterionVerdict::Uncertain));
+    }
+
+    #[test]
+    fn repeated_criterion_does_not_count_as_complete_verification() {
+        let spec = make_spec(vec!["A", "B"]);
+        let response = r#"```json
+[
+    {"criterion": "A", "verdict": "satisfied", "evidence": "yes"},
+    {"criterion": "A", "verdict": "satisfied", "evidence": "yes"}
+]
+```"#;
+        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok(response.into())]) };
+        let result = run_spec_verify(&backend, &spec, "diff text", "haiku", 4, Path::new("/repo"));
+        assert!(!result.completed);
+        assert_eq!(result.results[1].criterion, "B");
+        assert_eq!(result.results[1].verdict, CriterionVerdict::Uncertain);
     }
 }

@@ -9,7 +9,7 @@
 //! separate package-resolution strategies — see `autoreview_archgraph`'s
 //! own module doc for why) and their findings are simply concatenated.
 
-mod web;
+pub(super) mod web;
 
 use std::collections::HashSet;
 use std::path::Path;

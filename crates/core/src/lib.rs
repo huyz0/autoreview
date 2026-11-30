@@ -27,13 +27,16 @@ pub use analyzers::ast_grep::{find_rule_definition, list_builtin_rules, run_ast_
 pub use analyzers::bidi_check::run_bidi_control_character_check;
 pub use analyzers::cargo_audit::run_cargo_audit;
 pub use analyzers::npm_audit::{audit_npm_lock, NpmAdvisories};
+pub use analyzers::npm_package::{check_npm_package_manifest, run_npm_package_completeness, NpmPackageCheck, NpmPackageReview};
 pub use analyzers::cargo_review::run_cargo_review;
 pub use analyzers::workflow_policy::run_workflow_policy;
+pub use analyzers::workflow_contracts::{is_workflow_path, run_workflow_contracts, RULE_ID as WORKFLOW_CONTRACT_RULE_ID};
 pub use analyzers::workflow_security::run_workflow_security;
 pub use analyzers::spring_session_policy::run_spring_session_policy;
-pub use analyzers::postgres_migrations::run_postgres_migration_policy;
+pub use analyzers::postgres_migrations::{run_postgres_migration_policy, run_postgres_required_column_policy};
 pub use analyzers::protobuf_schema::run_protobuf_policy;
 pub use analyzers::locale_catalogs::run_locale_catalog_policy;
+pub use analyzers::mybatis_mapper::run_mybatis_mapper_policy;
 pub use analyzers::clippy::{run_clippy, run_clippy_with_status, ClippyRun};
 pub use analyzers::rust_review::{run_rust_review, rust_review_rule, rust_review_semantic_ids};
 pub use analyzers::churn::{detect_shotgun_surgery, run_divergent_change_check};

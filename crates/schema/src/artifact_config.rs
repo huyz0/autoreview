@@ -9,17 +9,33 @@ pub struct ArtifactChecksConfig {
     pub github_actions_script_inputs: bool,
     #[serde(default)]
     pub github_actions_least_privilege: bool,
+    #[serde(default)]
+    pub github_actions_workflow_contracts: bool,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
+    pub npm_package_completeness: Vec<String>,
+    #[serde(default)]
     pub transactional_postgres_migrations: Vec<String>,
+    #[serde(default)]
+    pub postgres_required_columns: Option<PostgresRequiredColumns>,
     #[serde(default)]
     pub locale_catalogs: Vec<LocaleCatalogConfig>,
     #[serde(default)]
     pub protobuf_compatibility: Vec<String>,
     #[serde(default)]
+    pub open_api_compatibility: Vec<String>,
+    #[serde(default)]
+    pub mybatis_named_record_arguments: Vec<String>,
+    #[serde(default)]
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PostgresRequiredColumns {
+    pub schema: String,
+    pub migrations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

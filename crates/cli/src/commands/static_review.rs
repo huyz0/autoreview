@@ -2,18 +2,18 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
-use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, FileChange, ResolvedRulePack};
+use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig};
 
 pub(super) struct ReviewInput<'a> {
     pub repo_root: &'a Path,
     pub source_root: &'a Path,
-    pub files: &'a [FileChange],
     pub aspects: Option<&'a [String]>,
     pub audit_rust_deps: bool,
     pub tier4_go: bool,
     pub artifact_checks: &'a ArtifactChecksConfig,
+    pub workflow_paths: Option<&'a [String]>,
 }
 
 impl ReviewInput<'_> {
@@ -76,7 +76,7 @@ fn record_warning(warnings: &mut Vec<String>, message: String) {
 }
 
 
-fn record_tool_issue(
+pub(super) fn record_tool_issue(
     warnings: &mut Vec<String>, coverage: &mut Vec<AnalysisCoverageIssue>,
     tool: &str, reason: &str, message: String,
 ) {
@@ -123,9 +123,38 @@ fn artifact_findings(
     if !input.wants("correctness") {
         return findings;
     }
+    if checks.github_actions_workflow_contracts {
+        match autoreview_core::run_workflow_contracts(root, input.workflow_paths.unwrap_or(paths)) {
+            Ok(result) => {
+                findings.extend(result.findings);
+                for issue in result.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(warnings, coverage, "actionlint", "tool_failed",
+                format!("GitHub Actions workflow contract check unavailable: {error:#}")),
+        }
+    }
+    match autoreview_core::run_npm_package_completeness(root, paths, &checks.npm_package_completeness) {
+        Ok(result) => {
+            findings.extend(result.findings);
+            for issue in result.coverage {
+                record_warning(warnings, issue.detail.clone());
+                coverage.push(issue);
+            }
+        }
+        Err(error) => record_tool_issue(warnings, coverage, "autoreview-npm-package",
+            "policy_failed", format!("npm package completeness failed: {error:#}")),
+    }
     findings.extend(autoreview_core::run_locale_catalog_policy(
         root, paths, &checks.locale_catalogs,
     ));
+    match autoreview_core::run_mybatis_mapper_policy(root, paths, &checks.mybatis_named_record_arguments) {
+        Ok(items) => findings.extend(items),
+        Err(error) => record_tool_issue(warnings, coverage, "autoreview-mybatis",
+            "policy_failed", format!("MyBatis mapper policy failed: {error:#}")),
+    }
     for (name, result) in [
         ("PostgreSQL migration", autoreview_core::run_postgres_migration_policy(
             root, paths, &checks.transactional_postgres_migrations,
@@ -339,7 +368,6 @@ fn cross_file(
     let ReviewInput {
         repo_root,
         source_root,
-        files,
         tier4_go,
         ..
     } = *input;
@@ -371,7 +399,6 @@ fn cross_file(
         coverage.push(issue);
     }
     findings.extend(autoreview_core::run_framework_checks(source_root, changed_files));
-    findings.extend(autoreview_core::detect_shotgun_surgery(files));
     findings.extend(autoreview_core::run_divergent_change_check(
         source_root,
         changed_files,

@@ -5,7 +5,7 @@ pub(super) mod node_calls;
 pub(super) mod scoped_policy;
 pub(super) mod string_flow;
 
-pub(super) use bindings::BindingScopes;
+pub(in crate::analyzers) use bindings::BindingScopes;
 
 use std::path::Path;
 

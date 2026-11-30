@@ -96,8 +96,12 @@ verify the configuration. Other artifact settings take these values.
 | Setting under `artifactChecks` | Value |
 | --- | --- |
 | `githubActionsScriptInputs`, `githubActionsLeastPrivilege` | Enable either workflow check with `true`. |
+| `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |
 | `localeCatalogs` | List entries with a `reference` locale file and its `translations` file paths. |
+| `npmPackageCompleteness` | List `package.json` globs of npm packages to check for omitted entry-point dependencies. |
+| `postgresRequiredColumns` | Provide a tracked `schema` SQL file and `migrations` globs. The merge-base schema establishes which tables existed before the changed migrations. Use schema-qualified table names and migrations ordered by repository path. |
 | `protobufCompatibility` | List the path globs of schemas to compare across the review base and head. |
+| `openApiCompatibility` | List tracked root OpenAPI document globs, such as `apis/*/openapi.yaml`. AutoReview compares the merge base and head with oasdiff, including changes in local files referenced by an unchanged root document. |
 | `outboxOperations` | List entries identifying `paths`, the imported `databaseWrite` operation, and the imported `brokerPublish` operation. |
 | `expressRoutePolicies` | List entries selecting `paths`, an HTTP `method`, and a `route`. Each entry can define `authorization`, `workload`, or `sharedResource` checks. |
 
@@ -105,6 +109,37 @@ Use the [artifact settings schema](../crates/schema/src/artifact_config.rs)
 for the nested fields. Spring Boot cookie checks are enabled by the detected
 `application*.properties` path. Use the rule description to check which
 setting or file detection applies.
+
+### Check npm package contents
+
+```yaml
+artifactChecks:
+  npmPackageCompleteness:
+    - "packages/*/package.json"
+```
+
+For each matching package touched by the diff, AutoReview uses npm's offline
+pack list to check whether published JavaScript entry points load existing
+relative files that the package omits. The rule checks static imports and
+re-exports, as well as direct `require` calls in top-level declarations and
+standalone statements. Use `--new-findings` to compare package contents with
+the merge base when a packaging change leaves the import line untouched.
+
+The rule requires npm on `PATH` and disables package scripts. It skips
+private packages and packages with a `prepare`, `prepack`, or `prepublishOnly`
+script because those scripts can change which files ship.
+
+### Check OpenAPI compatibility
+
+Add published root documents to `artifactChecks.openApiCompatibility`. Put
+`oasdiff` on `PATH` and run `autoreview diff --base main --static-only`.
+Relative references resolve inside each Git revision. A missing tool or a
+reference outside the checked revision produces an analysis coverage issue.
+File reference paths must use letters, digits, dots, underscores, hyphens,
+and forward slashes. A schema that changes its reference base with `$id`
+also produces a coverage issue.
+oasdiff warnings that need a compatibility judgment appear as coverage issues.
+Use `--require-complete` to make those issues fail the review.
 
 ## Inspect a rule that uses model confirmation
 

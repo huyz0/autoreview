@@ -1,0 +1,31 @@
+cases:
+  - name: JSON Schema sidebar removes its window resize listener
+    rule: {tool: autoreview-frameworks, id: react-use-effect-listener-not-removed}
+    evidence:
+      kind: historical
+      source: https://github.com/json-schema-org/website/commit/673237463c47cf92c6a8585b24779f333b299cfa
+      license: BSD-3-Clause
+      rationale: The original effect registers an inline resize handler. The fix returns a cleanup using the same named handler.
+    before:
+      commit: 441d2a09271f3d0b76e01065ceb323c3b1ad7010
+      path: components/Sidebar.tsx
+      lines: [209]
+    after:
+      commit: 673237463c47cf92c6a8585b24779f333b299cfa
+      path: components/Sidebar.tsx
+      lines: []
+  - name: JSON Schema announcement banner already removes its resize listener
+    rule: {tool: autoreview-frameworks, id: react-use-effect-listener-not-removed}
+    evidence:
+      kind: historical
+      source: https://github.com/json-schema-org/website/blob/441d2a09271f3d0b76e01065ceb323c3b1ad7010/components/AnnouncementBanner.tsx
+      license: BSD-3-Clause
+      rationale: The resize effect already removes the same handler from the window.
+    before:
+      commit: 441d2a09271f3d0b76e01065ceb323c3b1ad7010
+      path: components/AnnouncementBanner.tsx
+      lines: []
+    after:
+      commit: 673237463c47cf92c6a8585b24779f333b299cfa
+      path: components/AnnouncementBanner.tsx
+      lines: []

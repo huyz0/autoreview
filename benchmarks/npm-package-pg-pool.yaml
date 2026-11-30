@@ -1,0 +1,31 @@
+cases:
+  - name: Original pg-pool tracing change omits the module from published files
+    rule: {tool: autoreview-npm-package, id: npm-package-missing-entry-dependency}
+    evidence:
+      kind: historical
+      source: https://github.com/brianc/node-postgres/commit/b7f80acc89aaa354e0664580d88abfea8fb4ba2f
+      license: MIT
+      rationale: The original tracing change adds a local require without adding its target to files.
+    before:
+      commit: c6028a875f953eff9e8e403622b0aac127d1b4a6
+      path: packages/pg-pool/index.js
+      lines: []
+    after:
+      commit: b7f80acc89aaa354e0664580d88abfea8fb4ba2f
+      path: packages/pg-pool/index.js
+      lines: [3]
+  - name: Revised pg-pool tracing change ships the diagnostics module
+    rule: {tool: autoreview-npm-package, id: npm-package-missing-entry-dependency}
+    evidence:
+      kind: historical
+      source: https://github.com/brianc/node-postgres/commit/de879096169df6a98a3c15cdee16dc1f12e9fedc
+      license: MIT
+      rationale: The rebased tracing change adds diagnostics.js to files alongside the require.
+    before:
+      commit: 0980cefebe0ae461da8883703be049fe13ca96cf
+      path: packages/pg-pool/index.js
+      lines: []
+    after:
+      commit: de879096169df6a98a3c15cdee16dc1f12e9fedc
+      path: packages/pg-pool/index.js
+      lines: []

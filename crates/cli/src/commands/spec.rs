@@ -13,6 +13,11 @@ use autoreview_core::{draft_spec, load_config};
 
 use super::backend::{backend_available, backend_label, build_backend};
 
+mod evidence;
+mod review;
+pub use review::run_spec_review;
+pub(super) use review::has_only_declared_removals;
+
 pub struct SpecDraftOptions {
     pub repo_root: PathBuf,
     pub base_ref: String,

@@ -63,6 +63,7 @@ fn build_verify_prompt(finding: &Finding, diff_text: &str) -> String {
 pub struct VerifyResult {
     pub keep: bool,
     pub reason: String,
+    pub completed: bool,
     pub usage: Usage,
     pub wall_ms: u64,
 }
@@ -81,16 +82,17 @@ pub fn verify_finding(backend: &dyn AgentBackend, finding: &Finding, diff_text: 
     let invoked = match backend.invoke(&request) {
         Ok(result) => result,
         Err(err) => {
-            return VerifyResult { keep: true, reason: format!("verify pass failed to invoke ({err}) — keeping finding (fail-open)"), usage: Usage::default(), wall_ms: 0 };
+            return VerifyResult { keep: true, reason: format!("verify pass failed to invoke ({err}) — keeping finding (fail-open)"), completed: false, usage: Usage::default(), wall_ms: 0 };
         }
     };
 
     let parsed = extract_last_fenced_block(&invoked.final_text).and_then(|block| serde_json::from_str::<VerdictJson>(block).ok());
 
     match parsed {
-        Some(verdict) => VerifyResult { keep: verdict.keep, reason: verdict.reason, usage: invoked.usage, wall_ms: invoked.wall_ms },
+        Some(verdict) => VerifyResult { keep: verdict.keep, reason: verdict.reason, completed: true, usage: invoked.usage, wall_ms: invoked.wall_ms },
         None => VerifyResult {
             keep: true,
+            completed: false,
             reason: "verify pass response did not match the verdict contract — keeping finding (fail-open)".to_string(),
             usage: invoked.usage,
             wall_ms: invoked.wall_ms,
@@ -104,6 +106,7 @@ pub struct VerifyPassResult {
     pub usage: Usage,
     pub wall_ms: u64,
     pub checked: usize,
+    pub completed: usize,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -145,6 +148,7 @@ pub fn run_verify_pass_with_budget(backend: &dyn AgentBackend, findings: Vec<Fin
     let mut usage = Usage::default();
     let mut wall_ms = 0u64;
     let mut checked = 0usize;
+    let mut completed = 0usize;
 
     for finding in findings {
         if !to_verify.contains(&finding.id)
@@ -156,6 +160,7 @@ pub fn run_verify_pass_with_budget(backend: &dyn AgentBackend, findings: Vec<Fin
         }
         checked += 1;
         let result = verify_finding(backend, &finding, diff_text, model, max_turns, cwd);
+        completed += usize::from(result.completed);
         usage.add(&result.usage);
         wall_ms += result.wall_ms;
 
@@ -166,7 +171,7 @@ pub fn run_verify_pass_with_budget(backend: &dyn AgentBackend, findings: Vec<Fin
         }
     }
 
-    VerifyPassResult { kept, suppressed, usage, wall_ms, checked }
+    VerifyPassResult { kept, suppressed, usage, wall_ms, checked, completed }
 }
 
 #[cfg(test)]

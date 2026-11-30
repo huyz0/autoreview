@@ -96,6 +96,16 @@ pub fn render_markdown(report: &ReviewReport) -> String {
     }
     out.push('\n');
 
+    if let Some(gate) = report.summary.gate.as_ref().filter(|gate| !gate.passed) {
+        out.push_str("## Incomplete review\n\n");
+        for condition in &gate.failed_conditions {
+            out.push_str(&format!("- {condition}\n"));
+        }
+        for gap in &report.analysis_coverage {
+            out.push_str(&format!("- {} ({}): {}\n", gap.analyzer, gap.reason, gap.detail));
+        }
+        out.push('\n');
+    }
     render_analyzer_warnings(&mut out, &report.analyzer_warnings);
     if !report.spec_verdicts.is_empty() {
         out.push_str(&render_spec_verdicts(&report.spec_verdicts));

@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+pub(super) mod required_columns;
+
 pub(super) fn concurrent_indexes(source: &str) -> Vec<Range<usize>> {
     let mut tokens = Tokens { source, at: 0 };
     let mut prefix = Vec::new();

@@ -1,0 +1,31 @@
+cases:
+  - name: StreamManager player removes its MediaSource sourceopen listener
+    rule: {tool: autoreview-frameworks, id: react-use-effect-listener-not-removed}
+    evidence:
+      kind: historical
+      source: https://github.com/Darosss/StreamManager/commit/782bc5b7b468752bb331f44fcf319bb2aadf3c34
+      license: MIT
+      rationale: The original cleanup aborts the source buffer but leaves the MediaSource listener installed. The fix removes the same handler on that MediaSource.
+    before:
+      commit: 5c25ecefdfd667a544ab66eff0943b572ca28368
+      path: frontend/src/components/musicPlayers/DownloadedSongPlayer.tsx
+      lines: [97]
+    after:
+      commit: 782bc5b7b468752bb331f44fcf319bb2aadf3c34
+      path: frontend/src/components/musicPlayers/DownloadedSongPlayer.tsx
+      lines: []
+  - name: StreamManager sidebar already removes its keyboard shortcut listener
+    rule: {tool: autoreview-frameworks, id: react-use-effect-listener-not-removed}
+    evidence:
+      kind: historical
+      source: https://github.com/Darosss/StreamManager/blob/5c25ecefdfd667a544ab66eff0943b572ca28368/frontend/src/components/sideBar/SideBar.tsx
+      license: MIT
+      rationale: The sidebar returns cleanup using the same window, keydown event and callback with default capture.
+    before:
+      commit: 5c25ecefdfd667a544ab66eff0943b572ca28368
+      path: frontend/src/components/sideBar/SideBar.tsx
+      lines: []
+    after:
+      commit: 782bc5b7b468752bb331f44fcf319bb2aadf3c34
+      path: frontend/src/components/sideBar/SideBar.tsx
+      lines: []

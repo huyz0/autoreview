@@ -5,17 +5,18 @@ use autoreview_core::{
     to_finding, AgentBackend, InvokeRequest, SpecialistResult, SpecialistStatus,
 };
 use autoreview_schema::{
-    AgentBackendKind, AgentFinding, AutoreviewConfig, Finding, FindingSource, FindingSourceKind,
+    AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding, FindingSource, FindingSourceKind,
     PatchSafety, SpecialistPlanEntry, Suggestion, Tier,
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
-use super::{ModelCosts, ModelRun, ReviewRun};
+use super::{record_gap, ModelCosts, ModelRun, ReviewRun};
 
 pub(super) fn run_specialists(
     run: &ModelRun<'_>,
     static_findings: &[Finding],
     costs: &mut ModelCosts,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
     if run.review.options.static_only {
         println!("  [info] Static-only review. Model stages are disabled.");
@@ -36,8 +37,9 @@ pub(super) fn run_specialists(
             .iter()
             .map(|s| s.aspect.as_str())
             .collect::<Vec<_>>();
-        println!("  [warn] backend '{}' was not found/reachable — skipping {} planned specialist(s): {}. Run `autoreview doctor` to check required tools.",
-            backend_label(run.kind), aspects.len(), aspects.join(", "));
+        record_gap(coverage, "specialists", "backend_unavailable", format!(
+            "Backend '{}' unavailable. Skipped specialists: {}.", backend_label(run.kind), aspects.join(", ")
+        ));
         return Vec::new();
     }
     println!(
@@ -53,7 +55,7 @@ pub(super) fn run_specialists(
         diff: run.diff(),
         context,
     };
-    collect_specialist_batches(&inputs, backend.as_ref(), costs)
+    collect_specialist_batches(&inputs, backend.as_ref(), costs, coverage)
 }
 
 fn specialist_context(run: &ReviewRun<'_>) -> String {
@@ -82,6 +84,7 @@ fn collect_specialist_batches(
     inputs: &SpecialistInputs<'_>,
     backend: &(dyn AgentBackend + Sync),
     costs: &mut ModelCosts,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
     let run = inputs.run;
     let tiers = &run.review.config.budgets.tiers;
@@ -105,15 +108,12 @@ fn collect_specialist_batches(
                 .skip(index * max_concurrency.max(1))
                 .map(|s| s.aspect.as_str())
                 .collect::<Vec<_>>();
-            println!(
-                "\n  [budget] stopped — {reason}; skipped {} remaining specialist(s): {}",
-                skipped.len(),
-                skipped.join(", ")
-            );
+            record_gap(coverage, "specialists", "budget_exhausted",
+                format!("Skipped specialists: {}. Budget {reason}.", skipped.join(", ")));
             break;
         }
         for (aspect, result) in dispatch_batch(inputs, backend, chunk) {
-            record_specialist(&mut findings, costs, &aspect, result, run.kind);
+            record_specialist(&mut findings, costs, &aspect, result, run.kind, coverage);
         }
     }
     findings
@@ -168,11 +168,12 @@ fn record_specialist(
     aspect: &str,
     result: anyhow::Result<SpecialistResult>,
     kind: AgentBackendKind,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
 ) {
     let mut specialist = match result {
         Ok(specialist) => specialist,
         Err(err) => {
-            println!("    ✗ {aspect:<12} error: {err}");
+            record_gap(coverage, &format!("agent:{aspect}"), "specialist_failed", err.to_string());
             return;
         }
     };
@@ -182,7 +183,7 @@ fn record_specialist(
         specialist.wall_ms,
     );
     if let SpecialistStatus::Failed { reason } = &specialist.status {
-        println!("    ✗ {aspect:<12} failed: {reason}");
+        record_gap(coverage, &format!("agent:{aspect}"), "specialist_failed", reason.clone());
         return;
     }
     for finding in &mut specialist.findings {
