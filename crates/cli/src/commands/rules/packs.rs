@@ -134,10 +134,12 @@ pub fn run_rules_packs_add(repo_root: &std::path::Path, source: &str) -> anyhow:
         anyhow::bail!("a pack with id '{id}' is already registered (source: {:?}) — remove it from {} first if you meant to replace it", existing.source, config_path.display());
     }
 
-    configured.push(autoreview_schema::RulePackConfig { id: id.clone(), source: source_config, trust: autoreview_schema::RulePackTrust::Full });
+    let pack = autoreview_core::ResolvedRulePack { id: id.clone(), local_path, trust: autoreview_schema::RulePackTrust::Full };
+    autoreview_core::rule_packs::check_new_rule_pack(repo_root, &cache_root, &configured, &pack)?;
+    configured.push(autoreview_schema::RulePackConfig { id: id.clone(), source: source_config, trust: pack.trust });
     autoreview_core::save_rule_packs_config(&config_path, &autoreview_schema::RulePacksFile { packs: configured })?;
 
-    println!("Registered rule pack '{id}' (resolved to {}).", local_path.display());
+    println!("Registered rule pack '{id}' (resolved to {}).", pack.local_path.display());
     println!("Wrote {}. It runs at full trust by default — edit `trust: shadow` there to stage it first.", config_path.display());
     Ok(())
 }

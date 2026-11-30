@@ -37,9 +37,12 @@ pub(super) fn freeze_custom_rules(repo: &Path, suite: &Suite) -> anyhow::Result<
         Err(error) => return Ok(failed_rules(ids, format!("{error:#}"))),
     };
     let cache = autoreview_core::default_rule_packs_cache_root();
-    let resolved: anyhow::Result<Vec<_>> = autoreview_core::resolve_rule_packs(repo, &cache, &configured).into_iter()
-        .map(|(id, result)| result.with_context(|| format!("failed to resolve replay rule pack '{id}'")))
-        .collect();
+    // Inspect every definition so an ambiguous requested rule is reported
+    // without blocking unrelated rules in the same replay.
+    let resolved: anyhow::Result<Vec<_>> = configured.iter().map(|pack| {
+        autoreview_core::rule_packs::resolve_rule_pack_source(repo, &cache, pack)
+            .with_context(|| format!("failed to resolve replay rule pack '{}'", pack.id))
+    }).collect();
     let packs = match resolved { Ok(packs) => packs, Err(error) => return Ok(failed_rules(ids, format!("{error:#}"))) };
     let summaries = autoreview_core::load_existing_rule_summaries(&packs);
     let directory = tempfile::tempdir().context("cannot create frozen replay rule directory")?;
@@ -106,7 +109,14 @@ mod tests {
         assert!(freeze_custom_rules(repo.path(), &suite()).unwrap().errors["custom-test"].contains("must be a call-sequence"));
         pack(repo.path(), "second");
         std::fs::write(first.join("rule.yml"), &definition.yaml).unwrap();
+        std::fs::write(first.join("unique.yml"), definition.yaml.replace("custom-test", "custom-unique")).unwrap();
         std::fs::write(&config, "packs:\n  - id: first\n    source: { kind: local, path: first }\n  - id: second\n    source: { kind: local, path: second }\n").unwrap();
-        assert!(freeze_custom_rules(repo.path(), &suite()).unwrap().errors["custom-test"].contains("ambiguous"));
+        let mut mixed = suite();
+        let mut unique = mixed.cases[0].clone();
+        unique.rule.id = "custom-unique".into();
+        mixed.cases.push(unique);
+        let frozen = freeze_custom_rules(repo.path(), &mixed).unwrap();
+        assert!(frozen.errors["custom-test"].contains("ambiguous"));
+        assert!(autoreview_core::find_rule_definition("custom-unique", &frozen.packs).is_some());
     }
 }
