@@ -6,7 +6,7 @@ use autoreview_core::{
     to_finding, AgentFindingRef, DedupeResult, HistoryStore, ShadowFinding,
 };
 use autoreview_schema::{
-    DiffStats, Finding, FindingSourceKind, ReviewReport, ReviewSummary, ReviewTarget,
+    DiffStats, Finding, FindingSourceKind, Gate, ReviewReport, ReviewSummary, ReviewTarget,
     SuppressedFinding, SuppressedReason,
 };
 
@@ -42,8 +42,60 @@ pub(super) fn finish(
         suppress_similar_false_positives(run, &history, &mut findings);
     }
     print_findings(&findings.findings);
-    let report = build_report(run, &identity, model, findings, analyzer_warnings, static_results.coverage);
-    persist(run, &history, &report)
+    let mut coverage = static_results.coverage;
+    coverage.append(&mut model.coverage);
+    let gate = review_gate(run, !coverage.is_empty() || !analyzer_warnings.is_empty());
+    if !gate.passed {
+        for condition in &gate.failed_conditions {
+            println!("  [review incomplete] {condition}");
+        }
+    }
+    let report = build_report(run, &identity, model, findings, analyzer_warnings, coverage, gate);
+    persist(run, &history, &report)?;
+    if run.options.require_complete || run.options.expected_head.is_some() {
+        let gate = report.summary.gate.as_ref().expect("diff report includes a gate");
+        anyhow::ensure!(gate.passed, "review incomplete: {}", gate.failed_conditions.join(". "));
+    }
+    Ok(())
+}
+
+fn review_gate(run: &ReviewRun<'_>, incomplete: bool) -> Gate {
+    let mut failed_conditions = Vec::new();
+    if incomplete {
+        failed_conditions.push("Analysis coverage is incomplete. See analysisCoverage and analyzerWarnings.".into());
+    }
+    let reviewed = &run.facts.head_ref;
+    if let Some(expected) = &run.options.expected_head {
+        if !expected.eq_ignore_ascii_case(reviewed) {
+            failed_conditions.push(format!("Expected head {expected}, reviewed {reviewed}."));
+        }
+    }
+    failed_conditions.extend(stale_head(&run.options.repo_root, &run.options.head_ref, reviewed));
+    Gate { passed: failed_conditions.is_empty(), failed_conditions }
+}
+
+fn stale_head(repo: &Path, reference: &str, reviewed: &str) -> Option<String> {
+    if reference.eq_ignore_ascii_case(reviewed) {
+        return None;
+    }
+    match super::resolve_commit(repo, reference) {
+        Ok(live) if live == reviewed => None,
+        Ok(live) => Some(format!("Head changed from {reviewed} to {live} during review.")),
+        Err(err) => Some(format!("Could not recheck head after review: {err}")),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn rechecks_a_moving_head_after_review() {
+    let repo = autoreview_test_support::init_repo(&[("README.md", "Before\n")]);
+    let reviewed = super::resolve_commit(repo.path(), "HEAD").unwrap();
+    assert!(stale_head(repo.path(), "HEAD", &reviewed).is_none());
+    repo.commit(&[("README.md", "After\n")], "move review head");
+    let live = super::resolve_commit(repo.path(), "HEAD").unwrap();
+    let drift = stale_head(repo.path(), "HEAD", &reviewed).unwrap();
+    assert!(drift.contains(&reviewed) && drift.contains(&live));
+    assert!(stale_head(repo.path(), &reviewed, &reviewed).is_none());
 }
 
 fn reconcile(model: &mut ModelReview, shadow: Vec<SuppressedFinding>) -> DedupeResult {
@@ -312,9 +364,10 @@ fn build_report(
     result: DedupeResult,
     analyzer_warnings: Vec<String>,
     analysis_coverage: Vec<autoreview_schema::AnalysisCoverageIssue>,
+    gate: Gate,
 ) -> ReviewReport {
     let facts = run.facts;
-    let summary = summarize(&result.findings);
+    let summary = summarize(&result.findings, gate);
     ReviewReport {
         schema_version: "1".into(),
         run_id: identity.id.clone(),
@@ -345,7 +398,7 @@ fn build_report(
     }
 }
 
-fn summarize(findings: &[Finding]) -> ReviewSummary {
+fn summarize(findings: &[Finding], gate: Gate) -> ReviewSummary {
     let mut by_severity = HashMap::new();
     let mut by_category = HashMap::new();
     for finding in findings {
@@ -357,7 +410,7 @@ fn summarize(findings: &[Finding]) -> ReviewSummary {
     ReviewSummary {
         by_severity,
         by_category,
-        gate: None,
+        gate: Some(gate),
     }
 }
 
@@ -365,8 +418,12 @@ fn persist(run: &ReviewRun<'_>, history_dir: &Path, report: &ReviewReport) -> an
     let run_dir = history_dir.join("runs").join(&report.run_id);
     std::fs::create_dir_all(&run_dir)?;
     let report_path = run_dir.join("report.json");
-    std::fs::write(&report_path, serde_json::to_string_pretty(report)?)?;
+    let json = serde_json::to_string_pretty(report)?;
+    std::fs::write(&report_path, &json)?;
     println!("\n  report written: {}", report_path.display());
+    if let Some(path) = &run.options.report_json {
+        std::fs::write(path, &json)?;
+    }
 
     let markdown_path = run_dir.join("report.md");
     std::fs::write(&markdown_path, crate::render::render_markdown(report))?;

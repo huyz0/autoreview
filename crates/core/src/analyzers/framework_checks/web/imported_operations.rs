@@ -47,6 +47,26 @@ impl<'tree, 'source> FileCalls<'tree, 'source> {
             })
             .collect()
     }
+
+    pub fn member_calls(&self, operation: &ImportedOperation) -> Vec<(&'source str, Node<'tree>)> {
+        let imported = import_targets(self.root, self.source, operation);
+        if imported.is_empty() {
+            return Vec::new();
+        }
+        self.calls
+            .iter()
+            .copied()
+            .filter_map(|call| {
+                let (root, members) =
+                    member_path(call.child_by_field_name("function")?, self.source)?;
+                let (method, prefix) = members.split_last()?;
+                (imported.get(root)?.iter().any(|target| target == prefix)
+                    && self.bindings.visible(root, call).is_none()
+                    && literal_matches(call, self.source, operation))
+                .then_some((*method, call))
+            })
+            .collect()
+    }
 }
 
 fn import_targets<'s>(

@@ -336,6 +336,7 @@ by any agent harness that reads them:
 | Command | What it does |
 |---|---|
 | `diff` | Review a diff. The main entry point. |
+| `spec review` | Check acceptance criteria and their plan, and evaluate configured evidence for a Git commit. |
 | `doctor` | Check which tools are available and what that means for coverage. |
 | `apply` | Apply a finding's suggested patch. |
 | `feedback` | Record true/false-positive verdicts on findings. |
@@ -346,6 +347,117 @@ by any agent harness that reads them:
 
 Run `autoreview <command> --help` for the full options on any of them.
 
+### Review a spec and plan
+
+Give `.autoreview/spec.md` a title and an `## Acceptance Criteria` section.
+Start each criterion with an ID such as `[AC-1]`. In `.autoreview/plan.md`,
+add a bullet under `## Tasks` for each planned task with the criterion IDs it
+will cover. You can add an optional `## Dependencies` section with bullets in
+the form `source-layer -> target-layer`. The review checks those edges against
+`.autoreview/architecture.yaml`. When a baseline contains that file, its
+policy governs the proposed plan.
+
+```sh
+autoreview spec review --base origin/main --json
+```
+
+`--base` detects IDs that disappeared from the committed spec. For an
+intentional removal, add the ID and reason under `## Removed Criteria`.
+Existing criteria without IDs can be migrated by assigning IDs and preserving
+their wording. Use `spec review` without a baseline for a first draft. The
+command reads the working-tree documents and exits unsuccessfully on findings.
+
+#### Bind criteria to evidence
+
+Add `.autoreview/spec-evidence.yaml` to bind active criterion IDs to checks.
+For example, bind `AC-1` to the npm package rule and to a CI smoke test.
+
+```yaml
+bindings:
+  - criterion: AC-1
+    check:
+      kind: rule
+      id: npm-package-missing-entry-dependency
+      path: packages/pg-pool/package.json
+  - criterion: AC-1
+    check:
+      kind: ci
+      id: package-smoke
+```
+
+The first direct rule binding supports `npm-package-missing-entry-dependency`
+and takes the repository-relative manifest path. It runs the npm rule on the
+checked commit and covers direct literal imports from shipped JavaScript entry
+points within the rule's supported scope. Binding the rule opts that package in.
+`github-actions-reusable-workflow-contract` binds to a workflow under
+`.github/workflows/` and checks it and its local callers with actionlint.
+`openapi-backward-compatibility` binds to a root OpenAPI document present in
+both revisions and requires `--base`. It uses oasdiff to compare the checked
+commit with the merge base, including local references.
+
+Supply CI evidence as a JSON file from a trusted CI producer. Use stable check
+IDs and the full commit ID actually tested by CI. `runUrl` is optional.
+
+```json
+{
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "checks": [{"id": "package-smoke", "status": "passed"}]
+}
+```
+
+```sh
+autoreview spec review --head HEAD --ci-results ci-results.json --json
+```
+
+`--head` defaults to `HEAD` when the binding file exists or CI results are
+supplied. The spec, plan, and bindings come from your current working tree so
+you can review edits before committing them. Rule checks use the selected
+commit's snapshot, and imported CI results must match that commit exactly.
+AutoReview reads the supplied result file and records its verdicts. CI result
+statuses are `passed`, `failed`, `skipped`, `cancelled`, and `not-run`.
+
+With evidence enabled, every active criterion needs at least one bound check
+and all its checks must pass. An observed failure gives `not-satisfied`.
+Skipped, missing, ambiguous, stale, or unsupported evidence gives
+`unverified` unless another check already demonstrated a failure. Both
+verdicts make the command exit unsuccessfully. This command uses no model.
+
+### Require review coverage in CI
+
+`autoreview diff --require-complete` fails when a review has an analysis gap
+or the selected local head ref no longer points at the reviewed commit.
+`--expected-head <commit>` also requires the review to match CI's full head
+commit ID. Reports are still written when this check fails. The JSON report
+stores the exact reviewed commit in `target.commits.head` and the outcome in
+`summary.gate`. Downstream publishers can compare that commit with the live
+PR head at publication time.
+
+A passed gate means the selected analysis ran without reported coverage
+gaps. Findings and criterion verdicts are available separately.
+
+`autoreview diff --new-findings` compares deterministic findings with the
+merge base for changed files and the dependencies their analyzers already
+follow. It can surface a new finding on an unchanged line, for example when
+the patch only deletes cleanup code. Combine it with `--changed-lines` to
+keep the normal hunk filter for rules that compare revisions directly. When
+the baseline has a coverage gap, the report records it and uses the usual
+scope for the affected findings.
+
+To require named MyBatis constructor arguments for Java records, add mapper
+globs under `artifactChecks.mybatisNamedRecordArguments` in
+`.autoreview/config.yaml`. The check pairs a mapper in `src/main/resources`
+with a fully qualified record in the same module's `src/main/java`. Findings
+point to the XML argument and the Java record component.
+
+```yaml
+artifactChecks:
+  mybatisNamedRecordArguments:
+    - "**/src/main/resources/mapper/*.xml"
+```
+
+To detect files omitted from npm packages, configure
+[`artifactChecks.npmPackageCompleteness`](docs/rule-settings.md#check-npm-package-contents).
+
 ## Development
 
 ```
@@ -354,7 +466,7 @@ cargo test --workspace
 cargo clippy --workspace --tests
 ```
 
-Tests that depend on `ast-grep` or `golangci-lint` skip themselves cleanly
+Tests that depend on `ast-grep`, `golangci-lint`, or npm skip themselves cleanly
 when those tools aren't on `PATH`, printing what they skipped rather than
 failing.
 

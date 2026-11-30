@@ -3,6 +3,12 @@ use std::ops::RangeInclusive;
 use autoreview_langsupport::{parser_for, Language};
 use tree_sitter::Node;
 
+pub(in crate::analyzers) struct RuntimeImport {
+    pub specifier: String,
+    pub lines: RangeInclusive<u32>,
+    pub common_js: bool,
+}
+
 pub(super) fn imports(
     language: Language,
     source: &str,
@@ -11,7 +17,17 @@ pub(super) fn imports(
     let Some(tree) = parser_for(language).and_then(|mut parser| parser.parse(source, None)) else {
         return Vec::new();
     };
-    let root = tree.root_node();
+    runtime_imports(tree.root_node(), source, common_js)
+        .into_iter()
+        .map(|item| (item.specifier, item.lines))
+        .collect()
+}
+
+pub(in crate::analyzers) fn runtime_imports(
+    root: Node<'_>,
+    source: &str,
+    common_js: bool,
+) -> Vec<RuntimeImport> {
     let mut cursor = root.walk();
     let statements: Vec<_> = root.named_children(&mut cursor).collect();
     let mut imports: Vec<_> = statements
@@ -21,7 +37,7 @@ pub(super) fn imports(
             matches!(stmt.kind(), "import_statement" | "export_statement") && !stmt.has_error()
         })
         .filter(|stmt| !type_only(*stmt))
-        .filter_map(|stmt| literal(stmt, stmt.child_by_field_name("source")?, source))
+        .filter_map(|stmt| literal(stmt, stmt.child_by_field_name("source")?, source, false))
         .collect();
     if common_js
         && !statements
@@ -32,7 +48,7 @@ pub(super) fn imports(
             statements
                 .into_iter()
                 .flat_map(require_calls)
-                .filter_map(|call| literal(call, require_source(call, source)?, source)),
+                .filter_map(|call| literal(call, require_source(call, source)?, source, true)),
         );
     }
     imports
@@ -42,7 +58,8 @@ fn literal(
     statement: Node<'_>,
     node: Node<'_>,
     source: &str,
-) -> Option<(String, RangeInclusive<u32>)> {
+    common_js: bool,
+) -> Option<RuntimeImport> {
     if node.kind() != "string" {
         return None;
     }
@@ -56,7 +73,11 @@ fn literal(
         })?;
     let start = statement.start_position().row as u32 + 1;
     let end = node.end_position().row as u32 + 1;
-    Some((specifier.to_owned(), start..=end))
+    Some(RuntimeImport {
+        specifier: specifier.to_owned(),
+        lines: start..=end,
+        common_js,
+    })
 }
 
 fn declarations(stmt: Node<'_>) -> impl Iterator<Item = Node<'_>> {

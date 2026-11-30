@@ -121,7 +121,15 @@ shows the labels saved in the finding. The first catalog includes
 pattern, flow, threshold, framework, Rust-specific, and artifact rules.
 
 React interval cleanup now traces aliases through direct setup and
-cleanup branches. The Prisma check resolves the outer client through
+cleanup branches. The listener check follows supported DOM targets, constant
+aliases, and ordinary setup and cleanup branches. It matches event type,
+callback identity, and capture on the registered target. A definite mismatch
+points to the removal call and links to its registration. Opaque targets,
+dynamic capture settings, and signal-managed registrations are outside the
+check's scope. [React effects](https://react.dev/reference/react/useEffect)
+[DOM listener removal](https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener)
+
+The Prisma check resolves the outer client through
 module-level aliases and distinguishes unrelated clients. The GitHub
 Actions policies and the npm advisory scan are opt-in artifact checks.
 

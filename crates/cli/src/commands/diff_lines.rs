@@ -11,6 +11,19 @@ type Ranges = HashMap<String, Vec<RangeInclusive<u32>>>;
 pub(super) struct ChangedLines {
     old: Ranges,
     new: Ranges,
+    edits: HashMap<String, Vec<Edit>>,
+}
+
+#[derive(Clone, Copy)]
+struct Edit {
+    old: HunkRange,
+    new: HunkRange,
+}
+
+#[derive(Clone, Copy)]
+struct HunkRange {
+    start: u32,
+    count: u32,
 }
 
 impl ChangedLines {
@@ -43,8 +56,13 @@ impl ChangedLines {
                 let old_range = sides.next().ok_or_else(|| anyhow::anyhow!("missing old-side range in Git diff"))?;
                 let new_range = sides.next().and_then(|range| range.strip_prefix('+'))
                     .ok_or_else(|| anyhow::anyhow!("invalid new-side range in Git diff"))?;
-                insert_range(&mut ranges.old, old_path.as_ref(), old_range)?;
-                insert_range(&mut ranges.new, path.as_ref(), new_range)?;
+                let old = HunkRange::parse(old_range)?;
+                let new = HunkRange::parse(new_range)?;
+                insert_range(&mut ranges.old, old_path.as_ref(), old);
+                insert_range(&mut ranges.new, path.as_ref(), new);
+                if let Some(path) = &path {
+                    ranges.edits.entry(path.clone()).or_default().push(Edit { old, new });
+                }
             } else if reading_headers {
                 if let Some(new_path) = line.strip_prefix(b"+++ ") {
                     path = decode_path(new_path, b"b/")?;
@@ -67,6 +85,26 @@ impl ChangedLines {
                 matches!(location.side, Side::New) && contains_location(&self.new, location)
             })
     }
+
+
+    /// Empty new ranges are positioned after the last line that precedes
+    /// a deletion. Equal-width replacements can preserve an occurrence
+    /// only when its normalized finding snippet also still matches.
+    pub(super) fn baseline_line(&self, path: &str, line: u32) -> Option<u32> {
+        let mut offset = 0;
+        for edit in self.edits.get(path).into_iter().flatten() {
+            let next = edit.new.start.saturating_add(u32::from(edit.new.count == 0));
+            if line < next {
+                break;
+            }
+            if line - next < edit.new.count {
+                return (edit.old.count == edit.new.count)
+                    .then(|| edit.old.start.saturating_add(line - next));
+            }
+            offset += i64::from(edit.old.count) - i64::from(edit.new.count);
+        }
+        u32::try_from(i64::from(line) + offset).ok().filter(|line| *line > 0)
+    }
 }
 
 fn contains_location(ranges: &Ranges, location: &Location) -> bool {
@@ -77,15 +115,17 @@ fn contains_location(ranges: &Ranges, location: &Location) -> bool {
     })
 }
 
-fn insert_range(ranges: &mut Ranges, path: Option<&String>, hunk: &str) -> anyhow::Result<()> {
-    let Some(path) = path else { return Ok(()) };
-    let (start, count) = hunk.split_once(',').unwrap_or((hunk, "1"));
-    let start: u32 = start.parse()?;
-    let count: u32 = count.parse()?;
-    if count > 0 {
-        ranges.entry(path.clone()).or_default().push(start..=start.saturating_add(count - 1));
+impl HunkRange {
+    fn parse(hunk: &str) -> anyhow::Result<Self> {
+        let (start, count) = hunk.split_once(',').unwrap_or((hunk, "1"));
+        Ok(Self { start: start.parse()?, count: count.parse()? })
     }
-    Ok(())
+}
+
+fn insert_range(ranges: &mut Ranges, path: Option<&String>, hunk: HunkRange) {
+    if let Some(path) = path.filter(|_| hunk.count > 0) {
+        ranges.entry(path.clone()).or_default().push(hunk.start..=hunk.start.saturating_add(hunk.count - 1));
+    }
 }
 
 fn decode_path(path: &[u8], prefix: &[u8]) -> anyhow::Result<Option<String>> {

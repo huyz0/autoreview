@@ -12,6 +12,10 @@ github-actions-write-all: >-
   Set contents: read on a job that only checks out source and runs tests. Give a release
   job its required write scope on that job alone, so other jobs run with narrower
   tokens.
+github-actions-reusable-workflow-contract: >-
+  Compare the caller's with and secrets keys with the called workflow's
+  workflow_call declaration. Update any consumer expressions when renaming
+  an output, or keep the old output available until callers are migrated.
 spring-session-cookie-without-secure: >-
   In an HTTPS deployment, set server.servlet.session.cookie.secure=true in the
   production properties profile. Check the cookie returned through the deployed proxy so
@@ -20,11 +24,31 @@ spring-session-cookie-without-http-only: >-
   Set server.servlet.session.cookie.http-only=true in the deployed profile. If frontend
   code needs a display preference, expose it separately from the session identifier so
   scripts never need to read the session cookie.
+mybatis-record-constructor-argument-unnamed: >-
+  Add the name of the Java record component to its matching MyBatis constructor
+  argument. For example, map the TOTAL column with name="total" to the total
+  component. Verify each mapping against the record before relying on the names.
+npm-package-missing-entry-dependency: >-
+  Include the imported file in package.json's files list or narrow the packaging
+  ignore rule that excludes it. Verify the published entry point and its dependency
+  are both present with npm pack --dry-run --ignore-scripts --offline.
+testing-library-user-event-unobserved-promise: >-
+  Await userEvent v14 interactions such as user.click before asserting what
+  changed. A test can also return the interaction promise when it has no
+  later assertions. The rule requires a package.json range confined to v14.
+testing-library-wait-for-side-effects: >-
+  Render or perform the interaction once before calling waitFor. Await an
+  asynchronous interaction and keep assertions about its effects inside the
+  callback so retrying does not repeat the interaction.
 postgres-concurrent-index-in-transaction: >-
   Put CREATE INDEX CONCURRENTLY in a separate migration that your runner executes
   outside a transaction. For a runner using executeInTransaction sidecars, set
   executeInTransaction=false in that migration's .sql.conf and verify the runner honors
   it.
+postgres-required-column-without-default: >-
+  Add the column as nullable, backfill existing rows, and enforce NOT NULL in a
+  later migration. If every existing row can use the same value, supply a
+  compatible non-volatile default and verify the migration against production-like data.
 icu-translation-drops-placeholder: >-
   If the reference greeting uses {name}, keep {name} in each translated greeting even
   when the sentence order changes. Use the original placeholder name so formatting
@@ -311,6 +335,9 @@ react-url-input-to-raw-html: >-
   For a URL-derived page heading, render the value in JSX as text, for example
   <h1>{title}</h1>. Use an HTML sanitizer for content that genuinely requires rendering
   as markup.
+react-use-effect-listener-not-removed: >-
+  Capture the event target and listener used during setup. Remove that listener
+  in the returned cleanup function with the same event name and capture setting.
 react-use-effect-interval-not-cleared: >-
   In a polling effect, save the ID returned by setInterval and return () =>
   clearInterval(id). Cleanup then stops the old poller when dependencies change or the
@@ -339,3 +366,7 @@ web-url-input-to-dom-html: >-
   If a query parameter supplies a search heading, assign the decoded value to
   textContent. When the feature requires markup, sanitize it with an HTML sanitizer
   configured for the required elements.
+openapi-backward-compatibility: >-
+  Preserve the existing request and response contract for deployed clients.
+  Keep newly introduced inputs optional and retain response fields clients rely
+  on, or introduce the incompatible contract under a new API version.

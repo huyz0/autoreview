@@ -1,5 +1,5 @@
 mod resolve;
-mod syntax;
+pub(in crate::analyzers) mod syntax;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;

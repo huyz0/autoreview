@@ -17,7 +17,7 @@ use commands::rules::{
 };
 use commands::skills::{run_skills_list, run_skills_mine, run_skills_review, run_skills_rollback};
 use commands::skills_bench::run_skills_bench;
-use commands::spec::{run_spec_draft, SpecDraftOptions};
+use commands::spec::{run_spec_draft, run_spec_review, SpecDraftOptions};
 
 #[derive(Parser)]
 #[command(name = "autoreview", version, about = "Portable, hierarchical, deterministic-first code review CLI")]
@@ -102,6 +102,18 @@ struct DiffArgs {
     /// Limit deterministic findings to changed lines or related locations on changed lines
     #[arg(long)]
     changed_lines: bool,
+    /// Compare static findings with the merge base to keep newly introduced issues
+    #[arg(long)]
+    new_findings: bool,
+    /// Fail if review coverage is incomplete or the head changes during review
+    #[arg(long, conflicts_with = "watch")]
+    require_complete: bool,
+    /// Require a complete review of this exact full commit ID
+    #[arg(long, conflicts_with = "watch")]
+    expected_head: Option<String>,
+    /// Also write the machine-readable report to this path
+    #[arg(long)]
+    report_json: Option<std::path::PathBuf>,
     /// Use the local RustSec database to audit changed Cargo.lock files
     #[arg(long)]
     audit_rust_deps: bool,
@@ -172,6 +184,21 @@ enum SpecAction {
         /// Overwrite an existing .autoreview/spec.md
         #[arg(long)]
         force: bool,
+    },
+    /// Review acceptance criteria and their implementation plan
+    Review {
+        /// Compare the proposed spec with the spec at this Git revision
+        #[arg(long)]
+        base: Option<String>,
+        /// Check criterion evidence against this revision (default: HEAD when evidence is configured)
+        #[arg(long)]
+        head: Option<String>,
+        /// Read normalized CI check results for the checked commit from a JSON file
+        #[arg(long)]
+        ci_results: Option<std::path::PathBuf>,
+        /// Emit a JSON report with file and line locations
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -382,12 +409,17 @@ fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
     let tier = args.tier.as_deref().map(|value| parse_tier(value).ok_or_else(|| anyhow::anyhow!("invalid tier '{value}'"))).transpose()?;
     let backend = args.backend.as_deref().map(|value| parse_backend(value).ok_or_else(|| anyhow::anyhow!("invalid backend '{value}'"))).transpose()?;
     anyhow::ensure!(args.max_usd.is_none_or(|limit| limit.is_finite() && limit >= 0.0), "--max-usd must be a finite, nonnegative amount");
+    anyhow::ensure!(args.expected_head.as_ref().is_none_or(|head|
+        matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit())),
+        "--expected-head requires a full Git commit ID");
     run_diff_or_watch(DiffCommandOptions {
         repo_root: repo, base_ref: args.base, head_ref: args.head, tier,
         aspects: args.aspects.map(|value| value.split(',').map(|item| item.trim().to_string()).collect()),
         subcategories: args.subcategories,
         max_usd: args.max_usd, incremental: args.incremental, static_only: args.static_only,
-        changed_lines: args.changed_lines, audit_rust_deps: args.audit_rust_deps, backend,
+        changed_lines: args.changed_lines, new_findings: args.new_findings, require_complete: args.require_complete,
+        expected_head: args.expected_head, report_json: args.report_json,
+        audit_rust_deps: args.audit_rust_deps, backend,
     }, args.watch, args.watch_interval)
 }
 
@@ -477,6 +509,9 @@ fn run_history(repo: &std::path::Path, action: HistoryAction) -> anyhow::Result<
 fn run_spec(repo: &std::path::Path, action: SpecAction) -> anyhow::Result<()> {
     match action {
         SpecAction::Draft { base, head, force } => run_spec_draft(SpecDraftOptions { repo_root: repo.to_path_buf(), base_ref: base, head_ref: head, force })?,
+        SpecAction::Review { base, head, ci_results, json } => {
+            run_spec_review(repo, base.as_deref(), head.as_deref(), ci_results.as_deref(), json)?;
+        }
     }
     Ok(())
 }

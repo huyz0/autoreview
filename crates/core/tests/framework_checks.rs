@@ -19,6 +19,85 @@ fn scan(sources: &[(&str, &str)], changed: &[&str]) -> Vec<autoreview_schema::Ag
 }
 
 #[test]
+fn testing_library_event_rule_resolves_version_imports_and_setup_identity() {
+    let source = r#"import interaction from '@testing-library/user-event';
+import { userEvent as events } from '@testing-library/user-event';
+import * as testing from '@testing-library/user-event';
+test('reports discarded interactions', async () => {
+  const user = interaction.setup();
+  user.click(button);
+  events.type(input, 'text');
+  testing.default.setup().hover(button);
+  void (user.tab());
+  await user.click(button);
+  await Promise.all([user.click(button)]);
+  const pending = user.click(button);
+  await pending;
+  const unrelated = fake.setup();
+  unrelated.click(button);
+  { const user = fake; user.click(button); }
+  { const interaction = fake; interaction.click(button); }
+  return user.click(button);
+});
+"#;
+    let v14 = r#"{"devDependencies":{"@testing-library/user-event":"^14.6.1"}}"#;
+    let v13 = r#"{"devDependencies":{"@testing-library/user-event":"13.5.0"}}"#;
+    let ambiguous = r#"{"devDependencies":{"@testing-library/user-event":">=13"}}"#;
+    let results = scan(&[
+        ("package.json", v14),
+        ("web/events.test.tsx", source),
+        ("older/package.json", v13),
+        ("older/events.test.js", source),
+        ("unknown/package.json", ambiguous),
+        ("unknown/events.test.js", source),
+    ], &["web/events.test.tsx", "older/events.test.js", "unknown/events.test.js"]);
+    let locations: Vec<_> = results.iter().filter(|finding| {
+        finding.source.rule_id.as_deref() == Some("testing-library-user-event-unobserved-promise")
+    }).map(|finding| (finding.location.path.as_str(), finding.location.range.start_line)).collect();
+    assert_eq!(locations, [("web/events.test.tsx", 6), ("web/events.test.tsx", 7), ("web/events.test.tsx", 8), ("web/events.test.tsx", 9)]);
+}
+
+#[test]
+fn testing_library_wait_for_rule_finds_direct_repeatable_side_effects() {
+    let source = r#"import { waitFor as settle, render as mount, fireEvent as fire } from '@testing-library/react';
+import * as dom from '@testing-library/dom';
+import userEvent from '@testing-library/user-event';
+const user = userEvent.setup();
+test('only one click', async () => {
+  await settle(async () => {
+    if (ready) fire.click(button);
+    await user.click(button);
+    const view = mount(<App />);
+    expect(view.getByText('loaded')).toBeVisible();
+    const later = () => fire.focus(button);
+    function* generator() { fire.blur(button); }
+    { const fire = fixture; fire.click(button); }
+  });
+  await dom.waitFor(() => dom.fireEvent(button, change));
+  await dom.waitFor(function () { userEvent.type(input, 'hello'); });
+  await settle(() => (mount(<App />)));
+  fire.click(button);
+  mount(<App />);
+  await user.click(button);
+  await settle(() => expect(screen.getByText('done')).toBeVisible());
+  await settle(() => fire.toString());
+  await custom.waitFor(() => fire.click(button));
+  { const settle = custom; await settle(() => fire.click(button)); }
+  await settle(() => fake.click(button));
+});
+"#;
+    let filename = "wait-for.test.tsx";
+    let findings = scan(&[(filename, source)], &[filename]);
+    let locations: Vec<_> = findings.iter().filter(|finding| {
+        finding.source.rule_id.as_deref() == Some("testing-library-wait-for-side-effects")
+    }).map(|finding| (
+        finding.location.range.start_line,
+        finding.related_locations.as_ref().unwrap()[0].range.start_line,
+    )).collect();
+    assert_eq!(locations, [(7, 6), (8, 6), (9, 6), (15, 15), (16, 16), (17, 17)]);
+}
+
+#[test]
 fn node_tls_reports_only_direct_literal_assignments_to_the_ambient_process() {
     let js = r#"process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '1';

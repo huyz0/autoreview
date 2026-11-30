@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use super::{binding_nodes, is_function, loop_binding_kind};
 use crate::analyzers::framework_checks::{descendants, text, Node};
 
-pub(in crate::analyzers::framework_checks) struct BindingScopes<'t, 's> {
-    scopes: HashMap<&'s str, Vec<Node<'t>>>,
+pub(in crate::analyzers) struct BindingScopes<'t, 's> {
+    scopes: HashMap<&'s str, Vec<(Node<'t>, Node<'t>)>>,
 }
 
 impl<'t, 's> BindingScopes<'t, 's> {
@@ -13,22 +13,30 @@ impl<'t, 's> BindingScopes<'t, 's> {
         for declaration in descendants(root) {
             for binding in binding_nodes(declaration) {
                 scopes.entry(text(binding, source)).or_default()
-                    .push(binding_scope(binding, declaration));
+                    .push((binding_scope(binding, declaration), binding));
             }
         }
         Self { scopes }
     }
 
     pub fn visible(&self, name: &str, use_site: Node<'_>) -> Option<Node<'t>> {
+        self.visible_entry(name, use_site).map(|(scope, _)| scope)
+    }
+
+    pub fn visible_binding(&self, name: &str, use_site: Node<'_>) -> Option<Node<'t>> {
+        self.visible_entry(name, use_site).map(|(_, binding)| binding)
+    }
+
+    fn visible_entry(&self, name: &str, use_site: Node<'_>) -> Option<(Node<'t>, Node<'t>)> {
         self.scopes
             .get(name)?
             .iter()
             .copied()
-            .filter(|scope| {
+            .filter(|(scope, _)| {
                 scope.start_byte() <= use_site.start_byte()
                     && use_site.end_byte() <= scope.end_byte()
             })
-            .min_by_key(|scope| scope.end_byte() - scope.start_byte())
+            .min_by_key(|(scope, _)| scope.end_byte() - scope.start_byte())
     }
 }
 

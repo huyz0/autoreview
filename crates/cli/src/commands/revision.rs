@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -31,6 +32,70 @@ pub(super) fn compare_protobuf(
     autoreview_core::run_protobuf_policy(snapshot.path(), head_root, &changed, globs)
 }
 
+pub(super) fn compare_postgres_required_columns(
+    repo: &Path, head_root: &Path, base: &str, head: &str, paths: &[String],
+    config: &autoreview_schema::artifact_config::PostgresRequiredColumns,
+) -> anyhow::Result<Vec<autoreview_schema::AgentFinding>> {
+    if config.migrations.is_empty() || !paths.iter().any(|path| path.ends_with(".sql")) {
+        return Ok(Vec::new());
+    }
+    let snapshot = merge_base_snapshot(repo, base, head)?;
+    autoreview_core::run_postgres_required_column_policy(snapshot.path(), head_root, paths, config)
+}
+
+pub(super) fn changed_workflow_paths(repo: &Path, base: &str, head: &str) -> anyhow::Result<Vec<String>> {
+    let files = git_path_value(repo, &["diff", "--name-only", "--no-renames", "-z", &format!("{base}...{head}"), "--", ".github/workflows/"])?;
+    Ok(files.split_terminator('\0').filter(|path| autoreview_core::is_workflow_path(path)).map(str::to_owned).collect())
+}
+
+pub(super) fn compare_openapi(
+    repo: &Path, head_root: &Path, base: &str, head: &str, patterns: &[String],
+) -> anyhow::Result<autoreview_core::analyzers::openapi_contract::ContractComparison> {
+    use autoreview_core::analyzers::openapi_contract::{compare_contract, contract_matcher, removed_contract, ContractComparison, RULE_ID};
+
+    let base = merge_base(repo, base, head)?;
+    let matcher = contract_matcher(patterns)?;
+    let list = |commit: &str| -> anyhow::Result<BTreeSet<String>> {
+        let paths = git_path_value(repo, &["ls-tree", "--full-tree", "-r", "--name-only", "-z", commit])?;
+        Ok(paths.split_terminator('\0').filter(|path| matcher.is_match(path)).map(str::to_owned).collect())
+    };
+    let previous = list(&base)?;
+    let current = list(head)?;
+    let mut result = ContractComparison::default();
+    if base == head || previous.is_empty() {
+        return Ok(result);
+    }
+    let base_snapshot = checkout_snapshot(repo, &base)?;
+    let renamed = git_path_value(repo, &["diff", "--name-status", "--diff-filter=R", "--find-renames", "-z", &base, head, "--"])?;
+    let renamed: Vec<_> = renamed.split_terminator('\0').collect();
+    let (renames, remainder) = renamed.as_chunks::<3>();
+    anyhow::ensure!(remainder.is_empty(), "git returned an incomplete OpenAPI rename record");
+    let renamed: BTreeMap<_, _> = renames.iter().map(|[_, previous, current]| (*previous, *current)).collect();
+    for path in previous {
+        let target = renamed.get(path.as_str()).copied().unwrap_or(&path);
+        if !current.contains(target) {
+            result.findings.push(removed_contract(&path));
+            continue;
+        }
+        match compare_contract(base_snapshot.path(), head_root, &path, target) {
+            Ok(comparison) => {
+                result.findings.extend(comparison.findings);
+                result.coverage.extend(comparison.coverage);
+            }
+            Err(error) => result.coverage.push(autoreview_schema::AnalysisCoverageIssue {
+                analyzer: "oasdiff".into(),
+                reason: "contract_check_failed".into(),
+                scope: "file".into(),
+                path: Some(target.into()),
+                line: None,
+                rule: Some(RULE_ID.into()),
+                detail: format!("OpenAPI compatibility for {target} could not be checked: {error:#}"),
+            }),
+        }
+    }
+    Ok(result)
+}
+
 pub(super) fn compare_java_nullability(
     repo: &Path, head_root: &Path, base: &str, head: &str, paths: &[String],
 ) -> anyhow::Result<Vec<autoreview_schema::AgentFinding>> {
@@ -42,8 +107,12 @@ pub(super) fn compare_java_nullability(
 }
 
 fn merge_base_snapshot(repo: &Path, base: &str, head: &str) -> anyhow::Result<tempfile::TempDir> {
-    let merge_base = git_path_value(repo, &["merge-base", base, head])?;
+    let merge_base = merge_base(repo, base, head)?;
     checkout_snapshot(repo, &merge_base)
+}
+
+pub(super) fn merge_base(repo: &Path, base: &str, head: &str) -> anyhow::Result<String> {
+    git_path_value(repo, &["merge-base", base, head])
 }
 
 /// External analyzers need a filesystem, and some need Git history. Share

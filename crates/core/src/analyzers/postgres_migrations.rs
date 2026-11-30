@@ -1,7 +1,7 @@
 mod sql;
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
 use globset::{Glob, GlobSetBuilder};
@@ -17,6 +17,59 @@ pub(super) const RULE: Rule = Rule {
     reference: "https://www.postgresql.org/docs/16/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY",
     enabled_by: "artifactChecks.transactionalPostgresMigrations",
 };
+
+pub(super) const REQUIRED_COLUMN: Rule = Rule {
+    id: "postgres-required-column-without-default",
+    category: "correctness",
+    subcategory: "deployment.migrations",
+    tool: "autoreview-postgres-required-columns",
+    title: "PostgreSQL migration adds a required column without a default",
+    reference: "https://squawkhq.com/docs/adding-required-field",
+    enabled_by: "artifactChecks.postgresRequiredColumns",
+};
+
+pub fn run_postgres_required_column_policy(
+    base_root: &Path,
+    head_root: &Path,
+    changed: &[String],
+    config: &autoreview_schema::artifact_config::PostgresRequiredColumns,
+) -> anyhow::Result<Vec<AgentFinding>> {
+    use anyhow::{ensure, Context};
+    use sql::required_columns::{existing_tables, required_additions};
+
+    let mut builder = GlobSetBuilder::new();
+    for pattern in &config.migrations {
+        builder.add(Glob::new(pattern)?);
+    }
+    let matches = builder.build()?;
+    let migrations: BTreeSet<_> = changed.iter().map(String::as_str)
+        .filter(|path| *path != config.schema && path.ends_with(".sql") && matches.is_match(path))
+        .collect();
+    if migrations.is_empty() { return Ok(Vec::new()); }
+    let schema = Path::new(&config.schema);
+    ensure!(schema.extension().is_some_and(|extension| extension == "sql")
+        && schema.components().all(|component| matches!(component, Component::Normal(_))),
+        "PostgreSQL schema must be a repository-relative SQL file");
+    let base = base_root.canonicalize()?;
+    let head = head_root.canonicalize()?;
+    let baseline = read_snapshot_file(&base, schema).with_context(|| format!("cannot read {} at the merge base", config.schema))?;
+    let mut tables = existing_tables(&baseline);
+    let mut findings = Vec::new();
+    for path in migrations {
+        if !head.join(path).exists() { continue; }
+        let source = read_snapshot_file(&head, Path::new(path)).with_context(|| format!("cannot read migration {path}"))?;
+        for addition in required_additions(&source, &mut tables) {
+            let mut finding = REQUIRED_COLUMN.finding(path, source_lines(&source, &addition.column),
+                &source[addition.column], "This table already exists. Adding a NOT NULL column without a default can fail on existing rows. Add a nullable column and backfill it before enforcing NOT NULL, or supply a compatible default.".into());
+            finding.related_locations = Some(vec![Location {
+                path: config.schema.clone(), range: source_lines(&baseline, &addition.prior_table),
+                snippet: baseline[addition.prior_table].into(), side: Side::Old,
+            }]);
+            findings.push(finding);
+        }
+    }
+    Ok(findings)
+}
 
 pub fn run_postgres_migration_policy(
     root: &Path, changed: &[String], patterns: &[String],

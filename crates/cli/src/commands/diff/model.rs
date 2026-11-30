@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use autoreview_core::{plan_review, PlanOverrides, Usage};
 use autoreview_schema::{
-    AgentBackendKind, CostEntry, CriterionResult, Finding, ReviewPlan, RunCosts, SkillManifest,
+    AgentBackendKind, AnalysisCoverageIssue, CostEntry, CriterionResult, Finding, ReviewPlan, RunCosts, SkillManifest,
     SuppressedFinding, Tier,
 };
 
@@ -22,6 +22,7 @@ pub(super) struct ModelReview {
     pub suppressed: Vec<SuppressedFinding>,
     pub criteria: Vec<CriterionResult>,
     pub costs: RunCosts,
+    pub coverage: Vec<AnalysisCoverageIssue>,
 }
 
 #[derive(Default)]
@@ -128,18 +129,28 @@ pub(super) fn review(
         plan: &plan,
         deadline,
     };
-    let agent_findings = specialists::run_specialists(&model, &static_findings, &mut costs);
+    let mut coverage = Vec::new();
+    let agent_findings = specialists::run_specialists(&model, &static_findings, &mut costs, &mut coverage);
     let mut findings = static_findings;
     findings.extend(agent_findings.into_iter().filter(|finding| run.matches_subcategory(finding.meta.as_ref())));
-    let (findings, suppressed) = judges::verify_findings(&model, findings, &mut costs);
-    let criteria = judges::verify_spec(&model, &mut costs);
+    let (findings, suppressed) = judges::verify_findings(&model, findings, &mut costs, &mut coverage);
+    let criteria = judges::verify_spec(&model, &mut costs, &mut coverage);
     ModelReview {
         plan,
         findings,
         suppressed,
         criteria,
         costs: costs.finish(),
+        coverage,
     }
+}
+
+fn record_gap(coverage: &mut Vec<AnalysisCoverageIssue>, stage: &str, reason: &str, detail: String) {
+    println!("  [warn] {stage}: {detail}");
+    coverage.push(AnalysisCoverageIssue {
+        analyzer: stage.into(), reason: reason.into(), scope: "repository".into(),
+        path: None, line: None, rule: None, detail,
+    });
 }
 
 fn classify(
@@ -177,6 +188,9 @@ fn configure_scope(plan: &mut ReviewPlan, run: &ReviewRun<'_>) {
     }
     if run.options.changed_lines {
         plan.overrides.push("--changed-lines".into());
+    }
+    if run.options.new_findings {
+        plan.overrides.push("--new-findings".into());
     }
 }
 

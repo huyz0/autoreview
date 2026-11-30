@@ -763,6 +763,7 @@ fn diff_reports_dataflow_syntax_limitations_without_warning_on_clean_files() {
         serde_json::from_slice::<serde_json::Value>(&std::fs::read(report).unwrap()).unwrap()
     };
     let report = run(&bad);
+    assert_eq!(report["summary"]["gate"]["passed"], false, "{report}");
     assert!(report["analysisCoverage"].as_array().unwrap().iter().any(|issue|
         issue["analyzer"] == "dataflow" && issue["reason"] == "syntax_errors" && issue["path"] == "main.go"));
     assert!(report["analyzerWarnings"].as_array().unwrap().iter().any(|warning|
@@ -771,6 +772,411 @@ fn diff_reports_dataflow_syntax_limitations_without_warning_on_clean_files() {
     let clean = run(&current_commit(repo.path()));
     assert!(!clean.get("analysisCoverage").and_then(|items| items.as_array()).is_some_and(|items|
         items.iter().any(|issue| issue["analyzer"] == "dataflow" && issue["reason"] == "syntax_errors")), "{clean}");
+}
+
+#[test]
+fn diff_completeness_gate_persists_reports_for_a_clean_and_a_stale_head() {
+    let repo = init_repo(&[("README.md", "Before\n")]);
+    let base = current_commit(repo.path());
+    repo.commit(&[("README.md", "After\n")], "revise documentation");
+    let head = current_commit(repo.path());
+    for (expected, passed) in [(&head, true), (&base, false)] {
+        let run = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+            .args(["diff", "--base", &base, "--head", "HEAD", "--static-only", "--expected-head", expected])
+            .output().unwrap();
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert_eq!(run.status.success(), passed, "{stdout}\n{}", String::from_utf8_lossy(&run.stderr));
+        let path = report_path_from_stdout(&stdout);
+        let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(report["target"]["commits"]["head"], head);
+        assert_eq!(report["findings"], serde_json::json!([]));
+        assert_eq!(report["summary"]["gate"]["passed"], passed);
+        if !passed {
+            let reason = report["summary"]["gate"]["failedConditions"][0].as_str().unwrap();
+            assert!(reason.contains(&base) && reason.contains(&head), "{report}");
+        }
+    }
+}
+
+#[test]
+fn diff_completeness_gate_fails_when_rule_pack_config_cannot_load() {
+    let repo = init_repo(&[("README.md", "Before\n")]);
+    let base = current_commit(repo.path());
+    repo.commit(&[
+        ("README.md", "After\n"),
+        (".autoreview/rulepacks.yaml", "[unclosed"),
+    ], "break rule pack configuration");
+    let run = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+        .args(["diff", "--base", &base, "--head", "HEAD", "--static-only", "--require-complete"])
+        .assert().failure();
+    let path = report_path_from_stdout(&String::from_utf8_lossy(&run.get_output().stdout));
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(report["summary"]["gate"]["passed"], false, "{report}");
+    assert!(report["analyzerWarnings"][0].as_str().unwrap().contains("rulepacks.yaml"), "{report}");
+    assert!(std::fs::read_to_string(path.with_file_name("report.md")).unwrap().contains("## Incomplete review"));
+}
+
+#[test]
+fn diff_new_findings_recovers_deleted_cleanup_and_suppresses_existing_occurrences() {
+    if !ast_grep_available() {
+        return;
+    }
+    let source = concat!(
+        "import { useEffect } from 'react';\n",
+        "export function View() {\n",
+        "  useEffect(() => {\n",
+        "    const handler = () => { document.title = 'one'; };\n",
+        "    window.addEventListener('resize', handler);\n",
+        "    return () => window.removeEventListener('resize', handler);\n",
+        "  }, []);\n",
+        "  useEffect(() => {\n",
+        "    const handler = () => { document.title = 'two'; };\n",
+        "    window.addEventListener('resize', handler);\n",
+        "  }, []);\n",
+        "  return null;\n",
+        "}\n",
+    );
+    let repo = init_repo(&[("effects.tsx", source)]);
+    let base = current_commit(repo.path());
+    let after = source.replace("    return () => window.removeEventListener('resize', handler);\n", "");
+    repo.commit(&[("effects.tsx", &after)], "delete cleanup");
+    let run = |report_new: bool, base: &str| {
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(repo.path()).env_remove("AUTOREVIEW_TYPESCRIPT_MODULE")
+            .args(["diff", "--base", base, "--static-only", "--changed-lines"]);
+        if report_new { command.arg("--new-findings"); }
+        let output = command.assert().success();
+        let report = report_path_from_stdout(&String::from_utf8_lossy(&output.get_output().stdout));
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(report).unwrap()).unwrap()
+    };
+    let listener = |finding: &serde_json::Value| finding["source"]["ruleId"] == "react-use-effect-listener-not-removed";
+    assert!(!run(false, &base)["findings"].as_array().unwrap().iter().any(listener));
+    let report = run(true, &base);
+    assert_eq!(report["summary"]["gate"]["passed"], false, "{report}");
+    assert!(report["analysisCoverage"].as_array().unwrap().iter().any(|gap| {
+        gap["analyzer"] == "baseline:call-sequence" && gap["rule"] == "typescript-factory-promise-unobserved"
+    }), "{report}");
+    let findings: Vec<_> = report["findings"].as_array().unwrap().iter().filter(|finding| listener(finding)).collect();
+    assert_eq!(findings.len(), 1, "{report}");
+    assert_eq!(findings[0]["location"]["range"]["startLine"], 5);
+    assert!(report["suppressed"].as_array().unwrap().iter().any(|item| {
+        listener(&item["finding"]) && item["finding"]["location"]["range"]["startLine"] == 9
+            && item["reason"] == "baseline"
+    }), "{report}");
+
+    let base = current_commit(repo.path());
+    let formatted = after.replace("handler);", "handler); // Existing call");
+    std::fs::remove_file(repo.path().join("effects.tsx")).unwrap();
+    repo.commit(&[("renamed effects.tsx", &formatted)], "rename file and comment on calls");
+    let report = run(true, &base);
+    assert!(!report["findings"].as_array().unwrap().iter().any(listener), "{report}");
+    assert_eq!(report["suppressed"].as_array().unwrap().iter().filter(|item| {
+        listener(&item["finding"]) && item["reason"] == "baseline"
+    }).count(), 2, "{report}");
+}
+
+#[test]
+fn mybatis_policy_follows_a_changed_java_record_to_its_unchanged_mapper() {
+    let record = "db/src/main/java/example/Total.java";
+    let mapper = "db/src/main/resources/mapper/Total.xml";
+    let xml = "<!DOCTYPE mapper SYSTEM \"https://mybatis.org/dtd/mybatis-3-mapper.dtd\">\n<mapper namespace=\"example.TotalMapper\"><resultMap id=\"total\" type=\"example.Total\"><constructor>\n<idArg column=\"VALUE\" javaType=\"long\"/>\n</constructor></resultMap></mapper>\n";
+    let repo = init_repo(&[
+        (record, "package example;\npublic class Total {}\n"),
+        (mapper, xml),
+        (".autoreview/config.yaml", "artifactChecks:\n  mybatisNamedRecordArguments: ['**/mapper/*.xml']\n"),
+    ]);
+    let base = current_commit(repo.path());
+    repo.commit(&[(record, "package example;\npublic record Total(long value) {}\n")], "use Java record");
+    let run = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+        .args(["diff", "--base", &base, "--head", "HEAD", "--static-only", "--changed-lines"])
+        .assert().success();
+    let report_path = report_path_from_stdout(&String::from_utf8_lossy(&run.get_output().stdout));
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(report_path).unwrap()).unwrap();
+    let finding = report["findings"].as_array().unwrap().iter().find(|finding| {
+        finding["source"]["ruleId"] == "mybatis-record-constructor-argument-unnamed"
+    }).unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(finding["location"]["path"], mapper);
+    assert_eq!(finding["location"]["range"]["startLine"], 3);
+    assert_eq!(finding["relatedLocations"][0]["path"], record);
+    assert_eq!(finding["relatedLocations"][0]["range"]["startLine"], 2);
+}
+
+#[test]
+fn npm_package_policy_follows_a_manifest_change_to_its_unchanged_entry_point() {
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    if !StdCommand::new(npm).arg("--version").output().is_ok_and(|output| output.status.success()) {
+        eprintln!("skipping npm package review: npm not on PATH");
+        return;
+    }
+    let manifest = "packages/pool/package.json";
+    let entry = "packages/pool/index.js";
+    let good = "{\"name\":\"pool\",\"version\":\"1.0.0\",\"main\":\"index.js\",\n\"files\":[\"index.js\",\"diagnostics.js\"]}\n";
+    let real_require = "const diagnostics = require('./diagnostics');\nmodule.exports = diagnostics;\n";
+    let repo = init_repo(&[
+        (manifest, good),
+        (entry, real_require),
+        ("packages/pool/diagnostics.js", "module.exports = {};\n"),
+        (".autoreview/config.yaml", "artifactChecks:\n  npmPackageCompleteness: ['packages/*/package.json']\n"),
+    ]);
+    let good_commit = current_commit(repo.path());
+    repo.commit(&[(manifest, &good.replace(",\"diagnostics.js\"", ""))], "omit diagnostics from the package");
+    let bad_commit = current_commit(repo.path());
+    let scan = |base: &str, filter: &str| {
+        let run = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+            .args(["diff", "--base", base, "--head", "HEAD", "--static-only", filter])
+            .assert().success();
+        let report_path = report_path_from_stdout(&String::from_utf8_lossy(&run.get_output().stdout));
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(report_path).unwrap()).unwrap()
+    };
+    let is_package_finding = |finding: &serde_json::Value| {
+        finding["source"]["ruleId"] == "npm-package-missing-entry-dependency"
+    };
+    for filter in ["--changed-lines", "--new-findings"] {
+        let report = scan(&good_commit, filter);
+        let finding = report["findings"].as_array().unwrap().iter().find(|finding| is_package_finding(finding))
+            .unwrap_or_else(|| panic!("{report}"));
+        assert_eq!(finding["location"]["path"], entry);
+        assert_eq!(finding["location"]["range"]["startLine"], 1);
+        assert_eq!(finding["relatedLocations"][0]["path"], manifest);
+    }
+    repo.commit(&[(manifest, good)], "restore diagnostics to published files");
+    let report = scan(&bad_commit, "--changed-lines");
+    assert!(!report["findings"].as_array().unwrap().iter().any(is_package_finding), "{report}");
+}
+
+#[test]
+fn postgres_required_column_policy_uses_the_merge_base_schema() {
+    let schema = "db/schema.sql";
+    let migration = "db/migrations/002.sql";
+    let repo = init_repo(&[
+        (schema, "CREATE TABLE public.jobs (id bigint);\n"),
+        (".autoreview/config.yaml", "artifactChecks:\n  postgresRequiredColumns:\n    schema: db/schema.sql\n    migrations: ['db/migrations/*.sql']\n"),
+    ]);
+    let base = current_commit(repo.path());
+    repo.commit(&[(migration, "ALTER TABLE public.jobs ADD COLUMN stage text NOT NULL;\nALTER TABLE public.brand_new ADD COLUMN stage text NOT NULL;\n"),
+        (schema, "CREATE TABLE public.jobs (id bigint);\nCREATE TABLE public.brand_new (id bigint);\n")], "add columns");
+    let run = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+        .args(["diff", "--base", &base, "--head", "HEAD", "--static-only", "--changed-lines"])
+        .assert().success();
+    let path = report_path_from_stdout(&String::from_utf8_lossy(&run.get_output().stdout));
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let found: Vec<_> = report["findings"].as_array().unwrap().iter().filter(|finding| {
+        finding["source"]["ruleId"] == "postgres-required-column-without-default"
+    }).collect();
+    assert_eq!(found.len(), 1, "{report}");
+    assert_eq!(found[0]["location"]["path"], migration);
+    assert_eq!(found[0]["location"]["range"]["startLine"], 1);
+    assert_eq!(found[0]["relatedLocations"][0]["path"], schema);
+    assert_eq!(found[0]["relatedLocations"][0]["side"], "old");
+}
+
+#[test]
+fn actionlint_checks_unchanged_callers_when_a_workflow_contract_changes() {
+    if !StdCommand::new("actionlint").arg("-version").output().is_ok_and(|output| output.status.success()) {
+        eprintln!("skipping workflow contract test: actionlint not on PATH");
+        return;
+    }
+    let callee_path = ".github/workflows/build.yml";
+    let caller_path = ".github/workflows/release.yml";
+    let callee = r#"name: Build
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        required: true
+        type: string
+    outputs:
+      tag:
+        value: ${{ jobs.build.outputs.tag }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.emit.outputs.tag }}
+    steps:
+      - id: emit
+        run: echo 'tag=v1' >> "$GITHUB_OUTPUT"
+"#;
+    let caller = r#"name: Release
+on: push
+jobs:
+  reuse:
+    uses: ./.github/workflows/build.yml
+    with:
+      release-tag: v1
+  release:
+    needs: reuse
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$TAG"
+        env:
+          TAG: ${{ needs.reuse.outputs.tag }}
+"#;
+    let repo = init_repo(&[
+        (callee_path, callee),
+        (caller_path, caller),
+        (".autoreview/config.yaml", "artifactChecks:\n  githubActionsWorkflowContracts: true\n"),
+        (".autoreview/spec.md", "# Release\n## Acceptance Criteria\n- [AC-1] Local workflow calls match the build contract\n"),
+        (".autoreview/plan.md", "# Plan\n## Tasks\n- Check workflow calls [AC-1]\n"),
+        (".autoreview/spec-evidence.yaml", "bindings:\n  - criterion: AC-1\n    check: {kind: rule, id: github-actions-reusable-workflow-contract, path: .github/workflows/build.yml}\n"),
+    ]);
+    let base = current_commit(repo.path());
+    let changed = callee.replace("release-tag:", "artifact-tag:").replace("      tag:\n        value:", "      version:\n        value:");
+    repo.commit(&[(callee_path, &changed)], "rename the input and output");
+    let run = || {
+        let output = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+            .args(["diff", "--base", &base, "--head", "HEAD", "--static-only", "--changed-lines"])
+            .assert().success();
+        let path = report_path_from_stdout(&String::from_utf8_lossy(&output.get_output().stdout));
+        let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        report["findings"].as_array().unwrap().iter().filter(|finding| {
+            finding["source"]["ruleId"] == "github-actions-reusable-workflow-contract"
+        }).cloned().collect::<Vec<_>>()
+    };
+    let findings = run();
+    assert!(findings.iter().all(|finding| finding["location"]["path"] == caller_path
+        && finding["relatedLocations"][0]["path"] == callee_path), "{findings:?}");
+    let lines: std::collections::BTreeSet<_> = findings.iter().filter_map(|finding| finding["location"]["range"]["startLine"].as_u64()).collect();
+    assert_eq!(lines, [5, 7, 14].into_iter().collect(), "{findings:?}");
+    let spec_verdict = || {
+        let output = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+            .args(["spec", "review", "--json"]).output().unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["evidence"]["checkedCommit"], current_commit(repo.path()));
+        report["evidence"]["criteria"][0]["verdict"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(spec_verdict(), "not-satisfied");
+    let fixed = caller.replace("release-tag:", "artifact-tag:").replace("reuse.outputs.tag", "reuse.outputs.version");
+    repo.commit(&[(caller_path, &fixed)], "update the caller");
+    assert!(run().is_empty());
+    assert_eq!(spec_verdict(), "satisfied");
+
+    let bad_type = fixed.replace("artifact-tag: v1", "artifact-tag: ${{ null }}");
+    repo.commit(&[(caller_path, &bad_type)], "pass a null input where a string is required");
+    let findings = run();
+    assert!(findings.iter().any(|finding| finding["message"].as_str().unwrap().contains("typed as string")),
+        "{findings:?}");
+    assert_eq!(spec_verdict(), "not-satisfied");
+
+    let bindings = repo.path().join(".autoreview/spec-evidence.yaml");
+    let skipped = std::fs::read_to_string(&bindings).unwrap().replace(callee_path, ".github/workflows/missing.yml");
+    std::fs::write(bindings, skipped).unwrap();
+    assert_eq!(spec_verdict(), "unverified");
+}
+
+#[test]
+fn oasdiff_checks_changed_schemas_referenced_by_unchanged_contracts() {
+    if !StdCommand::new("oasdiff")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+    {
+        eprintln!("skipping OpenAPI contract test: oasdiff not on PATH");
+        return;
+    }
+    let root = "api/openapi.yaml";
+    let request = "schemas/request.yaml";
+    let response = "schemas/response.yaml";
+    let contract = r#"openapi: 3.0.3
+info: {title: Orders, version: '1.0.0'}
+paths:
+  /orders:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '../schemas/request.yaml'}
+      responses:
+        '200':
+          description: Order created
+          content:
+            application/json:
+              schema: {$ref: '../schemas/response.yaml'}
+"#;
+    let optional_request = "type: object\nproperties:\n  nickname: {type: string}\n";
+    let required_response = "type: object\nrequired: [id]\nproperties:\n  id: {type: string}\n";
+    let repo = init_repo(&[
+        (root, contract),
+        (request, optional_request),
+        (response, required_response),
+        (".autoreview/config.yaml", "artifactChecks:\n  openApiCompatibility: ['api/*.yaml']\n"),
+        (".autoreview/spec.md", "# Orders\n## Acceptance Criteria\n- [AC-1] Existing clients remain compatible\n"),
+        (".autoreview/plan.md", "# Plan\n## Tasks\n- Compare API contracts [AC-1]\n"),
+        (".autoreview/spec-evidence.yaml", "bindings:\n  - criterion: AC-1\n    check: {kind: rule, id: openapi-backward-compatibility, path: api/openapi.yaml}\n"),
+    ]);
+    let base = current_commit(repo.path());
+    let report = || {
+        let output = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+            .args(["diff", "--base", &base, "--head", "HEAD", "--static-only", "--changed-lines"])
+            .assert().success();
+        let path = report_path_from_stdout(&String::from_utf8_lossy(&output.get_output().stdout));
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let spec_verdict = |with_base: bool| {
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(repo.path()).args(["spec", "review", "--json"]);
+        if with_base {
+            command.args(["--base", &base]);
+        }
+        let output = command.output().unwrap();
+        let evidence: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(evidence["evidence"]["checkedCommit"], current_commit(repo.path()));
+        evidence["evidence"]["criteria"][0]["verdict"].as_str().unwrap().to_owned()
+    };
+    repo.commit(&[
+        (request, &format!("{optional_request}required: [nickname]\n")),
+        (response, "type: object\nproperties: {}\n"),
+    ], "tighten request and drop response field");
+    let breaking = report();
+    let findings = breaking["findings"].as_array().unwrap();
+    for (id, path) in [
+        ("request-property-became-required", request),
+        ("response-required-property-removed", response),
+    ] {
+        assert!(findings.iter().any(|finding| {
+            finding["source"]["ruleId"] == "openapi-backward-compatibility"
+                && finding["message"].as_str().unwrap().contains(id)
+                && (finding["location"]["path"] == path
+                    || finding["relatedLocations"].as_array().is_some_and(|locations| {
+                        locations.iter().any(|location| location["path"] == path)
+                    }))
+        }), "{breaking}");
+    }
+    assert_eq!(spec_verdict(true), "not-satisfied");
+    assert_eq!(spec_verdict(false), "unverified");
+
+    repo.commit(&[
+        (request, &format!("{optional_request}  note: {{type: string}}\n")),
+        (response, required_response),
+    ], "allow extra request value and keep response field");
+    let clean = report();
+    assert!(clean["findings"].as_array().unwrap().iter().all(|finding| {
+        finding["source"]["ruleId"] != "openapi-backward-compatibility"
+    }), "{clean}");
+    assert_eq!(spec_verdict(true), "satisfied");
+
+    let external = contract.replace("../schemas/request.yaml", "https://example.invalid/request.yaml");
+    repo.commit(&[(root, &external)], "refer to an external schema");
+    let skipped = report();
+    assert!(skipped["analysisCoverage"].as_array().unwrap().iter().any(|issue| {
+        issue["analyzer"] == "oasdiff" && issue["path"] == root
+    }), "{skipped}");
+    assert_eq!(spec_verdict(true), "unverified");
+
+    repo.commit(&[(root, contract)], "restore the local schema reference");
+    for args in [
+        ["mv", root, "api/orders.yaml"],
+        ["commit", "-m", "move the root document"],
+    ] {
+        let output = StdCommand::new("git").current_dir(repo.path()).args(args).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    }
+    let renamed = report();
+    assert!(renamed["findings"].as_array().unwrap().iter().all(|finding| {
+        finding["source"]["ruleId"] != "openapi-backward-compatibility"
+    }), "{renamed}");
+    assert!(renamed.get("analysisCoverage").is_none(), "{renamed}");
 }
 
 #[test]

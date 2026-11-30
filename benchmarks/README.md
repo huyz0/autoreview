@@ -12,6 +12,17 @@ tree. A fetch, setup, or analysis failure fails the check, as do incomplete
 coverage, unexpected findings, and missed labels. The workflow uploads each
 manifest's JSON report and any setup logs for diagnosis.
 
+The React listener manifests replay a missing window resize cleanup in the
+JSON Schema website and a missing MediaSource listener cleanup in StreamManager.
+Each manifest also includes a separate file that already cleans up its listener.
+The React lifecycle fixtures exercise mismatches in target, event, handler, and
+capture, including the equivalence of omitted capture and explicit `false`.
+
+The npm package replay checks both revisions of the `pg-pool` tracing change
+against their own upstream parents. The original revision loads a file that
+its npm package omits. The revised PR adds the file to `package.json` and
+ships it. The replay uses local npm without network access or package scripts.
+
 The checkout and RediCloud runs use explicit build assumptions. Checkout uses
 the audited Node 12 executable, the pinned package lock, and the closed
 CommonJS build assumptions described in the typed promise plan. RediCloud
@@ -27,6 +38,13 @@ pair. The Home Assistant and Tokio manifests contain separate clean cases.
 Home Assistant uses `runBlocking` in a synchronous initializer, and Tokio
 asserts the boolean returned by `matches!`. Each clean example exercises the
 same file in two snapshots and contributes no positive labels.
+
+`mybatis-camunda-records.yaml` checks the positional constructor arguments
+changed in a single Camunda fix and an already-named control mapper. It
+references the upstream XML and Java records by commit under the Camunda
+License 1.0. The rule checks mapper selections from
+`artifactChecks.mybatisNamedRecordArguments` and cites the paired Java
+record in each finding.
 
 Three more independent fixes cover Kotlin empty catches (Neko), Rust TLS
 certificate verification (LLM Bridge), and TSX async Promise executors

@@ -15,6 +15,8 @@ pub(super) enum Tool {
     AutoreviewDataflow,
     AutoreviewDuplication,
     AutoreviewFrameworks,
+    AutoreviewMybatis,
+    AutoreviewNpmPackage,
     AutoreviewRust,
 }
 
@@ -60,6 +62,11 @@ impl Tool {
             }
             Self::AutoreviewDuplication => autoreview_core::run_duplication_check(source, paths),
             Self::AutoreviewFrameworks => autoreview_core::run_framework_checks(source, paths),
+            Self::AutoreviewMybatis => autoreview_core::run_mybatis_mapper_policy(source, paths, &["**/*.xml".into()])?,
+            Self::AutoreviewNpmPackage => {
+                let result = autoreview_core::run_npm_package_completeness(source, paths, &["**/package.json".into()])?;
+                completed_findings(result.findings, result.coverage, rules, packs)?
+            }
             Self::AutoreviewRust => autoreview_core::run_rust_review(source, paths),
         };
         Ok(findings)
@@ -81,7 +88,9 @@ pub(super) fn validated_source(snapshot: &Path, name: &str, commit: &str, tool: 
         && file.canonicalize()?.starts_with(snapshot.canonicalize()?),
         "'{}' must be a regular source file in {commit}", name);
     let source = std::fs::read_to_string(file)?;
-    if tool != Tool::AutoreviewDuplication {
+    if tool == Tool::AutoreviewMybatis {
+        ensure!(path.extension().is_some_and(|extension| extension == "xml"), "'{}' must be mapper XML", name);
+    } else if tool != Tool::AutoreviewDuplication {
         ensure!(autoreview_core::parses_cleanly(path, &source) == Some(true),
             "'{}' must parse successfully in {commit}", name);
     }
@@ -148,6 +157,8 @@ impl Rule {
             }
             Tool::AutoreviewDuplication => self.id == "duplicate-code-block",
             Tool::AutoreviewFrameworks => kind == Some("framework"),
+            Tool::AutoreviewMybatis => self.id == "mybatis-record-constructor-argument-unnamed",
+            Tool::AutoreviewNpmPackage => self.id == "npm-package-missing-entry-dependency",
             Tool::AutoreviewRust => autoreview_core::rust_review_rule(&self.id).is_some(),
         };
         ensure!(

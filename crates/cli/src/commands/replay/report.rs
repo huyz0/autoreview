@@ -148,6 +148,9 @@ pub(super) fn replay_report(repo: &Path, suite: &Suite, frozen: &super::packs::F
 }
 
 fn case_language(before: &str, after: &str) -> String {
+    if before.ends_with(".xml") && after.ends_with(".xml") {
+        return "XML".to_owned();
+    }
     let before = language_for_path(Path::new(before));
     let after = language_for_path(Path::new(after));
     if before == after {

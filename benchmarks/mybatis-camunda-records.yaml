@@ -1,0 +1,46 @@
+cases:
+  - name: Camunda names every constructor argument in its job statistics mappings
+    rule: {tool: autoreview-mybatis, id: mybatis-record-constructor-argument-unnamed}
+    evidence:
+      kind: historical
+      source: https://github.com/camunda/camunda/commit/f664e529f05f19642abe4756474c3fbda240ef93
+      license: Camunda License 1.0
+      rationale: Five Java record result maps switch from positional arguments to named arguments.
+    before:
+      commit: bd334c73d5cba6620dba0fb060f7edbcce5284e4
+      path: db/rdbms/src/main/resources/mapper/JobMetricsBatchMapper.xml
+      lines: [18, 19, 20, 21, 22, 23, 24, 67, 68, 69, 70, 71, 72, 73, 74, 127, 128, 129, 130, 131, 132, 133, 183, 184, 185, 186, 187, 188, 189, 247, 248, 249]
+    after:
+      commit: f664e529f05f19642abe4756474c3fbda240ef93
+      path: db/rdbms/src/main/resources/mapper/JobMetricsBatchMapper.xml
+      lines: []
+  - name: Camunda names the arguments for its replication status record
+    rule: {tool: autoreview-mybatis, id: mybatis-record-constructor-argument-unnamed}
+    evidence:
+      kind: historical
+      source: https://github.com/camunda/camunda/commit/f664e529f05f19642abe4756474c3fbda240ef93
+      license: Camunda License 1.0
+      rationale: The three arguments in the replication result map gain the matching Java names.
+    before:
+      commit: bd334c73d5cba6620dba0fb060f7edbcce5284e4
+      path: db/rdbms/src/main/resources/mapper/ReplicationStatusMapper.xml
+      lines: [16, 17, 18]
+    after:
+      commit: f664e529f05f19642abe4756474c3fbda240ef93
+      path: db/rdbms/src/main/resources/mapper/ReplicationStatusMapper.xml
+      lines: []
+  - name: Camunda job mapper already names its constructor arguments
+    rule: {tool: autoreview-mybatis, id: mybatis-record-constructor-argument-unnamed}
+    evidence:
+      kind: historical
+      source: https://github.com/camunda/camunda/blob/bd334c73d5cba6620dba0fb060f7edbcce5284e4/db/rdbms/src/main/resources/mapper/JobMapper.xml
+      license: Camunda License 1.0
+      rationale: A neighboring mapper already supplies names on its constructor arguments.
+    before:
+      commit: bd334c73d5cba6620dba0fb060f7edbcce5284e4
+      path: db/rdbms/src/main/resources/mapper/JobMapper.xml
+      lines: []
+    after:
+      commit: f664e529f05f19642abe4756474c3fbda240ef93
+      path: db/rdbms/src/main/resources/mapper/JobMapper.xml
+      lines: []

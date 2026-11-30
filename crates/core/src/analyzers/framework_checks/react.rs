@@ -1,9 +1,11 @@
 mod interval;
+mod listener;
 
 use std::collections::HashSet;
 
 use super::{children, descendants, location, text, AgentFinding, Node, Rule};
 use super::web::{binding_nodes, first_argument, named_imports};
+use super::web::node_calls::NodeCalls;
 
 pub(super) const INTERVAL_RULE: Rule = Rule {
     id: "react-use-effect-interval-not-cleared",
@@ -14,22 +16,45 @@ pub(super) const INTERVAL_RULE: Rule = Rule {
     reference: "https://react.dev/reference/react/useEffect",
 };
 
+pub(super) const LISTENER_RULE: Rule = Rule {
+    id: "react-use-effect-listener-not-removed",
+    category: "correctness",
+    subcategories: &["frontend.effect-cleanup"],
+    title: "React effect leaves an event listener registered",
+    message: "A cleanup path leaves this listener registered. Remove it from the same target using the same event, handler, and capture setting.",
+    reference: "https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener",
+};
+
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    if !source.contains("react") {
+        return Vec::new();
+    }
     let hooks = imported_hooks(root, source);
-    if hooks.is_empty() || timer_bindings_shadowed(root, source) {
+    let check_timers = !hooks.is_empty() && !timer_bindings_shadowed(root, source);
+    let listener = source.contains("addEventListener").then(|| (
+        NodeCalls::new(root, source), listener::Bindings::new(root, source),
+    ));
+    if !check_timers && listener.is_none() {
         return Vec::new();
     }
     let mut findings = Vec::new();
     for call in descendants(root).filter(|node| node.kind() == "call_expression") {
         let Some(function) = call.child_by_field_name("function") else { continue };
-        if !hooks.contains(&text(function, source)) {
-            continue;
-        }
         let Some(body) = first_argument(call).and_then(callback_body) else { continue };
-        for (acquire, exit) in interval::findings(body, source) {
-            findings.push(INTERVAL_RULE.finding(
-                location(path, exit, source), vec![location(path, acquire, source)],
-            ));
+        if check_timers && hooks.contains(&text(function, source)) {
+            for (acquire, exit) in interval::findings(body, source) {
+                findings.push(INTERVAL_RULE.finding(
+                    location(path, exit, source), vec![location(path, acquire, source)],
+                ));
+            }
+        }
+        if let Some((calls, bindings)) = &listener {
+            if calls.resolve(call, &["react"]) == Some(("react", "useEffect")) {
+                for (register, mismatch) in listener::findings(body, bindings) {
+                    let related = mismatch.map(|_| location(path, register, source)).into_iter().collect();
+                    findings.push(LISTENER_RULE.finding(location(path, mismatch.unwrap_or(register), source), related));
+                }
+            }
         }
     }
     findings
