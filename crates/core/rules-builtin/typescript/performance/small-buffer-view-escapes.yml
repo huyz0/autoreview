@@ -30,3 +30,7 @@ constraints:
     regex: '^[1-9][0-9]{5,}$'
   END:
     regex: '^[1-9][0-9]?$'
+note: >-
+  If decoding a large buffer returns only a short identifier, return Buffer.from(view)
+  to copy the bytes. Preserve the view only if the caller is meant to observe changes to
+  the backing data.

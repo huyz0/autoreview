@@ -27,3 +27,6 @@ rule:
                 has:
                   pattern: import org.mockito.Mockito;
                 stopBy: end
+note: >-
+  To check that an event was published, follow verify(publisher) with the expected
+  publish invocation. The verification setup alone does not check any method call.

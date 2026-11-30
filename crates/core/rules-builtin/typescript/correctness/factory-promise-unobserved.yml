@@ -7,3 +7,7 @@ message: Observe, await, or return the promise produced by this factory-created 
 contract:
   mode: must-use
   source: typed-promise-factory
+note: >-
+  If a typed client factory creates a function for saving a draft, await the promise it
+  returns before marking the draft saved. Return the promise when the caller owns
+  completion, or handle rejection explicitly for deliberate background work.

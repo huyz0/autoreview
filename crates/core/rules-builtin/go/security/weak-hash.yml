@@ -2,7 +2,7 @@ id: go-weak-hash
 language: Go
 category: security
 severity: warning
-message: MD5 and SHA-1 are broken for security purposes (collision attacks) — use SHA-256 or better for anything security-sensitive (signatures, integrity checks, password-adjacent hashing).
+message: "MD5 and SHA-1 are unsuitable for collision-resistant hashing. Use a digest or authentication scheme appropriate to the purpose."
 metadata:
   cwe: ["CWE-327"]
   owasp: ["A02:2021"]
@@ -15,3 +15,7 @@ rule:
     - pattern: md5.Sum($$$ARGS)
     - pattern: sha1.New()
     - pattern: sha1.Sum($$$ARGS)
+note: >-
+  For a file fingerprint that must resist collisions, use SHA-256. If the receiver needs
+  to verify authenticity, use a keyed MAC or a signature. For passwords, use a
+  password-hashing algorithm suited to that purpose.

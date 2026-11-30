@@ -17,3 +17,7 @@ sources:
 sinks:
   - call: exec
 sanitizers: []
+note: >-
+  If a form selects an export format, map the format to a fixed executable and argument
+  list. Use ProcessBuilder with separate, validated arguments for any user values the
+  tool accepts. Reject unknown formats before starting a process.

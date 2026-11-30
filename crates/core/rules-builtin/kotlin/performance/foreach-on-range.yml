@@ -2,8 +2,12 @@ id: kotlin-foreach-on-range
 language: Kotlin
 category: performance
 severity: warning
-message: "forEach on a numeric range boxes each element and allocates a lambda call per iteration — use a plain `for (i in a..b)` loop instead, which the compiler lowers to a primitive loop with no allocation."
+message: "This numeric range uses forEach. A direct for loop may be clearer and can avoid iterator or boxing overhead depending on compilation."
 rule:
   any:
     - pattern: "($A..$B).forEach { $$$BODY }"
     - pattern: "($A until $B).forEach { $$$BODY }"
+note: >-
+  For an index loop over a large range, use for (i in start..endInclusive) to make
+  iteration direct. If this is a performance change, measure on the target compiler and
+  workload because inline and range optimizations matter.

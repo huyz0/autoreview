@@ -7,3 +7,7 @@ rule:
   any:
     - pattern: "@ManyToOne"
     - pattern: "@OneToOne"
+note: >-
+  If listing invoices seldom needs their owner, consider a lazy owner association and
+  fetch it explicitly for views that need it. Verify the SQL because one-to-one lazy
+  loading also depends on provider capabilities and mapping.

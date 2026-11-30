@@ -42,3 +42,7 @@ constraints:
 utils:
   returns-assertion:
     regex: '^(?:return\s+)?Ok\s*\(\s*(?:::)?(?:rustls\s*::\s*client\s*::\s*(?:danger\s*::\s*)?)?ServerCertVerified\s*::\s*assertion\s*\(\s*\)\s*,?\s*\)\s*;?$'
+note: >-
+  For a private endpoint, configure rustls with the private CA in its trust store and
+  use its normal peer verification. Test that the client rejects certificates from other
+  roots and names.

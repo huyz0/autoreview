@@ -26,6 +26,7 @@ severity: warning            # error | warning | info
 kind: pattern                 # pattern (default, omit if pattern) | taint | threshold | call-sequence
 semantic: false                # optional, default false — see semantic: true below
 message: "..."                # shown to the reviewer; see per-kind notes on {placeholder} support
+note: "..."                   # optional longer explanation with a concrete fix
 metadata:                     # optional
   cwe: ["CWE-78"]
   owasp: ["A03:2021"]
@@ -37,6 +38,12 @@ metadata:                     # optional
 `id` must be unique within its pack — `autoreview rules packs validate`
 rejects a duplicate. `language`/`category`/`severity`/`message` are always
 required; `kind` defaults to `pattern` if omitted.
+
+Use `message` to say what triggered the finding and why it matters at the
+matched code. Put the longer explanation in `note`. Give a concrete case
+and a fix that preserves the caller's intent, including any precondition
+that affects the choice of fix. For shared families, write the common
+explanation once and override it when the fix differs by language.
 
 ## Category taxonomy
 

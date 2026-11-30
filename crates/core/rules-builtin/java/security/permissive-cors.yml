@@ -2,7 +2,7 @@ id: java-permissive-cors
 language: Java
 category: security
 severity: warning
-message: "Access-Control-Allow-Origin set to \"*\" allows any website to make credentialed cross-origin requests to this endpoint — scope it to a known allowlist of origins instead. Covers a raw response-header set, Spring's `CorsRegistry.allowedOrigins(\"*\")` (typically in a `WebMvcConfigurer.addCorsMappings`), and `CorsConfiguration.addAllowedOrigin(\"*\")`."
+message: "This wildcard allows cross-origin reads from any origin for requests without browser credentials. Use an explicit origin allowlist for endpoints intended for specific clients."
 metadata:
   cwe: ["CWE-942"]
   owasp: ["A05:2021"]
@@ -14,3 +14,7 @@ rule:
     - pattern: $RESP.setHeader("Access-Control-Allow-Origin", "*")
     - pattern: $REG.allowedOrigins("*")
     - pattern: $CFG.addAllowedOrigin("*")
+note: >-
+  For an API used by a known frontend, configure a specific origin allowlist and apply
+  it to responses. A wildcard can be intentional for resources designed for public,
+  credential-free reads.

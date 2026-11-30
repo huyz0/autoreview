@@ -20,3 +20,7 @@ rule:
         - pattern: $UPSTREAM.doOnNext($$$LAMBDA)
         - pattern: $UPSTREAM.filter($$$LAMBDA)
         - pattern: $UPSTREAM.then($$$LAMBDA)
+note: >-
+  If a Mono depends on another Mono, chain it using flatMap so processing can continue
+  when the result arrives. If the dependency is a synchronous library, isolate it on a
+  scheduler meant for blocking work.

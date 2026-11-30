@@ -8,3 +8,7 @@ rule:
   has:
     stopBy: end
     kind: jump_expression
+note: >-
+  If reading a file can fail, keep result selection and error propagation in the try or
+  catch block. Let finally release the resource so its control flow does not replace a
+  pending return or exception.

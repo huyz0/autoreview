@@ -3,7 +3,7 @@ language: Go
 kind: pattern
 category: correctness
 severity: warning
-message: The destination slice was declared without a value and has length zero. Allocate its length before copying, or clone the source slice.
+message: "The destination slice $DEST has length zero, so copy writes no elements. Allocate len($SRC) elements before copying, or clone $SRC."
 rule:
   all:
     - kind: var_declaration
@@ -33,3 +33,6 @@ constraints:
               has:
                 stopBy: end
                 kind: call_expression
+note: >-
+  Use dst := make([]byte, len(src)) before copy(dst, src) when you need an independent
+  copy. On Go 1.21 and later, slices.Clone(src) also preserves nil versus empty slices.

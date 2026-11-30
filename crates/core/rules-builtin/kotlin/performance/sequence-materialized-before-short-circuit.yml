@@ -21,3 +21,7 @@ constraints:
     regex: '\.asSequence\s*\(|^sequenceOf\s*\('
   TERMINAL:
     regex: '^(first|firstOrNull|any|none|all)$'
+note: >-
+  For a sequence of parsed rows that only needs the first match, call firstOrNull on the
+  sequence before toList. Preserve full traversal when validation must examine every
+  row.

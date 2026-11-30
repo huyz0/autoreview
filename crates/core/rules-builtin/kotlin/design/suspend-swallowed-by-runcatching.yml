@@ -10,3 +10,7 @@ rule:
     stopBy: {any: [{kind: function_declaration}, {kind: anonymous_function}]}
     kind: function_declaration
     has: {kind: modifiers, has: {kind: function_modifier, regex: ^suspend$}}
+note: >-
+  For an async read that should recover from I/O failure, use a catch for the expected
+  exception and let CancellationException propagate. If using runCatching, explicitly
+  rethrow cancellation before selecting a fallback.

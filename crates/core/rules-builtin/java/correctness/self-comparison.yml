@@ -2,6 +2,10 @@ id: java-self-comparison
 language: Java
 category: correctness
 severity: warning
-message: Comparing a value to itself is always true (or always false for NaN-like cases); this looks like a mistake.
+message: "This expression compares the same syntax on both sides. Check that it compares the intended values."
 rule:
   pattern: $A == $A
+note: >-
+  If an update should compare the current revision with the requested one, use those two
+  distinct values. A comparison showing the same expression on both sides may indicate a
+  copied operand.

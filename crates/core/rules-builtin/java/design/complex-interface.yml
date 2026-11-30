@@ -6,3 +6,6 @@ kind: threshold
 metric: complex-interface
 threshold: 10
 message: "Complex interface"
+note: >-
+  This counts interface members. For example, split an interface spanning queries and
+  writes into role-based interfaces when read-only callers need only the query methods.

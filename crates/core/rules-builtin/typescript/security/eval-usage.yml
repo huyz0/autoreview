@@ -11,3 +11,7 @@ metadata:
     - "https://cwe.mitre.org/data/definitions/95.html"
 rule:
   pattern: eval($ARG)
+note: >-
+  For a stored preferences payload, use JSON.parse and validate the resulting fields. If
+  a feature needs formulas, use a parser for an explicitly supported grammar so inputs
+  are interpreted as data within that grammar.

@@ -15,3 +15,6 @@ rule:
 constraints:
   METHOD:
     regex: '^(all|any|race|allSettled)$'
+note: >-
+  When a worker starts several saves, await Promise.all so rejection reaches the caller.
+  Use allSettled and inspect the outcomes when each save should finish independently.

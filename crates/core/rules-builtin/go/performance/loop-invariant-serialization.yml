@@ -11,3 +11,7 @@ rule:
   inside:
     kind: for_statement
     stopBy: end
+note: >-
+  If a broadcast includes identical metadata for every recipient, marshal it once before
+  the loop and handle the error once. Keep serialization inside when data changes for
+  each recipient.

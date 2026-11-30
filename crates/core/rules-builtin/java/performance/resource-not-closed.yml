@@ -15,3 +15,7 @@ rule:
 constraints:
   TYPE:
     regex: (InputStream|OutputStream|Reader|Writer|Socket|Connection|Statement|ResultSet|Channel|Scanner|Cursor|ZipFile|JarFile|RandomAccessFile|DirectoryStream|Closeable|AutoCloseable|CloseableHttpClient|KafkaProducer|KafkaConsumer|FileLock)$
+note: >-
+  When a function opens a file to parse it, finish reading inside Java
+  try-with-resources or Kotlin use. If the function returns the open stream instead,
+  transfer the close responsibility explicitly.

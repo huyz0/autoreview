@@ -18,3 +18,7 @@ sinks:
   - call: axios.get
   - call: axios.post
 sanitizers: []
+note: >-
+  For an integration health check, accept an integration ID and look up its configured
+  endpoint before calling fetch or Axios. Apply the outbound destination policy to
+  redirects and restrict the service's network access to the required destinations.

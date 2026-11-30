@@ -10,3 +10,8 @@ kind: threshold
 metric: cognitive-complexity
 threshold: 15
 message: "High cognitive complexity"
+note: >-
+  This estimates how hard control flow is to follow, with extra weight for nested
+  decisions. For example, validate each invalid input with a guard clause before
+  entering the success path instead of nesting the action beneath several positive
+  checks.

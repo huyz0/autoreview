@@ -14,3 +14,7 @@ rule:
 constraints:
   NAME:
     regex: (?i)(token|session|csrf|nonce)
+note: >-
+  For a password-reset token, generate bytes using SecureRandom and encode them for
+  transport. Use ordinary pseudorandom generators only for tasks where unpredictability
+  is unnecessary.

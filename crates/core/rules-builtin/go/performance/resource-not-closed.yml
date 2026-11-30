@@ -20,3 +20,6 @@ rule:
         precedes:
           pattern: "defer $F.Close()"
           stopBy: end
+note: >-
+  After os.Open succeeds in a file-reading helper, defer f.Close before any path can
+  return. If the helper returns the open file, document that the caller now owns Close.

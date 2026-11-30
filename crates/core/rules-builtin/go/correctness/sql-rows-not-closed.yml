@@ -3,7 +3,7 @@ language: Go
 category: correctness
 semantic: true
 severity: warning
-message: "`*sql.Rows` obtained from a query is never deferred-closed. This leaks the underlying database connection even if the rows are fully read — always `defer rows.Close()` right after checking the error."
+message: "This query result has no visible deferred Close. If the function owns the rows, close them on early returns as well as after iteration."
 rule:
   any:
     - pattern:
@@ -20,3 +20,7 @@ rule:
         precedes:
           pattern: "defer $ROWS.Close()"
           stopBy: end
+note: >-
+  After QueryContext succeeds, defer rows.Close in the function that owns iteration so
+  early returns release the result set. After the loop, check rows.Err so an interrupted
+  iteration does not look like a complete result.

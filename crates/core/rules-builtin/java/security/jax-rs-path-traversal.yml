@@ -3,7 +3,7 @@ language: Java
 category: security
 severity: warning
 semantic: true
-message: "This method takes a JAX-RS `@PathParam` parameter and constructs a `File` somewhere in its body. If the path parameter's raw value reaches `new File(...)` unsanitized, a request path segment like `../../etc/passwd` escapes the intended directory. This is a coarse, method-scoped match (not proven data flow from the specific parameter to this specific `File` call), so confirm the value passed to `new File(...)` is actually the tainted parameter and isn't already sanitized (e.g. via `FilenameUtils.getName(...)`) before treating this as real."
+message: "This method accepts a route path parameter and constructs a file path. Check whether request data reaches the file operation and enforce the intended storage boundary."
 metadata:
   cwe: ["CWE-22"]
   owasp: ["A01:2021"]
@@ -21,3 +21,7 @@ rule:
       has:
         field: name
         regex: ^PathParam$
+note: >-
+  For a document download, map the route's document ID to a server-owned storage
+  location after checking access. If path selection is needed, enforce containment
+  during opening, including symlink resolution.

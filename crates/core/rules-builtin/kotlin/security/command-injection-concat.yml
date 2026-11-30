@@ -17,3 +17,6 @@ rule:
 constraints:
   CMD:
     regex: '".*"\s*\+'
+note: >-
+  If a request selects an export format, map it to a fixed executable and options. Pass
+  validated data through ProcessBuilder's argument list without starting a shell.

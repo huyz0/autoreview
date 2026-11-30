@@ -18,3 +18,7 @@ sinks:
   - call: http.Redirect
     argPositions: [2]
 sanitizers: []
+note: >-
+  For a return link after signing in, accept a short destination key and map it to a
+  known internal route before calling http.Redirect. Use a safe default for unknown
+  keys.

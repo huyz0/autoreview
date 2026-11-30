@@ -3,7 +3,7 @@ language: Go
 category: performance
 severity: warning
 semantic: true
-message: "A new `http.Client` is constructed on every loop iteration — `http.Client` is meant to be created once and reused; each new instance gets its own connection pool, so constructing one per iteration defeats keep-alive/connection reuse and forces a fresh TCP (and, for HTTPS, TLS) handshake on every request. Hoist the client construction outside the loop. (Heuristic: this rule can't prove the client's configuration is actually loop-invariant, so it's flagged for a semantic check rather than reported outright.)"
+message: "This loop constructs an HTTP client on each iteration. Reuse a client when its configuration stays the same. Clients that create distinct transports cannot share the transport's connections."
 metadata:
   references:
     - "https://pkg.go.dev/net/http#Client"
@@ -27,3 +27,7 @@ rule:
           any:
             - kind: func_literal
             - kind: function_declaration
+note: >-
+  If each request uses the same timeout and transport policy, create one client before
+  the loop and reuse it. Recreating a client with a new transport also creates a new
+  connection pool.

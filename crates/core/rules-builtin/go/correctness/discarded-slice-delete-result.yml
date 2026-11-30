@@ -30,3 +30,7 @@ rule:
           kind: import_spec
           stopBy: end
           regex: '^"slices"$'
+note: >-
+  To remove rows from an owned slice, write rows = slices.Delete(rows, start, end).
+  Using the old slice header can expose trailing entries because it still has the
+  original length.

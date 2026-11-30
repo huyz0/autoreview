@@ -5,3 +5,7 @@ severity: warning
 message: "`printStackTrace()` writes to stderr instead of going through the application's real logging — it's easy to lose in production (no log level, no aggregation, no structured context). Use a logger instead."
 rule:
   pattern: $EXC.printStackTrace()
+note: >-
+  If retrying a failed dependency call, log the dependency and pass the Throwable to the
+  application logger at the appropriate level. This preserves the trace in the same
+  logging pipeline as the other retry events.

@@ -17,3 +17,7 @@ rule:
       - has:
           kind: annotation
           regex: "(Transactional|Async|Cacheable|CacheEvict|Retryable)"
+note: >-
+  For a save operation that needs a transaction in Spring proxy mode, place the
+  transaction boundary on a suitable caller invoked through the proxy, or move the
+  operation to a separate proxied bean.

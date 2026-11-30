@@ -1,14 +1,48 @@
-# Historical replay for two Go correctness rules
+# Fix and replay two Go correctness rules
+
+## Copy into a newly declared nil slice
 
 [`go-copy-into-nil-slice`](../crates/core/rules-builtin/go/correctness/go-copy-into-nil-slice.yml)
 flags a slice declaration without an initializer when the next statement
 copies into that slice. The destination has length zero, so `copy` copies
-zero elements.
+zero elements. If this function is meant to return a copy of the source,
+allocate the destination at the source's length before calling `copy`.
+When preserving the distinction between a nil and an empty slice matters,
+use `slices.Clone` on Go 1.21 or later.
+
+```diff
+-var dst []byte
++dst := make([]byte, len(src))
+ copy(dst, src)
+ return dst
+```
+
+## Check the filepath.Walk callback error
 
 [`go-walk-ignored-callback-error`](../crates/core/rules-builtin/go/correctness/go-walk-ignored-callback-error.yml)
 flags an inline `filepath.Walk` callback when a top-level `if` calls a
 `FileInfo` method before referencing the callback error or guarding
 `FileInfo` against nil. `filepath.Walk` can supply nil `FileInfo` on an error.
+Handle the callback error before accessing the file metadata. Returning that
+error stops the walk and propagates the failure to the caller.
+
+```go
+return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+	if err != nil {
+		return err
+	}
+	if info.IsDir() && path != root {
+		return filepath.SkipDir
+	}
+	return nil
+})
+```
+
+Both checks ship as built-in ast-grep rules. See the
+[rule settings guide](rule-settings.md) for pack trust, pattern settings, and
+the scope of per-project overrides.
+
+## Historical cases
 
 The replay used complete files from each pinned Git revision. Each rule found
 both pre-fix positives and cleared after both fixes. Both revisions of each

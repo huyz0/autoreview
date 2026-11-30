@@ -6,3 +6,7 @@ kind: threshold
 metric: large-switch
 threshold: 8
 message: "Large switch statement"
+note: >-
+  This counts cases in one switch. For example, use an enum-to-handler map when each
+  import format delegates to an independent handler, keeping a defined behavior for
+  unknown formats.

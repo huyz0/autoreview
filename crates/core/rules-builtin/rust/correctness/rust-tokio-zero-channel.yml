@@ -18,3 +18,7 @@ constraints:
   CAPACITY:
     kind: integer_literal
     regex: '^(?:0[0_]*|0[xob][0_]*0[0_]*)(?:usize)?$'
+note: >-
+  Use a positive mpsc capacity sized for the number of pending jobs. If the design
+  requires acknowledgement from the worker before sending more work, model that
+  separately from the queue capacity.

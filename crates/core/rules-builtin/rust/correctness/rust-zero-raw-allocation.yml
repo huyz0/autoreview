@@ -20,3 +20,7 @@ constraints:
   ZERO:
     kind: integer_literal
     regex: '^(?:0[0_]*|0[xob][0_]*0[0_]*)(?:usize)?$'
+note: >-
+  If an allocation count can be zero, handle the empty case before calling the raw
+  allocator. Prefer Vec with the intended element type for resizable owned storage,
+  which handles empty and zero-sized cases.

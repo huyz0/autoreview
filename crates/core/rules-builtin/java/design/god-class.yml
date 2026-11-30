@@ -6,3 +6,7 @@ kind: threshold
 metric: god-class
 threshold: 20
 message: "Large class (god class)"
+note: >-
+  This counts methods on a class. For example, separate scheduling and report formatting
+  from a class that currently handles both, then preserve the existing API through a
+  small facade if callers rely on it.

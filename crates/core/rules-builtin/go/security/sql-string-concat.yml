@@ -14,3 +14,7 @@ rule:
 constraints:
   QUERY:
     regex: '".*"\s*\+'
+note: >-
+  For a user lookup, put a driver-specific placeholder in fixed SQL and pass the user
+  identifier separately to QueryContext. Map a user-selectable sort column to one of
+  several predefined SQL fragments.

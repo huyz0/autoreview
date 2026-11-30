@@ -10,3 +10,6 @@ rule:
   inside:
     kind: for_statement
     stopBy: end
+note: >-
+  Use a StringBuilder when constructing a report a line at a time. Where the pieces
+  already exist, use the language's join operation and preserve the separator behavior.

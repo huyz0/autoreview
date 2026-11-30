@@ -7,3 +7,7 @@ rule:
   any:
     - pattern: System.out.$METHOD($$$ARGS)
     - pattern: System.err.$METHOD($$$ARGS)
+note: >-
+  Send diagnostic output from a web service through its logger so the configured log
+  pipeline receives it. Keep stdout for CLI output that users or programs explicitly
+  consume.

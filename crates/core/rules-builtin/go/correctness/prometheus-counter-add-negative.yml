@@ -38,3 +38,6 @@ rule:
           stopBy: end
           kind: import_spec
           regex: '^"github\.com/prometheus/client_golang/prometheus"$'
+note: >-
+  For current queue depth, use a gauge so removing a job can decrease it. Keep a
+  separate counter for total jobs processed, which only increases.

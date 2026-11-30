@@ -2,7 +2,7 @@ id: javascript-permissive-cors
 language: JavaScript
 category: security
 severity: warning
-message: Access-Control-Allow-Origin set to "*" allows any website to make credentialed cross-origin requests to this endpoint — scope it to a known allowlist of origins instead (or configure the `cors` middleware's `origin` option with a function/allowlist rather than a bare wildcard).
+message: "This response allows cross-origin reads from any origin when browser credentials are omitted. Limit allowed origins when the endpoint is intended for specific clients."
 metadata:
   cwe: ["CWE-942"]
   owasp: ["A05:2021"]
@@ -13,3 +13,7 @@ rule:
   any:
     - pattern: $RES.header("Access-Control-Allow-Origin", "*")
     - pattern: $RES.setHeader("Access-Control-Allow-Origin", "*")
+note: >-
+  For an API intended for a separate application frontend, choose the allowed origin
+  from a fixed list. Include Vary: Origin when returning different responses by origin.
+  A public credential-free API may intentionally use a wildcard.

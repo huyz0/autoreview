@@ -12,3 +12,6 @@ rule:
     stopBy: {any: [{kind: function_declaration}, {kind: anonymous_function}]}
     kind: function_declaration
     has: {kind: modifiers, has: {kind: function_modifier, regex: ^suspend$}}
+note: >-
+  Inside a suspending repository method, call the suspending client directly. Use
+  coroutineScope when the method needs to launch child work and await its completion.

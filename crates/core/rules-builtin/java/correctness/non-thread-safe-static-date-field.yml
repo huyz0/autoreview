@@ -10,3 +10,7 @@ rule:
 constraints:
   TYPE:
     regex: ^(SimpleDateFormat|Calendar)$
+note: >-
+  For a timestamp parser shared across requests, keep an immutable DateTimeFormatter as
+  a static constant. Use an explicit locale and zone when those choices affect the
+  parsed value.

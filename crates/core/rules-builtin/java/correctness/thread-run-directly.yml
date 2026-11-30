@@ -31,3 +31,6 @@ rule:
                       field: name
                       regex: '^Thread$'
               stopBy: end
+note: >-
+  When a worker should run independently of the caller, invoke start() and join it if
+  the caller needs completion. A direct run() call executes on the current thread.

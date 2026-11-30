@@ -22,3 +22,6 @@ rule:
               kind: import_spec
               stopBy: end
               regex: '^"maps"$'
+note: >-
+  When calculating how many users are in a map, use len(users) directly. Materialize the
+  keys only when another operation needs to inspect or sort them.

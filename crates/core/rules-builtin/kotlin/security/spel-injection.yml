@@ -16,3 +16,7 @@ rule:
     has:
       stopBy: end
       kind: string_literal
+note: >-
+  If an API lets callers choose a filter, map supported filter names to fixed
+  server-authored expressions and bind the input as data. A nonliteral expression merits
+  review when its text crosses a trust boundary.

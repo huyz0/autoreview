@@ -11,3 +11,7 @@ metadata:
     - "https://cwe.mitre.org/data/definitions/329.html"
 rule:
   pattern: new GCMParameterSpec($TAGLEN, new byte[]{$$$BYTES})
+note: >-
+  For encrypted records under one AES-GCM key, supply a distinct nonce for each
+  encryption. Store that nonce with the ciphertext and verify the authentication tag
+  before consuming decrypted data.

@@ -13,3 +13,7 @@ rule:
     - pattern: std::mem::forget(std::vec::Vec::drain($VECTOR, $RANGE))
     - pattern: core::mem::forget(Vec::drain($VECTOR, $RANGE))
     - pattern: core::mem::forget(std::vec::Vec::drain($VECTOR, $RANGE))
+note: >-
+  When removing a processed prefix from a buffer, use drop(values.drain(..processed)) to
+  complete the drain before reusing the vector. For conditional removal, use retain so
+  elements outside the selection stay available.

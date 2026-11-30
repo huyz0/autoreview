@@ -15,3 +15,7 @@ constraints:
   STREAM:
     kind: method_invocation
     regex: '\.stream\s*\(|^((java\.util\.stream\.)?Stream)\.(of|iterate|generate)\s*\('
+note: >-
+  When the earliest deadline is all that is needed, use min with the deadline
+  comparator. Add a tie breaker when equal deadlines still require a specific job to be
+  chosen.

@@ -12,3 +12,7 @@ rule:
   any:
     - pattern: $ITER.collect::<Vec<$_>>().into_iter().next()
     - pattern: $ITER.collect::<std::vec::Vec<$_>>().into_iter().next()
+note: >-
+  If a filter only needs its first matching row, call next on the filtered iterator.
+  Keep a full traversal when earlier iterator steps need to run for each row to preserve
+  side effects.

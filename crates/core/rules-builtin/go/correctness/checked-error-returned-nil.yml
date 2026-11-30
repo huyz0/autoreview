@@ -29,3 +29,7 @@ constraints:
     has:
       kind: call_expression
       stopBy: neighbor
+note: >-
+  If saving a configuration file fails, return fmt.Errorf("save config: %w", err) so the
+  caller can report the failure. If cancellation is an expected success path, handle
+  that error explicitly and propagate other write failures.

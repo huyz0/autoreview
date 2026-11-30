@@ -5,3 +5,7 @@ severity: warning
 message: GenerationType.IDENTITY disables Hibernate/JPA insert batching (the ID must round-trip to the DB before the entity is fully saved) — use GenerationType.SEQUENCE if batched inserts matter for this table.
 rule:
   pattern: "@GeneratedValue(strategy = GenerationType.IDENTITY)"
+note: >-
+  For a bulk insert on a database with sequences, consider a sequence generator and
+  verify the Hibernate batching configuration. Treat a change to existing ID generation
+  as a schema migration.

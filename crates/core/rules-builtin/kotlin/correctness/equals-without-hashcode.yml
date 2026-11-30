@@ -19,3 +19,7 @@ rule:
           has:
             kind: simple_identifier
             regex: ^hashCode$
+note: >-
+  If two AccountId values compare equal by tenant and account number, compute their hash
+  from those same fields. Add a test that retrieves a map entry using a separately
+  constructed equal key.

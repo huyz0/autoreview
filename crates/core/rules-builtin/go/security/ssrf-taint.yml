@@ -20,3 +20,7 @@ sinks:
   - call: http.Head
   - call: http.PostForm
 sanitizers: []
+note: >-
+  For an integration health check, accept an integration ID and look up its
+  server-configured endpoint before calling the HTTP client. Constrain the service's
+  outbound access and apply the destination policy to redirects as well.

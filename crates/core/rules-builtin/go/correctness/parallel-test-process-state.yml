@@ -31,3 +31,7 @@ constraints:
     regex: '^Test[A-Z0-9_]\w*$'
   MUTATE:
     regex: '^(Setenv|Chdir)$'
+note: >-
+  Run a test that uses t.Setenv or t.Chdir without t.Parallel and outside parallel
+  parent tests. If only a child command needs an environment or working directory,
+  configure that child directly.

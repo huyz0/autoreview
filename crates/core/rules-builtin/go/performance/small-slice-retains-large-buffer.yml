@@ -23,3 +23,7 @@ constraints:
     regex: '^[1-9][0-9]{5,}$'
   END:
     regex: '^[1-9][0-9]?$'
+note: >-
+  If parsing a large packet returns only a small ID, clone the returned slice so the
+  caller does not keep the full backing array alive. Preserve a view when shared
+  mutation is part of the API.

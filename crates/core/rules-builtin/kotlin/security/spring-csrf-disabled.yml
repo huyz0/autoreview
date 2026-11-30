@@ -13,3 +13,7 @@ rule:
   any:
     - pattern: $HTTP.csrf().disable()
     - pattern: csrf { disable() }
+note: >-
+  For endpoints authenticated by a browser session cookie, keep CSRF protection enabled
+  and send the token with state-changing requests. Scope any exception to endpoints
+  where browsers do not automatically attach authentication.

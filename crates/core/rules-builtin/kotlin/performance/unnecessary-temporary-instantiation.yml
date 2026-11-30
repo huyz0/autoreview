@@ -13,3 +13,6 @@ rule:
     - pattern: Double($X).toString()
     - pattern: Boolean($X).toString()
     - pattern: Character($X).toString()
+note: >-
+  To format a numeric count as text, call count.toString() directly. An explicitly
+  constructed boxed object adds no behavior when its only use is conversion.

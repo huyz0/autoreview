@@ -16,3 +16,7 @@ rule:
     - pattern: $MAPPER.activateDefaultTyping($$$ARGS)
     - pattern: Yaml().load($$$ARGS)
     - pattern: $XSTREAM.fromXML($$$ARGS)
+note: >-
+  For an endpoint that accepts settings, bind input to a fixed schema and cap input
+  size. Avoid native deserialization or broad polymorphic class selection at that trust
+  boundary.

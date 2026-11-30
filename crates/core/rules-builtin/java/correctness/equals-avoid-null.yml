@@ -9,3 +9,6 @@ rule:
     - has: {field: name, regex: ^equals$}
     - has: {field: object, kind: identifier}
     - has: {field: arguments, has: {kind: string_literal}}
+note: >-
+  If status can be null and should count as inactive, use "active".equals(status). Use
+  Objects.equals when either side can be null and two nulls should compare equal.

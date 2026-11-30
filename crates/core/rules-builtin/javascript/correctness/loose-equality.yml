@@ -13,3 +13,7 @@ rule:
       - pattern: $A != null
       - pattern: $A == undefined
       - pattern: $A != undefined
+note: >-
+  If a form provides a numeric ID as text, parse and validate it before comparing it
+  with the stored number using ===. Decide how invalid and empty strings should be
+  handled before comparing.

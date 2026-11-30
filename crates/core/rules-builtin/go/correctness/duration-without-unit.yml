@@ -24,3 +24,7 @@ rule:
           stopBy: end
           kind: import_spec
           regex: '^"time"$'
+note: >-
+  For a retry delay intended to be 250 milliseconds, write time.Sleep(250 *
+  time.Millisecond). A bare time.Sleep(250) waits for a duration expressed in
+  nanoseconds.

@@ -9,3 +9,7 @@ rule:
       $$$BODY
     } catch ($VAR: $EXC) {
     }
+note: >-
+  When deleting an optional cache file, handle only the expected missing-file condition
+  and let permission or I/O failures reach the caller. If the fallback is intentional,
+  make it visible in the catch block.

@@ -5,3 +5,7 @@ severity: warning
 message: A ternary nested inside another ternary is hard to read at a glance — prefer an if/else chain or extracting a named helper method for each branch.
 rule:
   pattern: "$A ? $B : ($C ? $D : $E)"
+note: >-
+  If a nested conditional chooses an order status, use a sequence of branches for
+  canceled, shipped, and pending. A named method can keep the decision readable at
+  callers.

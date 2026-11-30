@@ -14,3 +14,7 @@ rule:
 constraints:
   QUERY:
     regex: '".*"\s*\+'
+note: >-
+  For a profile lookup, pass fixed SQL with a placeholder and provide the ID separately
+  through the database driver's binding API. Select sort or column identifiers from
+  predefined choices.

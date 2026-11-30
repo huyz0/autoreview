@@ -16,3 +16,7 @@ rule:
 constraints:
   DECODE:
     regex: '^(::\s*)?jsonwebtoken\s*::\s*dangerous\s*::\s*insecure_decode(_claims)?(\s*::\s*<[^;]+>)?$'
+note: >-
+  Before using a token's subject to choose an account, use a signed decode with a
+  trusted key and validation settings for the accepted algorithms, issuer, audience, and
+  expiration.

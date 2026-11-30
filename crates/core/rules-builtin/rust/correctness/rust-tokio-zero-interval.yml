@@ -17,3 +17,6 @@ rule:
 constraints:
   PERIOD:
     regex: '^(::\s*)?(std\s*::\s*time|core\s*::\s*time|tokio\s*::\s*time)\s*::\s*Duration\s*::\s*(ZERO|(from_(secs|millis|micros|nanos)\s*\(\s*0\s*,?\s*\)|new\s*\(\s*0\s*,\s*0\s*,?\s*\)))$'
+note: >-
+  Use a positive Duration for periodic polling. A one-time action can run directly after
+  an optional sleep without creating an interval.

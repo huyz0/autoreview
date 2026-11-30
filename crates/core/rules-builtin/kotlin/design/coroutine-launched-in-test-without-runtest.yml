@@ -18,3 +18,6 @@ rule:
     inside:
       stopBy: end
       pattern: runTest { $$$RTBODY }
+note: >-
+  Wrap a coroutine test in runTest and launch work from the test scope. Join the job, or
+  advance the test scheduler when virtual time is involved, before checking the effects.

@@ -17,3 +17,7 @@ constraints:
     kind: identifier
   ITEMS:
     kind: identifier
+note: >-
+  To retrieve an optional row, use rows.get(index). Use a lazy then closure when the
+  condition also checks permissions and access must happen only after that condition
+  succeeds.

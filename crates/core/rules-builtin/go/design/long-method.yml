@@ -10,3 +10,7 @@ kind: threshold
 metric: long-method
 threshold: 80
 message: "Long method"
+note: >-
+  This measures the size of one function or method. For example, extract request
+  decoding and response formatting from a long handler so that its main body shows the
+  order of the operation.

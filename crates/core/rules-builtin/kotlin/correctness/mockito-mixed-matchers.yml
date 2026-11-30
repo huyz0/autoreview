@@ -19,3 +19,7 @@ rule:
         kind: value_argument
         has:
           kind: string_literal
+note: >-
+  If verify(repository).save(...) uses a matcher for the entity, wrap a fixed tenant
+  value in eq(...) too. Use exact values for every argument when no argument needs a
+  matcher.

@@ -14,3 +14,7 @@ rule:
   any:
     - pattern: $C.setSecure(false)
     - pattern: $C.setHttpOnly(false)
+note: >-
+  Set Secure and HttpOnly on a server-managed session cookie in an HTTPS deployment.
+  Send information that frontend scripts legitimately need separately from the session
+  identifier.
