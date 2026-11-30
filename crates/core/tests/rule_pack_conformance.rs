@@ -133,12 +133,6 @@ fn scan_filename_for_language(language: &str) -> &'static str {
     }
 }
 
-fn write_single_file(filename: &str, contents: &str) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join(filename), contents).unwrap();
-    dir
-}
-
 #[test]
 fn every_builtin_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_negative_fixture() {
     if !ast_grep_available() {
@@ -149,40 +143,42 @@ fn every_builtin_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_nega
     let rules = discover_rules();
     assert!(!rules.is_empty(), "expected to discover at least one rule under {}", rules_dir().display());
 
+    let repo = tempfile::tempdir().unwrap();
+    let mut fixtures = Vec::new();
     let mut failures = Vec::new();
-
-    for rule in &rules {
+    // Keep each fixture's filename and let the production scanner batch the paths.
+    for (index, rule) in rules.iter().enumerate() {
         let ext = extension_for_language(&rule.language);
         let filename = scan_filename_for_language(&rule.language);
-        let positive = read_fixture(rule, "positive", ext).unwrap_or_else(|error| panic!("{}: {error}", rule.id));
-        let negative = read_fixture(rule, "negative", ext).unwrap_or_else(|error| panic!("{}: {error}", rule.id));
-
-        if rule.language == "Rust" {
-            for (case, source) in [("positive", &positive), ("negative", &negative)] {
+        for (case, expected) in [("positive", 1), ("negative", 0)] {
+            let source = read_fixture(rule, case, ext).unwrap_or_else(|error| panic!("{}: {error}", rule.id));
+            if rule.language == "Rust" {
                 let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Rust).unwrap();
-                if parser.parse(source, None).unwrap().root_node().has_error() {
+                if parser.parse(&source, None).unwrap().root_node().has_error() {
                     failures.push(format!("{}: invalid Rust {case} fixture", rule.id));
                 }
             }
+            let path = format!("{index}/{case}/{filename}");
+            let destination = repo.path().join(&path);
+            std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+            std::fs::write(destination, source).unwrap();
+            fixtures.push((path, rule.id.as_str(), case, expected));
         }
+    }
 
-        let positive_dir = write_single_file(filename, &positive);
-        let positive_findings = run_ast_grep(positive_dir.path(), &[filename.to_string()], &[]).unwrap();
-        let positive_matches: Vec<_> = positive_findings.iter().filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str())).collect();
-        if positive_matches.len() != 1 {
-            failures.push(format!(
-                "{}: expected exactly 1 match on positive fixture, got {} (all findings: {:?})",
-                rule.id,
-                positive_matches.len(),
-                positive_findings.iter().map(|f| f.source.rule_id.clone()).collect::<Vec<_>>()
-            ));
+    let paths = fixtures.iter().map(|(path, _, _, _)| path.clone()).collect::<Vec<_>>();
+    let findings = run_ast_grep(repo.path(), &paths, &[]).unwrap();
+    let mut rules_by_path = std::collections::HashMap::<_, Vec<_>>::new();
+    for finding in &findings {
+        if let Some(id) = finding.source.rule_id.as_deref() {
+            rules_by_path.entry(finding.location.path.replace('\\', "/")).or_default().push(id);
         }
-
-        let negative_dir = write_single_file(filename, &negative);
-        let negative_findings = run_ast_grep(negative_dir.path(), &[filename.to_string()], &[]).unwrap();
-        let negative_matches: Vec<_> = negative_findings.iter().filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str())).collect();
-        if !negative_matches.is_empty() {
-            failures.push(format!("{}: expected 0 matches on negative fixture, got {}", rule.id, negative_matches.len()));
+    }
+    for (path, rule_id, case, expected) in fixtures {
+        let ids = rules_by_path.get(&path).map(Vec::as_slice).unwrap_or_default();
+        let count = ids.iter().filter(|&&id| id == rule_id).count();
+        if count != expected {
+            failures.push(format!("{rule_id}: expected {expected} on {case} fixture, got {count} (all findings: {ids:?})"));
         }
     }
 

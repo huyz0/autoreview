@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::process::Command;
 
-const TSX_EXPORT_PREFIX: &str = "__autoreview_tsx__";
+pub(crate) const TSX_EXPORT_PREFIX: &str = "__autoreview_tsx__";
 
 /// Writes only the ast-grep portion of an Autoreview pattern rule. Recent
 /// ast-grep versions reject unknown top-level fields.

@@ -2,19 +2,78 @@ id: go-test-without-assertions
 language: Go
 category: correctness
 severity: warning
-message: This test function has no assertion (t.Error/t.Errorf/t.Fatal/t.Fatalf, testify assert/require) and no subtests (t.Run) — it will always pass regardless of what the code under test does, giving false confidence. Add an assertion, or remove the test if it's no longer needed.
+semantic: true
+message: >-
+  This test has no recognized failure check or subtest in its body.
+  Verify that it checks the expected behavior, either directly or through a helper.
+utils:
+  test-method:
+    kind: selector_expression
+    has:
+      field: operand
+      pattern: $T
+  failure-or-subtest:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - all:
+            - matches: test-method
+            - has:
+                field: field
+                regex: '^(Error|Errorf|Fail|FailNow|Fatal|Fatalf|Run|Skip|Skipf|SkipNow)$'
+        - regex: '^(assert|require)\.\w+$'
+  inline-check:
+    kind: func_literal
+    has:
+      field: body
+      has:
+        stopBy:
+          kind: func_literal
+        matches: failure-or-subtest
+  test-check:
+    any:
+      - matches: failure-or-subtest
+      - all:
+          - kind: call_expression
+          - has:
+              field: function
+              matches: inline-check
+      - all:
+          - kind: call_expression
+          - has:
+              field: function
+              all:
+                - matches: test-method
+                - has:
+                    field: field
+                    regex: '^Cleanup$'
+          - has:
+              field: arguments
+              has:
+                matches: inline-check
 rule:
   all:
     - kind: function_declaration
     - has:
         field: name
-        regex: ^Test
+        regex: '^Test($|[^a-z])'
     - has:
-        stopBy: end
-        kind: parameter_declaration
-        regex: testing\.T
+        field: parameters
+        kind: parameter_list
+        has:
+          kind: parameter_declaration
+          all:
+            - has:
+                field: type
+                regex: '^\*testing\.T$'
+            - has:
+                field: name
+                pattern: $T
     - not:
         has:
-          stopBy: end
-          kind: call_expression
-          regex: ^t\.(Error|Errorf|Fatal|Fatalf|Run)\(|^(assert|require)\.\w+\(
+          field: body
+          has:
+            stopBy:
+              kind: func_literal
+            matches: test-check

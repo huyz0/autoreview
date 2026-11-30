@@ -1788,6 +1788,63 @@ fn rules_packs_add_fails_clearly_for_an_already_registered_id() {
 }
 
 #[test]
+fn rule_pack_id_collisions_are_rejected_without_disabling_other_rules() {
+    let repo = init_repo_with_diff(
+        &[("main.go", "package main\n")],
+        &[("main.go", "package main\nfunc shown(n int) bool {\n    println(n)\n    print(n)\n    return n == n\n}\n")],
+        "add reviewable code",
+    );
+    let write_pack = |pack: &str, ids: &[&str]| {
+        let path = repo.path().join(pack);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("rulepack.yaml"), format!("id: {pack}\nversion: \"1.0.0\"\n")).unwrap();
+        for id in ids {
+            let function = if *id == "remaining-println" { "print" } else { "println" };
+            std::fs::write(path.join(format!("{id}.yml")), format!(
+                "id: {id}\nlanguage: Go\ncategory: correctness\nseverity: warning\nmessage: Review {function} usage\nrule:\n  pattern: {function}($VALUE)\n"
+            )).unwrap();
+        }
+    };
+    write_pack("existing", &["existing-println"]);
+    write_pack("builtin-conflict", &["go-no-self-comparison", "remaining-println"]);
+    write_pack("pack-conflict", &["existing-println"]);
+    write_pack("remaining", &["remaining-println"]);
+
+    let add_pack = |pack: &str| {
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(repo.path()).args(["rules", "packs", "add", pack]).assert()
+    };
+    add_pack("existing").success();
+    let config_path = repo.path().join(".autoreview/rulepacks.yaml");
+    let config = std::fs::read_to_string(&config_path).unwrap();
+    add_pack("builtin-conflict").failure().stderr(predicate::str::contains("rule id 'go-no-self-comparison' in pack 'builtin-conflict' is already declared by the built-in catalog"));
+    add_pack("pack-conflict").failure().stderr(predicate::str::contains("rule id 'existing-println' in pack 'pack-conflict' is already declared by pack 'existing'"));
+    assert_eq!(std::fs::read_to_string(&config_path).unwrap(), config);
+
+    if !ast_grep_available() {
+        eprintln!("skipping review-time collision check: ast-grep not on PATH");
+        return;
+    }
+    let mut all_packs = "packs:\n".to_owned();
+    for pack in ["existing", "builtin-conflict", "pack-conflict", "remaining"] {
+        all_packs.push_str(&format!("  - id: {pack}\n    source:\n      kind: local\n      path: {pack}\n"));
+    }
+    std::fs::write(&config_path, all_packs).unwrap();
+    let review = Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+        .args(["diff", "--base", "main~1", "--head", "main", "--static-only", "--tier", "standard"])
+        .assert().success()
+        .stdout(predicate::str::contains("failed to resolve rule pack 'builtin-conflict'"))
+        .stdout(predicate::str::contains("failed to resolve rule pack 'pack-conflict'"));
+    let stdout = String::from_utf8_lossy(&review.get_output().stdout);
+    let report: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(report_path_from_stdout(&stdout)).unwrap()).unwrap();
+    let findings = report["findings"].as_array().unwrap();
+    let find = |id: &str| findings.iter().find(|f| f["source"]["ruleId"] == id).unwrap_or_else(|| panic!("{id} missing from {findings:#?}"));
+    assert!(find("go-no-self-comparison")["meta"]["rulePackId"].is_null());
+    assert_eq!(find("existing-println")["meta"]["rulePackId"], "existing");
+    assert_eq!(find("remaining-println")["meta"]["rulePackId"], "remaining");
+}
+
+#[test]
 fn rules_packs_validate_succeeds_for_a_well_formed_pack() {
     let pack_dir = tempfile::tempdir().unwrap();
     std::fs::write(pack_dir.path().join("rulepack.yaml"), "id: acme-security\nversion: \"1.0.0\"\n").unwrap();

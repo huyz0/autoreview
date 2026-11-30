@@ -19,7 +19,7 @@ rules are vendored there) — copy the shape, not just the idea.
 ## Fields common to every rule
 
 ```yaml
-id: go-example-rule-id       # unique within the pack; kebab-case, usually <lang>-<what>
+id: go-example-rule-id       # unique across loaded rules; use a project prefix for custom rules
 language: Go                 # Go | Java | Kotlin | JavaScript | TypeScript | Tsx | Rust
 category: correctness        # see taxonomy below
 severity: warning            # error | warning | info
@@ -34,9 +34,13 @@ metadata:                     # optional
     - "https://cwe.mitre.org/data/definitions/78.html"
 ```
 
-`id` must be unique within its pack — `autoreview rules packs validate`
-rejects a duplicate. `language`/`category`/`severity`/`message` are always
-required; `kind` defaults to `pattern` if omitted.
+`autoreview rules packs validate` checks for duplicate IDs within one pack.
+Registration also checks the built-in catalog and loaded packs. During
+review, built-in IDs take precedence, followed by packs in configuration
+order. A conflicting pack is skipped and reported. The
+`__autoreview_tsx__` prefix is reserved for generated TypeScript variants.
+`language`, `category`, `severity`, and `message` are required. `kind`
+defaults to `pattern`.
 
 ## Category taxonomy
 

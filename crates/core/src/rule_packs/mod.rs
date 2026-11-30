@@ -15,12 +15,15 @@
 //! `.autoreview/rules/shadow/` rule would (`diff.rs` reads
 //! `ResolvedRulePack::trust` to apply this).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
 use autoreview_schema::{RulePackConfig, RulePackManifest, RulePackSourceConfig, RulePackTrust, RulePacksFile};
 
+use crate::analyzers::ast_grep::{list_builtin_rules, walk_rule_contents, RuleRoot};
+use crate::analyzers::rule_pack::TSX_EXPORT_PREFIX;
 use crate::storage::sync::run_git;
 
 const RULEPACKS_FILE_NAME: &str = "rulepacks.yaml";
@@ -87,8 +90,64 @@ pub struct ResolvedRulePack {
 /// continues, matching how a malformed `architecture.yaml` degrades to a
 /// warning rather than aborting the whole review), so one misconfigured
 /// pack doesn't silently drop every other registered pack too.
+/// Built-in rule IDs take precedence, followed by packs in configuration order.
 pub fn resolve_rule_packs(repo_root: &Path, cache_root: &Path, configured: &[RulePackConfig]) -> Vec<(String, anyhow::Result<ResolvedRulePack>)> {
-    configured.iter().map(|pack| (pack.id.clone(), resolve_rule_pack(repo_root, cache_root, pack))).collect()
+    if configured.is_empty() {
+        return Vec::new();
+    }
+    resolve_rule_packs_with_ids(repo_root, cache_root, configured, &mut builtin_rule_ids())
+}
+
+/// Checks a proposed pack against the same rule ID namespace used when loading packs.
+pub fn check_new_rule_pack(repo_root: &Path, cache_root: &Path, configured: &[RulePackConfig], candidate: &ResolvedRulePack) -> anyhow::Result<()> {
+    let mut ids = builtin_rule_ids();
+    resolve_rule_packs_with_ids(repo_root, cache_root, configured, &mut ids);
+    claim_rule_ids(candidate, &mut ids)
+}
+
+fn builtin_rule_ids() -> BTreeMap<String, String> {
+    list_builtin_rules().into_iter().map(|rule| (rule.id, "the built-in catalog".to_owned())).collect()
+}
+
+fn resolve_rule_packs_with_ids(repo_root: &Path, cache_root: &Path, configured: &[RulePackConfig], ids: &mut BTreeMap<String, String>) -> Vec<(String, anyhow::Result<ResolvedRulePack>)> {
+    configured.iter().map(|pack| {
+        let result = resolve_rule_pack(repo_root, cache_root, pack).and_then(|resolved| {
+            claim_rule_ids(&resolved, ids)?;
+            Ok(resolved)
+        });
+        (pack.id.clone(), result)
+    }).collect()
+}
+
+fn claim_rule_ids(pack: &ResolvedRulePack, ids: &mut BTreeMap<String, String>) -> anyhow::Result<()> {
+    #[derive(serde::Deserialize)]
+    struct RuleId {
+        id: String,
+    }
+
+    let mut pack_ids = BTreeSet::new();
+    let mut duplicate = None;
+    walk_rule_contents(&[RuleRoot::Disk { id: &pack.id, path: &pack.local_path }], &mut |contents| {
+        let Ok(RuleId { id }) = serde_yaml::from_str(contents) else { return };
+        if !pack_ids.insert(id.clone()) {
+            duplicate = Some(id);
+        }
+    });
+    if let Some(id) = duplicate {
+        anyhow::bail!("rule id '{id}' is declared more than once in pack '{}'", pack.id);
+    }
+    for id in &pack_ids {
+        if id.starts_with(TSX_EXPORT_PREFIX) {
+            anyhow::bail!("rule id '{id}' in pack '{}' uses the reserved prefix '{TSX_EXPORT_PREFIX}'", pack.id);
+        }
+        if let Some(owner) = ids.get(id) {
+            anyhow::bail!("rule id '{id}' in pack '{}' is already declared by {owner}", pack.id);
+        }
+    }
+    // A rejected pack must leave all its IDs available to subsequent packs.
+    let owner = format!("pack '{}'", pack.id);
+    ids.extend(pack_ids.into_iter().map(|id| (id, owner.clone())));
+    Ok(())
 }
 
 fn resolve_rule_pack(repo_root: &Path, cache_root: &Path, pack: &RulePackConfig) -> anyhow::Result<ResolvedRulePack> {
