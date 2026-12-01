@@ -118,7 +118,7 @@ fn looks_like_git_source(source: &str) -> bool {
 /// (`looks_like_git_source`); the pack's own id comes from its
 /// `rulepack.yaml`, not from an extra flag — resolving the source is what
 /// proves it's a real, valid pack before anything gets written.
-pub fn run_rules_packs_add(repo_root: &std::path::Path, source: &str) -> anyhow::Result<()> {
+pub fn run_rules_packs_add(repo_root: &std::path::Path, source: &str, shadow: bool) -> anyhow::Result<()> {
     let source_config = if looks_like_git_source(source) {
         autoreview_schema::RulePackSourceConfig::Git { url: source.to_string(), r#ref: None, subpath: None }
     } else {
@@ -134,13 +134,14 @@ pub fn run_rules_packs_add(repo_root: &std::path::Path, source: &str) -> anyhow:
         anyhow::bail!("a pack with id '{id}' is already registered (source: {:?}) — remove it from {} first if you meant to replace it", existing.source, config_path.display());
     }
 
-    let pack = autoreview_core::ResolvedRulePack { id: id.clone(), local_path, trust: autoreview_schema::RulePackTrust::Full };
+    let trust = if shadow { autoreview_schema::RulePackTrust::Shadow } else { autoreview_schema::RulePackTrust::Full };
+    let pack = autoreview_core::ResolvedRulePack { id: id.clone(), local_path, trust };
     autoreview_core::rule_packs::check_new_rule_pack(repo_root, &cache_root, &configured, &pack)?;
     configured.push(autoreview_schema::RulePackConfig { id: id.clone(), source: source_config, trust: pack.trust });
     autoreview_core::save_rule_packs_config(&config_path, &autoreview_schema::RulePacksFile { packs: configured })?;
 
     println!("Registered rule pack '{id}' (resolved to {}).", pack.local_path.display());
-    println!("Wrote {}. It runs at full trust by default — edit `trust: shadow` there to stage it first.", config_path.display());
+    println!("Wrote {}. Pack trust: {}.", config_path.display(), if shadow { "shadow" } else { "full" });
     Ok(())
 }
 

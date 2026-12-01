@@ -1,5 +1,5 @@
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 use anyhow::{ensure, Context};
 use autoreview_core::rule_factory::{rule_store_directory, validate_rule_path_id};
@@ -12,6 +12,7 @@ use serde_yaml::Value;
 
 use super::backend::{backend_available, build_backend};
 use super::history::{find_finding_with_target, history_dir_for};
+use super::replay::rule::Tool;
 use super::revision::{checkout_snapshot, resolve_commit};
 use super::rules::{cheap_model_for, validate_rule_file};
 
@@ -23,6 +24,8 @@ pub(crate) fn run(
     finding_id: &str,
     fixed: Option<&str>,
     proposal: Option<&Path>,
+    run: Option<&str>,
+    invariant: Option<&str>,
 ) -> anyhow::Result<()> {
     ensure!(
         finding_id
@@ -30,8 +33,9 @@ pub(crate) fn run(
             .is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())),
         "expected a finding ID such as f-0123456789abcdef"
     );
-    let (finding, target) = find_finding_with_target(&history_dir_for(repo), finding_id)?
+    let (finding, target, run_id) = find_finding_with_target(&history_dir_for(repo), finding_id, run)?
         .with_context(|| format!("no surfaced finding '{finding_id}' in retained reports"))?;
+    let invariant_record = invariant.map(|id| super::invariants::saved::saved_candidate(repo, id)).transpose()?;
     let bad_commit = resolve_commit(repo, finding_commit(&finding.location, &target)?)?;
     let bad = checkout_snapshot(repo, &bad_commit)?;
     let fixed = fixed
@@ -42,6 +46,9 @@ pub(crate) fn run(
         .map(|commit| checkout_snapshot(repo, commit))
         .transpose()?;
     let path = &finding.location.path;
+    if let Some(record) = &invariant_record {
+        ensure!(record.conditions.applies_to(path)?, "reported path '{path}' is outside the invariant's scope");
+    }
     let language = language_for_path(Path::new(path))
         .context("the finding has no supported source language")?;
     let bad_source = source_at(bad.path(), path, language)?;
@@ -57,11 +64,15 @@ pub(crate) fn run(
             let kind = config.agents.backend;
             ensure!(backend_available(kind, &config), "no configured agent backend is available. Run autoreview doctor or pass --proposal");
             let scratch = tempfile::tempdir()?;
+            let mut evidence = prompt_evidence(&finding, language, &bad_source, clean_source.as_deref());
+            if let Some(record) = &invariant_record {
+                evidence["invariant"] = serde_json::json!({"id": invariant, "rule": record.rule, "conditions": record.conditions});
+            }
             propose(
                 build_backend(kind, &config).as_ref(),
                 cheap_model_for(kind, &config),
                 scratch.path(),
-                &prompt_evidence(&finding, language, &bad_source, clean_source.as_deref()),
+                &evidence,
             )?
         }
     };
@@ -78,6 +89,11 @@ pub(crate) fn run(
     )?;
     let evidence = serde_json::json!({
         "findingId": finding_id,
+        "runId": run_id,
+        "invariantId": invariant,
+        "ruleId": draft.id,
+        "ruleKind": draft.kind,
+        "validation": if fixed.is_some() { "positive-and-negative" } else { "positive-only" },
         "reportedCommit": bad_commit,
         "fixedCommit": fixed,
         "location": {"path": path, "range": finding.location.range},
@@ -93,6 +109,7 @@ pub(crate) fn run(
         println!("Verified the reported lines. Fixed-file evidence was not supplied.");
     }
     println!("Unregistered draft pack: {}", output.display());
+    println!("Stage it with `autoreview rules packs add --shadow \"{}\"` after reviewing the evidence.", output.strip_prefix(repo.canonicalize()?).unwrap_or(&output).display());
     Ok(())
 }
 
@@ -316,20 +333,13 @@ fn scan(
 ) -> anyhow::Result<Vec<AgentFinding>> {
     let paths = [path.to_string()];
     let packs = std::slice::from_ref(pack);
-    let findings = match draft.kind.as_str() {
-        "pattern" => {
-            ensure!(
-                Command::new("ast-grep")
-                    .arg("--version")
-                    .output()
-                    .is_ok_and(|output| output.status.success()),
-                "ast-grep is required to verify this rule"
-            );
-            autoreview_core::run_ast_grep(root, &paths, packs)?
-        }
-        "threshold" => autoreview_core::run_complexity_check(root, &paths, packs),
-        _ => autoreview_core::run_dataflow_check(root, &paths, packs),
+    let tool = match draft.kind.as_str() {
+        "pattern" => Tool::AstGrep,
+        "threshold" => Tool::AutoreviewComplexity,
+        _ => Tool::AutoreviewDataflow,
     };
+    let ids = BTreeSet::from([draft.id.clone(), draft.emitted_id.clone()]);
+    let findings = tool.scan_with_packs(root, &paths, &ids, packs)?;
     Ok(findings
         .into_iter()
         .filter(|item| {
@@ -352,7 +362,7 @@ fn verify(
     bad: &Path,
     clean: Option<&Path>,
 ) -> anyhow::Result<()> {
-    let found = scan(draft, pack, bad, &location.path)?;
+    let found = scan(draft, pack, bad, &location.path).context("reported revision could not be verified")?;
     let target = location.range;
     ensure!(
         found.iter().any(|finding| {
@@ -364,7 +374,7 @@ fn verify(
     );
     if let Some(clean) = clean {
         ensure!(
-            scan(draft, pack, clean, &location.path)?.is_empty(),
+            scan(draft, pack, clean, &location.path).context("fixed revision could not be verified")?.is_empty(),
             "the draft still matches the supplied fixed file"
         );
     }

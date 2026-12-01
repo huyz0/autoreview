@@ -110,6 +110,13 @@ pub fn render_markdown(report: &ReviewReport) -> String {
     if !report.spec_verdicts.is_empty() {
         out.push_str(&render_spec_verdicts(&report.spec_verdicts));
     }
+    if !report.invariant_verdicts.is_empty() {
+        out.push_str("## Repository invariants\n\n");
+        for item in &report.invariant_verdicts {
+            out.push_str(&format!("- `{}` **{}** ({}) · {}\n", item.id, item.verdict.label(), item.lifecycle, item.evidence));
+        }
+        out.push('\n');
+    }
 
     if report.findings.is_empty() {
         out.push_str("No findings.\n");

@@ -93,11 +93,11 @@ pub fn run_skills_mine(repo_root: &Path) -> anyhow::Result<()> {
 
 /// Extracts the drafted line from a `write_skill_proposal_file`-produced
 /// document — everything after the "## Drafted instruction line" heading.
-fn extract_drafted_line(proposal_text: &str) -> Option<String> {
-    let marker = "## Drafted instruction line\n\n";
-    let start = proposal_text.find(marker)? + marker.len();
-    let line = proposal_text[start..].lines().next()?.trim();
-    if line.is_empty() || line.starts_with('(') {
+pub(super) fn extract_drafted_line(proposal_text: &str) -> Option<String> {
+    let mut lines = proposal_text.lines();
+    lines.by_ref().find(|line| *line == "## Drafted instruction line")?;
+    let line = lines.map(str::trim).find(|line| !line.is_empty())?;
+    if line.starts_with(['(', '#']) {
         None
     } else {
         Some(line.to_string())
@@ -171,36 +171,88 @@ pub fn run_skills_review(repo_root: &Path, approve: Option<String>, reject: Opti
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SkillApproval {
+    applied_line: String,
+    version: i64,
+}
+
+fn lock_skill(history_dir: &Path, aspect: &str) -> anyhow::Result<std::fs::File> {
+    autoreview_core::rule_factory::validate_rule_path_id(aspect)?;
+    std::fs::create_dir_all(history_dir)?;
+    let lock = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
+        .open(history_dir.join(format!("skill-{aspect}.lock")))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+fn replace_file(path: &Path, contents: &[u8]) -> anyhow::Result<()> {
+    use std::io::Write;
+    let mut staging = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(|| anyhow::anyhow!("file has no parent"))?)?;
+    staging.write_all(contents)?;
+    staging.as_file().sync_all()?;
+    staging.persist(path)?;
+    Ok(())
+}
+
 fn approve_proposal(repo_root: &Path, aspect: &str, proposal_id: &str) -> anyhow::Result<()> {
+    use anyhow::Context;
+    autoreview_core::rule_factory::validate_rule_path_id(proposal_id)?;
+    let history_dir = history_dir_for(repo_root);
+    let _lock = lock_skill(&history_dir, aspect)?;
     let proposal_path = skill_proposals_dir(repo_root, aspect).join(format!("{proposal_id}.md"));
     let proposal_text = std::fs::read_to_string(&proposal_path).map_err(|_| anyhow::anyhow!("no proposal found at {}", proposal_path.display()))?;
     let drafted_line = extract_drafted_line(&proposal_text).ok_or_else(|| anyhow::anyhow!("proposal {proposal_id} has no drafted instruction line to apply"))?;
 
     let disk_dir = materialize_builtin_skill_to_disk(repo_root, aspect)?;
     let instructions_path = disk_dir.join("instructions.md");
-    let mut instructions = std::fs::read_to_string(&instructions_path).unwrap_or_default();
-
-    let history_dir = history_dir_for(repo_root);
+    let mut instructions = std::fs::read_to_string(&instructions_path)?;
+    let marker_path = skill_proposals_dir(repo_root, aspect).join(format!("{proposal_id}.approved.json"));
+    let approval = match std::fs::read(&marker_path) {
+        Ok(bytes) => Some(serde_json::from_slice::<SkillApproval>(&bytes).context("invalid skill approval marker")?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let applied = instructions.lines().any(|line| line == drafted_line);
     let store = HistoryStore::open(&history_dir)?;
+    if let Some(approval) = approval {
+        anyhow::ensure!(approval.applied_line == drafted_line, "an approved proposal changed; use a new proposal ID");
+        if applied && store.skill_version_source(aspect, &approval.version.to_string())?
+            .is_some_and(|source| source.lines().any(|line| line == drafted_line)) {
+            println!("'{aspect}:{proposal_id}' is already applied (version {})", approval.version);
+            return Ok(());
+        }
+    }
     let now = chrono::Utc::now().to_rfc3339();
     // First approval for this aspect: snapshot the pre-edit content as
     // version "0" before touching it, so `skills rollback` can always get
     // back to the unmodified baseline, not just to the most recent edit.
-    if store.latest_skill_version(aspect)?.is_none() {
+    let latest = store.latest_skill_version(aspect)?;
+    if latest.is_none() {
         store.record_skill_version(aspect, "0", &instructions, &now)?;
     }
 
-    instructions.push_str("\n\n");
-    instructions.push_str(&drafted_line);
-    instructions.push('\n');
-    std::fs::write(&instructions_path, &instructions)?;
-
-    let next_version = store.latest_skill_version(aspect)?.unwrap_or(0) + 1;
-    store.record_skill_version(aspect, &next_version.to_string(), &instructions, &now)?;
-
-    let marker_path = skill_proposals_dir(repo_root, aspect).join(format!("{proposal_id}.approved.json"));
-    std::fs::write(&marker_path, serde_json::json!({ "approvedAt": &now, "appliedLine": drafted_line, "version": next_version }).to_string())?;
-    println!("Approved '{aspect}:{proposal_id}' — appended to {} (version {next_version}, use `skills rollback {aspect} <version>` to undo)", instructions_path.display());
+    if !applied {
+        instructions.push_str("\n\n");
+        instructions.push_str(&drafted_line);
+        instructions.push('\n');
+    }
+    // Write the recoverable snapshot first. A retry can reuse it whether the
+    // active file or approval marker still needs to be installed.
+    let latest = latest.unwrap_or(0);
+    let version = if latest > 0 && store.skill_version_source(aspect, &latest.to_string())?.as_deref() == Some(&instructions) {
+        latest
+    } else {
+        let next = latest + 1;
+        store.record_skill_version(aspect, &next.to_string(), &instructions, &now)?;
+        next
+    };
+    if !applied {
+        replace_file(&instructions_path, instructions.as_bytes())?;
+    }
+    replace_file(&marker_path, &serde_json::to_vec(&serde_json::json!({ "approvedAt": &now, "appliedLine": drafted_line, "version": version }))?)?;
+    println!("Approved '{aspect}:{proposal_id}' in {} (version {version}, use `skills rollback {aspect} <version>` to undo)", instructions_path.display());
     Ok(())
 }
 
@@ -211,6 +263,7 @@ fn approve_proposal(repo_root: &Path, aspect: &str, proposal_id: &str) -> anyhow
 /// adds one more version on top.
 pub fn run_skills_rollback(repo_root: &Path, aspect: &str, version: &str) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
+    let _lock = lock_skill(&history_dir, aspect)?;
     let store = HistoryStore::open(&history_dir)?;
 
     let Some(source) = store.skill_version_source(aspect, version)? else {
@@ -224,18 +277,20 @@ pub fn run_skills_rollback(repo_root: &Path, aspect: &str, version: &str) -> any
 
     let disk_dir = materialize_builtin_skill_to_disk(repo_root, aspect)?;
     let instructions_path = disk_dir.join("instructions.md");
-    std::fs::write(&instructions_path, &source)?;
+    replace_file(&instructions_path, source.as_bytes())?;
     println!("Rolled back skill '{aspect}' to version {version} — wrote {}", instructions_path.display());
     Ok(())
 }
 
 fn reject_proposal(repo_root: &Path, aspect: &str, proposal_id: &str, reason: &str) -> anyhow::Result<()> {
+    autoreview_core::rule_factory::validate_rule_path_id(proposal_id)?;
+    let _lock = lock_skill(&history_dir_for(repo_root), aspect)?;
     let proposal_path = skill_proposals_dir(repo_root, aspect).join(format!("{proposal_id}.md"));
     if !proposal_path.exists() {
         anyhow::bail!("no proposal found at {}", proposal_path.display());
     }
     let marker_path = skill_proposals_dir(repo_root, aspect).join(format!("{proposal_id}.rejected.json"));
-    std::fs::write(&marker_path, serde_json::json!({ "reason": reason, "rejectedAt": chrono::Utc::now().to_rfc3339() }).to_string())?;
+    replace_file(&marker_path, &serde_json::to_vec(&serde_json::json!({ "reason": reason, "rejectedAt": chrono::Utc::now().to_rfc3339() }))?)?;
     println!("Rejected '{aspect}:{proposal_id}': {reason}");
     Ok(())
 }
@@ -278,6 +333,32 @@ mod tests {
         let v1 = store.skill_version_source("correctness", "1").unwrap().unwrap();
         assert!(!baseline.contains("Do not flag X."), "version 0 must be the pre-edit baseline");
         assert!(v1.contains("Do not flag X."), "version 1 must include the newly appended line");
+    }
+
+    #[test]
+    fn approving_retries_reconcile_the_snapshot_instruction_and_marker() {
+        let repo = init_repo(&[("README.md", "fixture\n")]);
+        let aspect = "correctness";
+        let proposal = "retry";
+        let line = "Check both operands.";
+        seed_proposal(repo.path(), aspect, proposal, line);
+        approve_proposal(repo.path(), aspect, proposal).unwrap();
+        let marker = skill_proposals_dir(repo.path(), aspect).join("retry.approved.json");
+        let instructions = repo.path().join(".autoreview/skills/correctness/instructions.md");
+        let store = HistoryStore::open(&history_dir_for(repo.path())).unwrap();
+
+        // Simulate an interruption after recording the version but before the active files were written.
+        std::fs::remove_file(&marker).unwrap();
+        std::fs::write(&instructions, store.skill_version_source(aspect, "0").unwrap().unwrap()).unwrap();
+        approve_proposal(repo.path(), aspect, proposal).unwrap();
+        // Simulate an interruption after writing the instructions but before the marker was installed.
+        std::fs::remove_file(&marker).unwrap();
+        approve_proposal(repo.path(), aspect, proposal).unwrap();
+        approve_proposal(repo.path(), aspect, proposal).unwrap();
+        assert_eq!(store.latest_skill_version(aspect).unwrap(), Some(1));
+        assert_eq!(std::fs::read_to_string(instructions).unwrap().lines().filter(|value| *value == line).count(), 1);
+        let approval: SkillApproval = serde_json::from_slice(&std::fs::read(marker).unwrap()).unwrap();
+        assert_eq!(approval.version, 1);
     }
 
     #[test]

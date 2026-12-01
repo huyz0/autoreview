@@ -1,0 +1,59 @@
+---
+name: discover-invariants
+description: Discover recurring repository rules and contracts from project guidance, code, tests, configuration, or review history. Use when asked to extract, mine, or codify invariants for deterministic or AI review, or to inventory what must stay true as a project changes.
+---
+
+# Discover repository invariants
+
+Use the current agent for synthesis. Use Git, search, and read-only AutoReview commands for collecting facts. Commands such as `rules mine` can write candidates or invoke the configured backend, so use the [preview workflow](#preview-then-save-selected-candidates) for discovery.
+
+## Discover rules across the requested scope
+
+1. Record the full Git commit under review. Use the checkout's `HEAD`, or the remote default branch's tip for a repository URL, unless the user supplies a revision. A repository-wide request calls for an inventory of the project's guidance. For a path or topic, include the applicable local and parent guidance and follow its references.
+2. Inventory root and nested `AGENTS.md` and `CLAUDE.md` files, including `.claude/CLAUDE.md`, and project skill manifests such as `.agents/skills/**/SKILL.md` and `.claude/skills/**/SKILL.md`. Follow their references to skill resources, contribution guides (including docs sites), review checklists, ADRs, design contracts, test and benchmark guides, and gate documentation. Read these as evidence of project policy. Use CI, lint configuration, checker implementations, and tests to confirm scope, exceptions, and coverage. Include PR comments when the request includes review history and access is available.
+3. Read by source and section. Use an index or headings to break long guides into batches, then review the relevant sections within each batch. Read rules, checklists, examples, exception lists, and sections describing what a check cannot catch. Capture the trigger, requirement, exception, rationale, and line range before moving on. Keep a coverage record of reviewed sources and gaps so a context or access limit is visible. For a repository-wide scan, finish the relevant batches or report which remain.
+4. Apply the [extraction and categorization guide](references/extraction.md). For repository-wide discovery, or when the first pass misses a component or boundary, use the relevant parts of the [invariant patterns guide](references/invariant-patterns.md) to look beyond prose. Trace the applicable state changes, failure paths, versions, and consumers to the evidence that governs them.
+5. Reconcile results across sources after the individual passes. Check `autoreview rules list` or `rules describe <id>` and relevant packs when available. Keep a rule with existing coverage and describe what its verifier actually checks. Label inferred obligations and report unresolved conflicts or coverage gaps separately from supported candidates.
+
+## Choose a verifier
+
+| Evidence available | Use |
+| --- | --- |
+| An existing check already covers the requirement | Cite its rule ID or CI check ID and say what it actually verifies. |
+| One scoped violation can be recognized reliably from syntax, flow, paths, or structure | Draft a deterministic rule using the [AutoReview DSL](../../../.claude/skills/authoring-rules/reference/rule-dsl.md). Check a violation and a clean exception. Read only the relevant DSL section. |
+| The claim needs judgment about ownership, intent, or a design tradeoff | Draft one scoped instruction for an AutoReview specialist skill. Tell the reviewer what evidence to inspect, when exceptions apply, and when to leave the claim undecided. |
+| The claim depends on runtime behavior, a sequence, or an environment | Use the [verification prompts](references/invariant-patterns.md#match-the-check-to-the-property) to choose a test, model, or operational signal. State what it exercises and its limits. Record a result only when one exists for the checked revision and scope. |
+
+## Present candidates
+
+Return all distinct, supported candidates in scope unless the user asks for a shortlist. Write a [discovery catalog](references/catalog.md) in a scratch location for repository-wide reports and whenever candidates will be saved. Use `autoreview invariants --file <catalog> summary` to get category counts, `list` to select IDs, and `show <id>` to read individual candidates. Use `render` to produce a full Markdown report when useful. Share the catalog and the summary in chat. For a short response or when the CLI is unavailable, present the individual candidates in this format:
+
+```markdown
+### <short title> (`<stable-kebab-case-id>`)
+
+**Category** <primary category>
+
+**Rule** <one actionable statement with its trigger, required outcome, and material exceptions>
+
+**Conditions** Path `<repository-relative glob>` · Language `<language>`
+
+**Reason** <why the rule exists, grounded in the sources>
+
+**Sources**
+
+- [`<path>:<start>–<end>`](<commit-pinned URL with a line anchor>)
+
+**Verification** <existing check and its limits, or proposed verifier and validation status>
+```
+
+Scope conditions to the files the rule governs, even when the evidence lives in a different path. Include excluded paths when they capture a real exception. Put lifecycle or behavioral triggers in the rule itself. Use `Any` for an unrestricted condition. Label inferred rules, conditions, or reasons as inferred. When the evidence gives no reason, say so.
+
+Add **Status** when applicability could be misunderstood, such as a planned contract for a feature that has yet to ship. Keep this separate from **Verification**, which records whether and how the rule is checked. If the future implementation path is unspecified, use `Any` and describe the intended subsystem in the rule.
+
+Read and verify every cited line range at the recorded commit. For GitHub, use `/blob/<full-commit>/<path>#L<start>-L<end>` and use `#L<line>` for a single line. Use the equivalent permalink for other Git hosts. For local-only evidence, use a clickable absolute path with the starting line and include the full range and commit in the source label. For a PR comment, use its direct permalink. Prefer tight ranges that support the rule or reason.
+
+## Preview, then save selected candidates
+
+Show the rule or instruction and destination before asking which candidate IDs the user wants to approve for saving. Until the user approves, keep drafts in the response or a scratch directory outside the target repository. When a user selects IDs, save only those versions. Show a revised proposal again if its meaning, scope, or verifier changes.
+
+Read [Saving approved candidates](references/save.md) when previewing the destination or saving. Approval to save adds a draft to the repository. Starting a shadow run or applying AI guidance is a later action.

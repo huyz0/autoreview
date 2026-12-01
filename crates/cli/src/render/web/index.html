@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Autoreview report</title>
+  <style><!-- stylesheet --></style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div>
+        <div class="brand">Autoreview</div>
+        <h1 id="title">Review report</h1>
+        <p id="context" class="context"></p>
+      </div>
+      <div id="summary" class="summary"></div>
+    </div>
+  </header>
+  <main class="shell">
+    <nav id="sections" aria-label="Report sections"></nav>
+    <details id="coverage" hidden><summary>Coverage and warnings</summary><div id="coverage-body"></div></details>
+    <div class="layout">
+      <section class="browse" aria-label="Browse items">
+        <div class="filters">
+          <label for="search">Search <span id="search-kind"></span></label>
+          <input id="search" type="search" autocomplete="off">
+          <label class="visually-hidden" for="category">Category</label>
+          <select id="category"></select>
+          <label class="visually-hidden" for="status">Status</label>
+          <select id="status"></select>
+        </div>
+        <div id="results" class="results" aria-live="polite"></div>
+        <ul id="items" class="items"></ul>
+      </section>
+      <article id="detail" class="detail" aria-label="Selected item"></article>
+    </div>
+  </main>
+  <noscript>The interactive report requires JavaScript.</noscript>
+  <script type="application/json" id="report-data"><!-- report data --></script>
+  <script>/* application */</script>
+</body>
+</html>

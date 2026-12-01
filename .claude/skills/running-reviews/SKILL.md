@@ -50,6 +50,7 @@ diff` reviews the current branch. Flags that matter:
 | `--tier quick\|standard\|deep` | Override the computed triage tier. `quick` skips the verify pass entirely. |
 | `--aspects security,correctness` | Restrict deterministic findings and specialist selection to the named categories. |
 | `--static-only` | Run the deterministic review without calling model backends. |
+| `--no-finding-details` | Print counts instead of individual findings and keep the saved reports available. |
 | `--changed-lines` | Keep deterministic findings with a primary or related location on added or modified lines. |
 | `--audit-rust-deps` | Audit changed `Cargo.lock` files using installed `cargo-audit` and its local RustSec database. |
 | `--incremental` | Suppress findings already reported in the previous run on this repo — good for re-reviewing after a fixup commit. |
@@ -66,10 +67,17 @@ specialists; work already in flight finishes.
 The run prints four paths under
 `~/.cache/autoreview/<repoFingerprint>/runs/<runId>/`:
 
-- `report.json` — the machine-readable one; parse this
+- `report.json` — full machine-readable report
 - `report.md` — human-readable summary
 - `report.sarif` — for CI/code-scanning upload
-- `index.md` — findings grouped by category and by path
+- `index.md` — one searchable row per finding, grouped by category
+
+Start with `autoreview report --run <runId> summary`. Check the gate, coverage
+gaps, warnings, and criterion verdict counts before drawing conclusions.
+Use `findings` with path, severity, category, or rule filters and `--limit` to
+pick IDs. Use `show <id>` to read evidence from that run. Use `coverage`,
+`criteria`, and `warnings` for the corresponding details. For a report outside
+the local cache, pass `--file <report.json>` in place of `--run <runId>`.
 
 `report.json` top-level keys: `schemaVersion`, `runId`, `createdAt`,
 `target`, `plan`, `findings`, `suppressed`, `costs`, `summary`.
@@ -86,9 +94,9 @@ deliberately, and they are not part of the review's verdict.
 autoreview explain f-4ef61ae0720e6748
 ```
 
-Prints the finding, whether it came from a deterministic rule or an LLM
-specialist, and for a deterministic one the **exact rule YAML that
-matched**, including its CWE/OWASP metadata. Use it whenever you are
+Prints the locally retained finding and resolves its rule ID against the current
+rule catalog or installed rules, including available CWE/OWASP metadata.
+Use it whenever you are
 about to tell a human a finding is wrong: it distinguishes "the rule is
 badly written" from "the rule is right and the code is wrong", and those
 lead to opposite actions.

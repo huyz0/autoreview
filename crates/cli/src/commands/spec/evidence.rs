@@ -34,7 +34,7 @@ enum Check {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct CiResults {
+pub(in crate::commands) struct CiResults {
     commit: String,
     checks: Vec<CiResult>,
 }
@@ -59,7 +59,7 @@ enum CiStatus {
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum Verdict {
+pub(in crate::commands) enum Verdict {
     Satisfied,
     NotSatisfied,
     Unverified,
@@ -77,13 +77,13 @@ impl Verdict {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Outcome {
-    verdict: Verdict,
-    detail: String,
+pub(in crate::commands) struct Outcome {
+    pub(in crate::commands) verdict: Verdict,
+    pub(in crate::commands) detail: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     locations: Vec<Location>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    run_url: Option<String>,
+    pub(in crate::commands) run_url: Option<String>,
 }
 
 impl Outcome {
@@ -379,7 +379,7 @@ fn check_npm(snapshot: &Path, path: &Path) -> Outcome {
     }
 }
 
-fn read_ci(repo: &Path, path: Option<&Path>, commit: &str) -> anyhow::Result<CiResults> {
+pub(in crate::commands) fn read_ci(repo: &Path, path: Option<&Path>, commit: &str) -> anyhow::Result<CiResults> {
     let path = path
         .context("No CI results supplied. Pass --ci-results with a result file for this commit")?;
     let data = std::fs::read(repo.join(path))
@@ -394,7 +394,7 @@ fn read_ci(repo: &Path, path: Option<&Path>, commit: &str) -> anyhow::Result<CiR
     Ok(results)
 }
 
-fn check_ci(results: &CiResults, id: &str) -> Outcome {
+pub(in crate::commands) fn check_ci(results: &CiResults, id: &str) -> Outcome {
     let mut matching = results.checks.iter().filter(|result| result.id == id);
     let Some(result) = matching.next() else {
         return Outcome::new(Verdict::Unverified, "No matching CI check result");

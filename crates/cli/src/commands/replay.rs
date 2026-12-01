@@ -1,4 +1,4 @@
-mod rule;
+pub(super) mod rule;
 mod report;
 mod packs;
 

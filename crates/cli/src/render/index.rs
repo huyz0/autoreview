@@ -23,19 +23,19 @@ fn index_line(f: &Finding) -> String {
     format!("- `{}` [{}] {}:{} — {} ({})", f.id, severity_label(f.severity), f.location.path, f.location.range.start_line, f.title, rule_or_tool(f))
 }
 
-/// Renders a `ReviewReport` as a compact, grep-friendly Markdown index —
-/// the machine/agent-navigable counterpart to `render_markdown`'s
-/// human-semantic grouping, per the plan's Deliverables section
-/// ("index.md, LLM-navigable"). Every line is self-contained (id, severity,
-/// exact location, rule) so an agent can jump straight to a finding without
-/// re-parsing report.json, and the same finding appears twice — once under
-/// its category, once under its file path — because "what's wrong with this
-/// category" and "what's wrong with this file" are the two navigation
-/// entry points an agent actually needs.
+/// Each finding has one row under its category. The row includes the path for searching.
 pub fn render_index(report: &ReviewReport) -> String {
     let mut out = String::new();
     out.push_str("# Review Index\n\n");
     out.push_str(&format!("run: `{}` | tier: {} | findings: {} | suppressed: {}\n\n", report.run_id, report.plan.tier, report.findings.len(), report.suppressed.len()));
+    let gate = report.summary.gate.as_ref().map_or("unavailable", |gate| if gate.passed { "passed" } else { "failed" });
+    out.push_str(&format!("gate: {gate} | coverage gaps: {} | criterion verdicts: {}\n\n", report.analysis_coverage.len(), report.spec_verdicts.len()));
+    if !report.invariant_verdicts.is_empty() {
+        let mut counts = BTreeMap::new();
+        for item in &report.invariant_verdicts { *counts.entry(item.verdict.label()).or_insert(0) += 1; }
+        let counts = counts.into_iter().map(|(verdict, count)| format!("{verdict}: {count}")).collect::<Vec<_>>().join(" | ");
+        out.push_str(&format!("invariants: {counts}\n\n"));
+    }
     render_analyzer_warnings(&mut out, &report.analyzer_warnings);
 
     if report.findings.is_empty() {
@@ -51,21 +51,6 @@ pub fn render_index(report: &ReviewReport) -> String {
     for (category, mut findings) in by_category {
         findings.sort_by(|a, b| a.location.path.cmp(&b.location.path).then(a.location.range.start_line.cmp(&b.location.range.start_line)));
         out.push_str(&format!("### {category} ({})\n\n", findings.len()));
-        for f in findings {
-            out.push_str(&index_line(f));
-            out.push('\n');
-        }
-        out.push('\n');
-    }
-
-    out.push_str("## By path\n\n");
-    let mut by_path: BTreeMap<&str, Vec<&Finding>> = BTreeMap::new();
-    for f in &report.findings {
-        by_path.entry(f.location.path.as_str()).or_default().push(f);
-    }
-    for (path, mut findings) in by_path {
-        findings.sort_by_key(|f| f.location.range.start_line);
-        out.push_str(&format!("### {path} ({})\n\n", findings.len()));
         for f in findings {
             out.push_str(&index_line(f));
             out.push('\n');
@@ -116,14 +101,13 @@ mod tests {
     }
 
     #[test]
-    fn groups_the_same_finding_under_both_category_and_path() {
+    fn lists_a_finding_once_with_its_category_and_path() {
         let f = make_finding("f-1", "security", "a.ts", 10, Severity::High);
         let index = render_index(&make_report(vec![f], vec![]));
         assert!(index.contains("## By category"));
         assert!(index.contains("### security (1)"));
-        assert!(index.contains("## By path"));
-        assert!(index.contains("### a.ts (1)"));
-        assert_eq!(index.matches("f-1").count(), 2, "the finding should appear once per navigation axis");
+        assert!(index.contains("a.ts:10"));
+        assert_eq!(index.matches("f-1").count(), 1);
     }
 
     #[test]
@@ -136,14 +120,12 @@ mod tests {
 
     #[test]
     fn categories_and_paths_render_in_deterministic_alphabetical_order() {
-        let findings = vec![make_finding("f-1", "style", "z.ts", 1, Severity::Low), make_finding("f-2", "correctness", "a.ts", 1, Severity::Low)];
+        let findings = vec![make_finding("f-1", "style", "z.ts", 1, Severity::Low), make_finding("f-2", "correctness", "b.ts", 1, Severity::Low), make_finding("f-3", "correctness", "a.ts", 1, Severity::Low)];
         let index = render_index(&make_report(findings, vec![]));
         let category_pos = index.find("### correctness").unwrap();
         let style_pos = index.find("### style").unwrap();
         assert!(category_pos < style_pos);
-        let a_pos = index.find("### a.ts").unwrap();
-        let z_pos = index.find("### z.ts").unwrap();
-        assert!(a_pos < z_pos);
+        assert!(index.find("a.ts:1").unwrap() < index.find("b.ts:1").unwrap());
     }
 
     #[test]

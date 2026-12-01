@@ -143,7 +143,7 @@ pub(super) fn verify_spec(
     result.results
 }
 
-fn unavailable_reason(run: &ModelRun<'_>, costs: &ModelCosts) -> Option<&'static str> {
+pub(super) fn unavailable_reason(run: &ModelRun<'_>, costs: &ModelCosts) -> Option<&'static str> {
     if Instant::now() >= run.deadline || costs.at_limit(run.review.options.max_usd) {
         Some("budget_exhausted")
     } else if !run.judge_available() {

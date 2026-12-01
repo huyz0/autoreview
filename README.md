@@ -192,6 +192,55 @@ to keep deterministic findings whose primary or related location overlaps
 added or modified lines. By default, deterministic checks report across touched
 files, including findings whose locations are outside the changed hunks.
 
+Use `--no-finding-details` to keep individual findings out of terminal output
+while retaining the full reports. Inspect a saved run by ID or by exported JSON
+path without running the review again:
+
+```sh
+autoreview report --run RUN_ID summary
+autoreview report --run RUN_ID findings --severity high --path 'src/**' --limit 10
+autoreview report --run RUN_ID show FINDING_ID
+autoreview report --file report.json coverage
+```
+
+The summary includes the reviewed commit, gate result, coverage counts, and
+criterion verdict counts. Use `coverage`, `criteria`, or `warnings` for details.
+Use `invariants --id INVARIANT_ID` on the report to read a commit-bound invariant
+verdict and its evidence. Invariant verdicts are advisory and retain shadow,
+skipped, unverified, and out-of-scope states.
+List commands return compact JSON with `total`, `nextOffset`, and `items`.
+
+Export a browser view of a run or discovery catalog:
+
+```sh
+autoreview report --run RUN_ID web --output review.html
+autoreview report --file report.json web --catalog invariants.json --output review.html
+autoreview invariants --file invariants.json web --output invariants.html
+```
+
+Open the HTML file in a browser. Search and filter the lists, follow links
+between findings, invariants, and their checks, and use browser history to
+return to a previous item. A retained-run export includes the current local
+inventory alongside the verdicts recorded for that run. An export from JSON
+uses the supplied files. The browser view can copy existing approval commands
+for local drafts. Those commands run in the repository and use the existing
+rule and skill approval workflows.
+
+To approve a draft or accept a saved invariant in the browser, start a local
+review session and open the URL it prints:
+
+```sh
+autoreview report --run RUN_ID serve
+autoreview invariants serve
+```
+
+The session listens on loopback. Its URL grants access to the session, so keep
+it local and stop the session with Ctrl+C. Rule approval stages the draft in
+shadow mode. Accepting an invariant records its wording, conditions, provenance,
+and source revision under its invariant directory. Changes to that version
+require a new acceptance. The linked check has its own lifecycle. For terminal
+use, run `autoreview invariants accept INVARIANT_ID`.
+
 The Java nullability regression check can also report a dereference in an
 unchanged caller file when a repository-local static helper gains a direct
 null return. The report links the caller, its helper call, and the changed
@@ -331,11 +380,52 @@ by any agent harness that reads them:
   recurring pattern into a new deterministic rule, with the DSL reference
   and the validate/register workflow.
 
+In Codex, use [`$discover-invariants`](.agents/skills/discover-invariants/SKILL.md)
+with a path or topic to find conventions in `AGENTS.md`, `CLAUDE.md`, project
+skills, related docs, and enforced contracts in code or configuration.
+Repository-wide discovery looks across architecture, technology choices,
+runtime behavior, and quality requirements. It groups supported candidates
+by category and shows their rule, path and language conditions, reason, and
+links to the exact source lines. Browse the exported catalog or the repository's
+saved drafts without running checks:
+
+```sh
+autoreview invariants --file invariants.json summary
+autoreview invariants --file invariants.json list --path src/api/handler.ts --language TypeScript
+autoreview invariants --file invariants.json show INVARIANT_ID
+autoreview invariants list --status shadow
+```
+
+Use `invariants --file invariants.json render` for the full Markdown report.
+Choose which candidates to save, then use the existing rule or skill review
+commands to approve them. `rules review` lists candidate state. Run `rules bench`
+to check an individual candidate.
+
+Link a finding to a saved invariant when drafting a rule:
+
+```sh
+autoreview rules draft FINDING_ID --run RUN_ID --invariant INVARIANT_ID --fixed FIX_COMMIT
+autoreview invariants show INVARIANT_ID
+autoreview rules packs add --shadow DRAFT_PATH
+autoreview report --run NEXT_RUN_ID invariants --id INVARIANT_ID
+```
+
+The draft command requires complete analysis of the evidence it claims to
+verify. Registered packs and promoted or shadow pattern rules are checked on
+applicable paths. Applied reviewer skills receive a scoped model verdict when
+review mode, triage, backend availability, and budget permit. For a linked CI
+check, supply commit-bound results with `diff --invariant-ci-results ci-results.json`.
+Skill benchmarking tests the proposal with the active skill instructions
+against the saved commit pair, using feedback for that specialist. Approval of
+an applied proposal can be retried without duplicating its instruction.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `diff` | Review a diff. The main entry point. |
+| `report` | Query saved review summaries, findings, and evidence by run. |
+| `invariants` | Browse discovery catalogs and saved candidates, including links to their checks. |
 | `spec review` | Check acceptance criteria and their plan, and evaluate configured evidence for a Git commit. |
 | `doctor` | Check which tools are available and what that means for coverage. |
 | `apply` | Apply a finding's suggested patch. |
