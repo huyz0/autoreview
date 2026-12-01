@@ -507,6 +507,10 @@ and interactive serial console enablement. They read literal instance settings
 and leave inherited project settings and organization policy to deployment
 verification.
 
+Cloud DNS checks cover public managed zones and report explicit DNSSEC
+disablement and RSA/SHA-1 signing settings. Omitted DNSSEC configuration
+can preserve existing zone state. Transfer mode keeps DNSSEC enabled.
+
 For Memorystore for Redis instances, the authentication and client TLS
 checks use the documented disabled defaults. Explicit disabled values also
 match in HCL and Terraform JSON. Computed settings stay outside these checks.

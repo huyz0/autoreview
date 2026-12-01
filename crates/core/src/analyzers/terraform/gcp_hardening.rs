@@ -95,6 +95,95 @@ pub(in crate::analyzers) const GCP_REDIS_CLIENT_TLS_DISABLED: Rule = Rule {
     ..GCP_REDIS_AUTH_DISABLED
 };
 
+pub(in crate::analyzers) const GCP_PUBLIC_DNS_ZONE_DISABLES_DNSSEC: Rule = Rule {
+    id: "terraform-gcp-public-dns-zone-disables-dnssec",
+    category: "security",
+    subcategory: "crypto.mode",
+    tool: TOOL,
+    title: "Public Cloud DNS zone explicitly disables DNSSEC",
+    reference: "https://docs.cloud.google.com/dns/docs/dnssec-config",
+    enabled_by: "Terraform public Cloud DNS managed zones",
+};
+
+pub(in crate::analyzers) const GCP_DNSSEC_CONFIGURES_RSASHA1: Rule = Rule {
+    id: "terraform-gcp-dnssec-configures-rsasha1",
+    subcategory: "crypto.algorithm",
+    title: "Cloud DNS configures RSA/SHA-1 for DNSSEC signing",
+    reference: "https://www.rfc-editor.org/rfc/rfc9905.html",
+    ..GCP_PUBLIC_DNS_ZONE_DISABLES_DNSSEC
+};
+
+pub(super) fn inspect_dns_zone(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let default_public = !source.has_block(resource.body, "private_visibility_config")
+        && source
+            .dynamic_blocks(resource.body, "private_visibility_config")
+            .is_empty();
+    let public = match source.field(resource.body, "visibility") {
+        Some(field) if source.is_null(field.value) => default_public,
+        Some(field) => source.string(field.value).as_deref() == Some("public"),
+        None => !source.has_field(resource.body, "visibility") && default_public,
+    };
+    if !public
+        || !source
+            .dynamic_blocks(resource.body, "dnssec_config")
+            .is_empty()
+    {
+        return;
+    }
+    let Some(config) = source.block(resource.body, "dnssec_config") else {
+        return;
+    };
+    if let Some(state) = source
+        .field(config, "state")
+        .filter(|field| source.string(field.value).as_deref() == Some("off"))
+    {
+        findings.push(resource_finding(
+            &GCP_PUBLIC_DNS_ZONE_DISABLES_DNSSEC,
+            path, resource, state.site, "dnssec_config.state",
+            "Plan to enable DNSSEC for this public zone and publish the required DS records at its parent.",
+        ));
+    }
+    if !source
+        .dynamic_blocks(config, "default_key_specs")
+        .is_empty()
+    {
+        return;
+    }
+    let specs = source.blocks(config, "default_key_specs");
+    let role = |spec| source.string(source.field(spec, "key_type")?.value);
+    let roles = specs.iter().copied().map(role).collect::<Option<Vec<_>>>();
+    let Some(roles) = roles else {
+        return;
+    };
+    for kind in ["keySigning", "zoneSigning"] {
+        let mut matching = specs
+            .iter()
+            .zip(&roles)
+            .filter(|(_, role)| role.as_str() == kind);
+        let Some((spec, _)) = matching.next() else {
+            continue;
+        };
+        if matching.next().is_some() {
+            continue;
+        }
+        if let Some(algorithm) = source
+            .field(*spec, "algorithm")
+            .filter(|field| source.string(field.value).as_deref() == Some("rsasha1"))
+        {
+            findings.push(resource_finding(
+                &GCP_DNSSEC_CONFIGURES_RSASHA1,
+                path, resource, algorithm.site, "default_key_specs.algorithm",
+                "Choose a supported signing algorithm such as RSA/SHA-256 or ECDSA P-256 with SHA-256. Follow the Cloud DNS migration procedure for an existing signed zone.",
+            ));
+        }
+    }
+}
+
 pub(super) fn inspect_redis_instance(
     path: &str,
     source: &Source<'_>,

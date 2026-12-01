@@ -1143,6 +1143,13 @@ terraform-gcp-instance-disables-os-login: >-
 terraform-gcp-instance-enables-serial-console: >-
   Disable interactive serial console access unless the instance needs
   it for recovery.
+terraform-gcp-dnssec-configures-rsasha1: >-
+  Choose a supported DNSSEC signing algorithm such as RSA/SHA-256 or
+  ECDSA P-256 with SHA-256. Follow Cloud DNS migration guidance for an
+  existing signed zone.
+terraform-gcp-public-dns-zone-disables-dnssec: >-
+  Plan to enable DNSSEC for this public zone and publish the required DS
+  records at its parent.
 terraform-gcp-redis-auth-disabled: >-
   Enable AUTH and configure clients to authenticate.
 terraform-gcp-redis-client-tls-disabled: >-

@@ -66,9 +66,10 @@ pub(super) use gcp_exposure::{
     GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED, GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
 };
 pub(super) use gcp_hardening::{
-    GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES, GCP_GKE_NETWORK_POLICY_DISABLED,
-    GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS, GCP_INSTANCE_OS_LOGIN_DISABLED,
-    GCP_INSTANCE_SERIAL_CONSOLE_ENABLED, GCP_REDIS_AUTH_DISABLED, GCP_REDIS_CLIENT_TLS_DISABLED,
+    GCP_DNSSEC_CONFIGURES_RSASHA1, GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES,
+    GCP_GKE_NETWORK_POLICY_DISABLED, GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS,
+    GCP_INSTANCE_OS_LOGIN_DISABLED, GCP_INSTANCE_SERIAL_CONSOLE_ENABLED,
+    GCP_PUBLIC_DNS_ZONE_DISABLES_DNSSEC, GCP_REDIS_AUTH_DISABLED, GCP_REDIS_CLIENT_TLS_DISABLED,
     GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
 };
 pub(super) use gcp_iam::{
@@ -216,6 +217,14 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                     }
                     "google_sql_database_instance" if security => {
                         gcp_exposure::cloud_sql(path, &syntax, &resource, &mut review);
+                    }
+                    "google_dns_managed_zone" if security => {
+                        gcp_hardening::inspect_dns_zone(
+                            path,
+                            &syntax,
+                            &resource,
+                            &mut review.findings,
+                        );
                     }
                     "google_redis_instance" if security => {
                         gcp_hardening::inspect_redis_instance(
@@ -366,6 +375,115 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gcp_dns_checks_explicit_public_zone_state_and_unique_signing_roles() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "google_dns_managed_zone" "unsigned" {
+  dnssec_config { state = "off" }
+}
+resource "google_dns_managed_zone" "transfer" {
+  visibility = "public"
+  dnssec_config {
+    state = "transfer"
+    default_key_specs {
+      algorithm = "rsasha1"
+      key_type = "zoneSigning"
+    }
+    default_key_specs {
+      algorithm = "rsasha256"
+      key_type = "keySigning"
+    }
+  }
+}
+resource "google_dns_managed_zone" "retained_state" {}
+resource "google_dns_managed_zone" "private" {
+  visibility = "private"
+  dnssec_config { state = "off" }
+}
+resource "google_dns_managed_zone" "unknown_visibility" {
+  visibility = var.visibility
+  dnssec_config { state = "off" }
+}
+resource "google_dns_managed_zone" "duplicate_key" {
+  dnssec_config {
+    default_key_specs {
+      algorithm = "rsasha1"
+      key_type = "zoneSigning"
+    }
+    default_key_specs {
+      algorithm = "rsasha256"
+      key_type = "zoneSigning"
+    }
+  }
+}
+resource "google_dns_managed_zone" "dynamic_config" {
+  dnssec_config { state = "off" }
+  dynamic "dnssec_config" {
+    for_each = var.config
+    content { state = dnssec_config.value }
+  }
+}
+resource "google_dns_managed_zone" "dynamic_role" {
+  dnssec_config {
+    default_key_specs {
+      algorithm = "rsasha1"
+      key_type = "zoneSigning"
+    }
+    default_key_specs {
+      algorithm = "rsasha256"
+      key_type = var.key_role
+    }
+  }
+}
+"#;
+        let json = r#"{
+  "resource": {"google_dns_managed_zone": {
+    "unsigned": {
+      "dnssec_config": {"state": "off"}
+    },
+    "signed": {
+      "visibility": "public",
+      "dnssec_config": [{
+        "state": "on",
+        "default_key_specs": [
+          {"algorithm": "rsasha1", "key_type": "keySigning"},
+          {"algorithm": "rsasha256", "key_type": "zoneSigning"}
+        ]
+      }]
+    },
+    "computed": {
+      "dnssec_config": {"state": "${var.state}"}
+    }
+  }}
+}
+"#;
+        let paths = ["dns.tf".to_owned(), "dns.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("dns.tf", 2, GCP_PUBLIC_DNS_ZONE_DISABLES_DNSSEC.id),
+                ("dns.tf", 9, GCP_DNSSEC_CONFIGURES_RSASHA1.id),
+                ("dns.tf.json", 4, GCP_PUBLIC_DNS_ZONE_DISABLES_DNSSEC.id),
+                ("dns.tf.json", 11, GCP_DNSSEC_CONFIGURES_RSASHA1.id),
+            ]
+        );
+    }
 
     #[test]
     fn gcp_redis_checks_default_scope_and_explicit_settings_independently() {
