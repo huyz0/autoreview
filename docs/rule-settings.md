@@ -355,7 +355,11 @@ the decorator directly wraps a generator or coroutine function.
 Python file checks flag writes through proven read-only handles, including
 the default mode and simple local aliases. They also report two openings
 assigned to the same local in one block when the first handle has no
-observed close or escape.
+observed close or escape. A separate check reports a function-local
+handle from builtin open, io.open, or pathlib.Path.open that reaches
+the end of the function or a direct return or raise without an observed
+close or transfer of ownership. It skips functions with possible nested
+captures or indirect access to locals and defers branch-dependent cleanup.
 
 The mutable-default check follows list, dictionary, and set defaults
 through simple local aliases and reassignments. It reports mutation sites

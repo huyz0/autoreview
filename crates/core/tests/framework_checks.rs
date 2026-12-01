@@ -1799,6 +1799,12 @@ def path_opener(first, second):
     stream = Path(second).open()  # report
 "#;
     let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let findings: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-replaces-open-file-handle")
+        })
+        .collect();
     let expected: Vec<_> = source
         .lines()
         .enumerate()
@@ -1807,13 +1813,7 @@ def path_opener(first, second):
         .collect();
     let actual: Vec<_> = findings
         .iter()
-        .map(|finding| {
-            assert_eq!(
-                finding.source.rule_id.as_deref(),
-                Some("python-replaces-open-file-handle")
-            );
-            finding.location.range.start_line
-        })
+        .map(|finding| finding.location.range.start_line)
         .collect();
     assert_eq!(actual, expected);
     assert_eq!(
@@ -1821,6 +1821,103 @@ def path_opener(first, second):
             .range
             .start_line,
         4
+    );
+}
+
+#[test]
+fn python_local_file_handles_require_close_or_ownership_transfer() {
+    let source = r#"from builtins import vars as caller_vars
+import io as streams
+from pathlib import Path
+
+def missing(path):
+    stream = open(path)  # report
+    stream.read()
+
+def early_return(path):
+    stream = streams.open(path)  # report
+    return stream.read()
+
+def failure(path):
+    stream = Path(path).open()  # report
+    raise RuntimeError("failed")
+
+def closed(path):
+    stream = open(path)
+    try:
+        return stream.read()
+    finally:
+        stream.close()
+
+def managed(path):
+    stream = open(path)
+    with stream:
+        stream.read()
+
+def transfer(path):
+    stream = open(path)
+    return stream
+
+def conditional(path, read):
+    stream = open(path)
+    if read:
+        stream.close()
+
+def alias(path, register):
+    stream = open(path)
+    alias = stream
+    register(alias)
+
+def local_capture(path, register):
+    def close():
+        stream.close()
+    stream = open(path)
+    register(close)
+
+def inspect_locals(path, register):
+    stream = open(path)
+    register(locals())
+
+def aliased_namespace(path, register):
+    stream = open(path)
+    register(caller_vars())
+
+def shadowed_namespace(path, locals):
+    stream = open(path)  # report
+    locals()
+
+def shadowed(path, open):
+    stream = open(path)
+
+def nested_assignment(path, condition):
+    if condition:
+        stream = open(path)
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-leaves-local-file-open")
+        })
+        .collect();
+    assert_eq!(
+        actual
+            .iter()
+            .map(|finding| finding.location.range.start_line)
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(
+        actual[1].related_locations.as_ref().unwrap()[0]
+            .range
+            .start_line,
+        expected[1] + 1
     );
 }
 

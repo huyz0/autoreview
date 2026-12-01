@@ -27,6 +27,14 @@ pub(super) const REOPEN_BEFORE_CLOSE: Rule = Rule {
     ..WRITE_READ_ONLY
 };
 
+pub(super) const OPEN_AT_FUNCTION_EXIT: Rule = Rule {
+    id: "python-leaves-local-file-open",
+    title: "Python leaves a local file handle open when the function exits",
+    message: "Use a with block for this local file handle, or close it in a finally block.",
+    reference: "https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files",
+    ..WRITE_READ_ONLY
+};
+
 pub(super) struct FileChecks<'a, 'tree> {
     pub project: &'a Path,
     pub path: &'a str,
@@ -63,13 +71,19 @@ impl<'tree> FileChecks<'_, 'tree> {
         Some(WRITE_READ_ONLY.finding(location(self.path, method, self.source), related))
     }
 
-    pub(super) fn replacements(&self, suite: Node<'tree>, findings: &mut Vec<AgentFinding>) {
+    pub(super) fn lifetimes(&self, suite: Node<'tree>, findings: &mut Vec<AgentFinding>) {
         let mut handles = HashMap::<&str, (Node<'tree>, Option<Node<'tree>>)>::new();
+        let function_body = suite.parent().is_some_and(|function| {
+            function.kind() == "function_definition"
+                && function.child_by_field_name("body") == Some(suite)
+        });
+        let mut exit = None;
         for statement in children(suite) {
-            if matches!(
+            let terminates = matches!(
                 statement.kind(),
                 "return_statement" | "raise_statement" | "break_statement" | "continue_statement"
-            ) {
+            );
+            if terminates && !function_body {
                 break;
             }
             let candidate = self.open_assignment(statement);
@@ -86,6 +100,10 @@ impl<'tree> FileChecks<'_, 'tree> {
                     handles.remove(name);
                 }
             }
+            if terminates {
+                exit = Some(statement);
+                break;
+            }
             let Some((binding, new, import)) = candidate else {
                 continue;
             };
@@ -101,6 +119,24 @@ impl<'tree> FileChecks<'_, 'tree> {
                     REOPEN_BEFORE_CLOSE.finding(location(self.path, new, self.source), related),
                 );
             }
+        }
+        if !function_body
+            || handles.is_empty()
+            || may_access_locals_indirectly(suite, self.bindings)
+        {
+            return;
+        }
+        let mut remaining: Vec<_> = handles.into_values().collect();
+        remaining.sort_unstable_by_key(|(open, _)| open.start_byte());
+        for (open, import) in remaining {
+            let related = exit
+                .into_iter()
+                .chain(import)
+                .map(|node| location(self.path, node, self.source))
+                .collect();
+            findings.push(
+                OPEN_AT_FUNCTION_EXIT.finding(location(self.path, open, self.source), related),
+            );
         }
     }
 
@@ -235,6 +271,34 @@ fn is_local_file_use(node: Node<'_>, source: &str) -> bool {
                     | "readable"
                     | "writable"
             )
+    })
+}
+
+fn may_access_locals_indirectly<'tree>(suite: Node<'tree>, bindings: &Bindings<'_, 'tree>) -> bool {
+    descendants(suite).any(|node| match node.kind() {
+        "function_definition" | "class_definition" | "lambda" => true,
+        "call" => {
+            let target = node
+                .child_by_field_name("function")
+                .and_then(|callee| bindings.resolve_aliases(callee));
+            match target.as_ref().map(|target| target.name.as_str()) {
+                Some(
+                    "locals"
+                    | "builtins.locals"
+                    | "eval"
+                    | "builtins.eval"
+                    | "exec"
+                    | "builtins.exec"
+                    | "inspect.currentframe"
+                    | "sys._getframe",
+                ) => true,
+                Some("vars" | "builtins.vars") => node
+                    .child_by_field_name("arguments")
+                    .is_some_and(|args| children(args).all(|arg| arg.is_extra())),
+                _ => false,
+            }
+        }
+        _ => false,
     })
 }
 

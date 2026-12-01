@@ -819,6 +819,9 @@ python-write-to-read-only-file: >-
 python-replaces-open-file-handle: >-
   Use a with block for each file handle. If manual lifetime management is
   required, close the old handle before reassigning the variable.
+python-leaves-local-file-open: >-
+  Open the file in a with block so Python closes the handle when the block
+  ends. For manual ownership, close the handle in a finally block.
 python-mutates-mutable-default: >-
   Use None as the default and allocate the container in the function when
   the argument is omitted. If the implementation should leave a supplied

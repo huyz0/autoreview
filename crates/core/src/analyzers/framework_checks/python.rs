@@ -503,6 +503,7 @@ pub(super) const RULES: &[&Rule] = &[
     &cache::ONE_SHOT_CACHE,
     &files::WRITE_READ_ONLY,
     &files::REOPEN_BEFORE_CLOSE,
+    &files::OPEN_AT_FUNCTION_EXIT,
     &defaults::MUTATED_DEFAULT,
     &jinja::AUTOESCAPE_DISABLED,
     &flask::IMPORT_TIME_SERVER,
@@ -640,7 +641,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
             }
             "for_statement" if executable => findings.extend(iteration::inspect(&file, node)),
-            "block" | "module" if executable => file_checks.replacements(node, &mut findings),
+            "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
             "function_definition" if executable => {
                 defaults::inspect(path, source, node, bindings, &mut findings);
                 credentials::inspect_password_defaults(&file, node, &mut findings);
