@@ -27,6 +27,7 @@ pub use route_policy::run_express_route_policy;
 
 use std::path::Path;
 
+use autoreview_langsupport::Language;
 use autoreview_schema::{
     AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
@@ -64,6 +65,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::CIPHER_ECB_RULE,
         &java::CIPHER_DEFAULT_AES_RULE,
         &java::CIPHER_WEAK_RULE,
+        &java::DES_RULE,
+        &java::DESEDE_RULE,
+        &java::RSA_NO_PADDING_RULE,
         &java::SSL_CONTEXT_OBSOLETE_RULE,
         &java::OTEL_RULE,
         &java::CONSTRUCTOR_RULE,
@@ -148,7 +152,18 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
 pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     let mut findings = go_cancel::run(root, changed);
     findings.extend(java::run(root, changed));
-    findings.extend(discarded_strings::run(root, changed));
+    findings.extend(run_sources(
+        root,
+        changed,
+        |language| language != Language::Python,
+        |path, source, syntax, language| {
+            let mut findings = discarded_strings::inspect(path, source, syntax, language);
+            if language == Language::Kotlin {
+                findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+            }
+            findings
+        },
+    ));
     findings.extend(python::run(root, changed));
     findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {

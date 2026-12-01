@@ -37,8 +37,10 @@ pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
+pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
 pub(super) use jca::{
-    CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, SSL_CONTEXT_OBSOLETE_RULE,
+    CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, DESEDE_RULE, DES_RULE,
+    RSA_NO_PADDING_RULE, SSL_CONTEXT_OBSOLETE_RULE,
 };
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;

@@ -59,6 +59,10 @@ when JSSE is initialized.
 Java cryptography checks cover literal transformation names on bound JDK
 Cipher and SSLContext calls. The weak-hash rule resolves JDK MessageDigest,
 Commons Codec DigestUtils, and Guava Hashing calls.
+The JCA checks for DES, Triple DES, and unpadded RSA also cover Kotlin
+with resolved `Cipher` or `KeyGenerator` receivers. The algorithm checks
+distinguish single DES from Triple DES in both factory methods. Padding
+is checked on `Cipher.getInstance` calls.
 
 The Express view check follows request fields into the view name at a
 literal route registration. It resolves the response parameter for inline

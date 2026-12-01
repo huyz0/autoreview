@@ -659,6 +659,15 @@ java-cipher-default-aes-mode: >-
 java-cipher-weak-algorithm: >-
   Select a supported authenticated cipher and plan the transition for
   stored ciphertext or legacy peers.
+java-cipher-des: >-
+  Use a supported authenticated cipher for new encryption. Plan how to
+  read and migrate existing DES ciphertext.
+java-cipher-desede: >-
+  Use a supported authenticated cipher for new encryption. Plan how to
+  read and migrate existing Triple DES ciphertext.
+java-cipher-rsa-no-padding: >-
+  Use an RSA-OAEP transformation and compatible OAEP parameters at both
+  ends of the protocol.
 java-ssl-context-obsolete-protocol: >-
   Use a modern negotiated TLS context and disable obsolete versions in the
   applicable provider or connection settings.

@@ -1,10 +1,14 @@
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
 use super::{children, descendants, jdk, Hierarchy, Java};
 use crate::analyzers::framework_checks::Rule;
 
+mod kotlin;
+pub(in crate::analyzers::framework_checks) use kotlin::inspect as inspect_kotlin;
+
 const CIPHER: &str = "javax.crypto.Cipher";
+const KEY_GENERATOR: &str = "javax.crypto.KeyGenerator";
 const SSL_CONTEXT: &str = "javax.net.ssl.SSLContext";
 const CIPHER_REFERENCE: &str =
     "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/javax/crypto/Cipher.html";
@@ -30,6 +34,26 @@ pub(in crate::analyzers::framework_checks) const CIPHER_WEAK_RULE: Rule = Rule {
     message: "Replace the legacy encryption algorithm with a supported authenticated cipher and plan for migration of existing ciphertext.",
     ..CIPHER_ECB_RULE
 };
+pub(in crate::analyzers::framework_checks) const DES_RULE: Rule = Rule {
+    id: "java-cipher-des",
+    title: "JCA requests single DES",
+    message: "Use a supported authenticated cipher for new encryption and plan migration of existing DES ciphertext.",
+    reference: "https://www.nist.gov/news-events/news/2005/06/nist-withdraws-outdated-data-encryption-standard",
+    ..CIPHER_WEAK_RULE
+};
+pub(in crate::analyzers::framework_checks) const DESEDE_RULE: Rule = Rule {
+    id: "java-cipher-desede",
+    title: "JCA requests Triple DES",
+    message: "Use a supported authenticated cipher for new encryption and plan migration of existing Triple DES ciphertext.",
+    reference: "https://csrc.nist.gov/News/2023/nist-to-withdraw-sp-800-67-rev-2",
+    ..CIPHER_WEAK_RULE
+};
+pub(in crate::analyzers::framework_checks) const RSA_NO_PADDING_RULE: Rule = Rule {
+    id: "java-cipher-rsa-no-padding",
+    title: "JCA requests RSA encryption without padding",
+    message: "Use an RSA-OAEP transformation and compatible OAEP parameters for both ends of the protocol.",
+    ..CIPHER_ECB_RULE
+};
 pub(in crate::analyzers::framework_checks) const SSL_CONTEXT_OBSOLETE_RULE: Rule = Rule {
     id: "java-ssl-context-obsolete-protocol",
     subcategories: &["transport.tls"],
@@ -43,6 +67,12 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
     descendants(java.root)
         .filter(|call| call.kind() == "method_invocation" && !call.has_error())
         .filter_map(|call| inspect(java, types, call))
+        .flat_map(|(anchor, rules)| {
+            rules
+                .into_iter()
+                .flatten()
+                .map(move |rule| finding(rule, anchor.clone()))
+        })
         .collect()
 }
 
@@ -50,7 +80,7 @@ fn inspect<'tree>(
     java: &Java<'tree>,
     types: &Hierarchy,
     call: Node<'tree>,
-) -> Option<AgentFinding> {
+) -> Option<(Location, [Option<&'static Rule>; 2])> {
     if java.field(call, "name") != Some("getInstance") {
         return None;
     }
@@ -61,31 +91,44 @@ fn inspect<'tree>(
     if arguments.count() > 1 {
         return None;
     }
-    let (owner, snippet, rule) = match java.text(receiver) {
-        "Cipher" | CIPHER => (CIPHER, "Cipher.getInstance(…)", cipher_rule(value)?),
+    let (owner, snippet, rules) = match java.text(receiver) {
+        "Cipher" | CIPHER => (CIPHER, "Cipher.getInstance(…)", cipher_rules(value)),
+        "KeyGenerator" | KEY_GENERATOR => (
+            KEY_GENERATOR,
+            "KeyGenerator.getInstance(…)",
+            [key_rule(value), None],
+        ),
         "SSLContext" | SSL_CONTEXT => (
             SSL_CONTEXT,
             "SSLContext.getInstance(…)",
-            protocol_rule(value)?,
+            [protocol_rule(value), None],
         ),
         _ => return None,
     };
-    if !jdk::standard_receiver(java, types, receiver, owner) {
+    if rules.iter().all(Option::is_none) || !jdk::standard_receiver(java, types, receiver, owner) {
         return None;
     }
     let mut anchor = java.location(call);
     anchor.snippet = snippet.into();
-    let mut finding = rule.finding(anchor, Vec::new());
-    if let Some(metadata) = &mut finding.meta {
-        metadata.insert("cwe".into(), serde_json::json!(["CWE-327"]));
-    }
-    Some(finding)
+    Some((anchor, rules))
 }
 
-fn cipher_rule(value: &str) -> Option<&'static Rule> {
+fn finding(rule: &Rule, anchor: Location) -> AgentFinding {
+    let mut finding = rule.finding(anchor, Vec::new());
+    if let Some(metadata) = &mut finding.meta {
+        let cwe = match rule.id {
+            "java-cipher-des" | "java-cipher-desede" | "java-cipher-rsa-no-padding" => "CWE-326",
+            _ => "CWE-327",
+        };
+        metadata.insert("cwe".into(), serde_json::json!([cwe]));
+    }
+    finding
+}
+
+fn cipher_rules(value: &str) -> [Option<&'static Rule>; 2] {
     let upper = value.to_ascii_uppercase();
     let mut segments = upper.split('/').map(str::trim);
-    let algorithm = segments.next()?;
+    let algorithm = segments.next().unwrap_or_default();
     let mode = segments.next();
     let padding = segments.next();
     if segments.next().is_some()
@@ -93,8 +136,31 @@ fn cipher_rule(value: &str) -> Option<&'static Rule> {
         || mode == Some("")
         || padding == Some("")
     {
-        return None;
+        return [None, None];
     }
+    let algorithm_rule = if algorithm == "RSA"
+        && matches!(mode, Some("NONE" | "ECB"))
+        && padding == Some("NOPADDING")
+    {
+        Some(&RSA_NO_PADDING_RULE)
+    } else {
+        key_rule(algorithm)
+    };
+    let general_rule = general_cipher_rule(algorithm, mode);
+    [general_rule, algorithm_rule]
+}
+
+fn key_rule(algorithm: &str) -> Option<&'static Rule> {
+    if algorithm.eq_ignore_ascii_case("DES") {
+        Some(&DES_RULE)
+    } else if algorithm.eq_ignore_ascii_case("DESede") {
+        Some(&DESEDE_RULE)
+    } else {
+        None
+    }
+}
+
+fn general_cipher_rule(algorithm: &str, mode: Option<&str>) -> Option<&'static Rule> {
     if matches!(algorithm, "BLOWFISH" | "RC2" | "RC4" | "ARCFOUR") {
         return Some(&CIPHER_WEAK_RULE);
     }
@@ -119,6 +185,115 @@ fn protocol_rule(value: &str) -> Option<&'static Rule> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_exact_legacy_algorithms_and_rsa_padding_in_java_and_kotlin() {
+        let directory = tempfile::tempdir().unwrap();
+        let java = r#"import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+class Security {
+    Object single = Cipher.getInstance("dEs");
+    Object triple = Cipher.getInstance("DESede/CBC/PKCS5Padding");
+    Object keys = KeyGenerator.getInstance("DES");
+    Object threeKeys = KeyGenerator.getInstance("DESede", "SunJCE");
+    Object raw1 = Cipher.getInstance("RSA/None/NoPadding");
+    Object raw2 = Cipher.getInstance("RSA/ECB/NoPadding");
+    Object padded = Cipher.getInstance("RSA/ECB/OAEPPadding");
+    Object authenticated = Cipher.getInstance("AES/GCM/NoPadding");
+    Object lookalike = Fake.getInstance("DES");
+    Object invalid = Cipher.getInstance("DES/CBC");
+    Object missing = Cipher.getInstance("RSA");
+}
+"#;
+        let kotlin = r#"import javax.crypto.Cipher as Crypto
+import javax.crypto.KeyGenerator
+import example.Cipher
+fun security(runtimeMode: String) {
+    Crypto.getInstance("DES")
+    javax.crypto.Cipher.getInstance("DESede")
+    KeyGenerator.getInstance("DESede", "SunJCE")
+    Crypto.getInstance("RSA/NONE/NoPadding")
+    Crypto.getInstance("AES/GCM/NoPadding")
+    Crypto.getInstance("RSA/ECB/OAEPPadding")
+    Crypto.getInstance("DES/${runtimeMode}/PKCS5Padding")
+    Cipher.getInstance("DES")
+}
+"#;
+        let shadow = r#"import javax.crypto.Cipher as Crypto
+fun shadow(Crypto: FakeCipher) {
+    Crypto.getInstance("DES")
+}
+"#;
+        let wildcard = r#"import javax.crypto.*
+fun kotlinProviders() {
+    Cipher.getInstance("DESede")
+    KeyGenerator.getInstance("DES")
+}
+"#;
+        let ambiguous = r#"import javax.crypto.*
+import legacy.crypto.*
+fun kotlinProviders() {
+    Cipher.getInstance("DESede")
+}
+"#;
+        for (path, source) in [
+            ("Security.java", java),
+            ("Security.kt", kotlin),
+            ("Scope.kt", shadow),
+            ("Wildcard.kt", wildcard),
+            ("Ambiguous.kt", ambiguous),
+        ] {
+            std::fs::write(directory.path().join(path), source).unwrap();
+        }
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
+        let syntax = parser.parse(kotlin, None).unwrap();
+        assert!(
+            !syntax.root_node().has_error(),
+            "{}",
+            syntax.root_node().to_sexp()
+        );
+        let findings = super::super::super::run_framework_checks(
+            directory.path(),
+            &[
+                "Security.java".into(),
+                "Security.kt".into(),
+                "Scope.kt".into(),
+                "Wildcard.kt".into(),
+                "Ambiguous.kt".into(),
+            ],
+        );
+        let hits = findings
+            .iter()
+            .filter_map(|finding| {
+                let id = finding.source.rule_id.as_deref()?;
+                [DES_RULE.id, DESEDE_RULE.id, RSA_NO_PADDING_RULE.id]
+                    .contains(&id)
+                    .then_some((
+                        finding.location.path.as_str(),
+                        finding.location.range.start_line,
+                        id,
+                    ))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            hits,
+            [
+                ("Security.java", 4, DES_RULE.id),
+                ("Security.java", 5, DESEDE_RULE.id),
+                ("Security.java", 6, DES_RULE.id),
+                ("Security.java", 7, DESEDE_RULE.id),
+                ("Security.java", 8, RSA_NO_PADDING_RULE.id),
+                ("Security.java", 9, RSA_NO_PADDING_RULE.id),
+                ("Security.kt", 5, DES_RULE.id),
+                ("Security.kt", 6, DESEDE_RULE.id),
+                ("Security.kt", 7, DESEDE_RULE.id),
+                ("Security.kt", 8, RSA_NO_PADDING_RULE.id),
+                ("Wildcard.kt", 3, DESEDE_RULE.id),
+                ("Wildcard.kt", 4, DES_RULE.id),
+            ]
+        );
+    }
 
     #[test]
     fn jca_uses_the_standard_receiver_through_shadowing_and_provider_choices() {

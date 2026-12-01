@@ -1,7 +1,5 @@
 mod bindings;
 
-use std::path::Path;
-
 use autoreview_langsupport::Language::{
     self, Go, Java, JavaScript, Kotlin, Python, Rust, Tsx, TypeScript,
 };
@@ -28,11 +26,12 @@ pub(super) const RULES: &[Rule] = &[
     Rule { id: "rust-discarded-string-transformation", reference: "https://doc.rust-lang.org/std/primitive.str.html", ..BASE },
 ];
 
-pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
-    super::run_sources(root, paths, |language| language != Python, inspect)
-}
-
-fn inspect(path: &str, source: &str, root: Node<'_>, language: Language) -> Vec<AgentFinding> {
+pub(super) fn inspect(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    language: Language,
+) -> Vec<AgentFinding> {
     let analyzer = bindings::Strings::new(language, root, source);
     let rule = &RULES[match language {
         Go => 0,
