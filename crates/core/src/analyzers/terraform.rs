@@ -65,8 +65,8 @@ pub(super) use cloud_transport::{
 pub(super) use gcp_exposure::GCP_CLOUD_SQL_UNRESTRICTED_IPV4;
 pub(super) use gcp_hardening::{
     GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES, GCP_GKE_NETWORK_POLICY_DISABLED,
-    GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS,
-    GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
+    GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS, GCP_INSTANCE_OS_LOGIN_DISABLED,
+    GCP_INSTANCE_SERIAL_CONSOLE_ENABLED, GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
 };
 pub(super) use gcp_iam::{
     GCP_PARENT_BASIC_ROLE, GCP_PROJECT_SERVICE_ACCOUNT_ROLE, GCP_RESOURCE_PUBLIC_IAM,
@@ -229,6 +229,14 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                     | "google_compute_region_instance_template"
                         if security =>
                     {
+                        if kind == "google_compute_instance" {
+                            gcp_hardening::inspect_instance_metadata(
+                                path,
+                                &syntax,
+                                &resource,
+                                &mut review.findings,
+                            );
+                        }
                         review.findings.extend(gcp_hardening::integrity_monitoring(
                             path,
                             &syntax,
@@ -340,6 +348,84 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gcp_instance_metadata_reports_only_proven_security_overrides() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "google_compute_instance" "direct" {
+  metadata = {
+    "enable-oslogin" = "No" # os-login
+    serial-port-enable = true # serial
+  }
+}
+resource "google_compute_instance" "ignored" {
+  metadata = {
+    enable-oslogin = true
+    serial-port-enable = "FALSE"
+  }
+}
+resource "google_compute_instance" "duplicate" {
+  metadata = { enable-oslogin = false, "enable-oslogin" = true }
+}
+resource "google_compute_instance" "dynamic" {
+  metadata = { enable-oslogin = var.os_login, serial-port-enable = var.serial }
+}
+resource "google_compute_instance" "computed_key" {
+  metadata = { (var.key) = true, enable-oslogin = false }
+}
+resource "google_compute_project_metadata" "project" {
+  metadata = { enable-oslogin = false, serial-port-enable = true }
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "google_compute_instance": {
+      "vm": {
+        "metadata": {
+          "enable-oslogin": 0,
+          "serial-port-enable": "YeS"
+        }
+      }
+    }
+  }
+}
+"#;
+        let paths = ["instance.tf".to_owned(), "instance.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("instance.tf", 3, GCP_INSTANCE_OS_LOGIN_DISABLED.id),
+                ("instance.tf", 4, GCP_INSTANCE_SERIAL_CONSOLE_ENABLED.id),
+                ("instance.tf.json", 6, GCP_INSTANCE_OS_LOGIN_DISABLED.id),
+                (
+                    "instance.tf.json",
+                    7,
+                    GCP_INSTANCE_SERIAL_CONSOLE_ENABLED.id
+                ),
+            ]
+        );
+        assert!(
+            run(directory.path(), &paths, |aspect| aspect == "correctness")
+                .unwrap()
+                .findings
+                .is_empty()
+        );
+    }
 
     #[test]
     fn lambda_checks_resolved_hcl_fields_and_environment_keys() {

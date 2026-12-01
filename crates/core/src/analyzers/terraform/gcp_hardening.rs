@@ -61,6 +61,71 @@ pub(in crate::analyzers) const GCP_GKE_NETWORK_POLICY_DISABLED: Rule = Rule {
     ..GCP_GKE_LEGACY_ABAC
 };
 
+pub(in crate::analyzers) const GCP_INSTANCE_OS_LOGIN_DISABLED: Rule = Rule {
+    id: "terraform-gcp-instance-disables-os-login",
+    subcategory: "access-control.authentication",
+    title: "Compute Engine instance declares OS Login disabled",
+    reference: "https://docs.cloud.google.com/compute/docs/oslogin/set-up-oslogin#disable_os_login_for_a_single_vm",
+    enabled_by: "Terraform Compute Engine instances",
+    ..GCP_GKE_LEGACY_ABAC
+};
+
+pub(in crate::analyzers) const GCP_INSTANCE_SERIAL_CONSOLE_ENABLED: Rule = Rule {
+    id: "terraform-gcp-instance-enables-serial-console",
+    subcategory: "access-control.remote-management",
+    title: "Compute Engine instance requests interactive serial console access",
+    reference: "https://docs.cloud.google.com/compute/docs/troubleshooting/troubleshooting-using-the-serial-console",
+    ..GCP_INSTANCE_OS_LOGIN_DISABLED
+};
+
+pub(super) fn inspect_instance_metadata(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let Some(metadata) = source.field(resource.body, "metadata") else {
+        return;
+    };
+    let fields: Vec<_> = source
+        .map_fields(metadata.value)
+        .into_iter()
+        .map(|field| source.key_name(field.key).map(|key| (key, field)))
+        .collect::<Option<_>>()
+        .unwrap_or_default();
+    for (key, value, rule, message) in [
+        ("enable-oslogin", false, &GCP_INSTANCE_OS_LOGIN_DISABLED,
+         "This instance setting overrides project metadata. Enable OS Login on the instance or inherit a verified enabled project setting."),
+        ("serial-port-enable", true, &GCP_INSTANCE_SERIAL_CONSOLE_ENABLED,
+         "Disable interactive serial console access for this instance unless it is required for recovery."),
+    ] {
+        let mut entries = fields.iter().filter(|(name, _)| name == key);
+        if let Some((_, field)) = entries.next() {
+            if entries.next().is_none() && metadata_boolean(source, field.value) == Some(value) {
+                findings.push(resource_finding(rule, path, resource, field.site, key, message));
+            }
+        }
+    }
+}
+
+fn metadata_boolean(source: &Source<'_>, node: Node<'_>) -> Option<bool> {
+    source
+        .boolean(node)
+        .or_else(|| {
+            let text = source.string(node)?;
+            match text.to_ascii_lowercase().as_str() {
+                "true" | "y" | "yes" | "1" => Some(true),
+                "false" | "n" | "no" | "0" => Some(false),
+                _ => None,
+            }
+        })
+        .or_else(|| match source.unsigned_integer(node)? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        })
+}
+
 pub(super) fn cluster(
     path: &str,
     source: &Source<'_>,

@@ -502,6 +502,10 @@ and explicit disablement of legacy network policy. Dataplane V2 and
 Autopilot manage network policy enforcement independently. Integrity
 monitoring checks cover explicit opt-outs on inline and separate node pools,
 Compute instances, and instance templates.
+Compute Engine instance metadata checks report explicit OS Login disablement
+and interactive serial console enablement. They read literal instance settings
+and leave inherited project settings and organization policy to deployment
+verification.
 
 AWS checks also flag EKS public endpoints with unrestricted CIDRs, including
 the documented defaults for a declared `vpc_config` block. Literal private

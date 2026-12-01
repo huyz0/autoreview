@@ -1130,6 +1130,12 @@ terraform-gcp-gke-shielded-nodes-disabled: >-
 terraform-gcp-shielded-integrity-monitoring-disabled: >-
   Enable Shielded VM integrity monitoring on the Compute resource or GKE
   node configuration.
+terraform-gcp-instance-disables-os-login: >-
+  Enable OS Login in instance metadata or remove the override after
+  confirming it inherits enabled project metadata.
+terraform-gcp-instance-enables-serial-console: >-
+  Disable interactive serial console access unless the instance needs
+  it for recovery.
 terraform-gcp-gke-exposes-compute-metadata-to-pods: >-
   Enable Workload Identity Federation and configure the node pool to use
   the GKE metadata server.
