@@ -231,9 +231,10 @@ fn shell_action(node: Node<'_>, script: &str) -> Option<(Action, Point)> {
 }
 
 fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
+    if let Some(status) = super::empty_builtin_status(program, args.is_empty()) {
+        return Some(Action::Return(status));
+    }
     let (verb, flags, operands) = match program {
-        "true" | ":" if args.is_empty() => return Some(Action::Return(true)),
-        "false" if args.is_empty() => return Some(Action::Return(false)),
         "echo" | "printf" => return Some(Action::Unchanged),
         "rm" if recursive_rm(args) => {
             return Some(Action::Clear(Cache::ALL.map(|cache| {

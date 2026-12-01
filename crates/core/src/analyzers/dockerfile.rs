@@ -8,6 +8,9 @@ use tree_sitter::{Node, Parser};
 use super::artifact_policy::{read_snapshot_file, Rule};
 
 pub(super) mod run_commands;
+mod shell;
+
+use shell::ShellMode;
 
 const TOOL: &str = "autoreview-dockerfile";
 const REFERENCE: &str =
@@ -214,7 +217,7 @@ fn inspect(
                         path,
                         source,
                         instruction,
-                        stage.runtime.explicit_shell,
+                        stage.runtime.effective_shell(),
                         shell_parser,
                     ));
                 }
@@ -261,6 +264,7 @@ fn inspect(
         }
         findings.extend(constant_platform_finding(path, source, instruction));
         let mut runtime = Runtime::default();
+        let mut inherited_onbuild_shell = None;
         let mut parts = instruction.walk();
         if let Some(node) = instruction
             .named_children(&mut parts)
@@ -275,12 +279,15 @@ fn inspect(
                 (_, Some((_, parent))) if !parent.onbuild => runtime = *parent,
                 (_, Some((_, parent))) => {
                     runtime.workdir = Workdir::Unknown;
-                    runtime.explicit_shell = parent.explicit_shell || parent.onbuild_shell;
+                    runtime.shell = parent.shell;
+                    runtime.windows = parent.windows;
+                    inherited_onbuild_shell = parent.onbuild_shell;
                 }
                 _ => findings.extend(image_finding(path, node, image, require_digest)),
             }
         }
-        runtime.apply_resets(instruction, source);
+        runtime.apply_resets(instruction, source, inherited_onbuild_shell);
+        runtime.windows |= literal_windows_platform(instruction, source);
         active = Some(Stage {
             instruction,
             runtime,
@@ -300,8 +307,9 @@ struct Runtime<'t> {
     cmd: Option<Node<'t>>,
     entrypoint: Option<Node<'t>>,
     onbuild: bool,
-    explicit_shell: bool,
-    onbuild_shell: bool,
+    shell: ShellMode,
+    onbuild_shell: Option<ShellMode>,
+    windows: bool,
     workdir: Workdir,
 }
 
@@ -314,7 +322,20 @@ enum Workdir {
 }
 
 impl Runtime<'_> {
-    fn apply_resets(&mut self, instruction: Node<'_>, source: &str) {
+    fn effective_shell(&self) -> ShellMode {
+        if self.windows && self.shell == ShellMode::Default {
+            ShellMode::WindowsDefault
+        } else {
+            self.shell
+        }
+    }
+
+    fn apply_resets(
+        &mut self,
+        instruction: Node<'_>,
+        source: &str,
+        mut onbuild_shell: Option<ShellMode>,
+    ) {
         let mut cursor = instruction.walk();
         let resets = instruction
             .named_children(&mut cursor)
@@ -322,13 +343,23 @@ impl Runtime<'_> {
             .filter_map(|param| node_text(param, source).strip_prefix("--reset="));
         for field in resets.flat_map(|value| value.split(',')) {
             match field {
-                "all" => *self = Self::default(),
+                "all" => {
+                    onbuild_shell = None;
+                    *self = Self {
+                        windows: self.windows,
+                        ..Self::default()
+                    }
+                }
                 "user" => self.root = None,
                 "cmd" => self.cmd = None,
                 "entrypoint" => self.entrypoint = None,
-                "shell" => self.explicit_shell = false,
+                "shell" => self.shell = ShellMode::Default,
+                "onbuild" => onbuild_shell = None,
                 _ => {}
             }
+        }
+        if let Some(shell) = onbuild_shell {
+            self.shell = shell;
         }
     }
 }
@@ -343,7 +374,7 @@ struct Stage<'t> {
 
 impl<'t> Stage<'t> {
     fn shell_form_command(&self, path: &str, node: Node<'_>) -> Option<AgentFinding> {
-        if self.runtime.explicit_shell {
+        if self.runtime.shell.is_explicit() {
             return None;
         }
         let name = match node.kind() {
@@ -387,14 +418,19 @@ impl<'t> Stage<'t> {
             }
             "healthcheck_instruction" => "HEALTHCHECK",
             "shell_instruction" => {
-                self.runtime.explicit_shell |= has_shell_override(node);
+                if let Some(shell) = shell::override_from(node, source) {
+                    self.runtime.shell = shell;
+                }
                 return None;
             }
             "onbuild_instruction" => {
                 self.runtime.onbuild = true;
-                self.runtime.onbuild_shell |= node
+                if let Some(shell) = node
                     .named_children(&mut node.walk())
-                    .any(has_shell_override);
+                    .find_map(|child| shell::override_from(child, source))
+                {
+                    self.runtime.onbuild_shell = Some(shell);
+                }
                 return None;
             }
             _ => return None,
@@ -523,6 +559,17 @@ fn unquoted(text: &str) -> &str {
         .filter(|quote| matches!(quote, '\'' | '"'))
         .and_then(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
         .unwrap_or(text)
+}
+
+fn literal_windows_platform(from: Node<'_>, source: &str) -> bool {
+    from.named_children(&mut from.walk()).any(|child| {
+        child.kind() == "param"
+            && node_text(child, source)
+                .strip_prefix("--platform=")
+                .and_then(|value| platform_parts(unquoted(value)))
+                .and_then(|(os, _)| os)
+                .is_some_and(|os| os.eq_ignore_ascii_case("windows"))
+    })
 }
 
 fn constant_platform_finding(path: &str, source: &str, from: Node<'_>) -> Option<AgentFinding> {
@@ -674,16 +721,6 @@ fn command<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
             _ => false,
         })
         .map(|_| node)
-}
-
-fn has_shell_override(node: Node<'_>) -> bool {
-    node.kind() == "shell_instruction"
-        && node.named_children(&mut node.walk()).any(|child| {
-            child.kind() == "json_string_array"
-                && child
-                    .named_children(&mut child.walk())
-                    .any(|arg| arg.kind() == "json_string")
-        })
 }
 
 fn node_text<'s>(node: Node<'_>, source: &'s str) -> &'s str {

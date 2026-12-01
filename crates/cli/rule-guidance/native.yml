@@ -565,6 +565,9 @@ dockerfile-apk-cache-retained: >-
 dockerfile-run-cd-use-workdir: >-
   Set WORKDIR when later instructions should start in the same directory.
   Keep a temporary directory change local to its RUN when that is the intent.
+dockerfile-run-pipeline-without-pipefail: >-
+  Use a shell that supports pipefail and enable it before the pipeline, or
+  check each command separately so an earlier failure cannot be hidden.
 dockerfile-secret-in-build-arg-or-env: >-
   Use a secret mount for build-time credentials. Supply runtime credentials
   when starting the container. The finding shows only the variable name.

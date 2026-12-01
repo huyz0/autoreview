@@ -3,11 +3,13 @@ use std::borrow::Cow;
 use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
 use tree_sitter::{Node, Parser, Point};
 
-use super::{node_text, Rule, DUPLICATE_STAGE_INSTRUCTION};
+use super::{node_text, Rule, ShellMode, DUPLICATE_STAGE_INSTRUCTION};
 
 mod cache;
+mod pipefail;
 mod workdir;
 pub(in super::super) use cache::{APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
+pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;
 pub(in super::super) use workdir::RUN_CD_USE_WORKDIR;
 
 pub(in super::super) const APT_CONFIRMATION: Rule = Rule {
@@ -56,7 +58,7 @@ pub(super) fn inspect(
     path: &str,
     source: &str,
     instruction: Node<'_>,
-    custom_shell: bool,
+    shell: ShellMode,
     parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let payload = instruction
@@ -87,7 +89,10 @@ pub(super) fn inspect(
                 findings.extend(cache::exec(path, source, instruction, position, &args));
             }
         }
-        "shell_command" if !custom_shell => {
+        "shell_command" => {
+            let Some(settings) = shell.pipeline_settings() else {
+                return findings;
+            };
             if instruction
                 .named_children(&mut instruction.walk())
                 .any(|child| child.kind() == "heredoc_block")
@@ -95,12 +100,29 @@ pub(super) fn inspect(
                 return findings;
             }
             let script = node_text(payload, source);
+            let may_have_pipeline = script.contains('|');
+            if !shell.is_default_posix() && !may_have_pipeline {
+                return findings;
+            }
             let Some(tree) = parser
                 .parse(script, None)
                 .filter(|tree| !tree.root_node().has_error())
             else {
                 return findings;
             };
+            if may_have_pipeline {
+                findings.extend(pipefail::inspect(
+                    path,
+                    instruction,
+                    payload,
+                    script,
+                    tree.root_node(),
+                    settings,
+                ));
+            }
+            if !shell.is_default_posix() {
+                return findings;
+            }
             findings.extend(cache::shell(
                 path,
                 source,
@@ -187,6 +209,14 @@ fn shell_position(base: Point, mut position: Point) -> Point {
     }
     position.row += base.row;
     position
+}
+
+fn empty_builtin_status(program: &str, has_no_args: bool) -> Option<bool> {
+    match (program, has_no_args) {
+        ("true" | ":", true) => Some(true),
+        ("false", true) => Some(false),
+        _ => None,
+    }
 }
 
 fn direct_shell_commands<'tree>(node: Node<'tree>, source: &str) -> Vec<Node<'tree>> {

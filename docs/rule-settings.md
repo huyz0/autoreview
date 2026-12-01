@@ -615,6 +615,13 @@ The working-directory advisory locates a leading literal `cd` in a direct
 shell-form `RUN`. That directory change is local to the instruction. Use
 `WORKDIR` when sharing the directory with later instructions is intentional.
 
+The pipeline check reports real pipes in direct shell-form `RUN` statements
+when failures in earlier commands can be hidden. It tracks literal
+`SHELL` options through local stage inheritance and checks whether a preceding
+`set -o pipefail` covers the path to the pipeline. Use a shell that supports
+`pipefail`, or check the commands separately. Scripts in compound blocks,
+subshells, heredocs, and unknown shells require separate evidence.
+
 The cache checks follow simple `&&` and `||` chains in the default shell. They
 report APT package lists, DNF cache data, or APK repository indexes that can
 remain on a successful `RUN` path. Cleanup must run after the final
