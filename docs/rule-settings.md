@@ -51,6 +51,12 @@ covers direct current-height calls and simple decimal arithmetic with a
 compatible Solidity 0.8 pragma outside `unchecked` blocks. The revert
 message advisory looks for plain ASCII reasons longer than 32 bytes.
 
+Python condition checks flag direct string literals in branches, equality
+comparisons with the same name on both sides, and truthiness guards before
+an equality check for zero on the same value. The self-comparison advisory
+excludes assertions and comparison methods. If a value might be NaN or use
+custom equality, review the intended comparison before changing it.
+
 Java transport checks report obsolete protocols in a literal JSSE client
 protocol list and a literal request for unsafe renegotiation. The effective
 configuration also depends on provider support, disabled algorithms, and

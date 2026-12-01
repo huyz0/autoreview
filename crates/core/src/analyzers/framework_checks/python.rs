@@ -3,6 +3,7 @@ mod bindings;
 mod boto3;
 mod cache;
 mod calls;
+mod conditions;
 mod credentials;
 mod crypto;
 mod database;
@@ -532,6 +533,9 @@ pub(super) const RULES: &[&Rule] = &[
     &transport::RESPONSE_JSON,
     &iteration::LIST_MUTATION,
     &iteration::DICT_DELETION,
+    &conditions::SELF_COMPARISON,
+    &conditions::STRING_CONDITION,
+    &conditions::TRUTHINESS_REJECTS_ZERO,
     &credentials::PASSWORD_DEFAULT,
     &jwt::SIGNATURE_DISABLED,
     &jwt::UNSIGNED_TOKEN,
@@ -591,7 +595,18 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                     ));
                 }
             }
-            "comparison_operator" => inspect_identity(path, source, node, &mut findings),
+            "comparison_operator" => {
+                inspect_identity(path, source, node, &mut findings);
+                if executable {
+                    findings.extend(conditions::self_comparison(path, source, node));
+                }
+            }
+            "if_statement" | "elif_clause" if executable => {
+                findings.extend(conditions::branch(path, source, node));
+            }
+            "boolean_operator" if executable => {
+                findings.extend(conditions::zero_guard(path, source, node));
+            }
             "call" if executable => {
                 findings.extend(calls::inspect(project, path, source, node, bindings));
                 findings.extend(boto3::inspect(project, path, source, node, bindings));
