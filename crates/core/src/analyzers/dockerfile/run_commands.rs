@@ -6,7 +6,7 @@ use tree_sitter::{Node, Parser, Point};
 use super::{node_text, Rule, DUPLICATE_STAGE_INSTRUCTION};
 
 mod cache;
-pub(in super::super) use cache::{APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
+pub(in super::super) use cache::{APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
 
 pub(in super::super) const APT_CONFIRMATION: Rule = Rule {
     id: "dockerfile-apt-install-confirmation",

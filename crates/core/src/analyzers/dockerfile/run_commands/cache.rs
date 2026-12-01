@@ -6,8 +6,24 @@ use super::{
 use autoreview_schema::AgentFinding;
 use tree_sitter::{Node, Point};
 
-const APT_LISTS: &str = "/var/lib/apt/lists";
-const DNF_CACHE: &str = "/var/cache/dnf";
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cache {
+    Apt,
+    Dnf,
+    Apk,
+}
+
+impl Cache {
+    const ALL: [Self; 3] = [Self::Apt, Self::Dnf, Self::Apk];
+
+    fn directory(self) -> &'static str {
+        match self {
+            Self::Apt => "/var/lib/apt/lists",
+            Self::Dnf => "/var/cache/dnf",
+            Self::Apk => "/var/cache/apk",
+        }
+    }
+}
 
 pub(in crate::analyzers) const APT_LISTS_RETAINED: Rule = Rule {
     id: "dockerfile-apt-package-lists-retained",
@@ -23,34 +39,33 @@ pub(in crate::analyzers) const DNF_CACHE_RETAINED: Rule = Rule {
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
+pub(in crate::analyzers) const APK_CACHE_RETAINED: Rule = Rule {
+    id: "dockerfile-apk-cache-retained",
+    title: "Dockerfile layer can retain APK repository indexes",
+    reference: "https://github.com/alpinelinux/docker-alpine/blob/master/docs/usage.adoc",
+    ..DUPLICATE_STAGE_INSTRUCTION
+};
+
 #[derive(Clone, Copy, Default)]
-struct CacheState {
-    apt: Option<Point>,
-    dnf: Option<Point>,
-}
+struct CacheState([Option<Point>; Cache::ALL.len()]);
 
 #[derive(Clone, Copy)]
 enum Action {
     Unchanged,
     Return(bool),
-    AptUpdate,
-    DnfProduce,
-    DnfClean,
-    RemoveCaches { apt: bool, dnf: bool },
+    Produce(Cache),
+    Clear([bool; Cache::ALL.len()]),
 }
 
 impl CacheState {
     fn after_success(mut self, action: Action, position: Point) -> Self {
         match action {
-            Action::AptUpdate => self.apt = Some(position),
-            Action::DnfProduce => self.dnf = Some(position),
-            Action::DnfClean => self.dnf = None,
-            Action::RemoveCaches { apt, dnf } => {
-                if apt {
-                    self.apt = None;
-                }
-                if dnf {
-                    self.dnf = None;
+            Action::Produce(cache) => self.0[cache as usize] = Some(position),
+            Action::Clear(caches) => {
+                for (slot, clear) in self.0.iter_mut().zip(caches) {
+                    if clear {
+                        *slot = None;
+                    }
                 }
             }
             _ => {}
@@ -61,10 +76,9 @@ impl CacheState {
 
 fn join(left: Option<CacheState>, right: Option<CacheState>) -> Option<CacheState> {
     match (left, right) {
-        (Some(left), Some(right)) => Some(CacheState {
-            apt: left.apt.max(right.apt),
-            dnf: left.dnf.max(right.dnf),
-        }),
+        (Some(left), Some(right)) => Some(CacheState(std::array::from_fn(|slot| {
+            left.0[slot].max(right.0[slot])
+        }))),
         _ => left.or(right),
     }
 }
@@ -82,7 +96,9 @@ pub(super) fn shell(
     root: Node<'_>,
 ) -> Vec<AgentFinding> {
     let script = node_text(payload, source);
-    if !(script.contains("apt-get") || script.contains("dnf"))
+    if !["apt-get", "dnf", "apk"]
+        .iter()
+        .any(|name| script.contains(name))
         || root
             .children(&mut root.walk())
             .any(|node| node.kind() == "&")
@@ -157,7 +173,14 @@ fn evaluate(
             Some(Outcomes {
                 success: (!matches!(effect, Action::Return(false)))
                     .then(|| incoming.after_success(effect, position)),
-                failure: (!matches!(effect, Action::Return(true))).then_some(incoming),
+                failure: (!matches!(effect, Action::Return(true))).then(|| {
+                    // APK loads repository indexes before running the requested applet.
+                    if matches!(effect, Action::Produce(Cache::Apk)) {
+                        incoming.after_success(effect, position)
+                    } else {
+                        incoming
+                    }
+                }),
             })
         }
         "list" => {
@@ -211,11 +234,17 @@ fn shell_action(node: Node<'_>, script: &str) -> Option<(Action, Point)> {
         .children_by_field_name("argument", &mut node.walk())
         .map(|word| {
             let raw = node_text(word, script);
-            match (executable, word.kind(), raw) {
-                ("rm", "word", "/var/lib/apt/lists/*") => Some(Cow::Borrowed(APT_LISTS)),
-                ("rm", "word", "/var/cache/dnf/*") => Some(Cow::Borrowed(DNF_CACHE)),
-                _ => shell_word(word, script),
+            if executable == "rm" && word.kind() == "word" {
+                if let Some(directory) = raw.strip_suffix("/*") {
+                    if Cache::ALL
+                        .iter()
+                        .any(|cache| directory == cache.directory())
+                    {
+                        return Some(Cow::Borrowed(directory));
+                    }
+                }
             }
+            shell_word(word, script)
         })
         .collect::<Option<Vec<_>>>()?;
     Some((action(executable, &args)?, name.start_position()))
@@ -227,16 +256,13 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
         "false" if args.is_empty() => return Some(Action::Return(false)),
         "echo" | "printf" => return Some(Action::Unchanged),
         "rm" if recursive_rm(args) => {
-            return Some(Action::RemoveCaches {
-                apt: args
-                    .iter()
-                    .any(|arg| arg.trim_end_matches('/') == APT_LISTS),
-                dnf: args
-                    .iter()
-                    .any(|arg| arg.trim_end_matches('/') == DNF_CACHE),
-            })
+            return Some(Action::Clear(Cache::ALL.map(|cache| {
+                args.iter()
+                    .any(|arg| arg.trim_end_matches('/') == cache.directory())
+            })))
         }
         "rm" => return Some(Action::Unchanged),
+        "apk" => return apk_action(args),
         "apt-get" | "dnf" => package_operation(args)?,
         _ => return None,
     };
@@ -244,12 +270,75 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
         return None;
     }
     match (program, verb) {
-        ("apt-get", "update") if operands.is_empty() => Some(Action::AptUpdate),
+        ("apt-get", "update") if operands.is_empty() => Some(Action::Produce(Cache::Apt)),
         ("apt-get", "install" | "upgrade" | "clean" | "autoclean") => Some(Action::Unchanged),
-        ("dnf", "makecache" | "update" | "upgrade" | "check-update") => Some(Action::DnfProduce),
-        ("dnf", "install" | "reinstall") if !operands.is_empty() => Some(Action::DnfProduce),
-        ("dnf", "clean") if operands.as_slice() == ["all"] => Some(Action::DnfClean),
+        ("dnf", "makecache" | "update" | "upgrade" | "check-update") => {
+            Some(Action::Produce(Cache::Dnf))
+        }
+        ("dnf", "install" | "reinstall") if !operands.is_empty() => {
+            Some(Action::Produce(Cache::Dnf))
+        }
+        ("dnf", "clean") if operands.as_slice() == ["all"] => {
+            Some(Action::Clear(Cache::ALL.map(|cache| cache == Cache::Dnf)))
+        }
         ("dnf", "clean") => Some(Action::Unchanged),
+        _ => None,
+    }
+}
+
+fn apk_action(args: &[Cow<'_, str>]) -> Option<Action> {
+    let mut args = args.iter().map(Cow::as_ref);
+    let mut verb = None;
+    let mut operands = 0;
+    let mut options = true;
+    let mut cache = true;
+    while let Some(word) = args.next() {
+        if !options || !word.starts_with('-') {
+            if verb.is_some() {
+                operands += 1;
+            } else {
+                verb = Some(word);
+            }
+            continue;
+        }
+        match word {
+            "--" => options = false,
+            "--help" | "-h" | "--version" | "-V" => return Some(Action::Unchanged),
+            "--no-cache" => cache = false,
+            "--cache" => cache = true,
+            "--virtual" | "-t" => {
+                if args.next()?.starts_with('-') {
+                    return None;
+                }
+            }
+            "--update-cache" | "--update" | "-U" | "-q" | "--quiet" | "-v" | "--verbose" => {}
+            _ if word.starts_with("--cache=") => {
+                cache = apk_cache_enabled(word.strip_prefix("--cache=")?)?;
+            }
+            _ if word.starts_with("--virtual=") && !word.ends_with('=') => {}
+            _ => return None,
+        }
+    }
+    match verb? {
+        "add" | "fix" if operands > 0 => Some(if cache {
+            Action::Produce(Cache::Apk)
+        } else {
+            Action::Unchanged
+        }),
+        "update" | "upgrade" => Some(if cache {
+            Action::Produce(Cache::Apk)
+        } else {
+            Action::Unchanged
+        }),
+        "add" | "fix" | "info" | "list" | "policy" | "version" => Some(Action::Unchanged),
+        _ => None,
+    }
+}
+
+fn apk_cache_enabled(value: &str) -> Option<bool> {
+    match value {
+        "yes" => Some(true),
+        "no" => Some(false),
         _ => None,
     }
 }
@@ -334,7 +423,7 @@ fn ephemeral_mount(instruction: Node<'_>, source: &str, cache: &str) -> bool {
         .named_children(&mut instruction.walk())
         .filter(|node| node.kind() == "mount_param")
         .any(|mount| {
-            let mut kind = "";
+            let mut kind = "bind";
             let mut target = "";
             for part in mount
                 .named_children(&mut mount.walk())
@@ -350,7 +439,9 @@ fn ephemeral_mount(instruction: Node<'_>, source: &str, cache: &str) -> bool {
                 }
             }
             let directory = target.trim_end_matches('/');
-            (kind.eq_ignore_ascii_case("cache") || kind.eq_ignore_ascii_case("tmpfs"))
+            (kind.eq_ignore_ascii_case("cache")
+                || kind.eq_ignore_ascii_case("tmpfs")
+                || kind.eq_ignore_ascii_case("bind"))
                 && target.starts_with('/')
                 && !target.contains(['$', '\'', '"', '\\', '`'])
                 && !target.split('/').any(|part| matches!(part, "." | ".."))
@@ -368,13 +459,14 @@ fn findings(
     state: CacheState,
 ) -> Vec<AgentFinding> {
     [
-        (state.apt, APT_LISTS, &APT_LISTS_RETAINED, "apt-get update", "Remove APT package lists after the final update in the same RUN, or put the lists directory on a build cache mount."),
-        (state.dnf, DNF_CACHE, &DNF_CACHE_RETAINED, "dnf", "Run dnf clean all after the final cache-producing operation in the same RUN, or use a build cache mount for DNF."),
+        (Cache::Apt, &APT_LISTS_RETAINED, "apt-get update", "Remove APT package lists after the final update in the same RUN, or put the lists directory on a build cache mount."),
+        (Cache::Dnf, &DNF_CACHE_RETAINED, "dnf", "Run dnf clean all after the final cache-producing operation in the same RUN, or use a build cache mount for DNF."),
+        (Cache::Apk, &APK_CACHE_RETAINED, "apk", "Disable the local APK cache, remove the index cache after the final operation in the same RUN, or use a build cache mount."),
     ]
     .into_iter()
-    .filter_map(|(origin, cache, rule, command, message)| {
-        let origin = origin?;
-        (!ephemeral_mount(instruction, source, cache))
+    .filter_map(|(cache, rule, command, message)| {
+        let origin = state.0[cache as usize]?;
+        (!ephemeral_mount(instruction, source, cache.directory()))
             .then(|| command_finding(path, instruction, origin, rule, command, message.into()))
     })
     .collect()
@@ -447,5 +539,46 @@ RUN apt-get update | cat
                 .collect();
             assert_eq!(actual, expected, "{path}");
         }
+    }
+
+    #[test]
+    fn apk_indexes_follow_options_mounts_and_successful_cleanup() {
+        let source = r#"FROM alpine:3.21
+RUN apk add --virtual .build-deps gcc
+RUN apk --cache=no add gcc
+RUN apk add --no-cache gcc
+RUN apk add --virtual .build-deps
+RUN apk add --virtual
+RUN apk update && apk --no-cache add gcc
+RUN apk update && rm -rf /var/cache/apk/* && apk add --no-cache gcc
+RUN apk update && rm -rf /var/cache/apk/* && apk update
+RUN apk add gcc || rm -rf /var/cache/apk/*
+RUN --mount=type=cache,target=/var/cache/apk apk add gcc
+RUN --mount=target=/var/cache,source=cache,rw=true apk update
+RUN --mount=type=cache,target=/var/cache/apk/child apk update
+RUN apk info gcc
+RUN apk add --cache-dir /custom gcc
+RUN apk --cache add gcc
+RUN apk add --cache=no --cache=yes gcc
+RUN apk add --cache=yes --cache=no gcc
+RUN ["apk","add","gcc"]
+RUN ["apk","--no-cache","add","gcc"]
+RUN apk add unknown-package || true
+RUN apk add --no-cache unknown-package || true
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = "Dockerfile".to_owned();
+        std::fs::write(dir.path().join(&path), source).unwrap();
+        let review = super::super::super::run(dir.path(), &[path], false).unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let lines = review
+            .findings
+            .iter()
+            .filter_map(|finding| {
+                (finding.source.rule_id.as_deref() == Some(APK_CACHE_RETAINED.id))
+                    .then_some(finding.location.range.start_line)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(lines, [2, 7, 9, 10, 13, 16, 17, 19, 21]);
     }
 }

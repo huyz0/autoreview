@@ -558,6 +558,10 @@ dockerfile-apt-package-lists-retained: >-
 dockerfile-dnf-cache-retained: >-
   Run dnf clean all after the last cache-producing DNF operation in the same
   RUN, or use a build cache mount covering the DNF cache directory.
+dockerfile-apk-cache-retained: >-
+  Use --no-cache or --cache=no on APK versions that support the option. When
+  caching is intentional, use a build cache mount or remove /var/cache/apk
+  after the final cache-producing APK operation in the same RUN.
 dockerfile-secret-in-build-arg-or-env: >-
   Use a secret mount for build-time credentials. Supply runtime credentials
   when starting the container. The finding shows only the variable name.

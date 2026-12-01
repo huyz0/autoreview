@@ -612,11 +612,13 @@ and check whether a direct `apt-get install` selects a recommendation policy.
 An explicit choice to install recommended packages satisfies that advisory.
 
 The cache checks follow simple `&&` and `||` chains in the default shell. They
-report package lists or DNF cache data that can remain on a successful `RUN`
-path. Cleanup must run after the final cache-producing operation in that layer.
-A literal cache or tmpfs mount covering the default cache path keeps that path
-out of the layer. Custom cache directories and unsupported shell commands
-require separate evidence.
+report APT package lists, DNF cache data, or APK repository indexes that can
+remain on a successful `RUN` path. Cleanup must run after the final
+cache-producing operation in that layer. A literal bind, cache, or tmpfs mount
+covering the default cache path keeps that path out of the layer. APK's
+`--no-cache` and `--cache=no` options prevent that invocation from leaving
+indexes on the image filesystem. Configured cache directories and unsupported
+shell commands require separate evidence.
 
 The security check flags
 credential-like `ARG` and `ENV` names, such as `DB_PASSWORD` or `API_KEY`, and
