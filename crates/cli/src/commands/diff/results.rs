@@ -41,7 +41,11 @@ pub(super) fn finish(
     if !run.options.static_only && run.config.agents.embedding.enabled {
         suppress_similar_false_positives(run, &history, &mut findings);
     }
-    print_findings(&findings.findings);
+    if run.options.no_finding_details {
+        println!("  findings: {} | suppressed: {}", findings.findings.len(), findings.suppressed.len());
+    } else {
+        print_findings(&findings.findings);
+    }
     let mut coverage = static_results.coverage;
     coverage.append(&mut model.coverage);
     let gate = review_gate(run, !coverage.is_empty() || !analyzer_warnings.is_empty());
@@ -395,6 +399,7 @@ fn build_report(
         costs: model.costs,
         summary,
         spec_verdicts: model.criteria,
+        invariant_verdicts: model.invariant_verdicts,
     }
 }
 

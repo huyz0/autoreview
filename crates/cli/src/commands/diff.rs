@@ -34,6 +34,8 @@ pub struct DiffCommandOptions {
     pub require_complete: bool,
     pub expected_head: Option<String>,
     pub report_json: Option<PathBuf>,
+    pub no_finding_details: bool,
+    pub invariant_ci_results: Option<PathBuf>,
     pub audit_rust_deps: bool,
     pub backend: Option<AgentBackendKind>,
 }
@@ -512,6 +514,8 @@ mod watch_tests {
             require_complete: false,
             expected_head: None,
             report_json: None,
+            no_finding_details: false,
+            invariant_ci_results: None,
             audit_rust_deps: false,
             backend: None,
         };

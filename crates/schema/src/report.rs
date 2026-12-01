@@ -162,6 +162,42 @@ pub struct AnalysisCoverageIssue {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InvariantVerdict {
+    Satisfied,
+    NotSatisfied,
+    Unverified,
+    Skipped,
+    NotApplicable,
+}
+
+impl InvariantVerdict {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Satisfied => "satisfied",
+            Self::NotSatisfied => "not-satisfied",
+            Self::Unverified => "unverified",
+            Self::Skipped => "skipped",
+            Self::NotApplicable => "not-applicable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvariantResult {
+    pub id: String,
+    pub source_revision: String,
+    pub lifecycle: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_digest: Option<String>,
+    pub verdict: InvariantVerdict,
+    pub evidence: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReport {
@@ -185,4 +221,6 @@ pub struct ReviewReport {
     /// parsing without needing to know about this.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spec_verdicts: Vec<CriterionResult>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invariant_verdicts: Vec<InvariantResult>,
 }

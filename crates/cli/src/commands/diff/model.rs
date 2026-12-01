@@ -1,5 +1,6 @@
 mod judges;
 mod specialists;
+mod invariants;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,6 +22,7 @@ pub(super) struct ModelReview {
     pub findings: Vec<Finding>,
     pub suppressed: Vec<SuppressedFinding>,
     pub criteria: Vec<CriterionResult>,
+    pub invariant_verdicts: Vec<autoreview_schema::InvariantResult>,
     pub costs: RunCosts,
     pub coverage: Vec<AnalysisCoverageIssue>,
 }
@@ -135,11 +137,13 @@ pub(super) fn review(
     findings.extend(agent_findings.into_iter().filter(|finding| run.matches_subcategory(finding.meta.as_ref())));
     let (findings, suppressed) = judges::verify_findings(&model, findings, &mut costs, &mut coverage);
     let criteria = judges::verify_spec(&model, &mut costs, &mut coverage);
+    let invariant_verdicts = invariants::verify(&model, &mut costs, &mut coverage);
     ModelReview {
         plan,
         findings,
         suppressed,
         criteria,
+        invariant_verdicts,
         costs: costs.finish(),
         coverage,
     }
@@ -228,6 +232,10 @@ fn diff_context(
     head_ref: &str,
     files: &[autoreview_core::FileChange],
 ) -> String {
+    review_diff(repo_root, base_ref, head_ref).ok().map_or_else(|| changed_file_context(files), |text| inline_diff(text, files))
+}
+
+fn review_diff(repo_root: &Path, base_ref: &str, head_ref: &str) -> anyhow::Result<String> {
     let output = Command::new("git")
         .args([
             "diff",
@@ -237,15 +245,16 @@ fn diff_context(
             "--",
         ])
         .current_dir(repo_root)
-        .output();
-    if let Ok(output) = output {
-        if output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout).to_string();
-            if text.chars().count() <= MAX_INLINE_DIFF_CHARS {
-                return text;
-            }
-        }
-    }
+        .output()?;
+    anyhow::ensure!(output.status.success(), "Could not read the reviewed diff: {}", String::from_utf8_lossy(&output.stderr).trim());
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn inline_diff(text: String, files: &[autoreview_core::FileChange]) -> String {
+    if text.chars().count() <= MAX_INLINE_DIFF_CHARS { text } else { changed_file_context(files) }
+}
+
+fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
     let file_list: String = files
         .iter()
         .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))

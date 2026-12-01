@@ -37,6 +37,10 @@ enum Commands {
     /// Show why a finding fired: its recorded source, and (for a
     /// deterministic rule) the exact rule definition it matched
     Explain { finding_id: String },
+    /// Read a saved review report without running another review
+    Report(commands::report::ReportArgs),
+    /// Browse discovered and saved invariants without running checks
+    Invariants(commands::invariants::InvariantsArgs),
     /// Record a verdict on a finding, or report a missed finding. --fp/--tp
     /// are the quick/generic verdicts; --doesnt-apply/--accepted-risk/
     /// --fix-in-followup record a more specific reason a finding wasn't
@@ -114,6 +118,12 @@ struct DiffArgs {
     /// Also write the machine-readable report to this path
     #[arg(long)]
     report_json: Option<std::path::PathBuf>,
+    /// Print a finding count instead of individual findings in the terminal
+    #[arg(long)]
+    no_finding_details: bool,
+    /// Commit-bound CI evidence JSON for linked invariant checks
+    #[arg(long)]
+    invariant_ci_results: Option<std::path::PathBuf>,
     /// Use the local RustSec database to audit changed Cargo.lock files
     #[arg(long)]
     audit_rust_deps: bool,
@@ -271,6 +281,12 @@ enum RulesAction {
     /// Draft and verify an unregistered DSL rule from a retained finding
     Draft {
         finding_id: String,
+        /// Select the exact retained review run
+        #[arg(long)]
+        run: Option<String>,
+        /// Link the draft to this saved invariant
+        #[arg(long)]
+        invariant: Option<String>,
         /// Verify that the same source file is clean at this commit
         #[arg(long)]
         fixed: Option<String>,
@@ -322,7 +338,12 @@ enum PacksAction {
     /// from its own rulepack.yaml, not a flag, since resolving the source
     /// is what proves it's a real pack before anything gets written to
     /// .autoreview/rulepacks.yaml.
-    Add { source: String },
+    Add {
+        source: String,
+        /// Run the pack in shadow mode instead of surfacing findings
+        #[arg(long)]
+        shadow: bool,
+    },
     /// Checks a rule pack directory is well-formed (readable rulepack.yaml,
     /// every rule file valid for its own kind, no duplicate ids) — doesn't
     /// touch .autoreview/rulepacks.yaml, so it works on a pack that isn't
@@ -395,6 +416,8 @@ fn main() -> anyhow::Result<()> {
         Commands::Diff(args) => run_review(repo, args)?,
         Commands::Apply { finding_id } => run_apply(&repo, &finding_id)?,
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
+        Commands::Report(args) => commands::report::run(&repo, args)?,
+        Commands::Invariants(args) => commands::invariants::run(&repo, args)?,
         Commands::Feedback(args) => record_feedback(&repo, args)?,
         Commands::Rules { action } => run_rules(&repo, action)?,
         Commands::Skills { action } => run_skills(&repo, action)?,
@@ -418,7 +441,8 @@ fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
         subcategories: args.subcategories,
         max_usd: args.max_usd, incremental: args.incremental, static_only: args.static_only,
         changed_lines: args.changed_lines, new_findings: args.new_findings, require_complete: args.require_complete,
-        expected_head: args.expected_head, report_json: args.report_json,
+        expected_head: args.expected_head, report_json: args.report_json, no_finding_details: args.no_finding_details,
+        invariant_ci_results: args.invariant_ci_results,
         audit_rust_deps: args.audit_rust_deps, backend,
     }, args.watch, args.watch_interval)
 }
@@ -466,7 +490,7 @@ fn run_rules(repo: &std::path::Path, action: RulesAction) -> anyhow::Result<()> 
                 (from_bugfix_commits, run_rules_mine_bugfix_commits), (from_suppressions, run_rules_mine_suppressions),
                 (from_bitbucket_comments, run_rules_mine_bitbucket_comments), (from_linter_config, run_rules_mine_linter_config),
                 (from_llm_patterns, run_rules_mine_llm_patterns)])?,
-        RulesAction::Draft { finding_id, fixed, proposal } => commands::rule_draft::run(repo, &finding_id, fixed.as_deref(), proposal.as_deref())?,
+        RulesAction::Draft { finding_id, fixed, proposal, run, invariant } => commands::rule_draft::run(repo, &finding_id, fixed.as_deref(), proposal.as_deref(), run.as_deref(), invariant.as_deref())?,
         RulesAction::Bench { cluster_id } => run_rules_bench(repo, &cluster_id)?,
         RulesAction::Replay { suite } => commands::replay::run_replay(repo, &suite)?,
         RulesAction::Gate { base, head } => commands::replay::run_gate(repo, &base, &head)?,
@@ -481,7 +505,7 @@ fn run_rules(repo: &std::path::Path, action: RulesAction) -> anyhow::Result<()> 
 fn run_packs(repo: &std::path::Path, action: Option<PacksAction>) -> anyhow::Result<()> {
     match action {
         None => run_rules_packs(repo),
-        Some(PacksAction::Add { source }) => run_rules_packs_add(repo, &source),
+        Some(PacksAction::Add { source, shadow }) => run_rules_packs_add(repo, &source, shadow),
         Some(PacksAction::Validate { path }) => run_rules_packs_validate(std::path::Path::new(&path)),
         Some(PacksAction::Refresh) => run_rules_packs_refresh(repo),
     }

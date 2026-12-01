@@ -19,6 +19,7 @@ live](#where-history-and-reports-actually-live) at the bottom.
 ├── replay.yaml                          # labelled Git cases and optional merge policy
 ├── spec.md                              # optional acceptance-criteria spec
 ├── context/                             # free-form docs fed to specialists
+├── invariant-drafts/<id>/invariant.json  # saved discovery record and optional check binding
 ├── rules/
 │   ├── candidates/<clusterId>/seed.json #   mined rule candidates, pending review
 │   ├── shadow/<id>.yaml                 #   approved, running but not surfaced
@@ -281,7 +282,7 @@ URL), under the OS cache dir (`~/.cache/autoreview/<fingerprint>/` on Linux):
 ~/.cache/autoreview/<fingerprint>/
 ├── index.db          # SQLite history store
 ├── events/            # append-only per-host event log (storage.sync)
-├── runs/<runId>/      # report.json / report.md / report.sarif per run
+├── runs/<runId>/      # report.json / report.md / report.sarif / index.md per run
 └── rulepacks/<hash>/  # git-source rule pack clones (shared across repos)
 ```
 

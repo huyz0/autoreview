@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Tool {
+pub(in crate::commands) enum Tool {
     AstGrep,
     AutoreviewArchgraph,
     AutoreviewComplexity,
@@ -41,7 +41,7 @@ impl Tool {
         self.scan_with_packs(source, paths, rules, &[])
     }
 
-    pub(super) fn scan_with_packs(self, source: &Path, paths: &[String], rules: &BTreeSet<String>, packs: &[autoreview_core::ResolvedRulePack]) -> anyhow::Result<Vec<AgentFinding>> {
+    pub(in crate::commands) fn scan_with_packs(self, source: &Path, paths: &[String], rules: &BTreeSet<String>, packs: &[autoreview_core::ResolvedRulePack]) -> anyhow::Result<Vec<AgentFinding>> {
         let findings = match self {
             Self::AstGrep => {
                 ensure!(
@@ -98,7 +98,7 @@ pub(super) fn validated_source(snapshot: &Path, name: &str, commit: &str, tool: 
 }
 
 
-fn affects_rules(issue: &autoreview_schema::AnalysisCoverageIssue, rules: &BTreeSet<String>, packs: &[autoreview_core::ResolvedRulePack]) -> bool {
+pub(in crate::commands) fn affects_rules(issue: &autoreview_schema::AnalysisCoverageIssue, rules: &BTreeSet<String>, packs: &[autoreview_core::ResolvedRulePack]) -> bool {
     if let Some(rule) = &issue.rule {
         return rules.contains(rule);
     }

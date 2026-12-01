@@ -282,6 +282,7 @@ dependencies = [
  "chrono",
  "clap",
  "dirs",
+ "globset",
  "predicates",
  "rpassword",
  "serde",

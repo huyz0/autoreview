@@ -83,9 +83,8 @@ fn list_candidate_ids(repo_root: &std::path::Path) -> Vec<String> {
 }
 
 /// `autoreview rules review` — the human-approval gate the plan calls for
-/// between bench and shadow mode. No args: lists every candidate with a
-/// drafted rule, its bench verdict, and whether it's already been
-/// approved/rejected. `--approve <clusterId>`: moves the candidate's
+/// between bench and shadow mode. No args: lists stored candidate status.
+/// `--approve <clusterId>`: moves the candidate's
 /// rule.yaml into `.autoreview/rules/shadow/`, registers it in the history
 /// store's shadow lifecycle (status "shadow", so it starts accumulating
 /// firings/agreement from the next `diff` run), and marks the candidate
@@ -102,32 +101,30 @@ pub fn run_rules_review(repo_root: &std::path::Path, approve: Option<String>, re
         return reject_candidate(repo_root, &cluster_id, &reason);
     }
 
-    let ids = list_candidate_ids(repo_root);
+    let mut ids = list_candidate_ids(repo_root);
     if ids.is_empty() {
         println!("No candidates found — run `autoreview rules mine` first.");
         return Ok(());
     }
 
-    println!("Candidate rules pending review:\n");
+    ids.sort_unstable();
+    println!("Candidate rules:\n");
     for cluster_id in ids {
         let dir = candidates_dir(repo_root).join(&cluster_id);
-        if !dir.join("rule.yaml").exists() {
-            continue;
-        }
-        let status = if dir.join("approved.json").exists() {
-            "approved".to_string()
-        } else if dir.join("rejected.json").exists() {
-            "rejected".to_string()
+        let status = if dir.join("approved.json").is_file() {
+            "approved"
+        } else if dir.join("rejected.json").is_file() {
+            "rejected"
+        } else if dir.join("rule.yaml").is_file() {
+            "pending"
+        } else if dir.join("seed.json").is_file() {
+            "seed"
         } else {
-            "pending".to_string()
+            continue;
         };
-        let bench_summary = match run_bench(repo_root, &cluster_id) {
-            Ok(report) => format!("{:?}", report.verdict),
-            Err(err) => format!("bench error: {err}"),
-        };
-        println!("  {cluster_id}  status={status}  bench={bench_summary}");
+        println!("  {cluster_id}  status={status}");
     }
-    println!("\n(use --approve <clusterId> to move a candidate to shadow mode, or --reject <clusterId> --reason \"<why>\")");
+    println!("\n(use `autoreview rules bench <clusterId>` to check a candidate, --approve to start shadow mode, or --reject with --reason to record a rejection)");
     Ok(())
 }
 

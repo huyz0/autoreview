@@ -1,6 +1,7 @@
 pub mod index;
 pub mod markdown;
 pub mod sarif;
+pub(crate) mod web;
 
 pub use index::render_index;
 pub use markdown::render_markdown;
