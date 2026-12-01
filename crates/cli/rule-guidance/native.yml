@@ -837,6 +837,9 @@ python-replaces-open-file-handle: >-
 python-leaves-local-file-open: >-
   Open the file in a with block so Python closes the handle when the block
   ends. For manual ownership, close the handle in a finally block.
+python-socket-close-skipped-after-shutdown-error: >-
+  Close this socket even if shutdown raises OSError. Move close into a
+  finally block or use the socket as a context manager.
 python-reads-unflushed-named-tempfile: >-
   Flush the temporary file after the write and before reading through a
   separate handle. If you reuse the original handle, seek to the start

@@ -367,6 +367,8 @@ captures or indirect access to locals and defers branch-dependent cleanup.
 The named temporary file check links an explicit write to the next
 statement's read through a separate handle opened with the same temporary
 file's name.
+The socket check reports a terminal `try` where an ignored shutdown
+error skips closing the same local socket.
 
 The mutable-default check follows list, dictionary, and set defaults
 through simple local aliases and reassignments. It reports mutation sites

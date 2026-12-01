@@ -2314,6 +2314,144 @@ for (let i = 0; i < 30000; i += 1) {
 }
 
 #[test]
+fn python_socket_close_stays_required_if_shutdown_raises() {
+    let source = r#"import socket as net
+from socket import SHUT_WR
+
+def skipped(address):
+    sock = net.socket()
+    sock.connect(address)
+    try:
+        sock.shutdown(net.SHUT_RDWR)  # report
+        sock.close()
+    except OSError:
+        pass
+
+def separate_constant():
+    sock = net.socket()
+    try:
+        sock.shutdown(SHUT_WR)  # report
+        sock.close()
+    except OSError:
+        pass
+
+def later_close():
+    sock = net.socket()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        pass
+    sock.close()
+
+def previously_closed():
+    sock = net.socket()
+    sock.close()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        pass
+
+def earlier_closure():
+    def cleanup():
+        sock.close()
+    sock = net.socket()
+    cleanup()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        pass
+
+def earlier_generator():
+    cleanup = (sock.close() for _ in (0,))
+    sock = net.socket()
+    next(cleanup)
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        pass
+
+def protected():
+    sock = net.socket()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+    finally:
+        sock.close()
+
+def closed_in_handler():
+    sock = net.socket()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        sock.close()
+
+def custom(net):
+    sock = net.socket()
+    try:
+        sock.shutdown(2)
+        sock.close()
+    except OSError:
+        pass
+
+def shadowed_error(OSError):
+    sock = net.socket()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        pass
+"#;
+    let aliased = r#"import socket as net
+alias = net
+alias.socket = factory
+
+def custom_factory():
+    sock = net.socket()
+    try:
+        sock.shutdown(net.SHUT_RDWR)
+        sock.close()
+    except OSError:
+        pass
+"#;
+    let findings = scan(
+        &[("connections.py", source), ("aliased.py", aliased)],
+        &["connections.py", "aliased.py"],
+    );
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| line.ends_with("# report").then_some(index as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("python-socket-close-skipped-after-shutdown-error")
+        })
+        .collect();
+    assert_eq!(
+        actual
+            .iter()
+            .map(|finding| finding.location.range.start_line)
+            .collect::<Vec<_>>(),
+        expected,
+        "{findings:#?}"
+    );
+    for (finding, shutdown) in actual.iter().zip(expected) {
+        assert_eq!(
+            finding.related_locations.as_ref().unwrap()[0]
+                .range
+                .start_line,
+            shutdown + 1
+        );
+    }
+}
+
+#[test]
 fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
     let source = r#"from builtins import set as make_set
 

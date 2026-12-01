@@ -25,6 +25,7 @@ mod pyramid;
 mod redirects;
 mod responses;
 mod routes;
+mod socket_close;
 mod strings;
 mod transport;
 
@@ -504,6 +505,7 @@ pub(super) const RULES: &[&Rule] = &[
     &files::WRITE_READ_ONLY,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
+    &socket_close::RULE,
     &files::READ_UNFLUSHED_TEMPFILE,
     &defaults::MUTATED_DEFAULT,
     &jinja::AUTOESCAPE_DISABLED,
@@ -577,6 +579,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         .any(|module| source.contains(module));
     let inspect_flask = source.contains("flask");
     let inspect_tempfile = source.contains("tempfile");
+    let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
@@ -646,6 +649,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
             }
             "for_statement" if executable => findings.extend(iteration::inspect(&file, node)),
+            "try_statement" if executable && inspect_socket_close => {
+                findings.extend(socket_close::inspect(&file, node));
+            }
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
             "function_definition" if executable => {
                 defaults::inspect(path, source, node, bindings, &mut findings);

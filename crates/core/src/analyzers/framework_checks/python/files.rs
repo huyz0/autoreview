@@ -282,9 +282,12 @@ fn is_local_file_use(node: Node<'_>, source: &str) -> bool {
     })
 }
 
-fn may_access_locals_indirectly<'tree>(suite: Node<'tree>, bindings: &Bindings<'_, 'tree>) -> bool {
+pub(super) fn may_access_locals_indirectly<'tree>(
+    suite: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
+) -> bool {
     descendants(suite).any(|node| match node.kind() {
-        "function_definition" | "class_definition" | "lambda" => true,
+        "function_definition" | "class_definition" | "lambda" | "generator_expression" => true,
         "call" => {
             let target = node
                 .child_by_field_name("function")
