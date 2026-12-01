@@ -77,6 +77,10 @@ whose evaluation has effects.
 The Go narrowing check links a literal `strconv.Atoi` input to an
 `int16` or `int32` conversion after a local error check. It reports values
 that exceed the destination range when parsing succeeds.
+The stored closure check finds callbacks appended to a returned slice
+when they take the address of a reused range variable. It checks
+assignment-form loops and uses the enclosing module's Go version for
+short declarations.
 
 Java transport checks report obsolete protocols in a literal JSSE client
 protocol list and a literal request for unsafe renegotiation. The effective

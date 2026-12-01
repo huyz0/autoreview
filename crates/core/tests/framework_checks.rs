@@ -2008,6 +2008,103 @@ def conditional_flush(apply):
 }
 
 #[test]
+fn go_stored_callbacks_use_range_binding_and_enclosing_module_version() {
+    let source = r#"package callbacks
+
+func legacy(input []string, use func(*string)) []func() {
+    var out []func()
+    for _, value := range input {
+        out = append(out, func() { use(&value) }) // legacy
+    }
+    return out
+}
+
+func assigned(input []string) []func() *string {
+    var out []func() *string
+    var value string
+    for _, value = range input {
+        out = append(out, func() *string { return &value }) // assigned
+    }
+    return out
+}
+
+func copied(input []string, use func(*string)) []func() {
+    var out []func()
+    for _, value := range input {
+        out = append(out, func() { value := value; use(&value) })
+    }
+    return out
+}
+
+func shadowed(input []string, use func(*string), append func([]func(), func()) []func()) []func() {
+    var out []func()
+    for _, value := range input {
+        out = append(out, func() { use(&value) })
+    }
+    return out
+}
+
+func invoked(input []string, use func(*string)) {
+    for _, value := range input {
+        func() { use(&value) }()
+    }
+}
+"#;
+    let legacy = "module example.org/callbacks\n\ngo 1.21\n";
+    let modern = "module example.org/callbacks/sub\n\ngo 1.22\n";
+    let os_constraint = format!("//go:build linux\n\n{source}");
+    let release_constraint = format!("//go:build go1.22\n\n{source}");
+    let findings = scan(
+        &[
+            ("go.mod", legacy),
+            ("old/callbacks.go", source),
+            (
+                "old/peer.go",
+                "package callbacks\nimport append \"fmt\"\nvar _ = append.Println\n",
+            ),
+            ("tagged/callbacks.go", &os_constraint),
+            ("release/callbacks.go", &release_constraint),
+            ("modern/go.mod", modern),
+            ("modern/callbacks.go", source),
+        ],
+        &[
+            "old/callbacks.go",
+            "tagged/callbacks.go",
+            "release/callbacks.go",
+            "modern/callbacks.go",
+        ],
+    );
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("go-stored-loop-closure-captures-reused-variable")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                finding.related_locations.as_ref().unwrap()[0]
+                    .range
+                    .start_line,
+            )
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            ("modern/callbacks.go", 15, 14),
+            ("old/callbacks.go", 6, 5),
+            ("old/callbacks.go", 15, 14),
+            ("release/callbacks.go", 17, 16),
+            ("tagged/callbacks.go", 8, 7),
+            ("tagged/callbacks.go", 17, 16)
+        ]
+    );
+}
+
+#[test]
 fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
     let source = r#"from builtins import set as make_set
 

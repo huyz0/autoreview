@@ -346,6 +346,26 @@ fn acquisition<'tree, 'src>(
         .then_some((binding, Some(name)))
 }
 
+pub(super) fn declaration_names(node: Node<'_>) -> Vec<Node<'_>> {
+    descendants(node)
+        .filter(|node| {
+            matches!(
+                node.kind(),
+                "var_spec"
+                    | "const_spec"
+                    | "type_spec"
+                    | "type_alias"
+                    | "type_parameter_declaration"
+            )
+        })
+        .flat_map(|node| {
+            let mut cursor = node.walk();
+            node.children_by_field_name("name", &mut cursor)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 pub(super) fn local_names<'src>(function: Node<'_>, source: &'src str) -> HashSet<&'src str> {
     descendants(function)
         .flat_map(|node| {

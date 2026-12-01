@@ -47,6 +47,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::REPEATED_ELSE_IF,
         &go_cancel::IDENTICAL_BRANCHES,
         &go_cancel::NARROWING_RULE,
+        &go_cancel::LOOP_CLOSURE_RULE,
         &go_cancel::TLS_RULE,
         &go_cancel::CIPHER_RULE,
         &go_cancel::PROTOCOL_RULE,

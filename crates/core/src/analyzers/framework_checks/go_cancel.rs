@@ -5,6 +5,7 @@ mod crypto;
 mod flow;
 mod http;
 mod jwt;
+mod loop_closure;
 mod narrowing;
 mod package;
 mod package_calls;
@@ -28,6 +29,7 @@ pub(super) use cookie::RULE as COOKIE_RULE;
 pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
 pub(super) use http::RULE as HTTP_RULE;
 pub(super) use jwt::RULE as JWT_RULE;
+pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
 pub(super) use package_calls::{PPROF_RULE, SSH_RULE, TEMP_RULE};
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
@@ -59,18 +61,29 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         .into_iter()
         .flat_map(|directory| {
             let files = package::load(root, directory);
+            let pre_1_22 = directory
+                .ancestors()
+                .map(|ancestor| root.join(ancestor))
+                .find(|ancestor| ancestor.join("go.mod").is_file())
+                .is_some_and(|module| {
+                    crate::analyzers::practices::go_module_targets_pre_1_22(&module)
+                });
             let names: BTreeSet<_> = files.iter().map(|file| &file.package).collect();
             let mut findings = Vec::new();
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
-                findings.extend(package_findings(&peers, paths));
+                findings.extend(package_findings(&peers, paths, pre_1_22));
             }
             findings
         })
         .collect()
 }
 
-fn package_findings(peers: &[&package::File], paths: &[String]) -> Vec<AgentFinding> {
+fn package_findings(
+    peers: &[&package::File],
+    paths: &[String],
+    pre_1_22: bool,
+) -> Vec<AgentFinding> {
     let helpers = package::summaries(peers);
     let mut findings = Vec::new();
     for &file in peers {
@@ -80,6 +93,7 @@ fn package_findings(peers: &[&package::File], paths: &[String]) -> Vec<AgentFind
             findings.extend(template::findings(file));
             findings.extend(conditions::findings(file, peers));
             findings.extend(narrowing::findings(file, peers));
+            findings.extend(loop_closure::findings(file, peers, pre_1_22));
             findings.extend(archive::findings(file));
             findings.extend(cookie::findings(file, peers));
             findings.extend(cookie::gorilla_findings(file, peers));

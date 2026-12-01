@@ -276,6 +276,9 @@ go-identical-if-branches: >-
 go-atoi-narrowing-out-of-range: >-
   Parse with strconv.ParseInt using the destination bit size. Handle its
   error before converting to the narrower integer type.
+go-stored-loop-closure-captures-reused-variable: >-
+  Copy the range value into a new local inside the loop before creating
+  the callback. Take the address of the copy inside the callback.
 go-jwt-v5-claims-validation-disabled: >-
   When a middleware accepts signed tokens for authentication, leave parser claim
   validation enabled and enforce the expected issuer, audience, and expiration policy

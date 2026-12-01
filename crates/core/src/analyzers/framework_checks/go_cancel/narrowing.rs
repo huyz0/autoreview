@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::{children, descendants, location, text, Rule};
-use super::package::{local_names, package_alias, File};
+use super::package::{declaration_names, local_names, package_alias, File};
 use super::two_result_call;
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
@@ -90,26 +90,6 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
         }
     }
     findings
-}
-
-fn declaration_names(node: Node<'_>) -> Vec<Node<'_>> {
-    descendants(node)
-        .filter(|node| {
-            matches!(
-                node.kind(),
-                "var_spec"
-                    | "const_spec"
-                    | "type_spec"
-                    | "type_alias"
-                    | "type_parameter_declaration"
-            )
-        })
-        .flat_map(|node| {
-            let mut cursor = node.walk();
-            node.children_by_field_name("name", &mut cursor)
-                .collect::<Vec<_>>()
-        })
-        .collect()
 }
 
 fn conversion<'tree, 's>(node: Node<'tree>, source: &'s str) -> Option<(&'s str, Node<'tree>)> {
