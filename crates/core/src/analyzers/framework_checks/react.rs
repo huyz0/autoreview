@@ -1,6 +1,7 @@
 mod interval;
 mod listener;
 pub(super) mod migration;
+mod state_noop;
 
 use std::collections::HashSet;
 
@@ -26,8 +27,18 @@ pub(super) const LISTENER_RULE: Rule = Rule {
     reference: "https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener",
 };
 
+pub(super) const STATE_NOOP_RULE: Rule = Rule {
+    id: "react-redundant-state-setter",
+    category: "correctness",
+    subcategories: &["frontend.react-state"],
+    title: "React state setter receives its current snapshot",
+    message: "This React state setter receives the same primitive value captured by the current render. React skips an update when the next state is Object.is-equal; check whether this update is needed.",
+    reference: "https://react.dev/reference/react/useState",
+};
+
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     let mut findings = migration::inspect(path, source, root);
+    findings.extend(state_noop::inspect(path, source, root));
     if !source.contains("react") {
         return findings;
     }

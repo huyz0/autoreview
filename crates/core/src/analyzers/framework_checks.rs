@@ -80,6 +80,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::TYPESCRIPT_RULE,
         &react::INTERVAL_RULE,
         &react::LISTENER_RULE,
+        &react::STATE_NOOP_RULE,
         &react::migration::FIND_DOM_NODE,
         &react::migration::CLASS_LIFECYCLE,
         &react::migration::STYLED_DURING_RENDER,

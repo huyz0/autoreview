@@ -345,6 +345,11 @@ React framework checks resolve `findDOMNode` to `react-dom` and legacy
 lifecycles to a class that directly extends React's `Component` or
 `PureComponent`. The styled-components rule requires an imported factory,
 a render-local declaration, and use of the same binding in returned JSX.
+The React state snapshot advisory checks a `const` state pair from React's
+`useState`. It reports an unchanged primitive value passed to its private
+setter in a synchronous inline JSX event handler. The analyzer requires
+direct writes that preserve primitive state and checks for earlier setter
+calls in the same handler.
 
 Terraform checks read changed `.tf` and `.tf.json` files. Correctness checks
 report literal ZIP fields on image-packaged Lambda functions and reserved
