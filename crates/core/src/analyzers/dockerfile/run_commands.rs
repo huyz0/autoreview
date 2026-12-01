@@ -3,13 +3,15 @@ use std::borrow::Cow;
 use autoreview_schema::{AgentFinding, Location, LocationRange, Severity, Side};
 use tree_sitter::{Node, Parser, Point};
 
-use super::{node_text, Rule, ShellMode, DUPLICATE_STAGE_INSTRUCTION};
+use super::{node_text, PipEnvironment, Rule, ShellMode, DUPLICATE_STAGE_INSTRUCTION};
 
 mod cache;
+mod pip;
 mod pipefail;
 mod shell_link;
 mod workdir;
 pub(in super::super) use cache::{APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
+pub(in super::super) use pip::{PIP_CACHE_RETAINED, PIP_EXTRA_INDEX};
 pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;
 pub(in super::super) use shell_link::RUN_RELINKS_DEFAULT_SHELL;
 pub(in super::super) use workdir::RUN_CD_USE_WORKDIR;
@@ -69,6 +71,7 @@ pub(super) fn inspect(
     source: &str,
     instruction: Node<'_>,
     shell: ShellMode,
+    pip_env: PipEnvironment<'_>,
     parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let payload = instruction
@@ -97,6 +100,15 @@ pub(super) fn inspect(
             if let Ok(args) = args {
                 if shell.is_default_posix() {
                     findings.extend(sudo_finding(path, instruction, position, &args));
+                    findings.extend(pip::inspect(
+                        path,
+                        source,
+                        instruction,
+                        position,
+                        &args,
+                        pip_env,
+                        None,
+                    ));
                 }
                 inspect_command(path, instruction, position, &args, &mut findings);
                 findings.extend(cache::exec(path, source, instruction, position, &args));
@@ -150,6 +162,7 @@ pub(super) fn inspect(
                 script,
                 tree.root_node(),
             ));
+            let pip_purge = pip::terminal_purge(tree.root_node(), script, source, pip_env);
             direct_shell_commands(tree.root_node(), script)
                 .into_iter()
                 .for_each(|command| {
@@ -163,6 +176,30 @@ pub(super) fn inspect(
                         return;
                     };
                     let program = executable_name(&executable);
+                    if pip::launcher(program) {
+                        let position =
+                            shell_position(payload.start_position(), name.start_position());
+                        let mut args = vec![executable];
+                        args.extend(
+                            command
+                                .children_by_field_name("argument", &mut command.walk())
+                                .map(|arg| pip::shell_argument(arg, script)),
+                        );
+                        findings.extend(pip::inspect(
+                            path,
+                            source,
+                            instruction,
+                            position,
+                            &args,
+                            pip_env,
+                            Some(pip::ShellInvocation {
+                                command,
+                                script,
+                                purge: pip_purge.as_ref(),
+                            }),
+                        ));
+                        return;
+                    }
                     if !matches!(program, "ln" | "sudo" | "apt") && manager(program).is_none() {
                         return;
                     }

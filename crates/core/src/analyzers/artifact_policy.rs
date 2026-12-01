@@ -141,6 +141,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::dockerfile::run_commands::RUN_PIPELINE_WITHOUT_PIPEFAIL,
         &super::dockerfile::run_commands::RUN_RELINKS_DEFAULT_SHELL,
         &super::dockerfile::run_commands::RUN_SUDO,
+        &super::dockerfile::run_commands::PIP_CACHE_RETAINED,
+        &super::dockerfile::run_commands::PIP_EXTRA_INDEX,
         &super::dockerfile::add::REMOTE_ADD_WITHOUT_CHECKSUM,
         &super::dockerfile::BUILD_SECRET,
         &super::gitleaks::RULE,

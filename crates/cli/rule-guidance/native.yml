@@ -577,6 +577,12 @@ dockerfile-run-sudo: >-
 dockerfile-remote-add-without-checksum: >-
   Download over HTTPS and set ADD --checksum to the expected SHA-256 digest
   so Docker can verify the downloaded file.
+dockerfile-pip-cache-retained: >-
+  Mount the pip cache as a build cache, or disable it for the install when
+  the image should contain only the installed packages.
+dockerfile-pip-extra-index-url: >-
+  Use a single trusted index for private packages or use hash-checking mode
+  for every dependency so candidates from other indexes cannot replace them.
 dockerfile-secret-in-build-arg-or-env: >-
   Use a secret mount for build-time credentials. Supply runtime credentials
   when starting the container. The finding shows only the variable name.

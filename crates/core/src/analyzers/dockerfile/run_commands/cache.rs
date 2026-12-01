@@ -399,7 +399,7 @@ fn recursive_rm(args: &[Cow<'_, str>]) -> bool {
     recursive
 }
 
-fn ephemeral_mount(instruction: Node<'_>, source: &str, cache: &str) -> bool {
+pub(super) fn ephemeral_mount(instruction: Node<'_>, source: &str, cache: &str) -> bool {
     instruction
         .named_children(&mut instruction.walk())
         .filter(|node| node.kind() == "mount_param")

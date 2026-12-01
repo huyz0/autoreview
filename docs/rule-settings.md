@@ -636,6 +636,15 @@ The remote ADD check flags literal HTTP or HTTPS file downloads that omit
 `--checksum`. The check covers shell-form sources and keeps URLs out of the
 finding text. Local archives and Git sources require separate evidence.
 
+The pip cache check follows direct install commands with visible remote
+requirements and a known cache directory. It accounts for explicit pip
+options, literal environment settings, covering build mounts, and a final
+`pip cache purge` connected by `&&` for the same cache. The extra-index
+check reports when the install can search multiple package indexes. It
+honors `--no-index` and keeps index URLs out of findings. Package contents,
+pip configuration files, and environment settings inside external base images
+require separate evidence.
+
 The cache checks follow simple `&&` and `||` chains in the default shell. They
 report APT package lists, DNF cache data, or APK repository indexes that can
 remain on a successful `RUN` path. Cleanup must run after the final

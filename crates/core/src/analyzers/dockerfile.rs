@@ -8,9 +8,11 @@ use tree_sitter::{Node, Parser};
 use super::artifact_policy::{read_snapshot_file, Rule};
 
 pub(super) mod add;
+mod pip_environment;
 pub(super) mod run_commands;
 mod shell;
 
+use pip_environment::PipEnvironment;
 use shell::ShellMode;
 
 const TOOL: &str = "autoreview-dockerfile";
@@ -219,6 +221,7 @@ fn inspect(
                         source,
                         instruction,
                         stage.runtime.effective_shell(),
+                        stage.runtime.pip,
                         shell_parser,
                     ));
                 }
@@ -267,6 +270,7 @@ fn inspect(
         findings.extend(constant_platform_finding(path, source, instruction));
         let mut runtime = Runtime::default();
         let mut inherited_onbuild_shell = None;
+        let mut inherited_onbuild_pip = PipEnvironment::default();
         let mut parts = instruction.walk();
         if let Some(node) = instruction
             .named_children(&mut parts)
@@ -277,18 +281,29 @@ fn inspect(
                 ("scratch", _) => {
                     runtime.root = Some(node);
                     runtime.workdir = Workdir::KnownBase;
+                    runtime.pip.root_home = true;
                 }
                 (_, Some((_, parent))) if !parent.onbuild => runtime = *parent,
                 (_, Some((_, parent))) => {
                     runtime.workdir = Workdir::Unknown;
                     runtime.shell = parent.shell;
                     runtime.windows = parent.windows;
+                    runtime.pip = parent.pip;
                     inherited_onbuild_shell = parent.onbuild_shell;
+                    inherited_onbuild_pip = parent.onbuild_pip;
                 }
-                _ => findings.extend(image_finding(path, node, image, require_digest)),
+                _ => {
+                    runtime.pip.root_home = pip_environment::official_python_image(image);
+                    findings.extend(image_finding(path, node, image, require_digest));
+                }
             }
         }
-        runtime.apply_resets(instruction, source, inherited_onbuild_shell);
+        runtime.apply_resets(
+            instruction,
+            source,
+            inherited_onbuild_shell,
+            inherited_onbuild_pip,
+        );
         runtime.windows |= literal_windows_platform(instruction, source);
         active = Some(Stage {
             instruction,
@@ -312,6 +327,8 @@ struct Runtime<'t> {
     shell: ShellMode,
     onbuild_shell: Option<ShellMode>,
     windows: bool,
+    pip: PipEnvironment<'t>,
+    onbuild_pip: PipEnvironment<'t>,
     workdir: Workdir,
 }
 
@@ -323,7 +340,7 @@ enum Workdir {
     Unknown,
 }
 
-impl Runtime<'_> {
+impl<'t> Runtime<'t> {
     fn effective_shell(&self) -> ShellMode {
         if self.windows && self.shell == ShellMode::Default {
             ShellMode::WindowsDefault
@@ -337,6 +354,7 @@ impl Runtime<'_> {
         instruction: Node<'_>,
         source: &str,
         mut onbuild_shell: Option<ShellMode>,
+        mut onbuild_pip: PipEnvironment<'t>,
     ) {
         let mut cursor = instruction.walk();
         let resets = instruction
@@ -347,22 +365,31 @@ impl Runtime<'_> {
             match field {
                 "all" => {
                     onbuild_shell = None;
+                    onbuild_pip = PipEnvironment::default();
                     *self = Self {
                         windows: self.windows,
                         ..Self::default()
                     }
                 }
-                "user" => self.root = None,
+                "user" => {
+                    self.root = None;
+                    self.pip.root_home = true;
+                }
                 "cmd" => self.cmd = None,
                 "entrypoint" => self.entrypoint = None,
                 "shell" => self.shell = ShellMode::Default,
-                "onbuild" => onbuild_shell = None,
+                "env" => self.pip.clear_variables(),
+                "onbuild" => {
+                    onbuild_shell = None;
+                    onbuild_pip = PipEnvironment::default();
+                }
                 _ => {}
             }
         }
         if let Some(shell) = onbuild_shell {
             self.shell = shell;
         }
+        self.pip.overlay_variables(onbuild_pip);
     }
 }
 
@@ -405,6 +432,11 @@ impl<'t> Stage<'t> {
                     let name = node_text(*user, source);
                     name == "root" || (!name.is_empty() && name.bytes().all(|byte| byte == b'0'))
                 });
+                self.runtime.pip.root_home = self.runtime.root.is_some();
+                return None;
+            }
+            "env_instruction" | "arg_instruction" => {
+                self.runtime.pip.observe(node, source);
                 return None;
             }
             "cmd_instruction" => {
@@ -432,6 +464,11 @@ impl<'t> Stage<'t> {
                     .find_map(|child| shell::override_from(child, source))
                 {
                     self.runtime.onbuild_shell = Some(shell);
+                }
+                for trigger in node.named_children(&mut node.walk()) {
+                    if matches!(trigger.kind(), "env_instruction" | "arg_instruction") {
+                        self.runtime.onbuild_pip.observe(trigger, source);
+                    }
                 }
                 return None;
             }
