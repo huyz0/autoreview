@@ -273,6 +273,9 @@ go-redundant-else-if-condition: >-
 go-identical-if-branches: >-
   Check whether the branches should differ. Preserve evaluation of the
   condition and initializer if you consolidate their statements.
+go-atoi-narrowing-out-of-range: >-
+  Parse with strconv.ParseInt using the destination bit size. Handle its
+  error before converting to the narrower integer type.
 go-jwt-v5-claims-validation-disabled: >-
   When a middleware accepts signed tokens for authentication, leave parser claim
   validation enabled and enforce the expected issuer, audience, and expiration policy

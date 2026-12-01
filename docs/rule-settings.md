@@ -74,6 +74,9 @@ stable predicates repeated in immediate else-if branches, and identical
 single statements in both branches. The identical-branch diagnostic
 preserves the distinction between duplicate statements and a condition
 whose evaluation has effects.
+The Go narrowing check links a literal `strconv.Atoi` input to an
+`int16` or `int32` conversion after a local error check. It reports values
+that exceed the destination range when parsing succeeds.
 
 Java transport checks report obsolete protocols in a literal JSSE client
 protocol list and a literal request for unsafe renegotiation. The effective
