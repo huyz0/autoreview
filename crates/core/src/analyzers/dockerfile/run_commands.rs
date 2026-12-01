@@ -6,7 +6,9 @@ use tree_sitter::{Node, Parser, Point};
 use super::{node_text, Rule, DUPLICATE_STAGE_INSTRUCTION};
 
 mod cache;
+mod workdir;
 pub(in super::super) use cache::{APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
+pub(in super::super) use workdir::RUN_CD_USE_WORKDIR;
 
 pub(in super::super) const APT_CONFIRMATION: Rule = Rule {
     id: "dockerfile-apt-install-confirmation",
@@ -106,6 +108,13 @@ pub(super) fn inspect(
                 payload,
                 tree.root_node(),
             ));
+            findings.extend(workdir::inspect(
+                path,
+                instruction,
+                payload,
+                script,
+                tree.root_node(),
+            ));
             direct_shell_commands(tree.root_node(), script)
                 .into_iter()
                 .for_each(|command| {
@@ -139,18 +148,45 @@ pub(super) fn inspect(
                         };
                         args.push(word);
                     }
-                    let base = payload.start_position();
-                    let mut position = name.start_position();
-                    if position.row == 0 {
-                        position.column += base.column;
-                    }
-                    position.row += base.row;
+                    let position = shell_position(payload.start_position(), name.start_position());
                     inspect_command(path, instruction, position, &args, &mut findings);
                 });
         }
         _ => {}
     }
     findings
+}
+
+fn single_shell_statement(root: Node<'_>) -> Option<Node<'_>> {
+    if root
+        .children(&mut root.walk())
+        .any(|node| node.kind() == "&")
+    {
+        return None;
+    }
+    let mut cursor = root.walk();
+    let mut statements = root
+        .named_children(&mut cursor)
+        .filter(|node| node.kind() != "comment");
+    let statement = statements.next()?;
+    statements.next().is_none().then_some(statement)
+}
+
+fn binary_shell_list(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>)> {
+    let mut cursor = node.walk();
+    let mut parts = node
+        .children(&mut cursor)
+        .filter(|node| node.kind() != "comment");
+    let value = (parts.next()?, parts.next()?.kind(), parts.next()?);
+    parts.next().is_none().then_some(value)
+}
+
+fn shell_position(base: Point, mut position: Point) -> Point {
+    if position.row == 0 {
+        position.column += base.column;
+    }
+    position.row += base.row;
+    position
 }
 
 fn direct_shell_commands<'tree>(node: Node<'tree>, source: &str) -> Vec<Node<'tree>> {

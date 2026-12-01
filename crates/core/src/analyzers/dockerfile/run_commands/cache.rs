@@ -1,7 +1,8 @@
 use std::borrow::Cow;
 
 use super::{
-    command_finding, executable_name, node_text, shell_word, Rule, DUPLICATE_STAGE_INSTRUCTION,
+    binary_shell_list, command_finding, executable_name, node_text, shell_position, shell_word,
+    single_shell_statement, Rule, DUPLICATE_STAGE_INSTRUCTION,
 };
 use autoreview_schema::AgentFinding;
 use tree_sitter::{Node, Point};
@@ -99,22 +100,12 @@ pub(super) fn shell(
     if !["apt-get", "dnf", "apk"]
         .iter()
         .any(|name| script.contains(name))
-        || root
-            .children(&mut root.walk())
-            .any(|node| node.kind() == "&")
     {
         return Vec::new();
     }
-    let mut cursor = root.walk();
-    let mut statements = root
-        .named_children(&mut cursor)
-        .filter(|node| node.kind() != "comment");
-    let Some(statement) = statements.next() else {
+    let Some(statement) = single_shell_statement(root) else {
         return Vec::new();
     };
-    if statements.next().is_some() {
-        return Vec::new();
-    }
     let Some(success) = evaluate(
         statement,
         script,
@@ -165,11 +156,8 @@ fn evaluate(
     };
     match node.kind() {
         "command" => {
-            let (effect, mut position) = shell_action(node, script)?;
-            if position.row == 0 {
-                position.column += base.column;
-            }
-            position.row += base.row;
+            let (effect, position) = shell_action(node, script)?;
+            let position = shell_position(base, position);
             Some(Outcomes {
                 success: (!matches!(effect, Action::Return(false)))
                     .then(|| incoming.after_success(effect, position)),
@@ -184,16 +172,8 @@ fn evaluate(
             })
         }
         "list" => {
-            let mut cursor = node.walk();
-            let mut children = node
-                .children(&mut cursor)
-                .filter(|child| child.kind() != "comment");
-            let left = evaluate(children.next()?, script, base, Some(incoming), remaining)?;
-            let operator = children.next()?.kind();
-            let right = children.next()?;
-            if children.next().is_some() {
-                return None;
-            }
+            let (left, operator, right) = binary_shell_list(node)?;
+            let left = evaluate(left, script, base, Some(incoming), remaining)?;
             match operator {
                 "&&" => {
                     let right = evaluate(right, script, base, left.success, remaining)?;

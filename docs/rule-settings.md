@@ -611,6 +611,10 @@ The APT advisories prefer the scripting interfaces in `apt-get` and `apt-cache`
 and check whether a direct `apt-get install` selects a recommendation policy.
 An explicit choice to install recommended packages satisfies that advisory.
 
+The working-directory advisory locates a leading literal `cd` in a direct
+shell-form `RUN`. That directory change is local to the instruction. Use
+`WORKDIR` when sharing the directory with later instructions is intentional.
+
 The cache checks follow simple `&&` and `||` chains in the default shell. They
 report APT package lists, DNF cache data, or APK repository indexes that can
 remain on a successful `RUN` path. Cleanup must run after the final
