@@ -67,17 +67,26 @@ fn collect_classes(node: Node, source: &[u8], file: &Path, out: &mut Vec<TypeDec
 /// (e.g. `go.rs`'s `range_clause`).
 fn extract_superclass(node: Node, source: &[u8]) -> Option<String> {
     let mut cursor = node.walk();
-    let heritage = node.children(&mut cursor).find(|c| c.kind() == "class_heritage")?;
+    let heritage = node
+        .children(&mut cursor)
+        .find(|c| c.kind() == "class_heritage")?;
     let mut hcursor = heritage.walk();
-    let extends_clause = heritage.children(&mut hcursor).find(|c| c.kind() == "extends_clause")?;
-    extends_clause.child_by_field_name("value").map(|v| text(v, source).to_string())
+    let extends_clause = heritage
+        .children(&mut hcursor)
+        .find(|c| c.kind() == "extends_clause")?;
+    extends_clause
+        .child_by_field_name("value")
+        .map(|v| text(v, source).to_string())
 }
 
 /// Strips a `type_annotation` wrapper (`: number`) down to the actual type
 /// node's text (`number`) — `type_annotation`'s only named child is the
 /// real type, the colon itself is an unnamed punctuation token.
 fn annotation_type_text(annotation: Node, source: &[u8]) -> String {
-    annotation.named_child(0).map(|t| text(t, source).to_string()).unwrap_or_default()
+    annotation
+        .named_child(0)
+        .map(|t| text(t, source).to_string())
+        .unwrap_or_default()
 }
 
 fn is_trivial_body(body: Node, source: &[u8]) -> bool {
@@ -87,7 +96,9 @@ fn is_trivial_body(body: Node, source: &[u8]) -> bool {
         [] => true,
         [only] if only.kind() == "throw_statement" => {
             let t = text(*only, source).to_ascii_lowercase();
-            t.contains("not implemented") || t.contains("notimplementederror") || t.contains("unsupportedoperationexception")
+            t.contains("not implemented")
+                || t.contains("notimplementederror")
+                || t.contains("unsupportedoperationexception")
         }
         _ => false,
     }
@@ -106,10 +117,19 @@ fn extract_class(node: Node, source: &[u8], file: &Path) -> Option<TypeDecl> {
     {
         let mut cursor = body.walk();
         for child in body.named_children(&mut cursor) {
-            if matches!(child.kind(), "public_field_definition" | "property_signature") {
+            if matches!(
+                child.kind(),
+                "public_field_definition" | "property_signature"
+            ) {
                 if let Some(name_node) = child.child_by_field_name("name") {
-                    let type_text = child.child_by_field_name("type").map(|t| annotation_type_text(t, source)).unwrap_or_default();
-                    fields.push(NamedSlot { name: text(name_node, source).to_string(), type_text });
+                    let type_text = child
+                        .child_by_field_name("type")
+                        .map(|t| annotation_type_text(t, source))
+                        .unwrap_or_default();
+                    fields.push(NamedSlot {
+                        name: text(name_node, source).to_string(),
+                        type_text,
+                    });
                 }
             }
         }
@@ -127,7 +147,15 @@ fn extract_class(node: Node, source: &[u8], file: &Path) -> Option<TypeDecl> {
         }
     }
 
-    Some(TypeDecl { name, file: file.to_path_buf(), start_line: line_of(node), fields, methods, superclass, java: None })
+    Some(TypeDecl {
+        name,
+        file: file.to_path_buf(),
+        start_line: line_of(node),
+        fields,
+        methods,
+        superclass,
+        java: None,
+    })
 }
 
 fn extract_params(params_node: Node, source: &[u8]) -> Vec<NamedSlot> {
@@ -138,31 +166,58 @@ fn extract_params(params_node: Node, source: &[u8]) -> Vec<NamedSlot> {
         // the param name and `type` for its annotation — a plain
         // (untyped, e.g. in a .js file) parameter is just an `identifier`
         // node directly, no wrapper.
-        let (name_node, type_text) = if matches!(p.kind(), "required_parameter" | "optional_parameter") {
-            (p.child_by_field_name("pattern"), p.child_by_field_name("type").map(|t| annotation_type_text(t, source)).unwrap_or_default())
-        } else {
-            (Some(p), String::new())
-        };
+        let (name_node, type_text) =
+            if matches!(p.kind(), "required_parameter" | "optional_parameter") {
+                (
+                    p.child_by_field_name("pattern"),
+                    p.child_by_field_name("type")
+                        .map(|t| annotation_type_text(t, source))
+                        .unwrap_or_default(),
+                )
+            } else {
+                (Some(p), String::new())
+            };
         if let Some(name_node) = name_node.filter(|n| n.kind() == "identifier") {
-            params.push(NamedSlot { name: text(name_node, source).to_string(), type_text });
+            params.push(NamedSlot {
+                name: text(name_node, source).to_string(),
+                type_text,
+            });
         }
     }
     params
 }
 
-fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fields: &[NamedSlot]) -> Option<MethodDecl> {
+fn extract_method(
+    node: Node,
+    source: &[u8],
+    file: &Path,
+    owner_type: &str,
+    fields: &[NamedSlot],
+) -> Option<MethodDecl> {
     let name_node = node.child_by_field_name("name")?;
     let name = text(name_node, source).to_string();
-    let return_type_text = node.child_by_field_name("return_type").map(|t| annotation_type_text(t, source));
+    let return_type_text = node
+        .child_by_field_name("return_type")
+        .map(|t| annotation_type_text(t, source));
 
-    let params = node.child_by_field_name("parameters").map(|p| extract_params(p, source)).unwrap_or_default();
+    let params = node
+        .child_by_field_name("parameters")
+        .map(|p| extract_params(p, source))
+        .unwrap_or_default();
 
     let mut own_field_accesses = Vec::new();
     let mut foreign_accesses = Vec::new();
     let mut chains = Vec::new();
     let mut trivial_body = false;
     if let Some(body) = node.child_by_field_name("body") {
-        walk_accesses(body, source, fields, &params, &mut own_field_accesses, &mut foreign_accesses);
+        walk_accesses(
+            body,
+            source,
+            fields,
+            &params,
+            &mut own_field_accesses,
+            &mut foreign_accesses,
+        );
         walk_chains(body, source, &mut chains);
         trivial_body = is_trivial_body(body, source);
     }
@@ -183,15 +238,28 @@ fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fiel
     })
 }
 
-fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[NamedSlot], own: &mut Vec<AccessRef>, foreign: &mut Vec<ForeignAccessRef>) {
+fn walk_accesses(
+    node: Node,
+    source: &[u8],
+    fields: &[NamedSlot],
+    params: &[NamedSlot],
+    own: &mut Vec<AccessRef>,
+    foreign: &mut Vec<ForeignAccessRef>,
+) {
     match node.kind() {
         "member_expression" => {
-            if let (Some(object), Some(property)) = (node.child_by_field_name("object"), node.child_by_field_name("property")) {
+            if let (Some(object), Some(property)) = (
+                node.child_by_field_name("object"),
+                node.child_by_field_name("property"),
+            ) {
                 let member_name = text(property, source).to_string();
                 let line = line_of(node);
                 if object.kind() == "this" {
                     if fields.iter().any(|f| f.name == member_name) {
-                        own.push(AccessRef { field_name: member_name, line });
+                        own.push(AccessRef {
+                            field_name: member_name,
+                            line,
+                        });
                     }
                 } else if object.kind() == "identifier" {
                     let receiver_name = text(object, source).to_string();
@@ -200,10 +268,19 @@ fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[Name
                     // `call_expression` — skip recording it as a plain
                     // field-style access here so the call-expression arm
                     // below records it once, as a call, not twice.
-                    let is_call_target = node.parent().is_some_and(|p| p.kind() == "call_expression" && p.child_by_field_name("function").is_some_and(|f| f.id() == node.id()));
+                    let is_call_target = node.parent().is_some_and(|p| {
+                        p.kind() == "call_expression"
+                            && p.child_by_field_name("function")
+                                .is_some_and(|f| f.id() == node.id())
+                    });
                     if !is_call_target {
                         if let Some(param) = params.iter().find(|p| p.name == receiver_name) {
-                            foreign.push(ForeignAccessRef { receiver_name, receiver_type: Some(param.type_text.clone()), member_name, line });
+                            foreign.push(ForeignAccessRef {
+                                receiver_name,
+                                receiver_type: Some(param.type_text.clone()),
+                                member_name,
+                                line,
+                            });
                         }
                     }
                 }
@@ -212,12 +289,20 @@ fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[Name
         "call_expression" => {
             if let Some(function) = node.child_by_field_name("function") {
                 if function.kind() == "member_expression" {
-                    if let (Some(object), Some(property)) = (function.child_by_field_name("object"), function.child_by_field_name("property")) {
+                    if let (Some(object), Some(property)) = (
+                        function.child_by_field_name("object"),
+                        function.child_by_field_name("property"),
+                    ) {
                         if object.kind() == "identifier" {
                             let receiver_name = text(object, source).to_string();
                             if let Some(param) = params.iter().find(|p| p.name == receiver_name) {
                                 let member_name = text(property, source).to_string();
-                                foreign.push(ForeignAccessRef { receiver_name, receiver_type: Some(param.type_text.clone()), member_name, line: line_of(node) });
+                                foreign.push(ForeignAccessRef {
+                                    receiver_name,
+                                    receiver_type: Some(param.type_text.clone()),
+                                    member_name,
+                                    line: line_of(node),
+                                });
                             }
                         }
                         // `this.foo()` (object.kind() == "this") is an
@@ -273,7 +358,12 @@ fn build_chain(node: Node, source: &[u8]) -> Option<CallChain> {
     loop {
         if current.kind() != "call_expression" {
             member_names_rev.reverse();
-            return Some(CallChain { root_text: text(current, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev });
+            return Some(CallChain {
+                root_text: text(current, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            });
         }
         let function = current.child_by_field_name("function")?;
         if function.kind() != "member_expression" {
@@ -281,9 +371,17 @@ fn build_chain(node: Node, source: &[u8]) -> Option<CallChain> {
                 return None;
             }
             member_names_rev.reverse();
-            return Some(CallChain { root_text: text(function, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev });
+            return Some(CallChain {
+                root_text: text(function, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            });
         }
-        let name_text = function.child_by_field_name("property").map(|n| text(n, source).to_string()).unwrap_or_default();
+        let name_text = function
+            .child_by_field_name("property")
+            .map(|n| text(n, source).to_string())
+            .unwrap_or_default();
         member_names_rev.push(name_text);
         current = function.child_by_field_name("object")?;
     }
@@ -296,7 +394,9 @@ mod tests {
 
     fn parse_ts(source: &str) -> (tree_sitter::Tree, Vec<u8>) {
         let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()).unwrap();
+        parser
+            .set_language(&tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())
+            .unwrap();
         let tree = parser.parse(source, None).unwrap();
         (tree, source.as_bytes().to_vec())
     }
@@ -308,7 +408,9 @@ mod tests {
 
     fn extract_js(source: &str) -> Vec<TypeDecl> {
         let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&tree_sitter_javascript::LANGUAGE.into()).unwrap();
+        parser
+            .set_language(&tree_sitter_javascript::LANGUAGE.into())
+            .unwrap();
         let tree = parser.parse(source, None).unwrap();
         extract_types(&tree, source.as_bytes(), &PathBuf::from("Sample.js"))
     }
@@ -319,13 +421,28 @@ mod tests {
         assert_eq!(types.len(), 1);
         let widget = &types[0];
         assert_eq!(widget.name, "Widget");
-        assert_eq!(widget.fields, vec![
-            NamedSlot { name: "quantity".into(), type_text: "number".into() },
-            NamedSlot { name: "name".into(), type_text: "string".into() },
-        ]);
+        assert_eq!(
+            widget.fields,
+            vec![
+                NamedSlot {
+                    name: "quantity".into(),
+                    type_text: "number".into()
+                },
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "string".into()
+                },
+            ]
+        );
         assert_eq!(widget.methods.len(), 1);
         assert_eq!(widget.methods[0].name, "total");
-        assert_eq!(widget.methods[0].own_field_accesses, vec![AccessRef { field_name: "quantity".into(), line: 6 }]);
+        assert_eq!(
+            widget.methods[0].own_field_accesses,
+            vec![AccessRef {
+                field_name: "quantity".into(),
+                line: 6
+            }]
+        );
     }
 
     #[test]
@@ -336,26 +453,49 @@ mod tests {
         // assigned only in the constructor aren't picked up by this
         // extractor (same "no scope resolution" limitation as everywhere
         // else in this model); the method itself still extracts cleanly.
-        assert_eq!(types[0].methods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), vec!["constructor", "total"]);
+        assert_eq!(
+            types[0]
+                .methods
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["constructor", "total"]
+        );
     }
 
     #[test]
     fn classifies_a_parameter_field_access_as_foreign() {
-        let types = extract("class W {\n    f(c: Customer): number {\n        return c.balance;\n    }\n}\n");
+        let types = extract(
+            "class W {\n    f(c: Customer): number {\n        return c.balance;\n    }\n}\n",
+        );
         let method = &types[0].methods[0];
-        assert_eq!(method.foreign_accesses, vec![ForeignAccessRef {
-            receiver_name: "c".into(), receiver_type: Some("Customer".into()), member_name: "balance".into(), line: 3,
-        }]);
+        assert_eq!(
+            method.foreign_accesses,
+            vec![ForeignAccessRef {
+                receiver_name: "c".into(),
+                receiver_type: Some("Customer".into()),
+                member_name: "balance".into(),
+                line: 3,
+            }]
+        );
         assert!(method.own_field_accesses.is_empty());
     }
 
     #[test]
     fn classifies_a_parameter_method_invocation_as_foreign() {
-        let types = extract("class W {\n    f(c: Customer): number {\n        return c.getBalance();\n    }\n}\n");
+        let types = extract(
+            "class W {\n    f(c: Customer): number {\n        return c.getBalance();\n    }\n}\n",
+        );
         let method = &types[0].methods[0];
-        assert_eq!(method.foreign_accesses, vec![ForeignAccessRef {
-            receiver_name: "c".into(), receiver_type: Some("Customer".into()), member_name: "getBalance".into(), line: 3,
-        }]);
+        assert_eq!(
+            method.foreign_accesses,
+            vec![ForeignAccessRef {
+                receiver_name: "c".into(),
+                receiver_type: Some("Customer".into()),
+                member_name: "getBalance".into(),
+                line: 3,
+            }]
+        );
     }
 
     #[test]
@@ -366,7 +506,8 @@ mod tests {
 
     #[test]
     fn this_dot_field_matching_no_known_field_is_not_counted() {
-        let types = extract("class W {\n    f(): number {\n        return this.nonexistent;\n    }\n}\n");
+        let types =
+            extract("class W {\n    f(): number {\n        return this.nonexistent;\n    }\n}\n");
         assert!(types[0].methods[0].own_field_accesses.is_empty());
     }
 
@@ -385,10 +526,19 @@ mod tests {
     fn method_params_and_return_type_are_captured_as_raw_text() {
         let types = extract("class W {\n    check(x: number, name: string): boolean {\n        return true;\n    }\n}\n");
         let method = &types[0].methods[0];
-        assert_eq!(method.params, vec![
-            NamedSlot { name: "x".into(), type_text: "number".into() },
-            NamedSlot { name: "name".into(), type_text: "string".into() },
-        ]);
+        assert_eq!(
+            method.params,
+            vec![
+                NamedSlot {
+                    name: "x".into(),
+                    type_text: "number".into()
+                },
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "string".into()
+                },
+            ]
+        );
         assert_eq!(method.return_type_text, Some("boolean".into()));
     }
 
@@ -404,14 +554,26 @@ mod tests {
     fn a_message_chain_is_recorded_as_a_single_maximal_chain_not_split_into_shorter_ones() {
         let types = extract("class W {\n    owner: Owner;\n    f(): string {\n        return this.owner.getAddress().getCity().toUpperCase();\n    }\n}\n");
         let chains = &types[0].methods[0].chains;
-        assert_eq!(chains.len(), 1, "expected exactly one maximal chain, got {chains:?}");
+        assert_eq!(
+            chains.len(),
+            1,
+            "expected exactly one maximal chain, got {chains:?}"
+        );
         assert_eq!(chains[0].depth, 3);
-        assert_eq!(chains[0].member_names, vec!["getAddress".to_string(), "getCity".to_string(), "toUpperCase".to_string()]);
+        assert_eq!(
+            chains[0].member_names,
+            vec![
+                "getAddress".to_string(),
+                "getCity".to_string(),
+                "toUpperCase".to_string()
+            ]
+        );
     }
 
     #[test]
     fn a_lone_method_call_is_a_depth_one_chain() {
-        let types = extract("class W {\n    f(c: Customer): void {\n        c.getBalance();\n    }\n}\n");
+        let types =
+            extract("class W {\n    f(c: Customer): void {\n        c.getBalance();\n    }\n}\n");
         let chains = &types[0].methods[0].chains;
         assert_eq!(chains.len(), 1);
         assert_eq!(chains[0].depth, 1);
@@ -456,7 +618,9 @@ mod tests {
 
     #[test]
     fn a_real_method_body_is_not_trivial() {
-        let types = extract("class Sub extends Base {\n    save(): void {\n        this.persist();\n    }\n}\n");
+        let types = extract(
+            "class Sub extends Base {\n    save(): void {\n        this.persist();\n    }\n}\n",
+        );
         assert!(!types[0].methods[0].is_trivial_body);
     }
 }

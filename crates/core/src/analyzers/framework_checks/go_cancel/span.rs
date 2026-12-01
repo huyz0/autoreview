@@ -107,21 +107,31 @@ impl Scope<'_, '_> {
         (self.text(method) == "Start" && self.tracer(object, assignment)).then_some((binding, call))
     }
 
-    fn discarded_parent<'tree>(&self, call: Node<'tree>, body: Node<'tree>) -> Option<(Node<'tree>, Node<'_>)> {
+    fn discarded_parent<'tree>(
+        &self,
+        call: Node<'tree>,
+        body: Node<'tree>,
+    ) -> Option<(Node<'tree>, Node<'_>)> {
         let fresh = call.child_by_field_name("arguments")?.named_child(0)?;
         let (package, method) = selector(fresh)?;
-        if !self.contexts.contains(self.text(package)) || self.locals.contains(self.text(package))
+        if !self.contexts.contains(self.text(package))
+            || self.locals.contains(self.text(package))
             || !matches!(self.text(method), "Background" | "TODO")
             || std::iter::successors(call.parent(), |node| node.parent())
-                .take_while(|node| *node != body).any(|node| node.kind() == "func_literal")
+                .take_while(|node| *node != body)
+                .any(|node| node.kind() == "func_literal")
         {
             return None;
         }
         let body_locals = local_names(body, &self.file.source);
-        let mut parameters = self.function.child_by_field_name("parameters").into_iter()
+        let mut parameters = self
+            .function
+            .child_by_field_name("parameters")
+            .into_iter()
             .flat_map(children)
             .filter(|param| {
-                self.field(*param, "type").and_then(|ty| ty.rsplit_once('.'))
+                self.field(*param, "type")
+                    .and_then(|ty| ty.rsplit_once('.'))
                     .is_some_and(|(pkg, ty)| ty == "Context" && self.contexts.contains(pkg))
             })
             .flat_map(children)

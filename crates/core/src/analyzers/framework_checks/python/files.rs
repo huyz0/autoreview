@@ -1,0 +1,349 @@
+use std::collections::HashMap;
+use std::path::Path;
+
+use tree_sitter::Node;
+
+use super::arguments::{argument_at, Argument};
+use super::bindings::Bindings;
+use super::calls::local_module;
+use super::{
+    children, descendants, location, text, unparenthesized, AgentFinding, PythonBindings, Rule,
+};
+
+pub(super) const WRITE_READ_ONLY: Rule = Rule {
+    id: "python-write-to-read-only-file",
+    category: "correctness",
+    subcategories: &["correctness.file-io"],
+    title: "Python writes to a read-only file handle",
+    message: "This handle was opened in read-only mode. Choose a mode that permits the intended write, or open a separate output file.",
+    reference: "https://docs.python.org/3/library/functions.html#open",
+};
+
+pub(super) const REOPEN_BEFORE_CLOSE: Rule = Rule {
+    id: "python-replaces-open-file-handle",
+    title: "Python replaces a file handle before closing it",
+    message: "The earlier handle is replaced without an observed close in this block. Close it before reuse or use separate with blocks.",
+    reference: "https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files",
+    ..WRITE_READ_ONLY
+};
+
+pub(super) struct FileChecks<'a, 'tree> {
+    pub project: &'a Path,
+    pub path: &'a str,
+    pub source: &'a str,
+    pub bindings: &'a Bindings<'a, 'tree>,
+}
+
+impl<'tree> FileChecks<'_, 'tree> {
+    pub(super) fn write(&self, call: Node<'tree>) -> Option<AgentFinding> {
+        let method = unparenthesized(call.child_by_field_name("function")?);
+        if method.kind() != "attribute"
+            || !matches!(
+                text(method.child_by_field_name("attribute")?, self.source),
+                "write" | "writelines" | "truncate"
+            )
+        {
+            return None;
+        }
+        let receiver = method.child_by_field_name("object")?;
+        let (open, aliases) = self.bindings.call_origin(receiver)?;
+        let opener = self.opener(open)?;
+        if !self.is_read_only(open, opener.mode_position) {
+            return None;
+        }
+        let related =
+            [open]
+                .into_iter()
+                .chain(aliases.into_iter().filter(|statement| {
+                    statement.start_position().row != open.start_position().row
+                }))
+                .chain(opener.import)
+                .map(|node| location(self.path, node, self.source))
+                .collect();
+        Some(WRITE_READ_ONLY.finding(location(self.path, method, self.source), related))
+    }
+
+    pub(super) fn replacements(&self, suite: Node<'tree>, findings: &mut Vec<AgentFinding>) {
+        let mut handles = HashMap::<&str, (Node<'tree>, Option<Node<'tree>>)>::new();
+        for statement in children(suite) {
+            if matches!(
+                statement.kind(),
+                "return_statement" | "raise_statement" | "break_statement" | "continue_statement"
+            ) {
+                break;
+            }
+            let candidate = self.open_assignment(statement);
+            if !handles.is_empty() {
+                for node in descendants(statement).filter(|node| node.kind() == "identifier") {
+                    let name = text(node, self.source);
+                    if candidate.is_some_and(|(binding, _, _)| binding == node)
+                        || !handles.contains_key(name)
+                        || is_local_file_use(node, self.source)
+                    {
+                        continue;
+                    }
+                    // A possible close, escape, or reassignment ends the local proof.
+                    handles.remove(name);
+                }
+            }
+            let Some((binding, new, import)) = candidate else {
+                continue;
+            };
+            if let Some((previous, previous_import)) =
+                handles.insert(text(binding, self.source), (new, import))
+            {
+                let related = [Some(previous), previous_import, import]
+                    .into_iter()
+                    .flatten()
+                    .map(|node| location(self.path, node, self.source))
+                    .collect();
+                findings.push(
+                    REOPEN_BEFORE_CLOSE.finding(location(self.path, new, self.source), related),
+                );
+            }
+        }
+    }
+
+    fn open_assignment(
+        &self,
+        statement: Node<'tree>,
+    ) -> Option<(Node<'tree>, Node<'tree>, Option<Node<'tree>>)> {
+        if statement.kind() != "expression_statement" {
+            return None;
+        }
+        let assignment = children(statement).find(|node| !node.is_extra())?;
+        if assignment.kind() != "assignment" {
+            return None;
+        }
+        let binding = assignment.child_by_field_name("left")?;
+        if binding.kind() != "identifier" || self.bindings.redirected(binding) {
+            return None;
+        }
+        let open = unparenthesized(assignment.child_by_field_name("right")?);
+        let opener = self.opener(open)?;
+        Some((binding, open, opener.import))
+    }
+
+    fn opener(&self, call: Node<'tree>) -> Option<Opener<'tree>> {
+        if call.kind() != "call" {
+            return None;
+        }
+        let callee = unparenthesized(call.child_by_field_name("function")?);
+        if let Some(target) = self.bindings.resolve(callee) {
+            return matches!(
+                target.name.as_str(),
+                "open" | "builtins.open" | "io.open" | "_io.open"
+            )
+            .then_some(Opener {
+                mode_position: 1,
+                import: target.import,
+            });
+        }
+        let attribute = callee.child_by_field_name("attribute")?;
+        if text(attribute, self.source) != "open" {
+            return None;
+        }
+        let (path, _) = self
+            .bindings
+            .call_origin(callee.child_by_field_name("object")?)?;
+        let target = self
+            .bindings
+            .resolve(path.child_by_field_name("function")?)?;
+        (matches!(
+            target.name.as_str(),
+            "pathlib.Path" | "pathlib.PosixPath" | "pathlib.WindowsPath"
+        ) && !local_module(self.project, self.path, &target.name))
+        .then_some(Opener {
+            mode_position: 0,
+            import: target.import,
+        })
+    }
+
+    fn is_read_only(&self, call: Node<'tree>, mode_position: usize) -> bool {
+        if mode_position != 0
+            && !matches!(
+                argument_at(call, 0, "file", self.source),
+                Some(Argument::Value(_))
+            )
+        {
+            return false;
+        }
+        match argument_at(call, mode_position, "mode", self.source) {
+            Some(Argument::Omitted) => true,
+            Some(Argument::Value(value)) => literal_mode(unparenthesized(value), self.source)
+                .is_some_and(|mode| matches!(mode.as_str(), "r" | "rb" | "br" | "rt" | "tr")),
+            None => false,
+        }
+    }
+}
+
+struct Opener<'tree> {
+    mode_position: usize,
+    import: Option<Node<'tree>>,
+}
+
+fn literal_mode(node: Node<'_>, source: &str) -> Option<String> {
+    match node.kind() {
+        "string" => {
+            let mut parts = children(node);
+            let opening = text(parts.next()?, source);
+            if !opening.starts_with(['\'', '"', 'u', 'U', 'r', 'R']) {
+                return None;
+            }
+            let content = parts.next()?;
+            (content.kind() == "string_content").then(|| text(content, source).to_owned())
+        }
+        "concatenated_string" => children(node)
+            .filter(|part| !part.is_extra())
+            .map(|part| literal_mode(part, source))
+            .collect::<Option<String>>(),
+        _ => None,
+    }
+}
+
+fn is_local_file_use(node: Node<'_>, source: &str) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if parent.kind() == "keyword_argument" && parent.child_by_field_name("name") == Some(node) {
+        return true;
+    }
+    if parent.kind() != "attribute" {
+        return false;
+    }
+    let Some(attribute) = parent.child_by_field_name("attribute") else {
+        return false;
+    };
+    if attribute == node {
+        // The property spelling itself is not a reference to the local.
+        return true;
+    }
+    parent.parent().is_some_and(|call| {
+        call.kind() == "call"
+            && call.child_by_field_name("function") == Some(parent)
+            && matches!(
+                text(attribute, source),
+                "read"
+                    | "readline"
+                    | "readlines"
+                    | "write"
+                    | "writelines"
+                    | "seek"
+                    | "tell"
+                    | "flush"
+                    | "truncate"
+                    | "readable"
+                    | "writable"
+            )
+    })
+}
+
+fn is_django_file_response(target: &str) -> bool {
+    matches!(
+        target,
+        "django.http.FileResponse" | "django.http.response.FileResponse"
+    )
+}
+
+fn is_open_call(target: &str) -> bool {
+    matches!(target, "open" | "builtins.open" | "io.open" | "_io.open")
+}
+
+pub(super) fn path_model<'t>(
+    file: &PythonBindings<'_, 't>,
+    call: Node<'t>,
+    target: &str,
+) -> Option<autoreview_dataflow::lower::python::CallModel> {
+    let operands = call.child_by_field_name("arguments")?;
+    let (argument, project_return) = if is_open_call(target) {
+        let super::arguments::Argument::Value(path) =
+            super::arguments::argument_at(call, 0, "file", file.source)?
+        else {
+            return None;
+        };
+        (Some(path), true)
+    } else if is_django_file_response(target) {
+        let stream =
+            django_file_origin(file, call, target).and_then(|_| file_response_stream(file, call));
+        (stream, false)
+    } else {
+        return None;
+    };
+    let bound_arguments = children(operands)
+        .filter(|node| !node.is_extra())
+        .enumerate()
+        .filter_map(|(index, arg)| {
+            let value = if arg.kind() == "keyword_argument" {
+                arg.child_by_field_name("value")
+            } else {
+                Some(arg)
+            };
+            (argument.is_none() || argument != value).then_some(index)
+        })
+        .collect();
+    Some(autoreview_dataflow::lower::python::CallModel {
+        bound_arguments,
+        result_from_receiver_and_unbound: project_return,
+    })
+}
+
+fn file_response_stream<'t>(file: &PythonBindings<'_, 't>, call: Node<'t>) -> Option<Node<'t>> {
+    match super::arguments::argument_at(call, 0, "streaming_content", file.source)? {
+        super::arguments::Argument::Value(stream) => Some(stream),
+        _ => None,
+    }
+}
+
+pub(super) fn django_file_origin<'t>(
+    file: &PythonBindings<'_, 't>,
+    call: Node<'t>,
+    target: &str,
+) -> Option<(Node<'t>, Vec<Node<'t>>)> {
+    if !is_django_file_response(target) {
+        return None;
+    }
+    let stream = file_response_stream(file, call)?;
+    let mut open = unparenthesized(stream);
+    let mut declarations = Vec::new();
+    // Earlier uses might close the stream or let it escape.
+    while open.kind() == "identifier" {
+        let (origin, declaration) = file
+            .bindings
+            .private_local_binding(open, call.start_byte())?;
+        declarations.push(declaration);
+        open = origin;
+    }
+    if open.kind() != "call" {
+        return None;
+    }
+    let target = file.resolve(open.child_by_field_name("function")?)?;
+    if !is_open_call(&target) {
+        return None;
+    }
+    let Argument::Value(path) = argument_at(open, 0, "file", file.source)? else {
+        return None;
+    };
+    if let Argument::Value(mode) = argument_at(open, 1, "mode", file.source)? {
+        let mode = super::arguments::static_value(&file.bindings, mode).0;
+        if !literal_mode(mode, file.source).is_some_and(|mode| readable_mode(&mode)) {
+            return None;
+        }
+    }
+    declarations.extend(super::arguments::static_value(&file.bindings, path).1);
+    Some((open, declarations))
+}
+
+fn readable_mode(mode: &str) -> bool {
+    let mut primary = None;
+    let mut representation = false;
+    let mut update = false;
+    for flag in mode.bytes() {
+        match flag {
+            b'r' | b'w' | b'x' | b'a' if primary.is_none() => primary = Some(flag),
+            b't' | b'b' if !representation => representation = true,
+            b'+' if !update => update = true,
+            _ => return false,
+        }
+    }
+    primary.is_some_and(|flag| flag == b'r' || update)
+}

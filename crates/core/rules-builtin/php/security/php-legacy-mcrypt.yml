@@ -1,0 +1,46 @@
+id: php-legacy-mcrypt
+language: Php
+category: security
+severity: warning
+message: This code uses PHP's legacy mcrypt extension.
+metadata:
+  cwe: [CWE-327]
+  subcategory: [crypto.weak]
+  references:
+    - https://www.php.net/manual/en/book.mcrypt.php
+note: >-
+  Migrate to a supported authenticated encryption API such as Sodium, and plan migration of existing ciphertext.
+rule:
+  all:
+    - kind: function_call_expression
+    - any:
+        - has:
+            field: function
+            kind: qualified_name
+            regex: '^(?i:\\(?:mcrypt_(?:cbc|cfb|create_iv|decrypt|ecb|encrypt|enc_get_algorithms_name|enc_get_block_size|enc_get_iv_size|enc_get_key_size|enc_get_modes_name|enc_get_supported_key_sizes|enc_is_block_algorithm|enc_is_block_algorithm_mode|enc_is_block_mode|enc_self_test|generic_deinit|generic_end|get_block_size|get_cipher_name|get_iv_size|get_key_size|list_algorithms|list_modes|module_close|module_get_algo_block_size|module_get_algo_key_size|module_get_supported_key_sizes|module_is_block_algorithm|module_is_block_algorithm_mode|module_is_block_mode|module_open|module_self_test|ofb)|mcrypt_generic(?:_init)?|mdecrypt_generic))$'
+        - all:
+            - has:
+                field: function
+                kind: name
+                regex: '^(?i:(?:mcrypt_(?:cbc|cfb|create_iv|decrypt|ecb|encrypt|enc_get_algorithms_name|enc_get_block_size|enc_get_iv_size|enc_get_key_size|enc_get_modes_name|enc_get_supported_key_sizes|enc_is_block_algorithm|enc_is_block_algorithm_mode|enc_is_block_mode|enc_self_test|generic_deinit|generic_end|get_block_size|get_cipher_name|get_iv_size|get_key_size|list_algorithms|list_modes|module_close|module_get_algo_block_size|module_get_algo_key_size|module_get_supported_key_sizes|module_is_block_algorithm|module_is_block_algorithm_mode|module_is_block_mode|module_open|module_self_test|ofb)|mcrypt_generic(?:_init)?|mdecrypt_generic))$'
+            - not:
+                inside:
+                  kind: program
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: namespace_definition
+                      - all:
+                          - kind: function_definition
+                          - has:
+                              field: name
+                              regex: '^(?i:(?:mcrypt_(?:cbc|cfb|create_iv|decrypt|ecb|encrypt|enc_get_algorithms_name|enc_get_block_size|enc_get_iv_size|enc_get_key_size|enc_get_modes_name|enc_get_supported_key_sizes|enc_is_block_algorithm|enc_is_block_algorithm_mode|enc_is_block_mode|enc_self_test|generic_deinit|generic_end|get_block_size|get_cipher_name|get_iv_size|get_key_size|list_algorithms|list_modes|module_close|module_get_algo_block_size|module_get_algo_key_size|module_get_supported_key_sizes|module_is_block_algorithm|module_is_block_algorithm_mode|module_is_block_mode|module_open|module_self_test|ofb)|mcrypt_generic(?:_init)?|mdecrypt_generic))$'
+                      - all:
+                          - kind: namespace_use_declaration
+                          - regex: '(?is)^use\b.*\bfunction\b.*\b(?:mcrypt_(?:cbc|cfb|create_iv|decrypt|ecb|encrypt|enc_get_algorithms_name|enc_get_block_size|enc_get_iv_size|enc_get_key_size|enc_get_modes_name|enc_get_supported_key_sizes|enc_is_block_algorithm|enc_is_block_algorithm_mode|enc_is_block_mode|enc_self_test|generic_deinit|generic_end|get_block_size|get_cipher_name|get_iv_size|get_key_size|list_algorithms|list_modes|module_close|module_get_algo_block_size|module_get_algo_key_size|module_get_supported_key_sizes|module_is_block_algorithm|module_is_block_algorithm_mode|module_is_block_mode|module_open|module_self_test|ofb)|mcrypt_generic(?:_init)?|mdecrypt_generic)\b'
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: variadic_placeholder

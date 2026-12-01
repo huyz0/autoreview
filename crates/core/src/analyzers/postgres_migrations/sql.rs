@@ -52,13 +52,19 @@ impl<'s> Iterator for Tokens<'s> {
         let byte = *rest.as_bytes().first()?;
         let length = match byte {
             b'\'' | b'"' => quoted(rest.as_bytes(), 0, false),
-            b'e' | b'E' if rest.as_bytes().get(1) == Some(&b'\'') => quoted(rest.as_bytes(), 1, true),
+            b'e' | b'E' if rest.as_bytes().get(1) == Some(&b'\'') => {
+                quoted(rest.as_bytes(), 1, true)
+            }
             b'$' => dollar_string(rest).unwrap_or(1),
             byte if word(byte) => rest.bytes().take_while(|byte| word(*byte)).count(),
             _ => rest.chars().next()?.len_utf8(),
         };
         self.at += length;
-        Some(Token { text: &self.source[start..self.at], start, end: self.at })
+        Some(Token {
+            text: &self.source[start..self.at],
+            start,
+            end: self.at,
+        })
     }
 }
 
@@ -90,7 +96,10 @@ fn block_comment(bytes: &[u8]) -> usize {
     let mut at = 2;
     while let Some(pair) = bytes.get(at..at + 2) {
         match pair {
-            b"/*" => { depth += 1; at += 2; }
+            b"/*" => {
+                depth += 1;
+                at += 2;
+            }
             b"*/" => {
                 depth -= 1;
                 at += 2;
@@ -125,13 +134,19 @@ fn dollar_string(source: &str) -> Option<usize> {
     let delimiter_end = source[1..].find('$')? + 2;
     let tag = &source[1..delimiter_end - 1];
     if tag.starts_with(|ch: char| ch.is_ascii_digit())
-        || !tag.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        || !tag
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
     {
         return None;
     }
     let delimiter = &source[..delimiter_end];
     let after = &source[delimiter_end..];
-    Some(after.find(delimiter).map_or(source.len(), |offset| delimiter_end * 2 + offset))
+    Some(
+        after
+            .find(delimiter)
+            .map_or(source.len(), |offset| delimiter_end * 2 + offset),
+    )
 }
 
 #[cfg(test)]
@@ -150,6 +165,9 @@ CREATE UNIQUE INDEX
 "#;
         let findings = concurrent_indexes(source);
         assert_eq!(findings.len(), 1);
-        assert_eq!(&source[findings[0].clone()], "CREATE UNIQUE INDEX\n  CONCURRENTLY");
+        assert_eq!(
+            &source[findings[0].clone()],
+            "CREATE UNIQUE INDEX\n  CONCURRENTLY"
+        );
     }
 }

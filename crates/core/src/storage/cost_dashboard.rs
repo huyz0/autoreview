@@ -56,7 +56,10 @@ pub fn load_run_cost_records(history_dir: &Path) -> Vec<RunCostRecord> {
 /// `YYYY-MM-DD` string compares correctly against an RFC3339 prefix without
 /// needing a date-parsing dependency here.
 pub fn filter_since<'a>(records: &'a [RunCostRecord], since: &str) -> Vec<&'a RunCostRecord> {
-    records.iter().filter(|r| r.created_at.as_str() >= since).collect()
+    records
+        .iter()
+        .filter(|r| r.created_at.as_str() >= since)
+        .collect()
 }
 
 #[derive(Debug, Default)]
@@ -84,7 +87,10 @@ pub struct CostDashboard {
 /// uses), not by coalescing adjacent same-day entries, so out-of-order
 /// input can't silently fragment a day's total into multiple entries.
 pub fn summarize(records: &[&RunCostRecord]) -> CostDashboard {
-    let mut dashboard = CostDashboard { run_count: records.len(), ..Default::default() };
+    let mut dashboard = CostDashboard {
+        run_count: records.len(),
+        ..Default::default()
+    };
     let mut by_stage: HashMap<String, f64> = HashMap::new();
     let mut by_day: HashMap<String, f64> = HashMap::new();
 
@@ -95,7 +101,11 @@ pub fn summarize(records: &[&RunCostRecord]) -> CostDashboard {
         if let Some(usd) = record.total.usd {
             dashboard.any_usd_reported = true;
             dashboard.total_usd += usd;
-            let day = record.created_at.get(..10).unwrap_or(&record.created_at).to_string();
+            let day = record
+                .created_at
+                .get(..10)
+                .unwrap_or(&record.created_at)
+                .to_string();
             *by_day.entry(day).or_insert(0.0) += usd;
         }
         for (stage, entry) in &record.per_stage {
@@ -121,25 +131,66 @@ mod tests {
     use super::*;
     use autoreview_schema::RunCosts;
 
-    fn write_report(dir: &Path, run_id: &str, created_at: &str, total_usd: Option<f64>, per_stage: Vec<(&str, f64)>) {
+    fn write_report(
+        dir: &Path,
+        run_id: &str,
+        created_at: &str,
+        total_usd: Option<f64>,
+        per_stage: Vec<(&str, f64)>,
+    ) {
         let run_dir = dir.join("runs").join(run_id);
         std::fs::create_dir_all(&run_dir).unwrap();
         let report = ReviewReport {
-            run_id: run_id.into(), created_at: created_at.into(),
+            run_id: run_id.into(),
+            created_at: created_at.into(),
             costs: RunCosts {
-                total: CostEntry { input_tokens: 100, output_tokens: 50, usd: total_usd, wall_ms: 1000 },
-                per_stage: per_stage.into_iter().map(|(name, usd)| (name.to_string(), CostEntry { input_tokens: 10, output_tokens: 5, usd: Some(usd), wall_ms: 100 })).collect(),
+                total: CostEntry {
+                    input_tokens: 100,
+                    output_tokens: 50,
+                    usd: total_usd,
+                    wall_ms: 1000,
+                },
+                per_stage: per_stage
+                    .into_iter()
+                    .map(|(name, usd)| {
+                        (
+                            name.to_string(),
+                            CostEntry {
+                                input_tokens: 10,
+                                output_tokens: 5,
+                                usd: Some(usd),
+                                wall_ms: 100,
+                            },
+                        )
+                    })
+                    .collect(),
             },
             ..autoreview_test_support::sample_review_report()
         };
-        std::fs::write(run_dir.join("report.json"), serde_json::to_string(&report).unwrap()).unwrap();
+        std::fs::write(
+            run_dir.join("report.json"),
+            serde_json::to_string(&report).unwrap(),
+        )
+        .unwrap();
     }
 
     #[test]
     fn loads_and_sorts_records_oldest_first() {
         let dir = tempfile::tempdir().unwrap();
-        write_report(dir.path(), "run-2", "2026-07-13T00:00:00Z", Some(0.50), vec![]);
-        write_report(dir.path(), "run-1", "2026-07-12T00:00:00Z", Some(0.25), vec![]);
+        write_report(
+            dir.path(),
+            "run-2",
+            "2026-07-13T00:00:00Z",
+            Some(0.50),
+            vec![],
+        );
+        write_report(
+            dir.path(),
+            "run-1",
+            "2026-07-12T00:00:00Z",
+            Some(0.25),
+            vec![],
+        );
         let records = load_run_cost_records(dir.path());
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].run_id, "run-1");
@@ -155,9 +206,19 @@ mod tests {
     #[test]
     fn a_corrupt_report_is_skipped_not_fatal() {
         let dir = tempfile::tempdir().unwrap();
-        write_report(dir.path(), "run-good", "2026-07-12T00:00:00Z", Some(0.25), vec![]);
+        write_report(
+            dir.path(),
+            "run-good",
+            "2026-07-12T00:00:00Z",
+            Some(0.25),
+            vec![],
+        );
         std::fs::create_dir_all(dir.path().join("runs").join("run-bad")).unwrap();
-        std::fs::write(dir.path().join("runs").join("run-bad").join("report.json"), "not json").unwrap();
+        std::fs::write(
+            dir.path().join("runs").join("run-bad").join("report.json"),
+            "not json",
+        )
+        .unwrap();
         let records = load_run_cost_records(dir.path());
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].run_id, "run-good");
@@ -166,8 +227,32 @@ mod tests {
     #[test]
     fn filter_since_keeps_only_records_on_or_after_the_given_day() {
         let records = vec![
-            RunCostRecord { run_id: "a".into(), created_at: "2026-07-10T00:00:00Z".into(), base_ref: "m".into(), head_ref: "h".into(), total: CostEntry { input_tokens: 0, output_tokens: 0, usd: None, wall_ms: 0 }, per_stage: HashMap::new() },
-            RunCostRecord { run_id: "b".into(), created_at: "2026-07-15T00:00:00Z".into(), base_ref: "m".into(), head_ref: "h".into(), total: CostEntry { input_tokens: 0, output_tokens: 0, usd: None, wall_ms: 0 }, per_stage: HashMap::new() },
+            RunCostRecord {
+                run_id: "a".into(),
+                created_at: "2026-07-10T00:00:00Z".into(),
+                base_ref: "m".into(),
+                head_ref: "h".into(),
+                total: CostEntry {
+                    input_tokens: 0,
+                    output_tokens: 0,
+                    usd: None,
+                    wall_ms: 0,
+                },
+                per_stage: HashMap::new(),
+            },
+            RunCostRecord {
+                run_id: "b".into(),
+                created_at: "2026-07-15T00:00:00Z".into(),
+                base_ref: "m".into(),
+                head_ref: "h".into(),
+                total: CostEntry {
+                    input_tokens: 0,
+                    output_tokens: 0,
+                    usd: None,
+                    wall_ms: 0,
+                },
+                per_stage: HashMap::new(),
+            },
         ];
         let filtered = filter_since(&records, "2026-07-12");
         assert_eq!(filtered.len(), 1);
@@ -177,8 +262,20 @@ mod tests {
     #[test]
     fn summarize_sums_totals_and_reports_whether_any_run_had_usd() {
         let dir = tempfile::tempdir().unwrap();
-        write_report(dir.path(), "run-1", "2026-07-12T00:00:00Z", Some(1.00), vec![("triage", 0.10), ("verify", 0.20)]);
-        write_report(dir.path(), "run-2", "2026-07-12T00:00:00Z", Some(2.00), vec![("triage", 0.30)]);
+        write_report(
+            dir.path(),
+            "run-1",
+            "2026-07-12T00:00:00Z",
+            Some(1.00),
+            vec![("triage", 0.10), ("verify", 0.20)],
+        );
+        write_report(
+            dir.path(),
+            "run-2",
+            "2026-07-12T00:00:00Z",
+            Some(2.00),
+            vec![("triage", 0.30)],
+        );
         let records = load_run_cost_records(dir.path());
         let refs: Vec<&RunCostRecord> = records.iter().collect();
         let dashboard = summarize(&refs);
@@ -200,7 +297,10 @@ mod tests {
         let dashboard = summarize(&refs);
         assert!(!dashboard.any_usd_reported);
         assert_eq!(dashboard.total_usd, 0.0);
-        assert_eq!(dashboard.total_input_tokens, 100, "token totals must still aggregate even with no usd reported");
+        assert_eq!(
+            dashboard.total_input_tokens, 100,
+            "token totals must still aggregate even with no usd reported"
+        );
     }
 
     #[test]
@@ -209,9 +309,45 @@ mod tests {
         // required to route through `load_run_cost_records`'s sort, so this
         // constructs out-of-order, non-adjacent same-day records by hand to
         // prove day totals bucket by day rather than by adjacency.
-        let a = RunCostRecord { run_id: "a".into(), created_at: "2026-07-12T09:00:00Z".into(), base_ref: "m".into(), head_ref: "h".into(), total: CostEntry { input_tokens: 0, output_tokens: 0, usd: Some(1.0), wall_ms: 0 }, per_stage: HashMap::new() };
-        let b = RunCostRecord { run_id: "b".into(), created_at: "2026-07-13T09:00:00Z".into(), base_ref: "m".into(), head_ref: "h".into(), total: CostEntry { input_tokens: 0, output_tokens: 0, usd: Some(5.0), wall_ms: 0 }, per_stage: HashMap::new() };
-        let c = RunCostRecord { run_id: "c".into(), created_at: "2026-07-12T15:00:00Z".into(), base_ref: "m".into(), head_ref: "h".into(), total: CostEntry { input_tokens: 0, output_tokens: 0, usd: Some(2.0), wall_ms: 0 }, per_stage: HashMap::new() };
+        let a = RunCostRecord {
+            run_id: "a".into(),
+            created_at: "2026-07-12T09:00:00Z".into(),
+            base_ref: "m".into(),
+            head_ref: "h".into(),
+            total: CostEntry {
+                input_tokens: 0,
+                output_tokens: 0,
+                usd: Some(1.0),
+                wall_ms: 0,
+            },
+            per_stage: HashMap::new(),
+        };
+        let b = RunCostRecord {
+            run_id: "b".into(),
+            created_at: "2026-07-13T09:00:00Z".into(),
+            base_ref: "m".into(),
+            head_ref: "h".into(),
+            total: CostEntry {
+                input_tokens: 0,
+                output_tokens: 0,
+                usd: Some(5.0),
+                wall_ms: 0,
+            },
+            per_stage: HashMap::new(),
+        };
+        let c = RunCostRecord {
+            run_id: "c".into(),
+            created_at: "2026-07-12T15:00:00Z".into(),
+            base_ref: "m".into(),
+            head_ref: "h".into(),
+            total: CostEntry {
+                input_tokens: 0,
+                output_tokens: 0,
+                usd: Some(2.0),
+                wall_ms: 0,
+            },
+            per_stage: HashMap::new(),
+        };
 
         // Deliberately out of chronological order: a (07-12), b (07-13), c (07-12) again.
         let dashboard = summarize(&[&a, &b, &c]);

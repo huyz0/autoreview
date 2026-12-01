@@ -19,6 +19,2297 @@ fn scan(sources: &[(&str, &str)], changed: &[&str]) -> Vec<autoreview_schema::Ag
 }
 
 #[test]
+fn go_package_call_checks_require_resolved_imports_and_unsafe_arguments() {
+    let source = r#"
+package fixture
+import (
+    web "net/http"
+    _ "net/http/pprof"
+    wire "golang.org/x/crypto/ssh"
+    files "os"
+    legacy "io/ioutil"
+)
+var callback = wire.InsecureIgnoreHostKey() // ssh
+func listeners(addr string) {
+    _ = web.ListenAndServe(":8080", nil) // pprof
+    _ = web.ListenAndServe("", web.DefaultServeMux) // pprof
+    _ = web.ListenAndServeTLS("[::]:443", cert, key, nil) // pprof
+    _ = web.ListenAndServe("192.0.2.1:8080", web.DefaultServeMux) // pprof
+    _ = web.ListenAndServe("localhost:8080", nil)
+    _ = web.ListenAndServe("127.0.1.1:8080", nil)
+    _ = web.ListenAndServe("[::1]:8080", nil)
+    _ = web.ListenAndServe("[::ffff:127.0.0.1]:8080", nil)
+    _ = web.ListenAndServe("::0:8080", nil)
+    _ = web.ListenAndServe(":65536", nil)
+    _ = web.ListenAndServe(addr, nil)
+    _ = web.ListenAndServe(":8080", web.NewServeMux())
+    _ = web.ListenAndServeTLS(":443", cert, key, customMux)
+}
+func storage(name string) {
+    _, _ = files.Create("/tmp/demo") // temp
+    _ = files.WriteFile(`/var/tmp/demo`, nil, 0600) // temp
+    _ = legacy.WriteFile("/tmp/demo", nil, 0600) // temp
+    _, _ = files.CreateTemp("/tmp", "demo")
+    _, _ = files.Open("/tmp/demo")
+    _, _ = files.Create("/srv/demo")
+    _, _ = files.Create("/tmp/..")
+    _, _ = files.Create("/tmp/service-private/demo")
+    _, _ = files.Create(name)
+    _ = wire.FixedHostKey(trusted)
+}
+func shadow(web TestHTTP, wire TestSSH, files TestFiles) {
+    _ = web.ListenAndServe(":8080", nil)
+    _ = wire.InsecureIgnoreHostKey()
+    _, _ = files.Create("/tmp/demo")
+}
+"#;
+    let unrelated = r#"
+package fixture
+import (
+    web "net/http"
+    wire "example.com/ssh"
+    files "example.com/os"
+)
+func start() {
+    _ = web.ListenAndServe(":8080", nil)
+    _ = wire.InsecureIgnoreHostKey()
+    _, _ = files.Create("/tmp/demo")
+}
+"#;
+    let findings = scan(
+        &[("main.go", source), ("unrelated/main.go", unrelated)],
+        &["main.go", "unrelated/main.go"],
+    );
+    for (id, marker) in [
+        ("go-pprof-non-loopback-default-mux", "// pprof"),
+        ("go-ssh-host-key-verification-disabled", "// ssh"),
+        ("go-predictable-shared-temp-file", "// temp"),
+    ] {
+        let matching: Vec<_> = findings
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+            .collect();
+        let actual: Vec<_> = matching
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                )
+            })
+            .collect();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.ends_with(marker))
+            .map(|(index, _)| ("main.go", (index + 1) as u32))
+            .collect();
+        assert_eq!(actual, expected, "{id}");
+        if id == "go-pprof-non-loopback-default-mux" {
+            assert!(matching.iter().all(|finding| finding
+                .related_locations
+                .iter()
+                .flatten()
+                .any(|related| related.path == "main.go" && related.range.start_line == 5)));
+        }
+    }
+}
+
+#[test]
+fn boto3_credentials_resolve_sdk_calls_and_redact_literal_values() {
+    let source = r#"
+import os
+import boto3
+from boto3 import client
+from boto3.session import Session as AwsSession
+
+access = "AKIAABCDEFGH12345678"
+secret = "AbCdEfGhIjKlMnOpQrSt" "UvWxYz0123456789+/AB"
+token = "LocalSample0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+client("s3", aws_access_key_id=access)  # report
+session = AwsSession(None, secret)  # report
+session.resource("s3", aws_session_token=token)  # report
+api = boto3.session
+api.Session(aws_access_key_id=access)  # report
+client("s3", aws_access_key_id="AKIAXXXXXXXXXXXXXXXX")
+client("s3", aws_secret_access_key="XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+AwsSession(profile_name="local")
+client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"])
+other.client("s3", aws_access_key_id=access)
+"#;
+    let findings = scan(
+        &[
+            ("credentials.py", source),
+            ("shadowed/boto3.py", "def client(*args, **kwargs): pass"),
+            ("shadowed/app.py", source),
+        ],
+        &["credentials.py", "shadowed/app.py"],
+    );
+    let hits: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-boto3-hardcoded-credential")
+        })
+        .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|hit| (hit.location.path.as_str(), hit.location.range.start_line))
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| ("credentials.py", index as u32 + 1))
+        .collect();
+    assert_eq!(actual, expected);
+    let report = serde_json::to_string(&hits).unwrap();
+    assert!(report.contains("[redacted]"));
+    for value in [
+        "AKIAABCDEFGH12345678",
+        "AbCdEfGhIjKlMnOpQrSt",
+        "UvWxYz0123456789+/AB",
+        "LocalSample0123456789",
+    ] {
+        assert!(!report.contains(value));
+    }
+}
+
+#[test]
+fn react_migration_checks_resolve_real_imports_and_class_members() {
+    let source = r#"
+import * as DOM from 'react-dom';
+import {findDOMNode as getNode} from 'react-dom';
+import {Component as Base} from 'react';
+import React from 'react';
+import type {Component as FakeBase} from 'react';
+
+getNode(instance); // dom
+DOM['findDOMNode'](instance); // dom
+DOM[operation](instance);
+require('react-dom').findDOMNode(instance); // dom
+const {findDOMNode: localFind} = require('react-dom');
+localFind(instance); // dom
+
+function Shadowed(DOM, getNode, require, Base) {
+    DOM.findDOMNode(instance);
+    getNode(instance);
+    require('react-dom').findDOMNode(instance);
+    class Other extends Base { componentWillMount() {} }
+}
+class Example extends Base<{name: string}> {
+    componentWillReceiveProps() {} // lifecycle
+    ['componentWillUpdate']() {}
+    static componentWillMount() {}
+    componentDidMount() {}
+}
+class Older extends React.PureComponent {
+    UNSAFE_componentWillMount() {} // lifecycle
+}
+class Unrelated { componentWillMount() {} }
+class Unresolved extends FakeBase { componentWillMount() {} }
+"#;
+    let findings = scan(&[("screen.tsx", source)], &["screen.tsx"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, raw)| {
+            let rule = match raw.rsplit_once("// ")?.1 {
+                "dom" => "react-dom-find-dom-node",
+                "lifecycle" => "react-class-unsafe-lifecycle",
+                _ => return None,
+            };
+            Some((line as u32 + 1, rule))
+        })
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "react-dom-find-dom-node" | "react-class-unsafe-lifecycle"
+            )
+            .then_some((finding.location.range.start_line, id))
+        })
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn react_styled_component_check_requires_rendered_identity_and_resolved_factory() {
+    let source = r#"import make, {styled as css} from 'styled-components';
+const AtModule = make.section`color: red`;
+function Screen() {
+  const Panel = make.section`color: green`; // finding
+  return <div><Panel /></div>;
+}
+const Widget = () => {
+  const Wrapped = css(AtModule)`color: blue`; // finding
+  return <Wrapped />;
+};
+class Legacy {
+  render() {
+    const Body = css.div`color: white`; // finding
+    return <Body />;
+  }
+}
+function Shadow(make) {
+  const Local = make.div`color: black`;
+  return <Local />;
+}
+function Unused() {
+  const UnusedStyle = make.aside`color: black`;
+  return <AtModule />;
+}
+function Scope() {
+  const Style = css.main`color: black`;
+  {
+    const Style = AtModule;
+    return <Style />;
+  }
+}
+function Handler() {
+  const choose = () => {
+    const Local = make.div`color: yellow`;
+    return <Local />;
+  };
+  return <button onClick={choose} />;
+}
+"#;
+    let findings = scan(&[("screen.jsx", source)], &["screen.jsx"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("react-styled-component-created-during-render")
+        })
+        .map(|finding| {
+            (
+                finding.location.range.start_line,
+                finding.related_locations.as_ref().unwrap()[0]
+                    .snippet
+                    .as_str(),
+            )
+        })
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, source)| source.ends_with("// finding"))
+        .map(|(line, _)| line as u32 + 1)
+        .zip(["Panel", "Wrapped", "Body"])
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn python_finally_transfers_resolve_the_destination() {
+    let source = r#"def return_over_exception():
+    try:
+        work()
+    finally:
+        return 1
+
+def next_row(rows):
+    for row in rows:
+        try:
+            process(row)
+        finally:
+            for entry in row:
+                if entry:
+                    break
+            continue
+
+def loop_else(rows):
+    for row in rows:
+        try:
+            process(row)
+        finally:
+            while row:
+                consume(row)
+            else:
+                break
+
+def local_transfers(rows):
+    try:
+        work()
+    finally:
+        def helper():
+            return 2
+        class Nested:
+            def method(self):
+                return 3
+        for row in rows:
+            if row:
+                continue
+            break
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-control-flow-exits-finally")
+            );
+            let header = &finding.related_locations.as_ref().unwrap()[0];
+            assert_eq!(header.snippet, "finally");
+            (finding.location.range.start_line, header.range.start_line)
+        })
+        .collect();
+    assert_eq!(actual, [(5, 4), (15, 11), (25, 21)]);
+}
+
+#[test]
+fn python_identity_comparisons_use_adjacent_operands_and_preserve_intentional_checks() {
+    let source = r#"def check(status, enabled, sentinel, make):
+    a = status is status
+    b = ('ready') is not status
+    c = status is (not enabled)
+    d = status is sentinel is 'ready'
+    e = (status is
+         # Use identity with a text literal.
+         b'ok')
+    f = status is not (status)
+    assert status is None
+    assert status is not enabled
+    assert make() is make()
+    assert status == 'ready'
+    assert status != status
+    assert type(status) is str
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.location.range.start_line,
+                finding.source.rule_id.as_deref().unwrap(),
+                finding.location.snippet.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (2, "python-self-identity-comparison", "status is status"),
+            (
+                3,
+                "python-string-identity-comparison",
+                "('ready') is not status"
+            ),
+            (
+                4,
+                "python-identity-compares-negated-value",
+                "status is (not enabled)"
+            ),
+            (
+                5,
+                "python-string-identity-comparison",
+                "sentinel is 'ready'"
+            ),
+            (
+                6,
+                "python-string-identity-comparison",
+                "status is\n         # Use identity with a text literal.\n         b'ok'"
+            ),
+            (
+                9,
+                "python-self-identity-comparison",
+                "status is not (status)"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn python_adjacent_collection_strings_handle_explicit_grouping_and_continuations() {
+    let source = r#"paths = [
+    "daily"
+    "weekly",
+]
+channels = {
+    "one"
+    "two",
+}
+grouped = [
+    ("one"
+     "two"),
+]
+continued = ["one" \
+             "two"]
+comma = ["one",
+         "two"]
+same_line = ["one" "two"]
+other_value = {
+    "key": "one"
+           "two",
+}
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-implicit-string-concat-in-collection")
+            );
+            let previous = &finding.related_locations.as_ref().unwrap()[0];
+            (finding.location.range.start_line, previous.range.start_line)
+        })
+        .collect();
+    assert_eq!(actual, [(3, 2), (7, 6)]);
+}
+
+#[test]
+fn python_call_rules_resolve_aliases_and_respect_local_bindings() {
+    let source = r#"import time as clock, tempfile as names
+import pdb as debugger
+from time import sleep as nap
+from subprocess import call as run
+from tempfile import mktemp as reserve
+
+async def active(args):
+    clock.sleep(0.1)  # python-blocking-sleep-in-async
+    nap(0.1)  # python-blocking-sleep-in-async
+    (run(args))  # python-subprocess-call-status-discarded
+    names.mktemp()  # python-tempfile-mktemp
+    return reserve()  # python-tempfile-mktemp
+
+def inspect_requested():
+    debugger.set_trace()  # python-debugger-entrypoint
+    debugger.Pdb().set_trace()  # python-debugger-entrypoint
+    debugger.Pdb()
+    breakpoint()  # python-debugger-entrypoint
+    quit(1)  # python-interactive-exit-in-program
+
+def local_import():
+    from tempfile import (mktemp as fresh, NamedTemporaryFile)
+    temp = NamedTemporaryFile()
+    return fresh()  # python-tempfile-mktemp
+
+async def deferred():
+    def worker():
+        nap(0.1)
+    return lambda: clock.sleep(0.1)
+
+def used(args):
+    if run(args) != 0:
+        return run(args)
+    consumed = run(args)
+    return consumed
+
+async def parameter(clock: Clock, nap=object()):
+    clock.sleep(0.1)
+    nap(0.1)
+
+def local_aliases(make, breakpoint):
+    with make() as names:
+        names.mktemp()
+    breakpoint()
+
+async def late_assignment():
+    clock.sleep(0.1)
+    clock = object()
+
+def local_except():
+    try:
+        execute()
+    except CustomError as names:
+        names.mktemp()
+
+async def relative():
+    from . import time as clock
+    clock.sleep(0.1)
+
+async def guarded_import():
+    if use_clock():
+        import time as clock
+    clock.sleep(0.1)
+
+def system_exit():
+    from sys import exit
+    exit(1)
+
+class Config:
+    clock = object()
+    async def method(self):
+        clock.sleep(0.1)  # python-blocking-sleep-in-async
+
+def capture(make):
+    match make():
+        case {"name": names}:
+            names.mktemp()
+
+def comp(values):
+    return [names.mktemp() for names in values]
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let (_, rule) = line.split_once("  # python-")?;
+            Some((index as u32 + 1, format!("python-{rule}")))
+        })
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.location.range.start_line,
+                finding.source.rule_id.clone().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(
+        findings[0].related_locations.as_ref().unwrap()[0]
+            .range
+            .start_line,
+        1
+    );
+}
+
+#[test]
+fn python_call_rules_keep_redirected_and_repo_local_imports_quiet() {
+    let source = r#"import time
+import tempfile as local
+def change_clock():
+    global time
+    time = choose()
+async def use_clock():
+    time.sleep(1)
+def shadow():
+    from time import sleep as delay
+    def change_delay():
+        nonlocal delay
+        delay = choose()
+    async def blocks():
+        delay(1)
+def reserve():
+    return local.mktemp()
+"#;
+    let findings = scan(
+        &[
+            ("app.py", source),
+            ("src/tempfile.py", "def mktemp(): return 'local'\n"),
+        ],
+        &["app.py"],
+    );
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
+#[test]
+fn python_raise_checks_the_exception_operand() {
+    let source = r#"def invalid():
+    raise "error" from failure
+    raise (-3)
+    raise None
+    raise {"status": "failed"}
+def valid():
+    try:
+        work()
+    except Error as failure:
+        if transient(failure):
+            raise
+        raise ValueError("retry") from None
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-raise-non-exception-literal")
+            );
+            finding.location.range.start_line
+        })
+        .collect();
+    assert_eq!(actual, [2, 3, 4, 5]);
+}
+
+#[test]
+fn python_executor_map_tracks_unique_constructors_and_the_result_use() {
+    let source = r#"import concurrent.futures
+import concurrent.futures.thread
+from concurrent.futures import ProcessPoolExecutor as WorkerPool
+
+def report(work, args):
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        pool.map(work, args)  # report
+        list(pool.map(work, args))
+        for result in pool.map(work, args):
+            log(result)
+        return pool.map(work, args)
+
+def alias(work, args):
+    with (WorkerPool() as pool, other() as log):
+        (pool.map(work, args))  # report
+
+def direct(work, args):
+    pool = concurrent.futures.thread.ThreadPoolExecutor()
+    try:
+        pool.map(work, args)  # report
+    finally:
+        pool.shutdown()
+    WorkerPool().map(work, args)  # report
+
+def rebound(work, args):
+    with WorkerPool() as pool:
+        pool = different()
+        pool.map(work, args)
+
+def unrelated(pool, work, args):
+    pool.map(work, args)
+
+def deferred(work, args):
+    with WorkerPool() as pool:
+        def later():
+            pool.map(work, args)
+        return later
+
+def after(work, args):
+    with WorkerPool() as pool:
+        pass
+    pool.map(work, args)
+
+def condition(work, args):
+    if ready():
+        pool = WorkerPool()
+        pool.map(work, args)  # report
+    pool.map(work, args)
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-executor-map-result-discarded")
+            );
+            finding.location.range.start_line
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(findings[0].related_locations.as_ref().unwrap().len(), 2);
+}
+
+#[test]
+fn python_cache_checks_the_callable_that_the_decorator_wraps() {
+    let source = r#"import functools as ft
+from functools import cache as memo
+
+@ft.lru_cache(maxsize=8)  # report
+def generator(values):
+    for value in values:
+        yield value
+    yield from ()
+
+@memo  # report
+async def coroutine():
+    return await fetch()
+
+@memo  # report
+def yield_in_a_default():
+    def inner(value=(yield 1)):
+        return value
+
+@memo
+def nested_generator():
+    def inner():
+        yield 1
+    return tuple(inner())
+
+@memo
+def nested_lambda():
+    callback = lambda: (yield 1)
+    return tuple(callback())
+
+@memo
+@collect_to_tuple
+def wrapped():
+    yield 1
+
+@collect_to_tuple
+@memo  # report
+def cache_before_wrapper():
+    yield 1
+
+def shadow(memo):
+    @memo
+    def local():
+        yield 1
+    return local
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-cache-one-shot-function")
+            );
+            finding.location.range.start_line
+        })
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn python_return_checks_stop_at_the_suite_and_function_boundary() {
+    let source = r#"
+return 0  # outside
+
+def factory():
+    class Example:
+        return None  # outside
+        def method(self):
+            if self.should_stop:
+                return 0
+                # Comments are outside the statement sequence.
+                self.close()  # unreachable
+            else:
+                self.run()  # reachable
+            return 1
+    return Example
+
+async def inspect():
+    if choice:
+        return 0
+    await step()
+    return 1; finish()  # unreachable
+
+def normal():
+    try:
+        return get()
+    finally:
+        close()
+"#;
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let rule = if line.ends_with("# outside") {
+                "python-return-outside-function"
+            } else if line.ends_with("# unreachable") {
+                "python-unreachable-after-return"
+            } else {
+                return None;
+            };
+            Some((index as u32 + 1, rule))
+        })
+        .collect();
+    let findings = scan(&[("control.py", source)], &["control.py"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "python-return-outside-function" | "python-unreachable-after-return"
+            )
+            .then_some((finding.location.range.start_line, id))
+        })
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}
+
+#[test]
+fn python_peer_verification_requires_a_resolved_client_or_active_listener() {
+    let source = r#"
+import paramiko as ssh
+from logging import config as logging_config
+from other import listen, SSHClient
+
+peer = ssh.SSHClient()
+other_peer = peer
+policy = ssh.WarningPolicy
+peer.set_missing_host_key_policy(ssh.AutoAddPolicy())  # paramiko-unverified-host-key
+other_peer.set_missing_host_key_policy(policy=policy)  # paramiko-unverified-host-key
+peer.set_missing_host_key_policy(ssh.RejectPolicy())
+SSHClient().set_missing_host_key_policy(ssh.AutoAddPolicy())
+peer.set_missing_host_key_policy(policy_from_config)
+
+factory = logging_config.listen
+def configure():
+    thread = factory(4560)
+    alias = thread
+    alias.start()  # unverified-logging-config-listener
+    factory(4561, None).start()  # unverified-logging-config-listener
+    logging_config.listen(4562, verify=lambda data: data).start()  # unverified-logging-config-listener
+    logging_config.listen(4563, verify=lambda _: None).start()
+    logging_config.listen(4564, verify=validate_and_decode).start()
+    logging_config.listen(4565)
+    logging_config.listen(4566).start(argument)
+    listen(4567).start()
+"#;
+    let hits: Vec<_> = scan(
+        &[
+            ("peers.py", source),
+            ("local/peers.py", source),
+            ("local/paramiko.py", ""),
+            ("local/logging/__init__.py", ""),
+        ],
+        &["peers.py", "local/peers.py"],
+    )
+    .into_iter()
+    .filter(|f| {
+        matches!(
+            f.source.rule_id.as_deref(),
+            Some(
+                "python-paramiko-unverified-host-key" | "python-unverified-logging-config-listener"
+            )
+        )
+    })
+    .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|f| {
+            assert_eq!(f.location.path, "peers.py");
+            (
+                f.location.range.start_line,
+                f.source.rule_id.as_deref().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let (_, id) = line.rsplit_once("  # ")?;
+            Some((i as u32 + 1, format!("python-{id}")))
+        })
+        .collect();
+    assert_eq!(actual, expected, "{hits:#?}");
+}
+
+#[test]
+fn python_obsolete_tls_checks_the_resolved_selector_and_minimum() {
+    let source = r#"
+import ssl
+from OpenSSL import SSL as protocols
+from local import SSLContext
+
+last_legacy = ssl.PROTOCOL_TLSv1_1
+ssl.SSLContext(last_legacy)  # obsolete
+ssl.wrap_socket(socket, ssl_version=ssl.PROTOCOL_TLSv1)  # obsolete
+ssl.wrap_socket(ssl_version=ssl.PROTOCOL_TLSv1)
+protocols.Context(method=protocols.TLSv1_1_METHOD)  # obsolete
+protocols.Context(protocols.SSLv23_METHOD)
+ssl.SSLContext(ssl.PROTOCOL_TLSv1_2)
+SSLContext(ssl.PROTOCOL_TLSv1)
+
+context = ssl.create_default_context()
+alias = context
+alias.minimum_version = ssl.TLSVersion.TLSv1_1  # obsolete
+context.maximum_version = ssl.TLSVersion.TLSv1_3
+context.minimum_version = ssl.TLSVersion.TLSv1_2
+
+other = protocols.Context(protocols.TLS_METHOD)
+other.set_min_proto_version(protocols.TLS1_VERSION)  # obsolete
+other.set_min_proto_version(protocols.TLS1_2_VERSION)
+ssl.SSLContext(protocols.TLSv1_METHOD)
+unknown.minimum_version = ssl.TLSVersion.TLSv1_1
+"#;
+    let actual: Vec<_> = scan(&[("tls.py", source)], &["tls.py"])
+        .into_iter()
+        .filter(|f| f.source.rule_id.as_deref() == Some("python-obsolete-tls-version"))
+        .map(|f| f.location.range.start_line)
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# obsolete"))
+        .map(|(i, _)| i as u32 + 1)
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn python_password_default_findings_redact_literal_and_aliased_values() {
+    let source = r#"
+import os
+OPTION = "fixture-password-R7D"
+
+def plain(password="inline-test-password-T2M"):  # report
+    pass
+
+def source_alias(*, password: str = OPTION):  # report
+    pass
+
+class Client:
+    def connect(self, password: bytes = b"piece-2ZF" b"-two"):  # report
+        pass
+
+def runtime(password=os.environ.get("PASSWORD")):
+    pass
+
+def values(password=None, label="string goes here"):
+    pass
+
+def empty(password="" ""):
+    pass
+
+def dynamic(password=f"{secret}"):
+    pass
+"#;
+    let hits: Vec<_> = scan(&[("client.py", source)], &["client.py"])
+        .into_iter()
+        .filter(|f| f.source.rule_id.as_deref() == Some("python-hardcoded-password-default"))
+        .collect();
+    let actual: Vec<_> = hits.iter().map(|f| f.location.range.start_line).collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(i, _)| i as u32 + 1)
+        .collect();
+    assert_eq!(actual, expected);
+    let output = serde_json::to_string(&hits).unwrap();
+    for literal in [
+        "fixture-password-R7D",
+        "inline-test-password-T2M",
+        "piece-2ZF",
+    ] {
+        assert!(!output.contains(literal));
+    }
+}
+
+#[test]
+fn python_tls_rules_resolve_clients_and_effective_settings() {
+    let source = r#"
+import ssl as tls
+import urllib3
+import requests as http
+from requests.sessions import Session
+from other import PoolManager as Different
+
+disabled = False
+api = http
+api.get("https://example.invalid", verify=disabled)  # tls-verification-disabled
+http.request("GET", url="https://example.invalid", verify=True)
+http.get("https://example.invalid", verify="/ssl/company.pem")
+http.get("https://example.invalid", **config)
+http.Request("GET", "https://example.invalid")
+
+def use_requests():
+    with Session() as session:
+        alternative = session
+        session.verify = False  # tls-verification-disabled
+        alternative.send(prepared, verify=False)  # tls-verification-disabled
+        session.post("https://example.invalid", verify=False)  # tls-verification-disabled
+        session.post("https://example.invalid", verify=True)
+
+session = Session()
+session.get("https://example.invalid", verify=False)  # tls-verification-disabled
+
+urllib3.PoolManager(cert_reqs=tls.CERT_NONE)  # tls-verification-disabled
+urllib3.connectionpool.HTTPSConnectionPool("example.invalid", cert_reqs=0)  # tls-verification-disabled
+urllib3.ProxyManager("https://proxy.invalid", cert_reqs="NONE")  # tls-verification-disabled
+urllib3.connection_from_url("https://example.invalid", cert_reqs="CERT_NONE")  # tls-verification-disabled
+urllib3.PoolManager(cert_reqs=tls.CERT_OPTIONAL)
+urllib3.PoolManager(cert_reqs=tls.CERT_REQUIRED)
+urllib3.PoolManager(cert_reqs="CERT NONE")
+urllib3.PoolManager(cert_reqs=None)
+Different(cert_reqs=tls.CERT_NONE)
+
+tls._create_unverified_context()  # tls-verification-disabled
+tls._create_unverified_context(cert_reqs=tls.CERT_REQUIRED)  # tls-verification-disabled
+tls._create_unverified_context(cert_reqs=tls.CERT_REQUIRED, check_hostname=True)
+tls._create_unverified_context(purpose=tls.Purpose.CLIENT_AUTH)
+client = tls.SSLContext(tls.PROTOCOL_TLS_CLIENT)
+client.check_hostname = disabled  # tls-verification-disabled
+server = tls.create_default_context(tls.Purpose.CLIENT_AUTH)
+server.check_hostname = False
+certificate_options.check_hostname = False
+tls._create_default_https_context = tls._create_unverified_context  # tls-verification-disabled
+
+def shadow(http, tls):
+    http.get("https://example.invalid", verify=False)
+    tls._create_unverified_context()
+"#;
+    let scan = scan(
+        &[
+            ("clients.py", source),
+            ("local/clients.py", source),
+            ("local/ssl.py", ""),
+            ("local/urllib3/__init__.py", ""),
+            ("local/requests.py", ""),
+        ],
+        &["clients.py", "local/clients.py"],
+    );
+    let actual: Vec<_> = scan
+        .iter()
+        .filter(|f| f.source.rule_id.as_deref() == Some("python-tls-verification-disabled"))
+        .map(|f| {
+            assert_eq!(f.location.path, "clients.py");
+            f.location.range.start_line
+        })
+        .collect();
+    let want: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# tls-verification-disabled"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    assert_eq!(actual, want, "{scan:#?}");
+}
+
+#[test]
+fn python_cleartext_transport_resolves_urls_and_keeps_local_controls_quiet() {
+    let source = r#"
+import ftplib
+import requests
+import urllib3
+from urllib import request as browser
+from other import Request
+
+target = "http://user:fixture-secret-Z7K@example.invalid/items?access=fixture-query-C2F"
+requests.get(target)  # cleartext-client-url
+requests.request("GET", url="HTTP://localhost.example.invalid/")  # cleartext-client-url
+requests.Request("GET", "http://example.invalid/")  # cleartext-client-url
+requests.Session().patch("http://example.invalid/")  # cleartext-client-url
+
+def use_session():
+    value = "http://external.invalid/path"
+    with requests.Session() as context:
+        context.head(value)  # cleartext-client-url
+        context.get("http://localhost:8181")
+        context.get("http://sub.localhost")
+        context.get("http://127.2.3.4")
+        context.get("http://[::1]:8080")
+        context.get("http://[::ffff:127.0.0.4]/")
+        context.get("https://external.invalid")
+
+def project(url="ftp://example.invalid/object"):
+    browser.urlopen(url)  # cleartext-client-url
+
+browser.Request("ftp://localhost@external.invalid/")  # cleartext-client-url
+browser.urlretrieve("ftp://example.invalid/resource")  # cleartext-client-url
+browser.build_opener().open(fullurl="http://example.invalid")  # cleartext-client-url
+handler = browser.OpenerDirector()
+handler.open("http://example.invalid/")  # cleartext-client-url
+Request("http://example.invalid")
+requests.get(f"https://{unknown_host}")
+requests.get("https://example.invalid/?return=http://other.invalid")
+requests.get("http://")
+requests.get("ftp://example.invalid/")
+urllib3.HTTPConnectionPool("example.invalid")  # cleartext-client-url
+urllib3.HTTPConnectionPool(host="localhost")
+urllib3.HTTPSConnectionPool("example.invalid")
+ftplib.FTP("files.invalid")  # plaintext-ftp-client
+ftplib.FTP_TLS("files.invalid")
+"#;
+    let hits: Vec<_> = scan(&[("clients.py", source)], &["clients.py"])
+        .into_iter()
+        .filter(|f| {
+            matches!(
+                f.source.rule_id.as_deref(),
+                Some("python-cleartext-client-url" | "python-plaintext-ftp-client")
+            )
+        })
+        .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|f| {
+            (
+                f.location.range.start_line,
+                f.source.rule_id.as_deref().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let want: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let (_, rule) = line.split_once("  # ")?;
+            Some((index as u32 + 1, format!("python-{rule}")))
+        })
+        .collect();
+    assert_eq!(actual, want, "{hits:#?}");
+    let report = serde_json::to_string(&hits).unwrap();
+    assert!(!report.contains("fixture-secret-Z7K"));
+    assert!(!report.contains("fixture-query-C2F"));
+}
+
+#[test]
+fn pyramid_auth_ticket_checks_the_real_flag_names_and_argument_slots() {
+    let source = r#"
+from pyramid.authentication import AuthTktCookieHelper as Helper
+from pyramid import authentication as auth
+from other import AuthTktCookieHelper
+
+Policy = auth.AuthTktAuthenticationPolicy
+cookie_key = "fixture-ticket-key-A11"
+flag = False
+Helper(cookie_key)  # secure httponly
+Policy(secret=cookie_key, secure=True, http_only=flag)  # httponly
+Helper(cookie_key, "ticket", False, False, None, None, None, True)  # secure
+Helper(cookie_key, "ticket", True, False, None, None, None, False)  # httponly
+Policy(cookie_key, None, "ticket", False, False, None, None, None, "/", True)  # secure
+Policy(cookie_key, None, "ticket", True, False, None, None, None, "/", False)  # httponly
+Helper(cookie_key, secure=True, http_only=True)
+Policy(cookie_key, secure=settings.secure, http_only=settings.readable)
+Policy(cookie_key, **options)
+Policy()
+Policy(cookie_key, secure=True, httponly=True)
+AuthTktCookieHelper(cookie_key)
+"#;
+    let hits: Vec<_> = scan(
+        &[
+            ("setup.py", source),
+            ("local/setup.py", source),
+            ("local/pyramid/__init__.py", ""),
+        ],
+        &["setup.py", "local/setup.py"],
+    )
+    .into_iter()
+    .filter(|hit| {
+        hit.source
+            .rule_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with("python-pyramid-auth-ticket-"))
+    })
+    .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|hit| {
+            assert_eq!(hit.location.path, "setup.py");
+            (
+                hit.location.range.start_line,
+                hit.source.rule_id.as_deref().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .flat_map(|(index, line)| {
+            line.split_once("  # ")
+                .into_iter()
+                .flat_map(move |(_, flags)| {
+                    flags.split_whitespace().map(move |flag| {
+                        (
+                            index as u32 + 1,
+                            format!("python-pyramid-auth-ticket-without-{flag}"),
+                        )
+                    })
+                })
+        })
+        .collect();
+    assert_eq!(actual, expected, "{hits:#?}");
+    assert!(!serde_json::to_string(&hits)
+        .unwrap()
+        .contains("fixture-ticket-key-A11"));
+}
+
+#[test]
+fn python_crypto_keeps_decryption_quiet_and_tracks_cipher_reassignments() {
+    let source = r##"
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4 as Legacy
+from Crypto.Cipher import AES, Blowfish, DES3
+from Cryptodome.Cipher import ARC2 as Alternate
+from example import Cipher as Other
+
+cipher = Cipher(Legacy(b"example-key-A4R"), mode=None)
+cipher.encryptor()  # legacy-cipher-encryption
+cipher = Cipher(algorithms.AES(key), modes.GCM(iv))
+cipher.encryptor()
+cipher = Cipher(algorithms.AES(key), modes.ECB())
+cipher.decryptor()
+cipher = Other(algorithms.AES(key), modes.ECB())
+cipher.encryptor()
+
+old = Blowfish.new(key, Blowfish.MODE_CBC, iv)
+old.decrypt(data)
+setup_only = Alternate.new(key, Alternate.MODE_CBC, iv)
+from cryptography.hazmat.primitives.ciphers.algorithms import Blowfish as Previous
+Cipher(Previous(key), modes.CBC(iv)).encryptor()  # legacy-cipher-encryption
+legacy = DES3.new(key, DES3.MODE_CBC, iv)
+legacy.encrypt(b"sample-content-L2V")  # legacy-cipher-encryption
+block_mode = AES.MODE_ECB
+AES.new(key, mode=block_mode).encrypt(data)  # ecb-encryption
+AES.new(key, mode=0x1).encrypt(data)  # ecb-encryption
+AES.new(key, mode=AES.MODE_ECB).decrypt(data)
+AES.new(key, mode=AES.MODE_GCM).encrypt(data)
+AES.new(key, mode=AES.MODE_ECB).encrypt_and_digest(data)
+
+def load_cipher(factory, key):
+    selected = modes.ECB()
+    base = Cipher(algorithms.AES(key), mode=selected)
+    alias = base
+    alias.encryptor()  # ecb-encryption
+    factory(key).encryptor()
+
+def ambiguous(choice, key, iv):
+    box = Alternate.new(key, Alternate.MODE_CBC, iv)
+    if choice:
+        box = custom_box()
+    box.encrypt(data)
+"##;
+    let hits: Vec<_> = scan(
+        &[
+            ("app.py", source),
+            ("shadow/app.py", source),
+            ("shadow/cryptography/__init__.py", ""),
+            ("shadow/Crypto/__init__.py", ""),
+            ("shadow/Cryptodome.py", ""),
+        ],
+        &["app.py", "shadow/app.py"],
+    )
+    .into_iter()
+    .filter(|f| {
+        matches!(
+            f.source.rule_id.as_deref(),
+            Some("python-legacy-cipher-encryption" | "python-ecb-encryption")
+        )
+    })
+    .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|hit| {
+            assert_eq!(hit.location.path, "app.py");
+            let source_line = hit.location.range.start_line;
+            assert!(hit
+                .related_locations
+                .iter()
+                .flatten()
+                .any(|loc| loc.range.start_line <= source_line));
+            (
+                source_line,
+                hit.source.rule_id.as_deref().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let (_, id) = line.split_once("  # ")?;
+            Some((i as u32 + 1, format!("python-{id}")))
+        })
+        .collect();
+    assert_eq!(actual, expected, "{hits:#?}");
+    let report = serde_json::to_string(&hits).unwrap();
+    assert!(!report.contains("example-key-A4R"));
+    assert!(!report.contains("sample-content-L2V"));
+}
+
+#[test]
+fn python_weak_hash_resolves_packages_and_respects_the_hashlib_opt_out() {
+    let source = r##"
+from hashlib import md5 as selected
+import hashlib as hashes
+from cryptography.hazmat.primitives import hashes as crypto_hashes
+from Crypto.Hash import SHA, MD2
+from Cryptodome.Hash import MD4
+from unrelated import MD5
+
+selected(b"payload-6ZC")  # weak
+hashes.sha1(data)  # weak
+sha_name = "ShA1"
+hashes.new(name=sha_name, data=data)  # weak
+as_hash = hashes.new
+as_hash("MD4")  # weak
+hashes.sha256(data)
+checksum_only = False
+hashes.sha1(data, usedforsecurity=checksum_only)
+selected(data, usedforsecurity=False)
+hashes.new("MD5", data, usedforsecurity=False)
+hashes.new("SHA256", data, usedforsecurity=True)
+hashes.new("not-md5", data)
+hashes.new(alg_name, data)
+hashes.new("MD5", data, **settings)
+crypto_hashes.MD5()  # weak
+crypto_hashes.SHA1()  # weak
+crypto_hashes.SHA3_256()
+SHA.new()  # weak
+MD2.new()  # weak
+MD4.new()  # weak
+MD5.new()
+
+def shadow(hashes):
+    hashes.new("MD5")
+"##;
+    let hits: Vec<_> = scan(
+        &[
+            ("hashes.py", source),
+            ("local/hash_main.py", source),
+            ("local/hashlib.py", ""),
+            ("local/cryptography.py", ""),
+            ("local/Crypto.py", ""),
+            ("local/Cryptodome.py", ""),
+        ],
+        &["hashes.py", "local/hash_main.py"],
+    )
+    .into_iter()
+    .filter(|f| f.source.rule_id.as_deref() == Some("python-weak-hash"))
+    .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|hit| {
+            assert_eq!(hit.location.path, "hashes.py");
+            hit.location.range.start_line
+        })
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("  # weak"))
+        .map(|(i, _)| i as u32 + 1)
+        .collect();
+    assert_eq!(actual, expected, "{hits:#?}");
+    assert!(!serde_json::to_string(&hits)
+        .unwrap()
+        .contains("payload-6ZC"));
+}
+
+#[test]
+fn python_key_generation_proves_the_sdk_and_the_key_argument() {
+    let source = r##"
+import os
+from cryptography.hazmat.primitives.asymmetric import dsa, ec, rsa
+from Crypto.PublicKey import RSA as legacy_rsa
+from Cryptodome.PublicKey import DSA as other_dsa, RSA as other_rsa
+
+from unrelated import rsa as local_rsa
+package = rsa
+generate = package.generate_private_key
+small = 0x4_00
+generate(65537, small)  # cryptography-small-rsa-key
+rsa.generate_private_key(public_exponent=65537, key_size=1_024)  # cryptography-small-rsa-key
+rsa.generate_private_key(65537, 2048)
+rsa.generate_private_key(65537, int(os.getenv("RSA_SIZE")))
+local_rsa.generate_private_key(65537, 1024)
+rsa.generate_private_key(65537, **options)
+
+dsa.generate_private_key(1_024)  # small-dsa-key
+dsa.generate_parameters(key_size=1024)  # small-dsa-key
+other_dsa.generate(bits=1024)  # small-dsa-key
+dsa.generate_private_key(2048)
+other_dsa.generate(2048)
+
+curve = ec.SECT163R2()
+ec.generate_private_key(curve=curve)  # cryptography-small-ec-key
+ec.generate_private_key(ec.SECP192R1())  # cryptography-small-ec-key
+ec.generate_private_key(ec.SECP192R1)
+ec.generate_private_key(ec.SECP256R1())
+
+legacy_rsa.generate(2048)  # pycryptodome-small-rsa-key
+other_rsa.generate(bits=2048)  # pycryptodome-small-rsa-key
+legacy_rsa.generate(3072)
+other_rsa.generate(bits=3072)
+"##;
+    let actual: Vec<_> = scan(
+        &[
+            ("keys.py", source),
+            ("local/keys.py", source),
+            ("local/cryptography/__init__.py", ""),
+            ("local/Crypto/__init__.py", ""),
+            ("local/Cryptodome.py", ""),
+        ],
+        &["keys.py", "local/keys.py"],
+    )
+    .into_iter()
+    .filter_map(|finding| {
+        let id = finding.source.rule_id?;
+        id.contains("small-").then(|| {
+            assert_eq!(finding.location.path, "keys.py");
+            (finding.location.range.start_line, id)
+        })
+    })
+    .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let (_, id) = line.split_once("  # ")?;
+            Some((i as u32 + 1, format!("python-{id}")))
+        })
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn python_pyjwt_checks_effective_options_and_redacts_claims_and_keys() {
+    let source = r##"
+import jwt as pyjwt
+from jwt.api_jwt import decode_complete
+from alternate import jwt as other
+
+adapter = pyjwt
+sign = adapter.encode
+provided = "example-key-A9Z"
+
+def run(key, token, extra, disabled):
+    adapter.decode(token, key, ["HS256"], {"verify_signature": False})  # signature-verification-disabled
+    flag = False
+    options = {"verify_signature": flag}
+    decode_complete(token, key, algorithms=["HS256"], options=options)  # signature-verification-disabled
+    flag = True
+    options = {"verify_signature": flag}
+    adapter.decode(token, key, options=options)
+    adapter.decode(token, key, options={"verify_signature": False, "verify_signature": True})
+    adapter.decode(token, key, options={"verify_signature": False, **extra})
+    adapter.decode(token, key, options={**extra, "verify_signature": False})  # signature-verification-disabled
+    adapter.decode(token, key, options={"verify_signature": disabled})
+    opts = {"verify_signature": False}
+    opaque(opts)
+    adapter.decode(token, key, options=opts)
+    late = {"verify_signature": False}
+    adapter.decode(token, key, options=late, audience=mutate(late))
+    original = {"verify_signature": False}
+    alias = original
+    mutate(original)
+    adapter.decode(token, key, options=alias)
+    adapter.decode(token, None, algorithms=["none"])
+    adapter.decode(token, key, verify=False)
+
+    sign({"sub": "user"}, None, algorithm="none")  # unsigned-token
+    sign({"sub": "user"}, None, algorithm=None)  # unsigned-token
+    sign({"sub": "user"}, None, algorithm="HS256", headers={"alg": "none"})  # unsigned-token
+    sign({"sub": "user"}, key, algorithm="none", headers={"alg": "HS256"})
+    sign({"sub": "user"}, key, algorithm="none", headers=extra)
+    sign({"sub": "user"}, provided)  # hardcoded-signing-key
+    sign(payload={"sub": "user"}, key=b"fixture-key-B7Q" b"-suffix", algorithm="HS256")  # hardcoded-signing-key
+    sign({"sub": "user"}, f"{key}")
+    sign({"sub": "user"}, key="")
+    sign({"password": "fixture-password-K5X"}, key)  # password-in-payload
+    claims = {"password": token}
+    sign(claims, key)  # password-in-payload
+    sign({"password": None}, key)
+    sign({"password": "removed", "password": ""}, key)
+    sign({"password": token, **extra}, key)
+    other.decode(token, key, options={"verify_signature": False})
+
+def shadow(pyjwt, token, key):
+    pyjwt.decode(token, key, options={"verify_signature": False})
+
+def captured(token, key):
+    def adjust():
+        settings["verify_signature"] = True
+    settings = {"verify_signature": False}
+    adjust()
+    adapter.decode(token, key, options=settings)
+"##;
+    let hits: Vec<_> = scan(
+        &[
+            ("tokens.py", source),
+            ("local/tokens.py", source),
+            ("local/jwt/__init__.py", ""),
+        ],
+        &["tokens.py", "local/tokens.py"],
+    )
+    .into_iter()
+    .filter(|f| {
+        f.source
+            .rule_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with("python-pyjwt-"))
+    })
+    .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|finding| {
+            assert_eq!(finding.location.path, "tokens.py");
+            (
+                finding.location.range.start_line,
+                finding.source.rule_id.as_deref().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let (_, id) = line.split_once("  # ")?;
+            Some((i as u32 + 1, format!("python-pyjwt-{id}")))
+        })
+        .collect();
+    assert_eq!(actual, expected, "{hits:#?}");
+    let report = serde_json::to_string(&hits).unwrap();
+    assert!(report.contains("[redacted]"));
+    for literal in ["example-key-A9Z", "fixture-key-B7Q", "fixture-password-K5X"] {
+        assert!(!report.contains(literal));
+    }
+}
+
+#[test]
+fn django_url_patterns_keep_dispatch_order_and_prove_reverse_lookup_collisions() {
+    let source = r#"
+from django.urls import include, path as register, re_path
+from . import views
+from app.views import listing as display_list
+
+route = register
+listing = views.listing
+root = ""
+
+def local_view(request): pass
+
+urlpatterns = (
+    route(root, listing),
+    route("", display_list),  # duplicate-url-path
+    register("home/", views.home, {"mode": "first"}, "home"),
+    register(view=views.home, route="home/", kwargs={"mode": "second"}, name="legacy"),  # url-path-with-different-names
+    register("home/", views.alternate, name="override"),  # conflicting-url-path
+    register("products/<int:item>/", views.product, name="detail"),
+    register("alias/<int:item>/", views.product, name="detail"),
+    register("detail/<int:item>/", views.detail, name="detail"),  # duplicate-url-name
+    register("fallback/<slug:item>/", views.fallback, name="detail"),
+    register("index/<int:year>/", views.index, name="detail"),
+    register("with-option/<int:item>/", views.optional, {"id": 3}, name="detail"),
+    re_path(r"^batch/\d+/$", local_view),
+    re_path(r'^batch/\d+/$', local_view),  # duplicate-url-path
+    register("api/", include(("api.urls", "api"), namespace="api")),
+    register("v2/", include(("v2.urls", "v2"), namespace="v2")),
+    register("declaration/", local_view, **options),
+    register("declaration/", local_view, **options),
+    build_route("internal/", local_view),
+    build_route("internal/", local_view),
+)
+example = [register("example/", local_view), register("example/", local_view)]
+"#;
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let (_, rule) = line.rsplit_once("  # ")?;
+            Some((index as u32 + 1, format!("python-django-{rule}")))
+        })
+        .collect();
+    let path = "app/urls.py";
+    let local_framework = "fake/django.py";
+    let fixtures = [
+        (path, source),
+        ("app/views.py", "def listing(request): pass"),
+        ("fake/urls.py", source),
+        (local_framework, "pass"),
+        (
+            "removed/urls.py",
+            r#"from django.urls import path
+from . import views
+urlpatterns = [path("", views.first), path("", views.second)]
+urlpatterns.pop()
+"#,
+        ),
+    ];
+    let findings = scan(&fixtures, &[path, "fake/urls.py", "removed/urls.py"]);
+    let hits: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            id.starts_with("python-django-").then_some((finding, id))
+        })
+        .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|(finding, id)| {
+            assert_eq!(finding.location.path, path);
+            let related = finding.related_locations.as_deref().unwrap();
+            assert_eq!(related.len(), 1);
+            assert_eq!(related[0].path, path);
+            assert!(related[0].range.start_line < finding.location.range.start_line);
+            (finding.location.range.start_line, (*id).to_owned())
+        })
+        .collect();
+    assert_eq!(actual, expected, "{hits:#?}");
+    assert!(hits[2].0.related_locations.as_ref().unwrap()[0]
+        .snippet
+        .contains("mode"));
+}
+
+#[test]
+fn python_jinja_autoescape_checks_proven_settings_and_constructor_identity() {
+    let source = r##"
+import jinja2 as jinja
+from jinja2 import Environment as Env, Template, select_autoescape
+from jinja2.sandbox import SandboxedEnvironment
+from other import Environment
+
+def setup(opts, args, policy):
+    disabled = False
+    alias = disabled
+    Env()  # report
+    jinja.Environment(autoescape=(alias))  # report
+    Env(autoescape=None)  # report
+    Env(autoescape="" "")  # report
+    SandboxedEnvironment(loader=loader)  # report
+    Template(source=markup)  # report
+    Env("{%", "%}", "{{", "}}", "{#", "#}", None, None, False, False, "\n", False, (), True, jinja.Undefined, None, False)  # report
+    Template(markup, "{%", "%}", "{{", "}}", "{#", "#}", None, None, False, False, "\n", False, (), True, jinja.Undefined, None, True)
+    Env("{%", "%}", "{{", "}}", "{#", "#}", None, None, False, False, "\n", False, (), True, jinja.Undefined, None, True)
+    Env(autoescape=True)
+    Env(autoescape=select_autoescape(["html"]))
+    Env(autoescape=policy)
+    Env(**opts)
+    Env(*args)
+    Env(*args, autoescape=False)
+    Env(**opts, autoescape=False)
+    Template()
+    Environment()
+
+def a_local_constructor(Env):
+    Env(autoescape=False)
+
+def before_reassignment():
+    setting = False
+    setting = True
+    Env(autoescape=setting)
+"##;
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let rule_id = Some("python-jinja-autoescape-disabled");
+    let findings = scan(&[("service/config.py", source)], &["service/config.py"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == rule_id)
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+
+    let local = scan(
+        &[
+            ("service/config.py", source),
+            ("jinja2/__init__.py", "class Environment: pass"),
+        ],
+        &["service/config.py"],
+    );
+    assert!(local
+        .iter()
+        .all(|finding| finding.source.rule_id.as_deref() != rule_id));
+}
+
+#[test]
+fn python_file_write_resolves_modes_and_local_aliases() {
+    let source = r#"import io as streams
+from pathlib import Path as FilePath
+
+def readonly(path):
+    with open(file=path) as first:
+        alias = first
+        alias.write("data")  # report
+    with streams.open(path, mode="br") as binary:
+        binary.writelines([b"data"])  # report
+    handle = open(path, "r" "t")
+    handle.truncate()  # report
+    destination = FilePath(path)
+    with destination.open() as stream:
+        stream.write("data")  # report
+    FilePath(path).open("r").write("data")  # report
+
+def writable(path, mode, args, kwargs):
+    with open(path, mode="r+") as stream:
+        stream.write("data")
+    with open(path, mode=mode) as output:
+        output.write("data")
+    with open(path, *args) as variadic:
+        variadic.write("data")
+    with open(path, **kwargs) as named:
+        named.write("data")
+    with FilePath(path).open("w") as target:
+        target.write("data")
+    file = open(path, "r")
+    file = open(path, "w")
+    file.write("data")
+
+def local_open(open, path):
+    with open(path) as custom:
+        custom.write("data")
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-write-to-read-only-file")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn python_replacement_checks_open_close_and_escape_in_statement_order() {
+    let source = r#"from pathlib import Path
+
+def replace(first, second):
+    stream = open(first)
+    consume(stream.read())
+    stream = open(second)  # report
+    stream.close()
+
+def close_before(first, second):
+    stream = open(first)
+    stream.close()
+    stream = open(second)
+
+def conditional_close(first, second, ready):
+    stream = open(first)
+    if ready:
+        stream.close()
+    stream = open(second)
+
+def escaped(first, second):
+    stream = open(first)
+    preserve(stream)
+    stream = open(second)
+
+def save_alias(first, second):
+    stream = open(first)
+    backup = stream
+    stream = open(second)
+    return backup, stream
+
+def managed(first, second):
+    with open(first) as stream:
+        read(stream)
+    stream = open(second)
+
+def redirected(first, second):
+    global stream
+    stream = open(first)
+    stream = open(second)
+
+def path_opener(first, second):
+    stream = Path(first).open()
+    stream = Path(second).open()  # report
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-replaces-open-file-handle")
+            );
+            finding.location.range.start_line
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(
+        findings[0].related_locations.as_ref().unwrap()[0]
+            .range
+            .start_line,
+        4
+    );
+}
+
+#[test]
+fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
+    let source = r#"from builtins import set as make_set
+
+def append(value, items: list = []):
+    alias = items
+    items = items.copy()
+    alias.append(value)  # report
+    items.append(value)
+
+def update(key, mapping={}):
+    mapping[key] = 1  # report
+    mapping.setdefault(key, 2)  # report
+    mapping |= {key: 3}  # report
+    del mapping[key]  # report
+
+def add(value, *, collection=make_set()):
+    collection.add(value)  # report
+    collection ^= {value}  # report
+
+def joined(flag, values=[]):
+    if flag:
+        same = values
+    else:
+        same = values
+    same += [1]  # report
+
+def after_early_return(flag, values=[]):
+    if flag:
+        values = []
+        return values
+    values[0:0] = [1]  # report
+
+def fresh(flag, values=[]):
+    if flag:
+        values = values.copy()
+    else:
+        values = []
+    values.append(1)
+
+def copies(items=[], mapping={}):
+    items = items.copy()
+    mapping = dict(mapping)
+    items.append(1)
+    mapping.update(a=1)
+
+def other_binding(items=[]):
+    for items in collection():
+        items.append(1)
+    try:
+        check()
+    except ValueError as items:
+        items.append(1)
+    items.append(1)
+
+def direct_nested(values=[]):
+    def later():
+        values.append(1)
+    return later
+
+def unreachable(items=[]):
+    False and items.append(1)
+    [] if True else items.append(1)
+    if not True:
+        items.append(1)
+
+def shadow(list):
+    def default_unknown(values=list()):
+        values.append(1)
+    return default_unknown
+
+def passes(value, active=True):
+    if active:
+        value.append(1)
+
+def replace_in_closure(values=[]):
+    def replace():
+        nonlocal values
+        values = []
+    replace()
+    values.append(1)
+
+def replace_alias_in_closure(values=[]):
+    alias = values
+    def replace():
+        nonlocal alias
+        alias = []
+    replace()
+    alias.append(1)
+"#;
+    let findings = scan(&[("defaults.py", source)], &["defaults.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            assert_eq!(
+                finding.source.rule_id.as_deref(),
+                Some("python-mutates-mutable-default")
+            );
+            finding.location.range.start_line
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    assert_eq!(
+        findings[0].related_locations.as_ref().unwrap()[0]
+            .range
+            .start_line,
+        3
+    );
+}
+
+#[test]
+fn java_conditions_distinguish_assignment_fixed_result_and_dynamic_checks() {
+    let source = r#"class Conditions {
+    boolean field;
+    boolean check() { return field; }
+    void run(boolean input) {
+        boolean active;
+        if ((active = true)) {} // assigned
+        if (active) {} // true
+        active = false;
+        if (!active) {} // true
+        if ((!true || input) && false) {} // false
+        if (true | check()) {} // true
+        if (input ? false : false) {} // false
+        if (input ? false : true) {}
+        if (input && (active = true)) {}
+        if (active) {}
+        active = true;
+        if (input || active) {} // true
+        while (input) { active = check(); }
+        if (active) {}
+        boolean first = false, second = !first;
+        if (second) {} // true
+        if (first = false) { first = input; } else { first = input; } // assigned
+        if (first) {}
+        if (field = false) {} // assigned
+        if (field) {}
+        while (field = true) { break; } // assigned
+        while (true) { break; }
+        do {} while (field = false); // assigned
+        for (; field = true;) { break; } // assigned
+        for (; input;) if (false) {} // false
+        if (input) {} else if (true) {} // true
+        if ((active = check()) == input) {}
+    }
+}"#;
+    let findings = scan(&[("Conditions.java", source)], &["Conditions.java"]);
+    let mut expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let (_, marker) = line.split_once("// ")?;
+            Some((index as u32 + 1, marker.to_owned()))
+        })
+        .collect();
+    let mut actual: Vec<_> = findings
+        .iter()
+        .map(|finding| {
+            let marker = match finding.source.rule_id.as_deref().unwrap() {
+                "java-boolean-assignment-in-condition" => "assigned",
+                "java-if-condition-always-same" if finding.message.contains("always true") => {
+                    "true"
+                }
+                "java-if-condition-always-same" if finding.message.contains("always false") => {
+                    "false"
+                }
+                unexpected => panic!("unexpected {unexpected}: {finding:?}"),
+            };
+            (finding.location.range.start_line, marker.to_owned())
+        })
+        .collect();
+    expected.sort();
+    actual.sort();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn go_session_cookie_requires_proven_flags_at_emission() {
+    let positive = include_str!("fixtures/rules/go-insecure-cookie/positive.go");
+    let negative = include_str!("fixtures/rules/go-insecure-cookie/negative.go");
+    let filenames = ["positive.go", "negative.go"];
+    let findings = scan(
+        &[(filenames[0], positive), (filenames[1], negative)],
+        &filenames,
+    );
+    let cookie_findings: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("go-insecure-cookie"))
+        .collect();
+    let actual: Vec<_> = cookie_findings
+        .iter()
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                finding.meta.as_ref().unwrap()["cwe"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            ("positive.go", 6, serde_json::json!(["CWE-614", "CWE-1004"])),
+            ("positive.go", 9, serde_json::json!(["CWE-614"])),
+            ("positive.go", 11, serde_json::json!(["CWE-1004"])),
+        ]
+    );
+}
+
+#[test]
+fn go_gorilla_session_flags_use_effective_options() {
+    let handlers = include_str!("fixtures/rules/go-gorilla-session-cookie-flags/handlers.go");
+    let stores = include_str!("fixtures/rules/go-gorilla-session-cookie-flags/stores.go");
+    let findings = scan(
+        &[("handlers.go", handlers), ("stores.go", stores)],
+        &["handlers.go"],
+    );
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("go-gorilla-session-cookie-flags")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                finding.meta.as_ref().unwrap()["cwe"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (
+                "handlers.go",
+                10,
+                serde_json::json!(["CWE-614", "CWE-1004", "CWE-1275"])
+            ),
+            ("handlers.go", 12, serde_json::json!(["CWE-1004"])),
+            ("handlers.go", 25, serde_json::json!(["CWE-614"])),
+            ("handlers.go", 36, serde_json::json!(["CWE-1004"])),
+            (
+                "handlers.go",
+                51,
+                serde_json::json!(["CWE-614", "CWE-1275"])
+            ),
+        ]
+    );
+}
+
+#[test]
+fn go_tls_hardening_checks_standard_library_configurations() {
+    let source = r#"package tlsfixture
+import wire "crypto/tls"
+var config = &wire.Config{
+    MinVersion: wire.VersionSSL30,
+    CipherSuites: []uint16{
+        wire.TLS_RSA_WITH_AES_128_GCM_SHA256,
+        wire.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+        0xc_012,
+    },
+}
+func obsolete(bound *wire.Config) {
+    bound.MaxVersion = (wire.VersionTLS11)
+    var local wire.Config
+    local.MinVersion = 0x0301
+    local.CipherSuites = []uint16{0: wire.TLS_RSA_WITH_RC4_128_SHA}
+}
+func modern() {
+    cfg := &wire.Config{MinVersion: wire.VersionTLS12, MaxVersion: wire.VersionTLS13}
+    cfg.CipherSuites = []uint16{wire.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256}
+    _ = &wire.Config{}
+    _ = &wire.Config{MinVersion: 0}
+    _ = wire.CipherSuite{ID: wire.TLS_RSA_WITH_RC4_128_SHA}
+    _ = struct{ MinVersion uint16 }{MinVersion: wire.VersionTLS11}
+}
+func unrelated() {
+    local := struct { MinVersion uint16; CipherSuites []uint16 }{}
+    local.MinVersion = wire.VersionSSL30
+    local.CipherSuites = []uint16{wire.TLS_RSA_WITH_RC4_128_SHA}
+}
+func shadowed() {
+    wire := struct{ VersionTLS10 uint16 }{VersionTLS10: 0x0304}
+    _ = wire.VersionTLS10
+}
+"#;
+    let lookalike = "package tlsfixture\nimport tls \"example.com/tls\"\nvar config2 = &tls.Config{MinVersion: tls.VersionTLS11}\n";
+    let findings = scan(
+        &[("tls.go", source), ("lookalike.go", lookalike)],
+        &["tls.go", "lookalike.go"],
+    );
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "go-tls-obsolete-version"
+                    | "go-tls-insecure-cipher-suite"
+                    | "go-tls-minimum-version-policy"
+            )
+            .then_some((
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                id,
+            ))
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            ("tls.go", 4, "go-tls-obsolete-version"),
+            ("tls.go", 5, "go-tls-insecure-cipher-suite"),
+            ("tls.go", 12, "go-tls-obsolete-version"),
+            ("tls.go", 14, "go-tls-obsolete-version"),
+            ("tls.go", 15, "go-tls-insecure-cipher-suite"),
+        ]
+    );
+    let first_cipher = findings
+        .iter()
+        .find(|finding| finding.location.range.start_line == 5)
+        .unwrap();
+    assert!(first_cipher
+        .message
+        .contains("TLS_RSA_WITH_AES_128_GCM_SHA256"));
+    assert!(first_cipher
+        .message
+        .contains("TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA"));
+    assert!(!first_cipher
+        .message
+        .contains("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"));
+}
+
+#[test]
+fn go_tls_floor_policy_accepts_the_configured_explicit_minimum() {
+    use autoreview_core::run_go_tls_minimum_policy;
+    use autoreview_schema::artifact_config::GoTlsMinimumVersion;
+
+    let repo = TempDir::new().unwrap();
+    let source = r#"package tlsfixture
+import wire "crypto/tls"
+var a = &wire.Config{}
+var b = &wire.Config{MinVersion: 0}
+var c = &wire.Config{MinVersion: wire.VersionTLS12}
+var d = &wire.Config{MinVersion: wire.VersionTLS13}
+var e = &wire.Config{MinVersion: wire.VersionTLS11}
+var f = &wire.Config{MinVersion: chooseVersion()}
+func chooseVersion() uint16 { return wire.VersionTLS13 }
+"#;
+    fs::write(repo.path().join("source.go"), source).unwrap();
+    let paths = ["source.go".to_owned()];
+    let lines = |minimum| {
+        run_go_tls_minimum_policy(repo.path(), &paths, minimum)
+            .into_iter()
+            .map(|finding| finding.location.range.start_line)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(GoTlsMinimumVersion::V12), [3, 4]);
+    assert_eq!(lines(GoTlsMinimumVersion::V13), [3, 4, 5]);
+}
+
+#[test]
+fn go_crypto_rules_resolve_standard_library_calls() {
+    let source = r#"package cryptofixture
+import (
+    "crypto/aes"
+    "crypto/rand"
+    keys "crypto/rsa"
+    block "crypto/des"
+    stream "crypto/rc4"
+    old "crypto/md5"
+    "crypto/sha1"
+    "crypto/sha256"
+)
+const small = 0x4_00
+var _ = old.New()
+func review(data []byte, unknown int) {
+    _, _ = keys.GenerateKey(rand.Reader, small)
+    _, _ = keys.GenerateMultiPrimeKey(rand.Reader, 3, (1024))
+    _, _ = keys.GenerateKey(rand.Reader, 2048)
+    _, _ = keys.GenerateKey(rand.Reader, unknown)
+    _, _ = keys.GenerateMultiPrimeKey(rand.Reader, 3, 3072)
+    _, _ = block.NewCipher(data)
+    _, _ = block.NewTripleDESCipher(data)
+    _, _ = stream.NewCipher(data)
+    _ = old.Sum(data)
+    _ = sha1.Sum(data)
+    _ = sha256.Sum256(data)
+    _, _ = aes.NewCipher(data)
+}
+func shadowed(data []byte, stream fakeCipher, old fakeHash) {
+    _, _ = stream.NewCipher(data)
+    _ = old.New()
+}
+func shadowedSize(small int) {
+    _, _ = keys.GenerateKey(rand.Reader, small)
+}
+type fakeCipher struct{}
+type fakeHash struct{}
+func (fakeCipher) NewCipher([]byte) (any, error) { return nil, nil }
+func (fakeHash) New() any { return nil }
+"#;
+    let lookalike = r#"package cryptofixture
+import (
+    md5 "example.org/checksum"
+    rsa "example.org/key"
+)
+var _ = md5.New()
+var _, _ = rsa.GenerateKey(nil, 1024)
+"#;
+    let original = include_str!("fixtures/rules/go-weak-hash/positive.go");
+    let clean = include_str!("fixtures/rules/go-weak-hash/negative.go");
+    let findings = scan(
+        &[
+            ("crypto.go", source),
+            ("lookalike.go", lookalike),
+            ("positive.go", original),
+            ("negative.go", clean),
+        ],
+        &["crypto.go", "lookalike.go", "positive.go", "negative.go"],
+    );
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "go-rsa-undersized-key" | "go-des-cipher" | "go-rc4-cipher" | "go-weak-hash"
+            )
+            .then_some((
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                id,
+            ))
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            ("crypto.go", 13, "go-weak-hash"),
+            ("crypto.go", 15, "go-rsa-undersized-key"),
+            ("crypto.go", 16, "go-rsa-undersized-key"),
+            ("crypto.go", 20, "go-des-cipher"),
+            ("crypto.go", 21, "go-des-cipher"),
+            ("crypto.go", 22, "go-rc4-cipher"),
+            ("crypto.go", 23, "go-weak-hash"),
+            ("crypto.go", 24, "go-weak-hash"),
+            ("positive.go", 6, "go-weak-hash"),
+        ]
+    );
+    let const_finding = findings
+        .iter()
+        .find(|finding| {
+            finding.source.rule_id.as_deref() == Some("go-rsa-undersized-key")
+                && finding.location.range.start_line == 15
+        })
+        .unwrap();
+    assert_eq!(
+        const_finding.related_locations.as_ref().unwrap()[0]
+            .range
+            .start_line,
+        12
+    );
+    let hash = findings
+        .iter()
+        .find(|finding| finding.source.rule_id.as_deref() == Some("go-weak-hash"))
+        .unwrap();
+    assert_eq!(
+        hash.meta.as_ref().unwrap()["cwe"],
+        serde_json::json!(["CWE-327"])
+    );
+    assert_eq!(
+        hash.meta.as_ref().unwrap()["owasp"],
+        serde_json::json!(["A02:2021"])
+    );
+}
+
+#[test]
 fn testing_library_event_rule_resolves_version_imports_and_setup_identity() {
     let source = r#"import interaction from '@testing-library/user-event';
 import { userEvent as events } from '@testing-library/user-event';
@@ -43,18 +2334,43 @@ test('reports discarded interactions', async () => {
     let v14 = r#"{"devDependencies":{"@testing-library/user-event":"^14.6.1"}}"#;
     let v13 = r#"{"devDependencies":{"@testing-library/user-event":"13.5.0"}}"#;
     let ambiguous = r#"{"devDependencies":{"@testing-library/user-event":">=13"}}"#;
-    let results = scan(&[
-        ("package.json", v14),
-        ("web/events.test.tsx", source),
-        ("older/package.json", v13),
-        ("older/events.test.js", source),
-        ("unknown/package.json", ambiguous),
-        ("unknown/events.test.js", source),
-    ], &["web/events.test.tsx", "older/events.test.js", "unknown/events.test.js"]);
-    let locations: Vec<_> = results.iter().filter(|finding| {
-        finding.source.rule_id.as_deref() == Some("testing-library-user-event-unobserved-promise")
-    }).map(|finding| (finding.location.path.as_str(), finding.location.range.start_line)).collect();
-    assert_eq!(locations, [("web/events.test.tsx", 6), ("web/events.test.tsx", 7), ("web/events.test.tsx", 8), ("web/events.test.tsx", 9)]);
+    let results = scan(
+        &[
+            ("package.json", v14),
+            ("web/events.test.tsx", source),
+            ("older/package.json", v13),
+            ("older/events.test.js", source),
+            ("unknown/package.json", ambiguous),
+            ("unknown/events.test.js", source),
+        ],
+        &[
+            "web/events.test.tsx",
+            "older/events.test.js",
+            "unknown/events.test.js",
+        ],
+    );
+    let locations: Vec<_> = results
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("testing-library-user-event-unobserved-promise")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
+        .collect();
+    assert_eq!(
+        locations,
+        [
+            ("web/events.test.tsx", 6),
+            ("web/events.test.tsx", 7),
+            ("web/events.test.tsx", 8),
+            ("web/events.test.tsx", 9)
+        ]
+    );
 }
 
 #[test]
@@ -88,13 +2404,24 @@ test('only one click', async () => {
 "#;
     let filename = "wait-for.test.tsx";
     let findings = scan(&[(filename, source)], &[filename]);
-    let locations: Vec<_> = findings.iter().filter(|finding| {
-        finding.source.rule_id.as_deref() == Some("testing-library-wait-for-side-effects")
-    }).map(|finding| (
-        finding.location.range.start_line,
-        finding.related_locations.as_ref().unwrap()[0].range.start_line,
-    )).collect();
-    assert_eq!(locations, [(7, 6), (8, 6), (9, 6), (15, 15), (16, 16), (17, 17)]);
+    let locations: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("testing-library-wait-for-side-effects")
+        })
+        .map(|finding| {
+            (
+                finding.location.range.start_line,
+                finding.related_locations.as_ref().unwrap()[0]
+                    .range
+                    .start_line,
+            )
+        })
+        .collect();
+    assert_eq!(
+        locations,
+        [(7, 6), (8, 6), (9, 6), (15, 15), (16, 16), (17, 17)]
+    );
 }
 
 #[test]
@@ -115,14 +2442,31 @@ process.env.OTHER_SETTING = '0';
     let tsx = "const view = <main />;\nprocess.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';";
     let imported = "import { mock as process } from './mock';\nprocess.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';";
     let found = scan(
-        &[("settings.js", js), ("settings.ts", ts), ("view.tsx", tsx), ("mocked.ts", imported)],
+        &[
+            ("settings.js", js),
+            ("settings.ts", ts),
+            ("view.tsx", tsx),
+            ("mocked.ts", imported),
+        ],
         &["settings.js", "settings.ts", "view.tsx", "mocked.ts"],
     );
-    let locations: Vec<_> = found.iter()
-        .filter(|finding| finding.source.rule_id.as_deref() == Some("node-tls-verification-disabled-by-environment"))
-        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
+    let locations: Vec<_> = found
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("node-tls-verification-disabled-by-environment")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
         .collect();
-    assert_eq!(locations, [("settings.js", 1), ("settings.ts", 1), ("view.tsx", 2)]);
+    assert_eq!(
+        locations,
+        [("settings.js", 1), ("settings.ts", 1), ("view.tsx", 2)]
+    );
 }
 
 #[test]
@@ -158,18 +2502,53 @@ function useLocalClient() {
 }
 "#;
     let tsx = "import https from 'https';\nconst view = <main />;\nnew https.Agent({ rejectUnauthorized: false });";
-    let found = scan(&[("client.js", js), ("client.ts", ts), ("view.tsx", tsx)], &["client.js", "client.ts", "view.tsx"]);
-    let locations: Vec<_> = found.iter()
-        .filter(|finding| matches!(finding.source.rule_id.as_deref(),
-            Some("javascript-tls-verification-disabled" | "typescript-tls-verification-disabled")))
-        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
+    let found = scan(
+        &[("client.js", js), ("client.ts", ts), ("view.tsx", tsx)],
+        &["client.js", "client.ts", "view.tsx"],
+    );
+    let locations: Vec<_> = found
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-tls-verification-disabled" | "typescript-tls-verification-disabled"
+                )
+            )
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
         .collect();
-    assert_eq!(locations, [("client.js", 2), ("client.js", 4), ("client.js", 8), ("client.ts", 4), ("client.ts", 5), ("client.ts", 8), ("view.tsx", 3)], "{found:#?}");
-    assert!(found.iter().any(|finding| finding.related_locations.as_ref().is_some_and(|sites| {
-        sites.iter().any(|site| site.path == "client.js" && site.range.start_line == 3)
-    })));
-    assert!(found.iter().filter(|finding| matches!(finding.source.rule_id.as_deref(),
-        Some("javascript-tls-verification-disabled" | "typescript-tls-verification-disabled")))
+    assert_eq!(
+        locations,
+        [
+            ("client.js", 2),
+            ("client.js", 4),
+            ("client.js", 8),
+            ("client.ts", 4),
+            ("client.ts", 5),
+            ("client.ts", 8),
+            ("view.tsx", 3)
+        ],
+        "{found:#?}"
+    );
+    assert!(found.iter().any(
+        |finding| finding.related_locations.as_ref().is_some_and(|sites| {
+            sites
+                .iter()
+                .any(|site| site.path == "client.js" && site.range.start_line == 3)
+        })
+    ));
+    assert!(found
+        .iter()
+        .filter(|finding| matches!(
+            finding.source.rule_id.as_deref(),
+            Some("javascript-tls-verification-disabled" | "typescript-tls-verification-disabled")
+        ))
         .all(|finding| finding.severity == autoreview_schema::Severity::High));
 }
 
@@ -204,14 +2583,31 @@ func configure(cfg *secure.Config) { cfg.InsecureSkipVerify = true }
     let shadowed_peer = "package shadowed\nconst true = false\n";
     let shadowed_client = "package shadowed\nimport \"crypto/tls\"\nfunc configure(cfg *tls.Config) { cfg.InsecureSkipVerify = true }\n";
     let found = scan(
-        &[("client.go", go), ("different/client.go", unrelated), ("shadowed/override.go", shadowed_peer), ("shadowed/client.go", shadowed_client)],
+        &[
+            ("client.go", go),
+            ("different/client.go", unrelated),
+            ("shadowed/override.go", shadowed_peer),
+            ("shadowed/client.go", shadowed_client),
+        ],
         &["client.go", "different/client.go", "shadowed/client.go"],
     );
-    let lines: Vec<_> = found.iter()
-        .filter(|finding| finding.source.rule_id.as_deref() == Some("go-tls-verification-disabled-by-assignment"))
-        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
+    let lines: Vec<_> = found
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("go-tls-verification-disabled-by-assignment")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
         .collect();
-    assert_eq!(lines, [("client.go", 6), ("client.go", 7), ("client.go", 9)], "{found:#?}");
+    assert_eq!(
+        lines,
+        [("client.go", 6), ("client.go", 7), ("client.go", 9)],
+        "{found:#?}"
+    );
 }
 
 #[test]
@@ -251,24 +2647,35 @@ createCipheriv('aes-256-ecb', key, null);
 "#;
     let sources = [("settings.js", js), ("settings.tsx", ts)];
     let findings = scan(&sources, &["settings.js", "settings.tsx"]);
-    let mut actual: Vec<_> = findings.iter().filter(|finding| finding.category == "security")
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.category == "security")
         .map(|finding| {
             let id = finding.source.rule_id.as_deref().unwrap();
             let site = &finding.location;
             (site.path.as_str(), site.range.start_line, id)
-        }).collect();
+        })
+        .collect();
     actual.sort_unstable();
-    assert_eq!(actual, [
-        ("settings.js", 4, "node-jwt-ignores-expiration"),
-        ("settings.js", 4, "node-jwt-ignores-not-before"),
-        ("settings.js", 9, "express-session-cookie-without-http-only"),
-        ("settings.js", 9, "express-session-cookie-without-secure"),
-        ("settings.js", 12, "node-aes-ecb-encryption"),
-        ("settings.tsx", 5, "node-jwt-ignores-not-before"),
-        ("settings.tsx", 7, "express-session-cookie-without-http-only"),
-        ("settings.tsx", 8, "express-session-cookie-without-secure"),
-        ("settings.tsx", 12, "node-aes-ecb-encryption"),
-    ], "{findings:#?}");
+    assert_eq!(
+        actual,
+        [
+            ("settings.js", 4, "node-jwt-ignores-expiration"),
+            ("settings.js", 4, "node-jwt-ignores-not-before"),
+            ("settings.js", 9, "express-session-cookie-without-http-only"),
+            ("settings.js", 9, "express-session-cookie-without-secure"),
+            ("settings.js", 12, "node-aes-ecb-encryption"),
+            ("settings.tsx", 5, "node-jwt-ignores-not-before"),
+            (
+                "settings.tsx",
+                7,
+                "express-session-cookie-without-http-only"
+            ),
+            ("settings.tsx", 8, "express-session-cookie-without-secure"),
+            ("settings.tsx", 12, "node-aes-ecb-encryption"),
+        ],
+        "{findings:#?}"
+    );
 }
 
 #[test]
@@ -289,11 +2696,32 @@ var parser = tokens.NewParser(tokens.WithoutClaimsValidation())
 import tokens "github.com/golang-jwt/jwt/v4"
 func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 "#;
-    let findings = scan(&[("client.go", src), ("old/client.go", old)], &["client.go", "old/client.go"]);
-    let actual: Vec<_> = findings.iter().filter(|finding| {
-        finding.source.rule_id.as_deref() == Some("go-jwt-v5-claims-validation-disabled")
-    }).map(|finding| (finding.location.path.as_str(), finding.location.range.start_line)).collect();
-    assert_eq!(actual, [("client.go", 4), ("client.go", 5), ("client.go", 6), ("client.go", 11)], "{findings:#?}");
+    let findings = scan(
+        &[("client.go", src), ("old/client.go", old)],
+        &["client.go", "old/client.go"],
+    );
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("go-jwt-v5-claims-validation-disabled")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            ("client.go", 4),
+            ("client.go", 5),
+            ("client.go", 6),
+            ("client.go", 11)
+        ],
+        "{findings:#?}"
+    );
 }
 
 #[test]
@@ -321,18 +2749,31 @@ const custom = <Component dangerouslySetInnerHTML={{ __html: window.location.has
 const overwritten = <div dangerouslySetInnerHTML={{ __html: location.hash }} {...props} />;
 const sanitized = <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(location.hash) }} />;
 "#;
-    let findings = scan(&[("preview.js", js), ("View.tsx", tsx)], &["preview.js", "View.tsx"]);
-    let sites: Vec<_> = findings.iter().filter_map(|finding| {
-        let id = finding.source.rule_id.as_deref()?;
-        matches!(id, "web-url-input-to-dom-html" | "react-url-input-to-raw-html")
+    let findings = scan(
+        &[("preview.js", js), ("View.tsx", tsx)],
+        &["preview.js", "View.tsx"],
+    );
+    let sites: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "web-url-input-to-dom-html" | "react-url-input-to-raw-html"
+            )
             .then_some((&finding.location.range.start_line, id))
-    }).collect();
-    assert_eq!(sites, [
-        (&4, "web-url-input-to-dom-html"),
-        (&5, "web-url-input-to-dom-html"),
-        (&6, "web-url-input-to-dom-html"),
-        (&3, "react-url-input-to-raw-html"),
-    ], "{findings:#?}");
+        })
+        .collect();
+    assert_eq!(
+        sites,
+        [
+            (&4, "web-url-input-to-dom-html"),
+            (&5, "web-url-input-to-dom-html"),
+            (&6, "web-url-input-to-dom-html"),
+            (&3, "react-url-input-to-raw-html"),
+        ],
+        "{findings:#?}"
+    );
 }
 
 #[test]
@@ -349,6 +2790,7 @@ func unpack(reader *archives.Reader, root string) {
         files.Create(paths.Join(root, "metadata"))
     }
 }
+
 func checked(reader *archives.ReadCloser, root string) {
     for _, item := range reader.File {
         if !paths.IsLocal(item.Name) { continue }
@@ -368,10 +2810,384 @@ func similar(reader entries, root string) {
 }
 "#;
     let found = scan(&[("extract.go", go)], &["extract.go"]);
-    let lines: Vec<_> = found.iter().filter(|finding| {
-        finding.source.rule_id.as_deref() == Some("go-zip-entry-name-to-filesystem-write")
-    }).map(|finding| finding.location.range.start_line).collect();
+    let lines: Vec<_> = found
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("go-zip-entry-name-to-filesystem-write")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
     assert_eq!(lines, [7, 9], "{found:#?}");
+}
+
+#[test]
+fn zip_extraction_tracks_locally_opened_readers_and_reaching_destinations() {
+    let go = r#"package fixture
+import (
+    archives "archive/zip"
+    files "os"
+    paths "path/filepath"
+    "io"
+)
+func unpack(file, root string) error {
+    reader, err := archives.OpenReader(file) // reader source
+    if err != nil { return err }
+    defer reader.Close()
+    for _, item := range reader.File {
+        destination := paths.Join(root, item.Name)
+        if item.FileInfo().IsDir() {
+            _ = files.MkdirAll(destination, 0700) // report
+            continue
+        }
+        alias := destination
+        flags := files.O_WRONLY | (files.O_CREATE | files.O_TRUNC)
+        handle, err := files.OpenFile(alias, flags, 0600) // report
+        if err != nil { return err }
+        _ = handle.Close()
+    }
+    return nil
+}
+func unpackEmbedded(input io.ReaderAt, size int64, root string) error {
+    var reader *archives.Reader
+    reader, err := archives.NewReader(input, size) // reader source
+    if err != nil { return err }
+    alias := reader
+    {
+        for _, item := range alias.File {
+            _ = files.WriteFile(paths.Join(root, item.Name), nil, 0600) // report
+        }
+    }
+    return nil
+}
+func guarded(reader *archives.Reader, root *files.Root) {
+    for _, item := range reader.File {
+        destination := paths.Join("output", item.Name)
+        if paths.IsLocal(item.Name) {
+            _ = files.WriteFile(destination, nil, 0600)
+        }
+        _, _ = files.OpenFile(destination, files.O_RDONLY, 0)
+        if !paths.IsLocal(item.Name) { continue }
+        _, _ = root.OpenFile(item.Name, files.O_CREATE|files.O_WRONLY, 0600)
+        _ = files.MkdirAll(destination, 0700)
+    }
+}
+func overwritten(reader *archives.Reader, prefix string, useFixed bool) {
+    for _, item := range reader.File {
+        destination := paths.Join(prefix, item.Name)
+        destination = paths.Join(prefix, "fixed")
+        _ = files.MkdirAll(destination, 0700)
+        maybe := paths.Join(prefix, item.Name)
+        if useFixed { maybe = paths.Join(prefix, "fixed") }
+        _ = files.MkdirAll(maybe, 0700)
+    }
+}
+type similar struct { File []struct { Name string } }
+func shadowed(reader *archives.Reader, other similar, root string) {
+    if reader := other; len(reader.File) > 0 {
+        for _, item := range reader.File {
+            _ = files.MkdirAll(paths.Join(root, item.Name), 0700)
+        }
+    }
+}
+"#;
+    let found = scan(&[("extract.go", go)], &["extract.go"]);
+    let hits: Vec<_> = found
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("go-zip-entry-name-to-filesystem-write")
+        })
+        .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .map(|hit| hit.location.range.start_line)
+        .collect();
+    let expected: Vec<_> = go
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    assert_eq!(actual, expected, "{found:#?}");
+    for hit in hits {
+        assert!(hit.related_locations.iter().flatten().any(|related| {
+            go.lines()
+                .nth(related.range.start_line as usize - 1)
+                .is_some_and(|line| line.ends_with("// reader source"))
+        }));
+    }
+}
+
+#[test]
+fn node_crypto_and_spawn_checks_resolve_aliases_and_keep_secrets_out_of_evidence() {
+    let source = r#"
+import crypto from "node:crypto";
+import { spawn as run, spawnSync } from "node:child_process";
+const hardcoded = "fixture-key-never-echo";
+const alias = hardcoded;
+crypto.createHmac("sha256", alias); // hmac
+crypto.createHmac("sha256", "inline-fixture-key-never-echo"); // hmac
+crypto.createHmac("sha256", process.env.HMAC_KEY);
+crypto.createHmac("sha256", getSecret());
+crypto.createCipher("aes-128-cbc", "legacy-fixture-password-never-echo"); // legacy
+crypto.createDecipher("aes-128-cbc", configuredKey); // legacy
+crypto.createCipheriv("aes-128-gcm", configuredKey, iv);
+const preferShell = true;
+const options = { shell: preferShell };
+run("fixture", ["operand"], options); // shell
+spawnSync("fixture", { shell: "/bin/sh" }); // shell
+run("fixture", ["operand"], { shell: false });
+run("fixture", ["operand"], { shell: true, ...runtimeOptions });
+run("fixture", ["operand"], { ...runtimeOptions, shell: true }); // shell
+run("fixture", ["operand"], { shell: process.env.ENABLE_SHELL });
+function shadow(crypto, run) {
+    crypto.createHmac("sha256", "unrelated");
+    crypto.createCipher("aes-128-cbc", configuredKey);
+    run("fixture", { shell: true });
+}
+"#;
+    let ts = r#"
+import { createHmac as sign } from "crypto";
+const local = ("typescript-fixture-key-never-echo" as const);
+sign("sha256", local); // hmac
+import { spawnSync as run } from "child_process";
+run("fixture", ["operand"], { shell: true }); // shell
+"#;
+    let found = scan(&[("app.js", source), ("app.ts", ts)], &["app.js", "app.ts"]);
+    for (id, marker) in [
+        ("node-hmac-hardcoded-key", "// hmac"),
+        ("node-legacy-cipher-with-derived-iv", "// legacy"),
+        ("node-child-process-spawn-with-shell", "// shell"),
+    ] {
+        let matches: Vec<_> = found
+            .iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(id))
+            .collect();
+        let options_line = source
+            .lines()
+            .position(|line| line.starts_with("const options"))
+            .unwrap() as u32
+            + 1;
+        let mut expected: Vec<_> = [("app.js", source), ("app.ts", ts)]
+            .into_iter()
+            .flat_map(|(path, source)| {
+                source
+                    .lines()
+                    .enumerate()
+                    .filter(move |(_, line)| line.ends_with(marker))
+                    .map(move |(index, line)| {
+                        (
+                            path,
+                            if line.contains("], options)") {
+                                options_line
+                            } else {
+                                index as u32 + 1
+                            },
+                        )
+                    })
+            })
+            .collect();
+        let mut actual: Vec<_> = matches
+            .iter()
+            .map(|hit| (hit.location.path.as_str(), hit.location.range.start_line))
+            .collect();
+        expected.sort_unstable();
+        actual.sort_unstable();
+        assert_eq!(actual, expected, "{id}");
+        if id != "node-child-process-spawn-with-shell" {
+            assert!(matches
+                .iter()
+                .all(|hit| !serde_json::to_string(hit).unwrap().contains("never-echo")));
+        }
+    }
+}
+
+#[test]
+fn java_xml_factory_requires_restrictions_on_the_same_instance_on_every_path() {
+    let source = r#"package fixture;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.SAXParserFactory;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.transform.TransformerFactory;
+
+class Inputs {
+    void builders(boolean hardened) throws Exception {
+        var factory = DocumentBuilderFactory.newInstance();
+        var copy = factory;
+        copy.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.newDocumentBuilder();
+        copy.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
+        factory.newDocumentBuilder(); // report
+        var other = DocumentBuilderFactory.newDefaultInstance();
+        copy.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        other.newDocumentBuilder(); // report
+        if (hardened) {
+            other.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        }
+        other.newDocumentBuilder(); // report
+        if (hardened) {
+            other.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        } else {
+            other.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        }
+        other.newDocumentBuilder();
+        factory = DocumentBuilderFactory.newInstance();
+        factory.newDocumentBuilder(); // report
+    }
+
+    void attemptedHardening() throws Exception {
+        var factory = SAXParserFactory.newInstance();
+        try {
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        } catch (Exception ignored) {
+        }
+        factory.newSAXParser(); // report
+    }
+
+    void hardeningOrExit() throws Exception {
+        var factory = SAXParserFactory.newInstance();
+        try {
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        } catch (Exception ignored) {
+            return;
+        }
+        factory.newSAXParser();
+    }
+
+    void appliesLocalHelper() throws Exception {
+        var factory = DocumentBuilderFactory.newInstance();
+        restrict(factory);
+        factory.newDocumentBuilder();
+    }
+
+    private void restrict(DocumentBuilderFactory factory) throws Exception {
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    }
+
+    void otherFactories(java.io.Reader input, javax.xml.transform.Source template) throws Exception {
+        var sax = SAXParserFactory.newInstance();
+        sax.newSAXParser(); // report
+        var stream = XMLInputFactory.newFactory();
+        stream.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+        stream.createXMLEventReader(input);
+        stream.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.TRUE);
+        stream.createXMLStreamReader(input); // report
+        var transform = TransformerFactory.newInstance();
+        transform.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        transform.newTransformer(template);
+        transform.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "file");
+        transform.newTemplates(template); // report
+        transform.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        transform.newTemplates(template);
+    }
+}
+"#;
+    let positive = include_str!("fixtures/rules/java-xxe-unconfigured-parser/positive.java");
+    let negative = include_str!("fixtures/rules/java-xxe-unconfigured-parser/negative.java");
+    let findings = scan(
+        &[
+            ("Inputs.java", source),
+            ("a/Main.java", positive),
+            ("b/Main.java", negative),
+        ],
+        &["Inputs.java", "a/Main.java", "b/Main.java"],
+    );
+    let hits: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("java-xxe-unconfigured-parser"))
+        .collect();
+    let actual: Vec<_> = hits
+        .iter()
+        .filter(|hit| hit.location.path == "Inputs.java")
+        .map(|hit| hit.location.range.start_line)
+        .collect();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// report"))
+        .map(|(line, _)| line as u32 + 1)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+    assert_eq!(hits.len(), expected.len() + 1);
+    let old_positive = hits
+        .iter()
+        .find(|hit| hit.location.path == "a/Main.java")
+        .unwrap();
+    assert_eq!(
+        old_positive.meta.as_ref().unwrap().get("cwe"),
+        Some(&serde_json::json!(["CWE-611"]))
+    );
+    let aliases = hits[0].related_locations.as_ref().unwrap();
+    assert!(aliases
+        .iter()
+        .any(|site| site.snippet.contains("newInstance")));
+    assert!(aliases.iter().any(|site| site.snippet.contains("false")));
+}
+
+#[test]
+fn spel_checks_dynamic_expression_arguments_on_spring_parsers() {
+    let java = r#"package fixture;
+import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+
+class Filters {
+    private final ExpressionParser field = new SpelExpressionParser();
+    private static final String PREFIX = "enabled == ";
+    private final String fixed = PREFIX + "true";
+
+    void read(String input, ExpressionParser parameter, Other unrelated) {
+        var parser = new SpelExpressionParser();
+        parameter.parseExpression(input + " == true"); // report
+        parser.parseExpression((PREFIX + input)); // report
+        this.field.parseExpression(input, new ParserContext()); // report
+        new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(input); // report
+        final String computed = input + " == true";
+        parser.parseExpression(computed); // report
+        final String allowed = "name" + " == 'safe'";
+        parser.parseExpression(allowed);
+        parser.parseExpression(this.fixed);
+        parser.parseExpression("enabled" + " == " + (1 + 2));
+        parser.parseExpression("fixed", new ParserContext());
+        unrelated.parseExpression(input);
+    }
+
+    void shadow(String input) {
+        Other field = new Other();
+        field.parseExpression(input);
+        this.field.parseExpression(input); // report
+    }
+}
+"#;
+    let other = r#"package fixture;
+import sample.SpelExpressionParser;
+class Unrelated {
+    void run(String text, SpelExpressionParser parser) {
+        parser.parseExpression(text);
+    }
+}
+"#;
+    let findings = scan(
+        &[("Filters.java", java), ("Unrelated.java", other)],
+        &["Filters.java", "Unrelated.java"],
+    );
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|hit| hit.source.rule_id.as_deref() == Some("java-spel-injection"))
+        .map(|hit| {
+            (
+                hit.location.path.as_str(),
+                hit.location.range.start_line,
+                hit.related_locations.is_some(),
+            )
+        })
+        .collect();
+    let expected: Vec<_> = java
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("// report"))
+        .map(|(line, _)| ("Filters.java", line as u32 + 1, true))
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
 }
 
 #[test]
@@ -413,17 +3229,25 @@ app.get('/config', (req, res) => {
 });
 "#;
     let findings = scan(&[("routes.js", js)], &["routes.js"]);
-    let actual: Vec<_> = findings.iter().filter_map(|finding| {
-        let id = finding.source.rule_id.as_deref()?;
-        id.starts_with("express-request-to-").then_some((finding.location.range.start_line, id))
-    }).collect();
-    assert_eq!(actual, [
-        (9, "express-request-to-pg-query-text"),
-        (11, "express-request-to-node-exec"),
-        (13, "express-request-to-axios-destination"),
-        (25, "express-request-to-axios-destination"),
-        (33, "express-request-to-pg-query-text"),
-    ], "{findings:#?}");
+    let actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            id.starts_with("express-request-to-")
+                .then_some((finding.location.range.start_line, id))
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (9, "express-request-to-pg-query-text"),
+            (11, "express-request-to-node-exec"),
+            (13, "express-request-to-axios-destination"),
+            (25, "express-request-to-axios-destination"),
+            (33, "express-request-to-pg-query-text"),
+        ],
+        "{findings:#?}"
+    );
 }
 
 #[test]
@@ -606,7 +3430,9 @@ func discard(parent context.Context) context.Context {
 fn otel_reports_a_fresh_context_only_when_a_parent_is_available() {
     let repo = tempfile::tempdir().unwrap();
     let path = "trace.go";
-    std::fs::write(repo.path().join(path), r#"
+    std::fs::write(
+        repo.path().join(path),
+        r#"
 package sample
 import (
     ctxpkg "context"
@@ -624,12 +3450,20 @@ func root(tracer trace.Tracer) {
     _, span := tracer.Start(ctxpkg.Background(), "root")
     defer span.End()
 }
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     let findings = autoreview_core::run_framework_checks(repo.path(), &[path.into()]);
     assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].source.rule_id.as_deref(), Some("go-otel-span-discards-parent-context"));
+    assert_eq!(
+        findings[0].source.rule_id.as_deref(),
+        Some("go-otel-span-discards-parent-context")
+    );
     assert_eq!(findings[0].location.snippet, "ctxpkg.Background()");
-    assert_eq!(findings[0].related_locations.as_ref().unwrap()[0].snippet, "parent");
+    assert_eq!(
+        findings[0].related_locations.as_ref().unwrap()[0].snippet,
+        "parent"
+    );
 }
 
 #[test]
@@ -990,7 +3824,15 @@ func test(t interface{}) {
 }
 "#;
     let found = scan(&[("slice.go", good)], &["slice.go"]);
-    assert_eq!(found.iter().filter(|item| item.source.rule_id.as_deref() == Some("go-testify-range-element-self-comparison")).count(), 1, "{found:#?}");
+    assert_eq!(
+        found
+            .iter()
+            .filter(|item| item.source.rule_id.as_deref()
+                == Some("go-testify-range-element-self-comparison"))
+            .count(),
+        1,
+        "{found:#?}"
+    );
     for replacement in [
         "values[i] = 3; check.Equal(t, item, values[i])",
         "i++; check.Equal(t, item, values[i])",
@@ -1003,10 +3845,24 @@ func test(t interface{}) {
     ] {
         let bad = good.replace("check.Equal(t, item, values[i])", replacement);
         let found = scan(&[("slice.go", &bad)], &["slice.go"]);
-        assert!(!found.iter().any(|item| item.source.rule_id.as_deref() == Some("go-testify-range-element-self-comparison")), "{replacement}: {found:#?}");
+        assert!(
+            !found.iter().any(|item| item.source.rule_id.as_deref()
+                == Some("go-testify-range-element-self-comparison")),
+            "{replacement}: {found:#?}"
+        );
     }
-    for bad in [good.replace("type Items []int", "type Items string"), good.replace("github.com/stretchr/testify/assert", "example.test/assert"), good.replace("var values Items", "var values Items; check := fake"), good.replace("var values Items", "var values Items; values = other"), good.replace("var values Items", "var values Items; type Items string")] {
+    for bad in [
+        good.replace("type Items []int", "type Items string"),
+        good.replace("github.com/stretchr/testify/assert", "example.test/assert"),
+        good.replace("var values Items", "var values Items; check := fake"),
+        good.replace("var values Items", "var values Items; values = other"),
+        good.replace("var values Items", "var values Items; type Items string"),
+    ] {
         let found = scan(&[("slice.go", &bad)], &["slice.go"]);
-        assert!(!found.iter().any(|item| item.source.rule_id.as_deref() == Some("go-testify-range-element-self-comparison")), "{found:#?}");
+        assert!(
+            !found.iter().any(|item| item.source.rule_id.as_deref()
+                == Some("go-testify-range-element-self-comparison")),
+            "{found:#?}"
+        );
     }
 }

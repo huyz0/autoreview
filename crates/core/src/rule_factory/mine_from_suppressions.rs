@@ -65,14 +65,27 @@ const SUPPRESSION_MARKERS: &[&str] = &[
 /// Directory names never worth walking into — vendored/generated/build
 /// output, which can be enormous and never contains a suppression comment
 /// a human actually wrote.
-const SKIP_DIRS: &[&str] = &[".git", "vendor", "node_modules", "dist", "build", "target", ".autoreview"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    "vendor",
+    "node_modules",
+    "dist",
+    "build",
+    "target",
+    ".autoreview",
+];
 
-const SOURCE_EXTENSIONS: &[&str] = &["go", "java", "kt", "kts", "js", "jsx", "ts", "tsx", "py", "rs"];
+const SOURCE_EXTENSIONS: &[&str] = &[
+    "go", "java", "kt", "kts", "js", "jsx", "ts", "tsx", "py", "rs",
+];
 
 /// The first marker matched on `line`, if any — pure, tested directly
 /// rather than only through the whole-file walk.
 fn suppression_marker_in_line(line: &str) -> Option<&'static str> {
-    SUPPRESSION_MARKERS.iter().copied().find(|marker| line.contains(marker))
+    SUPPRESSION_MARKERS
+        .iter()
+        .copied()
+        .find(|marker| line.contains(marker))
 }
 
 /// A little context around the matching line — the line itself plus the
@@ -83,19 +96,30 @@ fn suppression_marker_in_line(line: &str) -> Option<&'static str> {
 /// every other source's `message` already is.
 fn extract_context(lines: &[&str], idx: usize) -> String {
     let start = idx.saturating_sub(1);
-    lines[start..=idx].iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+    lines[start..=idx]
+        .iter()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn is_source_file(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|ext| SOURCE_EXTENSIONS.contains(&ext))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| SOURCE_EXTENSIONS.contains(&ext))
 }
 
 fn walk_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
         if path.is_dir() {
-            let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
             if SKIP_DIRS.contains(&name) {
                 continue;
             }
@@ -114,7 +138,9 @@ fn suppressions_in_file(rel_path: &str, content: &str) -> Vec<MinedFindingRow> {
     let lines: Vec<&str> = content.lines().collect();
     let mut rows = Vec::new();
     for (idx, line) in lines.iter().enumerate() {
-        let Some(marker) = suppression_marker_in_line(line) else { continue };
+        let Some(marker) = suppression_marker_in_line(line) else {
+            continue;
+        };
         let context = extract_context(&lines, idx);
         let line_number = idx + 1;
         rows.push(MinedFindingRow {
@@ -141,8 +167,14 @@ pub fn mine_from_suppressions(repo_root: &Path) -> Vec<MinedFindingRow> {
 
     let mut rows = Vec::new();
     for path in files {
-        let Ok(content) = std::fs::read_to_string(&path) else { continue };
-        let rel_path = path.strip_prefix(repo_root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let rel_path = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
         rows.extend(suppressions_in_file(&rel_path, &content));
     }
     rows
@@ -154,8 +186,17 @@ mod tests {
 
     #[test]
     fn recognizes_common_suppression_markers() {
-        for line in ["result, _ := risky() // nolint", "//nolint:errcheck", "@SuppressWarnings(\"unchecked\")", "// eslint-disable-next-line no-unused-vars", "x = f()  # noqa: E501"] {
-            assert!(suppression_marker_in_line(line).is_some(), "expected {line:?} to be recognized");
+        for line in [
+            "result, _ := risky() // nolint",
+            "//nolint:errcheck",
+            "@SuppressWarnings(\"unchecked\")",
+            "// eslint-disable-next-line no-unused-vars",
+            "x = f()  # noqa: E501",
+        ] {
+            assert!(
+                suppression_marker_in_line(line).is_some(),
+                "expected {line:?} to be recognized"
+            );
         }
     }
 
@@ -176,7 +217,10 @@ mod tests {
             "// @ts-expect-error remove once the upstream types land",
             "value = compute()  # type: ignore[arg-type]",
         ] {
-            assert!(suppression_marker_in_line(line).is_some(), "expected {line:?} to be recognized");
+            assert!(
+                suppression_marker_in_line(line).is_some(),
+                "expected {line:?} to be recognized"
+            );
         }
     }
 
@@ -192,7 +236,10 @@ mod tests {
 
     #[test]
     fn extract_context_includes_the_explanatory_line_above() {
-        let lines = vec!["// safe: caller always checks the pointer first", "result, _ := risky() // nolint"];
+        let lines = vec![
+            "// safe: caller always checks the pointer first",
+            "result, _ := risky() // nolint",
+        ];
         let ctx = extract_context(&lines, 1);
         assert!(ctx.contains("safe: caller always checks"), "got: {ctx}");
         assert!(ctx.contains("nolint"), "got: {ctx}");
@@ -200,7 +247,10 @@ mod tests {
 
     #[test]
     fn suppressions_in_file_builds_the_expected_row_shape() {
-        let rows = suppressions_in_file("pkg/handler.go", "package pkg\n\nresult, _ := risky() // nolint\n");
+        let rows = suppressions_in_file(
+            "pkg/handler.go",
+            "package pkg\n\nresult, _ := risky() // nolint\n",
+        );
         assert_eq!(rows.len(), 1, "got: {rows:#?}");
         assert_eq!(rows[0].fingerprint, "suppression-pkg/handler.go-3");
         assert_eq!(rows[0].run_id, "pkg/handler.go");
@@ -216,9 +266,17 @@ mod tests {
     fn mines_real_suppressions_from_a_real_directory_tree_and_skips_vendor() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("pkg")).unwrap();
-        std::fs::write(dir.path().join("pkg").join("a.go"), "package pkg\n\nresult, _ := risky() // nolint\n").unwrap();
+        std::fs::write(
+            dir.path().join("pkg").join("a.go"),
+            "package pkg\n\nresult, _ := risky() // nolint\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(dir.path().join("vendor").join("dep")).unwrap();
-        std::fs::write(dir.path().join("vendor").join("dep").join("b.go"), "package dep\n\nresult, _ := risky() // nolint\n").unwrap();
+        std::fs::write(
+            dir.path().join("vendor").join("dep").join("b.go"),
+            "package dep\n\nresult, _ := risky() // nolint\n",
+        )
+        .unwrap();
 
         let rows = mine_from_suppressions(dir.path());
         assert_eq!(rows.len(), 1, "got: {rows:#?} — vendor/ must be skipped");

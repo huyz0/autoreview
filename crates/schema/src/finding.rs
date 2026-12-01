@@ -124,7 +124,12 @@ impl FeedbackVerdict {
 
     /// Confirms the finding was correct, regardless of what happens next.
     pub fn is_true_positive_like(self) -> bool {
-        matches!(self, FeedbackVerdict::TruePositive | FeedbackVerdict::AcceptedRisk | FeedbackVerdict::FixInFollowup)
+        matches!(
+            self,
+            FeedbackVerdict::TruePositive
+                | FeedbackVerdict::AcceptedRisk
+                | FeedbackVerdict::FixInFollowup
+        )
     }
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -232,7 +237,13 @@ mod tests {
 
     #[test]
     fn every_variant_round_trips_through_as_str_and_parse() {
-        for verdict in [FeedbackVerdict::FalsePositive, FeedbackVerdict::TruePositive, FeedbackVerdict::DoesntApply, FeedbackVerdict::AcceptedRisk, FeedbackVerdict::FixInFollowup] {
+        for verdict in [
+            FeedbackVerdict::FalsePositive,
+            FeedbackVerdict::TruePositive,
+            FeedbackVerdict::DoesntApply,
+            FeedbackVerdict::AcceptedRisk,
+            FeedbackVerdict::FixInFollowup,
+        ] {
             assert_eq!(FeedbackVerdict::parse(verdict.as_str()), Some(verdict));
         }
     }
@@ -246,15 +257,31 @@ mod tests {
     #[test]
     fn only_false_positive_is_false_positive_like() {
         assert!(FeedbackVerdict::FalsePositive.is_false_positive_like());
-        for verdict in [FeedbackVerdict::TruePositive, FeedbackVerdict::DoesntApply, FeedbackVerdict::AcceptedRisk, FeedbackVerdict::FixInFollowup] {
-            assert!(!verdict.is_false_positive_like(), "{verdict:?} must not count as false-positive-like");
+        for verdict in [
+            FeedbackVerdict::TruePositive,
+            FeedbackVerdict::DoesntApply,
+            FeedbackVerdict::AcceptedRisk,
+            FeedbackVerdict::FixInFollowup,
+        ] {
+            assert!(
+                !verdict.is_false_positive_like(),
+                "{verdict:?} must not count as false-positive-like"
+            );
         }
     }
 
     #[test]
-    fn true_positive_accepted_risk_and_fix_in_followup_are_true_positive_like_but_doesnt_apply_is_not() {
-        for verdict in [FeedbackVerdict::TruePositive, FeedbackVerdict::AcceptedRisk, FeedbackVerdict::FixInFollowup] {
-            assert!(verdict.is_true_positive_like(), "{verdict:?} must count as true-positive-like");
+    fn true_positive_accepted_risk_and_fix_in_followup_are_true_positive_like_but_doesnt_apply_is_not(
+    ) {
+        for verdict in [
+            FeedbackVerdict::TruePositive,
+            FeedbackVerdict::AcceptedRisk,
+            FeedbackVerdict::FixInFollowup,
+        ] {
+            assert!(
+                verdict.is_true_positive_like(),
+                "{verdict:?} must count as true-positive-like"
+            );
         }
         assert!(!FeedbackVerdict::DoesntApply.is_true_positive_like());
         assert!(!FeedbackVerdict::FalsePositive.is_true_positive_like());
@@ -262,9 +289,19 @@ mod tests {
 
     #[test]
     fn serde_uses_the_same_snake_case_strings_as_as_str() {
-        for verdict in [FeedbackVerdict::FalsePositive, FeedbackVerdict::TruePositive, FeedbackVerdict::DoesntApply, FeedbackVerdict::AcceptedRisk, FeedbackVerdict::FixInFollowup] {
+        for verdict in [
+            FeedbackVerdict::FalsePositive,
+            FeedbackVerdict::TruePositive,
+            FeedbackVerdict::DoesntApply,
+            FeedbackVerdict::AcceptedRisk,
+            FeedbackVerdict::FixInFollowup,
+        ] {
             let json = serde_json::to_string(&verdict).unwrap();
-            assert_eq!(json, format!("\"{}\"", verdict.as_str()), "serde wire format must match as_str()'s storage format");
+            assert_eq!(
+                json,
+                format!("\"{}\"", verdict.as_str()),
+                "serde wire format must match as_str()'s storage format"
+            );
         }
     }
 }

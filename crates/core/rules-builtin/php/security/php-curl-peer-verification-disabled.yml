@@ -1,0 +1,71 @@
+id: php-curl-peer-verification-disabled
+language: Php
+category: security
+severity: error
+message: This cURL call disables TLS peer certificate verification.
+metadata:
+  cwe: [CWE-295]
+  subcategory: [network.tls]
+  references:
+    - https://www.php.net/manual/en/function.curl-setopt.php
+note: >-
+  Keep peer verification enabled and configure a trusted CA certificate store.
+rule:
+  all:
+    - kind: function_call_expression
+    - any:
+        - has:
+            field: function
+            kind: qualified_name
+            regex: '^(?i:\\curl_setopt)$'
+        - all:
+            - has:
+                field: function
+                kind: name
+                regex: '^(?i:curl_setopt)$'
+            - not:
+                inside:
+                  kind: program
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: namespace_definition
+                      - all:
+                          - kind: function_definition
+                          - has:
+                              field: name
+                              regex: '^(?i:curl_setopt)$'
+                      - all:
+                          - kind: namespace_use_declaration
+                          - regex: '(?is)^use\b.*\bfunction\b.*\bcurl_setopt\b'
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: variadic_placeholder
+    - has:
+        field: arguments
+        any:
+          - all:
+              - has:
+                  kind: argument
+                  nthChild:
+                    position: 2
+                    ofRule:
+                      kind: argument
+                  regex: '^\\?CURLOPT_SSL_VERIFYPEER$'
+              - has:
+                  kind: argument
+                  nthChild:
+                    position: 3
+                    ofRule:
+                      kind: argument
+                  regex: '^(?:value\s*:\s*)?(?i:false|null|0+)$'
+          - all:
+              - has:
+                  kind: argument
+                  regex: '^option\s*:\s*\\?CURLOPT_SSL_VERIFYPEER$'
+              - has:
+                  kind: argument
+                  regex: '^value\s*:\s*(?i:false|null|0+)$'

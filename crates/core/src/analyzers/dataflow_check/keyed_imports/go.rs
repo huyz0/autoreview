@@ -1,4 +1,7 @@
-use super::{children, issue, text, unquote, AnalysisCoverageIssue, ImportSource, KeyedImport, Node, Path, PathBuf, Resolver};
+use super::{
+    children, issue, text, unquote, AnalysisCoverageIssue, ImportSource, KeyedImport, Node, Path,
+    PathBuf, Resolver,
+};
 use autoreview_langsupport::Language;
 
 impl ImportSource<'_> {
@@ -15,8 +18,10 @@ impl ImportSource<'_> {
                 continue;
             }
             let other_package = resolver.go_package_of(&file, coverage);
-            if other_package.is_some() && other_package.as_deref() == package
-                && resolver.go_may_supply_helper(&file, source) {
+            if other_package.is_some()
+                && other_package.as_deref() == package
+                && resolver.go_may_supply_helper(&file, source)
+            {
                 imports.extend(resolver.binding(&file, "", None, None, false));
             }
         }
@@ -27,7 +32,9 @@ impl ImportSource<'_> {
         while let Some(node) = nodes.pop() {
             match node.kind() {
                 "import_declaration" | "import_spec_list" => nodes.extend(children(node)),
-                "import_spec" => imports.extend(go_import(resolver, node, source, &module, coverage)),
+                "import_spec" => {
+                    imports.extend(go_import(resolver, node, source, &module, coverage))
+                }
                 _ => {}
             }
         }
@@ -36,9 +43,15 @@ impl ImportSource<'_> {
 }
 
 impl Resolver<'_> {
-    fn go_package_of(&self, file: &Path, coverage: &mut Vec<AnalysisCoverageIssue>) -> Option<String> {
+    fn go_package_of(
+        &self,
+        file: &Path,
+        coverage: &mut Vec<AnalysisCoverageIssue>,
+    ) -> Option<String> {
         let parsed = self.cache.get(file, Language::Go);
-        let package = parsed.as_ref().and_then(|parsed| go_package(parsed.1.root_node(), &parsed.0))
+        let package = parsed
+            .as_ref()
+            .and_then(|parsed| go_package(parsed.1.root_node(), &parsed.0))
             .filter(|name| !name.is_empty());
         if let Some(package) = package {
             return Some(package.to_owned());
@@ -49,7 +62,10 @@ impl Resolver<'_> {
             Some(_) => ("dependency_package_unavailable", "The Go source has no identifiable package; helper discovery may be incomplete."),
         };
         if let Some(path) = self.relative(file) {
-            if !coverage.iter().any(|item| item.path.as_deref() == Some(path.as_str()) && item.reason == reason) {
+            if !coverage
+                .iter()
+                .any(|item| item.path.as_deref() == Some(path.as_str()) && item.reason == reason)
+            {
                 coverage.push(issue(Some(&path), reason, "dependency", detail));
             }
         }
@@ -68,11 +84,14 @@ impl Resolver<'_> {
         if root.has_error() {
             return true;
         }
-        children(root).into_iter().filter(|node| node.kind() == "function_declaration").any(|node| {
-            node.child_by_field_name("name")
-                .and_then(|name| text(name, &parsed.0))
-                .is_none_or(|name| referring_source.contains(name))
-        })
+        children(root)
+            .into_iter()
+            .filter(|node| node.kind() == "function_declaration")
+            .any(|node| {
+                node.child_by_field_name("name")
+                    .and_then(|name| text(name, &parsed.0))
+                    .is_none_or(|name| referring_source.contains(name))
+            })
     }
 }
 

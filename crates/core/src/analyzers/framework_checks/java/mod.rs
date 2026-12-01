@@ -1,13 +1,23 @@
+mod apache;
+mod bindings;
+mod conditions;
 mod constructor;
+mod digest;
 mod executor_shutdown;
 mod hibernate;
 mod hierarchy;
-mod otel;
+mod jca;
+mod jdk;
+mod jsse;
 mod nullability;
+mod otel;
 pub use nullability::run as run_nullability_regressions;
 pub(super) use nullability::RULE as NULLABILITY_REGRESSION_RULE;
 mod pagination;
+mod spel;
 mod spring;
+mod sql;
+mod xml_factory;
 
 use std::{collections::HashMap, path::Path};
 
@@ -18,12 +28,25 @@ use tree_sitter::{Node, Tree};
 use super::{children, descendants, location, parse_source, text};
 use hierarchy::Hierarchy;
 
+pub(super) use apache::{
+    CLEARTEXT as APACHE_CLEARTEXT, DEPRECATED as APACHE_DEPRECATED,
+    OLD_PROTOCOL as APACHE_OLD_PROTOCOL,
+};
+pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
+pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
+pub(super) use jca::{
+    CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, SSL_CONTEXT_OBSOLETE_RULE,
+};
+pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
+pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
+pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
+pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
 
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
@@ -37,7 +60,26 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             continue;
         };
         let java = Java::new(path, &source, &tree);
+        findings.extend(conditions::findings(&java));
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
+        if source.contains("org.apache.http") {
+            findings.extend(apache::findings(&java, types));
+        }
+        if source.contains("setProperty") {
+            findings.extend(jsse::findings(&java, types));
+        }
+        if source.contains("getInstance") {
+            findings.extend(jca::findings(&java, types));
+        }
+        if ["MessageDigest", "DigestUtils", "Hashing"]
+            .iter()
+            .any(|owner| source.contains(owner))
+        {
+            findings.extend(digest::findings(&java, types));
+        }
+        if sql::candidate_source(&source) {
+            findings.extend(sql::findings(&java, types));
+        }
         findings.extend(constructor::findings(&java, types));
         findings.extend(spring::findings(&java, types));
         if source.contains("addShutdownHook") {
@@ -49,6 +91,10 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         if source.contains("makeCurrent") {
             findings.extend(otel::findings(&java));
         }
+        if source.contains("parseExpression") {
+            findings.extend(spel::findings(&java));
+        }
+        findings.extend(xml_factory::findings(&java));
         if source.contains("getResultList") {
             let entities = entity_index.get_or_insert_with(|| hibernate::index(root));
             findings.extend(hibernate::findings(&java, entities));
@@ -90,11 +136,7 @@ impl<'a> Java<'a> {
     }
 
     fn import(&mut self, node: Node<'a>) {
-        let name = self
-            .text(node)
-            .trim_start_matches("import")
-            .trim_end_matches(';')
-            .trim();
+        let name = self.import_name(node);
         if name.starts_with("static ") {
             return;
         }
@@ -103,6 +145,13 @@ impl<'a> Java<'a> {
         } else if let Some((_, short)) = name.rsplit_once('.') {
             self.imports.insert(short, name);
         }
+    }
+
+    fn import_name(&self, node: Node<'_>) -> &'a str {
+        self.text(node)
+            .trim_start_matches("import")
+            .trim_end_matches(';')
+            .trim()
     }
 
     fn text(&self, node: Node<'_>) -> &'a str {
@@ -163,7 +212,10 @@ fn modifiers(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
         return Vec::new().into_iter();
     };
     let mut cursor = modifiers.walk();
-    modifiers.children(&mut cursor).collect::<Vec<_>>().into_iter()
+    modifiers
+        .children(&mut cursor)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 fn source_files(root: &Path) -> Vec<std::path::PathBuf> {

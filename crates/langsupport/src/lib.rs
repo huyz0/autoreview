@@ -10,6 +10,12 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
+    C,
+    CSharp,
+    Elixir,
+    Ocaml,
+    OcamlInterface,
+    Solidity,
     Go,
     Java,
     Kotlin,
@@ -17,11 +23,18 @@ pub enum Language {
     Tsx,
     JavaScript,
     Rust,
+    Python,
+    Php,
+    Ruby,
 }
 
 impl Language {
     pub fn from_rule_name(name: &str) -> Option<Self> {
         Some(match name {
+            "C" => Self::C,
+            "CSharp" => Self::CSharp,
+            "Elixir" => Self::Elixir,
+            "Solidity" => Self::Solidity,
             "Go" => Self::Go,
             "Java" => Self::Java,
             "Kotlin" => Self::Kotlin,
@@ -29,6 +42,9 @@ impl Language {
             "TypeScript" => Self::TypeScript,
             "Tsx" => Self::Tsx,
             "Rust" => Self::Rust,
+            "Python" => Self::Python,
+            "Php" => Self::Php,
+            "Ruby" => Self::Ruby,
             _ => return None,
         })
     }
@@ -44,6 +60,12 @@ impl Language {
 /// (independently, three times) across the codebase.
 pub fn language_for_path(path: &std::path::Path) -> Option<Language> {
     match path.extension().and_then(|e| e.to_str())? {
+        "c" => Some(Language::C),
+        "cs" => Some(Language::CSharp),
+        "ex" | "exs" => Some(Language::Elixir),
+        "ml" => Some(Language::Ocaml),
+        "mli" => Some(Language::OcamlInterface),
+        "sol" => Some(Language::Solidity),
         "go" => Some(Language::Go),
         "java" => Some(Language::Java),
         "kt" | "kts" => Some(Language::Kotlin),
@@ -51,6 +73,9 @@ pub fn language_for_path(path: &std::path::Path) -> Option<Language> {
         "tsx" => Some(Language::Tsx),
         "js" | "jsx" | "mjs" | "cjs" => Some(Language::JavaScript),
         "rs" => Some(Language::Rust),
+        "py" | "pyi" => Some(Language::Python),
+        "php" => Some(Language::Php),
+        "rb" | "rake" | "gemspec" => Some(Language::Ruby),
         _ => None,
     }
 }
@@ -60,8 +85,13 @@ pub fn language_for_path(path: &std::path::Path) -> Option<Language> {
 /// languages does this diff touch" question every rule-group apply
 /// condition is ultimately answering, computed once and shared rather
 /// than re-derived per analyzer.
-pub fn languages_present<'a>(paths: impl IntoIterator<Item = &'a str>) -> std::collections::HashSet<Language> {
-    paths.into_iter().filter_map(|p| language_for_path(std::path::Path::new(p))).collect()
+pub fn languages_present<'a>(
+    paths: impl IntoIterator<Item = &'a str>,
+) -> std::collections::HashSet<Language> {
+    paths
+        .into_iter()
+        .filter_map(|p| language_for_path(std::path::Path::new(p)))
+        .collect()
 }
 
 fn ts_language(language: Language) -> tree_sitter::Language {
@@ -71,12 +101,21 @@ fn ts_language(language: Language) -> tree_sitter::Language {
         // crate this project originally evaluated and rejected for pinning
         // an incompatible `tree-sitter` core version.
         Language::Go => tree_sitter_go::LANGUAGE.into(),
+        Language::C => tree_sitter_c::LANGUAGE.into(),
+        Language::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+        Language::Elixir => tree_sitter_elixir::LANGUAGE.into(),
+        Language::Ocaml => tree_sitter_ocaml::LANGUAGE_OCAML.into(),
+        Language::OcamlInterface => tree_sitter_ocaml::LANGUAGE_OCAML_INTERFACE.into(),
+        Language::Solidity => tree_sitter_solidity::LANGUAGE.into(),
         Language::Java => tree_sitter_java::LANGUAGE.into(),
         Language::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
         Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         Language::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
         Language::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
         Language::Rust => tree_sitter_rust::LANGUAGE.into(),
+        Language::Python => tree_sitter_python::LANGUAGE.into(),
+        Language::Php => tree_sitter_php::LANGUAGE_PHP.into(),
+        Language::Ruby => tree_sitter_ruby::LANGUAGE.into(),
     }
 }
 
@@ -95,26 +134,85 @@ mod tests {
 
     #[test]
     fn dispatches_by_extension() {
-        assert_eq!(language_for_path(std::path::Path::new("main.go")), Some(Language::Go));
-        assert_eq!(language_for_path(std::path::Path::new("Foo.java")), Some(Language::Java));
-        assert_eq!(language_for_path(std::path::Path::new("foo.kt")), Some(Language::Kotlin));
-        assert_eq!(language_for_path(std::path::Path::new("foo.kts")), Some(Language::Kotlin));
-        assert_eq!(language_for_path(std::path::Path::new("foo.ts")), Some(Language::TypeScript));
-        assert_eq!(language_for_path(std::path::Path::new("foo.mts")), Some(Language::TypeScript));
-        assert_eq!(language_for_path(std::path::Path::new("foo.cts")), Some(Language::TypeScript));
-        assert_eq!(language_for_path(std::path::Path::new("foo.tsx")), Some(Language::Tsx));
-        assert_eq!(language_for_path(std::path::Path::new("foo.js")), Some(Language::JavaScript));
-        assert_eq!(language_for_path(std::path::Path::new("foo.jsx")), Some(Language::JavaScript));
-        assert_eq!(language_for_path(std::path::Path::new("foo.mjs")), Some(Language::JavaScript));
-        assert_eq!(language_for_path(std::path::Path::new("foo.cjs")), Some(Language::JavaScript));
-        assert_eq!(language_for_path(std::path::Path::new("main.rs")), Some(Language::Rust));
-        assert_eq!(language_for_path(std::path::Path::new("foo.py")), None);
+        assert_eq!(
+            language_for_path(std::path::Path::new("main.go")),
+            Some(Language::Go)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("Foo.java")),
+            Some(Language::Java)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.kt")),
+            Some(Language::Kotlin)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.kts")),
+            Some(Language::Kotlin)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.ts")),
+            Some(Language::TypeScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.mts")),
+            Some(Language::TypeScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.cts")),
+            Some(Language::TypeScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.tsx")),
+            Some(Language::Tsx)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.js")),
+            Some(Language::JavaScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.jsx")),
+            Some(Language::JavaScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.mjs")),
+            Some(Language::JavaScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.cjs")),
+            Some(Language::JavaScript)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("main.rs")),
+            Some(Language::Rust)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.py")),
+            Some(Language::Python)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("foo.pyi")),
+            Some(Language::Python)
+        );
+        assert_eq!(Language::from_rule_name("Python"), Some(Language::Python));
+        assert_eq!(Language::from_rule_name("Ruby"), Some(Language::Ruby));
+        assert_eq!(
+            language_for_path(std::path::Path::new("app/controllers/users_controller.rb")),
+            Some(Language::Ruby)
+        );
+        assert_eq!(
+            language_for_path(std::path::Path::new("app/views/users/index.html.erb")),
+            None
+        );
     }
 
     #[test]
     fn languages_present_collects_the_distinct_set_and_drops_unknown_extensions() {
         let present = languages_present(["main.go", "helper.go", "App.java", "README.md"]);
-        assert_eq!(present, [Language::Go, Language::Java].into_iter().collect());
+        assert_eq!(
+            present,
+            [Language::Go, Language::Java].into_iter().collect()
+        );
     }
 
     #[test]
@@ -132,10 +230,28 @@ mod tests {
             (Language::Tsx, "const x = <div>{1}</div>;\n"),
             (Language::JavaScript, "const x = 1;\n"),
             (Language::Rust, "fn main() { let x = 1; }\n"),
+            (Language::Python, "def f():\n    return 1\n"),
+            (Language::Ruby, "def example\n  1\nend\n"),
+            (Language::Php, "<?php function example() { return 1; }"),
+            (Language::C, "int example(void) { return 1; }"),
+            (
+                Language::Elixir,
+                "defmodule Example do\n  def value, do: 1\nend",
+            ),
+            (Language::Solidity, "contract Example {}"),
+            (Language::Ocaml, "let value = if true then 1 else 0"),
+            (Language::OcamlInterface, "val value : int"),
+            (
+                Language::CSharp,
+                "class Example { static int Value() => 1; }",
+            ),
         ] {
             let mut parser = parser_for(lang).expect("parser should load");
             let tree = parser.parse(src, None).expect("should parse");
-            assert!(!tree.root_node().has_error(), "{lang:?} produced an error tree for: {src}");
+            assert!(
+                !tree.root_node().has_error(),
+                "{lang:?} produced an error tree for: {src}"
+            );
         }
     }
 }

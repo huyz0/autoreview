@@ -1,0 +1,46 @@
+id: php-phpinfo-disclosure
+language: Php
+category: security
+severity: warning
+message: This phpinfo call can expose PHP configuration and environment details.
+metadata:
+  cwe: [CWE-200]
+  subcategory: [data.disclosure]
+  references:
+    - https://www.php.net/manual/en/function.phpinfo.php
+note: >-
+  Remove public diagnostic endpoints or limit required diagnostics to authorized administrators.
+rule:
+  all:
+    - kind: function_call_expression
+    - any:
+        - has:
+            field: function
+            kind: qualified_name
+            regex: '^(?i:\\phpinfo)$'
+        - all:
+            - has:
+                field: function
+                kind: name
+                regex: '^(?i:phpinfo)$'
+            - not:
+                inside:
+                  kind: program
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: namespace_definition
+                      - all:
+                          - kind: function_definition
+                          - has:
+                              field: name
+                              regex: '^(?i:phpinfo)$'
+                      - all:
+                          - kind: namespace_use_declaration
+                          - regex: '(?is)^use\b.*\bfunction\b.*\bphpinfo\b'
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: variadic_placeholder

@@ -12,15 +12,22 @@ use commands::explain::run_explain;
 use commands::feedback::{run_feedback, run_missed_report};
 use commands::history::{run_history_costs, run_history_sync};
 use commands::rules::{
-    run_rules_bench, run_rules_mine, run_rules_mine_bitbucket_comments, run_rules_mine_bugfix_commits, run_rules_mine_code, run_rules_mine_comments, run_rules_mine_linter_config, run_rules_mine_llm_patterns,
-    run_rules_mine_suppressions, run_rules_packs, run_rules_packs_add, run_rules_packs_refresh, run_rules_packs_validate, run_rules_review, run_rules_rollback, run_rules_shadow_log,
+    run_rules_bench, run_rules_mine, run_rules_mine_bitbucket_comments,
+    run_rules_mine_bugfix_commits, run_rules_mine_code, run_rules_mine_comments,
+    run_rules_mine_linter_config, run_rules_mine_llm_patterns, run_rules_mine_suppressions,
+    run_rules_packs, run_rules_packs_add, run_rules_packs_refresh, run_rules_packs_validate,
+    run_rules_review, run_rules_rollback, run_rules_shadow_log,
 };
 use commands::skills::{run_skills_list, run_skills_mine, run_skills_review, run_skills_rollback};
 use commands::skills_bench::run_skills_bench;
 use commands::spec::{run_spec_draft, run_spec_review, SpecDraftOptions};
 
 #[derive(Parser)]
-#[command(name = "autoreview", version, about = "Portable, hierarchical, deterministic-first code review CLI")]
+#[command(
+    name = "autoreview",
+    version,
+    about = "Portable, hierarchical, deterministic-first code review CLI"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -429,31 +436,73 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
-    let tier = args.tier.as_deref().map(|value| parse_tier(value).ok_or_else(|| anyhow::anyhow!("invalid tier '{value}'"))).transpose()?;
-    let backend = args.backend.as_deref().map(|value| parse_backend(value).ok_or_else(|| anyhow::anyhow!("invalid backend '{value}'"))).transpose()?;
-    anyhow::ensure!(args.max_usd.is_none_or(|limit| limit.is_finite() && limit >= 0.0), "--max-usd must be a finite, nonnegative amount");
-    anyhow::ensure!(args.expected_head.as_ref().is_none_or(|head|
-        matches!(head.len(), 40 | 64) && head.bytes().all(|byte| byte.is_ascii_hexdigit())),
-        "--expected-head requires a full Git commit ID");
-    run_diff_or_watch(DiffCommandOptions {
-        repo_root: repo, base_ref: args.base, head_ref: args.head, tier,
-        aspects: args.aspects.map(|value| value.split(',').map(|item| item.trim().to_string()).collect()),
-        subcategories: args.subcategories,
-        max_usd: args.max_usd, incremental: args.incremental, static_only: args.static_only,
-        changed_lines: args.changed_lines, new_findings: args.new_findings, require_complete: args.require_complete,
-        expected_head: args.expected_head, report_json: args.report_json, no_finding_details: args.no_finding_details,
-        invariant_ci_results: args.invariant_ci_results,
-        audit_rust_deps: args.audit_rust_deps, backend,
-    }, args.watch, args.watch_interval)
+    let tier = args
+        .tier
+        .as_deref()
+        .map(|value| parse_tier(value).ok_or_else(|| anyhow::anyhow!("invalid tier '{value}'")))
+        .transpose()?;
+    let backend = args
+        .backend
+        .as_deref()
+        .map(|value| {
+            parse_backend(value).ok_or_else(|| anyhow::anyhow!("invalid backend '{value}'"))
+        })
+        .transpose()?;
+    anyhow::ensure!(
+        args.max_usd
+            .is_none_or(|limit| limit.is_finite() && limit >= 0.0),
+        "--max-usd must be a finite, nonnegative amount"
+    );
+    anyhow::ensure!(
+        args.expected_head
+            .as_ref()
+            .is_none_or(|head| matches!(head.len(), 40 | 64)
+                && head.bytes().all(|byte| byte.is_ascii_hexdigit())),
+        "--expected-head requires a full Git commit ID"
+    );
+    run_diff_or_watch(
+        DiffCommandOptions {
+            repo_root: repo,
+            base_ref: args.base,
+            head_ref: args.head,
+            tier,
+            aspects: args.aspects.map(|value| {
+                value
+                    .split(',')
+                    .map(|item| item.trim().to_string())
+                    .collect()
+            }),
+            subcategories: args.subcategories,
+            max_usd: args.max_usd,
+            incremental: args.incremental,
+            static_only: args.static_only,
+            changed_lines: args.changed_lines,
+            new_findings: args.new_findings,
+            require_complete: args.require_complete,
+            expected_head: args.expected_head,
+            report_json: args.report_json,
+            no_finding_details: args.no_finding_details,
+            invariant_ci_results: args.invariant_ci_results,
+            audit_rust_deps: args.audit_rust_deps,
+            backend,
+        },
+        args.watch,
+        args.watch_interval,
+    )
 }
 
 fn record_feedback(repo: &std::path::Path, args: FeedbackArgs) -> anyhow::Result<()> {
     use autoreview_schema::FeedbackVerdict::*;
     let flags = [
-        (args.fp, FalsePositive), (args.tp, TruePositive), (args.doesnt_apply, DoesntApply),
-        (args.accepted_risk, AcceptedRisk), (args.fix_in_followup, FixInFollowup),
+        (args.fp, FalsePositive),
+        (args.tp, TruePositive),
+        (args.doesnt_apply, DoesntApply),
+        (args.accepted_risk, AcceptedRisk),
+        (args.fix_in_followup, FixInFollowup),
     ];
-    let mut selected = flags.into_iter().filter_map(|(active, verdict)| active.then_some(verdict));
+    let mut selected = flags
+        .into_iter()
+        .filter_map(|(active, verdict)| active.then_some(verdict));
     let verdict = selected.next();
     if selected.next().is_some() || verdict.is_some() && args.missed.is_some() {
         eprintln!("error: specify only one of --fp, --tp, --doesnt-apply, --accepted-risk, --fix-in-followup, or --missed <description>");
@@ -472,7 +521,9 @@ fn record_feedback(repo: &std::path::Path, args: FeedbackArgs) -> anyhow::Result
 type MineSource = fn(&std::path::Path) -> anyhow::Result<()>;
 
 fn run_mining(repo: &std::path::Path, sources: &[(bool, MineSource)]) -> anyhow::Result<()> {
-    let mut selected = sources.iter().filter_map(|&(enabled, run)| enabled.then_some(run));
+    let mut selected = sources
+        .iter()
+        .filter_map(|&(enabled, run)| enabled.then_some(run));
     let run = selected.next().unwrap_or(run_rules_mine);
     if selected.next().is_some() {
         eprintln!("error: --from-comments, --from-code, --from-bugfix-commits, --from-suppressions, --from-bitbucket-comments, --from-linter-config, and --from-llm-patterns are mutually exclusive");
@@ -483,18 +534,55 @@ fn run_mining(repo: &std::path::Path, sources: &[(bool, MineSource)]) -> anyhow:
 
 fn run_rules(repo: &std::path::Path, action: RulesAction) -> anyhow::Result<()> {
     match action {
-        RulesAction::List { subcategories, json } => commands::rule_catalog::list_builtin(&subcategories, json)?,
-        RulesAction::Describe { rule_id, json } => commands::rule_catalog::describe_builtin(&rule_id, json)?,
-        RulesAction::Mine { from_comments, from_code, from_bugfix_commits, from_suppressions, from_bitbucket_comments, from_linter_config, from_llm_patterns } =>
-            run_mining(repo, &[(from_comments, run_rules_mine_comments), (from_code, run_rules_mine_code),
-                (from_bugfix_commits, run_rules_mine_bugfix_commits), (from_suppressions, run_rules_mine_suppressions),
-                (from_bitbucket_comments, run_rules_mine_bitbucket_comments), (from_linter_config, run_rules_mine_linter_config),
-                (from_llm_patterns, run_rules_mine_llm_patterns)])?,
-        RulesAction::Draft { finding_id, fixed, proposal, run, invariant } => commands::rule_draft::run(repo, &finding_id, fixed.as_deref(), proposal.as_deref(), run.as_deref(), invariant.as_deref())?,
+        RulesAction::List {
+            subcategories,
+            json,
+        } => commands::rule_catalog::list_builtin(&subcategories, json)?,
+        RulesAction::Describe { rule_id, json } => {
+            commands::rule_catalog::describe_builtin(&rule_id, json)?
+        }
+        RulesAction::Mine {
+            from_comments,
+            from_code,
+            from_bugfix_commits,
+            from_suppressions,
+            from_bitbucket_comments,
+            from_linter_config,
+            from_llm_patterns,
+        } => run_mining(
+            repo,
+            &[
+                (from_comments, run_rules_mine_comments),
+                (from_code, run_rules_mine_code),
+                (from_bugfix_commits, run_rules_mine_bugfix_commits),
+                (from_suppressions, run_rules_mine_suppressions),
+                (from_bitbucket_comments, run_rules_mine_bitbucket_comments),
+                (from_linter_config, run_rules_mine_linter_config),
+                (from_llm_patterns, run_rules_mine_llm_patterns),
+            ],
+        )?,
+        RulesAction::Draft {
+            finding_id,
+            fixed,
+            proposal,
+            run,
+            invariant,
+        } => commands::rule_draft::run(
+            repo,
+            &finding_id,
+            fixed.as_deref(),
+            proposal.as_deref(),
+            run.as_deref(),
+            invariant.as_deref(),
+        )?,
         RulesAction::Bench { cluster_id } => run_rules_bench(repo, &cluster_id)?,
         RulesAction::Replay { suite } => commands::replay::run_replay(repo, &suite)?,
         RulesAction::Gate { base, head } => commands::replay::run_gate(repo, &base, &head)?,
-        RulesAction::Review { approve, reject, reason } => run_rules_review(repo, approve, reject, reason)?,
+        RulesAction::Review {
+            approve,
+            reject,
+            reason,
+        } => run_rules_review(repo, approve, reject, reason)?,
         RulesAction::ShadowLog { rule_id } => run_rules_shadow_log(repo, &rule_id)?,
         RulesAction::Rollback { rule_id } => run_rules_rollback(repo, &rule_id)?,
         RulesAction::Packs { action } => run_packs(repo, action)?,
@@ -506,7 +594,9 @@ fn run_packs(repo: &std::path::Path, action: Option<PacksAction>) -> anyhow::Res
     match action {
         None => run_rules_packs(repo),
         Some(PacksAction::Add { source, shadow }) => run_rules_packs_add(repo, &source, shadow),
-        Some(PacksAction::Validate { path }) => run_rules_packs_validate(std::path::Path::new(&path)),
+        Some(PacksAction::Validate { path }) => {
+            run_rules_packs_validate(std::path::Path::new(&path))
+        }
         Some(PacksAction::Refresh) => run_rules_packs_refresh(repo),
     }
 }
@@ -515,8 +605,15 @@ fn run_skills(repo: &std::path::Path, action: SkillsAction) -> anyhow::Result<()
     match action {
         SkillsAction::List => run_skills_list(repo)?,
         SkillsAction::Mine => run_skills_mine(repo)?,
-        SkillsAction::Bench { aspect, proposal_id } => run_skills_bench(repo, &aspect, &proposal_id)?,
-        SkillsAction::Review { approve, reject, reason } => run_skills_review(repo, approve, reject, reason)?,
+        SkillsAction::Bench {
+            aspect,
+            proposal_id,
+        } => run_skills_bench(repo, &aspect, &proposal_id)?,
+        SkillsAction::Review {
+            approve,
+            reject,
+            reason,
+        } => run_skills_review(repo, approve, reject, reason)?,
         SkillsAction::Rollback { aspect, version } => run_skills_rollback(repo, &aspect, &version)?,
     }
     Ok(())
@@ -532,9 +629,25 @@ fn run_history(repo: &std::path::Path, action: HistoryAction) -> anyhow::Result<
 
 fn run_spec(repo: &std::path::Path, action: SpecAction) -> anyhow::Result<()> {
     match action {
-        SpecAction::Draft { base, head, force } => run_spec_draft(SpecDraftOptions { repo_root: repo.to_path_buf(), base_ref: base, head_ref: head, force })?,
-        SpecAction::Review { base, head, ci_results, json } => {
-            run_spec_review(repo, base.as_deref(), head.as_deref(), ci_results.as_deref(), json)?;
+        SpecAction::Draft { base, head, force } => run_spec_draft(SpecDraftOptions {
+            repo_root: repo.to_path_buf(),
+            base_ref: base,
+            head_ref: head,
+            force,
+        })?,
+        SpecAction::Review {
+            base,
+            head,
+            ci_results,
+            json,
+        } => {
+            run_spec_review(
+                repo,
+                base.as_deref(),
+                head.as_deref(),
+                ci_results.as_deref(),
+                json,
+            )?;
         }
     }
     Ok(())
@@ -542,7 +655,11 @@ fn run_spec(repo: &std::path::Path, action: SpecAction) -> anyhow::Result<()> {
 
 fn run_auth(repo: &std::path::Path, action: AuthAction) -> anyhow::Result<()> {
     match action {
-        AuthAction::Login { provider, email, token } => run_auth_login(repo, &provider, email, token)?,
+        AuthAction::Login {
+            provider,
+            email,
+            token,
+        } => run_auth_login(repo, &provider, email, token)?,
         AuthAction::Status => run_auth_status()?,
         AuthAction::Logout { provider } => run_auth_logout(&provider)?,
     }

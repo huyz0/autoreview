@@ -59,7 +59,9 @@ fn first_child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
 
 fn children_of_kind<'a>(node: Node<'a>, kind: &str) -> Vec<Node<'a>> {
     let mut cursor = node.walk();
-    node.children(&mut cursor).filter(|c| c.kind() == kind).collect()
+    node.children(&mut cursor)
+        .filter(|c| c.kind() == kind)
+        .collect()
 }
 
 /// Walks the whole tree looking for `class_declaration` nodes — Kotlin's
@@ -91,15 +93,26 @@ fn collect_classes(node: Node, source: &[u8], file: &Path, out: &mut Vec<TypeDec
 /// same way a `class_body` `property_declaration` is. A constructor
 /// parameter with neither keyword is a plain parameter, not a field.
 fn extract_constructor_properties(class_node: Node, source: &[u8]) -> Vec<NamedSlot> {
-    let Some(primary_ctor) = first_child_of_kind(class_node, "primary_constructor") else { return Vec::new() };
-    let Some(params) = first_child_of_kind(primary_ctor, "class_parameters") else { return Vec::new() };
+    let Some(primary_ctor) = first_child_of_kind(class_node, "primary_constructor") else {
+        return Vec::new();
+    };
+    let Some(params) = first_child_of_kind(primary_ctor, "class_parameters") else {
+        return Vec::new();
+    };
     children_of_kind(params, "class_parameter")
         .into_iter()
-        .filter(|p| first_child_of_kind(*p, "val").is_some() || first_child_of_kind(*p, "var").is_some())
+        .filter(|p| {
+            first_child_of_kind(*p, "val").is_some() || first_child_of_kind(*p, "var").is_some()
+        })
         .filter_map(|p| {
             let name = first_child_of_kind(p, "identifier")?;
-            let type_text = first_child_of_kind(p, "user_type").map(|t| text(t, source).to_string()).unwrap_or_default();
-            Some(NamedSlot { name: text(name, source).to_string(), type_text })
+            let type_text = first_child_of_kind(p, "user_type")
+                .map(|t| text(t, source).to_string())
+                .unwrap_or_default();
+            Some(NamedSlot {
+                name: text(name, source).to_string(),
+                type_text,
+            })
         })
         .collect()
 }
@@ -112,7 +125,9 @@ fn extract_constructor_properties(class_node: Node, source: &[u8]) -> Vec<NamedS
 /// (`: Greeter`), so this is a real, not heuristic, distinction.
 fn extract_superclass(class_node: Node, source: &[u8]) -> Option<String> {
     let specifiers = first_child_of_kind(class_node, "delegation_specifiers")?;
-    let specifier = children_of_kind(specifiers, "delegation_specifier").into_iter().find(|s| first_child_of_kind(*s, "constructor_invocation").is_some())?;
+    let specifier = children_of_kind(specifiers, "delegation_specifier")
+        .into_iter()
+        .find(|s| first_child_of_kind(*s, "constructor_invocation").is_some())?;
     let invocation = first_child_of_kind(specifier, "constructor_invocation")?;
     let user_type = first_child_of_kind(invocation, "user_type")?;
     first_child_of_kind(user_type, "identifier").map(|n| text(n, source).to_string())
@@ -129,10 +144,19 @@ fn extract_class(node: Node, source: &[u8], file: &Path) -> Option<TypeDecl> {
         let mut cursor = body.walk();
         for child in body.named_children(&mut cursor) {
             if child.kind() == "property_declaration" {
-                let Some(var_decl) = first_child_of_kind(child, "variable_declaration") else { continue };
-                let Some(field_name) = first_child_of_kind(var_decl, "identifier") else { continue };
-                let type_text = first_child_of_kind(var_decl, "user_type").map(|t| text(t, source).to_string()).unwrap_or_default();
-                fields.push(NamedSlot { name: text(field_name, source).to_string(), type_text });
+                let Some(var_decl) = first_child_of_kind(child, "variable_declaration") else {
+                    continue;
+                };
+                let Some(field_name) = first_child_of_kind(var_decl, "identifier") else {
+                    continue;
+                };
+                let type_text = first_child_of_kind(var_decl, "user_type")
+                    .map(|t| text(t, source).to_string())
+                    .unwrap_or_default();
+                fields.push(NamedSlot {
+                    name: text(field_name, source).to_string(),
+                    type_text,
+                });
             }
         }
     }
@@ -149,19 +173,40 @@ fn extract_class(node: Node, source: &[u8], file: &Path) -> Option<TypeDecl> {
         }
     }
 
-    Some(TypeDecl { name, file: file.to_path_buf(), start_line: line_of(node), fields, methods, superclass, java: None })
+    Some(TypeDecl {
+        name,
+        file: file.to_path_buf(),
+        start_line: line_of(node),
+        fields,
+        methods,
+        superclass,
+        java: None,
+    })
 }
 
-fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fields: &[NamedSlot]) -> Option<MethodDecl> {
+fn extract_method(
+    node: Node,
+    source: &[u8],
+    file: &Path,
+    owner_type: &str,
+    fields: &[NamedSlot],
+) -> Option<MethodDecl> {
     let name_node = first_child_of_kind(node, "identifier")?;
     let name = text(name_node, source).to_string();
 
     let mut params = Vec::new();
     if let Some(params_node) = first_child_of_kind(node, "function_value_parameters") {
         for p in children_of_kind(params_node, "parameter") {
-            let Some(param_name) = first_child_of_kind(p, "identifier") else { continue };
-            let type_text = first_child_of_kind(p, "user_type").map(|t| text(t, source).to_string()).unwrap_or_default();
-            params.push(NamedSlot { name: text(param_name, source).to_string(), type_text });
+            let Some(param_name) = first_child_of_kind(p, "identifier") else {
+                continue;
+            };
+            let type_text = first_child_of_kind(p, "user_type")
+                .map(|t| text(t, source).to_string())
+                .unwrap_or_default();
+            params.push(NamedSlot {
+                name: text(param_name, source).to_string(),
+                type_text,
+            });
         }
     }
 
@@ -169,7 +214,9 @@ fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fiel
     // (after the `:`), not inside function_value_parameters — take the last
     // direct user_type child so a parameter's own type (nested one level
     // deeper, inside `parameter`) never gets mistaken for it.
-    let return_type_text = children_of_kind(node, "user_type").last().map(|t| text(*t, source).to_string());
+    let return_type_text = children_of_kind(node, "user_type")
+        .last()
+        .map(|t| text(*t, source).to_string());
 
     let mut own_field_accesses = Vec::new();
     let mut foreign_accesses = Vec::new();
@@ -177,7 +224,14 @@ fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fiel
     let mut trivial_body = false;
     if let Some(function_body) = first_child_of_kind(node, "function_body") {
         if let Some(block) = first_child_of_kind(function_body, "block") {
-            walk_accesses(block, source, fields, &params, &mut own_field_accesses, &mut foreign_accesses);
+            walk_accesses(
+                block,
+                source,
+                fields,
+                &params,
+                &mut own_field_accesses,
+                &mut foreign_accesses,
+            );
             walk_chains(block, source, &mut chains);
             trivial_body = is_trivial_body(block, source);
         }
@@ -212,7 +266,9 @@ fn is_trivial_body(block: Node, source: &[u8]) -> bool {
         [] => true,
         [only] => {
             let t = text(*only, source);
-            t.contains("UnsupportedOperationException") || t.contains("NotImplementedError") || t.trim() == "TODO()"
+            t.contains("UnsupportedOperationException")
+                || t.contains("NotImplementedError")
+                || t.trim() == "TODO()"
         }
         _ => false,
     }
@@ -224,14 +280,19 @@ fn is_trivial_body(block: Node, source: &[u8]) -> bool {
 /// (`a.b().c()`'s `a.b()` relative to the outer `.c()`), already covered
 /// when the outer node is visited — skipped here to avoid double-counting.
 fn is_inner_chain_link(node: Node) -> bool {
-    let Some(parent) = node.parent() else { return false };
+    let Some(parent) = node.parent() else {
+        return false;
+    };
     if parent.kind() != "navigation_expression" {
         return false;
     }
     if parent.child(0).map(|c| c.id()) != Some(node.id()) {
         return false;
     }
-    parent.parent().map(|gp| gp.kind() == "call_expression").unwrap_or(false)
+    parent
+        .parent()
+        .map(|gp| gp.kind() == "call_expression")
+        .unwrap_or(false)
 }
 
 /// Is `node` (a `navigation_expression`) the callee of a parent
@@ -240,11 +301,20 @@ fn is_inner_chain_link(node: Node) -> bool {
 /// `navigation_expression` arm must not also count it as a field access,
 /// or a call like `other.getQuantity()` would be recorded twice.
 fn is_call_callee(node: Node) -> bool {
-    let Some(parent) = node.parent() else { return false };
+    let Some(parent) = node.parent() else {
+        return false;
+    };
     parent.kind() == "call_expression" && parent.child(0).map(|c| c.id()) == Some(node.id())
 }
 
-fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[NamedSlot], own: &mut Vec<AccessRef>, foreign: &mut Vec<ForeignAccessRef>) {
+fn walk_accesses(
+    node: Node,
+    source: &[u8],
+    fields: &[NamedSlot],
+    params: &[NamedSlot],
+    own: &mut Vec<AccessRef>,
+    foreign: &mut Vec<ForeignAccessRef>,
+) {
     match node.kind() {
         "navigation_expression" if !is_call_callee(node) => {
             if let (Some(object), Some(member)) = (node.child(0), node.child(2)) {
@@ -253,25 +323,41 @@ fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[Name
                     let line = line_of(node);
                     if object.kind() == "this_expression" {
                         if fields.iter().any(|f| f.name == member_name) {
-                            own.push(AccessRef { field_name: member_name, line });
+                            own.push(AccessRef {
+                                field_name: member_name,
+                                line,
+                            });
                         }
                     } else if object.kind() == "identifier" {
                         let receiver_name = text(object, source).to_string();
                         if let Some(param) = params.iter().find(|p| p.name == receiver_name) {
-                            foreign.push(ForeignAccessRef { receiver_name, receiver_type: Some(param.type_text.clone()), member_name, line });
+                            foreign.push(ForeignAccessRef {
+                                receiver_name,
+                                receiver_type: Some(param.type_text.clone()),
+                                member_name,
+                                line,
+                            });
                         }
                     }
                 }
             }
         }
         "call_expression" => {
-            if let Some(nav) = node.child(0).filter(|c| c.kind() == "navigation_expression") {
+            if let Some(nav) = node
+                .child(0)
+                .filter(|c| c.kind() == "navigation_expression")
+            {
                 if let (Some(object), Some(member)) = (nav.child(0), nav.child(2)) {
                     if object.kind() == "identifier" && member.kind() == "identifier" {
                         let receiver_name = text(object, source).to_string();
                         if let Some(param) = params.iter().find(|p| p.name == receiver_name) {
                             let member_name = text(member, source).to_string();
-                            foreign.push(ForeignAccessRef { receiver_name, receiver_type: Some(param.type_text.clone()), member_name, line: line_of(node) });
+                            foreign.push(ForeignAccessRef {
+                                receiver_name,
+                                receiver_type: Some(param.type_text.clone()),
+                                member_name,
+                                line: line_of(node),
+                            });
                         }
                     }
                 }
@@ -310,17 +396,30 @@ fn build_chain(node: Node, source: &[u8]) -> CallChain {
     loop {
         if current.kind() != "call_expression" {
             member_names_rev.reverse();
-            return CallChain { root_text: text(current, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+            return CallChain {
+                root_text: text(current, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            };
         }
         match current.child(0) {
             Some(callee) if callee.kind() == "navigation_expression" => {
-                let member_text = callee.child(2).map(|m| text(m, source).to_string()).unwrap_or_default();
+                let member_text = callee
+                    .child(2)
+                    .map(|m| text(m, source).to_string())
+                    .unwrap_or_default();
                 member_names_rev.push(member_text);
                 match callee.child(0) {
                     Some(object) => current = object,
                     None => {
                         member_names_rev.reverse();
-                        return CallChain { root_text: String::new(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+                        return CallChain {
+                            root_text: String::new(),
+                            depth: member_names_rev.len(),
+                            line,
+                            member_names: member_names_rev,
+                        };
                     }
                 }
             }
@@ -329,11 +428,21 @@ fn build_chain(node: Node, source: &[u8]) -> CallChain {
                 // root and this link's own member name.
                 member_names_rev.push(text(callee, source).to_string());
                 member_names_rev.reverse();
-                return CallChain { root_text: "this".to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+                return CallChain {
+                    root_text: "this".to_string(),
+                    depth: member_names_rev.len(),
+                    line,
+                    member_names: member_names_rev,
+                };
             }
             None => {
                 member_names_rev.reverse();
-                return CallChain { root_text: String::new(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+                return CallChain {
+                    root_text: String::new(),
+                    depth: member_names_rev.len(),
+                    line,
+                    member_names: member_names_rev,
+                };
             }
         }
     }
@@ -346,7 +455,9 @@ mod tests {
 
     fn parse(source: &str) -> (tree_sitter::Tree, Vec<u8>) {
         let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&tree_sitter_kotlin_ng::LANGUAGE.into()).unwrap();
+        parser
+            .set_language(&tree_sitter_kotlin_ng::LANGUAGE.into())
+            .unwrap();
         let tree = parser.parse(source, None).unwrap();
         (tree, source.as_bytes().to_vec())
     }
@@ -362,10 +473,22 @@ mod tests {
         assert_eq!(types.len(), 1);
         let widget = &types[0];
         assert_eq!(widget.name, "Widget");
-        assert_eq!(widget.fields, vec![NamedSlot { name: "quantity".into(), type_text: "Int".into() }]);
+        assert_eq!(
+            widget.fields,
+            vec![NamedSlot {
+                name: "quantity".into(),
+                type_text: "Int".into()
+            }]
+        );
         assert_eq!(widget.methods.len(), 1);
         assert_eq!(widget.methods[0].name, "total");
-        assert_eq!(widget.methods[0].own_field_accesses, vec![AccessRef { field_name: "quantity".into(), line: 5 }]);
+        assert_eq!(
+            widget.methods[0].own_field_accesses,
+            vec![AccessRef {
+                field_name: "quantity".into(),
+                line: 5
+            }]
+        );
     }
 
     #[test]
@@ -379,7 +502,16 @@ mod tests {
         let types = extract("class Widget(val name: String, var count: Int) {\n}\n");
         assert_eq!(
             types[0].fields,
-            vec![NamedSlot { name: "name".into(), type_text: "String".into() }, NamedSlot { name: "count".into(), type_text: "Int".into() }]
+            vec![
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "String".into()
+                },
+                NamedSlot {
+                    name: "count".into(),
+                    type_text: "Int".into()
+                }
+            ]
         );
     }
 
@@ -391,8 +523,13 @@ mod tests {
 
     #[test]
     fn extracts_the_superclass_but_not_an_interface() {
-        let types = extract("interface Greeter {\n    fun greet()\n}\nclass Sub : Base(), Greeter {\n}\n");
-        assert_eq!(types.len(), 1, "the interface itself shouldn't be extracted as a class");
+        let types =
+            extract("interface Greeter {\n    fun greet()\n}\nclass Sub : Base(), Greeter {\n}\n");
+        assert_eq!(
+            types.len(),
+            1,
+            "the interface itself shouldn't be extracted as a class"
+        );
         assert_eq!(types[0].superclass.as_deref(), Some("Base"));
     }
 
@@ -404,7 +541,9 @@ mod tests {
 
     #[test]
     fn a_foreign_field_access_via_a_parameter_is_recorded() {
-        let types = extract("class W {\n    fun f(other: Customer) {\n        val b = other.balance\n    }\n}\n");
+        let types = extract(
+            "class W {\n    fun f(other: Customer) {\n        val b = other.balance\n    }\n}\n",
+        );
         let foreign = &types[0].methods[0].foreign_accesses;
         assert_eq!(foreign.len(), 1);
         assert_eq!(foreign[0].receiver_name, "other");
@@ -413,7 +552,8 @@ mod tests {
     }
 
     #[test]
-    fn a_foreign_method_call_via_a_parameter_is_recorded_and_not_double_counted_as_a_field_access() {
+    fn a_foreign_method_call_via_a_parameter_is_recorded_and_not_double_counted_as_a_field_access()
+    {
         let types = extract("class W {\n    fun f(other: Customer): Int {\n        return other.getBalance()\n    }\n}\n");
         let m = &types[0].methods[0];
         assert_eq!(m.foreign_accesses.len(), 1, "got: {:?}", m.foreign_accesses);
@@ -434,7 +574,8 @@ mod tests {
 
     #[test]
     fn a_real_method_body_is_not_trivial() {
-        let types = extract("class Sub : Base() {\n    fun save() {\n        this.persist()\n    }\n}\n");
+        let types =
+            extract("class Sub : Base() {\n    fun save() {\n        this.persist()\n    }\n}\n");
         assert!(!types[0].methods[0].is_trivial_body);
     }
 
@@ -442,15 +583,27 @@ mod tests {
     fn a_message_chain_is_recorded_as_a_single_maximal_chain() {
         let types = extract("class W {\n    fun f(o: Owner): String {\n        return o.getAddress().getCity().uppercase()\n    }\n}\n");
         let chains = &types[0].methods[0].chains;
-        assert_eq!(chains.len(), 1, "expected exactly one maximal chain, got {chains:?}");
+        assert_eq!(
+            chains.len(),
+            1,
+            "expected exactly one maximal chain, got {chains:?}"
+        );
         assert_eq!(chains[0].root_text, "o");
         assert_eq!(chains[0].depth, 3);
-        assert_eq!(chains[0].member_names, vec!["getAddress".to_string(), "getCity".to_string(), "uppercase".to_string()]);
+        assert_eq!(
+            chains[0].member_names,
+            vec![
+                "getAddress".to_string(),
+                "getCity".to_string(),
+                "uppercase".to_string()
+            ]
+        );
     }
 
     #[test]
     fn a_lone_method_call_is_a_depth_one_chain() {
-        let types = extract("class W {\n    fun f(c: Customer) {\n        c.getBalance()\n    }\n}\n");
+        let types =
+            extract("class W {\n    fun f(c: Customer) {\n        c.getBalance()\n    }\n}\n");
         let chains = &types[0].methods[0].chains;
         assert_eq!(chains.len(), 1);
         assert_eq!(chains[0].depth, 1);

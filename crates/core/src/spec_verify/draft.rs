@@ -31,7 +31,12 @@ fn build_draft_prompt(diff_text: &str) -> String {
 /// shape is still useful raw material for a human to fix up, so this
 /// deliberately doesn't reject it the way `run_spec_verify`'s own contract
 /// checking does for its JSON response.
-pub fn draft_spec(backend: &dyn AgentBackend, model: &str, diff_text: &str, cwd: &std::path::Path) -> anyhow::Result<DraftedSpec> {
+pub fn draft_spec(
+    backend: &dyn AgentBackend,
+    model: &str,
+    diff_text: &str,
+    cwd: &std::path::Path,
+) -> anyhow::Result<DraftedSpec> {
     let request = InvokeRequest {
         prompt: build_draft_prompt(diff_text),
         system_prompt: "You write clear, specific, verifiable acceptance criteria for code changes — never vague restatements of \"works correctly.\"".to_string(),
@@ -41,8 +46,14 @@ pub fn draft_spec(backend: &dyn AgentBackend, model: &str, diff_text: &str, cwd:
         cwd: cwd.to_path_buf(),
     };
     let invoked = backend.invoke(&request)?;
-    let markdown = extract_last_fenced_block(&invoked.final_text).ok_or_else(|| anyhow::anyhow!("agent response had no fenced block"))?.trim().to_string();
-    Ok(DraftedSpec { markdown, usage: invoked.usage })
+    let markdown = extract_last_fenced_block(&invoked.final_text)
+        .ok_or_else(|| anyhow::anyhow!("agent response had no fenced block"))?
+        .trim()
+        .to_string();
+    Ok(DraftedSpec {
+        markdown,
+        usage: invoked.usage,
+    })
 }
 
 #[cfg(test)]
@@ -55,10 +66,21 @@ mod tests {
     }
 
     impl AgentBackend for ScriptedBackend {
-        fn invoke(&self, _req: &InvokeRequest) -> anyhow::Result<crate::agents::claude_code::InvokeResult> {
-            let response = self.response.borrow_mut().take().expect("scripted response exhausted");
+        fn invoke(
+            &self,
+            _req: &InvokeRequest,
+        ) -> anyhow::Result<crate::agents::claude_code::InvokeResult> {
+            let response = self
+                .response
+                .borrow_mut()
+                .take()
+                .expect("scripted response exhausted");
             let final_text = response?;
-            Ok(crate::agents::claude_code::InvokeResult { final_text, usage: Usage::default(), wall_ms: 1 })
+            Ok(crate::agents::claude_code::InvokeResult {
+                final_text,
+                usage: Usage::default(),
+                wall_ms: 1,
+            })
         }
     }
 
@@ -67,22 +89,52 @@ mod tests {
         let backend = ScriptedBackend {
             response: RefCell::new(Some(Ok("Sure, here's a draft:\n```markdown\n# Add rate limiting\n\n## Intent\n\nCap per-user request rate.\n\n## Acceptance Criteria\n\n- Requests over the limit return 429\n```\n".to_string()))),
         };
-        let drafted = draft_spec(&backend, "haiku", "diff --git a/x b/x\n", std::path::Path::new("/repo")).unwrap();
-        assert!(drafted.markdown.starts_with("# Add rate limiting"), "got: {}", drafted.markdown);
-        assert!(drafted.markdown.contains("## Acceptance Criteria"), "got: {}", drafted.markdown);
+        let drafted = draft_spec(
+            &backend,
+            "haiku",
+            "diff --git a/x b/x\n",
+            std::path::Path::new("/repo"),
+        )
+        .unwrap();
+        assert!(
+            drafted.markdown.starts_with("# Add rate limiting"),
+            "got: {}",
+            drafted.markdown
+        );
+        assert!(
+            drafted.markdown.contains("## Acceptance Criteria"),
+            "got: {}",
+            drafted.markdown
+        );
     }
 
     #[test]
     fn errors_clearly_when_the_response_has_no_fenced_block() {
-        let backend = ScriptedBackend { response: RefCell::new(Some(Ok("I couldn't draft one.".to_string()))) };
-        let err = draft_spec(&backend, "haiku", "diff --git a/x b/x\n", std::path::Path::new("/repo")).unwrap_err();
+        let backend = ScriptedBackend {
+            response: RefCell::new(Some(Ok("I couldn't draft one.".to_string()))),
+        };
+        let err = draft_spec(
+            &backend,
+            "haiku",
+            "diff --git a/x b/x\n",
+            std::path::Path::new("/repo"),
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("fenced block"), "got: {err}");
     }
 
     #[test]
     fn propagates_an_invocation_failure() {
-        let backend = ScriptedBackend { response: RefCell::new(Some(Err(anyhow::anyhow!("agent process failed to launch")))) };
-        let err = draft_spec(&backend, "haiku", "diff --git a/x b/x\n", std::path::Path::new("/repo")).unwrap_err();
+        let backend = ScriptedBackend {
+            response: RefCell::new(Some(Err(anyhow::anyhow!("agent process failed to launch")))),
+        };
+        let err = draft_spec(
+            &backend,
+            "haiku",
+            "diff --git a/x b/x\n",
+            std::path::Path::new("/repo"),
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("failed to launch"), "got: {err}");
     }
 }

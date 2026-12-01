@@ -25,7 +25,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 use crate::triage::signals::FileChange;
 
@@ -52,16 +54,39 @@ const DIVERGENT_LOG_LIMIT: usize = 30;
 /// case (the vast majority of diffs stay well under this).
 const DIVERGENT_MAX_FILES_PER_RUN: usize = 25;
 
-fn make_finding(rule_id: &str, category: &str, severity: Severity, path: &str, title: String, message: String, related: Vec<Location>) -> AgentFinding {
+fn make_finding(
+    rule_id: &str,
+    category: &str,
+    severity: Severity,
+    path: &str,
+    title: String,
+    message: String,
+    related: Vec<Location>,
+) -> AgentFinding {
     AgentFinding {
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-churn".to_string(), rule_id: Some(rule_id.to_string()), aspect: None, backend: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "autoreview-churn".to_string(),
+            rule_id: Some(rule_id.to_string()),
+            aspect: None,
+            backend: None,
+        },
         category: category.to_string(),
         severity,
         confidence: 1.0,
         title,
         message,
-        location: Location { path: path.to_string(), range: LocationRange::default(), snippet: String::new(), side: Side::New },
-        related_locations: if related.is_empty() { None } else { Some(related) },
+        location: Location {
+            path: path.to_string(),
+            range: LocationRange::default(),
+            snippet: String::new(),
+            side: Side::New,
+        },
+        related_locations: if related.is_empty() {
+            None
+        } else {
+            Some(related)
+        },
         suggestion: None,
         tags: None,
         meta: None,
@@ -77,15 +102,24 @@ pub fn detect_shotgun_surgery(files: &[FileChange]) -> Vec<AgentFinding> {
     if files.len() < SHOTGUN_MIN_FILES {
         return Vec::new();
     }
-    let all_small = files.iter().all(|f| f.additions + f.deletions <= SHOTGUN_MAX_LINES_PER_FILE);
+    let all_small = files
+        .iter()
+        .all(|f| f.additions + f.deletions <= SHOTGUN_MAX_LINES_PER_FILE);
     if !all_small {
         return Vec::new();
     }
 
-    let Some(first) = files.first() else { return Vec::new() };
+    let Some(first) = files.first() else {
+        return Vec::new();
+    };
     let related = files[1..]
         .iter()
-        .map(|f| Location { path: f.path.clone(), range: LocationRange::default(), snippet: String::new(), side: Side::New })
+        .map(|f| Location {
+            path: f.path.clone(),
+            range: LocationRange::default(),
+            snippet: String::new(),
+            side: Side::New,
+        })
         .collect();
 
     vec![make_finding(
@@ -100,7 +134,11 @@ pub fn detect_shotgun_surgery(files: &[FileChange]) -> Vec<AgentFinding> {
 }
 
 fn run_git(repo_root: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git").args(args).current_dir(repo_root).output().ok()?;
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(repo_root)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -118,7 +156,17 @@ fn top_level_dir(path: &str) -> String {
 /// directory. Returns `None` when there isn't enough history to judge
 /// (a brand-new or lightly-touched file isn't evidence of anything).
 fn divergent_change_for_file(repo_root: &Path, path: &str) -> Option<AgentFinding> {
-    let log = run_git(repo_root, &["log", "--follow", &format!("-{DIVERGENT_LOG_LIMIT}"), "--pretty=format:%H", "--", path])?;
+    let log = run_git(
+        repo_root,
+        &[
+            "log",
+            "--follow",
+            &format!("-{DIVERGENT_LOG_LIMIT}"),
+            "--pretty=format:%H",
+            "--",
+            path,
+        ],
+    )?;
     let commits: Vec<&str> = log.lines().filter(|l| !l.is_empty()).collect();
     if commits.len() < DIVERGENT_MIN_COMMITS {
         return None;
@@ -129,8 +177,18 @@ fn divergent_change_for_file(repo_root: &Path, path: &str) -> Option<AgentFindin
     let mut usable_commits = 0usize;
 
     for commit in &commits {
-        let Some(names) = run_git(repo_root, &["show", "--name-only", "--pretty=format:", commit]) else { continue };
-        let dirs: HashSet<String> = names.lines().filter(|l| !l.is_empty()).map(top_level_dir).filter(|d| *d != own_dir).collect();
+        let Some(names) = run_git(
+            repo_root,
+            &["show", "--name-only", "--pretty=format:", commit],
+        ) else {
+            continue;
+        };
+        let dirs: HashSet<String> = names
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(top_level_dir)
+            .filter(|d| *d != own_dir)
+            .collect();
         if dirs.is_empty() {
             continue;
         }
@@ -140,18 +198,25 @@ fn divergent_change_for_file(repo_root: &Path, path: &str) -> Option<AgentFindin
         }
     }
 
-    if usable_commits < DIVERGENT_MIN_COMMITS || dir_commit_counts.len() < DIVERGENT_MIN_DISTINCT_DIRS {
+    if usable_commits < DIVERGENT_MIN_COMMITS
+        || dir_commit_counts.len() < DIVERGENT_MIN_DISTINCT_DIRS
+    {
         return None;
     }
 
-    let max_share = dir_commit_counts.values().copied().max().unwrap_or(0) as f64 / usable_commits as f64;
+    let max_share =
+        dir_commit_counts.values().copied().max().unwrap_or(0) as f64 / usable_commits as f64;
     if max_share > DIVERGENT_MAX_DOMINANT_SHARE {
         return None;
     }
 
     let mut dirs: Vec<&String> = dir_commit_counts.keys().collect();
     dirs.sort();
-    let dir_list = dirs.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(", ");
+    let dir_list = dirs
+        .iter()
+        .map(|d| d.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
 
     Some(make_finding(
         "divergent-change",
@@ -173,7 +238,10 @@ fn divergent_change_for_file(repo_root: &Path, path: &str) -> Option<AgentFindin
 /// (e.g. a shallow clone or non-git checkout) rather than erroring.
 pub fn run_divergent_change_check(repo_root: &Path, changed_files: &[String]) -> Vec<AgentFinding> {
     let capped = &changed_files[..changed_files.len().min(DIVERGENT_MAX_FILES_PER_RUN)];
-    capped.iter().filter_map(|path| divergent_change_for_file(repo_root, path)).collect()
+    capped
+        .iter()
+        .filter_map(|path| divergent_change_for_file(repo_root, path))
+        .collect()
 }
 
 #[cfg(test)]
@@ -182,46 +250,119 @@ mod tests {
 
     #[test]
     fn flags_many_small_files_as_shotgun_surgery() {
-        let files: Vec<FileChange> = (0..10).map(|i| FileChange { path: format!("f{i}.go"), additions: 2, deletions: 1 }).collect();
+        let files: Vec<FileChange> = (0..10)
+            .map(|i| FileChange {
+                path: format!("f{i}.go"),
+                additions: 2,
+                deletions: 1,
+            })
+            .collect();
         let findings = detect_shotgun_surgery(&files);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("shotgun-surgery"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("shotgun-surgery")
+        );
         assert_eq!(findings[0].related_locations.as_ref().unwrap().len(), 9);
     }
 
     #[test]
     fn does_not_flag_too_few_files() {
-        let files: Vec<FileChange> = (0..3).map(|i| FileChange { path: format!("f{i}.go"), additions: 2, deletions: 1 }).collect();
+        let files: Vec<FileChange> = (0..3)
+            .map(|i| FileChange {
+                path: format!("f{i}.go"),
+                additions: 2,
+                deletions: 1,
+            })
+            .collect();
         assert!(detect_shotgun_surgery(&files).is_empty());
     }
 
     #[test]
     fn does_not_flag_many_files_when_one_change_is_substantial() {
-        let mut files: Vec<FileChange> = (0..9).map(|i| FileChange { path: format!("f{i}.go"), additions: 2, deletions: 1 }).collect();
-        files.push(FileChange { path: "big.go".to_string(), additions: 200, deletions: 50 });
+        let mut files: Vec<FileChange> = (0..9)
+            .map(|i| FileChange {
+                path: format!("f{i}.go"),
+                additions: 2,
+                deletions: 1,
+            })
+            .collect();
+        files.push(FileChange {
+            path: "big.go".to_string(),
+            additions: 200,
+            deletions: 50,
+        });
         assert!(detect_shotgun_surgery(&files).is_empty());
     }
 
     #[test]
     fn flags_divergent_change_when_co_change_partners_are_scattered() {
         let repo = autoreview_test_support::init_repo(&[("shared.go", "package shared\n")]);
-        repo.commit(&[("shared.go", "package shared\nvar a = 1\n"), ("auth/a.go", "package auth\n")], "auth change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 2\n"), ("billing/b.go", "package billing\n")], "billing change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 3\n"), ("ui/u.go", "package ui\n")], "ui change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 4\n"), ("metrics/m.go", "package metrics\n")], "metrics change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 5\n"), ("auth/a2.go", "package auth\n")], "auth change 2");
-        repo.commit(&[("shared.go", "package shared\nvar a = 6\n"), ("billing/b2.go", "package billing\n")], "billing change 2");
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 1\n"),
+                ("auth/a.go", "package auth\n"),
+            ],
+            "auth change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 2\n"),
+                ("billing/b.go", "package billing\n"),
+            ],
+            "billing change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 3\n"),
+                ("ui/u.go", "package ui\n"),
+            ],
+            "ui change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 4\n"),
+                ("metrics/m.go", "package metrics\n"),
+            ],
+            "metrics change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 5\n"),
+                ("auth/a2.go", "package auth\n"),
+            ],
+            "auth change 2",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 6\n"),
+                ("billing/b2.go", "package billing\n"),
+            ],
+            "billing change 2",
+        );
 
         let findings = run_divergent_change_check(repo.path(), &["shared.go".to_string()]);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("divergent-change"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("divergent-change")
+        );
     }
 
     #[test]
     fn does_not_flag_a_file_with_one_consistent_collaborator() {
         let repo = autoreview_test_support::init_repo(&[("shared.go", "package shared\n")]);
         for i in 0..6 {
-            repo.commit(&[("shared.go", format!("package shared\nvar a = {i}\n").as_str()), ("auth/a.go", "package auth\n")], "auth change");
+            repo.commit(
+                &[
+                    (
+                        "shared.go",
+                        format!("package shared\nvar a = {i}\n").as_str(),
+                    ),
+                    ("auth/a.go", "package auth\n"),
+                ],
+                "auth change",
+            );
         }
 
         let findings = run_divergent_change_check(repo.path(), &["shared.go".to_string()]);
@@ -231,7 +372,13 @@ mod tests {
     #[test]
     fn does_not_flag_a_file_with_too_little_history() {
         let repo = autoreview_test_support::init_repo(&[("shared.go", "package shared\n")]);
-        repo.commit(&[("shared.go", "package shared\nvar a = 1\n"), ("auth/a.go", "package auth\n")], "auth change");
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 1\n"),
+                ("auth/a.go", "package auth\n"),
+            ],
+            "auth change",
+        );
 
         let findings = run_divergent_change_check(repo.path(), &["shared.go".to_string()]);
         assert!(findings.is_empty());
@@ -240,22 +387,63 @@ mod tests {
     #[test]
     fn skips_files_past_the_max_files_per_run_cap() {
         let repo = autoreview_test_support::init_repo(&[("shared.go", "package shared\n")]);
-        repo.commit(&[("shared.go", "package shared\nvar a = 1\n"), ("auth/a.go", "package auth\n")], "auth change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 2\n"), ("billing/b.go", "package billing\n")], "billing change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 3\n"), ("ui/u.go", "package ui\n")], "ui change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 4\n"), ("metrics/m.go", "package metrics\n")], "metrics change");
-        repo.commit(&[("shared.go", "package shared\nvar a = 5\n"), ("auth/a2.go", "package auth\n")], "auth change 2");
-        repo.commit(&[("shared.go", "package shared\nvar a = 6\n"), ("billing/b2.go", "package billing\n")], "billing change 2");
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 1\n"),
+                ("auth/a.go", "package auth\n"),
+            ],
+            "auth change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 2\n"),
+                ("billing/b.go", "package billing\n"),
+            ],
+            "billing change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 3\n"),
+                ("ui/u.go", "package ui\n"),
+            ],
+            "ui change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 4\n"),
+                ("metrics/m.go", "package metrics\n"),
+            ],
+            "metrics change",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 5\n"),
+                ("auth/a2.go", "package auth\n"),
+            ],
+            "auth change 2",
+        );
+        repo.commit(
+            &[
+                ("shared.go", "package shared\nvar a = 6\n"),
+                ("billing/b2.go", "package billing\n"),
+            ],
+            "billing change 2",
+        );
 
         // shared.go would be flagged if checked on its own (proven by
         // `flags_divergent_change_when_co_change_partners_are_scattered`
         // above) — placing it past the cap, behind DIVERGENT_MAX_FILES_PER_RUN
         // filler entries, must suppress that finding.
-        let mut changed: Vec<String> = (0..DIVERGENT_MAX_FILES_PER_RUN).map(|i| format!("filler{i}.go")).collect();
+        let mut changed: Vec<String> = (0..DIVERGENT_MAX_FILES_PER_RUN)
+            .map(|i| format!("filler{i}.go"))
+            .collect();
         changed.push("shared.go".to_string());
         assert!(changed.len() > DIVERGENT_MAX_FILES_PER_RUN);
 
         let findings = run_divergent_change_check(repo.path(), &changed);
-        assert!(findings.is_empty(), "shared.go sits past the cap and should never be checked, got: {findings:#?}");
+        assert!(
+            findings.is_empty(),
+            "shared.go sits past the cap and should never be checked, got: {findings:#?}"
+        );
     }
 }

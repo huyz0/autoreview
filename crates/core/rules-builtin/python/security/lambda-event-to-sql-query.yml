@@ -1,0 +1,37 @@
+id: python-lambda-event-to-sql-query
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value reaches the SQL query in {sink_call}. Use a fixed SQL statement and bind the value as a query parameter.
+note: >-
+  Use the driver's parameter binding for values. If the event selects a table
+  or column, map the selection to an allowlist of known identifiers.
+metadata:
+  cwe: ["CWE-89"]
+  subcategory: ["injection.sql"]
+  references:
+    - https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html
+    - https://dev.mysql.com/doc/connector-python/en/connector-python-api-mysqlcursor-execute.html
+    - https://www.psycopg.org/docs/usage.html#passing-parameters-to-sql-queries
+    - https://pymssql.readthedocs.io/en/stable/ref/pymssql.html#Cursor.execute
+    - https://pymysql.readthedocs.io/en/latest/modules/cursors.html#pymysql.cursors.Cursor.execute
+    - https://docs.sqlalchemy.org/en/20/core/connections.html#sqlalchemy.engine.Connection.execute
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - callRegex: '^mysql\.connector\.cursor\.(execute|executemany)$'
+    argPositions: [0]
+    argKeywords: [operation]
+  - callRegex: '^pymssql\.cursor\.(execute|executemany)$'
+    argPositions: [0]
+    argKeywords: [operation]
+  - callRegex: '^(MySQLdb|psycopg2?|pymysql)\.cursor\.(execute|executemany)$'
+    argPositions: [0]
+    argKeywords: [query]
+  - call: psycopg.connection.execute
+    argPositions: [0]
+    argKeywords: [query]
+  - callRegex: '^sqlalchemy\.connection\.(execute|exec_driver_sql)$'
+    argPositions: [0]
+    argKeywords: [statement]

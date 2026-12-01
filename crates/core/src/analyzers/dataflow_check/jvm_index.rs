@@ -14,7 +14,12 @@ pub(super) enum Package {
 
 pub(super) fn build(root: &Path) -> JvmPackageIndex {
     let raw = autoreview_archgraph::index_java_kotlin_packages_with_coverage(root);
-    let mut index = JvmPackageIndex { packages: Default::default(), unavailable: raw.unavailable, malformed: Vec::new(), unresolved: Vec::new() };
+    let mut index = JvmPackageIndex {
+        packages: Default::default(),
+        unavailable: raw.unavailable,
+        malformed: Vec::new(),
+        unresolved: Vec::new(),
+    };
     let mut java = parser_for(Language::Java);
     let mut kotlin = parser_for(Language::Kotlin);
     for path in raw.packages.into_values().flatten().chain(raw.unclassified) {
@@ -35,7 +40,9 @@ pub(super) fn build(root: &Path) -> JvmPackageIndex {
             None => index.unavailable.push(path),
         }
     }
-    for paths in index.packages.values_mut() { paths.sort(); }
+    for paths in index.packages.values_mut() {
+        paths.sort();
+    }
     index.unavailable.sort();
     index.unavailable.dedup();
     index.malformed.sort();
@@ -47,20 +54,39 @@ pub(super) fn build(root: &Path) -> JvmPackageIndex {
 
 pub(super) fn package(root: Node<'_>, source: &str) -> Package {
     let mut cursor = root.walk();
-    let declarations: Vec<_> = root.named_children(&mut cursor)
+    let declarations: Vec<_> = root
+        .named_children(&mut cursor)
         .filter(|node| matches!(node.kind(), "package_declaration" | "package_header"))
         .collect();
     let declaration = match declarations.as_slice() {
-        [] => return if root.has_error() { Package::Unknown } else { Package::Default },
+        [] => {
+            return if root.has_error() {
+                Package::Unknown
+            } else {
+                Package::Default
+            }
+        }
         [declaration] if !declaration.has_error() => declaration,
         _ => return Package::Unknown,
     };
     let mut cursor = declaration.walk();
-    let name = declaration.named_children(&mut cursor)
-        .find(|node| matches!(node.kind(), "identifier" | "scoped_identifier" | "qualified_identifier"))
+    let name = declaration
+        .named_children(&mut cursor)
+        .find(|node| {
+            matches!(
+                node.kind(),
+                "identifier" | "scoped_identifier" | "qualified_identifier"
+            )
+        })
         .and_then(|node| node.utf8_text(source.as_bytes()).ok());
     match name {
-        Some(name) if name.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '$' | '.')) => Package::Named(name.to_owned()),
+        Some(name)
+            if name
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '$' | '.')) =>
+        {
+            Package::Named(name.to_owned())
+        }
         _ => Package::Unresolved,
     }
 }
@@ -73,16 +99,24 @@ mod tests {
     fn indexes_real_declarations_and_keeps_ambiguous_sources_incomplete() {
         let dir = tempfile::tempdir().unwrap();
         let files = [
-            ("Comment.java", "/*\n package fake;\n*/\npackage actual;\nclass Comment {}\n"),
+            (
+                "Comment.java",
+                "/*\n package fake;\n*/\npackage actual;\nclass Comment {}\n",
+            ),
             ("Inline.java", "package actual; class Inline {}\n"),
             ("Multiline.java", "package\nactual;\nclass Multiline {}\n"),
             ("Default.java", "/*\n package fake;\n*/\nclass Default {}\n"),
             ("Default.kt", "fun defaultValue() = 1\n"),
-            ("K.kt", "/*\n package fake\n*/\npackage real.name\nclass K\n"),
+            (
+                "K.kt",
+                "/*\n package fake\n*/\npackage real.name\nclass K\n",
+            ),
             ("Broken.kt", "fun broken( {\n"),
             ("Escaped.kt", "package `when`\nclass Escaped\n"),
         ];
-        for (name, source) in files { std::fs::write(dir.path().join(name), source).unwrap(); }
+        for (name, source) in files {
+            std::fs::write(dir.path().join(name), source).unwrap();
+        }
         let index = build(dir.path());
         assert_eq!(index.packages.get("actual").unwrap().len(), 3);
         assert_eq!(index.packages.get("real.name").unwrap().len(), 1);

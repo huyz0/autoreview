@@ -1,0 +1,35 @@
+id: ruby-rails-request-to-render-path
+language: Ruby
+kind: taint
+category: security
+severity: warning
+message: Rails request data selects the file or view used by render. Resolve the request value through an allowlist of views or files authorized for this action.
+note: >-
+  Map request values to server-chosen view names or authorized files. Pass
+  user data through locals or explicit response data fields.
+metadata:
+  cwe: [CWE-22, CWE-73]
+  subcategory: [path.traversal]
+  references:
+    - https://guides.rubyonrails.org/layouts_and_rendering.html
+    - https://github.com/rails/rails/blob/main/actionview/lib/action_view/renderer/template_renderer.rb
+sources:
+  - read: rails.params
+  - read: rails.cookies
+  - read: rails.request.env
+sinks:
+  - call: rails.controller.render.positional
+    argPositions: [0]
+    argumentShape: scalar
+  - call: rails.controller.render.file
+    argKeywords: [file]
+    argumentShape: scalar
+  - call: rails.controller.render.template
+    argKeywords: [template]
+    argumentShape: scalar
+  - call: rails.controller.render.partial
+    argKeywords: [partial]
+    argumentShape: scalar
+  - call: rails.controller.render.action
+    argKeywords: [action]
+    argumentShape: scalar

@@ -1,0 +1,652 @@
+mod aws_configuration;
+mod aws_encryption;
+mod aws_iam;
+mod aws_security;
+mod azure_access;
+mod azure_app_service;
+mod azure_data;
+mod azure_exposure;
+mod azure_waf;
+mod cloud_transport;
+mod gcp_exposure;
+mod gcp_hardening;
+mod gcp_iam;
+mod gcp_network;
+mod lambda;
+mod syntax;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+
+use anyhow::Result;
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
+use tree_sitter::{Node, Tree};
+
+use super::artifact_policy::{read_snapshot_file, Rule};
+use super::sensitive_excerpts::SensitiveExcerpts;
+use syntax::{Format, Resource, Source};
+
+pub(super) use aws_configuration::{
+    EKS_UNRESTRICTED_PUBLIC_ENDPOINT, RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS,
+    SEARCH_ENCRYPTION_DISABLED,
+};
+pub(super) use aws_encryption::{
+    ATHENA_RESULT_ENCRYPTION_OVERRIDE, CODEBUILD_S3_ENCRYPTION_DISABLED,
+    EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM,
+    WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
+};
+pub(super) use aws_iam::{AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION};
+pub(super) use aws_security::{
+    API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN,
+};
+pub(super) use azure_access::{
+    AZURE_AKS_UNRESTRICTED_API, AZURE_ROLE_ALL_MANAGEMENT_ACTIONS, AZURE_VMSS_PASSWORD_AUTH,
+};
+pub(super) use azure_app_service::{
+    AZURE_APP_SERVICE_HTTP, AZURE_APP_SERVICE_LEGACY_TLS, AZURE_APP_SERVICE_PLAINTEXT_FTP,
+    AZURE_APP_SERVICE_REMOTE_DEBUGGING,
+};
+pub(super) use azure_data::{
+    AZURE_COSMOSDB_KEY_METADATA_WRITES, AZURE_COSMOSDB_UNRESTRICTED_PUBLIC_ACCESS,
+    AZURE_REDIS_CLEARTEXT,
+};
+pub(super) use azure_exposure::{
+    AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
+    AZURE_KEY_VAULT_PURGE_UNPROTECTED, AZURE_STORAGE_ACCOUNT_ANONYMOUS_ACCESS,
+    AZURE_STORAGE_CONTAINER_ANONYMOUS_ACCESS, AZURE_STORAGE_FIREWALL_DEFAULT_ALLOW,
+};
+pub(super) use azure_waf::AZURE_WAF_POLICY_DISABLED;
+pub(super) use cloud_transport::{
+    AWS_OPENSEARCH_LEGACY_TLS, AWS_OPENSEARCH_NODE_TRANSPORT_UNENCRYPTED, AZURE_STORAGE_HTTP,
+    GCP_CLOUD_SQL_CLEARTEXT,
+};
+pub(super) use gcp_exposure::GCP_CLOUD_SQL_UNRESTRICTED_IPV4;
+pub(super) use gcp_hardening::{
+    GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES, GCP_GKE_NETWORK_POLICY_DISABLED,
+    GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS,
+    GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
+};
+pub(super) use gcp_iam::{
+    GCP_PARENT_BASIC_ROLE, GCP_PROJECT_SERVICE_ACCOUNT_ROLE, GCP_RESOURCE_PUBLIC_IAM,
+    GCP_STORAGE_PUBLIC_IAM,
+};
+pub(super) use gcp_network::{
+    GCP_FIREWALL_WORLD_SENSITIVE_PORTS, GCP_GKE_UNRESTRICTED_IP_CONTROL_PLANE,
+};
+pub(super) use lambda::{LAMBDA_IMAGE_FIELDS, LAMBDA_RESERVED_ENV};
+
+const TOOL: &str = "autoreview-terraform";
+
+#[derive(Default)]
+pub struct Review {
+    pub findings: Vec<AgentFinding>,
+    pub coverage: Vec<AnalysisCoverageIssue>,
+    sensitive: SensitiveExcerpts,
+}
+
+impl Review {
+    pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
+        self.sensitive.redact(findings);
+    }
+}
+
+pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Result<Review> {
+    let correctness = enabled("correctness");
+    let security = enabled("security");
+    let mut review = Review::default();
+    let enabled = correctness || security;
+    let files = paths
+        .iter()
+        .filter_map(|path| Some((path, Format::for_path(path)?)));
+    let mut files = files.peekable();
+    if files.peek().is_none() {
+        return Ok(review);
+    }
+    let root = root.canonicalize()?;
+    let mut hcl = None;
+    let mut json = None;
+    let mut azure_modules = BTreeMap::new();
+    for (path, format) in files {
+        let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
+            if enabled && root.join(path).symlink_metadata().is_ok() {
+                review
+                    .coverage
+                    .push(incomplete(path, "read_failed", None, "Could not read"));
+            }
+            continue;
+        };
+        if !enabled && !source.contains("aws_db_instance") && !source.contains("aws_rds_cluster") {
+            continue;
+        }
+        let parser = match format {
+            Format::Hcl => &mut hcl,
+            Format::Json => &mut json,
+        };
+        if parser.is_none() {
+            *parser = Some(format.parser()?);
+        }
+        let tree = parser
+            .as_mut()
+            .and_then(|parser| parser.parse(&source, None));
+        let syntax = Source {
+            format,
+            text: &source,
+        };
+        if let Some(root) = tree
+            .as_ref()
+            .map(Tree::root_node)
+            .filter(|root| syntax.valid_document(*root))
+        {
+            for resource in syntax.resources(root) {
+                let Some(kind) = syntax.key_name(resource.kind) else {
+                    continue;
+                };
+                aws_configuration::rds_passwords(
+                    path,
+                    &syntax,
+                    &kind,
+                    &resource,
+                    security,
+                    &mut review,
+                );
+                match kind.as_str() {
+                    "aws_lambda_function" if correctness => {
+                        lambda::inspect(path, &syntax, &resource, &mut review.findings);
+                    }
+                    "azurerm_storage_sync" if security => {
+                        review
+                            .findings
+                            .extend(azure_exposure::file_sync(path, &syntax, &resource));
+                    }
+                    "azurerm_key_vault" if security => {
+                        review
+                            .findings
+                            .extend(azure_exposure::key_vault_firewall(path, &syntax, &resource));
+                        review
+                            .findings
+                            .extend(azure_exposure::key_vault_purge_protection(
+                                path, &syntax, &resource,
+                            ));
+                    }
+                    "azurerm_iothub" if security => {
+                        review
+                            .findings
+                            .extend(azure_exposure::iot_hub(path, &syntax, &resource));
+                    }
+                    "azurerm_cosmosdb_account" if security => {
+                        azure_data::inspect_cosmosdb(
+                            path,
+                            &syntax,
+                            &resource,
+                            &mut review.findings,
+                        );
+                    }
+                    kind @ ("azurerm_redis_cache"
+                    | "azurerm_managed_redis"
+                    | "azurerm_redis_enterprise_database")
+                        if security =>
+                    {
+                        review
+                            .findings
+                            .extend(azure_data::redis(path, &syntax, kind, &resource));
+                    }
+                    kind if security && azure_exposure::relates_to_storage(kind) => {
+                        if kind == "azurerm_storage_account" {
+                            review
+                                .findings
+                                .extend(cloud_transport::azure_storage(path, &syntax, &resource));
+                        }
+                        let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                        azure_modules
+                            .entry(directory.to_path_buf())
+                            .or_insert_with(azure_exposure::Module::default)
+                            .inspect(path, &syntax, kind, &resource, true, &mut review.findings);
+                    }
+                    "google_sql_database_instance" if security => {
+                        gcp_exposure::cloud_sql(path, &syntax, &resource, &mut review);
+                    }
+                    "google_compute_firewall" if security => {
+                        gcp_network::firewall(path, &syntax, &resource, &mut review.findings);
+                    }
+                    "google_container_cluster" if security => {
+                        review
+                            .findings
+                            .extend(gcp_network::gke_control_plane(path, &syntax, &resource));
+                        gcp_hardening::cluster(path, &syntax, &resource, &mut review.findings);
+                    }
+                    "google_container_node_pool" if security => {
+                        gcp_hardening::inspect_node_pool(
+                            path,
+                            &syntax,
+                            &resource,
+                            &mut review.findings,
+                        );
+                    }
+                    "google_compute_instance"
+                    | "google_compute_instance_template"
+                    | "google_compute_region_instance_template"
+                        if security =>
+                    {
+                        review.findings.extend(gcp_hardening::integrity_monitoring(
+                            path,
+                            &syntax,
+                            &resource,
+                            resource.body,
+                        ));
+                    }
+                    kind if security => {
+                        aws_security::inspect(path, &syntax, kind, &resource, &mut review.findings);
+                        azure_app_service::inspect(
+                            path,
+                            &syntax,
+                            kind,
+                            &resource,
+                            &mut review.findings,
+                        );
+                        review
+                            .findings
+                            .extend(azure_waf::disabled_policy(path, &syntax, kind, &resource));
+                        review
+                            .findings
+                            .extend(azure_access::inspect(path, &syntax, kind, &resource));
+                        review
+                            .findings
+                            .extend(gcp_iam::inspect(path, &syntax, kind, &resource));
+                    }
+                    _ => {}
+                }
+            }
+            if security && source.contains("aws_iam_policy_document") {
+                for resource in syntax.data_sources(root) {
+                    if syntax.key_name(resource.kind).as_deref() == Some("aws_iam_policy_document")
+                    {
+                        aws_iam::policy_document(path, &syntax, &resource, &mut review.findings);
+                    }
+                }
+            }
+        } else if enabled {
+            let line = tree
+                .as_ref()
+                .and_then(|tree| first_error_line(tree.root_node()));
+            review
+                .coverage
+                .push(incomplete(path, "parse_failed", line, "Could not parse"));
+        }
+    }
+    if !azure_modules.is_empty() {
+        let selected = paths.iter().map(String::as_str).collect::<BTreeSet<_>>();
+        azure_exposure::complete_modules(&root, &selected, azure_modules, &mut review.findings)?;
+    }
+    Ok(review)
+}
+
+fn incomplete(path: &str, reason: &str, line: Option<u32>, action: &str) -> AnalysisCoverageIssue {
+    AnalysisCoverageIssue {
+        analyzer: TOOL.into(),
+        reason: reason.into(),
+        scope: "file".into(),
+        path: Some(path.to_owned()),
+        line,
+        rule: None,
+        detail: format!("{action} Terraform file {path}. Terraform checks were skipped."),
+    }
+}
+
+fn first_error_line(mut node: Node<'_>) -> Option<u32> {
+    if !node.has_error() {
+        return None;
+    }
+    while !(node.is_error() || node.is_missing()) {
+        let mut cursor = node.walk();
+        let child = node.children(&mut cursor).find(|child| child.has_error());
+        node = child?;
+    }
+    Some(node.start_position().row as u32 + 1)
+}
+
+fn range(node: Node<'_>) -> LocationRange {
+    LocationRange {
+        start_line: node.start_position().row as u32 + 1,
+        start_col: Some(node.start_position().column as u32 + 1),
+        end_line: Some(node.end_position().row as u32 + 1),
+        end_col: Some(node.end_position().column as u32 + 1),
+    }
+}
+
+fn location(path: &str, node: Node<'_>, snippet: &str) -> Location {
+    Location {
+        path: path.to_owned(),
+        range: range(node),
+        snippet: snippet.to_owned(),
+        side: Side::New,
+    }
+}
+
+fn resource_finding(
+    rule: &Rule,
+    path: &str,
+    resource: &Resource<'_>,
+    site: Node<'_>,
+    snippet: &str,
+    message: &str,
+) -> AgentFinding {
+    let mut finding = rule.finding(path, range(site), snippet, message.into());
+    finding.related_locations = Some(vec![location(path, resource.kind, "resource type")]);
+    finding
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lambda_checks_resolved_hcl_fields_and_environment_keys() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = r#"resource "aws_lambda_function" "image" {
+  package_type = ("Image")
+  handler = "app.handler" # finding handler
+  runtime = "python3.13" # finding runtime
+  environment {
+    variables = {
+      AWS_REGION = var.region # finding AWS_REGION
+      "AWS_SESSION_TOKEN" = "internal-fixture-value" # finding AWS_SESSION_TOKEN
+      "AWS_LAMBDA_METADATA_TOKEN" = var.token # finding AWS_LAMBDA_METADATA_TOKEN
+      PATH = "/usr/bin"
+      AWS_REGION_FOR_WORKER = var.region
+      (AWS_DEFAULT_REGION) = var.region
+      ("AWS_LAMBDA_FUNCTION_NAME") = var.name # finding AWS_LAMBDA_FUNCTION_NAME
+      (var.extra_name) = "demo"
+    }
+  }
+  tags = { AWS_REGION = "tag" }
+}
+resource "aws_lambda_function" "zip" {
+  package_type = "Zip"
+  handler = "app.handler"
+  runtime = "python3.13"
+  environment { variables = var.environment }
+}
+resource "aws_lambda_function" "unknown" {
+  package_type = var.package_type
+  handler = "app.handler"
+  environment { variables = merge(var.environment, {}) }
+}
+resource "aws_lambda_function" "unset" {
+  package_type = "Image"
+  handler = null
+  runtime = var.runtime
+}
+resource "other_service" "example" {
+  package_type = "Image"
+  handler = "app.handler"
+  environment { variables = { AWS_REGION = var.region } }
+}"#;
+        std::fs::write(directory.path().join("lambda.tf"), source).unwrap();
+        let review = run(directory.path(), &["lambda.tf".into()], |_| true).unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(line, text)| Some((line as u32 + 1, text.split_once("# finding ")?.1)))
+            .collect();
+        let found: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.range.start_line,
+                    finding.location.snippet.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(found, expected);
+        assert_eq!(
+            review.findings[0].related_locations.as_ref().unwrap()[0]
+                .range
+                .start_line,
+            2
+        );
+        assert!(!serde_json::to_string(&review.findings)
+            .unwrap()
+            .contains("internal-fixture-value"));
+    }
+
+    #[test]
+    fn lambda_checks_terraform_json_and_nested_block_arrays() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = r#"{
+  "resource": {
+    "aws_lambda_function": {
+      "image": {
+        "package_type": "Image",
+        "handler": "app.handler",
+        "runtime": null,
+        "environment": [{
+          "variables": {
+            "AWS_REGION": "${var.region}",
+            "AWS_LAMBDA_MAX_CONCURRENCY": "5",
+            "LOG_LEVEL": "info"
+          }
+        }]
+      },
+      "template": {
+        "package_type": "${var.package_type}",
+        "handler": "app.handler"
+      }
+    },
+    "other_service": {
+      "image": { "package_type": "Image", "handler": "example" }
+    }
+  }
+}"#;
+        std::fs::write(directory.path().join("lambda.tf.json"), source).unwrap();
+        std::fs::write(directory.path().join("data.json"), source).unwrap();
+        let review = run(
+            directory.path(),
+            &["lambda.tf.json".into(), "data.json".into()],
+            |_| true,
+        )
+        .unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let found: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.location.snippet.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("lambda.tf.json", 6, "handler"),
+                ("lambda.tf.json", 10, "AWS_REGION"),
+                ("lambda.tf.json", 11, "AWS_LAMBDA_MAX_CONCURRENCY"),
+            ]
+        );
+    }
+
+    #[test]
+    fn aws_security_checks_literal_settings_and_respects_aspect_selection() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = r#"resource "aws_launch_template" "optional" {
+  metadata_options {
+    http_endpoint = var.metadata_endpoint
+    http_tokens = ("optional") # finding terraform-aws-ec2-optional-imds-token
+  }
+}
+resource "aws_launch_template" "edge" {
+  metadata_options {
+    http_endpoint = "disabled"
+    http_tokens = "optional"
+  }
+}
+resource "aws_launch_template" "inherited" {
+  metadata_options { http_endpoint = "enabled" }
+}
+resource "aws_launch_template" "parametrized" {
+  metadata_options { http_tokens = var.tokens }
+}
+resource "aws_api_gateway_domain_name" "rest" {
+  security_policy = "TLS_1_0" # finding terraform-aws-api-gateway-legacy-tls
+}
+resource "aws_api_gateway_domain_name" "enhanced" {
+  security_policy = "SecurityPolicy_TLS13_1_3_2025_09"
+}
+resource "aws_api_gateway_domain_name" "unknown" {
+  security_policy = var.policy
+}
+resource "aws_apigatewayv2_domain_name" "http" {
+  domain_name_configuration {}
+}
+resource "aws_cloudfront_distribution" "default_certificate" {
+  viewer_certificate {
+    cloudfront_default_certificate = (true) # finding terraform-aws-cloudfront-legacy-viewer-tls
+    minimum_protocol_version = "TLSv1.2_2021"
+  }
+}
+resource "aws_cloudfront_distribution" "legacy" {
+  viewer_certificate {
+    acm_certificate_arn = var.certificate
+    minimum_protocol_version = "TLSv1.1_2016" # finding terraform-aws-cloudfront-legacy-viewer-tls
+  }
+}
+resource "aws_cloudfront_distribution" "omitted" {
+  viewer_certificate { acm_certificate_arn = var.certificate } # finding terraform-aws-cloudfront-legacy-viewer-tls
+}
+resource "aws_cloudfront_distribution" "modern" {
+  viewer_certificate {
+    acm_certificate_arn = var.certificate
+    minimum_protocol_version = "TLSv1.3_2025"
+  }
+}
+resource "aws_cloudfront_distribution" "unknown" {
+  viewer_certificate {
+    acm_certificate_arn = var.certificate
+    minimum_protocol_version = var.policy
+  }
+}
+resource "aws_lambda_function" "image" {
+  package_type = "Image"
+  handler = "app.handler"
+}"#;
+        std::fs::write(directory.path().join("infra.tf"), source).unwrap();
+        let paths = ["infra.tf".into()];
+        let security = run(directory.path(), &paths, |category| category == "security").unwrap();
+        assert!(security.coverage.is_empty(), "{:?}", security.coverage);
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(line, text)| Some((line as u32 + 1, text.split_once("# finding ")?.1)))
+            .collect();
+        let found: Vec<_> = security
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(found, expected);
+        let correctness = run(directory.path(), &paths, |category| {
+            category == "correctness"
+        })
+        .unwrap();
+        let [finding] = correctness.findings.as_slice() else {
+            panic!("expected one Lambda correctness finding");
+        };
+        assert_eq!(
+            finding.source.rule_id.as_deref(),
+            Some(LAMBDA_IMAGE_FIELDS.id)
+        );
+    }
+
+    #[test]
+    fn aws_security_checks_terraform_json_nested_blocks() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = r#"{
+  "resource": {
+    "aws_launch_template": {
+      "optional": { "metadata_options": [{ "http_tokens": "optional" }] },
+      "required": { "metadata_options": { "http_tokens": "required" } }
+    },
+    "aws_api_gateway_domain_name": {
+      "legacy": { "security_policy": "TLS_1_0" },
+      "unknown": { "security_policy": "${var.policy}" }
+    },
+    "aws_cloudfront_distribution": {
+      "default": { "viewer_certificate": [{ "cloudfront_default_certificate": true }] },
+      "custom": { "viewer_certificate": { "minimum_protocol_version": "TLSv1.2_2025" } }
+    }
+  }
+}"#;
+        std::fs::write(directory.path().join("infra.tf.json"), source).unwrap();
+        let review = run(directory.path(), &["infra.tf.json".into()], |_| true).unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let found: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (4, EC2_OPTIONAL_IMDS_TOKEN.id),
+                (8, API_GATEWAY_LEGACY_TLS.id),
+                (12, CLOUDFRONT_LEGACY_TLS.id),
+            ]
+        );
+    }
+
+    #[test]
+    fn invalid_terraform_inputs_report_incomplete_coverage() {
+        let directory = tempfile::tempdir().unwrap();
+        for (name, source) in [
+            (
+                "broken.tf",
+                "resource \"aws_lambda_function\" \"bad\" {\n  package_type = ",
+            ),
+            (
+                "broken.tf.json",
+                "{ \"resource\": /* Terraform JSON has no comments */ {} }",
+            ),
+        ] {
+            std::fs::write(directory.path().join(name), source).unwrap();
+        }
+        let review = run(
+            directory.path(),
+            &[
+                "broken.tf".into(),
+                "broken.tf.json".into(),
+                "deleted.tf".into(),
+            ],
+            |_| true,
+        )
+        .unwrap();
+        assert!(review.findings.is_empty());
+        let coverage: Vec<_> = review
+            .coverage
+            .iter()
+            .map(|issue| (issue.path.as_deref(), issue.reason.as_str()))
+            .collect();
+        assert_eq!(
+            coverage,
+            [
+                (Some("broken.tf"), "parse_failed"),
+                (Some("broken.tf.json"), "parse_failed"),
+            ]
+        );
+    }
+}

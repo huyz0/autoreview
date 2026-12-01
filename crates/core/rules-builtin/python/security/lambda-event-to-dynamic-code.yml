@@ -1,0 +1,20 @@
+id: python-lambda-event-to-dynamic-code
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value reaches Python's {sink_call} as the code argument. Parse event data with a format-specific parser or dispatch an allowed operation by name.
+note: >-
+  Validate the event structure and map allowed operation names to functions.
+  For serialized data, use a format-specific parser and validate the result.
+metadata:
+  cwe: ["CWE-95"]
+  subcategory: ["injection.code"]
+  references:
+    - https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html
+    - https://docs.python.org/3/library/functions.html#eval
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - callRegex: '^(builtins\.)?(eval|exec)$'
+    argPositions: [0]

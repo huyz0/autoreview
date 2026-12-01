@@ -195,6 +195,8 @@ fn preserves_tls_flags(builder: Builder, method: &str) -> bool {
                 | "pool_idle_timeout"
                 | "pool_max_idle_per_host"
                 | "user_agent"
+                | "cookie_store"
+                | "cookie_provider"
                 | "default_headers"
                 | "identity"
                 | "add_root_certificate"
@@ -225,6 +227,36 @@ fn preserves_tls_flags(builder: Builder, method: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::analyze_file;
+
+    #[test]
+    fn preserves_reqwest_tls_flags_through_cookie_configuration() {
+        let source = r#"fn clients() {
+    reqwest::Client::builder().cookie_store(true)
+        .danger_accept_invalid_hostnames(true).build();
+    reqwest::blocking::Client::builder().danger_accept_invalid_certs(true)
+        .cookie_provider(store()).build();
+    reqwest::Client::builder().danger_accept_invalid_certs(true)
+        .cookie_store(true).danger_accept_invalid_certs(false).build();
+    reqwest::Client::builder().cookie_store(true).build();
+}"#;
+        let findings = analyze_file("cookie_clients.rs", source);
+        let mut tls: Vec<_> = findings
+            .iter()
+            .filter_map(|finding| {
+                let id = finding.source.rule_id.as_deref()?;
+                id.starts_with("rust-tls-invalid-")
+                    .then_some((finding.location.range.start_line, id))
+            })
+            .collect();
+        tls.sort_unstable();
+        assert_eq!(
+            tls,
+            [
+                (3, "rust-tls-invalid-hostnames"),
+                (4, "rust-tls-invalid-certificates")
+            ]
+        );
+    }
 
     #[test]
     fn reports_only_final_literal_downgrades_on_resolved_builders() {

@@ -21,14 +21,20 @@ struct RuleMeta {
 }
 
 #[derive(Debug, Deserialize)]
-struct ContractMeta { source: Option<String> }
+struct ContractMeta {
+    source: Option<String>,
+}
 
 fn fixtures_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("rules")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("rules")
 }
 
 fn discover_call_order_rules() -> Vec<RuleMeta> {
-    autoreview_core::list_builtin_rules().into_iter()
+    autoreview_core::list_builtin_rules()
+        .into_iter()
         .filter(|entry| entry.kind == "call-sequence")
         .map(|entry| {
             let definition = autoreview_core::find_rule_definition(&entry.id, &[]).unwrap();
@@ -74,38 +80,71 @@ fn every_call_order_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_n
         let positive_path = fixture_dir.join(format!("positive.{ext}"));
         let negative_path = fixture_dir.join(format!("negative.{ext}"));
 
-        let (Ok(positive), Ok(negative)) = (std::fs::read_to_string(&positive_path), std::fs::read_to_string(&negative_path)) else {
-            failures.push(format!("{}: missing fixture files (expected {} and {})", rule.id, positive_path.display(), negative_path.display()));
+        let (Ok(positive), Ok(negative)) = (
+            std::fs::read_to_string(&positive_path),
+            std::fs::read_to_string(&negative_path),
+        ) else {
+            failures.push(format!(
+                "{}: missing fixture files (expected {} and {})",
+                rule.id,
+                positive_path.display(),
+                negative_path.display()
+            ));
             continue;
         };
 
         // Typed sources require a configured trusted checker and project setup;
         // keyed_imports tests run these fixtures with that setup.
-        if matches!(rule.contract.as_ref().and_then(|contract| contract.source.as_deref()), Some("typed-promise-factory" | "typed-go-error")) {
+        if matches!(
+            rule.contract
+                .as_ref()
+                .and_then(|contract| contract.source.as_deref()),
+            Some("typed-promise-factory" | "typed-go-error")
+        ) {
             continue;
         }
 
         let positive_dir = write_single_file(&filename, &positive);
-        let positive_findings = run_dataflow_check(positive_dir.path(), std::slice::from_ref(&filename), &[]);
-        let positive_matches: Vec<_> = positive_findings.iter().filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str())).collect();
+        let positive_findings =
+            run_dataflow_check(positive_dir.path(), std::slice::from_ref(&filename), &[]);
+        let positive_matches: Vec<_> = positive_findings
+            .iter()
+            .filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str()))
+            .collect();
         if positive_matches.len() != 1 {
             failures.push(format!(
                 "{}: expected exactly 1 match on positive fixture, got {} (all findings: {:?})",
                 rule.id,
                 positive_matches.len(),
-                positive_findings.iter().map(|f| f.source.rule_id.clone()).collect::<Vec<_>>()
+                positive_findings
+                    .iter()
+                    .map(|f| f.source.rule_id.clone())
+                    .collect::<Vec<_>>()
             ));
         }
 
         let negative_dir = write_single_file(&filename, &negative);
-        let negative_findings = run_dataflow_check(negative_dir.path(), std::slice::from_ref(&filename), &[]);
-        let negative_matches: Vec<_> = negative_findings.iter().filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str())).collect();
+        let negative_findings =
+            run_dataflow_check(negative_dir.path(), std::slice::from_ref(&filename), &[]);
+        let negative_matches: Vec<_> = negative_findings
+            .iter()
+            .filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str()))
+            .collect();
         if !negative_matches.is_empty() {
-            failures.push(format!("{}: expected 0 matches on negative fixture, got {}", rule.id, negative_matches.len()));
+            failures.push(format!(
+                "{}: expected 0 matches on negative fixture, got {}",
+                rule.id,
+                negative_matches.len()
+            ));
         }
     }
 
-    assert!(failures.is_empty(), "call-sequence rule conformance failures ({} rule(s) checked):\n{}", rules.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "call-sequence rule conformance failures ({} rule(s) checked):\n{}",
+        rules.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -143,13 +182,20 @@ func Write(out io.Writer, other *gzip.Writer) {
     let root = tempfile::tempdir().unwrap();
     let archive = root.path().join("archive");
     std::fs::create_dir(&archive).unwrap();
-    std::fs::write(root.path().join("go.mod"), "module example.com/project\n\ngo 1.22\n").unwrap();
+    std::fs::write(
+        root.path().join("go.mod"),
+        "module example.com/project\n\ngo 1.22\n",
+    )
+    .unwrap();
     std::fs::write(archive.join("writer.go"), factory).unwrap();
     let path = root.path().join("jobs.go");
     std::fs::write(&path, caller).unwrap();
-    let scan = || run_dataflow_check(root.path(), &["jobs.go".into()], &[]).into_iter()
-        .filter(|hit| hit.source.rule_id.as_deref() == Some("go-gzip-writer-unclosed"))
-        .collect::<Vec<_>>();
+    let scan = || {
+        run_dataflow_check(root.path(), &["jobs.go".into()], &[])
+            .into_iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some("go-gzip-writer-unclosed"))
+            .collect::<Vec<_>>()
+    };
     let findings = scan();
     assert_eq!(findings.len(), 1, "{findings:?}");
     let related = findings[0].related_locations.as_ref().unwrap();
@@ -164,33 +210,82 @@ func Write(out io.Writer, other *gzip.Writer) {
 fn unsupported_contract_handle_storage_reports_incomplete_analysis() {
     let source = "package example\nimport (\"compress/gzip\"; \"io\")\nfunc run(out io.Writer, holder *Holder) {\n holder.writer = gzip.NewWriter(out)\n}\n";
     let root = write_single_file("main.go", source);
-    let check = || autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.go".into()], &[]);
+    let check = || {
+        autoreview_core::run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["main.go".into()],
+            &[],
+        )
+    };
     let result = check();
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_contract_handle"
-        && issue.rule.as_deref() == Some("go-gzip-writer-unclosed") && issue.path.as_deref() == Some("main.go") && issue.line == Some(4)), "{:?}", result.coverage);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_contract_handle"
+                && issue.rule.as_deref() == Some("go-gzip-writer-unclosed")
+                && issue.path.as_deref() == Some("main.go")
+                && issue.line == Some(4)),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join("main.go"), "package example\nimport (\"compress/gzip\"; \"io\")\nfunc run(out io.Writer) { w := gzip.NewWriter(out); w.Close() }\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_contract_handle"));
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_contract_handle"));
     std::fs::write(root.path().join("main.go"), "package example\nimport \"compress/gzip\"\nfunc run(gzip Factory, holder *Holder) { holder.writer = gzip.NewWriter(nil) }\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_contract_handle"));
-    std::fs::write(root.path().join("go.mod"), "module example.test/project\n\ngo 1.22\n").unwrap();
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_contract_handle"));
+    std::fs::write(
+        root.path().join("go.mod"),
+        "module example.test/project\n\ngo 1.22\n",
+    )
+    .unwrap();
     std::fs::create_dir(root.path().join("helper")).unwrap();
     std::fs::write(root.path().join("helper/writer.go"), "package helper\nimport (\"compress/gzip\"; \"io\")\nfunc Make(out io.Writer, holder *Holder) {\n holder.writer = gzip.NewWriter(out)\n}\n").unwrap();
     std::fs::write(root.path().join("main.go"), "package example\nimport (\"example.test/project/helper\"; \"io\")\nfunc run(out io.Writer, holder *Holder) { helper.Make(out, holder) }\n").unwrap();
     let result = check();
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_contract_handle"
-        && issue.rule.as_deref() == Some("go-gzip-writer-unclosed") && issue.path.as_deref() == Some("helper/writer.go") && issue.line == Some(4)), "{:?}", result.coverage);
-    std::fs::write(root.path().join("main.go"), "package example\nimport \"example.test/project/helper\"\nfunc run() {}\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_contract_handle"));
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_contract_handle"
+                && issue.rule.as_deref() == Some("go-gzip-writer-unclosed")
+                && issue.path.as_deref() == Some("helper/writer.go")
+                && issue.line == Some(4)),
+        "{:?}",
+        result.coverage
+    );
+    std::fs::write(
+        root.path().join("main.go"),
+        "package example\nimport \"example.test/project/helper\"\nfunc run() {}\n",
+    )
+    .unwrap();
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_contract_handle"));
 }
 
-fn conditional_test_result(root: &tempfile::TempDir, path: &str) -> autoreview_core::DataflowReviewResult {
+fn conditional_test_result(
+    root: &tempfile::TempDir,
+    path: &str,
+) -> autoreview_core::DataflowReviewResult {
     autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[])
 }
 
 fn conditional_finding_fixture(path: &str, rule: &str, source: &str) -> tempfile::TempDir {
     let root = write_single_file(path, source);
     let result = conditional_test_result(&root, path);
-    let hits: Vec<_> = result.findings.iter().filter(|hit| hit.source.rule_id.as_deref() == Some(rule)).collect();
+    let hits: Vec<_> = result
+        .findings
+        .iter()
+        .filter(|hit| hit.source.rule_id.as_deref() == Some(rule))
+        .collect();
     assert_eq!(hits.len(), 1, "{path}: {hits:#?} {:?}", result.coverage);
     assert_eq!(hits[0].location.range.start_line, 3);
     root
@@ -198,68 +293,198 @@ fn conditional_finding_fixture(path: &str, rule: &str, source: &str) -> tempfile
 
 #[test]
 fn discarded_conditional_bindings_do_not_consume_results() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n const pending = rename(a, b);\n flag ? pending : null;\n}\n";
         let root = conditional_finding_fixture(path, rule, source);
         let check = || conditional_test_result(&root, path);
         let observed = source.replace("\n}\n", "\n await pending;\n}\n");
         std::fs::write(root.path().join(path), observed).unwrap();
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
         let helper = "import { rename } from 'node:fs/promises';\nfunction ignore(value, flag) { flag ? value : null; }\nexport function run(a, b, flag) { const pending = rename(a, b); ignore(pending, flag); }\n";
         std::fs::write(root.path().join(path), helper).unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
         let branch = source.replace("\n}\n", "\n if (flag) await pending;\n}\n");
         std::fs::write(root.path().join(path), branch).unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
         let imported = "import { rename } from 'node:fs/promises';\nimport { ignore } from './helper';\nexport function run(a, b, flag) { const pending = rename(a, b); ignore(pending, flag); }\n";
         std::fs::write(root.path().join(path), imported).unwrap();
         let extension = path.rsplit('.').next().unwrap();
-        std::fs::write(root.path().join(format!("helper.{extension}")), "export function ignore(value, flag) { flag ? value : null; }\n").unwrap();
+        std::fs::write(
+            root.path().join(format!("helper.{extension}")),
+            "export function ignore(value, flag) { flag ? value : null; }\n",
+        )
+        .unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        std::fs::write(root.path().join(path), source.replace("flag ?", "check(flag) ?")).unwrap();
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("flag ?", "check(flag) ?"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let short_circuit = "import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n const pending = rename(a, b);\n flag && await pending;\n}\n";
         std::fs::write(root.path().join(path), short_circuit).unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
     }
 }
 
 #[test]
 fn partial_result_observation_respects_correlated_guards() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n let pending;\n if (flag) pending = rename(a, b);\n if (flag) await pending;\n}\n";
         let root = write_single_file(path, source);
         let check = || conditional_test_result(&root, path);
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        std::fs::write(root.path().join(path), source.replace("if (flag) await", "if (!flag) await")).unwrap();
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("if (flag) await", "if (!flag) await"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
         let both = "import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n const pending = rename(a, b);\n if (flag) await pending; else await pending;\n}\n";
         std::fs::write(root.path().join(path), both).unwrap();
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        let alias = both.replace("if (flag) await pending; else await pending;", "const alias = pending; if (flag) await alias;");
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        let alias = both.replace(
+            "if (flag) await pending; else await pending;",
+            "const alias = pending; if (flag) await alias;",
+        );
         std::fs::write(root.path().join(path), alias).unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        let reassigned = source.replace("if (flag) await pending;", "flag = !flag; if (!flag) await pending;");
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        let reassigned = source.replace(
+            "if (flag) await pending;",
+            "flag = !flag; if (!flag) await pending;",
+        );
         std::fs::write(root.path().join(path), reassigned).unwrap();
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
     }
 }
 
 fn assert_partial_helper_coverage(root: &tempfile::TempDir, path: &str, rule: &str) {
     let result = conditional_test_result(root, path);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{path}: {:?} {:?}",
+        result.findings,
+        result.coverage
+    );
 }
 
 fn assert_go_observed_and_conditional(source: &str, conditional: &str) {
@@ -267,23 +492,57 @@ fn assert_go_observed_and_conditional(source: &str, conditional: &str) {
     let rule = "go-os-rename-discarded-error";
     let root = write_single_file(path, source);
     let result = conditional_test_result(&root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{:?}", result.findings);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{:?}", result.coverage);
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{:?}",
+        result.findings
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join(path), conditional).unwrap();
     let result = conditional_test_result(&root, path);
-    assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)) || result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{:?} {:?}", result.findings, result.coverage);
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule))
+            || result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+        "{:?} {:?}",
+        result.findings,
+        result.coverage
+    );
 }
 
 #[test]
 fn go_result_observed_after_callback_argument() {
     let source = "package main\nimport \"os\"\nfunc run(a, b string, flag bool) error {\n err := os.Rename(func() string { if flag { return a }; return b }(), b)\n return err\n}\n";
-    assert_go_observed_and_conditional(source, &source.replace("return err", "if flag { return err }; return nil"));
+    assert_go_observed_and_conditional(
+        source,
+        &source.replace("return err", "if flag { return err }; return nil"),
+    );
 }
 
 #[test]
 fn go_short_circuit_guard_observes_only_the_left_operand() {
     let source = "package main\nimport \"os\"\nfunc run(a, b string, flag bool) error {\n err := os.Rename(a, b)\n if err != nil && flag { return err }; return nil\n}\n";
-    assert_go_observed_and_conditional(source, &source.replace("err != nil && flag", "flag && err != nil"));
+    assert_go_observed_and_conditional(
+        source,
+        &source.replace("err != nil && flag", "flag && err != nil"),
+    );
 }
 
 fn assert_partial_helper_source(path: &str, rule: &str, source: &str) {
@@ -293,38 +552,113 @@ fn assert_partial_helper_source(path: &str, rule: &str, source: &str) {
 
 #[test]
 fn partial_helper_observation_reports_incomplete_analysis() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b, flag) { const pending = rename(a, b); return consume(pending, flag); }\n";
         let root = write_single_file(path, source);
         assert_partial_helper_coverage(&root, path, rule);
-        let direct = source.replace("const pending = rename(a, b); return consume(pending, flag);", "return consume(rename(a, b), flag);");
+        let direct = source.replace(
+            "const pending = rename(a, b); return consume(pending, flag);",
+            "return consume(rename(a, b), flag);",
+        );
         std::fs::write(root.path().join(path), &direct).unwrap();
         assert_partial_helper_coverage(&root, path, rule);
         let fixed_direct = direct.replace("if (flag) return value;", "return value;");
         std::fs::write(root.path().join(path), fixed_direct).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-        let fixed = source.replace("if (flag) return value;", "if (flag) return value; else return value;");
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
+        let fixed = source.replace(
+            "if (flag) return value;",
+            "if (flag) return value; else return value;",
+        );
         std::fs::write(root.path().join(path), fixed).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let observed_after = source.replace("export function run(a, b, flag) { const pending = rename(a, b); return consume(pending, flag); }", "export async function run(a, b, flag) { const pending = rename(a, b); consume(pending, flag); await pending; }");
         std::fs::write(root.path().join(path), observed_after).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let conditional_after = source.replace("export function run(a, b, flag) { const pending = rename(a, b); return consume(pending, flag); }", "export async function run(a, b, flag) { const pending = rename(a, b); consume(pending, flag); flag && await pending; }");
         std::fs::write(root.path().join(path), conditional_after).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-        let imported = source.replace("function consume(value, flag) { if (flag) return value; }", "import { consume } from './helper';");
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
+        let imported = source.replace(
+            "function consume(value, flag) { if (flag) return value; }",
+            "import { consume } from './helper';",
+        );
         let extension = path.rsplit('.').next().unwrap();
-        std::fs::write(root.path().join(format!("helper.{extension}")), "export function consume(value, flag) { if (flag) return value; }\n").unwrap();
+        std::fs::write(
+            root.path().join(format!("helper.{extension}")),
+            "export function consume(value, flag) { if (flag) return value; }\n",
+        )
+        .unwrap();
         std::fs::write(root.path().join(path), imported).unwrap();
         assert_partial_helper_coverage(&root, path, rule);
-        let imported_direct = direct.replace("function consume(value, flag) { if (flag) return value; }", "import { consume } from './helper';");
+        let imported_direct = direct.replace(
+            "function consume(value, flag) { if (flag) return value; }",
+            "import { consume } from './helper';",
+        );
         std::fs::write(root.path().join(path), imported_direct).unwrap();
         assert_partial_helper_coverage(&root, path, rule);
     }
@@ -333,31 +667,92 @@ fn partial_helper_observation_reports_incomplete_analysis() {
 fn assert_boolean_helper_guard(path: &str, rule: &str, source: &str) -> tempfile::TempDir {
     let root = write_single_file(path, source);
     let result = conditional_test_result(&root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-    std::fs::write(root.path().join(path), source.replace(", true)", ", false)")).unwrap();
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.findings
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.coverage
+    );
+    std::fs::write(
+        root.path().join(path),
+        source.replace(", true)", ", false)"),
+    )
+    .unwrap();
     let result = conditional_test_result(&root, path);
-    assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?} {:?}",
+        result.findings,
+        result.coverage
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.coverage
+    );
     root
 }
 
 #[test]
 fn helper_conditional_returns_respect_constant_arguments() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b) { return consume(rename(a, b), true); }\n";
         let root = assert_boolean_helper_guard(path, rule, source);
         let later = source.replace("export function run(a, b) { return consume(rename(a, b), true); }", "export async function run(a, b) { const value = rename(a, b); consume(value, false); await value; }");
         std::fs::write(root.path().join(path), later).unwrap();
         assert_no_helper_finding(&root, path, rule);
         let imported = import_guarded_helper(&root, path, source);
-        std::fs::write(root.path().join(path), imported.replace(", true)", ", false)")).unwrap();
+        std::fs::write(
+            root.path().join(path),
+            imported.replace(", true)", ", false)"),
+        )
+        .unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        let unknown = source.replace("if (flag) return value;", "if (flag && check()) return value;");
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        let unknown = source.replace(
+            "if (flag) return value;",
+            "if (flag && check()) return value;",
+        );
         std::fs::write(root.path().join(path), unknown).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
         assert_partial_helper_coverage(&root, path, rule);
     }
 }
@@ -365,29 +760,73 @@ fn helper_conditional_returns_respect_constant_arguments() {
 fn assert_bound_helper_guard(path: &str, rule: &str, source: &str) -> tempfile::TempDir {
     let root = write_single_file(path, source);
     let result = conditional_test_result(&root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-    std::fs::write(root.path().join(path), source.replace("enabled = true", "enabled = false")).unwrap();
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.findings
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.coverage
+    );
+    std::fs::write(
+        root.path().join(path),
+        source.replace("enabled = true", "enabled = false"),
+    )
+    .unwrap();
     let result = conditional_test_result(&root, path);
-    assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?} {:?}",
+        result.findings,
+        result.coverage
+    );
     root
 }
 
 fn assert_uncertain_helper_guard(root: &tempfile::TempDir, path: &str, rule: &str) {
     let result = conditional_test_result(root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.findings
+    );
     assert_partial_helper_coverage(root, path, rule);
 }
 
 #[test]
 fn helper_guards_follow_stable_boolean_bindings() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b) { const enabled = true; return consume(rename(a, b), enabled); }\n";
         let root = assert_bound_helper_guard(path, rule, source);
-        let reassigned = source.replace("const enabled = true;", "let enabled = false; enabled = true;");
+        let reassigned = source.replace(
+            "const enabled = true;",
+            "let enabled = false; enabled = true;",
+        );
         std::fs::write(root.path().join(path), reassigned).unwrap();
         assert_uncertain_helper_guard(&root, path, rule);
-        let captured = source.replace("const enabled = true;", "let enabled = false; function update() { enabled = true; } update();");
+        let captured = source.replace(
+            "const enabled = true;",
+            "let enabled = false; function update() { enabled = true; } update();",
+        );
         std::fs::write(root.path().join(path), captured).unwrap();
         assert_uncertain_helper_guard(&root, path, rule);
     }
@@ -396,53 +835,160 @@ fn helper_guards_follow_stable_boolean_bindings() {
 fn assert_correlated_helper_pair(root: &tempfile::TempDir, path: &str, rule: &str, source: &str) {
     std::fs::write(root.path().join(path), source).unwrap();
     let result = conditional_test_result(root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-    std::fs::write(root.path().join(path), source.replace("if (flag) return consume", "if (!flag) return consume").replace("if flag { return consume", "if !flag { return consume")).unwrap();
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.findings
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.coverage
+    );
+    std::fs::write(
+        root.path().join(path),
+        source
+            .replace("if (flag) return consume", "if (!flag) return consume")
+            .replace("if flag { return consume", "if !flag { return consume"),
+    )
+    .unwrap();
     let result = conditional_test_result(root, path);
-    assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?} {:?}",
+        result.findings,
+        result.coverage
+    );
 }
 
 fn assert_no_helper_finding(root: &tempfile::TempDir, path: &str, rule: &str) {
     let result = conditional_test_result(root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.findings
+    );
 }
 
 fn import_guarded_helper(root: &tempfile::TempDir, path: &str, source: &str) -> String {
     let extension = path.rsplit('.').next().unwrap();
-    std::fs::write(root.path().join(format!("helper.{extension}")), "export function consume(value, flag) { if (flag) return value; }\n").unwrap();
-    source.replace("function consume(value, flag) { if (flag) return value; }", "import { consume } from './helper';")
+    std::fs::write(
+        root.path().join(format!("helper.{extension}")),
+        "export function consume(value, flag) { if (flag) return value; }\n",
+    )
+    .unwrap();
+    source.replace(
+        "function consume(value, flag) { if (flag) return value; }",
+        "import { consume } from './helper';",
+    )
 }
 
 fn assert_assigned_helper_pair(root: &tempfile::TempDir, path: &str, rule: &str, source: &str) {
     std::fs::write(root.path().join(path), source).unwrap();
     let result = conditional_test_result(root, path);
-    assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-    let bad = source.replace("if (flag) { const pending", "if (!flag) { const pending").replace("if (flag) { ", "if (!flag) { ").replace("if flag { let value", "if !flag { let value");
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.findings
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some(rule)),
+        "{path}: {:?}",
+        result.coverage
+    );
+    let bad = source
+        .replace("if (flag) { const pending", "if (!flag) { const pending")
+        .replace("if (flag) { ", "if (!flag) { ")
+        .replace("if flag { let value", "if !flag { let value");
     std::fs::write(root.path().join(path), bad).unwrap();
     let result = conditional_test_result(root, path);
-    assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+        "{path}: {:?} {:?}",
+        result.findings,
+        result.coverage
+    );
 }
 
 #[test]
 fn caller_and_helper_guards_are_correlated() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b, flag) { if (flag) return consume(rename(a, b), flag); }\n";
         let root = write_single_file(path, source);
         assert_correlated_helper_pair(&root, path, rule, source);
-        let reassigned = source.replace("if (flag) return consume", "if (flag) { flag = false; return consume").replace("); }\n", "); } }\n");
+        let reassigned = source
+            .replace(
+                "if (flag) return consume",
+                "if (flag) { flag = false; return consume",
+            )
+            .replace("); }\n", "); } }\n");
         std::fs::write(root.path().join(path), reassigned).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
         assert_partial_helper_coverage(&root, path, rule);
-        let alias = source.replace("if (flag) return consume(rename(a, b), flag);", "const copy = flag; if (flag) return consume(rename(a, b), copy);");
+        let alias = source.replace(
+            "if (flag) return consume(rename(a, b), flag);",
+            "const copy = flag; if (flag) return consume(rename(a, b), copy);",
+        );
         assert_correlated_helper_pair(&root, path, rule, &alias);
-        let assigned = source.replace("if (flag) return consume(rename(a, b), flag);", "if (!flag) { const value = rename(a, b); return consume(value, flag); }");
+        let assigned = source.replace(
+            "if (flag) return consume(rename(a, b), flag);",
+            "if (!flag) { const value = rename(a, b); return consume(value, flag); }",
+        );
         std::fs::write(root.path().join(path), assigned).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let changed = alias.replace("const copy = flag;", "let copy = flag; copy = false;");
         std::fs::write(root.path().join(path), changed).unwrap();
         assert_no_helper_finding(&root, path, rule);
@@ -450,37 +996,81 @@ fn caller_and_helper_guards_are_correlated() {
         let later = source.replace("export function run(a, b, flag) { if (flag) return consume(rename(a, b), flag); }", "export async function run(a, b, flag) { if (!flag) { const value = rename(a, b); consume(value, flag); await value; } }");
         std::fs::write(root.path().join(path), later).unwrap();
         assert_no_helper_finding(&root, path, rule);
-        let returned = source.replace("if (flag) return consume(rename(a, b), flag);", "if (!flag) { const value = rename(a, b); consume(value, flag); return value; }");
+        let returned = source.replace(
+            "if (flag) return consume(rename(a, b), flag);",
+            "if (!flag) { const value = rename(a, b); consume(value, flag); return value; }",
+        );
         std::fs::write(root.path().join(path), returned).unwrap();
         assert_no_helper_finding(&root, path, rule);
-        let opaque = source.replace("if (flag) return consume(rename(a, b), flag);", "if (!flag) { const value = rename(a, b); consume(value, flag); unknown(value); }");
+        let opaque = source.replace(
+            "if (flag) return consume(rename(a, b), flag);",
+            "if (!flag) { const value = rename(a, b); consume(value, flag); unknown(value); }",
+        );
         std::fs::write(root.path().join(path), opaque).unwrap();
         assert_no_helper_finding(&root, path, rule);
         let extension = path.rsplit('.').next().unwrap();
-        std::fs::write(root.path().join(format!("helper.{extension}")), "export function consume(value, flag) { if (flag) return value; }\n").unwrap();
-        let imported = source.replace("function consume(value, flag) { if (flag) return value; }", "import { consume } from './helper';");
+        std::fs::write(
+            root.path().join(format!("helper.{extension}")),
+            "export function consume(value, flag) { if (flag) return value; }\n",
+        )
+        .unwrap();
+        let imported = source.replace(
+            "function consume(value, flag) { if (flag) return value; }",
+            "import { consume } from './helper';",
+        );
         assert_correlated_helper_pair(&root, path, rule, &imported);
     }
 }
 
 #[test]
 fn assigned_helper_result_respects_correlated_guards() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport async function run(a, b, flag) { if (flag) { const pending = rename(a, b); const forwarded = consume(pending, flag); await forwarded; } }\n";
         let root = write_single_file(path, source);
         assert_assigned_helper_pair(&root, path, rule, source);
-        let later = source.replace("if (flag) { const pending", "if (!flag) { const pending").replace("await forwarded;", "await pending;");
+        let later = source
+            .replace("if (flag) { const pending", "if (!flag) { const pending")
+            .replace("await forwarded;", "await pending;");
         std::fs::write(root.path().join(path), later).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        let overwritten = source.replace("const forwarded = consume(pending, flag); await forwarded;", "let forwarded = consume(pending, flag); forwarded = null; await forwarded;");
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        let overwritten = source.replace(
+            "const forwarded = consume(pending, flag); await forwarded;",
+            "let forwarded = consume(pending, flag); forwarded = null; await forwarded;",
+        );
         std::fs::write(root.path().join(path), overwritten).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
         let returned = source.replace("await forwarded;", "return forwarded;");
         std::fs::write(root.path().join(path), returned).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
         let alias = source.replace("await forwarded;", "const copy = forwarded; await copy;");
         std::fs::write(root.path().join(path), alias).unwrap();
         assert_no_helper_finding(&root, path, rule);
@@ -504,20 +1094,63 @@ fn assigned_helper_results_follow_jvm_and_rust_guards() {
 
 #[test]
 fn locally_assigned_results_follow_correlated_helper_guards() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b, flag) { if (flag) { const value = rename(a, b); return consume(value, flag); } }\n";
         let root = write_single_file(path, source);
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let bad = source.replace("if (flag) { const value", "if (!flag) { const value");
         std::fs::write(root.path().join(path), bad).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        let mixed = source.replace("if (flag) { const value = rename(a, b); return consume(value, flag); }", "const value = rename(a, b); if (flag) return consume(value, flag);");
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        let mixed = source.replace(
+            "if (flag) { const value = rename(a, b); return consume(value, flag); }",
+            "const value = rename(a, b); if (flag) return consume(value, flag);",
+        );
         std::fs::write(root.path().join(path), mixed).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)) || result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule))
+                || result
+                    .coverage
+                    .iter()
+                    .any(|issue| issue.reason == "result_use_path_unmodeled"
+                        && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
         let another = source.replace("run(a, b, flag)", "run(a, b, flag, other)").replace("return consume(value, flag); } }", "return consume(value, flag); } const remaining = rename(a, b); return consume(remaining, other); }");
         std::fs::write(root.path().join(path), another).unwrap();
         assert_partial_helper_coverage(&root, path, rule);
@@ -527,7 +1160,11 @@ fn locally_assigned_results_follow_correlated_helper_guards() {
 #[test]
 fn helper_path_budget_does_not_claim_complete_analysis() {
     let mut source = String::from("import { rename } from 'node:fs/promises';\nfunction consume(value) { return value; }\nexport function run(a, b, flags) {\n");
-    for index in 0..14 { source.push_str(&format!(" const f{index} = flags[{index}]; if (f{index}) {{ a = a; }}\n")); }
+    for index in 0..14 {
+        source.push_str(&format!(
+            " const f{index} = flags[{index}]; if (f{index}) {{ a = a; }}\n"
+        ));
+    }
     source.push_str(" return consume(rename(a, b));\n}\n");
     let root = write_single_file("main.js", &source);
     assert_partial_helper_coverage(&root, "main.js", "javascript-node-fs-discarded-promise");
@@ -544,27 +1181,64 @@ fn caller_helper_guard_correlation_across_jvm_and_rust() {
         let root = write_single_file(path, source);
         assert_correlated_helper_pair(&root, path, rule, source);
         let assigned = match path {
-            "Main.java" => source.replace("if (flag) return consume(Objects.equals(a,b), flag);", "if (flag) { boolean value = Objects.equals(a,b); return consume(value, flag); }"),
-            "Main.kt" => source.replace("if (flag) return consume(runCatching { 1 }, flag);", "if (flag) { val value = runCatching { 1 }; return consume(value, flag); }"),
-            "lib.rs" => source.replace("if flag { return consume(remove_file(path), flag); }", "if flag { let value = remove_file(path); return consume(value, flag); }"),
+            "Main.java" => source.replace(
+                "if (flag) return consume(Objects.equals(a,b), flag);",
+                "if (flag) { boolean value = Objects.equals(a,b); return consume(value, flag); }",
+            ),
+            "Main.kt" => source.replace(
+                "if (flag) return consume(runCatching { 1 }, flag);",
+                "if (flag) { val value = runCatching { 1 }; return consume(value, flag); }",
+            ),
+            "lib.rs" => source.replace(
+                "if flag { return consume(remove_file(path), flag); }",
+                "if flag { let value = remove_file(path); return consume(value, flag); }",
+            ),
             _ => unreachable!(),
         };
         std::fs::write(root.path().join(path), assigned).unwrap();
         let result = conditional_test_result(&root, path);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "result_use_path_unmodeled"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
     }
 }
 
 #[test]
 fn helper_guards_follow_stable_boolean_aliases() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b) { const enabled = true; const first = enabled; const second = first; return consume(rename(a, b), second); }\n";
         let root = assert_bound_helper_guard(path, rule, source);
         for changed in [
-            source.replace("const enabled = true; const first = enabled;", "let enabled = false; enabled = true; const first = enabled;"),
-            source.replace("const enabled = true; const first = enabled;", "let enabled = false; const first = enabled; enabled = true;"),
-            source.replace("const second = first;", "let second = first; second = true;"),
+            source.replace(
+                "const enabled = true; const first = enabled;",
+                "let enabled = false; enabled = true; const first = enabled;",
+            ),
+            source.replace(
+                "const enabled = true; const first = enabled;",
+                "let enabled = false; const first = enabled; enabled = true;",
+            ),
+            source.replace(
+                "const second = first;",
+                "let second = first; second = true;",
+            ),
         ] {
             std::fs::write(root.path().join(path), changed).unwrap();
             assert_uncertain_helper_guard(&root, path, rule);
@@ -575,7 +1249,9 @@ fn helper_guards_follow_stable_boolean_aliases() {
 #[test]
 fn long_boolean_alias_chains_remain_incomplete() {
     let mut source = String::from("import { rename } from 'node:fs/promises';\nfunction consume(value, flag) { if (flag) return value; }\nexport function run(a, b) { const flag0 = false;\n");
-    for index in 1..=64 { source.push_str(&format!("const flag{index} = flag{};\n", index - 1)); }
+    for index in 1..=64 {
+        source.push_str(&format!("const flag{index} = flag{};\n", index - 1));
+    }
     source.push_str("return consume(rename(a, b), flag64); }\n");
     let root = write_single_file("main.js", &source);
     assert_uncertain_helper_guard(&root, "main.js", "javascript-node-fs-discarded-promise");
@@ -598,9 +1274,18 @@ fn helper_stable_guards_follow_jvm_and_rust_bindings() {
     for (path, rule, source) in cases {
         assert_bound_helper_guard(path, rule, source);
         let aliased = match path {
-            "Main.java" => source.replace("return consume(Objects.equals(a,b), enabled)", "final boolean alias = enabled; return consume(Objects.equals(a,b), alias)"),
-            "Main.kt" => source.replace("return consume(runCatching { 1 }, enabled)", "val alias = enabled; return consume(runCatching { 1 }, alias)"),
-            "lib.rs" => source.replace("consume(remove_file(path), enabled)", "let alias = enabled; consume(remove_file(path), alias)"),
+            "Main.java" => source.replace(
+                "return consume(Objects.equals(a,b), enabled)",
+                "final boolean alias = enabled; return consume(Objects.equals(a,b), alias)",
+            ),
+            "Main.kt" => source.replace(
+                "return consume(runCatching { 1 }, enabled)",
+                "val alias = enabled; return consume(runCatching { 1 }, alias)",
+            ),
+            "lib.rs" => source.replace(
+                "consume(remove_file(path), enabled)",
+                "let alias = enabled; consume(remove_file(path), alias)",
+            ),
             _ => unreachable!(),
         };
         assert_bound_helper_guard(path, rule, &aliased);
@@ -624,7 +1309,16 @@ fn shadowed_go_boolean_does_not_specialize_helper_guard() {
     let source = "package sample\nimport \"os\"\nfunc consume(err error, flag bool) error { if flag { return err }; return nil }\nfunc run(a, b string) error { true := false; return consume(os.Rename(a, b), true) }\n";
     let root = write_single_file("main.go", source);
     let result = conditional_test_result(&root, "main.go");
-    assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_unmodeled" && issue.rule.as_deref() == Some("go-os-rename-discarded-error")), "{:?} {:?}", result.findings, result.coverage);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_unmodeled"
+                && issue.rule.as_deref() == Some("go-os-rename-discarded-error")),
+        "{:?} {:?}",
+        result.findings,
+        result.coverage
+    );
 }
 
 #[test]
@@ -638,10 +1332,22 @@ fn partial_helper_observation_reports_incomplete_across_languages() {
     for (path, rule, source) in cases {
         assert_partial_helper_source(path, rule, source);
         let direct = match path {
-            "main.go" => source.replace("err := os.Rename(a, b); return consume(err, flag)", "return consume(os.Rename(a, b), flag)"),
-            "Main.java" => source.replace("boolean value = Objects.equals(a,b); return consume(value, flag);", "return consume(Objects.equals(a,b), flag);"),
-            "Main.kt" => source.replace("val value = runCatching { 1 }; return consume(value, flag)", "return consume(runCatching { 1 }, flag)"),
-            "lib.rs" => source.replace("let value = remove_file(path); consume(value, flag)", "consume(remove_file(path), flag)"),
+            "main.go" => source.replace(
+                "err := os.Rename(a, b); return consume(err, flag)",
+                "return consume(os.Rename(a, b), flag)",
+            ),
+            "Main.java" => source.replace(
+                "boolean value = Objects.equals(a,b); return consume(value, flag);",
+                "return consume(Objects.equals(a,b), flag);",
+            ),
+            "Main.kt" => source.replace(
+                "val value = runCatching { 1 }; return consume(value, flag)",
+                "return consume(runCatching { 1 }, flag)",
+            ),
+            "lib.rs" => source.replace(
+                "let value = remove_file(path); consume(value, flag)",
+                "consume(remove_file(path), flag)",
+            ),
             _ => unreachable!(),
         };
         assert_partial_helper_source(path, rule, &direct);
@@ -658,105 +1364,330 @@ fn partial_result_observation_across_languages() {
     ];
     for (path, rule, source, line, (from, to)) in cases {
         let root = write_single_file(path, source);
-        let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[]);
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule) && hit.location.range.start_line == line), "{path}: {:?} {:?}", result.findings, result.coverage);
+        let result = autoreview_core::run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &[path.into()],
+            &[],
+        );
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)
+                    && hit.location.range.start_line == line),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
         std::fs::write(root.path().join(path), source.replace(from, to)).unwrap();
-        let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[]);
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
+        let result = autoreview_core::run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &[path.into()],
+            &[],
+        );
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
     }
 }
 
 #[test]
 fn partial_result_observation_reports_its_source_budget() {
-    let mut source = String::from("import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n");
-    for index in 0..65 { source.push_str(&format!(" const p{index} = rename(a, b);\n")); }
+    let mut source = String::from(
+        "import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n",
+    );
+    for index in 0..65 {
+        source.push_str(&format!(" const p{index} = rename(a, b);\n"));
+    }
     source.push_str(" if (flag) await p0;\n");
-    for index in 1..65 { source.push_str(&format!(" await p{index};\n")); }
+    for index in 1..65 {
+        source.push_str(&format!(" await p{index};\n"));
+    }
     source.push_str("}\n");
     let root = write_single_file("main.js", &source);
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "result_use_path_limit" && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise") && issue.line == Some(2)), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "result_use_path_limit"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+                && issue.line == Some(2)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
 fn conditional_assignments_track_result_use() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nexport async function run(a, b, flag) {\n const pending = flag ? rename(a, b) : null;\n}\n";
         let root = conditional_finding_fixture(path, rule, source);
         let check = || conditional_test_result(&root, path);
-        std::fs::write(root.path().join(path), source.replace("\n}\n", "\n await pending;\n}\n")).unwrap();
+        std::fs::write(
+            root.path().join(path),
+            source.replace("\n}\n", "\n await pending;\n}\n"),
+        )
+        .unwrap();
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        let overwritten = source.replace("\n}\n", "\n pending = null;\n await pending;\n}\n").replace("const pending", "let pending");
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        let overwritten = source
+            .replace("\n}\n", "\n pending = null;\n await pending;\n}\n")
+            .replace("const pending", "let pending");
         std::fs::write(root.path().join(path), overwritten).unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        std::fs::write(root.path().join(path), source.replace("flag ?", "check(flag) ?")).unwrap();
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("flag ?", "check(flag) ?"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_conditional_result" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-        std::fs::write(root.path().join(path), source.replace(": null;", ": null, other = 0;")).unwrap();
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unmodeled_conditional_result"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace(": null;", ": null, other = 0;"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_conditional_result" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unmodeled_conditional_result"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let helper = "import { rename } from 'node:fs/promises';\nexport function make(a, b, flag) {\n const pending = flag ? rename(a, b) : null;\n return pending;\n}\n";
         std::fs::write(root.path().join(path), "import { make } from './helper';\nexport function run(a, b, flag) { make(a, b, flag); }\n").unwrap();
         let extension = path.rsplit('.').next().unwrap();
         std::fs::write(root.path().join(format!("helper.{extension}")), helper).unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule) && hit.location.range.start_line == 3), "{path}: {:?} {:?}", result.findings, result.coverage);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)
+                    && hit.location.range.start_line == 3),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
     }
 }
 
 #[test]
 fn conditional_return_results_flow_through_helpers() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nfunction make(a, b, flag) {\n return flag ? rename(a, b) : null;\n}\nexport function run(a, b, flag) { make(a, b, flag); }\n";
         let root = conditional_finding_fixture(path, rule, source);
         let check = || conditional_test_result(&root, path);
-        std::fs::write(root.path().join(path), source.replace("export function run(a, b, flag) { make(a, b, flag); }", "export async function run(a, b, flag) { await make(a, b, flag); }")).unwrap();
+        std::fs::write(
+            root.path().join(path),
+            source.replace(
+                "export function run(a, b, flag) { make(a, b, flag); }",
+                "export async function run(a, b, flag) { await make(a, b, flag); }",
+            ),
+        )
+        .unwrap();
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        let replaced = source.replace("return flag ? rename(a, b) : null;", "try { return flag ? rename(a, b) : null; } finally { return null; }")
-            .replace("export function run(a, b, flag) { make(a, b, flag); }", "export async function run(a, b, flag) { await make(a, b, flag); }");
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        let replaced = source
+            .replace(
+                "return flag ? rename(a, b) : null;",
+                "try { return flag ? rename(a, b) : null; } finally { return null; }",
+            )
+            .replace(
+                "export function run(a, b, flag) { make(a, b, flag); }",
+                "export async function run(a, b, flag) { await make(a, b, flag); }",
+            );
         std::fs::write(root.path().join(path), replaced).unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?} {:?}", result.findings, result.coverage);
-        std::fs::write(root.path().join(path), source.replace("flag ?", "check(flag) ?")).unwrap();
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("flag ?", "check(flag) ?"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_conditional_result" && issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unmodeled_conditional_result"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
         let helper = "import { rename } from 'node:fs/promises';\nexport function make(a, b, flag) {\n return flag ? rename(a, b)\n   : rename(b, a);\n}\n";
         std::fs::write(root.path().join(path), "import { make } from './helper';\nexport function run(a, b, flag) { make(a, b, flag); }\n").unwrap();
         let extension = path.rsplit('.').next().unwrap();
         std::fs::write(root.path().join(format!("helper.{extension}")), helper).unwrap();
         let result = check();
-        let lines: std::collections::BTreeSet<_> = result.findings.iter().filter(|hit| hit.source.rule_id.as_deref() == Some(rule)).map(|hit| hit.location.range.start_line).collect();
-        assert_eq!(lines, [3, 4].into_iter().collect(), "{path}: {:?} {:?}", result.findings, result.coverage);
+        let lines: std::collections::BTreeSet<_> = result
+            .findings
+            .iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(rule))
+            .map(|hit| hit.location.range.start_line)
+            .collect();
+        assert_eq!(
+            lines,
+            [3, 4].into_iter().collect(),
+            "{path}: {:?} {:?}",
+            result.findings,
+            result.coverage
+        );
     }
 }
 
 #[test]
 fn discarded_results_in_conditional_statements_are_tracked() {
-    for (path, rule) in [("main.js", "javascript-node-fs-discarded-promise"), ("main.ts", "typescript-node-fs-discarded-promise"), ("main.tsx", "typescript-node-fs-discarded-promise")] {
+    for (path, rule) in [
+        ("main.js", "javascript-node-fs-discarded-promise"),
+        ("main.ts", "typescript-node-fs-discarded-promise"),
+        ("main.tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let source = "import { rename } from 'node:fs/promises';\nexport function run(a, b, flag) {\n flag ? rename(a, b) : null;\n}\n";
         let root = conditional_finding_fixture(path, rule, source);
         let check = || conditional_test_result(&root, path);
-        std::fs::write(root.path().join(path), source.replace("flag ? rename(a, b) : null;", "((flag ? (rename(a, b)) : null));")).unwrap();
+        std::fs::write(
+            root.path().join(path),
+            source.replace(
+                "flag ? rename(a, b) : null;",
+                "((flag ? (rename(a, b)) : null));",
+            ),
+        )
+        .unwrap();
         let result = check();
-        assert_eq!(result.findings.iter().filter(|hit| hit.source.rule_id.as_deref() == Some(rule)).count(), 1, "{path}: {:?}", result.coverage);
+        assert_eq!(
+            result
+                .findings
+                .iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(rule))
+                .count(),
+            1,
+            "{path}: {:?}",
+            result.coverage
+        );
         std::fs::write(root.path().join(path), source.replace("flag ?", "false ?")).unwrap();
         let result = check();
-        assert!(!result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule)), "{path}: {:?}", result.findings);
-        std::fs::write(root.path().join(path), source.replace("flag ?", "(flag && a) ?")).unwrap();
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.findings
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("flag ?", "(flag && a) ?"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.findings.iter().any(|hit| hit.source.rule_id.as_deref() == Some(rule))
-            || result.coverage.iter().any(|issue| issue.rule.as_deref() == Some(rule)), "{path}: {:?}", result.coverage);
-        std::fs::write(root.path().join(path), source.replace("flag ?", "check(flag) ?")).unwrap();
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|hit| hit.source.rule_id.as_deref() == Some(rule))
+                || result
+                    .coverage
+                    .iter()
+                    .any(|issue| issue.rule.as_deref() == Some(rule)),
+            "{path}: {:?}",
+            result.coverage
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("flag ?", "check(flag) ?"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.rule.as_deref() == Some(rule)
-            && issue.reason == "unmodeled_conditional_result" && issue.line == Some(3)), "{path}: {:?}", result.coverage);
-        std::fs::write(root.path().join(path), source.replace("rename(a, b)", "wrap(rename(a, b))")).unwrap();
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.rule.as_deref() == Some(rule)
+                    && issue.reason == "unmodeled_conditional_result"
+                    && issue.line == Some(3)),
+            "{path}: {:?}",
+            result.coverage
+        );
+        std::fs::write(
+            root.path().join(path),
+            source.replace("rename(a, b)", "wrap(rename(a, b))"),
+        )
+        .unwrap();
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.rule.as_deref() == Some(rule)
-            && issue.reason == "unmodeled_conditional_result" && issue.line == Some(3)), "{path}: {:?}", result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.rule.as_deref() == Some(rule)
+                    && issue.reason == "unmodeled_conditional_result"
+                    && issue.line == Some(3)),
+            "{path}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -764,41 +1695,104 @@ fn discarded_results_in_conditional_statements_are_tracked() {
 fn unlowered_contract_cleanup_reports_incomplete_analysis() {
     let source = "import java.util.concurrent.CompletableFuture;\nclass Main {\n Object run(Runnable work, boolean flag) {\n  var task = CompletableFuture.runAsync(work);\n  return flag ? task.join() : null;\n }\n}\n";
     let root = write_single_file("Main.java", source);
-    let check = || autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["Main.java".into()], &[]);
+    let check = || {
+        autoreview_core::run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["Main.java".into()],
+            &[],
+        )
+    };
     let result = check();
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"
-        && issue.rule.as_deref() == Some("java-completable-future-unobserved") && issue.path.as_deref() == Some("Main.java") && issue.line == Some(5)), "{:?}", result.coverage);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_cleanup_call"
+                && issue.rule.as_deref() == Some("java-completable-future-unobserved")
+                && issue.path.as_deref() == Some("Main.java")
+                && issue.line == Some(5)),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join("Main.java"), "import java.util.concurrent.CompletableFuture;\nclass Main { void run(Runnable work) { var task = CompletableFuture.runAsync(work); task.join(); } }\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"));
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_cleanup_call"));
     std::fs::write(root.path().join("Main.java"), "import java.util.concurrent.CompletableFuture;\nclass Main {\n Object finish(CompletableFuture<Void> task, boolean flag) { return flag ? task.join() : null; }\n void run(Runnable work, boolean flag) { var task = CompletableFuture.runAsync(work); finish(task, flag); }\n}\n").unwrap();
     let result = check();
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"
-        && issue.rule.as_deref() == Some("java-completable-future-unobserved") && issue.line == Some(3)), "{:?}", result.coverage);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_cleanup_call"
+                && issue.rule.as_deref() == Some("java-completable-future-unobserved")
+                && issue.line == Some(3)),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join("Main.java"), "class Main { Object finish(Other task, boolean flag) { return flag ? task.join() : null; } }\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"));
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_cleanup_call"));
 }
 
 #[test]
 fn unsupported_java_future_storage_reports_incomplete_analysis() {
     let source = "import java.util.concurrent.CompletableFuture;\nclass Main {\n Object pending;\n void run() { pending = CompletableFuture.runAsync(() -> {}); }\n}\n";
     let root = write_single_file("Main.java", source);
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["Main.java".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_contract_handle"
-        && issue.rule.as_deref() == Some("java-completable-future-unobserved") && issue.path.as_deref() == Some("Main.java") && issue.line == Some(4)), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["Main.java".into()],
+        &[],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_contract_handle"
+                && issue.rule.as_deref() == Some("java-completable-future-unobserved")
+                && issue.path.as_deref() == Some("Main.java")
+                && issue.line == Some(4)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
 fn every_call_order_rule_declares_a_category() {
     for rule in discover_call_order_rules() {
-        assert!(!rule.category.is_empty(), "{}: kind: call-sequence rule has no category field", rule.id);
+        assert!(
+            !rule.category.is_empty(),
+            "{}: kind: call-sequence rule has no category field",
+            rule.id
+        );
     }
 }
 
 fn assert_unresolved_receiver_cases(cases: &[(&str, &str, &str, u32)]) {
     for &(path, rule, source, line) in cases {
         let root = write_single_file(path, source);
-        let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[]);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_result_receiver" && issue.rule.as_deref() == Some(rule) && issue.path.as_deref() == Some(path) && issue.line == Some(line)), "{path}: {:?}", result.coverage);
+        let result = autoreview_core::run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &[path.into()],
+            &[],
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unresolved_result_receiver"
+                    && issue.rule.as_deref() == Some(rule)
+                    && issue.path.as_deref() == Some(path)
+                    && issue.line == Some(line)),
+            "{path}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -816,13 +1810,31 @@ fn unresolved_receivers_track_bindings_across_languages() {
 }
 
 fn assert_web_receiver_lines(source: &str, reason: &str, expected: &[u32]) {
-    for (ext, rule) in [("js", "javascript-node-fs-discarded-promise"), ("ts", "typescript-node-fs-discarded-promise"), ("tsx", "typescript-node-fs-discarded-promise")] {
+    for (ext, rule) in [
+        ("js", "javascript-node-fs-discarded-promise"),
+        ("ts", "typescript-node-fs-discarded-promise"),
+        ("tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let path = format!("main.{ext}");
         let root = write_single_file(&path, source);
-        let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), std::slice::from_ref(&path), &[]);
-        let lines: std::collections::BTreeSet<_> = result.coverage.iter().filter(|issue|
-            issue.reason == reason && issue.rule.as_deref() == Some(rule)).filter_map(|issue| issue.line).collect();
-        assert_eq!(lines, expected.iter().copied().collect(), "{ext}: {:?}", result.coverage);
+        let result = autoreview_core::run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            std::slice::from_ref(&path),
+            &[],
+        );
+        let lines: std::collections::BTreeSet<_> = result
+            .coverage
+            .iter()
+            .filter(|issue| issue.reason == reason && issue.rule.as_deref() == Some(rule))
+            .filter_map(|issue| issue.line)
+            .collect();
+        assert_eq!(
+            lines,
+            expected.iter().copied().collect(),
+            "{ext}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -850,7 +1862,12 @@ fn mixed_array_elements_preserve_result_and_helper_flow() {
     assert_web_receiver_lines(source, "unresolved_result_receiver", &[2, 3, 6]);
     let clean = "import { rename } from 'node:fs/promises';\nfunction make(a, b) { return rename(a, b); }\nfunction run(a, b) { return [make(a, b), build()]; }\n";
     let root = write_single_file("main.js", clean);
-    assert_helper_locations(root.path(), "main.js", "javascript-node-fs-discarded-promise", &[]);
+    assert_helper_locations(
+        root.path(),
+        "main.js",
+        "javascript-node-fs-discarded-promise",
+        &[],
+    );
 }
 
 #[test]
@@ -858,10 +1875,23 @@ fn mixed_array_tracks_imported_result_helpers() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("helper.js"), "import { rename } from 'node:fs/promises';\nexport function make(a, b) { return rename(a, b); }\n").unwrap();
     std::fs::write(root.path().join("main.js"), "import { make } from './helper';\nfunction run(a, b) { const values = [make(a, b), build()]; unknown(values); }\n").unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
-        && issue.path.as_deref() == Some("helper.js") && issue.line == Some(2)), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+                && issue.path.as_deref() == Some("helper.js")
+                && issue.line == Some(2)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -869,11 +1899,27 @@ fn stored_array_result_uncertainty_crosses_helper_files() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("helper.js"), "import { rename } from 'node:fs/promises';\nexport function make(a, b) { return [rename(a, b)]; }\nexport function send(values) { unknown(values); }\n").unwrap();
     std::fs::write(root.path().join("main.js"), "import { rename } from 'node:fs/promises';\nimport { make, send } from './helper';\nfunction passed(a, b) { const p = rename(a, b); const values = [p]; send(values); }\nfunction returned(a, b) { const values = make(a, b); unknown(values); }\n").unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    let locations: std::collections::BTreeSet<_> = result.coverage.iter().filter(|issue|
-        issue.reason == "unresolved_result_receiver" && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise"))
-        .map(|issue| (issue.path.as_deref().unwrap(), issue.line.unwrap())).collect();
-    assert_eq!(locations, std::collections::BTreeSet::from([("main.js", 3), ("helper.js", 2)]), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    let locations: std::collections::BTreeSet<_> = result
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+        })
+        .map(|issue| (issue.path.as_deref().unwrap(), issue.line.unwrap()))
+        .collect();
+    assert_eq!(
+        locations,
+        std::collections::BTreeSet::from([("main.js", 3), ("helper.js", 2)]),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -881,10 +1927,23 @@ fn wrapped_assigned_results_propagate_through_imported_helpers() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("helper.js"), "export function send(value) { relay(value); }\nfunction relay(value) { unknown([value]); }\n").unwrap();
     std::fs::write(root.path().join("main.js"), "import { rename } from 'node:fs/promises';\nimport { send } from './helper';\nfunction run(a, b) { const p = rename(a, b); send(p); }\n").unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
-        && issue.path.as_deref() == Some("main.js") && issue.line == Some(3)), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+                && issue.path.as_deref() == Some("main.js")
+                && issue.line == Some(3)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -892,16 +1951,49 @@ fn unresolved_receivers_propagate_through_imported_helpers() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("helper.js"), "import { rename } from 'node:fs/promises';\nexport function send(value) { relay(value); }\nexport function make(a, b) { return rename(a, b); }\nexport function forward(value) { return value; }\nfunction relay(value) { unknown(value); }\n").unwrap();
     std::fs::write(root.path().join("main.js"), "import { rename } from 'node:fs/promises';\nimport { send, make, forward } from './helper';\nfunction passed(a, b) { const p = rename(a, b); send(p); }\nfunction returned(a, b) { const p = make(a, b); unknown(p); }\nasync function observed(a, b) { await forward(rename(a, b)); }\n").unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    let locations: std::collections::BTreeSet<_> = result.coverage.iter().filter(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise"))
-        .map(|issue| (issue.path.as_deref().unwrap(), issue.line.unwrap())).collect();
-    assert_eq!(locations, std::collections::BTreeSet::from([("main.js", 3), ("helper.js", 3)]), "{:?}", result.coverage);
-    std::fs::write(root.path().join("main.js"), "import { make } from './helper';\nfunction nested(a, b) { unknown(make(a, b)); }\n").unwrap();
-    let nested = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    assert!(nested.coverage.iter().any(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
-        && issue.path.as_deref() == Some("helper.js") && issue.line == Some(3)), "{:?}", nested.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    let locations: std::collections::BTreeSet<_> = result
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+        })
+        .map(|issue| (issue.path.as_deref().unwrap(), issue.line.unwrap()))
+        .collect();
+    assert_eq!(
+        locations,
+        std::collections::BTreeSet::from([("main.js", 3), ("helper.js", 3)]),
+        "{:?}",
+        result.coverage
+    );
+    std::fs::write(
+        root.path().join("main.js"),
+        "import { make } from './helper';\nfunction nested(a, b) { unknown(make(a, b)); }\n",
+    )
+    .unwrap();
+    let nested = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    assert!(
+        nested
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+                && issue.path.as_deref() == Some("helper.js")
+                && issue.line == Some(3)),
+        "{:?}",
+        nested.coverage
+    );
 }
 
 #[test]
@@ -909,28 +2001,75 @@ fn unresolved_receivers_track_assigned_results_and_reassignments() {
     use std::collections::BTreeSet;
     let source = "import { rename } from 'node:fs/promises';\nfunction externalCase(a, b) { const p = rename(a, b); unknown(p); }\nfunction aliasCase(a, b) { const p = rename(a, b); const q = p; unknown(q); }\nfunction branchCase(a, b, flag) { const p = rename(a, b); if (flag) unknown(p); }\nfunction replaced(a, b) { let p = rename(a, b); p = null; unknown(p); }\nfunction consume(value) { return value; }\nasync function handled(a, b) { await consume(rename(a, b)); }\n";
     let root = write_single_file("main.js", source);
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    let lines: BTreeSet<_> = result.coverage.iter().filter(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise"))
-        .filter_map(|issue| issue.line).collect();
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    let lines: BTreeSet<_> = result
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+        })
+        .filter_map(|issue| issue.line)
+        .collect();
     assert_eq!(lines, BTreeSet::from([2, 3, 4]), "{:?}", result.coverage);
     let observed = "import { rename } from 'node:fs/promises';\nasync function used(a, b) { const p = rename(a, b); await p; unknown(p); }\nasync function branch(a, b, flag) { const p = rename(a, b); if (flag) await p; unknown(p); }\n";
     std::fs::write(root.path().join("main.js"), observed).unwrap();
-    let observed = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    let lines: BTreeSet<_> = observed.coverage.iter().filter(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")).filter_map(|issue| issue.line).collect();
+    let observed = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    let lines: BTreeSet<_> = observed
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+        })
+        .filter_map(|issue| issue.line)
+        .collect();
     assert_eq!(lines, BTreeSet::from([3]), "{:?}", observed.coverage);
     let fields = "import { rename } from 'node:fs/promises';\nfunction run(a, b) { const box = { pending: null }; box.pending = rename(a, b); unknown(box.pending); }\nfunction replaced(a, b) { const box = { pending: null }; box.pending = rename(a, b); box.pending = null; unknown(box.pending); }\n";
     std::fs::write(root.path().join("main.js"), fields).unwrap();
-    let fields = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    let lines: BTreeSet<_> = fields.coverage.iter().filter(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")).filter_map(|issue| issue.line).collect();
+    let fields = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    let lines: BTreeSet<_> = fields
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+        })
+        .filter_map(|issue| issue.line)
+        .collect();
     assert_eq!(lines, BTreeSet::from([2]), "{:?}", fields.coverage);
     let closures = "import { rename } from 'node:fs/promises';\nfunction called(a, b) { const p = rename(a, b); const f = () => unknown(p); f(); }\nfunction uncalled(a, b) { const p = rename(a, b); const f = () => unknown(p); }\n";
     std::fs::write(root.path().join("main.js"), closures).unwrap();
-    let closures = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    let lines: BTreeSet<_> = closures.coverage.iter().filter(|issue| issue.reason == "unresolved_result_receiver"
-        && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")).filter_map(|issue| issue.line).collect();
+    let closures = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    let lines: BTreeSet<_> = closures
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+        })
+        .filter_map(|issue| issue.line)
+        .collect();
     assert_eq!(lines, BTreeSet::from([2]), "{:?}", closures.coverage);
 }
 
@@ -949,27 +2088,63 @@ fn unresolved_helpers_receiving_direct_results_are_reported() {
     let path = "main.js";
     let source = "import { rename } from 'node:fs/promises';\nfunction consume(value) { return value; }\nasync function run(a, b) { await consume(rename(a, b)); other(await rename(a, b)); }\n";
     let root = write_single_file(path, source);
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[]);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unresolved_result_receiver" && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &[path.into()],
+        &[],
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join(path), "import { rename } from 'node:fs/promises';\nfunction run(a, b) { if (false) { unknown(rename(a, b)); } }\n").unwrap();
-    let dead = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[]);
-    assert!(!dead.coverage.iter().any(|issue| issue.reason == "unresolved_result_receiver" && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")), "{:?}", dead.coverage);
+    let dead = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &[path.into()],
+        &[],
+    );
+    assert!(
+        !dead
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_result_receiver"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")),
+        "{:?}",
+        dead.coverage
+    );
 }
 
 #[test]
 fn ignored_results_follow_imported_helper_arguments_and_returns() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("helper")).unwrap();
-    std::fs::write(root.path().join("go.mod"), "module example.com/project\n\ngo 1.22\n").unwrap();
-    std::fs::write(root.path().join("helper/helper.go"), r#"package helper
+    std::fs::write(
+        root.path().join("go.mod"),
+        "module example.com/project\n\ngo 1.22\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("helper/helper.go"),
+        r#"package helper
 import "os"
 func Ignore(err error) {}
 func Check(err error) { if err != nil { panic(err) } }
 func Forward(err error) error { return err }
 func Move(a, b string) error { return os.Rename(a, b) }
 func Bridge(a, b string) error { return Move(a, b) }
-"#).unwrap();
-    std::fs::write(root.path().join("main.go"), r#"package main
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("main.go"),
+        r#"package main
 import (
     "os"
     "example.com/project/helper"
@@ -993,30 +2168,63 @@ func forwarded(a, b string) error {
 func ignoredReturn(a, b string) {
     helper.Bridge(a, b)
 }
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     let found = run_dataflow_check(root.path(), &["main.go".into()], &[]);
-    let mut locations: Vec<_> = found.iter()
+    let mut locations: Vec<_> = found
+        .iter()
         .filter(|finding| finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error"))
-        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
         .collect();
     locations.sort_unstable();
-    assert_eq!(locations, [("helper/helper.go", 6), ("main.go", 7), ("main.go", 11)], "{found:#?}");
-    let helper_finding = found.iter().find(|finding| finding.location.path == "helper/helper.go"
-        && finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error")).unwrap();
-    assert!(helper_finding.related_locations.iter().flatten()
-        .any(|location| location.path == "main.go" && location.range.start_line == 23), "{helper_finding:#?}");
+    assert_eq!(
+        locations,
+        [("helper/helper.go", 6), ("main.go", 7), ("main.go", 11)],
+        "{found:#?}"
+    );
+    let helper_finding = found
+        .iter()
+        .find(|finding| {
+            finding.location.path == "helper/helper.go"
+                && finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error")
+        })
+        .unwrap();
+    assert!(
+        helper_finding
+            .related_locations
+            .iter()
+            .flatten()
+            .any(|location| location.path == "main.go" && location.range.start_line == 23),
+        "{helper_finding:#?}"
+    );
 }
 
 #[test]
 fn msw_delay_results_are_tracked_in_web_languages() {
-    for (extension, language) in [("js", "javascript"), ("ts", "typescript"), ("tsx", "typescript")] {
+    for (extension, language) in [
+        ("js", "javascript"),
+        ("ts", "typescript"),
+        ("tsx", "typescript"),
+    ] {
         for (module, kind) in [("msw", "msw-delay"), ("msw/utils/delay", "msw-utils-delay")] {
             let rule = format!("{language}-{kind}-unobserved-promise");
             let path = format!("handler.{extension}");
             let source = format!("import {{ delay as pause }} from '{module}';\nimport * as msw from '{module}';\nexport function ignored() {{ const pending = pause(20); }}\nexport function ignoredNamespace() {{ msw.delay(30); }}\nexport async function observed() {{ await pause(40); }}\nexport function forwarded() {{ return pause(50); }}\n");
             let root = write_single_file(&path, &source);
-            assert_helper_locations(root.path(), &path, &rule, &[(path.as_str(), 3), (path.as_str(), 4)]);
-            let unrelated = "import { delay } from 'other';\nexport function handler() { delay(20); }\n";
+            assert_helper_locations(
+                root.path(),
+                &path,
+                &rule,
+                &[(path.as_str(), 3), (path.as_str(), 4)],
+            );
+            let unrelated =
+                "import { delay } from 'other';\nexport function handler() { delay(20); }\n";
             std::fs::write(root.path().join(&path), unrelated).unwrap();
             assert_helper_locations(root.path(), &path, &rule, &[]);
             let shadowed = format!("import {{ delay }} from '{module}';\nexport function handler(delay) {{ delay(20); }}\n");
@@ -1028,68 +2236,185 @@ fn msw_delay_results_are_tracked_in_web_languages() {
 
 #[test]
 fn ignored_results_follow_helpers_through_web_reexports() {
-    for (extension, rule) in [("js", "javascript-node-fs-discarded-promise"), ("ts", "typescript-node-fs-discarded-promise"), ("tsx", "typescript-node-fs-discarded-promise")] {
+    for (extension, rule) in [
+        ("js", "javascript-node-fs-discarded-promise"),
+        ("ts", "typescript-node-fs-discarded-promise"),
+        ("tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let root = tempfile::tempdir().unwrap();
         let helper = format!("helper.{extension}");
         let barrel = format!("index.{extension}");
         let caller = format!("main.{extension}");
         std::fs::write(root.path().join(&helper), "import { rename } from 'node:fs/promises';\nexport function move(a, b) { return rename(a, b); }\n").unwrap();
-        std::fs::write(root.path().join(&barrel), "export { move as moveFile } from './helper';\n").unwrap();
-        std::fs::write(root.path().join(&caller), "import { moveFile } from './index';\nfunction ignored(a, b) { moveFile(a, b); }\n").unwrap();
+        std::fs::write(
+            root.path().join(&barrel),
+            "export { move as moveFile } from './helper';\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join(&caller),
+            "import { moveFile } from './index';\nfunction ignored(a, b) { moveFile(a, b); }\n",
+        )
+        .unwrap();
         let found = run_dataflow_check(root.path(), std::slice::from_ref(&caller), &[]);
-        let finding = found.iter().find(|item| item.source.rule_id.as_deref() == Some(rule)).expect("ignored promise through barrel");
+        let finding = found
+            .iter()
+            .find(|item| item.source.rule_id.as_deref() == Some(rule))
+            .expect("ignored promise through barrel");
         assert_eq!(finding.location.path, helper);
-        assert!(finding.related_locations.iter().flatten().any(|location| location.path == caller), "{found:#?}");
+        assert!(
+            finding
+                .related_locations
+                .iter()
+                .flatten()
+                .any(|location| location.path == caller),
+            "{found:#?}"
+        );
         std::fs::write(root.path().join(&caller), "import { moveFile } from './index';\nasync function handled(a, b) { await moveFile(a, b); }\n").unwrap();
         let clean = run_dataflow_check(root.path(), &[caller], &[]);
-        assert!(!clean.iter().any(|item| item.source.rule_id.as_deref() == Some(rule)), "{clean:#?}");
+        assert!(
+            !clean
+                .iter()
+                .any(|item| item.source.rule_id.as_deref() == Some(rule)),
+            "{clean:#?}"
+        );
     }
     let root = tempfile::tempdir().unwrap();
     let helper = "import { rename } from 'node:fs/promises';\nexport function move(a, b) { return rename(a, b); }\n";
     std::fs::write(root.path().join("a.js"), helper).unwrap();
     std::fs::write(root.path().join("b.js"), helper).unwrap();
-    std::fs::write(root.path().join("index.js"), "export * from './a'; export * from './b';\n").unwrap();
-    std::fs::write(root.path().join("main.js"), "import { move } from './index';\nfunction ignored(a, b) { move(a, b); }\n").unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["main.js".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target" && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise") && issue.path.as_deref() == Some("main.js")), "{:?}", result.coverage);
+    std::fs::write(
+        root.path().join("index.js"),
+        "export * from './a'; export * from './b';\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("main.js"),
+        "import { move } from './index';\nfunction ignored(a, b) { move(a, b); }\n",
+    )
+    .unwrap();
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["main.js".into()],
+        &[],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_helper_target"
+                && issue.rule.as_deref() == Some("javascript-node-fs-discarded-promise")
+                && issue.path.as_deref() == Some("main.js")),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
 fn unresolved_helper_is_reported_without_a_registered_source() {
-    for (ext, rule) in [("js", "javascript-node-fs-discarded-promise"), ("ts", "typescript-node-fs-discarded-promise"), ("tsx", "typescript-node-fs-discarded-promise")] {
+    for (ext, rule) in [
+        ("js", "javascript-node-fs-discarded-promise"),
+        ("ts", "typescript-node-fs-discarded-promise"),
+        ("tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let root = tempfile::tempdir().unwrap();
         let entry = format!("main.{ext}");
         for (name, body) in [("a", "return a;"), ("b", "return b;")] {
-            std::fs::write(root.path().join(format!("{name}.{ext}")), format!("export function move(a, b) {{ {body} }}\n")).unwrap();
+            std::fs::write(
+                root.path().join(format!("{name}.{ext}")),
+                format!("export function move(a, b) {{ {body} }}\n"),
+            )
+            .unwrap();
         }
         let index = root.path().join(format!("index.{ext}"));
         std::fs::write(&index, "export * from './a'; export * from './b';\n").unwrap();
-        std::fs::write(root.path().join(&entry), "import { move } from './index';\nfunction run(a, b) { move(a, b); }\n").unwrap();
-        let check = || autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), std::slice::from_ref(&entry), &[]);
+        std::fs::write(
+            root.path().join(&entry),
+            "import { move } from './index';\nfunction run(a, b) { move(a, b); }\n",
+        )
+        .unwrap();
+        let check = || {
+            autoreview_core::run_dataflow_check_with_coverage(
+                root.path(),
+                root.path(),
+                std::slice::from_ref(&entry),
+                &[],
+            )
+        };
         let result = check();
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target" && issue.rule.as_deref() == Some(rule) && issue.path.as_deref() == Some(&entry) && issue.line == Some(2)), "{ext}: {:?}", result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unresolved_helper_target"
+                    && issue.rule.as_deref() == Some(rule)
+                    && issue.path.as_deref() == Some(&entry)
+                    && issue.line == Some(2)),
+            "{ext}: {:?}",
+            result.coverage
+        );
         std::fs::write(&index, "export * from './a';\n").unwrap();
         let resolved = check();
-        assert!(!resolved.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target" && issue.rule.as_deref() == Some(rule)), "{ext}: {:?}", resolved.coverage);
+        assert!(
+            !resolved
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unresolved_helper_target"
+                    && issue.rule.as_deref() == Some(rule)),
+            "{ext}: {:?}",
+            resolved.coverage
+        );
     }
 }
 
 #[test]
 fn ignored_results_follow_exported_arrow_helpers() {
-    for (extension, rule) in [("js", "javascript-node-fs-discarded-promise"), ("ts", "typescript-node-fs-discarded-promise"), ("tsx", "typescript-node-fs-discarded-promise")] {
+    for (extension, rule) in [
+        ("js", "javascript-node-fs-discarded-promise"),
+        ("ts", "typescript-node-fs-discarded-promise"),
+        ("tsx", "typescript-node-fs-discarded-promise"),
+    ] {
         let root = tempfile::tempdir().unwrap();
         let caller = format!("main.{extension}");
         let helper = format!("helper.{extension}");
         std::fs::write(root.path().join(&helper), "import { rename } from 'node:fs/promises';\nexport const move = (a, b) => rename(a, b);\n").unwrap();
-        std::fs::write(root.path().join(format!("index.{extension}")), "export * from './helper';\n").unwrap();
-        std::fs::write(root.path().join(&caller), "import { move } from './index';\nfunction ignored(a, b) { move(a, b); }\n").unwrap();
+        std::fs::write(
+            root.path().join(format!("index.{extension}")),
+            "export * from './helper';\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join(&caller),
+            "import { move } from './index';\nfunction ignored(a, b) { move(a, b); }\n",
+        )
+        .unwrap();
         let found = run_dataflow_check(root.path(), std::slice::from_ref(&caller), &[]);
-        let finding = found.iter().find(|item| item.source.rule_id.as_deref() == Some(rule)).expect("ignored promise from arrow helper");
+        let finding = found
+            .iter()
+            .find(|item| item.source.rule_id.as_deref() == Some(rule))
+            .expect("ignored promise from arrow helper");
         assert_eq!(finding.location.path, helper);
-        assert!(finding.related_locations.iter().flatten().any(|location| location.path == caller), "{found:#?}");
-        std::fs::write(root.path().join(&caller), "import { move } from './index';\nasync function handled(a, b) { await move(a, b); }\n").unwrap();
+        assert!(
+            finding
+                .related_locations
+                .iter()
+                .flatten()
+                .any(|location| location.path == caller),
+            "{found:#?}"
+        );
+        std::fs::write(
+            root.path().join(&caller),
+            "import { move } from './index';\nasync function handled(a, b) { await move(a, b); }\n",
+        )
+        .unwrap();
         let clean = run_dataflow_check(root.path(), &[caller], &[]);
-        assert!(!clean.iter().any(|item| item.source.rule_id.as_deref() == Some(rule)), "{clean:#?}");
+        assert!(
+            !clean
+                .iter()
+                .any(|item| item.source.rule_id.as_deref() == Some(rule)),
+            "{clean:#?}"
+        );
     }
 }
 
@@ -1113,7 +2438,8 @@ func mixed(a, b string) error {
 "#;
     let root = write_single_file("storage.go", source);
     let found = run_dataflow_check(root.path(), &["storage.go".into()], &[]);
-    let matches: Vec<_> = found.iter()
+    let matches: Vec<_> = found
+        .iter()
         .filter(|finding| finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error"))
         .map(|finding| finding.location.range.start_line)
         .collect();
@@ -1121,15 +2447,25 @@ func mixed(a, b string) error {
     let mixed_only = source.replace("func ignored(a, b string) {\n    moveFile(a, b)\n}\n", "");
     let root = write_single_file("storage.go", &mixed_only);
     let found = run_dataflow_check(root.path(), &["storage.go".into()], &[]);
-    assert!(found.iter().any(|finding| finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error")),
-        "a used call must not hide a discarded call in the same function: {found:#?}");
+    assert!(
+        found.iter().any(
+            |finding| finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error")
+        ),
+        "a used call must not hide a discarded call in the same function: {found:#?}"
+    );
 }
 
 fn assert_helper_locations(root: &Path, caller: &str, rule: &str, expected: &[(&str, u32)]) {
     let found = run_dataflow_check(root, &[caller.into()], &[]);
-    let mut locations: Vec<_> = found.iter()
+    let mut locations: Vec<_> = found
+        .iter()
         .filter(|finding| finding.source.rule_id.as_deref() == Some(rule))
-        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
         .collect();
     locations.sort_unstable();
     assert_eq!(locations, expected, "{rule}: {found:#?}");
@@ -1145,12 +2481,18 @@ fn imported_web_helpers_track_unused_promises_in_all_web_grammars() {
         let root = tempfile::tempdir().unwrap();
         let helper = format!("helper.{extension}");
         let caller = format!("worker.{extension}");
-        std::fs::write(root.path().join(&helper), r#"import { rename } from "node:fs/promises";
+        std::fs::write(
+            root.path().join(&helper),
+            r#"import { rename } from "node:fs/promises";
 export function discard(value) {}
 export function forward(value) { return value; }
 export function move(a, b) { return rename(a, b); }
-"#).unwrap();
-        std::fs::write(root.path().join(&caller), r#"import { rename } from "node:fs/promises";
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join(&caller),
+            r#"import { rename } from "node:fs/promises";
 import { discard, forward, move } from "./helper";
 export function unused(a, b) {
   const result = rename(a, b);
@@ -1163,8 +2505,15 @@ export function used(a, b) {
 export function discardedReturn(a, b) {
   move(a, b);
 }
-"#).unwrap();
-        assert_helper_locations(root.path(), &caller, rule, &[(helper.as_str(), 4), (caller.as_str(), 4)]);
+"#,
+        )
+        .unwrap();
+        assert_helper_locations(
+            root.path(),
+            &caller,
+            rule,
+            &[(helper.as_str(), 4), (caller.as_str(), 4)],
+        );
     }
 }
 
@@ -1172,7 +2521,10 @@ export function discardedReturn(a, b) {
 fn imported_jvm_helpers_preserve_result_usage() {
     let cases = [
         (
-            "Java", "java-discarded-objects-comparison", "app/Worker.java", "support/Checks.java",
+            "Java",
+            "java-discarded-objects-comparison",
+            "app/Worker.java",
+            "support/Checks.java",
             r#"/*
 package misleading.comment;
 */
@@ -1200,10 +2552,14 @@ class Worker {
     void dropped(Object a, Object b) { Checks.compare(a, b); }
 }
 "#,
-            6, 9,
+            6,
+            9,
         ),
         (
-            "Kotlin", "kotlin-discarded-run-catching-result", "app/Worker.kt", "support/Checks.kt",
+            "Kotlin",
+            "kotlin-discarded-run-catching-result",
+            "app/Worker.kt",
+            "support/Checks.kt",
             r#"/*
 package misleading.comment
 */
@@ -1228,17 +2584,25 @@ fun used(text: String): Result<Int> {
 }
 fun dropped(text: String) { parse(text) }
 "#,
-            7, 8,
+            7,
+            8,
         ),
     ];
-    for (_language, rule, caller, helper, helper_source, caller_source, caller_line, helper_line) in cases {
+    for (_language, rule, caller, helper, helper_source, caller_source, caller_line, helper_line) in
+        cases
+    {
         let root = tempfile::tempdir().unwrap();
         for (path, source) in [(caller, caller_source), (helper, helper_source)] {
             let file = root.path().join(path);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(file, source).unwrap();
         }
-        assert_helper_locations(root.path(), caller, rule, &[(caller, caller_line), (helper, helper_line)]);
+        assert_helper_locations(
+            root.path(),
+            caller,
+            rule,
+            &[(caller, caller_line), (helper, helper_line)],
+        );
     }
 }
 
@@ -1247,9 +2611,18 @@ fn same_package_kotlin_helpers_ignore_commented_package_text() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("app")).unwrap();
     std::fs::create_dir_all(root.path().join("lib")).unwrap();
-    std::fs::write(root.path().join("lib/Helper.kt"), "/*\npackage wrong\n*/\npackage shared\nfun discard(value: Result<Int>) {}\n").unwrap();
+    std::fs::write(
+        root.path().join("lib/Helper.kt"),
+        "/*\npackage wrong\n*/\npackage shared\nfun discard(value: Result<Int>) {}\n",
+    )
+    .unwrap();
     std::fs::write(root.path().join("app/Worker.kt"), "/*\npackage misleading\n*/\npackage shared\nimport kotlin.runCatching\nfun run(text: String) {\n val result = runCatching { text.toInt() }\n discard(result)\n}\n").unwrap();
-    assert_helper_locations(root.path(), "app/Worker.kt", "kotlin-discarded-run-catching-result", &[("app/Worker.kt", 7)]);
+    assert_helper_locations(
+        root.path(),
+        "app/Worker.kt",
+        "kotlin-discarded-run-catching-result",
+        &[("app/Worker.kt", 7)],
+    );
 }
 
 const RUST_RESULT_HELPERS: &str = r#"use std::fs::remove_file;
@@ -1262,7 +2635,12 @@ pub(crate) fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }
 fn rust_local_associated_helpers_preserve_result_usage() {
     let source = "use std::fs::remove_file;\nstruct Files;\nimpl Files {\n    fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }\n    fn discard(value: std::io::Result<()>) {}\n    fn forward(value: std::io::Result<()>) -> std::io::Result<()> { value }\n    fn bridge(path: &str) -> std::io::Result<()> { Self::remove(path) }\n}\nfn ignored(path: &str) { Files::bridge(path); }\nfn observed(path: &str) -> std::io::Result<()> { Files::bridge(path) }\nfn ignored_arg(path: &str) { Files::discard(remove_file(path)); }\nfn observed_arg(path: &str) -> std::io::Result<()> { Files::forward(remove_file(path)) }\n";
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4), ("lib.rs", 11)]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 4), ("lib.rs", 11)],
+    );
     let head = source.split("fn ignored(path:").next().unwrap();
     for body in [
         "trait Other { fn remove(path: &str); }\nfn run<Files: Other>(path: &str) { Files::remove(path); }\n",
@@ -1276,8 +2654,21 @@ fn rust_local_associated_helpers_preserve_result_usage() {
     }
     let guarded = source.replace("impl Files {", "#[cfg(feature = \"files\")]\nimpl Files {");
     std::fs::write(root.path().join("lib.rs"), guarded).unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target" && issue.path.as_deref() == Some("lib.rs")), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["lib.rs".into()],
+        &[],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_helper_target"
+                && issue.path.as_deref() == Some("lib.rs")),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -1289,15 +2680,30 @@ fn rust_imported_associated_helpers_preserve_result_usage() {
     std::fs::write(root.path().join("src/support.rs"), support).unwrap();
     let worker = "use crate::support::Files as Store;\nuse std::fs::remove_file;\nfn ignored(path: &str) { Store::remove(path); }\nfn observed(path: &str) -> std::io::Result<()> { Store::remove(path) }\nfn ignored_arg(path: &str) { Store::discard(remove_file(path)); }\nfn observed_arg(path: &str) -> std::io::Result<()> { Store::forward(remove_file(path)) }\n";
     std::fs::write(root.path().join("src/worker.rs"), worker).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/support.rs", 4), ("src/worker.rs", 5)]);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support.rs", 4), ("src/worker.rs", 5)],
+    );
     let clean = worker.replace("fn ignored(path: &str) { Store::remove(path); }", "fn ignored(path: &str) -> std::io::Result<()> { Store::remove(path) }")
         .replace("fn ignored_arg(path: &str) { Store::discard(remove_file(path)); }", "fn ignored_arg(path: &str) -> std::io::Result<()> { Store::forward(remove_file(path)) }");
     std::fs::write(root.path().join("src/worker.rs"), clean).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[]);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
 
     let shadowed = "use crate::support::Files as Store;\ntrait Other { fn remove(path: &str); }\nfn run<Store: Other>(path: &str) { Store::remove(path); }\n";
     std::fs::write(root.path().join("src/worker.rs"), shadowed).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[]);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
 
     std::fs::write(root.path().join("src/worker.rs"), worker).unwrap();
     for guarded in [support.replace("impl Files {", "#[cfg(feature = \"files\")]\nimpl Files {"),
@@ -1315,7 +2721,11 @@ fn associated_coverage_fixture() -> tempfile::TempDir {
     let src = root.path().join("src");
     std::fs::create_dir(&src).unwrap();
     std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
-    std::fs::write(src.join("support.rs"), "pub(crate) struct Files;\nimpl Files { pub(crate) fn known() {} }\n").unwrap();
+    std::fs::write(
+        src.join("support.rs"),
+        "pub(crate) struct Files;\nimpl Files { pub(crate) fn known() {} }\n",
+    )
+    .unwrap();
     root
 }
 
@@ -1323,10 +2733,34 @@ fn associated_coverage_fixture() -> tempfile::TempDir {
 fn unresolved_imported_associated_methods_report_coverage() {
     let root = associated_coverage_fixture();
     let src = root.path().join("src");
-    for call in ["Store::unknown();", "Store::unknown()", "Store::known(1);", "Store::unknown::<u8>();", "let f = || Store::unknown(); f();", "let _ = async { Store::unknown(); };", "if true { Store::unknown(); }"] {
-        std::fs::write(src.join("worker.rs"), format!("use crate::support::Files as Store;\nfn run() {{ {call} }}\n")).unwrap();
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-        assert!(result.coverage.iter().any(|issue| matches!(issue.reason.as_str(), "unresolved_rust_module_import" | "unresolved_helper_target") && issue.path.as_deref() == Some("src/worker.rs")), "{call}: {:?}", result.coverage);
+    for call in [
+        "Store::unknown();",
+        "Store::unknown()",
+        "Store::known(1);",
+        "Store::unknown::<u8>();",
+        "let f = || Store::unknown(); f();",
+        "let _ = async { Store::unknown(); };",
+        "if true { Store::unknown(); }",
+    ] {
+        std::fs::write(
+            src.join("worker.rs"),
+            format!("use crate::support::Files as Store;\nfn run() {{ {call} }}\n"),
+        )
+        .unwrap();
+        let result = run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["src/worker.rs".into()],
+            &[],
+        );
+        assert!(
+            result.coverage.iter().any(|issue| matches!(
+                issue.reason.as_str(),
+                "unresolved_rust_module_import" | "unresolved_helper_target"
+            ) && issue.path.as_deref() == Some("src/worker.rs")),
+            "{call}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -1334,14 +2768,48 @@ fn unresolved_imported_associated_methods_report_coverage() {
 fn imported_associated_call_in_skipped_function_reports_coverage() {
     let root = associated_coverage_fixture();
     let src = root.path().join("src");
-    for body in ["Store::unknown(); match 1 { value => {} }", "Store::known(); let (macro_pattern!(), b) = (1, 2);"] {
-        std::fs::write(src.join("worker.rs"), format!("use crate::support::Files as Store;\nfn run() {{ {body} }}\n")).unwrap();
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow" && issue.path.as_deref() == Some("src/worker.rs") && issue.line == Some(2) && issue.rule.as_deref() == Some("rust-discarded-remove-file-result")), "{body}: {:?}", result.coverage);
+    for body in [
+        "Store::unknown(); match 1 { value => {} }",
+        "Store::known(); let (macro_pattern!(), b) = (1, 2);",
+    ] {
+        std::fs::write(
+            src.join("worker.rs"),
+            format!("use crate::support::Files as Store;\nfn run() {{ {body} }}\n"),
+        )
+        .unwrap();
+        let result = run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["src/worker.rs".into()],
+            &[],
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unsupported_rust_control_flow"
+                    && issue.path.as_deref() == Some("src/worker.rs")
+                    && issue.line == Some(2)
+                    && issue.rule.as_deref() == Some("rust-discarded-remove-file-result")),
+            "{body}: {:?}",
+            result.coverage
+        );
     }
-    std::fs::write(src.join("worker.rs"), "use crate::support::Files as Store;\nfn run() { Store::known(); }\n").unwrap();
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", result.coverage);
+    std::fs::write(
+        src.join("worker.rs"),
+        "use crate::support::Files as Store;\nfn run() { Store::known(); }\n",
+    )
+    .unwrap();
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -1349,27 +2817,72 @@ fn skipped_rust_helper_coverage_follows_reachable_calls() {
     let root = associated_coverage_fixture();
     let src = root.path().join("src");
     std::fs::write(src.join("support.rs"), "pub(crate) struct Files;\nimpl Files {\n pub(crate) fn known() { match 1 { value => {} } }\n pub(crate) fn spare() { match 1 { value => {} } }\n}\n").unwrap();
-    std::fs::write(src.join("worker.rs"), "use crate::support::Files as Store;\nfn run() { Store::known(); }\n").unwrap();
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    let lines: std::collections::BTreeSet<_> = result.coverage.iter().filter(|issue| issue.reason == "unsupported_rust_control_flow"
-        && issue.path.as_deref() == Some("src/support.rs") && issue.rule.as_deref() == Some("rust-discarded-remove-file-result"))
-        .map(|issue| issue.line).collect();
-    assert_eq!(lines, std::collections::BTreeSet::from([Some(3)]), "{:?}", result.coverage);
+    std::fs::write(
+        src.join("worker.rs"),
+        "use crate::support::Files as Store;\nfn run() { Store::known(); }\n",
+    )
+    .unwrap();
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    let lines: std::collections::BTreeSet<_> = result
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "unsupported_rust_control_flow"
+                && issue.path.as_deref() == Some("src/support.rs")
+                && issue.rule.as_deref() == Some("rust-discarded-remove-file-result")
+        })
+        .map(|issue| issue.line)
+        .collect();
+    assert_eq!(
+        lines,
+        std::collections::BTreeSet::from([Some(3)]),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
 fn rust_literal_match_tracks_results_across_arms() {
     let root = write_single_file("lib.rs", "use std::fs::remove_file;\nfn run(path: &str, flag: u8) {\n    match flag { 0 => { remove_file(path); }, _ => {} };\n}\n");
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", result.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 3)],
+    );
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join("lib.rs"), "use std::fs::remove_file;\nfn run(path: &str, flag: u8) -> std::io::Result<()> {\n    match flag { 0 => { return remove_file(path); }, _ => {} };\n    Ok(())\n}\n").unwrap();
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
     std::fs::write(root.path().join("lib.rs"), "use std::fs::remove_file;\nfn run(path: &str, flag: u8) {\n    match flag { 0 => {}, _ => { remove_file(path); } };\n}\n").unwrap();
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 3)],
+    );
     for arm in ["remove_file(path)", "{ remove_file(path) }"] {
         std::fs::write(root.path().join("lib.rs"), format!("use std::fs::remove_file;\nfn run(path: &str, flag: u8) {{\n    match flag {{ 0 => {arm}, _ => Ok(()) }};\n}}\n")).unwrap();
-        assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
+        assert_helper_locations(
+            root.path(),
+            "lib.rs",
+            "rust-discarded-remove-file-result",
+            &[("lib.rs", 3)],
+        );
     }
 }
 
@@ -1392,21 +2905,65 @@ fn rust_exhaustive_local_enum_preserves_arm_calls_and_results() {
         " }\n}\n",
     );
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 6)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", report.coverage);
-    assert!(report.coverage.iter().any(|issue| issue.reason == "rust_match_binding_projection" && issue.line == Some(4)), "{:?}", report.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 6)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "rust_match_binding_projection" && issue.line == Some(4)),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
 fn rust_enum_exhaustiveness_requires_unconditional_whole_variants() {
     for (declaration, first, last) in [
-        ("enum Choice { A(u8), B, C }", "self::Choice::A(_)", "self::Choice::B"),
-        ("enum Choice { A(u8), B }", "self::Choice::A(0)", "self::Choice::B"),
-        ("enum Choice { A(u8), B }", "self::Choice::A(_) if check()", "self::Choice::B"),
-        ("enum Choice { A(u8), B }", "self::Choice::A(_)", "self::Choice::A(_)"),
-        ("enum Choice { A(u8), B }", "#[cfg(test)] self::Choice::A(_)", "self::Choice::B"),
-        ("enum Choice { A(u8), #[cfg(test)] B }", "self::Choice::A(_)", "self::Choice::B"),
+        (
+            "enum Choice { A(u8), B, C }",
+            "self::Choice::A(_)",
+            "self::Choice::B",
+        ),
+        (
+            "enum Choice { A(u8), B }",
+            "self::Choice::A(0)",
+            "self::Choice::B",
+        ),
+        (
+            "enum Choice { A(u8), B }",
+            "self::Choice::A(_) if check()",
+            "self::Choice::B",
+        ),
+        (
+            "enum Choice { A(u8), B }",
+            "self::Choice::A(_)",
+            "self::Choice::A(_)",
+        ),
+        (
+            "enum Choice { A(u8), B }",
+            "#[cfg(test)] self::Choice::A(_)",
+            "self::Choice::B",
+        ),
+        (
+            "enum Choice { A(u8), #[cfg(test)] B }",
+            "self::Choice::A(_)",
+            "self::Choice::B",
+        ),
         ("enum Choice { A(u8), B }", "Choice::A(_)", "Choice::B"),
     ] {
         let source = format!("{declaration}\nfn run(choice: Choice) {{ match choice {{ {first} => {{}}, {last} => {{}} }}; }}\n");
@@ -1416,10 +2973,28 @@ fn rust_enum_exhaustiveness_requires_unconditional_whole_variants() {
 
 #[test]
 fn rust_unmodeled_matches_remain_incomplete() {
-    for body in ["match x { 0 if check() && defer(|| other()) > 2 => {}, _ => {} };", "match x { _ if check() => {} };", "match x { value => {} };", "match x { 0 => {} };", "match check([risky(); 3]) { _ => {} };", "match x { _ => { let y = defer(|| risky()); } };", "consume([0; match 0 { _ => 3 }]);", "consume({ consume((match x { _ => {} },)) });"] {
+    for body in [
+        "match x { 0 if check() && defer(|| other()) > 2 => {}, _ => {} };",
+        "match x { _ if check() => {} };",
+        "match x { value => {} };",
+        "match x { 0 => {} };",
+        "match check([risky(); 3]) { _ => {} };",
+        "match x { _ => { let y = defer(|| risky()); } };",
+        "consume([0; match 0 { _ => 3 }]);",
+        "consume({ consume((match x { _ => {} },)) });",
+    ] {
         let root = write_single_file("lib.rs", &format!("fn run(x: u8) {{ {body} }}\n"));
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow" && issue.path.as_deref() == Some("lib.rs")), "{body}: {:?}", result.coverage);
+        let result =
+            run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unsupported_rust_control_flow"
+                    && issue.path.as_deref() == Some("lib.rs")),
+            "{body}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -1438,15 +3013,28 @@ fn rust_or_patterns_follow_calls_and_keep_projection_diagnostics() {
     );
     let root = write_single_file("lib.rs", source);
     let expected = [4, 5, 7, 8].map(|line| ("lib.rs", line));
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &expected);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &expected,
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     for (line, reason) in [
         (4, "rust_match_binding_projection"),
         (5, "rust_conditional_binding_projection"),
         (6, "rust_let_else_binding_projection"),
         (8, "rust_destructuring_binding_projection"),
     ] {
-        assert!(report.coverage.iter().any(|issue| issue.line == Some(line) && issue.reason == reason), "{line} {reason}: {:?}", report.coverage);
+        assert!(
+            report
+                .coverage
+                .iter()
+                .any(|issue| issue.line == Some(line) && issue.reason == reason),
+            "{line} {reason}: {:?}",
+            report.coverage
+        );
     }
 }
 
@@ -1458,15 +3046,25 @@ fn rust_or_patterns_keep_inconsistent_and_guarded_bindings_incomplete() {
         "Choice::First(key, _) | Choice::First(_, key) if allowed(key)",
         "key @ _ | key @ _",
     ] {
-        let source = format!("fn run(item: Choice) {{ match item {{ {alternative} => {{}}, _ => {{}} }}; }}\n");
+        let source = format!(
+            "fn run(item: Choice) {{ match item {{ {alternative} => {{}}, _ => {{}} }}; }}\n"
+        );
         assert_rust_control_flow_incomplete(&source);
     }
 }
 
 fn assert_rust_control_flow_incomplete(source: &str) {
     let root = write_single_file("lib.rs", source);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{source}: {:?}", report.coverage);
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{source}: {:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -1484,12 +3082,28 @@ fn run(item: Option<(String, bool)>, extra: Option<&str>, tag: u8) {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 5), ("lib.rs", 6), ("lib.rs", 10)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    for reason in ["rust_match_binding_projection", "rust_conditional_binding_projection"] {
-        assert!(report.coverage.iter().any(|issue| issue.reason == reason), "{:?}", report.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 5), ("lib.rs", 6), ("lib.rs", 10)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    for reason in [
+        "rust_match_binding_projection",
+        "rust_conditional_binding_projection",
+    ] {
+        assert!(
+            report.coverage.iter().any(|issue| issue.reason == reason),
+            "{:?}",
+            report.coverage
+        );
     }
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"));
+    assert!(!report
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unsupported_rust_control_flow"));
 }
 
 #[test]
@@ -1568,10 +3182,31 @@ fn rust_branch_array_repeats_distinguish_an_empty_array_from_a_used_result() {
 
 fn assert_rust_aggregate_results(source: &str, discarded: &[(&str, u32)], projection_line: u32) {
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", discarded);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", report.coverage);
-    assert!(report.coverage.iter().any(|issue| issue.reason == "rust_aggregate_element_projection" && issue.line == Some(projection_line)), "{:?}", report.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        discarded,
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "rust_aggregate_element_projection"
+                && issue.line == Some(projection_line)),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -1617,7 +3252,17 @@ fn shadowed() -> (std::io::Result<()>, std::io::Result<()>) {
     (earlier, pair.1)
 }
 "#;
-    assert_rust_element_reads(source, &[("lib.rs", 5), ("lib.rs", 10), ("lib.rs", 15), ("lib.rs", 21), ("lib.rs", 32), ("lib.rs", 36)]);
+    assert_rust_element_reads(
+        source,
+        &[
+            ("lib.rs", 5),
+            ("lib.rs", 10),
+            ("lib.rs", 15),
+            ("lib.rs", 21),
+            ("lib.rs", 32),
+            ("lib.rs", 36),
+        ],
+    );
 }
 
 #[test]
@@ -1666,7 +3311,9 @@ fn nested_repeat(flag: bool) -> bool {
 }
 
 fn assert_rust_marked_element_reads(source: &str) {
-    let lines = source.lines().enumerate()
+    let lines = source
+        .lines()
+        .enumerate()
         .filter(|(_, line)| line.contains("remove_file(\"unused\")"))
         .map(|(index, _)| ("lib.rs", index as u32 + 1))
         .collect::<Vec<_>>();
@@ -1675,10 +3322,22 @@ fn assert_rust_marked_element_reads(source: &str) {
 
 fn assert_rust_element_reads(source: &str, discarded: &[(&str, u32)]) {
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", discarded);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(!report.coverage.iter().any(|issue| matches!(issue.reason.as_str(),
-        "unsupported_rust_control_flow" | "rust_aggregate_element_projection")), "{:?}", report.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        discarded,
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !report.coverage.iter().any(|issue| matches!(
+            issue.reason.as_str(),
+            "unsupported_rust_control_flow" | "rust_aggregate_element_projection"
+        )),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -1722,14 +3381,20 @@ fn shadowed(parameter: usize) -> bool {
     }
 }
 "#;
-    let unused = source.lines().enumerate().filter(|(_, line)| line.contains("remove_file(\"unused\")"))
-        .map(|(index, _)| ("lib.rs", index as u32 + 1)).collect::<Vec<_>>();
+    let unused = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.contains("remove_file(\"unused\")"))
+        .map(|(index, _)| ("lib.rs", index as u32 + 1))
+        .collect::<Vec<_>>();
     assert_rust_element_reads(source, &unused);
 }
 
 #[test]
 fn rust_array_indices_fold_arithmetic_and_immutable_initializers() {
-    let source = rust_array_index_fixture("1 + 2 * 2 / 2 - 2", r#"fn from_initializer(flag: bool) -> bool {
+    let source = rust_array_index_fixture(
+        "1 + 2 * 2 / 2 - 2",
+        r#"fn from_initializer(flag: bool) -> bool {
     let base = 1usize;
     let index = (base + 2) % 2;
     let base = 0usize;
@@ -1748,7 +3413,8 @@ fn mixed_chain() -> bool {
     ], ());
     matrix.0[row + 0][column * 2 - 1].is_ok()
 }
-"#);
+"#,
+    );
     assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 14), ("lib.rs", 23)]);
 }
 
@@ -1776,13 +3442,24 @@ fn out_of_bounds(flag: bool) -> bool {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 9, 13, 18]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
+    assert_rust_projection_limits(
+        root.path(),
+        "rust_aggregate_element_projection",
+        &[3, 9, 13, 18],
+    );
 }
 
 #[test]
 fn rust_array_indices_fold_bitwise_operations_and_shifts() {
-    let source = rust_array_index_fixture("(0b10 | 1) ^ 0b10", r#"fn nested() -> bool {
+    let source = rust_array_index_fixture(
+        "(0b10 | 1) ^ 0b10",
+        r#"fn nested() -> bool {
     let shift = 1u32;
     let mask = !0b10usize;
     let column = ((1usize << shift) >> 1) & mask;
@@ -1791,19 +3468,22 @@ fn rust_array_indices_fold_bitwise_operations_and_shifts() {
     ], ());
     matrix.0[0][column].is_ok()
 }
-"#);
+"#,
+    );
     assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 13)]);
 }
 
 fn rust_array_index_fixture(index: &str, functions: &str) -> String {
-    format!(r#"use std::fs::remove_file;
+    format!(
+        r#"use std::fs::remove_file;
 fn direct() -> bool {{
     [
         remove_file("unused"),
         remove_file("used"),
     ][{index}].is_ok()
 }}
-{functions}"#)
+{functions}"#
+    )
 }
 
 #[test]
@@ -1829,13 +3509,24 @@ fn complement_shift(flag: bool) -> bool {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 13, 17]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
+    assert_rust_projection_limits(
+        root.path(),
+        "rust_aggregate_element_projection",
+        &[3, 7, 13, 17],
+    );
 }
 
 #[test]
 fn rust_array_indices_fold_portable_usize_casts() {
-    let source = rust_array_index_fixture("1u8 as usize", r#"fn nested() -> bool {
+    let source = rust_array_index_fixture(
+        "1u8 as usize",
+        r#"fn nested() -> bool {
     let fixed: i16 = 0x101;
     let alias = fixed;
     let row_value: u8 = 2 - 2;
@@ -1851,7 +3542,8 @@ fn unsuffixed() -> bool {
     ];
     values[(256 as usize) % 2].is_ok()
 }
-"#);
+"#,
+    );
     assert_rust_element_reads(&source, &[("lib.rs", 4), ("lib.rs", 13), ("lib.rs", 20)]);
 }
 
@@ -1885,13 +3577,24 @@ fn shadowed_type(flag: bool) -> bool {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 13, 19, 24]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
+    assert_rust_projection_limits(
+        root.path(),
+        "rust_aggregate_element_projection",
+        &[3, 7, 13, 19, 24],
+    );
 }
 
 #[test]
 fn rust_array_indices_fold_fixed_integer_cast_chains() {
-    let source = rust_array_index_fixture("0x1_0000_0000_0000_0001u128 as u8 as usize", r#"fn local_chain() -> bool {
+    let source = rust_array_index_fixture(
+        "0x1_0000_0000_0000_0001u128 as u8 as usize",
+        r#"fn local_chain() -> bool {
     let signed = 255u8 as i8;
     let alias = signed;
     let extended = alias as u16;
@@ -1908,7 +3611,8 @@ fn signed_literal(flag: bool) -> bool {
     );
     pair.1[signed as u8 as usize].is_ok()
 }
-"#);
+"#,
+    );
     assert_rust_marked_element_reads(&source);
 }
 
@@ -1938,8 +3642,17 @@ fn shadowed_stage(flag: bool) -> bool {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 11, 15, 20]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
+    assert_rust_projection_limits(
+        root.path(),
+        "rust_aggregate_element_projection",
+        &[3, 7, 11, 15, 20],
+    );
 }
 
 #[test]
@@ -1998,9 +3711,18 @@ fn raw_shadow(flag: bool, index: usize) -> bool {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    let lines = source.lines().enumerate().filter(|(_, line)| line.contains("remove_file(\"maybe used\")"))
-        .map(|(index, _)| index as u32 + 1).collect::<Vec<_>>();
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
+    let lines = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.contains("remove_file(\"maybe used\")"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect::<Vec<_>>();
     assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &lines);
 }
 
@@ -2038,8 +3760,17 @@ fn borrowed_suffix(flag: bool) -> bool {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
-    assert_rust_projection_limits(root.path(), "rust_aggregate_element_projection", &[3, 7, 12, 17, 22, 27]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
+    assert_rust_projection_limits(
+        root.path(),
+        "rust_aggregate_element_projection",
+        &[3, 7, 12, 17, 22, 27],
+    );
 }
 
 #[test]
@@ -2082,9 +3813,22 @@ fn rust_branch_call_arguments_transfer_only_reachable_results() {
         "}\n",
     );
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 5), ("lib.rs", 11)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", report.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 5), ("lib.rs", 11)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -2099,9 +3843,23 @@ fn rust_branch_initializers_track_results_from_each_reachable_arm() {
     {
         let source = format!("use std::fs::remove_file;\nfn run(flag: bool) -> std::io::Result<()> {{\n let result = {initializer};\n Ok(())\n}}\n");
         let root = write_single_file("lib.rs", &source);
-        assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4), ("lib.rs", 6)]);
-        std::fs::write(root.path().join("lib.rs"), source.replace(" Ok(())\n", " result\n")).unwrap();
-        assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
+        assert_helper_locations(
+            root.path(),
+            "lib.rs",
+            "rust-discarded-remove-file-result",
+            &[("lib.rs", 4), ("lib.rs", 6)],
+        );
+        std::fs::write(
+            root.path().join("lib.rs"),
+            source.replace(" Ok(())\n", " result\n"),
+        )
+        .unwrap();
+        assert_helper_locations(
+            root.path(),
+            "lib.rs",
+            "rust-discarded-remove-file-result",
+            &[],
+        );
     }
 }
 
@@ -2125,8 +3883,14 @@ fn rust_nested_struct_and_slice_patterns_analyze_calls_and_report_projection() {
         "}\n",
     );
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 2)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 2)],
+    );
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     for (reason, line) in [
         ("rust_destructuring_binding_projection", 3),
         ("rust_destructuring_binding_projection", 4),
@@ -2134,8 +3898,14 @@ fn rust_nested_struct_and_slice_patterns_analyze_calls_and_report_projection() {
         ("rust_match_binding_projection", 6),
         ("rust_let_else_binding_projection", 7),
     ] {
-        assert!(result.coverage.iter().any(|issue| issue.reason == reason
-            && issue.line == Some(line)), "{reason}:{line}: {:?}", result.coverage);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == reason && issue.line == Some(line)),
+            "{reason}:{line}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -2162,13 +3932,24 @@ fn rust_tuple_branch_results_evaluate_operands_in_order() {
     );
     assert_rust_match_cleanup("rust-tuple-operand-order", source);
     let root = write_single_file("lib.rs", source);
-    assert_rust_projection_limits(root.path(), "rust_destructuring_binding_projection", &[2, 5]);
+    assert_rust_projection_limits(
+        root.path(),
+        "rust_destructuring_binding_projection",
+        &[2, 5],
+    );
 }
 
 fn assert_rust_projection_limits(root: &std::path::Path, reason: &str, lines: &[u32]) {
     let report = run_dataflow_check_with_coverage(root, root, &["lib.rs".into()], &[]);
     for &line in lines {
-        assert!(report.coverage.iter().any(|issue| issue.reason == reason && issue.line == Some(line)), "{:?}", report.coverage);
+        assert!(
+            report
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == reason && issue.line == Some(line)),
+            "{:?}",
+            report.coverage
+        );
     }
 }
 
@@ -2200,7 +3981,14 @@ fn rust_returned_branch_values_preserve_explicit_and_implicit_exits() {
 fn assert_rust_result_is_observed(root: &std::path::Path) {
     assert_helper_locations(root, "lib.rs", "rust-discarded-remove-file-result", &[]);
     let report = run_dataflow_check_with_coverage(root, root, &["lib.rs".into()], &[]);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", report.coverage);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -2220,12 +4008,25 @@ fn run(path: Option<Option<&str>>, callback: Option<fn(&str)>) {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 6), ("lib.rs", 10), ("lib.rs", 12)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    let projection: std::collections::BTreeSet<_> = report.coverage.iter()
-        .filter(|issue| issue.reason == "rust_conditional_binding_projection").filter_map(|issue| issue.line).collect();
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 6), ("lib.rs", 10), ("lib.rs", 12)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    let projection: std::collections::BTreeSet<_> = report
+        .coverage
+        .iter()
+        .filter(|issue| issue.reason == "rust_conditional_binding_projection")
+        .filter_map(|issue| issue.line)
+        .collect();
     assert_eq!(projection, [3, 4, 7].into(), "{:?}", report.coverage);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"));
+    assert!(!report
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unsupported_rust_control_flow"));
 }
 
 #[test]
@@ -2242,9 +4043,25 @@ fn rust_conditional_loops_and_short_circuits_bound_call_sequence_paths() {
 fn rust_returned_matches_preserve_results_through_helpers() {
     let source = "use std::fs::remove_file;\nfn remove(path: &str, flag: bool) -> std::io::Result<()> {\n    match flag { true => remove_file(path), _ => { let result = remove_file(path); result } }\n}\nfn run(path: &str, flag: bool) {\n    remove(path, flag);\n}\n";
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
-    let clean = source.replace("    remove(path, flag);", "    assert!(remove(path, flag).is_ok());");
-    for form in [clean.clone(), clean.replace("    match flag", "    return /* chosen result */ match flag").replace("result } }\n", "result } };\n")] {
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 3)],
+    );
+    let clean = source.replace(
+        "    remove(path, flag);",
+        "    assert!(remove(path, flag).is_ok());",
+    );
+    for form in [
+        clean.clone(),
+        clean
+            .replace(
+                "    match flag",
+                "    return /* chosen result */ match flag",
+            )
+            .replace("result } }\n", "result } };\n"),
+    ] {
         std::fs::write(root.path().join("lib.rs"), form).unwrap();
         assert_rust_result_is_observed(root.path());
     }
@@ -2277,8 +4094,16 @@ fn rust_let_else_fallbacks_follow_explicit_exits() {
 #[test]
 fn rust_let_else_macro_divergence_stays_incomplete() {
     let root = write_single_file("lib.rs", "fn run(choice: Option<u8>) {\n let Some(_) = choice else { panic!(\"missing choice\"); };\n}\n");
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", report.coverage);
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -2294,14 +4119,32 @@ fn rust_let_else_lowers_both_paths_and_limits_projection() {
         "}\n",
     );
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4), ("lib.rs", 7)]);
-    let scan = || run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 4), ("lib.rs", 7)],
+    );
+    let scan =
+        || run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     let report = scan();
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"));
-    assert!(report.coverage.iter().any(|issue| issue.reason == "rust_let_else_binding_projection" && issue.line == Some(3)));
-    let unbound = source.replace("Some(path)", "Some(_)").replace("remove_file(path);", "remove_file(\"present.txt\");");
+    assert!(!report
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unsupported_rust_control_flow"));
+    assert!(report
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "rust_let_else_binding_projection" && issue.line == Some(3)));
+    let unbound = source
+        .replace("Some(path)", "Some(_)")
+        .replace("remove_file(path);", "remove_file(\"present.txt\");");
     std::fs::write(root.path().join("lib.rs"), unbound).unwrap();
-    assert!(!scan().coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow" || issue.reason == "rust_let_else_binding_projection"));
+    assert!(!scan()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unsupported_rust_control_flow"
+            || issue.reason == "rust_let_else_binding_projection"));
 }
 
 #[test]
@@ -2316,41 +4159,109 @@ fn run(pairs: Vec<(&str, u8)>, pair: (&str, (u8, bool))) {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4), ("lib.rs", 6)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    let projections: std::collections::BTreeSet<_> = report.coverage.iter()
-        .filter(|issue| issue.reason == "rust_destructuring_binding_projection").filter_map(|issue| issue.line).collect();
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 4), ("lib.rs", 6)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    let projections: std::collections::BTreeSet<_> = report
+        .coverage
+        .iter()
+        .filter(|issue| issue.reason == "rust_destructuring_binding_projection")
+        .filter_map(|issue| issue.line)
+        .collect();
     assert_eq!(projections, [3, 5].into(), "{:?}", report.coverage);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"));
+    assert!(!report
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unsupported_rust_control_flow"));
 }
 
 #[test]
 fn rust_match_bindings_preserve_arm_scope_and_report_projection_limit() {
     let source = "use std::fs::remove_file;\nfn run(path: &str, item: Option<&str>) {\n    let result = remove_file(path);\n    match item { Some(result) => { inspect(result); }, _ => {} };\n}\n";
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "rust_match_binding_projection" && issue.path.as_deref() == Some("lib.rs") && issue.line == Some(4) && issue.rule.as_deref() == Some("rust-discarded-remove-file-result")), "{:?}", result.coverage);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", result.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 3)],
+    );
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "rust_match_binding_projection"
+                && issue.path.as_deref() == Some("lib.rs")
+                && issue.line == Some(4)
+                && issue.rule.as_deref() == Some("rust-discarded-remove-file-result")),
+        "{:?}",
+        result.coverage
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        result.coverage
+    );
     let after = "use std::fs::remove_file;\nfn run(path: &str, item: Option<&str>) -> std::io::Result<()> {\n    let result = remove_file(path);\n    match item { Some(result) => { inspect(result); }, _ => {} };\n    result\n}\n";
     std::fs::write(root.path().join("lib.rs"), after).unwrap();
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
     let inside = "use std::fs::remove_file;\nfn run(item: Option<&str>) {\n    match item { Some(path) => { remove_file(path); }, _ => {} };\n}\n";
     std::fs::write(root.path().join("lib.rs"), inside).unwrap();
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 3)],
+    );
     let siblings = "use std::fs::remove_file;\nenum Choice<'a> { Left(&'a str), Right(&'a str), Other }\nfn run(value: Choice<'_>) {\n    match value {\n        Choice::Left(path) => { remove_file(path); },\n        Choice::Right(path) => { remove_file(path); },\n        _ => {}\n    };\n}\n";
     std::fs::write(root.path().join("lib.rs"), siblings).unwrap();
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 5), ("lib.rs", 6)]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 5), ("lib.rs", 6)],
+    );
 }
 
 #[test]
 fn rust_unbound_enum_match_tracks_results() {
-    for (pattern, ty) in [("Some(_)", "Option<u8>"), ("Option::Some(_)", "Option<u8>"), ("Mode::Fast", "Mode")] {
+    for (pattern, ty) in [
+        ("Some(_)", "Option<u8>"),
+        ("Option::Some(_)", "Option<u8>"),
+        ("Mode::Fast", "Mode"),
+    ] {
         let source = format!("use std::fs::remove_file; enum Mode {{ Fast, Other }}\nfn run(path: &str, value: {ty}) {{\n    match value {{ {pattern} => {{ remove_file(path); }}, _ => {{}} }};\n}}\n");
         let root = write_single_file("lib.rs", &source);
-        assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3)]);
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{pattern}: {:?}", result.coverage);
+        assert_helper_locations(
+            root.path(),
+            "lib.rs",
+            "rust-discarded-remove-file-result",
+            &[("lib.rs", 3)],
+        );
+        let result =
+            run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+            "{pattern}: {:?}",
+            result.coverage
+        );
     }
 }
 
@@ -2361,14 +4272,32 @@ fn assert_rust_match_cleanup(rule: &str, source: &str) {
     let pack = tempfile::tempdir().unwrap();
     std::fs::write(pack.path().join("rust.yml"), format!("id: {rule}\nkind: call-sequence\nlanguage: Rust\ncategory: correctness\nseverity: warning\nmessage: Finish before leaving\nafter: [{{call: begin}}]\nunless: [{{call: finish}}]\ncheckBeforeReturn: true\n")).unwrap();
     std::fs::write(repo.path().join("lib.rs"), source).unwrap();
-    let result = run_dataflow_check_with_coverage(repo.path(), repo.path(), &["lib.rs".into()], &[ResolvedRulePack {
-        id: "match-cleanup".into(), local_path: pack.path().to_owned(), trust: RulePackTrust::Full,
-    }]);
-    let lines: Vec<_> = result.findings.iter().filter(|finding| finding.source.rule_id.as_deref() == Some(rule))
-        .map(|finding| finding.location.range.start_line).collect();
+    let result = run_dataflow_check_with_coverage(
+        repo.path(),
+        repo.path(),
+        &["lib.rs".into()],
+        &[ResolvedRulePack {
+            id: "match-cleanup".into(),
+            local_path: pack.path().to_owned(),
+            trust: RulePackTrust::Full,
+        }],
+    );
+    let lines: Vec<_> = result
+        .findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some(rule))
+        .map(|finding| finding.location.range.start_line)
+        .collect();
     assert_eq!(lines.len(), 1, "{lines:?}: {:#?}", result.findings);
     assert!(lines[0] <= 3, "{lines:?}");
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", result.coverage);
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -2424,14 +4353,38 @@ fn rust_match_guard_tracks_cleanup_through_a_helper() {
     std::fs::write(pack.path().join("rust.yml"), "id: rust-guard-helper\nkind: call-sequence\nlanguage: Rust\ncategory: correctness\nseverity: warning\nmessage: Remove before finishing\nafter: [{call: register}]\nunless: [{call: remove}]\nbefore: [{call: finish}]\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
     let source = "fn gate(root: &mut Registry, key: &str) -> bool { root.register(key); true }\nfn run(root: &mut Registry, key: &str, flag: u8) {\n match flag { 0 if gate(root, key) => { root.remove(key); }, _ => {} };\n root.finish(key);\n}\n";
     std::fs::write(repo.path().join("lib.rs"), source).unwrap();
-    let scan = || run_dataflow_check(repo.path(), &["lib.rs".into()], &[ResolvedRulePack {
-        id: "guard-helper".into(), local_path: pack.path().to_owned(), trust: RulePackTrust::Full,
-    }]);
+    let scan = || {
+        run_dataflow_check(
+            repo.path(),
+            &["lib.rs".into()],
+            &[ResolvedRulePack {
+                id: "guard-helper".into(),
+                local_path: pack.path().to_owned(),
+                trust: RulePackTrust::Full,
+            }],
+        )
+    };
     let findings = scan();
-    assert_eq!(findings.iter().filter(|finding| finding.source.rule_id.as_deref() == Some("rust-guard-helper")).count(), 1, "{findings:#?}");
-    std::fs::write(repo.path().join("lib.rs"), source.replace("_ => {}", "_ => { root.remove(key); }")).unwrap();
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some("rust-guard-helper"))
+            .count(),
+        1,
+        "{findings:#?}"
+    );
+    std::fs::write(
+        repo.path().join("lib.rs"),
+        source.replace("_ => {}", "_ => { root.remove(key); }"),
+    )
+    .unwrap();
     let findings = scan();
-    assert!(!findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-guard-helper")), "{findings:#?}");
+    assert!(
+        !findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref() == Some("rust-guard-helper")),
+        "{findings:#?}"
+    );
 }
 
 #[test]
@@ -2454,8 +4407,14 @@ fn declaration() -> std::io::Result<()> {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 3), ("lib.rs", 7)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 3), ("lib.rs", 7)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     assert!(report.coverage.is_empty(), "{:?}", report.coverage);
 }
 
@@ -2463,16 +4422,34 @@ fn declaration() -> std::io::Result<()> {
 fn rust_conditional_literal_with_a_constant_keeps_the_failure_path() {
     let source = "use std::fs::remove_file;\nconst KEY: u8 = 1;\nfn run() {\n if let (KEY, _) = (0, 1) {} else { remove_file(\"fallback\"); }\n}\n";
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4)]);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(report.coverage.iter().any(|issue| issue.reason == "rust_conditional_binding_projection"), "{:?}", report.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 4)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "rust_conditional_binding_projection"),
+        "{:?}",
+        report.coverage
+    );
 }
 
 fn assert_rust_results_with_full_coverage(source: &str, expected: &[u32]) {
     let root = write_single_file("lib.rs", source);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    let mut lines: Vec<_> = report.findings.iter()
-        .filter(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result"))
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    let mut lines: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")
+        })
         .map(|finding| finding.location.range.start_line)
         .collect();
     lines.sort_unstable();
@@ -2617,8 +4594,11 @@ fn opaque(make: fn() -> (&'static str, u8)) {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    let unresolved: std::collections::BTreeSet<_> = report.coverage.iter()
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    let unresolved: std::collections::BTreeSet<_> = report
+        .coverage
+        .iter()
         .filter(|issue| issue.reason == "rust_destructuring_binding_projection")
         .filter_map(|issue| issue.line)
         .collect();
@@ -2673,13 +4653,26 @@ fn run(flag: bool) {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    let report = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    let mut locations: Vec<_> = report.findings.iter()
-        .filter(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result"))
-        .map(|finding| finding.location.range.start_line).collect();
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    let mut locations: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
     locations.sort_unstable();
     assert_eq!(locations, [3, 5], "{:?}", report.findings);
-    assert!(!report.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", report.coverage);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
 }
 
 #[test]
@@ -2697,10 +4690,19 @@ fn run(flag: bool) -> std::io::Result<()> {
 }
 "#;
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 5)]);
-    let scan = || run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 5)],
+    );
+    let scan =
+        || run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     assert!(scan().coverage.is_empty(), "{:?}", scan().coverage);
-    let clean = source.replace("let _ok = used.is_ok();", "let _ok = used.is_ok();\n            let _also_ok = unused.is_ok();");
+    let clean = source.replace(
+        "let _ok = used.is_ok();",
+        "let _ok = used.is_ok();\n            let _also_ok = unused.is_ok();",
+    );
     std::fs::write(root.path().join("lib.rs"), clean).unwrap();
     assert!(scan().findings.is_empty());
     assert!(scan().coverage.is_empty());
@@ -2721,12 +4723,22 @@ fn rust_child_resolves_a_private_associated_alias_from_its_ancestor() {
     for (path, source) in files {
         std::fs::write(src.join(path), source).unwrap();
     }
-    assert_helper_locations(root.path(), "src/parent/worker.rs", "rust-discarded-remove-file-result", &[("src/support.rs", 2)]);
-    let scan = |path: &str| run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[]);
+    assert_helper_locations(
+        root.path(),
+        "src/parent/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support.rs", 2)],
+    );
+    let scan = |path: &str| {
+        run_dataflow_check_with_coverage(root.path(), root.path(), &[path.into()], &[])
+    };
     assert!(scan("src/parent/worker.rs").coverage.is_empty());
     let sibling = scan("src/sibling.rs");
     assert!(sibling.findings.is_empty());
-    assert!(sibling.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import"));
+    assert!(sibling
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unresolved_rust_module_import"));
 }
 
 #[test]
@@ -2745,24 +4757,70 @@ fn run(path: &str) {
 }
 "#;
     std::fs::write(src.join("worker.rs"), worker).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/support.rs", 2)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target" && issue.line == Some(8)), "{:?}", result.coverage);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target" && issue.line == Some(5)), "{:?}", result.coverage);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support.rs", 2)],
+    );
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_helper_target" && issue.line == Some(8)),
+        "{:?}",
+        result.coverage
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_helper_target" && issue.line == Some(5)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
 fn rust_match_guard_tracks_results_passed_to_helpers() {
     let source = "use std::fs::remove_file;\nfn ignore(_value: std::io::Result<()>) -> bool { true }\nfn run(path: &str, flag: u8) {\n    match flag { 0 if ignore(remove_file(path)) => {}, _ => {} };\n}\n";
     let root = write_single_file("lib.rs", source);
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unsupported_rust_control_flow"), "{:?}", result.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 4)],
+    );
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        result.coverage
+    );
     let bound = "use std::fs::remove_file;\nfn allowed(_path: &str) -> bool { true }\nfn run(value: Option<&str>) {\n    match value { Some(path) if allowed(path) => { remove_file(path); }, _ => {} };\n}\n";
     std::fs::write(root.path().join("lib.rs"), bound).unwrap();
-    assert_helper_locations(root.path(), "lib.rs", "rust-discarded-remove-file-result", &[("lib.rs", 4)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "rust_match_binding_projection" && issue.line == Some(4)), "{:?}", result.coverage);
+    assert_helper_locations(
+        root.path(),
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("lib.rs", 4)],
+    );
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "rust_match_binding_projection" && issue.line == Some(4)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -2772,22 +4830,72 @@ fn rust_reexported_associated_helpers_preserve_result_usage() {
     std::fs::create_dir(&src).unwrap();
     std::fs::write(src.join("lib.rs"), "mod support; mod facade; mod worker;\n").unwrap();
     std::fs::write(src.join("support.rs"), "use std::fs::remove_file;\npub(crate) struct Files;\nimpl Files {\n    pub(crate) fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }\n    pub(crate) fn forward(value: std::io::Result<()>) -> std::io::Result<()> { value }\n}\n").unwrap();
-    std::fs::write(src.join("facade.rs"), "pub(crate) use crate::support::Files as Store;\n").unwrap();
+    std::fs::write(
+        src.join("facade.rs"),
+        "pub(crate) use crate::support::Files as Store;\n",
+    )
+    .unwrap();
     let worker = "use crate::facade::Store as Disk;\nfn ignored(path: &str) { Disk::remove(path); }\nfn observed(path: &str) -> std::io::Result<()> { Disk::forward(Disk::remove(path)) }\n";
     std::fs::write(src.join("worker.rs"), worker).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/support.rs", 4)]);
-    std::fs::write(src.join("worker.rs"), worker.replace("fn ignored(path: &str) { Disk::remove(path); }", "fn ignored(path: &str) -> std::io::Result<()> { Disk::remove(path) }")).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[]);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support.rs", 4)],
+    );
+    std::fs::write(
+        src.join("worker.rs"),
+        worker.replace(
+            "fn ignored(path: &str) { Disk::remove(path); }",
+            "fn ignored(path: &str) -> std::io::Result<()> { Disk::remove(path) }",
+        ),
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[],
+    );
 
     std::fs::write(src.join("worker.rs"), worker).unwrap();
     let support = std::fs::read_to_string(src.join("support.rs")).unwrap();
-    std::fs::write(src.join("support.rs"), support.replace("{ remove_file(path) }", "{ let _ = format!(\"{path}\"); remove_file(path) }")).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/support.rs", 4)]);
+    std::fs::write(
+        src.join("support.rs"),
+        support.replace(
+            "{ remove_file(path) }",
+            "{ let _ = format!(\"{path}\"); remove_file(path) }",
+        ),
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support.rs", 4)],
+    );
     std::fs::write(src.join("support.rs"), support).unwrap();
-    std::fs::write(src.join("lib.rs"), "mod support; mod middle; mod facade; mod worker;\n").unwrap();
-    std::fs::write(src.join("middle.rs"), "pub(crate) use crate::support::Files as Inner;\n").unwrap();
-    std::fs::write(src.join("facade.rs"), "pub(crate) use crate::middle::Inner as Store;\n").unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/support.rs", 4)]);
+    std::fs::write(
+        src.join("lib.rs"),
+        "mod support; mod middle; mod facade; mod worker;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("middle.rs"),
+        "pub(crate) use crate::support::Files as Inner;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("facade.rs"),
+        "pub(crate) use crate::middle::Inner as Store;\n",
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support.rs", 4)],
+    );
 
     for facade in [
         "#[cfg(feature = \"files\")] pub(crate) use crate::support::Files as Store;\n",
@@ -2809,7 +4917,9 @@ fn imported_rust_helpers_preserve_result_usage() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("src")).unwrap();
     std::fs::write(root.path().join("src/support.rs"), RUST_RESULT_HELPERS).unwrap();
-    std::fs::write(root.path().join("src/lib.rs"), r#"mod support;
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        r#"mod support;
 use std::fs::remove_file;
 fn unused(path: &str) {
     let result = remove_file(path);
@@ -2822,8 +4932,15 @@ fn used(path: &str) -> std::io::Result<()> {
 fn dropped(path: &str) {
     support::remove(path);
 }
-"#).unwrap();
-    assert_helper_locations(root.path(), "src/lib.rs", "rust-discarded-remove-file-result", &[("src/lib.rs", 4), ("src/support.rs", 4)]);
+"#,
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/lib.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/lib.rs", 4), ("src/support.rs", 4)],
+    );
 }
 
 const RUST_WORKER: &str = r#"use crate::support as tasks;
@@ -2843,13 +4960,26 @@ fn dropped(path: &str) { tasks::remove(path); }
 fn rust_unresolved_imports_identify_each_used_name() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("src")).unwrap();
-    std::fs::write(root.path().join("src/lib.rs"),
-        "use crate::missing::{first, second, unused};\nfn run() { first(); second(); first(); }\n").unwrap();
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
-    let issues: Vec<_> = result.coverage.iter().filter(|issue| issue.reason == "unresolved_rust_module_import").collect();
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "use crate::missing::{first, second, unused};\nfn run() { first(); second(); first(); }\n",
+    )
+    .unwrap();
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
+    let issues: Vec<_> = result
+        .coverage
+        .iter()
+        .filter(|issue| issue.reason == "unresolved_rust_module_import")
+        .collect();
     assert_eq!(issues.len(), 2, "{issues:?}");
     for name in ["first", "second"] {
-        assert!(issues.iter().any(|issue| issue.line == Some(1) && issue.detail.contains(&format!("`{name}`"))), "{issues:?}");
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.line == Some(1) && issue.detail.contains(&format!("`{name}`"))),
+            "{issues:?}"
+        );
     }
 }
 
@@ -2862,10 +4992,32 @@ fn rust_private_parent_module_imports_preserve_helper_result_usage() {
     std::fs::write(src.join("support.rs"), RUST_RESULT_HELPERS).unwrap();
     let worker = RUST_WORKER.replace("use crate::support as tasks;", "use super::tasks;");
     std::fs::write(src.join("parent/worker.rs"), worker).unwrap();
-    std::fs::write(src.join("parent.rs"), "use super::support as tasks; mod worker;\n").unwrap();
-    assert_helper_locations(root.path(), "src/parent/worker.rs", "rust-discarded-remove-file-result", &[("src/parent/worker.rs", 4), ("src/support.rs", 4)]);
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/parent/worker.rs".into()], &[]);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import" && issue.path.as_deref() == Some("src/parent/worker.rs")), "{:?}", result.coverage);
+    std::fs::write(
+        src.join("parent.rs"),
+        "use super::support as tasks; mod worker;\n",
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/parent/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/parent/worker.rs", 4), ("src/support.rs", 4)],
+    );
+    let result = run_dataflow_check_with_coverage(
+        root.path(),
+        root.path(),
+        &["src/parent/worker.rs".into()],
+        &[],
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import"
+                && issue.path.as_deref() == Some("src/parent/worker.rs")),
+        "{:?}",
+        result.coverage
+    );
     for parent in [
         "#[cfg(feature = \"optional\")] use super::support as tasks; mod worker;\n",
         "use super::support as tasks; use super::other as tasks; mod worker;\n",
@@ -2874,9 +5026,30 @@ fn rust_private_parent_module_imports_preserve_helper_result_usage() {
         "use super::support as tasks; generated_items!(); mod worker;\n",
     ] {
         std::fs::write(src.join("parent.rs"), parent).unwrap();
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/parent/worker.rs".into()], &[]);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import" && issue.path.as_deref() == Some("src/parent/worker.rs")), "{parent}: {:?}", result.coverage);
-        assert!(!result.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{parent}: {:?}", result.findings);
+        let result = run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["src/parent/worker.rs".into()],
+            &[],
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unresolved_rust_module_import"
+                    && issue.path.as_deref() == Some("src/parent/worker.rs")),
+            "{parent}: {:?}",
+            result.coverage
+        );
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|finding| finding.source.rule_id.as_deref()
+                    == Some("rust-discarded-remove-file-result")),
+            "{parent}: {:?}",
+            result.findings
+        );
     }
 }
 
@@ -2888,84 +5061,327 @@ fn rust_module_aliases_preserve_helper_result_usage() {
     std::fs::write(root.path().join("src/support.rs"), RUST_RESULT_HELPERS).unwrap();
     std::fs::write(root.path().join("src/worker.rs"), RUST_WORKER).unwrap();
     let expected = &[("src/support.rs", 4), ("src/worker.rs", 4)];
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
-    let clean = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(!clean.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import"));
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
+    let clean =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(!clean
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unresolved_rust_module_import"));
     let worker = std::fs::read_to_string(root.path().join("src/worker.rs")).unwrap();
-    std::fs::write(root.path().join("src/worker.rs"), worker.replace("use crate::support as tasks;", "use crate::support::{self as tasks};")).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
+    std::fs::write(
+        root.path().join("src/worker.rs"),
+        worker.replace(
+            "use crate::support as tasks;",
+            "use crate::support::{self as tasks};",
+        ),
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
     std::fs::write(root.path().join("src/worker.rs"), &worker).unwrap();
-    for crate_root in ["mod worker;\n", "#[path = \"alternate.rs\"] mod support; mod worker;\n", "#[cfg(feature = \"optional\")] mod support; mod worker;\n"] {
+    for crate_root in [
+        "mod worker;\n",
+        "#[path = \"alternate.rs\"] mod support; mod worker;\n",
+        "#[cfg(feature = \"optional\")] mod support; mod worker;\n",
+    ] {
         std::fs::write(root.path().join("src/lib.rs"), crate_root).unwrap();
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-        assert!(!result.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{crate_root}: {:#?}", result.findings);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import" && issue.path.as_deref() == Some("src/worker.rs") && issue.line == Some(1)), "{crate_root}: {:?}", result.coverage);
+        let result = run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["src/worker.rs".into()],
+            &[],
+        );
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|finding| finding.source.rule_id.as_deref()
+                    == Some("rust-discarded-remove-file-result")),
+            "{crate_root}: {:#?}",
+            result.findings
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unresolved_rust_module_import"
+                    && issue.path.as_deref() == Some("src/worker.rs")
+                    && issue.line == Some(1)),
+            "{crate_root}: {:?}",
+            result.coverage
+        );
     }
     std::fs::write(root.path().join("src/lib.rs"), "mod support; mod worker;\n").unwrap();
-    std::fs::write(root.path().join("src/worker.rs"), format!("#[cfg(feature = \"optional\")]\n{worker}")).unwrap();
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(!result.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{:#?}", result.findings);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import" && issue.line == Some(2)), "{:?}", result.coverage);
+    std::fs::write(
+        root.path().join("src/worker.rs"),
+        format!("#[cfg(feature = \"optional\")]\n{worker}"),
+    )
+    .unwrap();
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")),
+        "{:#?}",
+        result.findings
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import" && issue.line == Some(2)),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(root.path().join("src/lib.rs"), "mod group; mod worker;\n").unwrap();
-    std::fs::write(root.path().join("src/group.rs"), "pub(crate) mod support;\n").unwrap();
+    std::fs::write(
+        root.path().join("src/group.rs"),
+        "pub(crate) mod support;\n",
+    )
+    .unwrap();
     std::fs::create_dir(root.path().join("src/group")).unwrap();
-    std::fs::copy(root.path().join("src/support.rs"), root.path().join("src/group/support.rs")).unwrap();
-    std::fs::write(root.path().join("src/worker.rs"), worker.replace("crate::support", "crate::group::support")).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/group/support.rs", 4), ("src/worker.rs", 4)]);
+    std::fs::copy(
+        root.path().join("src/support.rs"),
+        root.path().join("src/group/support.rs"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("src/worker.rs"),
+        worker.replace("crate::support", "crate::group::support"),
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/group/support.rs", 4), ("src/worker.rs", 4)],
+    );
     std::fs::create_dir(root.path().join("src/group/support")).unwrap();
-    std::fs::write(root.path().join("src/group/support/mod.rs"), RUST_RESULT_HELPERS).unwrap();
-    let ambiguous = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(ambiguous.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import"), "{:?}", ambiguous.coverage);
-    assert!(!ambiguous.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{:#?}", ambiguous.findings);
-    std::fs::write(root.path().join("src/lib.rs"), "#[path = \"alternate.rs\"]\nmod support;\nfn run() { support::remove(\"x\"); }\n").unwrap();
-    let custom = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
-    assert!(custom.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import" && issue.path.as_deref() == Some("src/lib.rs")), "{:?}", custom.coverage);
-    assert!(!custom.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{:#?}", custom.findings);
+    std::fs::write(
+        root.path().join("src/group/support/mod.rs"),
+        RUST_RESULT_HELPERS,
+    )
+    .unwrap();
+    let ambiguous =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        ambiguous
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import"),
+        "{:?}",
+        ambiguous.coverage
+    );
+    assert!(
+        !ambiguous
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")),
+        "{:#?}",
+        ambiguous.findings
+    );
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "#[path = \"alternate.rs\"]\nmod support;\nfn run() { support::remove(\"x\"); }\n",
+    )
+    .unwrap();
+    let custom =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
+    assert!(
+        custom
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import"
+                && issue.path.as_deref() == Some("src/lib.rs")),
+        "{:?}",
+        custom.coverage
+    );
+    assert!(
+        !custom
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")),
+        "{:#?}",
+        custom.findings
+    );
 }
 
 #[test]
 fn rust_reexported_helpers_preserve_result_usage() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("src")).unwrap();
-    std::fs::write(root.path().join("src/lib.rs"), "mod support; mod api; mod worker;\n").unwrap();
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "mod support; mod api; mod worker;\n",
+    )
+    .unwrap();
     std::fs::write(root.path().join("src/support.rs"), RUST_RESULT_HELPERS).unwrap();
-    std::fs::write(root.path().join("src/api.rs"), "pub(crate) use crate::support::{discard as ignore, forward, remove};\n").unwrap();
-    let source = RUST_WORKER.replace("crate::support", "crate::api").replace("tasks::discard", "tasks::ignore");
+    std::fs::write(
+        root.path().join("src/api.rs"),
+        "pub(crate) use crate::support::{discard as ignore, forward, remove};\n",
+    )
+    .unwrap();
+    let source = RUST_WORKER
+        .replace("crate::support", "crate::api")
+        .replace("tasks::discard", "tasks::ignore");
     std::fs::write(root.path().join("src/worker.rs"), source).unwrap();
     let expected = &[("src/support.rs", 4), ("src/worker.rs", 4)];
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
     let worker = std::fs::read_to_string(root.path().join("src/worker.rs")).unwrap();
     let imports = "use crate::api::{ignore, forward, remove};";
-    let direct = worker.replace("use crate::api as tasks;", imports).replace("tasks::", "");
+    let direct = worker
+        .replace("use crate::api as tasks;", imports)
+        .replace("tasks::", "");
     std::fs::write(root.path().join("src/worker.rs"), direct).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
-    std::fs::write(root.path().join("src/worker.rs"), worker.replace("tasks::ignore", "tasks::discard")).unwrap();
-    std::fs::write(root.path().join("src/api.rs"), "pub(crate) use crate::support::*;\n").unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
+    std::fs::write(
+        root.path().join("src/worker.rs"),
+        worker.replace("tasks::ignore", "tasks::discard"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("src/api.rs"),
+        "pub(crate) use crate::support::*;\n",
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
     std::fs::write(root.path().join("src/worker.rs"), &worker).unwrap();
-    std::fs::write(root.path().join("src/lib.rs"), "mod support; mod layer; mod api; mod worker;\n").unwrap();
-    std::fs::write(root.path().join("src/layer.rs"), "pub(crate) use crate::support::{discard as ignore, forward, remove};\n").unwrap();
-    std::fs::write(root.path().join("src/api.rs"), "pub(crate) use crate::layer::{ignore, forward, remove};\n").unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "mod support; mod layer; mod api; mod worker;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("src/layer.rs"),
+        "pub(crate) use crate::support::{discard as ignore, forward, remove};\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("src/api.rs"),
+        "pub(crate) use crate::layer::{ignore, forward, remove};\n",
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
     std::fs::create_dir(root.path().join("src/api")).unwrap();
     std::fs::write(root.path().join("src/api/inner.rs"), RUST_RESULT_HELPERS).unwrap();
-    std::fs::write(root.path().join("src/api.rs"), "mod inner; pub(crate) use self::inner::{discard as ignore, forward, remove};\n").unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/api/inner.rs", 4), ("src/worker.rs", 4)]);
+    std::fs::write(
+        root.path().join("src/api.rs"),
+        "mod inner; pub(crate) use self::inner::{discard as ignore, forward, remove};\n",
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/api/inner.rs", 4), ("src/worker.rs", 4)],
+    );
     std::fs::write(root.path().join("src/support2.rs"), RUST_RESULT_HELPERS).unwrap();
-    std::fs::write(root.path().join("src/lib.rs"), "mod support; mod support2; mod layer; mod api; mod worker;\n").unwrap();
-    std::fs::write(root.path().join("src/api.rs"), "pub(crate) use crate::support::*; pub(crate) use crate::support2::*;\n").unwrap();
-    std::fs::write(root.path().join("src/worker.rs"), worker.replace("tasks::ignore", "tasks::discard")).unwrap();
-    let ambiguous = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(ambiguous.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target"), "{:?}", ambiguous.coverage);
-    assert!(!ambiguous.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{:#?}", ambiguous.findings);
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "mod support; mod support2; mod layer; mod api; mod worker;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("src/api.rs"),
+        "pub(crate) use crate::support::*; pub(crate) use crate::support2::*;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("src/worker.rs"),
+        worker.replace("tasks::ignore", "tasks::discard"),
+    )
+    .unwrap();
+    let ambiguous =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        ambiguous
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_helper_target"),
+        "{:?}",
+        ambiguous.coverage
+    );
+    assert!(
+        !ambiguous
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")),
+        "{:#?}",
+        ambiguous.findings
+    );
     std::fs::write(root.path().join("src/worker.rs"), &worker).unwrap();
     std::fs::write(root.path().join("src/api.rs"), "pub(crate) use crate::support::{discard as ignore, forward, remove}; pub(crate) use crate::support2::*;\n").unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
-    for reexport in ["pub(crate) use crate::missing::*;\n", "#[cfg(feature = \"x\")] pub(crate) use crate::support::*;\n", "pub(super) use crate::support::*;\n"] {
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
+    for reexport in [
+        "pub(crate) use crate::missing::*;\n",
+        "#[cfg(feature = \"x\")] pub(crate) use crate::support::*;\n",
+        "pub(super) use crate::support::*;\n",
+    ] {
         std::fs::write(root.path().join("src/api.rs"), reexport).unwrap();
-        let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-        assert!(result.coverage.iter().any(|issue| issue.reason == "unresolved_helper_target"), "{reexport}: {:?}", result.coverage);
-        assert!(!result.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{reexport}: {:#?}", result.findings);
+        let result = run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["src/worker.rs".into()],
+            &[],
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "unresolved_helper_target"),
+            "{reexport}: {:?}",
+            result.coverage
+        );
+        assert!(
+            !result
+                .findings
+                .iter()
+                .any(|finding| finding.source.rule_id.as_deref()
+                    == Some("rust-discarded-remove-file-result")),
+            "{reexport}: {:#?}",
+            result.findings
+        );
     }
 }
 
@@ -2973,20 +5389,51 @@ fn rust_reexported_helpers_preserve_result_usage() {
 fn rust_super_module_paths_preserve_helper_result_usage() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("src")).unwrap();
-    std::fs::write(root.path().join("src/lib.rs"), "mod support; mod api; mod worker;\n").unwrap();
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "mod support; mod api; mod worker;\n",
+    )
+    .unwrap();
     std::fs::write(root.path().join("src/support.rs"), RUST_RESULT_HELPERS).unwrap();
     let worker = RUST_WORKER.replace("crate::support", "super::support");
     std::fs::write(root.path().join("src/worker.rs"), &worker).unwrap();
     let expected = &[("src/support.rs", 4), ("src/worker.rs", 4)];
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
-    let direct = worker.replace("use super::support as tasks;", "use super::support::{discard as ignore, forward, remove};")
-        .replace("tasks::discard", "ignore").replace("tasks::forward", "forward").replace("tasks::remove", "remove");
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
+    let direct = worker
+        .replace(
+            "use super::support as tasks;",
+            "use super::support::{discard as ignore, forward, remove};",
+        )
+        .replace("tasks::discard", "ignore")
+        .replace("tasks::forward", "forward")
+        .replace("tasks::remove", "remove");
     std::fs::write(root.path().join("src/worker.rs"), direct).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
-    std::fs::write(root.path().join("src/api.rs"), "pub(crate) use super::support::{discard as ignore, forward, remove};\n").unwrap();
-    let reexported = RUST_WORKER.replace("crate::support", "crate::api").replace("tasks::discard", "tasks::ignore");
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
+    std::fs::write(
+        root.path().join("src/api.rs"),
+        "pub(crate) use super::support::{discard as ignore, forward, remove};\n",
+    )
+    .unwrap();
+    let reexported = RUST_WORKER
+        .replace("crate::support", "crate::api")
+        .replace("tasks::discard", "tasks::ignore");
     std::fs::write(root.path().join("src/worker.rs"), reexported).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", expected);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
 }
 
 #[test]
@@ -3001,11 +5448,27 @@ fn rust_nested_relative_modules_and_reexports_follow_verified_parents() {
     let worker = RUST_WORKER.replace("crate::support", "super::super::support");
     std::fs::write(src.join("group/sub/worker.rs"), &worker).unwrap();
     let expected = &[("src/group/sub/worker.rs", 4), ("src/group/support.rs", 4)];
-    assert_helper_locations(root.path(), "src/group/sub/worker.rs", "rust-discarded-remove-file-result", expected);
-    std::fs::write(src.join("group/sub/api.rs"), "pub(crate) use super::super::support::{discard as ignore, forward, remove};\n").unwrap();
-    let via_api = RUST_WORKER.replace("crate::support", "super::api").replace("tasks::discard", "tasks::ignore");
+    assert_helper_locations(
+        root.path(),
+        "src/group/sub/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
+    std::fs::write(
+        src.join("group/sub/api.rs"),
+        "pub(crate) use super::super::support::{discard as ignore, forward, remove};\n",
+    )
+    .unwrap();
+    let via_api = RUST_WORKER
+        .replace("crate::support", "super::api")
+        .replace("tasks::discard", "tasks::ignore");
     std::fs::write(src.join("group/sub/worker.rs"), via_api).unwrap();
-    assert_helper_locations(root.path(), "src/group/sub/worker.rs", "rust-discarded-remove-file-result", expected);
+    assert_helper_locations(
+        root.path(),
+        "src/group/sub/worker.rs",
+        "rust-discarded-remove-file-result",
+        expected,
+    );
 }
 
 #[test]
@@ -3015,25 +5478,87 @@ fn rust_self_alias_and_ambiguous_parents_are_handled_conservatively() {
     std::fs::create_dir_all(src.join("worker")).unwrap();
     std::fs::write(src.join("lib.rs"), "mod worker;\n").unwrap();
     std::fs::write(src.join("worker/support.rs"), RUST_RESULT_HELPERS).unwrap();
-    let worker = format!("mod support;\n{}", RUST_WORKER.replace("crate::support", "self::support"));
+    let worker = format!(
+        "mod support;\n{}",
+        RUST_WORKER.replace("crate::support", "self::support")
+    );
     std::fs::write(src.join("worker.rs"), &worker).unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/worker.rs", 5), ("src/worker/support.rs", 4)]);
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/worker.rs", 5), ("src/worker/support.rs", 4)],
+    );
     std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
     std::fs::write(src.join("main.rs"), "mod support; mod worker;\n").unwrap();
     std::fs::write(src.join("support.rs"), RUST_RESULT_HELPERS).unwrap();
-    std::fs::write(src.join("worker.rs"), RUST_WORKER.replace("crate::support", "super::support")).unwrap();
-    let ambiguous = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(ambiguous.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import"), "{:?}", ambiguous.coverage);
-    assert!(!ambiguous.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{:#?}", ambiguous.findings);
-    std::fs::write(src.join("main.rs"), "#[path = \"worker.rs\"] mod renamed;\n").unwrap();
-    let alternate = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(alternate.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import"), "{:?}", alternate.coverage);
-    assert!(!alternate.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")), "{:#?}", alternate.findings);
-    let direct = RUST_WORKER.replace("use crate::support as tasks;", "use super::support::{discard as ignore, forward, remove};")
-        .replace("tasks::discard", "ignore").replace("tasks::forward", "forward").replace("tasks::remove", "remove");
+    std::fs::write(
+        src.join("worker.rs"),
+        RUST_WORKER.replace("crate::support", "super::support"),
+    )
+    .unwrap();
+    let ambiguous =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        ambiguous
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import"),
+        "{:?}",
+        ambiguous.coverage
+    );
+    assert!(
+        !ambiguous
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")),
+        "{:#?}",
+        ambiguous.findings
+    );
+    std::fs::write(
+        src.join("main.rs"),
+        "#[path = \"worker.rs\"] mod renamed;\n",
+    )
+    .unwrap();
+    let alternate =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        alternate
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import"),
+        "{:?}",
+        alternate.coverage
+    );
+    assert!(
+        !alternate
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")),
+        "{:#?}",
+        alternate.findings
+    );
+    let direct = RUST_WORKER
+        .replace(
+            "use crate::support as tasks;",
+            "use super::support::{discard as ignore, forward, remove};",
+        )
+        .replace("tasks::discard", "ignore")
+        .replace("tasks::forward", "forward")
+        .replace("tasks::remove", "remove");
     std::fs::write(src.join("worker.rs"), direct).unwrap();
-    let unavailable = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
-    assert!(unavailable.coverage.iter().any(|issue| issue.reason == "unresolved_rust_module_import"), "{:?}", unavailable.coverage);
+    let unavailable =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/worker.rs".into()], &[]);
+    assert!(
+        unavailable
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_rust_module_import"),
+        "{:?}",
+        unavailable.coverage
+    );
 }
 
 #[test]
@@ -3042,9 +5567,22 @@ fn rust_super_reexport_can_target_parent_module_function() {
     let src = root.path().join("src");
     std::fs::create_dir(&src).unwrap();
     std::fs::write(src.join("lib.rs"), "use std::fs::remove_file;\npub(crate) fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }\nmod api; mod worker;\n").unwrap();
-    std::fs::write(src.join("api.rs"), "pub(crate) use super::remove as cleanup;\n").unwrap();
-    std::fs::write(src.join("worker.rs"), "use super::api as tasks;\nfn run(path: &str) { tasks::cleanup(path); }\n").unwrap();
-    assert_helper_locations(root.path(), "src/worker.rs", "rust-discarded-remove-file-result", &[("src/lib.rs", 2)]);
+    std::fs::write(
+        src.join("api.rs"),
+        "pub(crate) use super::remove as cleanup;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("worker.rs"),
+        "use super::api as tasks;\nfn run(path: &str) { tasks::cleanup(path); }\n",
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/lib.rs", 2)],
+    );
 }
 
 #[test]
@@ -3055,8 +5593,17 @@ fn rust_relative_modules_follow_mod_rs_layout() {
     std::fs::write(src.join("lib.rs"), "mod group;\n").unwrap();
     std::fs::write(src.join("group/mod.rs"), "mod support; mod worker;\n").unwrap();
     std::fs::write(src.join("group/support.rs"), RUST_RESULT_HELPERS).unwrap();
-    std::fs::write(src.join("group/worker.rs"), RUST_WORKER.replace("crate::support", "super::support")).unwrap();
-    assert_helper_locations(root.path(), "src/group/worker.rs", "rust-discarded-remove-file-result", &[("src/group/support.rs", 4), ("src/group/worker.rs", 4)]);
+    std::fs::write(
+        src.join("group/worker.rs"),
+        RUST_WORKER.replace("crate::support", "super::support"),
+    )
+    .unwrap();
+    assert_helper_locations(
+        root.path(),
+        "src/group/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/group/support.rs", 4), ("src/group/worker.rs", 4)],
+    );
 }
 
 #[test]
@@ -3068,20 +5615,57 @@ fn rust_unreferenced_modules_do_not_exhaust_helper_discovery() {
     for index in 0..80 {
         let name = format!("unused_{index:03}");
         source.push_str(&format!("mod {name};\n"));
-        std::fs::write(src.join(format!("{name}.rs")), format!("pub fn spare_{index}() {{}}\n")).unwrap();
+        std::fs::write(
+            src.join(format!("{name}.rs")),
+            format!("pub fn spare_{index}() {{}}\n"),
+        )
+        .unwrap();
     }
     source.push_str("mod zhelper;\nfn run() { zhelper::remove(\"file\"); }\n");
     std::fs::write(src.join("lib.rs"), source).unwrap();
     std::fs::write(src.join("zhelper.rs"), "use std::fs::remove_file;\npub fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }\n").unwrap();
-    let result = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
-    assert!(result.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("rust-discarded-remove-file-result")
-        && finding.location.path == "src/zhelper.rs" && finding.location.range.start_line == 2), "{:#?}", result.findings);
-    assert!(!result.coverage.iter().any(|issue| issue.reason == "dependency_limit"), "{:?}", result.coverage);
-    let declarations = (0..80).map(|index| format!("mod unused_{index:03};\n")).collect::<String>();
-    let calls = (0..80).map(|index| format!("unused_{index:03}::spare_{index}();\n")).collect::<String>();
-    std::fs::write(src.join("lib.rs"), format!("{declarations}fn run() {{\n{calls}}}\n")).unwrap();
-    let exceeded = run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
-    assert!(exceeded.coverage.iter().any(|issue| issue.reason == "dependency_limit"), "{:?}", exceeded.coverage);
+    let result =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref()
+                == Some("rust-discarded-remove-file-result")
+                && finding.location.path == "src/zhelper.rs"
+                && finding.location.range.start_line == 2),
+        "{:#?}",
+        result.findings
+    );
+    assert!(
+        !result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "dependency_limit"),
+        "{:?}",
+        result.coverage
+    );
+    let declarations = (0..80)
+        .map(|index| format!("mod unused_{index:03};\n"))
+        .collect::<String>();
+    let calls = (0..80)
+        .map(|index| format!("unused_{index:03}::spare_{index}();\n"))
+        .collect::<String>();
+    std::fs::write(
+        src.join("lib.rs"),
+        format!("{declarations}fn run() {{\n{calls}}}\n"),
+    )
+    .unwrap();
+    let exceeded =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["src/lib.rs".into()], &[]);
+    assert!(
+        exceeded
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "dependency_limit"),
+        "{:?}",
+        exceeded.coverage
+    );
 }
 
 #[test]
@@ -3116,15 +5700,20 @@ func handledReturn(a, b string) error {
 "#;
     let root = write_single_file("storage.go", source);
     let found = run_dataflow_check(root.path(), &["storage.go".into()], &[]);
-    let mut lines: Vec<_> = found.iter()
+    let mut lines: Vec<_> = found
+        .iter()
         .filter(|finding| finding.source.rule_id.as_deref() == Some("go-os-rename-discarded-error"))
-        .map(|finding| finding.location.range.start_line).collect();
+        .map(|finding| finding.location.range.start_line)
+        .collect();
     lines.sort_unstable();
     assert_eq!(lines, [12, 15], "{found:#?}");
 }
 
 const ASSIGNED_RESULT_CASES: [(&str, &str, &str); 4] = [
-    ("move.go", "go-os-rename-discarded-error", r#"package storage
+    (
+        "move.go",
+        "go-os-rename-discarded-error",
+        r#"package storage
 import "os"
 func overwritten(from, to string) error {
     var err, alias = os.Rename(from, to), error(nil) // unused result
@@ -3153,8 +5742,12 @@ func blank(from, to string) {
     err := os.Rename(from, to) // unused result
     _ = err
 }
-"#),
-    ("Main.kt", "kotlin-discarded-run-catching-result", r#"import kotlin.runCatching
+"#,
+    ),
+    (
+        "Main.kt",
+        "kotlin-discarded-run-catching-result",
+        r#"import kotlin.runCatching
 fun parse(s: String, active: Boolean): Int {
     val result = runCatching { s.toInt() } // unused result on inactive path
     if (active) return result.getOrThrow()
@@ -3169,8 +5762,12 @@ fun overwrite(s: String): Int {
     parsed = runCatching { 0 }
     return parsed.getOrThrow()
 }
-"#),
-    ("lib.rs", "rust-discarded-remove-file-result", r#"use std::fs::remove_file;
+"#,
+    ),
+    (
+        "lib.rs",
+        "rust-discarded-remove-file-result",
+        r#"use std::fs::remove_file;
 fn overwrite(path: &str, spare: &str, refresh: bool) -> std::io::Result<()> {
     let mut removed = remove_file(path); // unused result
     if refresh {
@@ -3198,8 +5795,12 @@ fn forward(path: &str) -> std::io::Result<()> {
     let outcome = outcome;
     outcome
 }
-"#),
-    ("Page.tsx", "typescript-node-fs-discarded-promise", r#"import { rename } from 'node:fs/promises';
+"#,
+    ),
+    (
+        "Page.tsx",
+        "typescript-node-fs-discarded-promise",
+        r#"import { rename } from 'node:fs/promises';
 export async function Page(from: string, to: string) {
     const result = rename(from, to); // unused result
     return <main><result /></main>;
@@ -3220,7 +5821,8 @@ export const Tile = (from: string, to: string) => {
     const pending = rename(from, to); // unused result
     return <aside />;
 };
-"#),
+"#,
+    ),
 ];
 
 #[test]
@@ -3228,11 +5830,18 @@ fn assigned_results_are_used_only_by_reachable_reads_of_the_original_value() {
     for (path, rule, source) in ASSIGNED_RESULT_CASES {
         let repo = write_single_file(path, source);
         let findings = run_dataflow_check(repo.path(), &[path.into()], &[]);
-        let mut matches: Vec<_> = findings.iter().filter(|finding| finding.source.rule_id.as_deref() == Some(rule))
-            .map(|finding| finding.location.range.start_line).collect();
+        let mut matches: Vec<_> = findings
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(rule))
+            .map(|finding| finding.location.range.start_line)
+            .collect();
         matches.sort_unstable();
-        let expected: Vec<_> = source.lines().enumerate().filter(|(_, text)| text.contains("// unused result"))
-            .map(|(index, _)| index as u32 + 1).collect();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter(|(_, text)| text.contains("// unused result"))
+            .map(|(index, _)| index as u32 + 1)
+            .collect();
         assert_eq!(matches, expected, "{path}: {findings:#?}");
     }
 }
@@ -3263,17 +5872,31 @@ fn applies_pack_call_sequences_to_go_and_web_languages() {
         ("worker.cts", "TypeScript", web, &[3][..]),
         ("view.tsx", "TypeScript", tsx, &[3, 4][..]),
     ];
-    let files: Vec<_> = cases.iter().map(|(path, _, source, _)| {
-        std::fs::write(dir.path().join(path), source).unwrap();
-        (*path).to_owned()
-    }).collect();
-    let findings = run_dataflow_check(dir.path(), &files, &[ResolvedRulePack {
-        id: "call-sequence-parity".into(), local_path: pack.path().to_owned(), trust: RulePackTrust::Full,
-    }]);
+    let files: Vec<_> = cases
+        .iter()
+        .map(|(path, _, source, _)| {
+            std::fs::write(dir.path().join(path), source).unwrap();
+            (*path).to_owned()
+        })
+        .collect();
+    let findings = run_dataflow_check(
+        dir.path(),
+        &files,
+        &[ResolvedRulePack {
+            id: "call-sequence-parity".into(),
+            local_path: pack.path().to_owned(),
+            trust: RulePackTrust::Full,
+        }],
+    );
     for (path, language, _, expected) in cases {
         let id = format!("example-{language}");
-        let lines: Vec<_> = findings.iter().filter(|finding| finding.location.path == path && finding.source.rule_id.as_deref() == Some(&id))
-            .map(|finding| finding.location.range.start_line).collect();
+        let lines: Vec<_> = findings
+            .iter()
+            .filter(|finding| {
+                finding.location.path == path && finding.source.rule_id.as_deref() == Some(&id)
+            })
+            .map(|finding| finding.location.range.start_line)
+            .collect();
         assert_eq!(lines, expected, "{path}: {findings:#?}");
     }
 }
@@ -3292,7 +5915,9 @@ fn applies_rust_call_sequences_to_branch_and_early_return_paths() {
 
     let repo = tempfile::tempdir().unwrap();
     let pack = tempfile::tempdir().unwrap();
-    std::fs::write(pack.path().join("rust.yml"), r#"
+    std::fs::write(
+        pack.path().join("rust.yml"),
+        r#"
 id: rust-example-finish
 kind: call-sequence
 language: Rust
@@ -3302,8 +5927,12 @@ message: Finish before leaving
 after: [{call: begin}]
 unless: [{call: finish}]
 checkBeforeReturn: true
-"#).unwrap();
-    std::fs::write(repo.path().join("lib.rs"), r#"impl Worker {
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        repo.path().join("lib.rs"),
+        r#"impl Worker {
     async fn partial(&self, ready: bool) -> Result<(), Error> {
         self.begin();
         if ready {
@@ -3321,27 +5950,59 @@ checkBeforeReturn: true
         return;
         self.begin();
     }
-}"#).unwrap();
-    let found = run_dataflow_check(repo.path(), &["lib.rs".into()], &[ResolvedRulePack {
-        id: "call-sequence-rust".into(), local_path: pack.path().to_owned(), trust: RulePackTrust::Full,
-    }]);
-    let lines: Vec<_> = found.iter().filter(|finding| finding.source.rule_id.as_deref() == Some("rust-example-finish"))
-        .map(|finding| finding.location.range.start_line).collect();
+}"#,
+    )
+    .unwrap();
+    let found = run_dataflow_check(
+        repo.path(),
+        &["lib.rs".into()],
+        &[ResolvedRulePack {
+            id: "call-sequence-rust".into(),
+            local_path: pack.path().to_owned(),
+            trust: RulePackTrust::Full,
+        }],
+    );
+    let lines: Vec<_> = found
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("rust-example-finish"))
+        .map(|finding| finding.location.range.start_line)
+        .collect();
     assert_eq!(lines, [7, 10], "{found:#?}");
 }
 
 #[test]
 fn a_call_order_rules_declared_cwe_reaches_the_finding() {
-    let rule_id = "java-xxe-unconfigured-parser";
-    let rule = discover_call_order_rules().into_iter().find(|r| r.id == rule_id).expect("java-xxe-unconfigured-parser is a builtin call-sequence rule");
+    let rule_id = "java-unreleased-lock";
+    let rule = discover_call_order_rules()
+        .into_iter()
+        .find(|r| r.id == rule_id)
+        .expect("java-unreleased-lock is a builtin call-sequence rule");
     let filename = scan_filename_for_language(&rule.language);
 
-    let positive = std::fs::read_to_string(fixtures_dir().join(rule_id).join(format!("positive.{}", extension_for_language(&rule.language)))).expect("positive fixture exists");
+    let positive = std::fs::read_to_string(fixtures_dir().join(rule_id).join(format!(
+        "positive.{}",
+        extension_for_language(&rule.language)
+    )))
+    .expect("positive fixture exists");
     let dir = write_single_file(&filename, &positive);
     let findings = run_dataflow_check(dir.path(), std::slice::from_ref(&filename), &[]);
 
-    let finding = findings.iter().find(|f| f.source.rule_id.as_deref() == Some(rule_id)).expect("the positive fixture must fire this rule");
-    let meta = finding.meta.as_ref().unwrap_or_else(|| panic!("{rule_id} declares a metadata block, so its finding must carry meta"));
-    let cwe = meta.get("cwe").unwrap_or_else(|| panic!("{rule_id} declares cwe metadata; got meta keys {:?}", meta.keys().collect::<Vec<_>>()));
-    assert_eq!(cwe, &serde_json::json!(["CWE-611"]), "the rule's declared CWE must reach the finding unchanged");
+    let finding = findings
+        .iter()
+        .find(|f| f.source.rule_id.as_deref() == Some(rule_id))
+        .expect("the positive fixture must fire this rule");
+    let meta = finding.meta.as_ref().unwrap_or_else(|| {
+        panic!("{rule_id} declares a metadata block, so its finding must carry meta")
+    });
+    let cwe = meta.get("cwe").unwrap_or_else(|| {
+        panic!(
+            "{rule_id} declares cwe metadata; got meta keys {:?}",
+            meta.keys().collect::<Vec<_>>()
+        )
+    });
+    assert_eq!(
+        cwe,
+        &serde_json::json!(["CWE-667"]),
+        "the rule's declared CWE must reach the finding unchanged"
+    );
 }

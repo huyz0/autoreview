@@ -1,0 +1,23 @@
+id: python-flask-request-to-html-response
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Flask request value reaches the body of an HTML response. Escape it for the HTML context or return data with a non-HTML media type.
+note: >-
+  Render values through a template that escapes them for the intended HTML
+  context. If this response carries data, use Flask's JSON response helper or
+  an explicit plain-text response.
+metadata:
+  cwe: ["CWE-79"]
+  subcategory: ["output.html"]
+  references:
+    - https://flask.palletsprojects.com/en/stable/quickstart/#about-responses
+    - https://flask.palletsprojects.com/en/stable/web-security/#cross-site-scripting-xss
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.(globals\.)?request\.(args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get|get_data|get_json)$'
+  - readRegex: '^flask\.(globals\.)?request\.(args|form|values|cookies|headers|view_args|json|data|query_string|path|full_path)$'
+sinks:
+  - call: flask.view_response.html_body
+    argPositions: [0]

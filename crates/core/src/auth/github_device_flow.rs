@@ -66,7 +66,10 @@ struct RawPollResponse {
 fn run_curl(args: &[&str]) -> anyhow::Result<(u32, String)> {
     let output = Command::new("curl").args(args).output()?;
     if !output.status.success() {
-        anyhow::bail!("curl failed to run: {}", String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "curl failed to run: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let mut lines: Vec<&str> = stdout.lines().collect();
@@ -95,14 +98,22 @@ pub(crate) fn parse_poll_response(body: &str) -> anyhow::Result<PollOutcome> {
         Some("slow_down") => Ok(PollOutcome::SlowDown),
         Some("expired_token") => Ok(PollOutcome::Expired),
         Some("access_denied") => Ok(PollOutcome::Denied),
-        Some(other) => anyhow::bail!("GitHub returned an unrecognized device-flow response: {other}"),
-        None => anyhow::bail!("GitHub's poll response had neither an access_token nor an error field: {body}"),
+        Some(other) => {
+            anyhow::bail!("GitHub returned an unrecognized device-flow response: {other}")
+        }
+        None => anyhow::bail!(
+            "GitHub's poll response had neither an access_token nor an error field: {body}"
+        ),
     }
 }
 
 /// `POST https://github.com/login/device/code` — `--data-urlencode` (curl's
 /// own flag) handles form-encoding, no percent-encoding crate needed.
-pub fn request_device_code(client_id: &str, scope: &str, curl_binary: &str) -> anyhow::Result<DeviceCodeResponse> {
+pub fn request_device_code(
+    client_id: &str,
+    scope: &str,
+    curl_binary: &str,
+) -> anyhow::Result<DeviceCodeResponse> {
     let (_status, body) = run_curl(&[
         "-sS",
         "-X",
@@ -128,7 +139,11 @@ pub fn request_device_code(client_id: &str, scope: &str, curl_binary: &str) -> a
 /// this is meant to sit inside; kept as its own function so the loop
 /// logic and the network call are independently testable/reasoned-about,
 /// same split as every other network-touching module in this codebase.
-pub fn poll_access_token_once(client_id: &str, device_code: &str, curl_binary: &str) -> anyhow::Result<PollOutcome> {
+pub fn poll_access_token_once(
+    client_id: &str,
+    device_code: &str,
+    curl_binary: &str,
+) -> anyhow::Result<PollOutcome> {
     let (_status, body) = run_curl(&[
         "-sS",
         "-X",
@@ -155,9 +170,18 @@ pub fn poll_access_token_once(client_id: &str, device_code: &str, curl_binary: &
 /// verification URL + user code to `out`, then polls until success,
 /// denial, or expiry — widening the poll interval by 5s on `slow_down`,
 /// per the device-flow protocol. Returns the access token on success.
-pub fn run_device_flow(client_id: &str, scope: &str, curl_binary: &str, out: &mut dyn Write) -> anyhow::Result<String> {
+pub fn run_device_flow(
+    client_id: &str,
+    scope: &str,
+    curl_binary: &str,
+    out: &mut dyn Write,
+) -> anyhow::Result<String> {
     let device = request_device_code(client_id, scope, curl_binary)?;
-    writeln!(out, "To authorize, open {} and enter this code: {}", device.verification_uri, device.user_code)?;
+    writeln!(
+        out,
+        "To authorize, open {} and enter this code: {}",
+        device.verification_uri, device.user_code
+    )?;
     writeln!(out, "Waiting for authorization...")?;
 
     let deadline = Instant::now() + Duration::from_secs(device.expires_in);
@@ -205,22 +229,45 @@ mod tests {
 
     #[test]
     fn parses_a_successful_poll_response() {
-        let outcome = parse_poll_response(r#"{"access_token":"gho_abc123","token_type":"bearer","scope":"repo"}"#).unwrap();
-        assert_eq!(outcome, PollOutcome::Success { access_token: "gho_abc123".to_string() });
+        let outcome = parse_poll_response(
+            r#"{"access_token":"gho_abc123","token_type":"bearer","scope":"repo"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            outcome,
+            PollOutcome::Success {
+                access_token: "gho_abc123".to_string()
+            }
+        );
     }
 
     #[test]
     fn parses_every_documented_poll_error_shape() {
-        assert_eq!(parse_poll_response(r#"{"error":"authorization_pending"}"#).unwrap(), PollOutcome::Pending);
-        assert_eq!(parse_poll_response(r#"{"error":"slow_down"}"#).unwrap(), PollOutcome::SlowDown);
-        assert_eq!(parse_poll_response(r#"{"error":"expired_token"}"#).unwrap(), PollOutcome::Expired);
-        assert_eq!(parse_poll_response(r#"{"error":"access_denied"}"#).unwrap(), PollOutcome::Denied);
+        assert_eq!(
+            parse_poll_response(r#"{"error":"authorization_pending"}"#).unwrap(),
+            PollOutcome::Pending
+        );
+        assert_eq!(
+            parse_poll_response(r#"{"error":"slow_down"}"#).unwrap(),
+            PollOutcome::SlowDown
+        );
+        assert_eq!(
+            parse_poll_response(r#"{"error":"expired_token"}"#).unwrap(),
+            PollOutcome::Expired
+        );
+        assert_eq!(
+            parse_poll_response(r#"{"error":"access_denied"}"#).unwrap(),
+            PollOutcome::Denied
+        );
     }
 
     #[test]
     fn parse_poll_response_errors_clearly_on_an_unrecognized_error_code() {
         let err = parse_poll_response(r#"{"error":"something_new_github_added"}"#).unwrap_err();
-        assert!(err.to_string().contains("something_new_github_added"), "got: {err}");
+        assert!(
+            err.to_string().contains("something_new_github_added"),
+            "got: {err}"
+        );
     }
 
     #[test]

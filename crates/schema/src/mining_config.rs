@@ -29,7 +29,9 @@ pub struct MineFromBugfixCommitsConfig {
 
 impl Default for MineFromBugfixCommitsConfig {
     fn default() -> Self {
-        MineFromBugfixCommitsConfig { max_commits: default_max_bugfix_commits() }
+        MineFromBugfixCommitsConfig {
+            max_commits: default_max_bugfix_commits(),
+        }
     }
 }
 
@@ -64,7 +66,12 @@ pub struct MineFromBitbucketCommentsConfig {
 
 impl Default for MineFromBitbucketCommentsConfig {
     fn default() -> Self {
-        MineFromBitbucketCommentsConfig { enabled: false, lookback_prs: default_lookback_prs(), workspace: None, curl_binary: default_curl_binary() }
+        MineFromBitbucketCommentsConfig {
+            enabled: false,
+            lookback_prs: default_lookback_prs(),
+            workspace: None,
+            curl_binary: default_curl_binary(),
+        }
     }
 }
 
@@ -104,7 +111,12 @@ pub struct MineFromLlmPatternsConfig {
 
 impl Default for MineFromLlmPatternsConfig {
     fn default() -> Self {
-        MineFromLlmPatternsConfig { enabled: false, max_sample_files: default_max_sample_files(), min_occurrences: default_min_occurrences(), min_consistency: default_min_consistency() }
+        MineFromLlmPatternsConfig {
+            enabled: false,
+            max_sample_files: default_max_sample_files(),
+            min_occurrences: default_min_occurrences(),
+            min_consistency: default_min_consistency(),
+        }
     }
 }
 
@@ -135,7 +147,8 @@ mod tests {
 
     #[test]
     fn bitbucket_comments_round_trips_an_explicit_workspace() {
-        let parsed: MineFromBitbucketCommentsConfig = serde_yaml::from_str("enabled: true\nworkspace: my-team\nlookbackPrs: 10\n").unwrap();
+        let parsed: MineFromBitbucketCommentsConfig =
+            serde_yaml::from_str("enabled: true\nworkspace: my-team\nlookbackPrs: 10\n").unwrap();
         assert!(parsed.enabled);
         assert_eq!(parsed.workspace, Some("my-team".to_string()));
         assert_eq!(parsed.lookback_prs, 10);
@@ -152,7 +165,10 @@ mod tests {
 
     #[test]
     fn llm_patterns_round_trips_explicit_values() {
-        let parsed: MineFromLlmPatternsConfig = serde_yaml::from_str("enabled: true\nmaxSampleFiles: 4\nminOccurrences: 3\nminConsistency: 0.8\n").unwrap();
+        let parsed: MineFromLlmPatternsConfig = serde_yaml::from_str(
+            "enabled: true\nmaxSampleFiles: 4\nminOccurrences: 3\nminConsistency: 0.8\n",
+        )
+        .unwrap();
         assert!(parsed.enabled);
         assert_eq!(parsed.max_sample_files, 4);
         assert_eq!(parsed.min_occurrences, 3);

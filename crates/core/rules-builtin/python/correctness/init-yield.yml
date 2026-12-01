@@ -1,0 +1,31 @@
+id: python-init-yield
+language: Python
+category: correctness
+severity: error
+message: This yield makes __init__ a generator. Python expects __init__ to return None.
+metadata:
+  subcategory: [correctness.initialization]
+  references:
+    - https://docs.python.org/3/reference/datamodel.html#object.__init__
+    - https://docs.python.org/3/reference/expressions.html#yield-expressions
+rule:
+  kind: yield
+  inside:
+    kind: function_definition
+    has:
+      field: name
+      regex: ^__init__$
+    inside:
+      kind: class_definition
+      stopBy:
+        any:
+          - kind: class_definition
+          - kind: function_definition
+    stopBy:
+      any:
+        - kind: function_definition
+        - kind: class_definition
+        - kind: lambda
+note: >-
+  Move iteration into a generator method. Construction can then initialize
+  the instance and the caller can iterate when it needs the values.

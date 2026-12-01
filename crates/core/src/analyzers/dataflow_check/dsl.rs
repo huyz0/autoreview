@@ -100,7 +100,11 @@ fn taint_summaries(
     }
 }
 
-fn taint_finding(path: &str, rule: &TaintRuleDef, hit: &taint::TaintHit) -> AgentFinding {
+pub(super) fn taint_finding(
+    path: &str,
+    rule: &TaintRuleDef,
+    hit: &taint::TaintHit,
+) -> AgentFinding {
     rule.finding(
         path,
         hit.source_line,
@@ -115,7 +119,10 @@ pub(super) fn helper_taint_finding(
 ) -> AgentFinding {
     let sink = Location {
         path: hit.sink_path,
-        range: LocationRange { start_line: hit.sink.source_line, ..Default::default() },
+        range: LocationRange {
+            start_line: hit.sink.source_line,
+            ..Default::default()
+        },
         snippet: hit.sink.sink_call.clone(),
         side: Side::New,
     };
@@ -135,7 +142,10 @@ fn render_call_order_message(
 ) -> String {
     let message = template.replace("{trigger_call}", &hit.trigger_call);
     match &hit.entry {
-        Some(entry) => message.replace("{collection}", &entry.collection).replace("{key}", &entry.key).replace("{handle}", &entry.collection),
+        Some(entry) => message
+            .replace("{collection}", &entry.collection)
+            .replace("{key}", &entry.key)
+            .replace("{handle}", &entry.collection),
         None => message,
     }
 }
@@ -148,15 +158,22 @@ pub(super) fn run_call_order_rules(
     lowered: &[(Node, Cfg<Stmt>)],
     rules: &[call_order_rules::CallOrderRuleDef],
 ) -> Vec<AgentFinding> {
-    let rules = rules.iter().filter(|rule| !rule.spec.uses_path_engine() &&
-        Language::from_rule_name(&rule.language)
-            .is_some_and(|declared| language.matches_rule_language(declared)));
+    let rules = rules.iter().filter(|rule| {
+        !rule.spec.uses_path_engine()
+            && Language::from_rule_name(&rule.language)
+                .is_some_and(|declared| language.matches_rule_language(declared))
+    });
     let mut findings = Vec::new();
     for rule in rules {
         for (node, cfg) in lowered {
-            let deferred = language == Language::Go && rule.spec.check_before_return && contains_go_defer(*node);
+            let deferred = language == Language::Go
+                && rule.spec.check_before_return
+                && contains_go_defer(*node);
             let hits = call_sequence_hits(cfg, &rule.spec, deferred);
-            findings.extend(hits.iter().map(|hit| call_order_finding(file.path, Some(file.content), rule, hit)));
+            findings.extend(
+                hits.iter()
+                    .map(|hit| call_order_finding(file.path, Some(file.content), rule, hit)),
+            );
         }
     }
     findings
@@ -170,7 +187,8 @@ pub(super) fn call_order_finding(
 ) -> AgentFinding {
     let title = match &hit.entry {
         Some(entry) if rule.spec.contract.is_some() => format!(
-            "`{}` leaves the `{}` handle incomplete", hit.trigger_call, entry.collection
+            "`{}` leaves the `{}` handle incomplete",
+            hit.trigger_call, entry.collection
         ),
         None if rule.spec.contract.is_some() => format!("Unused result of `{}`", hit.trigger_call),
         Some(entry) => format!(
@@ -190,9 +208,24 @@ pub(super) fn call_order_finding(
     );
     if let Some(entry) = &hit.entry {
         finding.related_locations = Some(vec![Location {
-            path: entry.registration_path.as_deref().unwrap_or(path).to_owned(),
-            range: LocationRange { start_line: entry.registration_line, ..Default::default() },
-            snippet: registration_source.and_then(|source| source.lines().nth(entry.registration_line.saturating_sub(1) as usize)).unwrap_or_default().trim().to_owned(),
+            path: entry
+                .registration_path
+                .as_deref()
+                .unwrap_or(path)
+                .to_owned(),
+            range: LocationRange {
+                start_line: entry.registration_line,
+                ..Default::default()
+            },
+            snippet: registration_source
+                .and_then(|source| {
+                    source
+                        .lines()
+                        .nth(entry.registration_line.saturating_sub(1) as usize)
+                })
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
             side: Side::New,
         }]);
     }
@@ -200,7 +233,10 @@ pub(super) fn call_order_finding(
         let related = finding.related_locations.get_or_insert_with(Vec::new);
         related.extend(hit.related_calls.iter().map(|(path, line)| Location {
             path: path.clone(),
-            range: LocationRange { start_line: *line, ..Default::default() },
+            range: LocationRange {
+                start_line: *line,
+                ..Default::default()
+            },
             snippet: String::new(),
             side: Side::New,
         }));

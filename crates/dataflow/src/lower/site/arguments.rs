@@ -21,15 +21,22 @@ pub(super) fn capture_arguments(call: Node<'_>, source: &[u8]) -> Option<Capture
         if has_spread(node) {
             return None;
         }
-        if let Some((label, value)) = kotlin_named_argument(node, source) {
-            named.push(NamedArgument { index, label: label.to_owned(), value: argument_operand(value, source) });
+        if let Some((label, value)) = named_argument(node, source) {
+            named.push(NamedArgument {
+                index,
+                label: label.to_owned(),
+                value: argument_operand(value, source),
+            });
             positional.push(None);
         } else {
             positional.push(argument(node).and_then(|value| argument_operand(value, source)));
         }
     }
     positional.extend(trailing_lambda.then_some(None));
-    Some(CapturedArguments { positional, named: named.into_boxed_slice() })
+    Some(CapturedArguments {
+        positional,
+        named: named.into_boxed_slice(),
+    })
 }
 
 pub(crate) fn arguments(call: Node<'_>) -> Option<Node<'_>> {
@@ -47,17 +54,37 @@ pub(crate) fn argument(node: Node<'_>) -> Option<Node<'_>> {
 }
 
 fn has_spread(node: Node<'_>) -> bool {
-    matches!(node.kind(), "spread_element" | "spread_expression" | "variadic_argument")
-        || (node.kind() == "value_argument" && node.children(&mut node.walk()).any(|child| child.kind() == "*"))
+    matches!(
+        node.kind(),
+        "spread_element" | "spread_expression" | "variadic_argument"
+    ) || (node.kind() == "value_argument"
+        && node
+            .children(&mut node.walk())
+            .any(|child| child.kind() == "*"))
 }
 
-fn kotlin_named_argument<'src, 'tree>(node: Node<'tree>, source: &'src [u8]) -> Option<(&'src str, Node<'tree>)> {
-    if node.kind() != "value_argument" || node.has_error()
-        || !node.children(&mut node.walk()).any(|part| part.kind() == "=") {
+fn named_argument<'src, 'tree>(
+    node: Node<'tree>,
+    source: &'src [u8],
+) -> Option<(&'src str, Node<'tree>)> {
+    if node.kind() == "keyword_argument" {
+        let label = node.child_by_field_name("name")?.utf8_text(source).ok()?;
+        return Some((label, node.child_by_field_name("value")?));
+    }
+    if node.kind() != "value_argument"
+        || node.has_error()
+        || !node
+            .children(&mut node.walk())
+            .any(|part| part.kind() == "=")
+    {
         return None;
     }
     let mut parts = children(node);
-    let label = parts.next().filter(|node| identifier(*node))?.utf8_text(source).ok()?;
+    let label = parts
+        .next()
+        .filter(|node| identifier(*node))?
+        .utf8_text(source)
+        .ok()?;
     Some((label, parts.next()?))
 }
 

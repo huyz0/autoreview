@@ -65,20 +65,30 @@ const MAX_DIFF_CHARS: usize = 1500;
 const DEFAULT_MAX_COMMITS: usize = 200;
 
 fn contains_whole_word(text: &str, keyword: &str) -> bool {
-    text.split(|c: char| !c.is_ascii_alphanumeric()).any(|word| word.eq_ignore_ascii_case(keyword))
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case(keyword))
 }
 
 /// Whether a commit subject line looks like a bug fix — pure, tested
 /// against literal strings so the false-positive-avoidance logic (whole-
 /// word, not substring) is directly verifiable.
 fn is_bugfix_subject(subject: &str) -> bool {
-    BUGFIX_KEYWORDS.iter().any(|k| contains_whole_word(subject, k))
+    BUGFIX_KEYWORDS
+        .iter()
+        .any(|k| contains_whole_word(subject, k))
 }
 
 fn run_git(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
-    let output = Command::new("git").args(args).current_dir(repo_root).output()?;
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(repo_root)
+        .output()?;
     if !output.status.success() {
-        anyhow::bail!("git {} failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -87,9 +97,15 @@ fn run_git(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
 /// pairs — `%x1f` (the ASCII unit separator) delimits the two fields
 /// rather than a printable character, so a subject line containing a
 /// space, colon, or pipe can never be mistaken for the delimiter.
-fn list_recent_commits(repo_root: &Path, max_commits: usize) -> anyhow::Result<Vec<(String, String)>> {
+fn list_recent_commits(
+    repo_root: &Path,
+    max_commits: usize,
+) -> anyhow::Result<Vec<(String, String)>> {
     let max_str = max_commits.to_string();
-    let stdout = run_git(repo_root, &["log", "-n", &max_str, "--pretty=format:%H%x1f%s"])?;
+    let stdout = run_git(
+        repo_root,
+        &["log", "-n", &max_str, "--pretty=format:%H%x1f%s"],
+    )?;
     Ok(stdout
         .lines()
         .filter_map(|line| {
@@ -102,7 +118,10 @@ fn list_recent_commits(repo_root: &Path, max_commits: usize) -> anyhow::Result<V
 }
 
 fn changed_files_for_commit(repo_root: &Path, sha: &str) -> anyhow::Result<Vec<String>> {
-    let stdout = run_git(repo_root, &["diff-tree", "--no-commit-id", "--name-only", "-r", sha])?;
+    let stdout = run_git(
+        repo_root,
+        &["diff-tree", "--no-commit-id", "--name-only", "-r", sha],
+    )?;
     Ok(stdout.lines().map(str::to_string).collect())
 }
 
@@ -147,15 +166,22 @@ fn diff_text_to_mined_row(sha: &str, subject: &str, path: &str, diff: &str) -> M
 /// read (rare — a merge commit with an unusual shape, a binary file) is
 /// skipped rather than failing the whole scan, same best-effort posture
 /// `mine_from_comments.rs` takes for one PR's comments failing to fetch.
-pub fn mine_from_bugfix_commits(repo_root: &Path, max_commits: usize) -> anyhow::Result<Vec<MinedFindingRow>> {
+pub fn mine_from_bugfix_commits(
+    repo_root: &Path,
+    max_commits: usize,
+) -> anyhow::Result<Vec<MinedFindingRow>> {
     let mut rows = Vec::new();
     for (sha, subject) in list_recent_commits(repo_root, max_commits)? {
         if !is_bugfix_subject(&subject) {
             continue;
         }
-        let Ok(files) = changed_files_for_commit(repo_root, &sha) else { continue };
+        let Ok(files) = changed_files_for_commit(repo_root, &sha) else {
+            continue;
+        };
         for path in files {
-            let Ok(diff) = diff_for_file_in_commit(repo_root, &sha, &path) else { continue };
+            let Ok(diff) = diff_for_file_in_commit(repo_root, &sha, &path) else {
+                continue;
+            };
             if diff.trim().is_empty() {
                 continue;
             }
@@ -175,15 +201,31 @@ mod tests {
 
     #[test]
     fn recognizes_bugfix_shaped_subjects() {
-        for subject in ["Fix null pointer in handler", "fixed a race condition", "bugfix: off-by-one in loop", "patch the memory leak"] {
-            assert!(is_bugfix_subject(subject), "expected {subject:?} to be recognized");
+        for subject in [
+            "Fix null pointer in handler",
+            "fixed a race condition",
+            "bugfix: off-by-one in loop",
+            "patch the memory leak",
+        ] {
+            assert!(
+                is_bugfix_subject(subject),
+                "expected {subject:?} to be recognized"
+            );
         }
     }
 
     #[test]
     fn does_not_match_prefix_suffix_or_debug_as_a_substring() {
-        for subject in ["Add a prefix option to the logger", "Refactor debug output", "Support custom suffix strings", "Improve traffic throughput"] {
-            assert!(!is_bugfix_subject(subject), "expected {subject:?} NOT to be recognized (substring false positive)");
+        for subject in [
+            "Add a prefix option to the logger",
+            "Refactor debug output",
+            "Support custom suffix strings",
+            "Improve traffic throughput",
+        ] {
+            assert!(
+                !is_bugfix_subject(subject),
+                "expected {subject:?} NOT to be recognized (substring false positive)"
+            );
         }
     }
 
@@ -194,7 +236,12 @@ mod tests {
 
     #[test]
     fn diff_text_to_mined_row_builds_the_expected_shape() {
-        let row = diff_text_to_mined_row("abc123", "Fix null check", "main.go", "-if x != nil {\n+if x == nil {\n");
+        let row = diff_text_to_mined_row(
+            "abc123",
+            "Fix null check",
+            "main.go",
+            "-if x != nil {\n+if x == nil {\n",
+        );
         assert_eq!(row.fingerprint, "bugfix-abc123-main.go");
         assert_eq!(row.run_id, "abc123");
         assert_eq!(row.rule_id_or_aspect, "bugfix-commit");
@@ -204,20 +251,30 @@ mod tests {
 
     #[test]
     fn mines_a_real_bugfix_commit_from_a_real_git_repo() {
-        let repo = autoreview_test_support::init_repo(&[("main.go", "package main\n\nfunc f(x *int) {\n\tprintln(*x)\n}\n")]);
+        let repo = autoreview_test_support::init_repo(&[(
+            "main.go",
+            "package main\n\nfunc f(x *int) {\n\tprintln(*x)\n}\n",
+        )]);
         repo.commit(&[("main.go", "package main\n\nfunc f(x *int) {\n\tif x == nil {\n\t\treturn\n\t}\n\tprintln(*x)\n}\n")], "Fix nil pointer dereference in f");
         repo.commit(&[("README.md", "# hello\n")], "Add a readme");
 
         let rows = mine_from_bugfix_commits(repo.path(), 10).unwrap();
         assert_eq!(rows.len(), 1, "got: {rows:#?}");
         assert_eq!(rows[0].title, "Fix nil pointer dereference in f");
-        assert!(rows[0].message.contains("x == nil"), "got: {}", rows[0].message);
+        assert!(
+            rows[0].message.contains("x == nil"),
+            "got: {}",
+            rows[0].message
+        );
     }
 
     #[test]
     fn does_not_mine_a_non_bugfix_commit() {
         let repo = autoreview_test_support::init_repo(&[("main.go", "package main\n")]);
-        repo.commit(&[("main.go", "package main\n\nfunc f() {}\n")], "Add helper function f");
+        repo.commit(
+            &[("main.go", "package main\n\nfunc f() {}\n")],
+            "Add helper function f",
+        );
 
         let rows = mine_from_bugfix_commits(repo.path(), 10).unwrap();
         assert!(rows.is_empty(), "got: {rows:#?}");
@@ -231,9 +288,18 @@ mod tests {
         // produces text lean enough for three independent, structurally-
         // uniform bug fixes to cluster.
         let repo = autoreview_test_support::init_repo(&[
-            ("handler_a.go", "package main\n\nfunc handlea(v *int) {\n\tprintln(*v)\n}\n"),
-            ("handler_b.go", "package main\n\nfunc handleb(v *int) {\n\tprintln(*v)\n}\n"),
-            ("handler_c.go", "package main\n\nfunc handlec(v *int) {\n\tprintln(*v)\n}\n"),
+            (
+                "handler_a.go",
+                "package main\n\nfunc handlea(v *int) {\n\tprintln(*v)\n}\n",
+            ),
+            (
+                "handler_b.go",
+                "package main\n\nfunc handleb(v *int) {\n\tprintln(*v)\n}\n",
+            ),
+            (
+                "handler_c.go",
+                "package main\n\nfunc handlec(v *int) {\n\tprintln(*v)\n}\n",
+            ),
         ]);
         repo.commit(&[("handler_a.go", "package main\n\nfunc handlea(v *int) {\n\tif v == nil {\n\t\treturn\n\t}\n\tprintln(*v)\n}\n")], "Fix nil pointer dereference in handlea");
         repo.commit(&[("handler_b.go", "package main\n\nfunc handleb(v *int) {\n\tif v == nil {\n\t\treturn\n\t}\n\tprintln(*v)\n}\n")], "Fix nil pointer dereference in handleb");

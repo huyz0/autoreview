@@ -55,7 +55,12 @@ pub(super) fn verify_findings(
         return (findings, Vec::new());
     }
     if let Some(reason) = unavailable_reason(run, costs) {
-        record_gap(coverage, "verify", reason, format!("{count} selected finding(s) could not be verified."));
+        record_gap(
+            coverage,
+            "verify",
+            reason,
+            format!("{count} selected finding(s) could not be verified."),
+        );
         return (findings, Vec::new());
     }
     let max_usd = run.review.options.max_usd;
@@ -78,9 +83,15 @@ pub(super) fn verify_findings(
         },
     );
     if result.completed < count {
-        record_gap(coverage, "verify", "verification_incomplete", format!(
-            "Verified {} of {count} selected finding(s). Attempted {}.", result.completed, result.checked,
-        ));
+        record_gap(
+            coverage,
+            "verify",
+            "verification_incomplete",
+            format!(
+                "Verified {} of {count} selected finding(s). Attempted {}.",
+                result.completed, result.checked,
+            ),
+        );
     }
     if !result.suppressed.is_empty() {
         println!("  [verify] refuted {} finding(s):", result.suppressed.len());
@@ -96,7 +107,9 @@ pub(super) fn verify_findings(
 }
 
 pub(super) fn verify_spec(
-    run: &ModelRun<'_>, costs: &mut ModelCosts, coverage: &mut Vec<AnalysisCoverageIssue>,
+    run: &ModelRun<'_>,
+    costs: &mut ModelCosts,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<CriterionResult> {
     if run.review.options.static_only || run.plan.tier == Tier::Quick {
         return Vec::new();
@@ -110,7 +123,15 @@ pub(super) fn verify_spec(
         }
     };
     if let Some(reason) = unavailable_reason(run, costs) {
-        record_gap(coverage, "spec_verify", reason, format!("{} acceptance criterion/criteria could not be verified.", spec.criteria.len()));
+        record_gap(
+            coverage,
+            "spec_verify",
+            reason,
+            format!(
+                "{} acceptance criterion/criteria could not be verified.",
+                spec.criteria.len()
+            ),
+        );
         return Vec::new();
     }
     println!(
@@ -128,7 +149,12 @@ pub(super) fn verify_spec(
         run.review.source_root,
     );
     if !result.completed {
-        record_gap(coverage, "spec_verify", "verification_incomplete", "No valid verdicts were returned for the acceptance criteria.".into());
+        record_gap(
+            coverage,
+            "spec_verify",
+            "verification_incomplete",
+            "No valid verdicts were returned for the acceptance criteria.".into(),
+        );
     }
     for criterion in &result.results {
         use autoreview_schema::CriterionVerdict::*;
@@ -155,10 +181,14 @@ pub(super) fn unavailable_reason(run: &ModelRun<'_>, costs: &ModelCosts) -> Opti
 
 fn read_spec(repo: &Path) -> anyhow::Result<Option<autoreview_schema::AcceptanceSpec>> {
     match std::fs::read_to_string(repo.join(".autoreview/spec.md")) {
-        Ok(contents) if super::super::super::spec::has_only_declared_removals(&contents) => Ok(None),
-        Ok(contents) => autoreview_core::parse_spec(&contents).map(Some).ok_or_else(|| {
-            anyhow::anyhow!(".autoreview/spec.md requires a title and acceptance criteria.")
-        }),
+        Ok(contents) if super::super::super::spec::has_only_declared_removals(&contents) => {
+            Ok(None)
+        }
+        Ok(contents) => autoreview_core::parse_spec(&contents)
+            .map(Some)
+            .ok_or_else(|| {
+                anyhow::anyhow!(".autoreview/spec.md requires a title and acceptance criteria.")
+            }),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(anyhow::anyhow!("could not read .autoreview/spec.md: {err}")),
     }

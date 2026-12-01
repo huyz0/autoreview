@@ -17,18 +17,49 @@ pub(super) struct File {
 }
 
 pub(super) fn package_alias<'a>(file: &'a File, path: &str, default: &'a str) -> Option<&'a str> {
-    descendants(file.root())
+    import_alias(file.root(), &file.source, path, default)
+}
+
+pub(super) fn import_alias<'a>(
+    root: Node<'_>,
+    source: &'a str,
+    path: &str,
+    default: &'a str,
+) -> Option<&'a str> {
+    descendants(root)
         .filter(|node| node.kind() == "import_spec")
         .find_map(|import| {
-            let value = text(import.child_by_field_name("path")?, &file.source);
+            let value = text(import.child_by_field_name("path")?, source);
             if value.trim_matches(['"', '`']) != path {
                 return None;
             }
             let alias = import
                 .child_by_field_name("name")
-                .map_or(default, |name| text(name, &file.source));
+                .map_or(default, |name| text(name, source));
             (!matches!(alias, "." | "_")).then_some(alias)
         })
+}
+
+pub(super) fn unsigned_integer(mut node: Node<'_>, source: &str) -> Option<u64> {
+    while node.kind() == "parenthesized_expression" {
+        node = children(node).find(|part| part.kind() != "comment")?;
+    }
+    if node.kind() != "int_literal" {
+        return None;
+    }
+    let digits = text(node, source).replace('_', "").to_ascii_lowercase();
+    let (digits, radix) = if let Some(hex) = digits.strip_prefix("0x") {
+        (hex, 16)
+    } else if let Some(octal) = digits.strip_prefix("0o") {
+        (octal, 8)
+    } else if let Some(binary) = digits.strip_prefix("0b") {
+        (binary, 2)
+    } else if digits.len() > 1 && digits.starts_with('0') {
+        (digits.as_str(), 8)
+    } else {
+        (digits.as_str(), 10)
+    };
+    u64::from_str_radix(digits, radix).ok()
 }
 
 pub(super) fn load(root: &Path, directory: &Path) -> Vec<File> {

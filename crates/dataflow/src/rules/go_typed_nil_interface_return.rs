@@ -58,27 +58,51 @@ impl Lattice for NilFacts {
 fn apply(facts: &NilFacts, stmt: &Stmt, summaries: Option<&HashMap<String, bool>>) -> NilFacts {
     let mut out = facts.0.clone();
     match stmt {
-        Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } => {
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::NilLiteral,
+        } => {
             out.insert(lhs.clone(), true);
         }
-        Stmt::Assign { lhs, rhs: RhsShape::Var(v) } => {
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Var(v),
+        } => {
             let val = out.get(v).copied().unwrap_or(false);
             out.insert(lhs.clone(), val);
         }
         Stmt::Assign { lhs, .. } => {
             out.insert(lhs.clone(), false);
         }
-        Stmt::Call { target: crate::cfg::CallTarget::Named(name), assigned_to: Some(v), .. } => {
-            let risky = summaries.and_then(|s| s.get(name)).copied().unwrap_or(false);
+        Stmt::Call {
+            target: crate::cfg::CallTarget::Named(name),
+            assigned_to: Some(v),
+            ..
+        } => {
+            let risky = summaries
+                .and_then(|s| s.get(name))
+                .copied()
+                .unwrap_or(false);
             out.insert(v.clone(), risky);
         }
-        Stmt::Call { assigned_to: Some(v), .. } => {
+        Stmt::Call {
+            assigned_to: Some(v),
+            ..
+        } => {
             out.insert(v.clone(), false);
         }
-        Stmt::Guard { var, op: GuardOp::NotEqual, against: GuardAgainst::Nil } => {
+        Stmt::Guard {
+            var,
+            op: GuardOp::NotEqual,
+            against: GuardAgainst::Nil,
+        } => {
             out.insert(var.clone(), false);
         }
-        Stmt::Guard { var, op: GuardOp::Equal, against: GuardAgainst::Nil } => {
+        Stmt::Guard {
+            var,
+            op: GuardOp::Equal,
+            against: GuardAgainst::Nil,
+        } => {
             out.insert(var.clone(), true);
         }
         _ => {}
@@ -86,15 +110,24 @@ fn apply(facts: &NilFacts, stmt: &Stmt, summaries: Option<&HashMap<String, bool>
     NilFacts(out)
 }
 
-fn solve_and_walk(cfg: &Cfg<Stmt>, summaries: Option<&HashMap<String, bool>>) -> Vec<(NodeId, usize, String)> {
+fn solve_and_walk(
+    cfg: &Cfg<Stmt>,
+    summaries: Option<&HashMap<String, bool>>,
+) -> Vec<(NodeId, usize, String)> {
     // Returns every `(node, stmt_index, var)` at which a `Return { value:
     // Some(var) }` is reached with `var` currently tracked as nil-possible.
-    let out_facts = solver::solve(cfg, |_id, node: &CfgNode<Stmt>, in_fact: &NilFacts| node.stmts.iter().fold(in_fact.clone(), |acc, stmt| apply(&acc, stmt, summaries)));
+    let out_facts = solver::solve(cfg, |_id, node: &CfgNode<Stmt>, in_fact: &NilFacts| {
+        node.stmts
+            .iter()
+            .fold(in_fact.clone(), |acc, stmt| apply(&acc, stmt, summaries))
+    });
 
     let mut hits = Vec::new();
     for (node_id, node) in cfg.nodes.iter().enumerate() {
         let preds = cfg.predecessors(node_id);
-        let mut facts = preds.iter().fold(NilFacts::bottom(), |acc, &p| acc.join(&out_facts[p]));
+        let mut facts = preds
+            .iter()
+            .fold(NilFacts::bottom(), |acc, &p| acc.join(&out_facts[p]));
         for (stmt_idx, stmt) in node.stmts.iter().enumerate() {
             if let Stmt::Return { value: Some(v) } = stmt {
                 if facts.0.get(v).copied().unwrap_or(false) {
@@ -125,8 +158,18 @@ pub struct TypedNilInterfaceReturnHit {
 /// `error` return. `summaries` should map function name → `may return a
 /// nil typed pointer`, from [`compute_summary`] over every other
 /// same-file function.
-pub fn check(cfg: &Cfg<Stmt>, summaries: &HashMap<String, bool>) -> Vec<TypedNilInterfaceReturnHit> {
-    solve_and_walk(cfg, Some(summaries)).into_iter().map(|(node, _stmt_idx, var)| TypedNilInterfaceReturnHit { var, node, source_line: cfg.nodes[node].source_line }).collect()
+pub fn check(
+    cfg: &Cfg<Stmt>,
+    summaries: &HashMap<String, bool>,
+) -> Vec<TypedNilInterfaceReturnHit> {
+    solve_and_walk(cfg, Some(summaries))
+        .into_iter()
+        .map(|(node, _stmt_idx, var)| TypedNilInterfaceReturnHit {
+            var,
+            node,
+            source_line: cfg.nodes[node].source_line,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -135,13 +178,18 @@ mod tests {
     use crate::lower::go::lower_function;
 
     fn lower(source: &str, fn_name: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
         let fn_node = root
             .named_children(&mut cursor)
-            .find(|n| n.kind() == "function_declaration" && n.child_by_field_name("name").is_some_and(|name| name.utf8_text(source.as_bytes()).unwrap() == fn_name))
+            .find(|n| {
+                n.kind() == "function_declaration"
+                    && n.child_by_field_name("name")
+                        .is_some_and(|name| name.utf8_text(source.as_bytes()).unwrap() == fn_name)
+            })
             .unwrap_or_else(|| panic!("no function named {fn_name} found"));
         lower_function(source.as_bytes(), fn_node)
     }
@@ -167,13 +215,20 @@ mod tests {
     fn flags_the_interprocedural_case_a_risky_helper_returned_as_error() {
         let src = "package p\nfunc helper() *myError {\n\tvar e *myError\n\treturn e\n}\nfunc Do() error {\n\te := helper()\n\treturn e\n}\n";
         let helper_cfg = lower(src, "helper");
-        assert!(compute_summary(&helper_cfg), "helper's own summary should be risky");
+        assert!(
+            compute_summary(&helper_cfg),
+            "helper's own summary should be risky"
+        );
 
         let mut summaries = HashMap::new();
         summaries.insert("helper".to_string(), true);
         let do_cfg = lower(src, "Do");
         let hits = check(&do_cfg, &summaries);
-        assert_eq!(hits.len(), 1, "got: {hits:#?} — same-function heuristic structurally couldn't see this");
+        assert_eq!(
+            hits.len(),
+            1,
+            "got: {hits:#?} — same-function heuristic structurally couldn't see this"
+        );
         assert_eq!(hits[0].var, "e");
     }
 

@@ -122,10 +122,22 @@ impl HistoryStore {
         // above is a no-op against an already-existing table, so these
         // columns need their own add-if-missing step. Errors (column already
         // present) are expected and ignored.
-        let _ = self.conn.execute("ALTER TABLE findings ADD COLUMN title TEXT NOT NULL DEFAULT ''", []);
-        let _ = self.conn.execute("ALTER TABLE findings ADD COLUMN message TEXT NOT NULL DEFAULT ''", []);
-        let _ = self.conn.execute("ALTER TABLE feedback ADD COLUMN title TEXT NOT NULL DEFAULT ''", []);
-        let _ = self.conn.execute("ALTER TABLE feedback ADD COLUMN message TEXT NOT NULL DEFAULT ''", []);
+        let _ = self.conn.execute(
+            "ALTER TABLE findings ADD COLUMN title TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = self.conn.execute(
+            "ALTER TABLE findings ADD COLUMN message TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = self.conn.execute(
+            "ALTER TABLE feedback ADD COLUMN title TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = self.conn.execute(
+            "ALTER TABLE feedback ADD COLUMN message TEXT NOT NULL DEFAULT ''",
+            [],
+        );
         Ok(())
     }
 
@@ -164,7 +176,11 @@ impl HistoryStore {
     /// `fingerprints_for_run` on the result, to know what the *previous*
     /// review on this repo already reported.
     pub fn most_recent_run_id(&self) -> anyhow::Result<Option<String>> {
-        let result = self.conn.query_row("SELECT run_id FROM findings ORDER BY created_at DESC LIMIT 1", [], |row| row.get::<_, String>(0));
+        let result = self.conn.query_row(
+            "SELECT run_id FROM findings ORDER BY created_at DESC LIMIT 1",
+            [],
+            |row| row.get::<_, String>(0),
+        );
         match result {
             Ok(run_id) => Ok(Some(run_id)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
@@ -174,8 +190,13 @@ impl HistoryStore {
 
     /// All fingerprints recorded for a given run — used with
     /// `most_recent_run_id` to build the baseline set for `--incremental`.
-    pub fn fingerprints_for_run(&self, run_id: &str) -> anyhow::Result<std::collections::HashSet<String>> {
-        let mut stmt = self.conn.prepare("SELECT DISTINCT fingerprint FROM findings WHERE run_id = ?1")?;
+    pub fn fingerprints_for_run(
+        &self,
+        run_id: &str,
+    ) -> anyhow::Result<std::collections::HashSet<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT DISTINCT fingerprint FROM findings WHERE run_id = ?1")?;
         let rows = stmt.query_map([run_id], |row| row.get::<_, String>(0))?;
         let mut set = std::collections::HashSet::new();
         for row in rows {
@@ -198,7 +219,9 @@ impl HistoryStore {
                     fingerprint: row.get(0)?,
                     category: row.get(1)?,
                     severity: row.get(2)?,
-                    rule_id_or_tool: row.get::<_, Option<String>>(3)?.unwrap_or_else(|| row.get::<_, String>(4).unwrap_or_default()),
+                    rule_id_or_tool: row
+                        .get::<_, Option<String>>(3)?
+                        .unwrap_or_else(|| row.get::<_, String>(4).unwrap_or_default()),
                     title: row.get(5)?,
                     message: row.get(6)?,
                 })
@@ -214,7 +237,14 @@ impl HistoryStore {
     /// Appends a feedback row — insert-only, mirroring the event log's
     /// append-only design (see `event_log.rs`): feedback is never a mutation
     /// of the original finding row, only a new fact recorded alongside it.
-    pub fn record_feedback(&self, finding_id: &str, lookup: &FindingLookup, verdict: FeedbackVerdict, note: Option<&str>, created_at: &str) -> anyhow::Result<()> {
+    pub fn record_feedback(
+        &self,
+        finding_id: &str,
+        lookup: &FindingLookup,
+        verdict: FeedbackVerdict,
+        note: Option<&str>,
+        created_at: &str,
+    ) -> anyhow::Result<()> {
         self.conn.execute(
             "INSERT INTO feedback (finding_id, fingerprint, category, rule_id_or_aspect, severity, verdict, note, created_at, title, message)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -231,7 +261,13 @@ impl HistoryStore {
     pub fn fp_feedback_with_notes(&self) -> anyhow::Result<Vec<FpFeedbackRow>> {
         let mut stmt = self.conn.prepare("SELECT category, rule_id_or_aspect, title, message, note FROM feedback WHERE verdict = 'false_positive' AND note IS NOT NULL AND note != ''")?;
         let rows = stmt.query_map([], |row| {
-            Ok(FpFeedbackRow { category: row.get(0)?, rule_id_or_aspect: row.get(1)?, title: row.get(2)?, message: row.get(3)?, note: row.get(4)? })
+            Ok(FpFeedbackRow {
+                category: row.get(0)?,
+                rule_id_or_aspect: row.get(1)?,
+                title: row.get(2)?,
+                message: row.get(3)?,
+                note: row.get(4)?,
+            })
         })?;
         let mut result = Vec::new();
         for row in rows {
@@ -251,7 +287,14 @@ impl HistoryStore {
              FROM findings f JOIN feedback fb ON fb.fingerprint = f.fingerprint
              WHERE f.run_id = ?1",
         )?;
-        let rows = stmt.query_map([run_id], |row| Ok(KnownVerdict { title: row.get(0)?, message: row.get(1)?, fingerprint: row.get(2)?, verdict: row.get(3)? }))?;
+        let rows = stmt.query_map([run_id], |row| {
+            Ok(KnownVerdict {
+                title: row.get(0)?,
+                message: row.get(1)?,
+                fingerprint: row.get(2)?,
+                verdict: row.get(3)?,
+            })
+        })?;
         let mut result = Vec::new();
         for row in rows {
             result.push(row?);
@@ -306,7 +349,13 @@ impl HistoryStore {
     /// Insert-only, same append-only shape as `record_feedback`; a
     /// fingerprint can accumulate multiple embedding rows over time (e.g.
     /// re-computed with a different model) without needing an update path.
-    pub fn record_embedding(&self, fingerprint: &str, verdict: FeedbackVerdict, embedding: &[f32], created_at: &str) -> anyhow::Result<()> {
+    pub fn record_embedding(
+        &self,
+        fingerprint: &str,
+        verdict: FeedbackVerdict,
+        embedding: &[f32],
+        created_at: &str,
+    ) -> anyhow::Result<()> {
         let bytes = crate::agents::embedding::embedding_to_bytes(embedding);
         self.conn.execute(
             "INSERT INTO embeddings (fingerprint, verdict, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
@@ -331,16 +380,25 @@ impl HistoryStore {
     /// arbitrary cutoff.
     const MAX_SCANNED_EMBEDDINGS: u32 = 2_000;
 
-    pub fn count_similar_embeddings(&self, embedding: &[f32], verdicts: &[FeedbackVerdict], threshold: f64) -> anyhow::Result<u32> {
+    pub fn count_similar_embeddings(
+        &self,
+        embedding: &[f32],
+        verdicts: &[FeedbackVerdict],
+        threshold: f64,
+    ) -> anyhow::Result<u32> {
         let placeholders = verdicts.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
         let sql = format!("SELECT fingerprint, embedding FROM embeddings WHERE verdict IN ({placeholders}) ORDER BY id DESC LIMIT {}", Self::MAX_SCANNED_EMBEDDINGS);
         let mut stmt = self.conn.prepare(&sql)?;
         let params: Vec<&str> = verdicts.iter().map(|v| v.as_str()).collect();
-        let rows = stmt.query_map(rusqlite::params_from_iter(params), |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)))?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(params), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+        })?;
         let mut matched: std::collections::HashSet<String> = std::collections::HashSet::new();
         for row in rows {
             let (fingerprint, bytes) = row?;
-            let Ok(stored) = crate::agents::embedding::embedding_from_bytes(&bytes) else { continue };
+            let Ok(stored) = crate::agents::embedding::embedding_from_bytes(&bytes) else {
+                continue;
+            };
             if crate::agents::embedding::cosine_similarity(embedding, &stored) >= threshold {
                 matched.insert(fingerprint);
             }
@@ -353,7 +411,12 @@ impl HistoryStore {
     /// this on every shadow firing is safe and idempotent. `initial_status`
     /// is normally `"shadow"`; a rule already tracked keeps its existing
     /// status untouched.
-    pub fn ensure_rule_tracked(&self, rule_id: &str, initial_status: &str, valid_from: &str) -> anyhow::Result<()> {
+    pub fn ensure_rule_tracked(
+        &self,
+        rule_id: &str,
+        initial_status: &str,
+        valid_from: &str,
+    ) -> anyhow::Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO rules (id, status, firings, agent_agreed, agent_disagreed, valid_from) VALUES (?1, ?2, 0, 0, 0, ?3)",
             rusqlite::params![rule_id, initial_status, valid_from],
@@ -370,7 +433,16 @@ impl HistoryStore {
     // (matches the INSERT below) — none of them naturally group into a
     // struct without inventing one just to satisfy this lint's count.
     #[allow(clippy::too_many_arguments)]
-    pub fn record_shadow_firing(&self, rule_id: &str, fingerprint: &str, run_id: &str, location_path: &str, location_line: u32, agreement: &str, created_at: &str) -> anyhow::Result<()> {
+    pub fn record_shadow_firing(
+        &self,
+        rule_id: &str,
+        fingerprint: &str,
+        run_id: &str,
+        location_path: &str,
+        location_line: u32,
+        agreement: &str,
+        created_at: &str,
+    ) -> anyhow::Result<()> {
         self.conn.execute(
             "INSERT INTO shadow_firings (rule_id, fingerprint, run_id, location_path, location_line, agreement, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             rusqlite::params![rule_id, fingerprint, run_id, location_path, location_line, agreement, created_at],
@@ -413,16 +485,31 @@ impl HistoryStore {
     /// firings in one large commit isn't the same evidence as 20 firings
     /// spread across 20 reviews.
     pub fn distinct_shadow_run_count(&self, rule_id: &str) -> anyhow::Result<usize> {
-        let count: i64 = self.conn.query_row("SELECT COUNT(DISTINCT run_id) FROM shadow_firings WHERE rule_id = ?1", [rule_id], |row| row.get(0))?;
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(DISTINCT run_id) FROM shadow_firings WHERE rule_id = ?1",
+            [rule_id],
+            |row| row.get(0),
+        )?;
         Ok(count as usize)
     }
 
     /// Recent firings for a rule, most recent first — the listing
     /// `rules shadow-log <ruleId>` shows for human spot-checking.
-    pub fn recent_shadow_firings(&self, rule_id: &str, limit: u32) -> anyhow::Result<Vec<ShadowFiringRow>> {
+    pub fn recent_shadow_firings(
+        &self,
+        rule_id: &str,
+        limit: u32,
+    ) -> anyhow::Result<Vec<ShadowFiringRow>> {
         let mut stmt = self.conn.prepare("SELECT fingerprint, run_id, location_path, location_line, agreement, created_at FROM shadow_firings WHERE rule_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2")?;
         let rows = stmt.query_map(rusqlite::params![rule_id, limit], |row| {
-            Ok(ShadowFiringRow { fingerprint: row.get(0)?, run_id: row.get(1)?, location_path: row.get(2)?, location_line: row.get(3)?, agreement: row.get(4)?, created_at: row.get(5)? })
+            Ok(ShadowFiringRow {
+                fingerprint: row.get(0)?,
+                run_id: row.get(1)?,
+                location_path: row.get(2)?,
+                location_line: row.get(3)?,
+                agreement: row.get(4)?,
+                created_at: row.get(5)?,
+            })
         })?;
         let mut result = Vec::new();
         for row in rows {
@@ -439,7 +526,11 @@ impl HistoryStore {
     /// isn't evidence the rule itself misjudged the code shape the way a
     /// real false positive is (see `FeedbackVerdict`'s own doc comment).
     pub fn count_fp_feedback_for_rule(&self, rule_id: &str) -> anyhow::Result<u32> {
-        Ok(self.conn.query_row("SELECT COUNT(*) FROM feedback WHERE rule_id_or_aspect = ?1 AND verdict = ?2", rusqlite::params![rule_id, FeedbackVerdict::FalsePositive.as_str()], |row| row.get(0))?)
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM feedback WHERE rule_id_or_aspect = ?1 AND verdict = ?2",
+            rusqlite::params![rule_id, FeedbackVerdict::FalsePositive.as_str()],
+            |row| row.get(0),
+        )?)
     }
 
     /// Flips a rule's lifecycle status in place (`"shadow"` <-> `"promoted"`)
@@ -447,7 +538,10 @@ impl HistoryStore {
     /// gate. Does not touch firing counters; those keep accumulating across
     /// a promote/demote cycle so agreement history isn't lost on demotion.
     pub fn set_rule_status(&self, rule_id: &str, status: &str) -> anyhow::Result<()> {
-        self.conn.execute("UPDATE rules SET status = ?2 WHERE id = ?1", rusqlite::params![rule_id, status])?;
+        self.conn.execute(
+            "UPDATE rules SET status = ?2 WHERE id = ?1",
+            rusqlite::params![rule_id, status],
+        )?;
         Ok(())
     }
 
@@ -458,7 +552,10 @@ impl HistoryStore {
     /// outright (not just demoted from promoted back to shadow, which
     /// keeps the row live via `set_rule_status` alone).
     pub fn invalidate_rule(&self, rule_id: &str, invalid_at: &str) -> anyhow::Result<()> {
-        self.conn.execute("UPDATE rules SET invalid_at = ?2 WHERE id = ?1", rusqlite::params![rule_id, invalid_at])?;
+        self.conn.execute(
+            "UPDATE rules SET invalid_at = ?2 WHERE id = ?1",
+            rusqlite::params![rule_id, invalid_at],
+        )?;
         Ok(())
     }
 
@@ -470,7 +567,13 @@ impl HistoryStore {
     /// pre-evolution baseline, `"1"`, `"2"`, ... for each approved
     /// proposal) — `INSERT OR REPLACE` so re-recording an existing version
     /// (shouldn't normally happen) overwrites rather than erroring.
-    pub fn record_skill_version(&self, aspect: &str, version: &str, source: &str, valid_from: &str) -> anyhow::Result<()> {
+    pub fn record_skill_version(
+        &self,
+        aspect: &str,
+        version: &str,
+        source: &str,
+        valid_from: &str,
+    ) -> anyhow::Result<()> {
         self.conn.execute(
             "INSERT OR REPLACE INTO skill_versions (aspect, version, source, valid_from) VALUES (?1, ?2, ?3, ?4)",
             rusqlite::params![aspect, version, source, valid_from],
@@ -482,13 +585,25 @@ impl HistoryStore {
     /// none has ever been snapshotted (the aspect has never gone through
     /// `skills review --approve`).
     pub fn latest_skill_version(&self, aspect: &str) -> anyhow::Result<Option<i64>> {
-        Ok(self.conn.query_row("SELECT MAX(CAST(version AS INTEGER)) FROM skill_versions WHERE aspect = ?1", [aspect], |row| row.get(0))?)
+        Ok(self.conn.query_row(
+            "SELECT MAX(CAST(version AS INTEGER)) FROM skill_versions WHERE aspect = ?1",
+            [aspect],
+            |row| row.get(0),
+        )?)
     }
 
     /// The full `instructions.md` snapshot recorded for `(aspect, version)`,
     /// or `None` if that exact version was never recorded.
-    pub fn skill_version_source(&self, aspect: &str, version: &str) -> anyhow::Result<Option<String>> {
-        let result = self.conn.query_row("SELECT source FROM skill_versions WHERE aspect = ?1 AND version = ?2", rusqlite::params![aspect, version], |row| row.get(0));
+    pub fn skill_version_source(
+        &self,
+        aspect: &str,
+        version: &str,
+    ) -> anyhow::Result<Option<String>> {
+        let result = self.conn.query_row(
+            "SELECT source FROM skill_versions WHERE aspect = ?1 AND version = ?2",
+            rusqlite::params![aspect, version],
+            |row| row.get(0),
+        );
         match result {
             Ok(source) => Ok(Some(source)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
@@ -511,17 +626,27 @@ impl HistoryStore {
 
     #[cfg(test)]
     pub fn count_findings(&self) -> anyhow::Result<i64> {
-        Ok(self.conn.query_row("SELECT COUNT(*) FROM findings", [], |row| row.get(0))?)
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM findings", [], |row| row.get(0))?)
     }
 
     #[cfg(test)]
     pub fn count_findings_for_run(&self, run_id: &str) -> anyhow::Result<i64> {
-        Ok(self.conn.query_row("SELECT COUNT(*) FROM findings WHERE run_id = ?1", [run_id], |row| row.get(0))?)
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM findings WHERE run_id = ?1",
+            [run_id],
+            |row| row.get(0),
+        )?)
     }
 
     #[cfg(test)]
     pub fn count_feedback_for_fingerprint(&self, fingerprint: &str) -> anyhow::Result<i64> {
-        Ok(self.conn.query_row("SELECT COUNT(*) FROM feedback WHERE fingerprint = ?1", [fingerprint], |row| row.get(0))?)
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM feedback WHERE fingerprint = ?1",
+            [fingerprint],
+            |row| row.get(0),
+        )?)
     }
 }
 
@@ -602,7 +727,13 @@ mod tests {
 
     fn make_agent_finding(fingerprint: &str, title: &str, message: &str) -> Finding {
         let mut finding = make_finding(fingerprint);
-        finding.source = FindingSource { kind: FindingSourceKind::Agent, tool: "claude".into(), rule_id: None, aspect: Some("correctness".into()), backend: None };
+        finding.source = FindingSource {
+            kind: FindingSourceKind::Agent,
+            tool: "claude".into(),
+            rule_id: None,
+            aspect: Some("correctness".into()),
+            backend: None,
+        };
         finding.title = title.to_string();
         finding.message = message.to_string();
         finding
@@ -613,7 +744,12 @@ mod tests {
     }
 
     fn make_report_at(run_id: &str, findings: Vec<Finding>, created_at: &str) -> ReviewReport {
-        ReviewReport { run_id: run_id.into(), created_at: created_at.into(), findings, ..autoreview_test_support::sample_review_report() }
+        ReviewReport {
+            run_id: run_id.into(),
+            created_at: created_at.into(),
+            findings,
+            ..autoreview_test_support::sample_review_report()
+        }
     }
 
     #[test]
@@ -636,8 +772,12 @@ mod tests {
     #[test]
     fn multiple_runs_accumulate_rather_than_overwrite() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
-        store.record_run(&make_report("run-2", vec![make_finding("b")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
+        store
+            .record_run(&make_report("run-2", vec![make_finding("b")]))
+            .unwrap();
         assert_eq!(store.count_findings().unwrap(), 2);
         assert_eq!(store.count_findings_for_run("run-1").unwrap(), 1);
         assert_eq!(store.count_findings_for_run("run-2").unwrap(), 1);
@@ -647,15 +787,22 @@ mod tests {
     fn open_creates_the_db_file_on_disk_at_the_given_path() {
         let dir = tempfile::tempdir().unwrap();
         let store = HistoryStore::open(dir.path()).unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
         assert!(dir.path().join("index.db").exists());
     }
 
     #[test]
     fn find_finding_by_id_resolves_a_recorded_finding() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
-        let lookup = store.find_finding_by_id("f-a").unwrap().expect("finding should be found");
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
+        let lookup = store
+            .find_finding_by_id("f-a")
+            .unwrap()
+            .expect("finding should be found");
         assert_eq!(lookup.fingerprint, "a");
         assert_eq!(lookup.category, "correctness");
         assert_eq!(lookup.severity, "medium");
@@ -665,16 +812,31 @@ mod tests {
     #[test]
     fn find_finding_by_id_returns_none_for_an_unknown_id() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
-        assert!(store.find_finding_by_id("f-does-not-exist").unwrap().is_none());
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
+        assert!(store
+            .find_finding_by_id("f-does-not-exist")
+            .unwrap()
+            .is_none());
     }
 
     #[test]
     fn record_feedback_inserts_a_row_without_touching_the_findings_table() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
         let lookup = store.find_finding_by_id("f-a").unwrap().unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::FalsePositive, Some("intentional pattern here"), "2026-07-12T00:00:00Z").unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::FalsePositive,
+                Some("intentional pattern here"),
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
         assert_eq!(store.count_feedback_for_fingerprint("a").unwrap(), 1);
         assert_eq!(store.count_findings().unwrap(), 1);
     }
@@ -682,10 +844,28 @@ mod tests {
     #[test]
     fn record_feedback_accumulates_multiple_verdicts_for_the_same_finding() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
         let lookup = store.find_finding_by_id("f-a").unwrap().unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::FalsePositive, None, "2026-07-12T00:00:00Z").unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::FalsePositive, None, "2026-07-13T00:00:00Z").unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::FalsePositive,
+                None,
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::FalsePositive,
+                None,
+                "2026-07-13T00:00:00Z",
+            )
+            .unwrap();
         assert_eq!(store.count_feedback_for_fingerprint("a").unwrap(), 2);
     }
 
@@ -698,24 +878,66 @@ mod tests {
     #[test]
     fn most_recent_run_id_picks_the_latest_by_created_at() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report_at("run-1", vec![make_finding("a")], "2026-07-10T00:00:00Z")).unwrap();
-        store.record_run(&make_report_at("run-2", vec![make_finding("b")], "2026-07-12T00:00:00Z")).unwrap();
-        assert_eq!(store.most_recent_run_id().unwrap(), Some("run-2".to_string()));
+        store
+            .record_run(&make_report_at(
+                "run-1",
+                vec![make_finding("a")],
+                "2026-07-10T00:00:00Z",
+            ))
+            .unwrap();
+        store
+            .record_run(&make_report_at(
+                "run-2",
+                vec![make_finding("b")],
+                "2026-07-12T00:00:00Z",
+            ))
+            .unwrap();
+        assert_eq!(
+            store.most_recent_run_id().unwrap(),
+            Some("run-2".to_string())
+        );
     }
 
     #[test]
     fn fingerprints_for_run_returns_only_that_runs_fingerprints() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report_at("run-1", vec![make_finding("a"), make_finding("b")], "2026-07-10T00:00:00Z")).unwrap();
-        store.record_run(&make_report_at("run-2", vec![make_finding("c")], "2026-07-12T00:00:00Z")).unwrap();
+        store
+            .record_run(&make_report_at(
+                "run-1",
+                vec![make_finding("a"), make_finding("b")],
+                "2026-07-10T00:00:00Z",
+            ))
+            .unwrap();
+        store
+            .record_run(&make_report_at(
+                "run-2",
+                vec![make_finding("c")],
+                "2026-07-12T00:00:00Z",
+            ))
+            .unwrap();
         let fps = store.fingerprints_for_run("run-1").unwrap();
-        assert_eq!(fps, std::collections::HashSet::from(["a".to_string(), "b".to_string()]));
+        assert_eq!(
+            fps,
+            std::collections::HashSet::from(["a".to_string(), "b".to_string()])
+        );
     }
 
     #[test]
     fn agent_findings_for_mining_returns_only_agent_sourced_findings() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a"), make_agent_finding("b", "Missing null check", "Parameter x is not null-checked before use")])).unwrap();
+        store
+            .record_run(&make_report(
+                "run-1",
+                vec![
+                    make_finding("a"),
+                    make_agent_finding(
+                        "b",
+                        "Missing null check",
+                        "Parameter x is not null-checked before use",
+                    ),
+                ],
+            ))
+            .unwrap();
         let mined = store.agent_findings_for_mining().unwrap();
         assert_eq!(mined.len(), 1);
         assert_eq!(mined[0].fingerprint, "b");
@@ -725,24 +947,74 @@ mod tests {
     #[test]
     fn count_similar_embeddings_counts_only_vectors_above_the_threshold() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_embedding("a", FeedbackVerdict::FalsePositive, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        store.record_embedding("b", FeedbackVerdict::FalsePositive, &[0.0, 1.0], "2026-07-12T00:00:00Z").unwrap();
-        assert_eq!(store.count_similar_embeddings(&[1.0, 0.0], &[FeedbackVerdict::FalsePositive], 0.9).unwrap(), 1);
+        store
+            .record_embedding(
+                "a",
+                FeedbackVerdict::FalsePositive,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_embedding(
+                "b",
+                FeedbackVerdict::FalsePositive,
+                &[0.0, 1.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .count_similar_embeddings(&[1.0, 0.0], &[FeedbackVerdict::FalsePositive], 0.9)
+                .unwrap(),
+            1
+        );
     }
 
     #[test]
     fn count_similar_embeddings_ignores_a_different_verdict() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_embedding("a", FeedbackVerdict::TruePositive, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        assert_eq!(store.count_similar_embeddings(&[1.0, 0.0], &[FeedbackVerdict::FalsePositive], 0.9).unwrap(), 0);
+        store
+            .record_embedding(
+                "a",
+                FeedbackVerdict::TruePositive,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .count_similar_embeddings(&[1.0, 0.0], &[FeedbackVerdict::FalsePositive], 0.9)
+                .unwrap(),
+            0
+        );
     }
 
     #[test]
     fn count_similar_embeddings_counts_each_matching_fingerprint_once() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_embedding("a", FeedbackVerdict::FalsePositive, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        store.record_embedding("a", FeedbackVerdict::FalsePositive, &[1.0, 0.01], "2026-07-13T00:00:00Z").unwrap();
-        assert_eq!(store.count_similar_embeddings(&[1.0, 0.0], &[FeedbackVerdict::FalsePositive], 0.9).unwrap(), 1);
+        store
+            .record_embedding(
+                "a",
+                FeedbackVerdict::FalsePositive,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_embedding(
+                "a",
+                FeedbackVerdict::FalsePositive,
+                &[1.0, 0.01],
+                "2026-07-13T00:00:00Z",
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .count_similar_embeddings(&[1.0, 0.0], &[FeedbackVerdict::FalsePositive], 0.9)
+                .unwrap(),
+            1
+        );
     }
 
     #[test]
@@ -752,20 +1024,62 @@ mod tests {
         // finding was correct, so they must all count toward the same
         // "tp-like" bucket.
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_embedding("a", FeedbackVerdict::TruePositive, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        store.record_embedding("b", FeedbackVerdict::AcceptedRisk, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        store.record_embedding("c", FeedbackVerdict::FixInFollowup, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        store.record_embedding("d", FeedbackVerdict::DoesntApply, &[1.0, 0.0], "2026-07-12T00:00:00Z").unwrap();
-        let tp_like = &[FeedbackVerdict::TruePositive, FeedbackVerdict::AcceptedRisk, FeedbackVerdict::FixInFollowup];
-        assert_eq!(store.count_similar_embeddings(&[1.0, 0.0], tp_like, 0.9).unwrap(), 3, "DoesntApply must not count toward the tp-like bucket");
+        store
+            .record_embedding(
+                "a",
+                FeedbackVerdict::TruePositive,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_embedding(
+                "b",
+                FeedbackVerdict::AcceptedRisk,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_embedding(
+                "c",
+                FeedbackVerdict::FixInFollowup,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_embedding(
+                "d",
+                FeedbackVerdict::DoesntApply,
+                &[1.0, 0.0],
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        let tp_like = &[
+            FeedbackVerdict::TruePositive,
+            FeedbackVerdict::AcceptedRisk,
+            FeedbackVerdict::FixInFollowup,
+        ];
+        assert_eq!(
+            store
+                .count_similar_embeddings(&[1.0, 0.0], tp_like, 0.9)
+                .unwrap(),
+            3,
+            "DoesntApply must not count toward the tp-like bucket"
+        );
     }
 
     #[test]
     fn ensure_rule_tracked_is_idempotent_and_does_not_reset_status() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z").unwrap();
+        store
+            .ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z")
+            .unwrap();
         store.set_rule_status("go-example", "promoted").unwrap();
-        store.ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z").unwrap();
+        store
+            .ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z")
+            .unwrap();
         let state = store.rule_state("go-example").unwrap().unwrap();
         assert_eq!(state.status, "promoted");
     }
@@ -773,12 +1087,24 @@ mod tests {
     #[test]
     fn invalidate_rule_sets_invalid_at_without_touching_status() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z").unwrap();
-        assert!(store.rule_state("go-example").unwrap().unwrap().invalid_at.is_none());
-        store.invalidate_rule("go-example", "2026-07-10T00:00:00Z").unwrap();
+        store
+            .ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z")
+            .unwrap();
+        assert!(store
+            .rule_state("go-example")
+            .unwrap()
+            .unwrap()
+            .invalid_at
+            .is_none());
+        store
+            .invalidate_rule("go-example", "2026-07-10T00:00:00Z")
+            .unwrap();
         let state = store.rule_state("go-example").unwrap().unwrap();
         assert_eq!(state.invalid_at.as_deref(), Some("2026-07-10T00:00:00Z"));
-        assert_eq!(state.status, "shadow", "invalidating must not change the status column");
+        assert_eq!(
+            state.status, "shadow",
+            "invalidating must not change the status column"
+        );
     }
 
     #[test]
@@ -790,31 +1116,77 @@ mod tests {
     #[test]
     fn record_and_read_back_a_skill_version() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_skill_version("correctness", "0", "baseline instructions", "2026-07-01T00:00:00Z").unwrap();
-        store.record_skill_version("correctness", "1", "baseline instructions\n\nnew guidance line", "2026-07-02T00:00:00Z").unwrap();
+        store
+            .record_skill_version(
+                "correctness",
+                "0",
+                "baseline instructions",
+                "2026-07-01T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_skill_version(
+                "correctness",
+                "1",
+                "baseline instructions\n\nnew guidance line",
+                "2026-07-02T00:00:00Z",
+            )
+            .unwrap();
 
         assert_eq!(store.latest_skill_version("correctness").unwrap(), Some(1));
-        assert_eq!(store.skill_version_source("correctness", "0").unwrap().as_deref(), Some("baseline instructions"));
-        assert_eq!(store.skill_version_source("correctness", "1").unwrap().as_deref(), Some("baseline instructions\n\nnew guidance line"));
-        assert_eq!(store.skill_version_source("correctness", "2").unwrap(), None);
+        assert_eq!(
+            store
+                .skill_version_source("correctness", "0")
+                .unwrap()
+                .as_deref(),
+            Some("baseline instructions")
+        );
+        assert_eq!(
+            store
+                .skill_version_source("correctness", "1")
+                .unwrap()
+                .as_deref(),
+            Some("baseline instructions\n\nnew guidance line")
+        );
+        assert_eq!(
+            store.skill_version_source("correctness", "2").unwrap(),
+            None
+        );
     }
 
     #[test]
     fn list_skill_versions_orders_numerically_not_lexically() {
         let store = HistoryStore::open_in_memory().unwrap();
         for v in ["0", "1", "2", "10"] {
-            store.record_skill_version("correctness", v, "x", "2026-07-01T00:00:00Z").unwrap();
+            store
+                .record_skill_version("correctness", v, "x", "2026-07-01T00:00:00Z")
+                .unwrap();
         }
-        let versions: Vec<String> = store.list_skill_versions("correctness").unwrap().into_iter().map(|(v, _)| v).collect();
-        assert_eq!(versions, vec!["0", "1", "2", "10"], "numeric ordering must put 10 after 2, not between 1 and 2 lexically");
+        let versions: Vec<String> = store
+            .list_skill_versions("correctness")
+            .unwrap()
+            .into_iter()
+            .map(|(v, _)| v)
+            .collect();
+        assert_eq!(
+            versions,
+            vec!["0", "1", "2", "10"],
+            "numeric ordering must put 10 after 2, not between 1 and 2 lexically"
+        );
     }
 
     #[test]
     fn different_aspects_track_versions_independently() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_skill_version("correctness", "0", "a", "2026-07-01T00:00:00Z").unwrap();
-        store.record_skill_version("security", "0", "b", "2026-07-01T00:00:00Z").unwrap();
-        store.record_skill_version("security", "1", "b2", "2026-07-02T00:00:00Z").unwrap();
+        store
+            .record_skill_version("correctness", "0", "a", "2026-07-01T00:00:00Z")
+            .unwrap();
+        store
+            .record_skill_version("security", "0", "b", "2026-07-01T00:00:00Z")
+            .unwrap();
+        store
+            .record_skill_version("security", "1", "b2", "2026-07-02T00:00:00Z")
+            .unwrap();
         assert_eq!(store.latest_skill_version("correctness").unwrap(), Some(0));
         assert_eq!(store.latest_skill_version("security").unwrap(), Some(1));
     }
@@ -822,10 +1194,42 @@ mod tests {
     #[test]
     fn record_shadow_firing_updates_counters_and_appends_a_log_row() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z").unwrap();
-        store.record_shadow_firing("go-example", "fp1", "run-1", "a.go", 10, "agreed", "2026-07-02T00:00:00Z").unwrap();
-        store.record_shadow_firing("go-example", "fp2", "run-2", "b.go", 20, "disagreed", "2026-07-03T00:00:00Z").unwrap();
-        store.record_shadow_firing("go-example", "fp3", "run-2", "c.go", 30, "no_signal", "2026-07-03T00:00:00Z").unwrap();
+        store
+            .ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z")
+            .unwrap();
+        store
+            .record_shadow_firing(
+                "go-example",
+                "fp1",
+                "run-1",
+                "a.go",
+                10,
+                "agreed",
+                "2026-07-02T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_shadow_firing(
+                "go-example",
+                "fp2",
+                "run-2",
+                "b.go",
+                20,
+                "disagreed",
+                "2026-07-03T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_shadow_firing(
+                "go-example",
+                "fp3",
+                "run-2",
+                "c.go",
+                30,
+                "no_signal",
+                "2026-07-03T00:00:00Z",
+            )
+            .unwrap();
 
         let state = store.rule_state("go-example").unwrap().unwrap();
         assert_eq!(state.firings, 3);
@@ -847,12 +1251,38 @@ mod tests {
     #[test]
     fn count_fp_feedback_for_rule_counts_only_fp_verdicts_for_that_rule() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
         let lookup = store.find_finding_by_id("f-a").unwrap().unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::FalsePositive, None, "2026-07-12T00:00:00Z").unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::TruePositive, None, "2026-07-13T00:00:00Z").unwrap();
-        assert_eq!(store.count_fp_feedback_for_rule("go-no-self-comparison").unwrap(), 1);
-        assert_eq!(store.count_fp_feedback_for_rule("some-other-rule").unwrap(), 0);
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::FalsePositive,
+                None,
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::TruePositive,
+                None,
+                "2026-07-13T00:00:00Z",
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .count_fp_feedback_for_rule("go-no-self-comparison")
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store.count_fp_feedback_for_rule("some-other-rule").unwrap(),
+            0
+        );
     }
 
     #[test]
@@ -863,23 +1293,75 @@ mod tests {
         // the code shape, so it must never count toward the demotion gate
         // the way a real `FalsePositive` does.
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
         let lookup = store.find_finding_by_id("f-a").unwrap().unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::DoesntApply, None, "2026-07-12T00:00:00Z").unwrap();
-        store.record_feedback("f-a", &lookup, FeedbackVerdict::DoesntApply, None, "2026-07-13T00:00:00Z").unwrap();
-        assert_eq!(store.count_fp_feedback_for_rule("go-no-self-comparison").unwrap(), 0);
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::DoesntApply,
+                None,
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &lookup,
+                FeedbackVerdict::DoesntApply,
+                None,
+                "2026-07-13T00:00:00Z",
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .count_fp_feedback_for_rule("go-no-self-comparison")
+                .unwrap(),
+            0
+        );
     }
 
     #[test]
     fn fp_feedback_with_notes_excludes_unnoted_and_non_fp_feedback() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a"), make_finding("b"), make_finding("c")])).unwrap();
+        store
+            .record_run(&make_report(
+                "run-1",
+                vec![make_finding("a"), make_finding("b"), make_finding("c")],
+            ))
+            .unwrap();
         let a = store.find_finding_by_id("f-a").unwrap().unwrap();
         let b = store.find_finding_by_id("f-b").unwrap().unwrap();
         let c = store.find_finding_by_id("f-c").unwrap().unwrap();
-        store.record_feedback("f-a", &a, FeedbackVerdict::FalsePositive, Some("intentional pattern here"), "2026-07-12T00:00:00Z").unwrap();
-        store.record_feedback("f-b", &b, FeedbackVerdict::FalsePositive, None, "2026-07-12T00:00:00Z").unwrap();
-        store.record_feedback("f-c", &c, FeedbackVerdict::TruePositive, Some("real bug"), "2026-07-12T00:00:00Z").unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &a,
+                FeedbackVerdict::FalsePositive,
+                Some("intentional pattern here"),
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_feedback(
+                "f-b",
+                &b,
+                FeedbackVerdict::FalsePositive,
+                None,
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
+        store
+            .record_feedback(
+                "f-c",
+                &c,
+                FeedbackVerdict::TruePositive,
+                Some("real bug"),
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
 
         let rows = store.fp_feedback_with_notes().unwrap();
         assert_eq!(rows.len(), 1);
@@ -889,9 +1371,22 @@ mod tests {
     #[test]
     fn known_verdicts_for_run_joins_findings_with_their_feedback() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a"), make_finding("b")])).unwrap();
+        store
+            .record_run(&make_report(
+                "run-1",
+                vec![make_finding("a"), make_finding("b")],
+            ))
+            .unwrap();
         let a = store.find_finding_by_id("f-a").unwrap().unwrap();
-        store.record_feedback("f-a", &a, FeedbackVerdict::FalsePositive, None, "2026-07-12T00:00:00Z").unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &a,
+                FeedbackVerdict::FalsePositive,
+                None,
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
 
         let known = store.known_verdicts_for_run("run-1").unwrap();
         assert_eq!(known.len(), 1, "only 'a' has feedback recorded");
@@ -902,10 +1397,22 @@ mod tests {
     #[test]
     fn runs_with_known_verdicts_returns_only_runs_with_feedback() {
         let store = HistoryStore::open_in_memory().unwrap();
-        store.record_run(&make_report("run-1", vec![make_finding("a")])).unwrap();
-        store.record_run(&make_report("run-2", vec![make_finding("b")])).unwrap();
+        store
+            .record_run(&make_report("run-1", vec![make_finding("a")]))
+            .unwrap();
+        store
+            .record_run(&make_report("run-2", vec![make_finding("b")]))
+            .unwrap();
         let a = store.find_finding_by_id("f-a").unwrap().unwrap();
-        store.record_feedback("f-a", &a, FeedbackVerdict::TruePositive, None, "2026-07-12T00:00:00Z").unwrap();
+        store
+            .record_feedback(
+                "f-a",
+                &a,
+                FeedbackVerdict::TruePositive,
+                None,
+                "2026-07-12T00:00:00Z",
+            )
+            .unwrap();
 
         let runs = store.runs_with_known_verdicts().unwrap();
         assert_eq!(runs, vec!["run-1".to_string()]);

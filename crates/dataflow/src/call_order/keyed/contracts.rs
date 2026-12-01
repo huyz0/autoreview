@@ -33,7 +33,9 @@ impl Engine<'_, '_, '_, '_> {
         site: Option<&CallSite>,
         state: &mut State<'_>,
     ) {
-        let Some((plan, site)) = self.program.frames[frame].plan.as_ref().zip(site) else { return };
+        let Some((plan, site)) = self.program.frames[frame].plan.as_ref().zip(site) else {
+            return;
+        };
         if !allows_unresolved_transfer(plan, name, site, &state.values) {
             return;
         }
@@ -50,10 +52,14 @@ impl Engine<'_, '_, '_, '_> {
 }
 
 fn allows_unresolved_transfer(
-    plan: &crate::call_order::plan::Plan<'_, '_>, name: &str, site: &CallSite,
+    plan: &crate::call_order::plan::Plan<'_, '_>,
+    name: &str,
+    site: &CallSite,
     values: &super::Values,
 ) -> bool {
-    let Some(contract) = &plan.spec.contract else { return false };
+    let Some(contract) = &plan.spec.contract else {
+        return false;
+    };
     let method = name.rsplit('.').next().unwrap_or(name);
     contract.mode == ContractMode::MustComplete
         && !plan.is_completion(name, site.start, values)

@@ -11,9 +11,9 @@ mod syntax;
 #[cfg(test)]
 mod test_support;
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
 #[cfg(test)]
 use std::collections::BTreeSet;
+use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use crate::cfg::{Cfg, EdgeKind, NodeId, Stmt};
 
@@ -29,11 +29,11 @@ pub use sources::{discover_factory_sources, FactorySourceDiscovery};
 mod checks;
 mod opaque;
 mod partial;
-pub(super) use checks::{check_units, check_units_with_spans};
 #[cfg(test)]
 use checks::check_units_with_components;
 #[cfg(test)]
 use checks::check_units_with_sources;
+pub(super) use checks::{check_units, check_units_with_spans};
 
 type Live = HashSet<Place>;
 
@@ -77,7 +77,12 @@ impl Analysis {
         self.record(&seed, &mut |node, origin, used| {
             // A finally block or a closure called twice has multiple CFG paths to its site.
             origins
-                .entry((origin.path.clone(), origin.start, origin.component, origin.calls.clone()))
+                .entry((
+                    origin.path.clone(),
+                    origin.start,
+                    origin.component,
+                    origin.calls.clone(),
+                ))
                 .and_modify(|(_, _, live)| *live |= used)
                 .or_insert_with(|| (node, origin.clone(), used));
         });
@@ -107,13 +112,26 @@ impl Analysis {
         let mut origins = BTreeMap::new();
         let live = self.record(&seed, &mut |_, origin, used| {
             origins
-                .entry((origin.path.clone(), origin.start, origin.component, origin.calls.clone()))
+                .entry((
+                    origin.path.clone(),
+                    origin.start,
+                    origin.component,
+                    origin.calls.clone(),
+                ))
                 .and_modify(|(_, previous)| *previous |= used)
                 .or_insert_with(|| (origin.clone(), used));
         });
         let mut opaque_origins = BTreeMap::new();
         let opaque_live = self.opaque_record(&seed, &mut |_, origin| {
-            opaque_origins.insert((origin.path.clone(), origin.start, origin.component, origin.calls.clone()), origin.clone());
+            opaque_origins.insert(
+                (
+                    origin.path.clone(),
+                    origin.start,
+                    origin.component,
+                    origin.calls.clone(),
+                ),
+                origin.clone(),
+            );
         });
         HelperOutcome {
             parameters: parameters
@@ -123,7 +141,10 @@ impl Analysis {
             unobserved_parameters: vec![None; parameters.len()],
             conditional_parameters: None,
             origins: origins.into_values().collect(),
-            opaque_parameters: parameters.iter().map(|parameter| parameter.is_none_or(|place| opaque_live.contains(&place))).collect(),
+            opaque_parameters: parameters
+                .iter()
+                .map(|parameter| parameter.is_none_or(|place| opaque_live.contains(&place)))
+                .collect(),
             opaque_origins: opaque_origins.into_values().collect(),
         }
     }
@@ -266,7 +287,9 @@ fn transfer(
             }
             Effect::OpaqueRead(_) => {}
             Effect::OpaqueOnly(_) => {}
-            Effect::ObservedOnly(nested) => transfer(nested, live, closures, observe.as_deref_mut()),
+            Effect::ObservedOnly(nested) => {
+                transfer(nested, live, closures, observe.as_deref_mut())
+            }
             Effect::Write(writes) => {
                 transfer_writes(writes, live, observe.as_deref_mut());
             }
@@ -327,95 +350,263 @@ mod tests {
 
     #[test]
     fn call_site_sources_flow_through_helpers_without_matching_other_calls() {
-        let source = "function helper() { return acquire(); } function run() { helper(); unrelated(); }";
-        test_support::with_program((Language::TypeScript, ContractLanguage::Web), source, ("unused", "missing"), |program, units| {
-            let spec = program.frames[0].plan.as_ref().unwrap().spec;
-            let offset = source.find("acquire()").unwrap();
-            let sources = BTreeMap::from([(0, BTreeSet::from([offset]))]);
-            let (hits, exhausted, _) = check_units_with_sources(spec, units, &sources);
-            assert!(!exhausted);
-            assert_eq!(hits.len(), 1);
-            assert_eq!(hits[0].trigger_call, "acquire");
-            assert!(check_units_with_sources(spec, units, &BTreeMap::new()).0.is_empty());
-        });
+        let source =
+            "function helper() { return acquire(); } function run() { helper(); unrelated(); }";
+        test_support::with_program(
+            (Language::TypeScript, ContractLanguage::Web),
+            source,
+            ("unused", "missing"),
+            |program, units| {
+                let spec = program.frames[0].plan.as_ref().unwrap().spec;
+                let offset = source.find("acquire()").unwrap();
+                let sources = BTreeMap::from([(0, BTreeSet::from([offset]))]);
+                let (hits, exhausted, _) = check_units_with_sources(spec, units, &sources);
+                assert!(!exhausted);
+                assert_eq!(hits.len(), 1);
+                assert_eq!(hits[0].trigger_call, "acquire");
+                assert!(check_units_with_sources(spec, units, &BTreeMap::new())
+                    .0
+                    .is_empty());
+            },
+        );
     }
 
     #[test]
     fn call_site_source_is_clean_when_its_value_is_observed() {
         let source = "function run() { const value = acquire(); consume(value); }";
-        test_support::with_program((Language::TypeScript, ContractLanguage::Web), source, ("unused", "missing"), |program, units| {
-            let spec = program.frames[0].plan.as_ref().unwrap().spec;
-            let sources = BTreeMap::from([(0, BTreeSet::from([source.find("acquire()").unwrap()]))]);
-            assert!(check_units_with_sources(spec, units, &sources).0.is_empty());
-        });
+        test_support::with_program(
+            (Language::TypeScript, ContractLanguage::Web),
+            source,
+            ("unused", "missing"),
+            |program, units| {
+                let spec = program.frames[0].plan.as_ref().unwrap().spec;
+                let sources =
+                    BTreeMap::from([(0, BTreeSet::from([source.find("acquire()").unwrap()]))]);
+                assert!(check_units_with_sources(spec, units, &sources).0.is_empty());
+            },
+        );
     }
 
     #[test]
     fn verified_go_tuple_components_track_the_error_independently() {
         let source = "package p\nfunc dropped() { value, _ := acquire(); _ = value }\nfunc used() { _, err := acquire(); if err != nil { return } }\nfunc overwritten() { _, err := acquire(); err = nil; if err != nil { return } }\nfunc both() { _, first, second := two(); if first != nil { return }; _ = second }\n";
-        test_support::with_program((Language::Go, ContractLanguage::Go), source, ("unused", "missing"), |program, units| {
-            let spec = program.frames[0].plan.as_ref().unwrap().spec;
-            let mut offsets = BTreeSet::new();
-            let mut shapes = BTreeMap::new();
-            for (start, _) in source.match_indices("acquire()") {
+        test_support::with_program(
+            (Language::Go, ContractLanguage::Go),
+            source,
+            ("unused", "missing"),
+            |program, units| {
+                let spec = program.frames[0].plan.as_ref().unwrap().spec;
+                let mut offsets = BTreeSet::new();
+                let mut shapes = BTreeMap::new();
+                for (start, _) in source.match_indices("acquire()") {
+                    offsets.insert(start);
+                    shapes.insert(
+                        start,
+                        super::super::ResultComponents {
+                            count: 2,
+                            indices: vec![1],
+                        },
+                    );
+                }
+                let start = source.find("two()").unwrap();
                 offsets.insert(start);
-                shapes.insert(start, super::super::ResultComponents { count: 2, indices: vec![1] });
-            }
-            let start = source.find("two()").unwrap();
-            offsets.insert(start);
-            shapes.insert(start, super::super::ResultComponents { count: 3, indices: vec![1, 2] });
-            let (hits, exhausted, limits) = check_units_with_components(spec, units, &BTreeMap::from([(0, offsets)]), &BTreeMap::from([(0, shapes)]));
-            assert!(!exhausted && limits.is_empty());
-            assert_eq!(hits.iter().map(|hit| hit.source_line).collect::<Vec<_>>(), [2, 4, 5]);
-            let invalid = FactorySourceDiscovery { spans: BTreeMap::new(), candidates: BTreeMap::from([(0, BTreeSet::from([start]))]), limitations: Vec::new() };
-            let bad = BTreeMap::from([(0, BTreeMap::from([(start, super::super::ResultComponents { count: 2, indices: vec![2] })]))]);
-            let result = super::super::check_keyed_units_with_verified_components(spec, units, invalid, &bad);
-            assert!(result.hits.is_empty());
-            assert!(result.limitations.iter().any(|item| item.reason == "invalid_result_components"));
-        });
+                shapes.insert(
+                    start,
+                    super::super::ResultComponents {
+                        count: 3,
+                        indices: vec![1, 2],
+                    },
+                );
+                let (hits, exhausted, limits) = check_units_with_components(
+                    spec,
+                    units,
+                    &BTreeMap::from([(0, offsets)]),
+                    &BTreeMap::from([(0, shapes)]),
+                );
+                assert!(!exhausted && limits.is_empty());
+                assert_eq!(
+                    hits.iter().map(|hit| hit.source_line).collect::<Vec<_>>(),
+                    [2, 4, 5]
+                );
+                let invalid = FactorySourceDiscovery {
+                    spans: BTreeMap::new(),
+                    candidates: BTreeMap::from([(0, BTreeSet::from([start]))]),
+                    limitations: Vec::new(),
+                };
+                let bad = BTreeMap::from([(
+                    0,
+                    BTreeMap::from([(
+                        start,
+                        super::super::ResultComponents {
+                            count: 2,
+                            indices: vec![2],
+                        },
+                    )]),
+                )]);
+                let result = super::super::check_keyed_units_with_verified_components(
+                    spec, units, invalid, &bad,
+                );
+                assert!(result.hits.is_empty());
+                assert!(result
+                    .limitations
+                    .iter()
+                    .any(|item| item.reason == "invalid_result_components"));
+            },
+        );
     }
 
     #[test]
     fn verified_sources_in_unreachable_dependency_frames_do_not_block_entries() {
         use crate::call_order::KeyedFunction;
-        let texts = ["package p\nfunc root() { unrelated() }\n", "package p\nfunc unrelated() { switch dynamic() { case 1: acquire() } }\n"];
-        let trees: Vec<_> = texts.iter().map(|source| autoreview_langsupport::parser_for(Language::Go).unwrap().parse(source, None).unwrap()).collect();
-        let nodes: Vec<_> = trees.iter().map(|tree| tree.root_node().named_children(&mut tree.root_node().walk()).find(|node| node.kind() == "function_declaration").unwrap()).collect();
-        let graphs: Vec<_> = nodes.iter().zip(texts).map(|(node, source)| crate::lower::keyed_variant(Language::Go, source.as_bytes(), *node)).collect();
-        let functions: Vec<_> = nodes.iter().zip(&graphs).map(|(node, graph)| [KeyedFunction { node: *node, graph }]).collect();
-        let units = [KeyedUnit { path: "root.go", source: texts[0].as_bytes(), functions: &functions[0], imports: &[], exports: &[], entry: true }, KeyedUnit { path: "dependency.go", source: texts[1].as_bytes(), functions: &functions[1], imports: &[], exports: &[], entry: false }];
-        test_support::with_program((Language::Go, ContractLanguage::Go), "package p\nfunc dummy() {}", ("unused", "missing"), |program, _| {
-            let spec = program.frames[0].plan.as_ref().unwrap().spec;
-            let offsets = BTreeMap::from([(1, BTreeSet::from([texts[1].find("acquire()").unwrap()]))]);
-            assert!(check_units_with_sources(spec, &units, &offsets).2.is_empty());
-            let imports = [crate::call_order::KeyedImport { local: String::new(), path: "dependency.go".into(), name: None, owner: None, exported: false }];
-            let connected = [KeyedUnit { path: "root.go", source: texts[0].as_bytes(), functions: &functions[0], imports: &imports, exports: &[], entry: true }, KeyedUnit { path: "dependency.go", source: texts[1].as_bytes(), functions: &functions[1], imports: &[], exports: &[], entry: false }];
-            assert!(check_units_with_sources(spec, &connected, &offsets).2.iter().any(|issue| issue.reason == "verified_source_unmodeled"));
-            let entries = [KeyedUnit { entry: true, ..units[1] }];
-            let root_offsets = BTreeMap::from([(0, BTreeSet::from([texts[1].find("acquire()").unwrap()]))]);
-            assert!(check_units_with_sources(spec, &entries, &root_offsets).2.iter().any(|issue| issue.reason == "verified_source_unmodeled"));
-        });
+        let texts = [
+            "package p\nfunc root() { unrelated() }\n",
+            "package p\nfunc unrelated() { switch dynamic() { case 1: acquire() } }\n",
+        ];
+        let trees: Vec<_> = texts
+            .iter()
+            .map(|source| {
+                autoreview_langsupport::parser_for(Language::Go)
+                    .unwrap()
+                    .parse(source, None)
+                    .unwrap()
+            })
+            .collect();
+        let nodes: Vec<_> = trees
+            .iter()
+            .map(|tree| {
+                tree.root_node()
+                    .named_children(&mut tree.root_node().walk())
+                    .find(|node| node.kind() == "function_declaration")
+                    .unwrap()
+            })
+            .collect();
+        let graphs: Vec<_> = nodes
+            .iter()
+            .zip(texts)
+            .map(|(node, source)| {
+                crate::lower::keyed_variant(Language::Go, source.as_bytes(), *node).unwrap()
+            })
+            .collect();
+        let functions: Vec<_> = nodes
+            .iter()
+            .zip(&graphs)
+            .map(|(node, graph)| [KeyedFunction { node: *node, graph }])
+            .collect();
+        let units = [
+            KeyedUnit {
+                path: "root.go",
+                source: texts[0].as_bytes(),
+                functions: &functions[0],
+                imports: &[],
+                exports: &[],
+                entry: true,
+            },
+            KeyedUnit {
+                path: "dependency.go",
+                source: texts[1].as_bytes(),
+                functions: &functions[1],
+                imports: &[],
+                exports: &[],
+                entry: false,
+            },
+        ];
+        test_support::with_program(
+            (Language::Go, ContractLanguage::Go),
+            "package p\nfunc dummy() {}",
+            ("unused", "missing"),
+            |program, _| {
+                let spec = program.frames[0].plan.as_ref().unwrap().spec;
+                let offsets =
+                    BTreeMap::from([(1, BTreeSet::from([texts[1].find("acquire()").unwrap()]))]);
+                assert!(check_units_with_sources(spec, &units, &offsets)
+                    .2
+                    .is_empty());
+                let imports = [crate::call_order::KeyedImport {
+                    local: String::new(),
+                    path: "dependency.go".into(),
+                    name: None,
+                    owner: None,
+                    exported: false,
+                }];
+                let connected = [
+                    KeyedUnit {
+                        path: "root.go",
+                        source: texts[0].as_bytes(),
+                        functions: &functions[0],
+                        imports: &imports,
+                        exports: &[],
+                        entry: true,
+                    },
+                    KeyedUnit {
+                        path: "dependency.go",
+                        source: texts[1].as_bytes(),
+                        functions: &functions[1],
+                        imports: &[],
+                        exports: &[],
+                        entry: false,
+                    },
+                ];
+                assert!(check_units_with_sources(spec, &connected, &offsets)
+                    .2
+                    .iter()
+                    .any(|issue| issue.reason == "verified_source_unmodeled"));
+                let entries = [KeyedUnit {
+                    entry: true,
+                    ..units[1]
+                }];
+                let root_offsets =
+                    BTreeMap::from([(0, BTreeSet::from([texts[1].find("acquire()").unwrap()]))]);
+                assert!(check_units_with_sources(spec, &entries, &root_offsets)
+                    .2
+                    .iter()
+                    .any(|issue| issue.reason == "verified_source_unmodeled"));
+            },
+        );
     }
 
     #[test]
     fn supports_pure_literal_switches_but_not_jumps_or_calls() {
         let examples = [
-            (r#"package p
-func f(x string) { switch x { case "p\n", "q": return; default: return } }"#, true),
-            ("package p\nfunc f(x int) { switch x { case 1: fallthrough; default: return } }", false),
-            ("package p\nfunc f(x int) { switch x { case call(): return } }", false),
-            ("package p\nfunc f(x int) { switch x { case 1: break } }", false),
-            ("package p\nfunc f() { switch x := call(); x { case 1: return } }", false),
+            (
+                r#"package p
+func f(x string) { switch x { case "p\n", "q": return; default: return } }"#,
+                true,
+            ),
+            (
+                "package p\nfunc f(x int) { switch x { case 1: fallthrough; default: return } }",
+                false,
+            ),
+            (
+                "package p\nfunc f(x int) { switch x { case call(): return } }",
+                false,
+            ),
+            (
+                "package p\nfunc f(x int) { switch x { case 1: break } }",
+                false,
+            ),
+            (
+                "package p\nfunc f() { switch x := call(); x { case 1: return } }",
+                false,
+            ),
         ];
         for (source, expected) in examples {
-            let tree = autoreview_langsupport::parser_for(Language::Go).unwrap().parse(source, None).unwrap();
+            let tree = autoreview_langsupport::parser_for(Language::Go)
+                .unwrap()
+                .parse(source, None)
+                .unwrap();
             let mut nodes = vec![tree.root_node()];
             let found = loop {
                 let node = nodes.pop().unwrap();
-                if node.kind() == "expression_switch_statement" { break node; }
+                if node.kind() == "expression_switch_statement" {
+                    break node;
+                }
                 nodes.extend(node.named_children(&mut node.walk()));
             };
-            assert_eq!(crate::lower::keyed_flow::supports_go_switch(found), expected, "{source}");
+            assert_eq!(
+                crate::lower::keyed_flow::supports_go_switch(found),
+                expected,
+                "{source}"
+            );
         }
     }
 
@@ -423,17 +614,42 @@ func f(x string) { switch x { case "p\n", "q": return; default: return } }"#, tr
     fn factory_discovery_reports_incomplete_graph_and_inventory() {
         use crate::promise_types::TypeModule;
         let source = "const { value } = source;";
-        let tree = autoreview_langsupport::parser_for(Language::TypeScript).unwrap().parse(source, None).unwrap();
-        let modules = [TypeModule { path: "main.ts", source: source.as_bytes(), root: tree.root_node() }];
-        let units = [KeyedUnit { path: "main.ts", source: source.as_bytes(), functions: &[], imports: &[], exports: &[], entry: true }];
-        test_support::with_program((Language::TypeScript, ContractLanguage::Web), "function dummy() {}", ("unused", "missing"), |program, _| {
-            let spec = program.frames[0].plan.as_ref().unwrap().spec;
-            let incomplete = discover_factory_sources(spec, &modules, &units);
-            assert_eq!(incomplete.limitations[0].reason, "factory_binding_inventory_incomplete");
-            let mismatch = discover_factory_sources(spec, &modules, &[]);
-            assert_eq!(mismatch.limitations[0].reason, "factory_module_graph_incomplete");
-            assert!(mismatch.candidates.is_empty());
-        });
+        let tree = autoreview_langsupport::parser_for(Language::TypeScript)
+            .unwrap()
+            .parse(source, None)
+            .unwrap();
+        let modules = [TypeModule {
+            path: "main.ts",
+            source: source.as_bytes(),
+            root: tree.root_node(),
+        }];
+        let units = [KeyedUnit {
+            path: "main.ts",
+            source: source.as_bytes(),
+            functions: &[],
+            imports: &[],
+            exports: &[],
+            entry: true,
+        }];
+        test_support::with_program(
+            (Language::TypeScript, ContractLanguage::Web),
+            "function dummy() {}",
+            ("unused", "missing"),
+            |program, _| {
+                let spec = program.frames[0].plan.as_ref().unwrap().spec;
+                let incomplete = discover_factory_sources(spec, &modules, &units);
+                assert_eq!(
+                    incomplete.limitations[0].reason,
+                    "factory_binding_inventory_incomplete"
+                );
+                let mismatch = discover_factory_sources(spec, &modules, &[]);
+                assert_eq!(
+                    mismatch.limitations[0].reason,
+                    "factory_module_graph_incomplete"
+                );
+                assert!(mismatch.candidates.is_empty());
+            },
+        );
     }
 
     #[test]
@@ -443,32 +659,135 @@ func f(x string) { switch x { case "p\n", "q": return; default: return } }"#, tr
         let source = "import { upload, unrelated } from './barrel'; function run() { unrelated?.('x'); switch (1) { case 1: break; } upload('outside'); [1].map(() => { upload('x'); upload(); upload(...args); upload?.('x'); }); } function shadow(upload: (x: string) => string) { [1].map(() => { upload('x'); upload?.('x'); upload(...args); }); }";
         let texts = [source, "export * from './binding';", "import create from './factory'; export const upload = create({});", "export default function create(x: object): (ctx: string) => Promise<void> { throw 1; }"];
         let paths = ["caller", "barrel", "binding", "factory"];
-        let trees: Vec<_> = texts.iter().map(|source| autoreview_langsupport::parser_for(Language::TypeScript).unwrap().parse(source, None).unwrap()).collect();
-        let modules: Vec<_> = texts.iter().zip(&trees).zip(paths).map(|((source, tree), path)| TypeModule { path, source: source.as_bytes(), root: tree.root_node() }).collect();
-        let mut nodes: Vec<_> = trees[0].root_node().named_children(&mut trees[0].root_node().walk()).filter(|node| node.kind() == "function_declaration").collect();
+        let trees: Vec<_> = texts
+            .iter()
+            .map(|source| {
+                autoreview_langsupport::parser_for(Language::TypeScript)
+                    .unwrap()
+                    .parse(source, None)
+                    .unwrap()
+            })
+            .collect();
+        let modules: Vec<_> = texts
+            .iter()
+            .zip(&trees)
+            .zip(paths)
+            .map(|((source, tree), path)| TypeModule {
+                path,
+                source: source.as_bytes(),
+                root: tree.root_node(),
+            })
+            .collect();
+        let mut nodes: Vec<_> = trees[0]
+            .root_node()
+            .named_children(&mut trees[0].root_node().walk())
+            .filter(|node| node.kind() == "function_declaration")
+            .collect();
         let mut pending = vec![trees[0].root_node()];
         while let Some(node) = pending.pop() {
-            if node.kind() == "arrow_function" { nodes.push(node); }
+            if node.kind() == "arrow_function" {
+                nodes.push(node);
+            }
             pending.extend(node.named_children(&mut node.walk()));
         }
-        let graphs: Vec<_> = nodes.iter().map(|node| crate::lower::keyed_variant(Language::TypeScript, source.as_bytes(), *node)).collect();
-        let functions: Vec<_> = nodes.iter().zip(&graphs).map(|(node, graph)| KeyedFunction { node: *node, graph }).collect();
-        let imports = [vec![KeyedImport { local: "upload".into(), path: "barrel".into(), name: Some("upload".into()), owner: None, exported: true }, KeyedImport { local: "unrelated".into(), path: "barrel".into(), name: Some("unrelated".into()), owner: None, exported: true }], vec![], vec![KeyedImport { local: "create".into(), path: "factory".into(), name: Some("default".into()), owner: None, exported: true }], vec![]];
-        let exports = [vec![], vec![KeyedExport::Star { path: "binding".into() }], vec![KeyedExport::Named { exported: "upload".into(), local: "upload".into(), path: None }], vec![KeyedExport::Named { exported: "default".into(), local: "create".into(), path: None }]];
-        let units: Vec<_> = modules.iter().enumerate().map(|(i, module)| KeyedUnit { path: module.path, source: module.source, functions: if i == 0 { &functions } else { &[] }, imports: &imports[i], exports: &exports[i], entry: i == 0 }).collect();
-        test_support::with_program((Language::TypeScript, ContractLanguage::Web), "function dummy() {}", ("unused", "missing"), |dummy, _| {
-            let spec = dummy.frames[0].plan.as_ref().unwrap().spec;
-            let discovery = discover_factory_sources(spec, &modules, &units);
-            assert!(discovery.limitations.iter().any(|issue| issue.reason == "promise_type_unresolved"));
-            assert!(discovery.limitations.iter().any(|issue| issue.reason == "factory_flow_unmodeled"));
-            assert_eq!(discovery.limitations.iter().filter(|issue| issue.reason == "factory_call_unmodeled").count(), 2);
-            let offsets = discovery.candidates.get(&0).unwrap().clone();
-            assert_eq!(offsets.len(), 1);
-            let (hits, exhausted, _) = check_units_with_sources(spec, &units, &BTreeMap::from([(0, offsets)]));
-            assert!(!exhausted);
-            assert_eq!(hits.len(), 1);
-            assert_eq!(hits[0].trigger_call, "upload");
-        });
+        let graphs: Vec<_> = nodes
+            .iter()
+            .map(|node| {
+                crate::lower::keyed_variant(Language::TypeScript, source.as_bytes(), *node).unwrap()
+            })
+            .collect();
+        let functions: Vec<_> = nodes
+            .iter()
+            .zip(&graphs)
+            .map(|(node, graph)| KeyedFunction { node: *node, graph })
+            .collect();
+        let imports = [
+            vec![
+                KeyedImport {
+                    local: "upload".into(),
+                    path: "barrel".into(),
+                    name: Some("upload".into()),
+                    owner: None,
+                    exported: true,
+                },
+                KeyedImport {
+                    local: "unrelated".into(),
+                    path: "barrel".into(),
+                    name: Some("unrelated".into()),
+                    owner: None,
+                    exported: true,
+                },
+            ],
+            vec![],
+            vec![KeyedImport {
+                local: "create".into(),
+                path: "factory".into(),
+                name: Some("default".into()),
+                owner: None,
+                exported: true,
+            }],
+            vec![],
+        ];
+        let exports = [
+            vec![],
+            vec![KeyedExport::Star {
+                path: "binding".into(),
+            }],
+            vec![KeyedExport::Named {
+                exported: "upload".into(),
+                local: "upload".into(),
+                path: None,
+            }],
+            vec![KeyedExport::Named {
+                exported: "default".into(),
+                local: "create".into(),
+                path: None,
+            }],
+        ];
+        let units: Vec<_> = modules
+            .iter()
+            .enumerate()
+            .map(|(i, module)| KeyedUnit {
+                path: module.path,
+                source: module.source,
+                functions: if i == 0 { &functions } else { &[] },
+                imports: &imports[i],
+                exports: &exports[i],
+                entry: i == 0,
+            })
+            .collect();
+        test_support::with_program(
+            (Language::TypeScript, ContractLanguage::Web),
+            "function dummy() {}",
+            ("unused", "missing"),
+            |dummy, _| {
+                let spec = dummy.frames[0].plan.as_ref().unwrap().spec;
+                let discovery = discover_factory_sources(spec, &modules, &units);
+                assert!(discovery
+                    .limitations
+                    .iter()
+                    .any(|issue| issue.reason == "promise_type_unresolved"));
+                assert!(discovery
+                    .limitations
+                    .iter()
+                    .any(|issue| issue.reason == "factory_flow_unmodeled"));
+                assert_eq!(
+                    discovery
+                        .limitations
+                        .iter()
+                        .filter(|issue| issue.reason == "factory_call_unmodeled")
+                        .count(),
+                    2
+                );
+                let offsets = discovery.candidates.get(&0).unwrap().clone();
+                assert_eq!(offsets.len(), 1);
+                let (hits, exhausted, _) =
+                    check_units_with_sources(spec, &units, &BTreeMap::from([(0, offsets)]));
+                assert!(!exhausted);
+                assert_eq!(hits.len(), 1);
+                assert_eq!(hits[0].trigger_call, "upload");
+            },
+        );
     }
 
     #[test]
@@ -507,16 +826,29 @@ func f(x string) { switch x { case "p\n", "q": return; default: return } }"#, tr
     fn nested_helper_results_keep_separate_return_demand() {
         let inner = Place::CallResult(50, 59);
         let outer = Place::CallResult(50, 61);
-        let helper = |argument, output| Effect::ApplyHelper(Box::new(HelperCall {
-            arguments: vec![Some(argument)], demand: Demand::Slot(output),
-            when_discarded: vec![false], when_observed: vec![true],
-            unobserved_discarded: vec![None], unobserved_observed: vec![None],
-            guard: None, conditional_discarded: None, conditional_observed: None,
-            origins_discarded: vec![], origins_observed: vec![],
-            opaque_discarded: vec![false], opaque_observed: vec![false],
-            opaque_origins_discarded: vec![], opaque_origins_observed: vec![],
-        }));
-        let effects = [helper(Place::Local(1), inner), helper(Place::Local(2), outer)];
+        let helper = |argument, output| {
+            Effect::ApplyHelper(Box::new(HelperCall {
+                arguments: vec![Some(argument)],
+                demand: Demand::Slot(output),
+                when_discarded: vec![false],
+                when_observed: vec![true],
+                unobserved_discarded: vec![None],
+                unobserved_observed: vec![None],
+                guard: None,
+                conditional_discarded: None,
+                conditional_observed: None,
+                origins_discarded: vec![],
+                origins_observed: vec![],
+                opaque_discarded: vec![false],
+                opaque_observed: vec![false],
+                opaque_origins_discarded: vec![],
+                opaque_origins_observed: vec![],
+            }))
+        };
+        let effects = [
+            helper(Place::Local(1), inner),
+            helper(Place::Local(2), outer),
+        ];
         for (observed, expected, other) in [(inner, 1, 2), (outer, 2, 1)] {
             let mut live = Live::from([observed]);
             transfer(&effects, &mut live, &[], None);

@@ -36,7 +36,9 @@ pub(super) fn straight_line(
         if let Some(result) = check(node, &body.effects[node], hidden) {
             return result;
         }
-        if hidden { return false; }
+        if hidden {
+            return false;
+        }
         let [next] = body.flow.successors[node].as_slice() else {
             return false;
         };

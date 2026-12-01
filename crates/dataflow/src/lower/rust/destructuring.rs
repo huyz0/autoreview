@@ -1,4 +1,7 @@
-use super::{branch_value::{self, Mode}, line, patterns, Bindings, Lower, Node, NodeId};
+use super::{
+    branch_value::{self, Mode},
+    line, patterns, Bindings, Lower, Node, NodeId,
+};
 use crate::cfg::{BindingWrite, IdentityOperand, Stmt};
 use crate::lower::{keyed_syntax, record_evaluation, site::children};
 
@@ -13,8 +16,12 @@ pub(super) enum ValueProjection<'tree> {
     Local(Projection<'tree>),
 }
 
-pub(super) fn value_projection<'tree>(node: Node<'tree>, source: &[u8]) -> Option<ValueProjection<'tree>> {
-    literal_projection(node, source).map(ValueProjection::Literal)
+pub(super) fn value_projection<'tree>(
+    node: Node<'tree>,
+    source: &[u8],
+) -> Option<ValueProjection<'tree>> {
+    literal_projection(node, source)
+        .map(ValueProjection::Literal)
         .or_else(|| local::projection(node, source).map(ValueProjection::Local))
 }
 
@@ -22,15 +29,29 @@ fn is_binding(node: Node<'_>) -> bool {
     matches!(node.kind(), "identifier" | "shorthand_field_identifier")
 }
 
-pub(super) fn projected_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<'tree>>> {
+pub(super) fn projected_bindings<'tree>(
+    node: Node<'tree>,
+    source: &[u8],
+) -> Option<Vec<Node<'tree>>> {
     let pattern = node.child_by_field_name("pattern")?;
-    matches!(pattern.kind(), "tuple_pattern" | "tuple_struct_pattern" | "struct_pattern"
-        | "slice_pattern" | "reference_pattern" | "ref_pattern" | "mut_pattern")
-        .then(|| patterns::projected_names(pattern, source))
-        .flatten()
+    matches!(
+        pattern.kind(),
+        "tuple_pattern"
+            | "tuple_struct_pattern"
+            | "struct_pattern"
+            | "slice_pattern"
+            | "reference_pattern"
+            | "ref_pattern"
+            | "mut_pattern"
+    )
+    .then(|| patterns::projected_names(pattern, source))
+    .flatten()
 }
 
-pub(super) fn declaration_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<'tree>>> {
+pub(super) fn declaration_bindings<'tree>(
+    node: Node<'tree>,
+    source: &[u8],
+) -> Option<Vec<Node<'tree>>> {
     if node.kind() != "let_declaration" || node.child_by_field_name("alternative").is_some() {
         return None;
     }
@@ -38,7 +59,10 @@ pub(super) fn declaration_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> O
     projected_bindings(node, source)
 }
 
-pub(crate) fn iterator_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<'tree>>> {
+pub(crate) fn iterator_bindings<'tree>(
+    node: Node<'tree>,
+    source: &[u8],
+) -> Option<Vec<Node<'tree>>> {
     if node.kind() != "for_expression" {
         return None;
     }
@@ -54,19 +78,32 @@ pub(crate) fn literal_projection<'tree>(
     declaration: Node<'tree>,
     source: &[u8],
 ) -> Option<Vec<(Node<'tree>, Node<'tree>)>> {
-    pattern_projection(declaration, declaration.child_by_field_name("value")?, source)
+    pattern_projection(
+        declaration,
+        declaration.child_by_field_name("value")?,
+        source,
+    )
 }
 
 fn pattern_projection<'tree>(
-    declaration: Node<'tree>, value: Node<'tree>, source: &[u8],
+    declaration: Node<'tree>,
+    value: Node<'tree>,
+    source: &[u8],
 ) -> Option<Projection<'tree>> {
     let pattern = if declaration.kind() == "match_expression" {
         super::match_flow::single_match_pattern(declaration)?
     } else {
         declaration.child_by_field_name("pattern")?
     };
-    if !matches!(pattern.kind(), "tuple_pattern" | "slice_pattern" | "struct_pattern" | "tuple_struct_pattern" | "captured_pattern")
-        || pattern.has_error() || value.has_error()
+    if !matches!(
+        pattern.kind(),
+        "tuple_pattern"
+            | "slice_pattern"
+            | "struct_pattern"
+            | "tuple_struct_pattern"
+            | "captured_pattern"
+    ) || pattern.has_error()
+        || value.has_error()
     {
         return None;
     }
@@ -77,29 +114,51 @@ fn pattern_projection<'tree>(
     pattern_pairs(pattern, value, source, bare_bindings)
 }
 
-fn pattern_pairs<'tree>(pattern: Node<'tree>, value: Node<'tree>, source: &[u8], bare_bindings: bool) -> Option<Projection<'tree>> {
+fn pattern_pairs<'tree>(
+    pattern: Node<'tree>,
+    value: Node<'tree>,
+    source: &[u8],
+    bare_bindings: bool,
+) -> Option<Projection<'tree>> {
     let mut elements = Vec::new();
     project_literal(pattern, value, source, bare_bindings, &mut elements)?;
     Some(elements)
 }
 
-pub(crate) fn projects_constructor_argument(node: Node<'_>, constructor: Node<'_>, source: &[u8]) -> bool {
-    if constructor.child_by_field_name("function").and_then(|path| {
-        super::match_flow::exhaustiveness::tuple_constructor_arity(path, source)
-    }).is_none() {
+pub(crate) fn projects_constructor_argument(
+    node: Node<'_>,
+    constructor: Node<'_>,
+    source: &[u8],
+) -> bool {
+    if constructor
+        .child_by_field_name("function")
+        .and_then(|path| super::match_flow::exhaustiveness::tuple_constructor_arity(path, source))
+        .is_none()
+    {
         return false;
     }
     std::iter::successors(constructor.parent(), |parent| parent.parent())
         .take_while(|parent| !matches!(parent.kind(), "function_item" | "closure_expression"))
-        .filter(|parent| matches!(parent.kind(), "let_declaration" | "let_condition" | "match_expression" | "for_expression"))
+        .filter(|parent| {
+            matches!(
+                parent.kind(),
+                "let_declaration" | "let_condition" | "match_expression" | "for_expression"
+            )
+        })
         .any(|parent| contains_projected_origin(parent, node, source))
 }
 
 fn contains_projected_origin(parent: Node<'_>, origin: Node<'_>, source: &[u8]) -> bool {
     if parent.kind() == "for_expression" {
-        return iteration::plan(parent, source).is_some_and(|plan| plan.items.iter().flatten().any(|(_, value)| *value == origin));
+        return iteration::plan(parent, source).is_some_and(|plan| {
+            plan.items
+                .iter()
+                .flatten()
+                .any(|(_, value)| *value == origin)
+        });
     }
-    literal_projection(parent, source).is_some_and(|parts| parts.iter().any(|(_, value)| *value == origin))
+    literal_projection(parent, source)
+        .is_some_and(|parts| parts.iter().any(|(_, value)| *value == origin))
         || matches!(local::initializer(parent, source), Some(local::Initializer::Snapshot(values)) if values.contains(&origin))
 }
 
@@ -115,9 +174,11 @@ fn project_literal<'tree>(
         return (super::match_flow::simple_value(value, source) && straight_line_element(value))
             .then(|| elements.push((binding, value)));
     }
-    fields::fields(pattern, value, source)?.into_iter().try_for_each(|(binding, value)| {
-        project_literal(binding, value, source, bare_bindings, elements)
-    })
+    fields::fields(pattern, value, source)?
+        .into_iter()
+        .try_for_each(|(binding, value)| {
+            project_literal(binding, value, source, bare_bindings, elements)
+        })
 }
 
 fn literal_binding(pattern: Node<'_>, bare_bindings: bool) -> Option<Node<'_>> {
@@ -137,8 +198,14 @@ fn literal_binding(pattern: Node<'_>, bare_bindings: bool) -> Option<Node<'_>> {
 
 fn straight_line_element(node: Node<'_>) -> bool {
     match node.kind() {
-        "try_expression" | "return_expression" | "break_expression" | "continue_expression"
-        | "if_expression" | "match_expression" | "block" | "macro_invocation" => false,
+        "try_expression"
+        | "return_expression"
+        | "break_expression"
+        | "continue_expression"
+        | "if_expression"
+        | "match_expression"
+        | "block"
+        | "macro_invocation" => false,
         "closure_expression" | "async_block" => true,
         _ => children(node).all(straight_line_element),
     }
@@ -167,16 +234,25 @@ impl Lower<'_> {
         Some(end)
     }
 
-    pub(super) fn keyed_projection<'tree>(&self, node: Node<'tree>) -> Option<ValueProjection<'tree>> {
+    pub(super) fn keyed_projection<'tree>(
+        &self,
+        node: Node<'tree>,
+    ) -> Option<ValueProjection<'tree>> {
         self.cfg.keyed_flow?;
         value_projection(node, self.source)
     }
 
     pub(super) fn lower_pattern_projection(
-        &mut self, declaration: Node<'_>, at: NodeId, names: &mut Bindings, projection: ValueProjection<'_>,
+        &mut self,
+        declaration: Node<'_>,
+        at: NodeId,
+        names: &mut Bindings,
+        projection: ValueProjection<'_>,
     ) -> Option<NodeId> {
         match projection {
-            ValueProjection::Literal(pairs) => self.lower_literal_projection(declaration, at, names, pairs),
+            ValueProjection::Literal(pairs) => {
+                self.lower_literal_projection(declaration, at, names, pairs)
+            }
             ValueProjection::Local(pairs) => {
                 self.bind_staged_pattern(pairs, at, names);
                 Some(at)
@@ -214,23 +290,52 @@ impl Lower<'_> {
         Some(at)
     }
 
-    fn bind_pattern_value(&mut self, binding: Node<'_>, temporary: String, at: NodeId, names: &mut Bindings) {
+    fn bind_pattern_value(
+        &mut self,
+        binding: Node<'_>,
+        temporary: String,
+        at: NodeId,
+        names: &mut Bindings,
+    ) {
         let name = self.text(binding).to_owned();
         names.insert(name.clone(), self.fresh(&name));
         self.rebind_tuple_element(name, binding, Some(IdentityOperand::Binding(temporary)), at);
     }
 
-    fn rebind_tuple_element(&mut self, name: String, node: Node<'_>, value: Option<IdentityOperand>, at: NodeId) {
-        self.cfg.emit(at, Stmt::Rebind(BindingWrite { name, start: node.start_byte(), value }), line(node));
+    fn rebind_tuple_element(
+        &mut self,
+        name: String,
+        node: Node<'_>,
+        value: Option<IdentityOperand>,
+        at: NodeId,
+    ) {
+        self.cfg.emit(
+            at,
+            Stmt::Rebind(BindingWrite {
+                name,
+                start: node.start_byte(),
+                value,
+            }),
+            line(node),
+        );
     }
 }
 
 fn pattern_slot(origin: Node<'_>) -> String {
-    format!("{}-pattern@{}", super::OPERAND_TEMPORARY, origin.start_byte())
+    format!(
+        "{}-pattern@{}",
+        super::OPERAND_TEMPORARY,
+        origin.start_byte()
+    )
 }
 
 impl Lower<'_> {
-    pub(super) fn projected_local(&mut self, node: Node<'_>, at: NodeId, names: &Bindings) -> Option<Option<NodeId>> {
+    pub(super) fn projected_local(
+        &mut self,
+        node: Node<'_>,
+        at: NodeId,
+        names: &Bindings,
+    ) -> Option<Option<NodeId>> {
         self.cfg.keyed_flow?;
         Some(match local::initializer(node, self.source)? {
             local::Initializer::Snapshot(origins) => self.stage_pattern_values(origins, at, names),
@@ -238,7 +343,12 @@ impl Lower<'_> {
         })
     }
 
-    fn stage_pattern_values<'tree>(&mut self, origins: impl IntoIterator<Item = Node<'tree>>, mut at: NodeId, names: &Bindings) -> Option<NodeId> {
+    fn stage_pattern_values<'tree>(
+        &mut self,
+        origins: impl IntoIterator<Item = Node<'tree>>,
+        mut at: NodeId,
+        names: &Bindings,
+    ) -> Option<NodeId> {
         let mut origins = origins.into_iter();
         while let Some(origin) = origins.next() {
             let Some(end) = self.value(Some(origin), at, names, None) else {
@@ -252,7 +362,10 @@ impl Lower<'_> {
     }
 
     fn bind_staged_pattern(&mut self, pairs: Projection<'_>, at: NodeId, names: &mut Bindings) {
-        for (binding, origin) in pairs.into_iter().filter(|(binding, _)| is_binding(*binding)) {
+        for (binding, origin) in pairs
+            .into_iter()
+            .filter(|(binding, _)| is_binding(*binding))
+        {
             self.bind_pattern_value(binding, pattern_slot(origin), at, names);
             record_evaluation(&mut self.cfg, at, binding);
             if let Some(evaluation) = self.cfg.nodes[at].evaluations.last_mut() {

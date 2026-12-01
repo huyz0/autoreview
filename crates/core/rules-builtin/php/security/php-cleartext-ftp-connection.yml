@@ -1,0 +1,46 @@
+id: php-cleartext-ftp-connection
+language: Php
+category: security
+severity: warning
+message: This FTP connection sends data without transport encryption.
+metadata:
+  cwe: [CWE-319]
+  subcategory: [network.insecure-transport]
+  references:
+    - https://www.php.net/manual/en/function.ftp-connect.php
+note: >-
+  Use an approved secure transfer client, such as SFTP with host key verification.
+rule:
+  all:
+    - kind: function_call_expression
+    - any:
+        - has:
+            field: function
+            kind: qualified_name
+            regex: '^(?i:\\ftp_connect)$'
+        - all:
+            - has:
+                field: function
+                kind: name
+                regex: '^(?i:ftp_connect)$'
+            - not:
+                inside:
+                  kind: program
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: namespace_definition
+                      - all:
+                          - kind: function_definition
+                          - has:
+                              field: name
+                              regex: '^(?i:ftp_connect)$'
+                      - all:
+                          - kind: namespace_use_declaration
+                          - regex: '(?is)^use\b.*\bfunction\b.*\bftp_connect\b'
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: variadic_placeholder

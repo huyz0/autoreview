@@ -1,0 +1,29 @@
+id: python-flask-request-to-file-response
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Flask request value selects a file or a serving directory in {sink_call}. Resolve files under a trusted directory and authorize the requested file before returning it.
+note: >-
+  Select files through a server-controlled allowlist, or use send_from_directory
+  with a trusted base directory. The filename can be request-derived when Flask
+  confines it to that directory.
+metadata:
+  cwe: ["CWE-22"]
+  subcategory: ["injection.path"]
+  references:
+    - https://flask.palletsprojects.com/en/stable/api/#flask.send_file
+    - https://flask.palletsprojects.com/en/stable/api/#flask.send_from_directory
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.(globals\.)?request\.(args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get|get_json)$'
+  - readRegex: '^flask\.(globals\.)?request\.(args|form|values|cookies|headers|view_args|json|path|full_path)$'
+sanitizers:
+  - call: werkzeug.safe_join.fixed_directory
+sinks:
+  - callRegex: '^flask\.(helpers\.)?send_file$'
+    argPositions: [0]
+    argKeywords: [path_or_file]
+  - callRegex: '^flask\.(helpers\.)?send_from_directory$'
+    argPositions: [0]
+    argKeywords: [directory]

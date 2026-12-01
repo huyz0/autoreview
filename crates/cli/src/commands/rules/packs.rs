@@ -44,20 +44,27 @@ fn visit_rule_files(dir: &Path, visit: &mut impl FnMut(&Path, anyhow::Result<Str
         if path.is_dir() {
             visit_rule_files(&path, visit);
         } else if is_rule_file(&path) {
-            visit(&path, std::fs::read_to_string(&path).context("could not read file"));
+            visit(
+                &path,
+                std::fs::read_to_string(&path).context("could not read file"),
+            );
         }
     }
 }
 
 fn is_rule_file(path: &Path) -> bool {
-    matches!(path.extension().and_then(|ext| ext.to_str()), Some("yml" | "yaml"))
-        && path.file_name().is_some_and(|name| name != "rulepack.yaml")
+    matches!(
+        path.extension().and_then(|ext| ext.to_str()),
+        Some("yml" | "yaml")
+    ) && path.file_name().is_some_and(|name| name != "rulepack.yaml")
 }
 
 fn count_rule_kinds(pack_root: &Path) -> RuleKindCounts {
     let mut counts = RuleKindCounts::default();
     visit_rule_files(pack_root, &mut |_, contents| {
-        let meta = contents.ok().and_then(|text| serde_yaml::from_str::<MinimalRuleMeta>(&text).ok());
+        let meta = contents
+            .ok()
+            .and_then(|text| serde_yaml::from_str::<MinimalRuleMeta>(&text).ok());
         if let Some(meta) = meta {
             counts.record(&meta.kind);
         }
@@ -74,7 +81,10 @@ pub fn run_rules_packs(repo_root: &std::path::Path) -> anyhow::Result<()> {
     let config_path = autoreview_core::rule_packs_config_path(repo_root);
     let configured = autoreview_core::load_rule_packs_config(&config_path)?;
     if configured.is_empty() {
-        println!("No rule packs registered ({} not found or empty).", config_path.display());
+        println!(
+            "No rule packs registered ({} not found or empty).",
+            config_path.display()
+        );
         return Ok(());
     }
 
@@ -109,7 +119,10 @@ pub fn run_rules_packs(repo_root: &std::path::Path) -> anyhow::Result<()> {
 /// accepts, so a user who'd type it into `git clone <source>` can type the
 /// same thing here.
 fn looks_like_git_source(source: &str) -> bool {
-    source.starts_with("http://") || source.starts_with("https://") || source.starts_with("git@") || source.ends_with(".git")
+    source.starts_with("http://")
+        || source.starts_with("https://")
+        || source.starts_with("git@")
+        || source.ends_with(".git")
 }
 
 /// `autoreview rules packs add <source>` — registers a new external rule
@@ -118,15 +131,26 @@ fn looks_like_git_source(source: &str) -> bool {
 /// (`looks_like_git_source`); the pack's own id comes from its
 /// `rulepack.yaml`, not from an extra flag — resolving the source is what
 /// proves it's a real, valid pack before anything gets written.
-pub fn run_rules_packs_add(repo_root: &std::path::Path, source: &str, shadow: bool) -> anyhow::Result<()> {
+pub fn run_rules_packs_add(
+    repo_root: &std::path::Path,
+    source: &str,
+    shadow: bool,
+) -> anyhow::Result<()> {
     let source_config = if looks_like_git_source(source) {
-        autoreview_schema::RulePackSourceConfig::Git { url: source.to_string(), r#ref: None, subpath: None }
+        autoreview_schema::RulePackSourceConfig::Git {
+            url: source.to_string(),
+            r#ref: None,
+            subpath: None,
+        }
     } else {
-        autoreview_schema::RulePackSourceConfig::Local { path: source.to_string() }
+        autoreview_schema::RulePackSourceConfig::Local {
+            path: source.to_string(),
+        }
     };
 
     let cache_root = autoreview_core::default_rule_packs_cache_root();
-    let (id, local_path) = autoreview_core::discover_pack_source(repo_root, &cache_root, &source_config)?;
+    let (id, local_path) =
+        autoreview_core::discover_pack_source(repo_root, &cache_root, &source_config)?;
 
     let config_path = autoreview_core::rule_packs_config_path(repo_root);
     let mut configured = autoreview_core::load_rule_packs_config(&config_path)?;
@@ -134,14 +158,36 @@ pub fn run_rules_packs_add(repo_root: &std::path::Path, source: &str, shadow: bo
         anyhow::bail!("a pack with id '{id}' is already registered (source: {:?}) — remove it from {} first if you meant to replace it", existing.source, config_path.display());
     }
 
-    let trust = if shadow { autoreview_schema::RulePackTrust::Shadow } else { autoreview_schema::RulePackTrust::Full };
-    let pack = autoreview_core::ResolvedRulePack { id: id.clone(), local_path, trust };
+    let trust = if shadow {
+        autoreview_schema::RulePackTrust::Shadow
+    } else {
+        autoreview_schema::RulePackTrust::Full
+    };
+    let pack = autoreview_core::ResolvedRulePack {
+        id: id.clone(),
+        local_path,
+        trust,
+    };
     autoreview_core::rule_packs::check_new_rule_pack(repo_root, &cache_root, &configured, &pack)?;
-    configured.push(autoreview_schema::RulePackConfig { id: id.clone(), source: source_config, trust: pack.trust });
-    autoreview_core::save_rule_packs_config(&config_path, &autoreview_schema::RulePacksFile { packs: configured })?;
+    configured.push(autoreview_schema::RulePackConfig {
+        id: id.clone(),
+        source: source_config,
+        trust: pack.trust,
+    });
+    autoreview_core::save_rule_packs_config(
+        &config_path,
+        &autoreview_schema::RulePacksFile { packs: configured },
+    )?;
 
-    println!("Registered rule pack '{id}' (resolved to {}).", pack.local_path.display());
-    println!("Wrote {}. Pack trust: {}.", config_path.display(), if shadow { "shadow" } else { "full" });
+    println!(
+        "Registered rule pack '{id}' (resolved to {}).",
+        pack.local_path.display()
+    );
+    println!(
+        "Wrote {}. Pack trust: {}.",
+        config_path.display(),
+        if shadow { "shadow" } else { "full" }
+    );
     Ok(())
 }
 
@@ -166,21 +212,49 @@ struct MinimalThresholdRule {
 /// `autoreview-core` requires), not re-implementing full rule semantics
 /// here. Returns `Err` with a message naming what's missing/malformed.
 pub(in crate::commands) fn validate_rule_file(contents: &str) -> anyhow::Result<(String, String)> {
-    let meta: MinimalRuleMeta = serde_yaml::from_str(contents).map_err(|err| anyhow::anyhow!("not a valid rule file: {err}"))?;
+    let meta: MinimalRuleMeta = serde_yaml::from_str(contents)
+        .map_err(|err| anyhow::anyhow!("not a valid rule file: {err}"))?;
     #[derive(Deserialize)]
-    struct IdOnly {
+    struct RuleIdentity {
         id: String,
+        #[serde(default)]
+        language: String,
     }
-    let id_only: IdOnly = serde_yaml::from_str(contents).map_err(|_| anyhow::anyhow!("missing or empty `id` field"))?;
-    if id_only.id.trim().is_empty() {
+    let identity: RuleIdentity = serde_yaml::from_str(contents)
+        .map_err(|_| anyhow::anyhow!("missing or empty `id` field"))?;
+    if identity.id.trim().is_empty() {
         anyhow::bail!("`id` field is empty");
     }
+    anyhow::ensure!(
+        identity.language != "Python" || matches!(meta.kind.as_str(), "pattern" | "taint"),
+        "Python rules support kind: pattern or taint. Found kind: {}",
+        meta.kind
+    );
+    anyhow::ensure!(
+        !matches!(
+            identity.language.as_str(),
+            "Php" | "CSharp" | "C" | "Elixir" | "Solidity"
+        ) || meta.kind == "pattern",
+        "{} rules support kind: pattern. Found kind: {}",
+        identity.language,
+        meta.kind
+    );
     match meta.kind.as_str() {
         "taint" => {
-            serde_yaml::from_str::<MinimalTaintRule>(contents).map_err(|err| anyhow::anyhow!("kind: taint rule is missing a valid `sinks:` list: {err}"))?;
+            serde_yaml::from_str::<MinimalTaintRule>(contents).map_err(|err| {
+                anyhow::anyhow!("kind: taint rule is missing a valid `sinks:` list: {err}")
+            })?;
+            if identity.language == "Python" {
+                autoreview_core::analyzers::taint_rules::validate_python_taint_rule(contents)?;
+            }
+            if identity.language == "Ruby" {
+                autoreview_core::analyzers::taint_rules::validate_ruby_taint_rule(contents)?;
+            }
         }
         "threshold" => {
-            serde_yaml::from_str::<MinimalThresholdRule>(contents).map_err(|err| anyhow::anyhow!("kind: threshold rule is missing `metric:`/`threshold:`: {err}"))?;
+            serde_yaml::from_str::<MinimalThresholdRule>(contents).map_err(|err| {
+                anyhow::anyhow!("kind: threshold rule is missing `metric:`/`threshold:`: {err}")
+            })?;
         }
         "pattern" => {
             let value: serde_yaml::Value = serde_yaml::from_str(contents)?;
@@ -188,10 +262,14 @@ pub(in crate::commands) fn validate_rule_file(contents: &str) -> anyhow::Result<
                 anyhow::bail!("kind: pattern rule is missing a `rule:` block — ast-grep will reject it at scan time");
             }
         }
-        "call-sequence" => autoreview_core::analyzers::call_order_rules::validate_call_sequence(contents)?,
-        other => anyhow::bail!("unknown `kind: {other}` — expected pattern, taint, threshold, or call-sequence"),
+        "call-sequence" => {
+            autoreview_core::analyzers::call_order_rules::validate_call_sequence(contents)?
+        }
+        other => anyhow::bail!(
+            "unknown `kind: {other}` — expected pattern, taint, threshold, or call-sequence"
+        ),
     }
-    Ok((id_only.id, meta.kind))
+    Ok((identity.id, meta.kind))
 }
 
 #[derive(Default)]
@@ -207,7 +285,11 @@ impl PackValidation {
             Ok((id, kind)) => {
                 self.counts.record(&kind);
                 if let Some(existing) = self.seen_ids.insert(id.clone(), path.to_owned()) {
-                    self.errors.push(format!("{}: duplicate id '{id}' (already declared in {})", path.display(), existing.display()));
+                    self.errors.push(format!(
+                        "{}: duplicate id '{id}' (already declared in {})",
+                        path.display(),
+                        existing.display()
+                    ));
                 }
             }
             Err(error) => self.errors.push(format!("{}: {error}", path.display())),
@@ -226,19 +308,34 @@ pub fn run_rules_packs_validate(pack_path: &std::path::Path) -> anyhow::Result<(
         anyhow::bail!("'{}' is not a directory", pack_path.display());
     }
     let manifest_path = pack_path.join("rulepack.yaml");
-    let manifest_contents = std::fs::read_to_string(&manifest_path).map_err(|err| anyhow::anyhow!("missing or unreadable {}: {err}", manifest_path.display()))?;
-    let manifest: autoreview_schema::RulePackManifest = serde_yaml::from_str(&manifest_contents).map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", manifest_path.display()))?;
+    let manifest_contents = std::fs::read_to_string(&manifest_path).map_err(|err| {
+        anyhow::anyhow!("missing or unreadable {}: {err}", manifest_path.display())
+    })?;
+    let manifest: autoreview_schema::RulePackManifest = serde_yaml::from_str(&manifest_contents)
+        .map_err(|err| anyhow::anyhow!("failed to parse {}: {err}", manifest_path.display()))?;
     if manifest.id.trim().is_empty() {
         anyhow::bail!("{}: `id` field is empty", manifest_path.display());
     }
 
     let mut checks = PackValidation::default();
-    visit_rule_files(pack_path, &mut |path, contents| checks.check(path, contents));
+    visit_rule_files(pack_path, &mut |path, contents| {
+        checks.check(path, contents)
+    });
     let PackValidation { counts, errors, .. } = checks;
 
-    let description = if manifest.description.is_empty() { String::new() } else { format!(" — {}", manifest.description) };
-    println!("Pack '{}' (version {}){description}", manifest.id, manifest.version);
-    println!("  {} pattern, {} taint, {} threshold, {} call-sequence rule(s)", counts.pattern, counts.taint, counts.threshold, counts.call_sequence);
+    let description = if manifest.description.is_empty() {
+        String::new()
+    } else {
+        format!(" — {}", manifest.description)
+    };
+    println!(
+        "Pack '{}' (version {}){description}",
+        manifest.id, manifest.version
+    );
+    println!(
+        "  {} pattern, {} taint, {} threshold, {} call-sequence rule(s)",
+        counts.pattern, counts.taint, counts.threshold, counts.call_sequence
+    );
 
     if errors.is_empty() {
         println!("  no problems found.");
@@ -248,7 +345,12 @@ pub fn run_rules_packs_validate(pack_path: &std::path::Path) -> anyhow::Result<(
         for err in &errors {
             println!("    - {err}");
         }
-        anyhow::bail!("{} validation problem(s) found in {}:\n{}", errors.len(), pack_path.display(), errors.join("\n"));
+        anyhow::bail!(
+            "{} validation problem(s) found in {}:\n{}",
+            errors.len(),
+            pack_path.display(),
+            errors.join("\n")
+        );
     }
 }
 
@@ -260,9 +362,20 @@ pub fn run_rules_packs_validate(pack_path: &std::path::Path) -> anyhow::Result<(
 pub fn run_rules_packs_refresh(repo_root: &std::path::Path) -> anyhow::Result<()> {
     let config_path = autoreview_core::rule_packs_config_path(repo_root);
     let configured = autoreview_core::load_rule_packs_config(&config_path)?;
-    let git_packs: Vec<_> = configured.iter().filter(|p| matches!(p.source, autoreview_schema::RulePackSourceConfig::Git { .. })).collect();
+    let git_packs: Vec<_> = configured
+        .iter()
+        .filter(|p| {
+            matches!(
+                p.source,
+                autoreview_schema::RulePackSourceConfig::Git { .. }
+            )
+        })
+        .collect();
     if git_packs.is_empty() {
-        println!("No git-source rule packs registered ({} has none, or doesn't exist).", config_path.display());
+        println!(
+            "No git-source rule packs registered ({} has none, or doesn't exist).",
+            config_path.display()
+        );
         return Ok(());
     }
 
@@ -271,8 +384,14 @@ pub fn run_rules_packs_refresh(repo_root: &std::path::Path) -> anyhow::Result<()
         match result {
             Ok(refreshed) => match refreshed.before {
                 None => println!("  {id}: cloned fresh at {}", short_sha(&refreshed.after)),
-                Some(before) if before == refreshed.after => println!("  {id}: up to date at {}", short_sha(&refreshed.after)),
-                Some(before) => println!("  {id}: updated {} -> {}", short_sha(&before), short_sha(&refreshed.after)),
+                Some(before) if before == refreshed.after => {
+                    println!("  {id}: up to date at {}", short_sha(&refreshed.after))
+                }
+                Some(before) => println!(
+                    "  {id}: updated {} -> {}",
+                    short_sha(&before),
+                    short_sha(&refreshed.after)
+                ),
             },
             Err(err) => println!("  {id}: failed to refresh: {err}"),
         }
@@ -290,7 +409,11 @@ mod tests {
 
     fn pack_fixture() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("rulepack.yaml"), "id: acme-security\nversion: \"1.0.0\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("rulepack.yaml"),
+            "id: acme-security\nversion: \"1.0.0\"\n",
+        )
+        .unwrap();
         dir
     }
 
@@ -323,14 +446,42 @@ mod tests {
 
     #[test]
     fn validate_reports_a_pattern_rule_missing_its_rule_block() {
-        let err = invalid_rule("id: acme-broken\nlanguage: Go\ncategory: security\nseverity: error\nmessage: m\n");
-        assert!(err.to_string().contains("1 validation problem"), "got: {err}");
+        let err = invalid_rule(
+            "id: acme-broken\nlanguage: Go\ncategory: security\nseverity: error\nmessage: m\n",
+        );
+        assert!(
+            err.to_string().contains("1 validation problem"),
+            "got: {err}"
+        );
     }
 
     #[test]
     fn validate_reports_a_taint_rule_missing_sinks() {
         let err = invalid_rule("id: acme-broken\nkind: taint\nlanguage: Go\ncategory: security\nseverity: error\nmessage: m\nsources:\n  - call: FormValue\n");
-        assert!(err.to_string().contains("1 validation problem"), "got: {err}");
+        assert!(
+            err.to_string().contains("1 validation problem"),
+            "got: {err}"
+        );
+    }
+
+    #[test]
+    fn validates_python_pattern_and_taint_rules() {
+        let pattern = "id: acme-python\nlanguage: Python\nrule:\n  pattern: f()\n";
+        assert_eq!(validate_rule_file(pattern).unwrap().1, "pattern");
+        let taint = "id: acme-python\nlanguage: Python\nkind: taint\nsinks: []\n";
+        assert!(validate_rule_file(taint).is_ok());
+        let parameter = format!("{taint}sources:\n  - parameter: flask-route\n");
+        assert!(validate_rule_file(&parameter).is_ok());
+        let unknown = parameter.replace("flask-route", "unproven-entry");
+        assert!(validate_rule_file(&unknown)
+            .unwrap_err()
+            .to_string()
+            .contains("unknown Python parameter source"));
+        let sequence = "id: acme-python\nlanguage: Python\nkind: call-sequence\n";
+        assert!(validate_rule_file(sequence)
+            .unwrap_err()
+            .to_string()
+            .contains("Python rules support kind: pattern or taint"));
     }
 
     #[test]
@@ -357,14 +508,20 @@ mod tests {
     #[test]
     fn validate_reports_a_call_sequence_rule_missing_unless() {
         let err = invalid_rule("id: acme-broken\nkind: call-sequence\nlanguage: Java\ncategory: correctness\nseverity: error\nmessage: m\nafter:\n  - call: lock\nunless: []\ncheckBeforeReturn: true\n");
-        assert!(err.to_string().contains("1 validation problem"), "got: {err}");
+        assert!(
+            err.to_string().contains("1 validation problem"),
+            "got: {err}"
+        );
         assert!(err.to_string().contains("unless"), "got: {err}");
     }
 
     #[test]
     fn validate_reports_an_unknown_kind_clearly() {
         let err = invalid_rule("id: acme-broken\nkind: made-up-kind\nlanguage: Java\ncategory: correctness\nseverity: error\nmessage: m\n");
-        assert!(err.to_string().contains("unknown `kind: made-up-kind`"), "got: {err}");
+        assert!(
+            err.to_string().contains("unknown `kind: made-up-kind`"),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -374,6 +531,9 @@ mod tests {
         std::fs::write(dir.path().join("b.yml"), "id: acme-dup\nlanguage: Go\ncategory: security\nseverity: error\nmessage: m\nrule:\n  pattern: fmt.Println($$$ARGS)\n").unwrap();
 
         let err = run_rules_packs_validate(dir.path()).unwrap_err();
-        assert!(err.to_string().contains("duplicate id 'acme-dup'"), "got: {err}");
+        assert!(
+            err.to_string().contains("duplicate id 'acme-dup'"),
+            "got: {err}"
+        );
     }
 }

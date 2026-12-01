@@ -39,10 +39,18 @@ impl<'src> Bindings<'src> {
         self.declarations.contains_key(name) && self.resolve(name, start).is_none()
     }
 
-    pub(super) fn visit(&mut self, node: Node<'_>, source: &'src [u8], modeled_write: bool, track_results: bool) {
+    pub(super) fn visit(
+        &mut self,
+        node: Node<'_>,
+        source: &'src [u8],
+        modeled_write: bool,
+        track_results: bool,
+    ) {
         self.record_declarations(node, source, track_results);
         if mutable_reference(node) {
-            if let Some(target) = node.child_by_field_name("value") { self.all_writes.extend(names_in(target, source)); }
+            if let Some(target) = node.child_by_field_name("value") {
+                self.all_writes.extend(names_in(target, source));
+            }
         }
         if let Some(target) = write_target(node, source) {
             self.all_writes.extend(names_in(target, source));
@@ -112,7 +120,8 @@ impl<'src> Bindings<'src> {
             return;
         }
         let targets = declaration_targets(node, source);
-        let single_target = targets.len() == 1 || declares_iteration(node)
+        let single_target = targets.len() == 1
+            || declares_iteration(node)
             || matches!(
                 node.kind(),
                 "parameter_declaration" | "variadic_parameter_declaration"
@@ -128,14 +137,27 @@ impl<'src> Bindings<'src> {
     }
 
     fn record_identity(
-        &mut self, node: Node<'_>, target: Node<'_>, init: Option<Node<'_>>, simple: bool, source: &'src [u8],
+        &mut self,
+        node: Node<'_>,
+        target: Node<'_>,
+        init: Option<Node<'_>>,
+        simple: bool,
+        source: &'src [u8],
     ) {
-        let alias = init.filter(|_| simple).and_then(|value| direct_alias(value, source));
+        let alias = init
+            .filter(|_| simple)
+            .and_then(|value| direct_alias(value, source));
         let visible_at = init.map_or(target.end_byte(), |value| value.end_byte());
         let uncertain = !simple || (alias.is_some() && conditional_var(node));
         for name in names_in(target, source) {
-            let binding = Binding { visible_at, alias: alias.clone() };
-            self.declarations.entry(name).and_modify(|slot| *slot = None).or_insert(Some(binding));
+            let binding = Binding {
+                visible_at,
+                alias: alias.clone(),
+            };
+            self.declarations
+                .entry(name)
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(binding));
             if uncertain {
                 self.writes.insert(name);
             }
@@ -185,7 +207,9 @@ fn declaration(node: Node<'_>) -> Vec<Node<'_>> {
 
 fn declares_iteration(node: Node<'_>) -> bool {
     match node.kind() {
-        "range_clause" => node.children(&mut node.walk()).any(|part| part.kind() == ":="),
+        "range_clause" => node
+            .children(&mut node.walk())
+            .any(|part| part.kind() == ":="),
         "for_in_statement" => node.child_by_field_name("kind").is_some(),
         // Kotlin's variable_declaration already contributes its own binding.
         "enhanced_for_statement" | "for_expression" => true,
@@ -205,7 +229,11 @@ fn initializer(node: Node<'_>) -> Option<Node<'_>> {
                 .last()
                 .filter(|value| *value != node)
         }
-        "variable_declarator" | "let_declaration" if node.child_by_field_name("alternative").is_none() => node.child_by_field_name("value"),
+        "variable_declarator" | "let_declaration"
+            if node.child_by_field_name("alternative").is_none() =>
+        {
+            node.child_by_field_name("value")
+        }
         "var_spec" => single(node.child_by_field_name("value")?),
         _ => None,
     }
@@ -302,7 +330,10 @@ fn write_target<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Node<'tree>> 
 }
 
 fn names_in<'src>(node: Node<'_>, source: &'src [u8]) -> Vec<&'src str> {
-    identifiers_in(node).into_iter().filter_map(|node| node.utf8_text(source).ok()).collect()
+    identifiers_in(node)
+        .into_iter()
+        .filter_map(|node| node.utf8_text(source).ok())
+        .collect()
 }
 
 fn identifiers_in(node: Node<'_>) -> Vec<Node<'_>> {

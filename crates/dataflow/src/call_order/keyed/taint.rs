@@ -20,20 +20,37 @@ pub struct HelperTaintHit {
 }
 
 /// Trace values from sources in entry files into directly resolved JVM helpers.
-pub fn check_jvm_taint_helpers(spec: &TaintSpec, units: &[KeyedUnit<'_, '_, '_>]) -> Vec<HelperTaintHit> {
-    if !units.iter().filter(|unit| unit.entry).flat_map(|unit| unit.functions)
-        .any(|function| has_direct_source(spec, function.graph)) {
+pub fn check_jvm_taint_helpers(
+    spec: &TaintSpec,
+    units: &[KeyedUnit<'_, '_, '_>],
+) -> Vec<HelperTaintHit> {
+    if !units
+        .iter()
+        .filter(|unit| unit.entry)
+        .flat_map(|unit| unit.functions)
+        .any(|function| has_direct_source(spec, function.graph))
+    {
         return Vec::new();
     }
     let program = Program::for_resolution(units);
-    let eligible = units.iter().flat_map(|unit| unit.functions.iter().map(|fun| {
-        fun.graph.keyed_flow != Some(0) && eligible_helper(fun.node)
-    })).collect();
+    let eligible = units
+        .iter()
+        .flat_map(|unit| {
+            unit.functions
+                .iter()
+                .map(|fun| fun.graph.keyed_flow != Some(0) && eligible_helper(fun.node))
+        })
+        .collect();
     // A summary describes the seeded parameter's effect. Independent sources
     // inside the helper are already reported by the ordinary taint check.
     let mut parameter_spec = spec.clone();
     parameter_spec.sources.clear();
-    let mut analysis = Analysis { program: &program, eligible, spec: parameter_spec, summaries: BTreeMap::new() };
+    let mut analysis = Analysis {
+        program: &program,
+        eligible,
+        spec: parameter_spec,
+        summaries: BTreeMap::new(),
+    };
     analysis.hits(spec)
 }
 
@@ -73,17 +90,37 @@ impl Analysis<'_, '_, '_> {
         hits.into_values().collect()
     }
 
-    fn record_call(&mut self, root: usize, mut call: TaintedCall<'_>, hits: &mut BTreeMap<HitKey, HelperTaintHit>) {
-        let Some(target) = self.bind_call(root, &mut call) else { return };
+    fn record_call(
+        &mut self,
+        root: usize,
+        mut call: TaintedCall<'_>,
+        hits: &mut BTreeMap<HitKey, HelperTaintHit>,
+    ) {
+        let Some(target) = self.bind_call(root, &mut call) else {
+            return;
+        };
         let unit = self.program.frames[root].unit;
-        let Some(caller_path) = self.program.path(unit) else { return };
+        let Some(caller_path) = self.program.path(unit) else {
+            return;
+        };
         for (slot, arg) in call.arguments {
             for sink in self.summarize(target, slot, HELPER_HOPS) {
-                let Some(sink_path) = self.program.path(sink.unit) else { continue };
-                let key = (unit, call.line, sink.unit, sink.hit.source_line, sink.hit.sink_call.clone());
+                let Some(sink_path) = self.program.path(sink.unit) else {
+                    continue;
+                };
+                let key = (
+                    unit,
+                    call.line,
+                    sink.unit,
+                    sink.hit.source_line,
+                    sink.hit.sink_call.clone(),
+                );
                 hits.entry(key).or_insert_with(|| HelperTaintHit {
-                    caller_path: caller_path.clone(), caller_line: call.line, caller_argument: arg.to_owned(),
-                    sink_path, sink: sink.hit,
+                    caller_path: caller_path.clone(),
+                    caller_line: call.line,
+                    caller_argument: arg.to_owned(),
+                    sink_path,
+                    sink: sink.hit,
                 });
             }
         }
@@ -108,12 +145,23 @@ impl Analysis<'_, '_, '_> {
             return sinks.clone();
         }
         let frame = &self.program.frames[target];
-        let Some(parameter) = frame.params.get(slot) else { return Vec::new() };
+        let Some(parameter) = frame.params.get(slot) else {
+            return Vec::new();
+        };
         let scan = scan_helper_calls(&self.spec, frame.graph, Some(parameter));
-        let mut sinks: Vec<_> = scan.sinks.into_iter().map(|hit| Sink { unit: frame.unit, hit }).collect();
+        let mut sinks: Vec<_> = scan
+            .sinks
+            .into_iter()
+            .map(|hit| Sink {
+                unit: frame.unit,
+                hit,
+            })
+            .collect();
         if hops > 1 {
             for mut call in scan.calls {
-                let Some(callee) = self.bind_call(target, &mut call) else { continue };
+                let Some(callee) = self.bind_call(target, &mut call) else {
+                    continue;
+                };
                 for (slot, _) in call.arguments {
                     sinks.extend(self.summarize(callee, slot, hops - 1));
                 }
@@ -126,7 +174,12 @@ impl Analysis<'_, '_, '_> {
     }
 }
 
-fn bind_kotlin_arguments(call: &mut TaintedCall<'_>, parameters: &[String], defaults: &[DefaultArgument], spec: &TaintSpec) -> Option<()> {
+fn bind_kotlin_arguments(
+    call: &mut TaintedCall<'_>,
+    parameters: &[String],
+    defaults: &[DefaultArgument],
+    spec: &TaintSpec,
+) -> Option<()> {
     let supplied = kotlin_argument_slots(call.site, parameters)?;
     let mut tainted = vec![None; call.site.arguments.len()];
     for &(index, argument) in &call.arguments {
@@ -134,7 +187,12 @@ fn bind_kotlin_arguments(call: &mut TaintedCall<'_>, parameters: &[String], defa
     }
     let values = bind_omitted_defaults(&supplied, &tainted, defaults, spec)?;
     call.arguments.clear();
-    call.arguments.extend(values.into_iter().enumerate().filter_map(|(slot, value)| value.map(|arg| (slot, arg))));
+    call.arguments.extend(
+        values
+            .into_iter()
+            .enumerate()
+            .filter_map(|(slot, value)| value.map(|arg| (slot, arg))),
+    );
     Some(())
 }
 
@@ -160,7 +218,10 @@ fn kotlin_argument_slots(site: &CallSite, parameters: &[String]) -> Option<Vec<O
 }
 
 fn bind_omitted_defaults<'a>(
-    supplied: &[Option<usize>], tainted: &[Option<&'a str>], defaults: &[DefaultArgument], spec: &TaintSpec,
+    supplied: &[Option<usize>],
+    tainted: &[Option<&'a str>],
+    defaults: &[DefaultArgument],
+    spec: &TaintSpec,
 ) -> Option<Vec<Option<&'a str>>> {
     if supplied.len() != defaults.len() {
         return None;
@@ -177,7 +238,11 @@ fn bind_omitted_defaults<'a>(
     Some(values)
 }
 
-fn default_taint<'a>(value: &DefaultValue, earlier: &[Option<&'a str>], spec: &TaintSpec) -> Option<Option<&'a str>> {
+fn default_taint<'a>(
+    value: &DefaultValue,
+    earlier: &[Option<&'a str>],
+    spec: &TaintSpec,
+) -> Option<Option<&'a str>> {
     match value {
         DefaultValue::Literal => Some(None),
         DefaultValue::Parameter(slot) => Some(earlier[*slot]),
@@ -196,18 +261,28 @@ fn default_taint<'a>(value: &DefaultValue, earlier: &[Option<&'a str>], spec: &T
 
 fn eligible_helper(node: Node<'_>) -> bool {
     match node.kind() {
-        "function_declaration" => node.parent().is_some_and(|parent| parent.kind() == "source_file"),
+        "function_declaration" => node
+            .parent()
+            .is_some_and(|parent| parent.kind() == "source_file"),
         "method_declaration" => {
-            let Some(class) = node.parent().and_then(|body| body.parent()) else { return false };
-            class.kind() == "class_declaration" && class.child_by_field_name("superclass").is_none()
-                && (has_modifier(node, &["static", "private", "final"]) || has_modifier(class, &["final"]))
+            let Some(class) = node.parent().and_then(|body| body.parent()) else {
+                return false;
+            };
+            class.kind() == "class_declaration"
+                && class.child_by_field_name("superclass").is_none()
+                && (has_modifier(node, &["static", "private", "final"])
+                    || has_modifier(class, &["final"]))
         }
         _ => false,
     }
 }
 
 fn has_modifier(node: Node<'_>, names: &[&str]) -> bool {
-    children(node).find(|child| child.kind() == "modifiers").is_some_and(|modifiers| {
-        modifiers.children(&mut modifiers.walk()).any(|modifier| names.contains(&modifier.kind()))
-    })
+    children(node)
+        .find(|child| child.kind() == "modifiers")
+        .is_some_and(|modifiers| {
+            modifiers
+                .children(&mut modifiers.walk())
+                .any(|modifier| names.contains(&modifier.kind()))
+        })
 }

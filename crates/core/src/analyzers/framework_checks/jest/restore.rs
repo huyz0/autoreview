@@ -10,7 +10,10 @@ struct Open {
 
 impl Open {
     fn branch(self, other: Self) -> Self {
-        Self { falls_through: self.falls_through || other.falls_through, exits: self.exits || other.exits }
+        Self {
+            falls_through: self.falls_through || other.falls_through,
+            exits: self.exits || other.exits,
+        }
     }
 
     fn remains(self) -> bool {
@@ -18,20 +21,31 @@ impl Open {
     }
 }
 
-pub(super) fn open_exit(steps: &[Node<'_>], binding: &str, jest: &str, source: &str) -> Option<bool> {
+pub(super) fn open_exit(
+    steps: &[Node<'_>],
+    binding: &str,
+    jest: &str,
+    source: &str,
+) -> Option<bool> {
     let check = Check { jest, source };
     let aliases = HashSet::from([binding]);
     Some(check.block(steps.iter().copied(), aliases)?.remains())
 }
 
-pub(super) fn const_binding<'s, 't>(node: Node<'t>, source: &'s str) -> Option<(&'s str, Node<'t>)> {
-    if node.kind() != "lexical_declaration" || field_text(node, "kind", source) != Some("const")
+pub(super) fn const_binding<'s, 't>(
+    node: Node<'t>,
+    source: &'s str,
+) -> Option<(&'s str, Node<'t>)> {
+    if node.kind() != "lexical_declaration"
+        || field_text(node, "kind", source) != Some("const")
         || node.named_child_count() != 1
     {
         return None;
     }
     let declarator = node.named_child(0)?;
-    let name = declarator.child_by_field_name("name").filter(|name| name.kind() == "identifier")?;
+    let name = declarator
+        .child_by_field_name("name")
+        .filter(|name| name.kind() == "identifier")?;
     Some((text(name, source), declarator.child_by_field_name("value")?))
 }
 
@@ -41,8 +55,15 @@ struct Check<'s> {
 }
 
 impl<'s> Check<'s> {
-    fn block<'t>(&self, steps: impl Iterator<Item = Node<'t>>, mut aliases: HashSet<&'s str>) -> Option<Open> {
-        let mut open = Open { falls_through: true, exits: false };
+    fn block<'t>(
+        &self,
+        steps: impl Iterator<Item = Node<'t>>,
+        mut aliases: HashSet<&'s str>,
+    ) -> Option<Open> {
+        let mut open = Open {
+            falls_through: true,
+            exits: false,
+        };
         for step in steps {
             if !open.falls_through {
                 break;
@@ -58,13 +79,22 @@ impl<'s> Check<'s> {
         match step.kind() {
             "comment" | "empty_statement" => Some(Self::falls_through()),
             "return_statement" | "throw_statement" => {
-                let restores = step.named_child(0).is_some_and(|value| self.restores(value, aliases));
-                Some(Open { falls_through: false, exits: !restores })
+                let restores = step
+                    .named_child(0)
+                    .is_some_and(|value| self.restores(value, aliases));
+                Some(Open {
+                    falls_through: false,
+                    exits: !restores,
+                })
             }
             "statement_block" => self.block(children(step), aliases.clone()),
             "if_statement" => self.branch(step, aliases),
             "try_statement" => self.try_step(step, aliases),
-            "expression_statement" if step.named_child(0).is_some_and(|value| self.restores(value, aliases)) => {
+            "expression_statement"
+                if step
+                    .named_child(0)
+                    .is_some_and(|value| self.restores(value, aliases)) =>
+            {
                 Some(Open::default())
             }
             "lexical_declaration" if const_binding(step, self.source).is_some() => {
@@ -77,7 +107,10 @@ impl<'s> Check<'s> {
     }
 
     fn branch(&self, step: Node<'_>, aliases: &HashSet<&'s str>) -> Option<Open> {
-        let yes = self.step(step.child_by_field_name("consequence")?, &mut aliases.clone())?;
+        let yes = self.step(
+            step.child_by_field_name("consequence")?,
+            &mut aliases.clone(),
+        )?;
         let no = match step.child_by_field_name("alternative") {
             Some(clause) => self.step(clause.named_child(0)?, &mut aliases.clone())?,
             None => Self::falls_through(),
@@ -85,7 +118,12 @@ impl<'s> Check<'s> {
         Some(yes.branch(no))
     }
 
-    fn bind_alias(&self, name: &'s str, value: Node<'_>, aliases: &mut HashSet<&'s str>) -> Option<()> {
+    fn bind_alias(
+        &self,
+        name: &'s str,
+        value: Node<'_>,
+        aliases: &mut HashSet<&'s str>,
+    ) -> Option<()> {
         if aliases.contains(text(value, self.source)) {
             aliases.insert(name);
             Some(())
@@ -96,7 +134,10 @@ impl<'s> Check<'s> {
     }
 
     fn falls_through() -> Open {
-        Open { falls_through: true, exits: false }
+        Open {
+            falls_through: true,
+            exits: false,
+        }
     }
 
     fn try_step(&self, node: Node<'_>, aliases: &HashSet<&'s str>) -> Option<Open> {
@@ -110,7 +151,10 @@ impl<'s> Check<'s> {
         // Keep that possibility open unless the finalizer always restores.
         self.opaque(node, aliases)?;
         let exits = descendants(node).any(|part| part.kind() == "return_statement");
-        Some(Open { falls_through: true, exits })
+        Some(Open {
+            falls_through: true,
+            exits,
+        })
     }
 
     fn restores(&self, call: Node<'_>, aliases: &HashSet<&'s str>) -> bool {
@@ -121,7 +165,8 @@ impl<'s> Check<'s> {
     }
 
     fn opaque(&self, node: Node<'_>, aliases: &HashSet<&'s str>) -> Option<()> {
-        (!descendants(node).any(|part| part.kind() == "identifier" && aliases.contains(text(part, self.source))))
-            .then_some(())
+        (!descendants(node)
+            .any(|part| part.kind() == "identifier" && aliases.contains(text(part, self.source))))
+        .then_some(())
     }
 }

@@ -132,8 +132,12 @@ fn rust_local_and_iterated_patterns_keep_cleanup_keys_distinct() {
 "#;
     assert!(findings("Rust", "lib.rs", source, RECEIVER, true).is_empty());
     let one_item = source.replace("continue 'items;", "break 'items;");
-    assert_eq!(findings("Rust", "lib.rs", &one_item, RECEIVER, true).len(), 1);
-    let scalar_items = source.replace("[(other, 1), (selected, 2)]", "[other, selected]")
+    assert_eq!(
+        findings("Rust", "lib.rs", &one_item, RECEIVER, true).len(),
+        1
+    );
+    let scalar_items = source
+        .replace("[(other, 1), (selected, 2)]", "[other, selected]")
         .replace("for (candidate, _) in", "for candidate in");
     assert!(findings("Rust", "lib.rs", &scalar_items, RECEIVER, true).is_empty());
 }
@@ -177,39 +181,92 @@ fn rust_branch_call_arguments_preserve_the_selected_key() {
 #[test]
 fn conditional_assignment_preserves_collection_identity_per_branch() {
     let source = "function pending(root, other, key, flag) {\n const chosen = flag ? root : other;\n chosen.register(key);\n root.remove(key);\n}\n";
-    for (language, path) in [("JavaScript", "main.js"), ("TypeScript", "main.ts"), ("TypeScript", "main.tsx")] {
-        assert_eq!(findings(language, path, source, RECEIVER, true).len(), 1, "{path}");
+    for (language, path) in [
+        ("JavaScript", "main.js"),
+        ("TypeScript", "main.ts"),
+        ("TypeScript", "main.tsx"),
+    ] {
+        assert_eq!(
+            findings(language, path, source, RECEIVER, true).len(),
+            1,
+            "{path}"
+        );
         let clean = source.replace("root.remove(key)", "chosen.remove(key)");
-        assert!(findings(language, path, &clean, RECEIVER, true).is_empty(), "{path}");
+        assert!(
+            findings(language, path, &clean, RECEIVER, true).is_empty(),
+            "{path}"
+        );
         let constant = source.replace("flag ?", "true ?");
-        assert!(findings(language, path, &constant, RECEIVER, true).is_empty(), "{path}");
-        let reassigned = source.replace("const chosen = flag ? root : other;", "let chosen = root; chosen = flag ? root : other;");
-        assert_eq!(findings(language, path, &reassigned, RECEIVER, true).len(), 1, "{path}");
+        assert!(
+            findings(language, path, &constant, RECEIVER, true).is_empty(),
+            "{path}"
+        );
+        let reassigned = source.replace(
+            "const chosen = flag ? root : other;",
+            "let chosen = root; chosen = flag ? root : other;",
+        );
+        assert_eq!(
+            findings(language, path, &reassigned, RECEIVER, true).len(),
+            1,
+            "{path}"
+        );
         let keyed = "function pending(root, key, other, flag) {\n const chosen = flag ? key : other;\n root.register(chosen);\n root.remove(key);\n}\n";
-        assert_eq!(findings(language, path, keyed, RECEIVER, true).len(), 1, "{path}");
+        assert_eq!(
+            findings(language, path, keyed, RECEIVER, true).len(),
+            1,
+            "{path}"
+        );
         let same_key = keyed.replace("root.remove(key)", "root.remove(chosen)");
-        assert!(findings(language, path, &same_key, RECEIVER, true).is_empty(), "{path}");
+        assert!(
+            findings(language, path, &same_key, RECEIVER, true).is_empty(),
+            "{path}"
+        );
     }
 }
 
 #[test]
 fn conditional_returns_track_cleanup_on_each_branch() {
     let source = "function pending(root, key, flag) {\n root.register(key);\n return flag ? root.remove(key) : null;\n}\n";
-    for (language, path) in [("JavaScript", "main.js"), ("TypeScript", "main.ts"), ("TypeScript", "main.tsx")] {
-        assert_eq!(findings(language, path, source, RECEIVER, true).len(), 1, "{path}");
+    for (language, path) in [
+        ("JavaScript", "main.js"),
+        ("TypeScript", "main.ts"),
+        ("TypeScript", "main.tsx"),
+    ] {
+        assert_eq!(
+            findings(language, path, source, RECEIVER, true).len(),
+            1,
+            "{path}"
+        );
         let both = source.replace(": null", ": root.remove(key)");
-        assert!(findings(language, path, &both, RECEIVER, true).is_empty(), "{path}");
+        assert!(
+            findings(language, path, &both, RECEIVER, true).is_empty(),
+            "{path}"
+        );
         let wrong = both.replace(": root.remove(key)", ": root.remove('other')");
-        assert_eq!(findings(language, path, &wrong, RECEIVER, true).len(), 1, "{path}");
-        let finally = source.replace("return flag ? root.remove(key) : null;", "try { return flag ? root.remove(key) : null; } finally { root.remove(key); }");
-        assert!(findings(language, path, &finally, RECEIVER, true).is_empty(), "{path}");
+        assert_eq!(
+            findings(language, path, &wrong, RECEIVER, true).len(),
+            1,
+            "{path}"
+        );
+        let finally = source.replace(
+            "return flag ? root.remove(key) : null;",
+            "try { return flag ? root.remove(key) : null; } finally { root.remove(key); }",
+        );
+        assert!(
+            findings(language, path, &finally, RECEIVER, true).is_empty(),
+            "{path}"
+        );
     }
 }
 
 #[test]
 fn conditional_statement_cleanup_tracks_each_branch() {
     let source = "function pending(root, key, flag) {\n root.register(key);\n flag ? root.remove(key) : null;\n}\n";
-    for (language, path) in [("JavaScript", "main.js"), ("TypeScript", "main.ts"), ("TypeScript", "main.tsx")] {
+    for (language, path) in [
+        ("JavaScript", "main.js"),
+        ("TypeScript", "main.ts"),
+        ("TypeScript", "main.tsx"),
+    ] {
         let hits = findings(language, path, source, RECEIVER, true);
         assert_eq!(hits.len(), 1, "{path}: {hits:#?}");
         let both = source.replace(" : null", " : root.remove(key)");
@@ -222,9 +279,16 @@ fn conditional_statement_cleanup_tracks_each_branch() {
         assert_eq!(findings(language, path, &wrong, RECEIVER, true).len(), 1);
         let correlated = source.replace("}\n", " if (!flag) { root.remove(key); }\n}\n");
         assert!(findings(language, path, &correlated, RECEIVER, true).is_empty());
-        let reassigned = source.replace("}\n", " flag = true; if (!flag) { root.remove(key); }\n}\n");
-        assert_eq!(findings(language, path, &reassigned, RECEIVER, true).len(), 1);
-        let finally = source.replace(" flag ? root.remove(key) : null;", " try { flag ? root.remove(key) : null; } finally { root.remove(key); }");
+        let reassigned =
+            source.replace("}\n", " flag = true; if (!flag) { root.remove(key); }\n}\n");
+        assert_eq!(
+            findings(language, path, &reassigned, RECEIVER, true).len(),
+            1
+        );
+        let finally = source.replace(
+            " flag ? root.remove(key) : null;",
+            " try { flag ? root.remove(key) : null; } finally { root.remove(key); }",
+        );
         assert!(findings(language, path, &finally, RECEIVER, true).is_empty());
     }
 }
@@ -236,21 +300,57 @@ fn unlowered_cleanup_reports_incomplete_analysis() {
     let pack = tempfile::tempdir().unwrap();
     std::fs::write(repo.path().join("main.js"), source).unwrap();
     std::fs::write(pack.path().join("pending.yml"), "id: pending-entry\nkind: call-sequence\nlanguage: JavaScript\ncategory: correctness\nseverity: warning\nmessage: Clean up\nafter: [{call: register}]\nunless: [{call: remove}]\ncheckBeforeReturn: true\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
-    let check = || autoreview_core::run_dataflow_check_with_coverage(repo.path(), repo.path(), &["main.js".into()], &[ResolvedRulePack {
-        id: "entries".into(), local_path: pack.path().into(), trust: RulePackTrust::Full,
-    }]);
+    let check = || {
+        autoreview_core::run_dataflow_check_with_coverage(
+            repo.path(),
+            repo.path(),
+            &["main.js".into()],
+            &[ResolvedRulePack {
+                id: "entries".into(),
+                local_path: pack.path().into(),
+                trust: RulePackTrust::Full,
+            }],
+        )
+    };
     let result = check();
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"
-        && issue.rule.as_deref() == Some("pending-entry") && issue.path.as_deref() == Some("main.js") && issue.line == Some(3)), "{:?}", result.coverage);
-    std::fs::write(repo.path().join("main.js"), "function pending(root, key) { root.register(key); root.remove(key); }\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"));
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_cleanup_call"
+                && issue.rule.as_deref() == Some("pending-entry")
+                && issue.path.as_deref() == Some("main.js")
+                && issue.line == Some(3)),
+        "{:?}",
+        result.coverage
+    );
+    std::fs::write(
+        repo.path().join("main.js"),
+        "function pending(root, key) { root.register(key); root.remove(key); }\n",
+    )
+    .unwrap();
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_cleanup_call"));
     std::fs::write(repo.path().join("helper.js"), "export function cleanup(root, key, flag) {\n return flag ? root.remove(key) : undefined;\n}\n").unwrap();
     std::fs::write(repo.path().join("main.js"), "import { cleanup } from './helper';\nexport function pending(root, key, flag) { root.register(key); cleanup(root, key, flag); }\n").unwrap();
     let result = check();
-    assert!(result.coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"
-        && issue.path.as_deref() == Some("helper.js") && issue.line == Some(2)), "{:?}", result.coverage);
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unmodeled_cleanup_call"
+                && issue.path.as_deref() == Some("helper.js")
+                && issue.line == Some(2)),
+        "{:?}",
+        result.coverage
+    );
     std::fs::write(repo.path().join("main.js"), "import { cleanup } from './helper';\nexport function pending(root, key) { root.register(key); root.remove(key); }\n").unwrap();
-    assert!(!check().coverage.iter().any(|issue| issue.reason == "unmodeled_cleanup_call"));
+    assert!(!check()
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unmodeled_cleanup_call"));
 }
 
 #[test]
@@ -263,10 +363,13 @@ fn rust_match_bindings_do_not_borrow_outer_key_identity() {
 
 #[test]
 fn rust_if_let_keys_do_not_escape_the_success_path() {
-    assert_rust_shadowed_keys("value: Option<&str>", r#"    if let Some(key) = value && allowed(key) {
+    assert_rust_shadowed_keys(
+        "value: Option<&str>",
+        r#"    if let Some(key) = value && allowed(key) {
         root.register(key);
         root.remove(key);
-    }"#);
+    }"#,
+    );
 }
 
 #[test]
@@ -348,7 +451,12 @@ fn assert_rust_shadowed_keys(parameters: &str, inner: &str) {
     assert!(findings("Rust", "lib.rs", &source, RECEIVER, true).is_empty());
     let missing = source.replace("    root.remove(key);\n}", "}");
     let hits = findings("Rust", "lib.rs", &missing, RECEIVER, true);
-    assert_eq!(one(&hits).related_locations.as_ref().unwrap()[0].range.start_line, 2);
+    assert_eq!(
+        one(&hits).related_locations.as_ref().unwrap()[0]
+            .range
+            .start_line,
+        2
+    );
 }
 
 #[test]
@@ -358,11 +466,26 @@ fn rust_shadowed_match_key_never_appears_fully_verified() {
     let pack = tempfile::tempdir().unwrap();
     std::fs::write(repo.path().join("lib.rs"), source).unwrap();
     std::fs::write(pack.path().join("pending.yml"), "id: pending-entry\nkind: call-sequence\nlanguage: Rust\ncategory: correctness\nseverity: warning\nmessage: Clean up\nafter: [{call: register}]\nunless: [{call: remove}]\ncheckBeforeReturn: true\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
-    let result = autoreview_core::run_dataflow_check_with_coverage(repo.path(), repo.path(), &["lib.rs".into()], &[ResolvedRulePack {
-        id: "entries".into(), local_path: pack.path().into(), trust: RulePackTrust::Full,
-    }]);
-    assert!(result.coverage.iter().any(|issue| issue.reason == "rust_match_binding_projection"
-        && issue.rule.as_deref() == Some("pending-entry") && issue.line == Some(3)), "{:?}", result.coverage);
+    let result = autoreview_core::run_dataflow_check_with_coverage(
+        repo.path(),
+        repo.path(),
+        &["lib.rs".into()],
+        &[ResolvedRulePack {
+            id: "entries".into(),
+            local_path: pack.path().into(),
+            trust: RulePackTrust::Full,
+        }],
+    );
+    assert!(
+        result
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "rust_match_binding_projection"
+                && issue.rule.as_deref() == Some("pending-entry")
+                && issue.line == Some(3)),
+        "{:?}",
+        result.coverage
+    );
 }
 
 #[test]
@@ -556,10 +679,7 @@ fn positional_aliases_keep_the_collection_and_key_distinct() {
     let hits = findings("TypeScript", "worker.ts", source, ARGUMENT, true);
     let hit = one(&hits);
     assert_eq!(hit.message, "Clean up root and first before return");
-    let clean = source.replace(
-        "remove(collection, 0, second)",
-        "remove(root, 0, first)",
-    );
+    let clean = source.replace("remove(collection, 0, second)", "remove(root, 0, first)");
     assert!(findings("TypeScript", "worker.ts", &clean, ARGUMENT, true).is_empty());
 }
 
@@ -1362,25 +1482,53 @@ func pending(root *Registry, key string) {
 #[test]
 fn go_helper_discovery_skips_unrelated_files_but_follows_transitive_calls() {
     let mut owned = vec![
-        ("go.mod".to_owned(), "module example.test/worker\n\ngo 1.22".to_owned()),
-        ("worker.go".to_owned(), r#"package app
+        (
+            "go.mod".to_owned(),
+            "module example.test/worker\n\ngo 1.22".to_owned(),
+        ),
+        (
+            "worker.go".to_owned(),
+            r#"package app
 import tools "example.test/worker/lookup"
 func pending(root *Registry, key string) {
     root.register(key)
     chosen := tools.Choose(key)
     root.remove(chosen)
-}"#.to_owned()),
-        ("lookup/z_choose.go".to_owned(), "package lookup\nfunc Choose(key string) string { return forward(key) }".to_owned()),
-        ("lookup/z_forward.go".to_owned(), "package lookup\nfunc forward(key string) string { return key }".to_owned()),
+}"#
+            .to_owned(),
+        ),
+        (
+            "lookup/z_choose.go".to_owned(),
+            "package lookup\nfunc Choose(key string) string { return forward(key) }".to_owned(),
+        ),
+        (
+            "lookup/z_forward.go".to_owned(),
+            "package lookup\nfunc forward(key string) string { return key }".to_owned(),
+        ),
     ];
     for index in 0..80 {
-        owned.push((format!("lookup/a_unused_{index:03}.go"), format!("package lookup\nfunc Unused{index:03}() {{}}")));
+        owned.push((
+            format!("lookup/a_unused_{index:03}.go"),
+            format!("package lookup\nfunc Unused{index:03}() {{}}"),
+        ));
     }
-    let files: Vec<_> = owned.iter().map(|(path, source)| (path.as_str(), source.as_str())).collect();
+    let files: Vec<_> = owned
+        .iter()
+        .map(|(path, source)| (path.as_str(), source.as_str()))
+        .collect();
     assert!(workspace_findings("Go", &files, &["worker.go"], RECEIVER, true).is_empty());
     owned[3].1 = "package lookup\nfunc forward(key string) string { return \"other\" }".to_owned();
-    let files: Vec<_> = owned.iter().map(|(path, source)| (path.as_str(), source.as_str())).collect();
-    assert_key_pending_on_fallthrough(&workspace_findings("Go", &files, &["worker.go"], RECEIVER, true));
+    let files: Vec<_> = owned
+        .iter()
+        .map(|(path, source)| (path.as_str(), source.as_str()))
+        .collect();
+    assert_key_pending_on_fallthrough(&workspace_findings(
+        "Go",
+        &files,
+        &["worker.go"],
+        RECEIVER,
+        true,
+    ));
 }
 
 #[test]
@@ -1474,8 +1622,21 @@ fn extensionless_jsx_imports_follow_helper_results() {
     let caller = "import { choose } from './picker';\nfunction pending(root, key) { root.register(key); const chosen = choose(key); root.remove(chosen); }";
     let clean = "export function choose(key) { return key; }";
     let wrong = "export function choose(key) { return 'other'; }";
-    assert!(workspace_findings("JavaScript", &[("app.js", caller), ("picker.jsx", clean)], &["app.js"], RECEIVER, true).is_empty());
-    assert_key_pending_on_fallthrough(&workspace_findings("JavaScript", &[("app.js", caller), ("picker.jsx", wrong)], &["app.js"], RECEIVER, true));
+    assert!(workspace_findings(
+        "JavaScript",
+        &[("app.js", caller), ("picker.jsx", clean)],
+        &["app.js"],
+        RECEIVER,
+        true
+    )
+    .is_empty());
+    assert_key_pending_on_fallthrough(&workspace_findings(
+        "JavaScript",
+        &[("app.js", caller), ("picker.jsx", wrong)],
+        &["app.js"],
+        RECEIVER,
+        true,
+    ));
 }
 
 #[test]
@@ -1491,7 +1652,10 @@ fn nested_helper_results_preserve_cleanup_keys_across_languages() {
         ("Rust", "borrowed.rs", "fn choose(key: &str) -> &str { key }\nfn pending(root: &mut Registry, key: &str) { root.register(key); root.remove(&choose(key)); }", "{ key }", "{ \"other\" }"),
     ];
     for (language, path, clean, from, to) in cases {
-        assert!(findings(language, path, clean, RECEIVER, true).is_empty(), "clean {language} {path}");
+        assert!(
+            findings(language, path, clean, RECEIVER, true).is_empty(),
+            "clean {language} {path}"
+        );
         let wrong = clean.replace(from, to);
         let hits = findings(language, path, &wrong, RECEIVER, true);
         assert!(!hits.is_empty(), "wrong key in {language} {path}: {hits:?}");
@@ -1509,9 +1673,21 @@ function pending(root, spare, key) {
 }"#;
     assert_clean_js(source);
     let wrong_key = source.replace("keyFor(key));", "keyFor('other'));");
-    assert_key_pending_on_fallthrough(&findings("JavaScript", "worker.js", &wrong_key, RECEIVER, true));
+    assert_key_pending_on_fallthrough(&findings(
+        "JavaScript",
+        "worker.js",
+        &wrong_key,
+        RECEIVER,
+        true,
+    ));
     let wrong_collection = source.replace("collection(root),", "collection(spare),");
-    assert_key_pending_on_fallthrough(&findings("JavaScript", "worker.js", &wrong_collection, RECEIVER, true));
+    assert_key_pending_on_fallthrough(&findings(
+        "JavaScript",
+        "worker.js",
+        &wrong_collection,
+        RECEIVER,
+        true,
+    ));
 }
 
 #[test]
@@ -1560,7 +1736,10 @@ fn nested_helper_returns_are_followed_through_expression_bodies() {
         ("Kotlin", "worker.kt", "fun choose(key: String): String { return key }\nfun wrap(key: String): String = choose(choose(key))\nfun pending(root: Registry, key: String) { root.register(key); root.remove(wrap(key)) }", "return key", "return \"other\""),
     ];
     for (language, path, source, from, to) in cases {
-        assert!(findings(language, path, source, RECEIVER, true).is_empty(), "{language} clean");
+        assert!(
+            findings(language, path, source, RECEIVER, true).is_empty(),
+            "{language} clean"
+        );
         let hits = findings(language, path, &source.replace(from, to), RECEIVER, true);
         assert!(!hits.is_empty(), "{language} wrong return: {hits:?}");
     }
@@ -1571,15 +1750,49 @@ fn nested_helper_results_follow_imports_between_files() {
     let web = "import { choose } from './helpers';\nfunction pending(root, key) { root.register(key); root.remove(choose(key)); }";
     let clean = "export function choose(key) { return key; }";
     let wrong = "export function choose(key) { return 'other'; }";
-    assert!(workspace_findings("JavaScript", &[("worker.js", web), ("helpers.js", clean)], &["worker.js"], RECEIVER, true).is_empty());
-    assert_key_pending_on_fallthrough(&workspace_findings("JavaScript", &[("worker.js", web), ("helpers.js", wrong)], &["worker.js"], RECEIVER, true));
+    assert!(workspace_findings(
+        "JavaScript",
+        &[("worker.js", web), ("helpers.js", clean)],
+        &["worker.js"],
+        RECEIVER,
+        true
+    )
+    .is_empty());
+    assert_key_pending_on_fallthrough(&workspace_findings(
+        "JavaScript",
+        &[("worker.js", web), ("helpers.js", wrong)],
+        &["worker.js"],
+        RECEIVER,
+        true,
+    ));
 
     let go = "package app\nimport \"example.test/app/helpers\"\nfunc pending(root *Registry, key string) { root.register(key); root.remove(helpers.Choose(key)) }";
     let module = "module example.test/app\n\ngo 1.22";
     let clean = "package helpers\nfunc Choose(key string) string { return key }";
     let wrong = "package helpers\nfunc Choose(key string) string { return \"other\" }";
-    assert!(workspace_findings("Go", &[("go.mod", module), ("worker.go", go), ("helpers/helpers.go", clean)], &["worker.go"], RECEIVER, true).is_empty());
-    assert_key_pending_on_fallthrough(&workspace_findings("Go", &[("go.mod", module), ("worker.go", go), ("helpers/helpers.go", wrong)], &["worker.go"], RECEIVER, true));
+    assert!(workspace_findings(
+        "Go",
+        &[
+            ("go.mod", module),
+            ("worker.go", go),
+            ("helpers/helpers.go", clean)
+        ],
+        &["worker.go"],
+        RECEIVER,
+        true
+    )
+    .is_empty());
+    assert_key_pending_on_fallthrough(&workspace_findings(
+        "Go",
+        &[
+            ("go.mod", module),
+            ("worker.go", go),
+            ("helpers/helpers.go", wrong),
+        ],
+        &["worker.go"],
+        RECEIVER,
+        true,
+    ));
 }
 
 #[test]
@@ -1592,17 +1805,47 @@ fn web_barrel_reexports_follow_helper_results_across_files() {
         ("TypeScript", "worker.tsx", "index.ts", "helpers.ts"),
     ] {
         for (barrel, import, call) in [
-            ("export * from './helpers';", "import { choose as pick } from './index';", "pick"),
-            ("export { choose as pick } from './helpers';", "import { pick } from './index';", "pick"),
-            ("import { choose } from './helpers'; export { choose as pick };", "import { pick } from './index';", "pick"),
-            ("export * from './helpers';", "import * as support from './index';", "support.choose"),
+            (
+                "export * from './helpers';",
+                "import { choose as pick } from './index';",
+                "pick",
+            ),
+            (
+                "export { choose as pick } from './helpers';",
+                "import { pick } from './index';",
+                "pick",
+            ),
+            (
+                "import { choose } from './helpers'; export { choose as pick };",
+                "import { pick } from './index';",
+                "pick",
+            ),
+            (
+                "export * from './helpers';",
+                "import * as support from './index';",
+                "support.choose",
+            ),
         ] {
             let caller = format!("{import}\nfunction pending(root, key) {{ root.register(key); root.remove({call}(key)); }}");
-            let clean = [(caller_path, caller.as_str()), (barrel_path, barrel), (leaf_path, leaf)];
-            assert!(workspace_findings(language, &clean, &[caller_path], RECEIVER, true).is_empty(), "clean {language} {barrel}");
-            let wrong = [(caller_path, caller.as_str()), (barrel_path, barrel), (leaf_path, wrong_leaf)];
+            let clean = [
+                (caller_path, caller.as_str()),
+                (barrel_path, barrel),
+                (leaf_path, leaf),
+            ];
+            assert!(
+                workspace_findings(language, &clean, &[caller_path], RECEIVER, true).is_empty(),
+                "clean {language} {barrel}"
+            );
+            let wrong = [
+                (caller_path, caller.as_str()),
+                (barrel_path, barrel),
+                (leaf_path, wrong_leaf),
+            ];
             let hits = workspace_findings(language, &wrong, &[caller_path], RECEIVER, true);
-            assert!(!hits.is_empty(), "wrong return through {language} {barrel}: {hits:?}");
+            assert!(
+                !hits.is_empty(),
+                "wrong return through {language} {barrel}: {hits:?}"
+            );
         }
     }
 }
@@ -1612,15 +1855,42 @@ fn web_reexports_support_cycles_and_default_aliases() {
     let caller = "import { pick } from './index';\nfunction pending(root, key) { root.register(key); root.remove(pick(key)); }";
     let cycle = "export * from './index';";
     for (index, helper) in [
-        ("export * from './cycle'; export { default as pick } from './helper';", "export default function choose(key) { return key; }"),
-        ("export * from './cycle'; export { default as pick } from './helper';", "export default (key) => { return key; };"),
-        ("export * from './cycle'; export * from './helper';", "export function pick(key) { return key; }"),
+        (
+            "export * from './cycle'; export { default as pick } from './helper';",
+            "export default function choose(key) { return key; }",
+        ),
+        (
+            "export * from './cycle'; export { default as pick } from './helper';",
+            "export default (key) => { return key; };",
+        ),
+        (
+            "export * from './cycle'; export * from './helper';",
+            "export function pick(key) { return key; }",
+        ),
     ] {
-        let clean = [("worker.js", caller), ("index.js", index), ("cycle.js", cycle), ("helper.js", helper)];
-        assert!(workspace_findings("JavaScript", &clean, &["worker.js"], RECEIVER, true).is_empty());
+        let clean = [
+            ("worker.js", caller),
+            ("index.js", index),
+            ("cycle.js", cycle),
+            ("helper.js", helper),
+        ];
+        assert!(
+            workspace_findings("JavaScript", &clean, &["worker.js"], RECEIVER, true).is_empty()
+        );
         let wrong = helper.replace("return key", "return 'other'");
-        let files = [("worker.js", caller), ("index.js", index), ("cycle.js", cycle), ("helper.js", wrong.as_str())];
-        assert_key_pending_on_fallthrough(&workspace_findings("JavaScript", &files, &["worker.js"], RECEIVER, true));
+        let files = [
+            ("worker.js", caller),
+            ("index.js", index),
+            ("cycle.js", cycle),
+            ("helper.js", wrong.as_str()),
+        ];
+        assert_key_pending_on_fallthrough(&workspace_findings(
+            "JavaScript",
+            &files,
+            &["worker.js"],
+            RECEIVER,
+            true,
+        ));
     }
 }
 
@@ -1634,22 +1904,66 @@ fn exported_web_function_values_preserve_key_identities() {
         let caller = "import { choose } from './index';\nfunction pending(root, key) { root.register(key); root.remove(choose(key)); }";
         let index = "export * from './helper';";
         for (clean, wrong) in [
-            ("export const choose = key => key;", "export const choose = key => 'other';"),
-            ("export const choose = (key) => { return key; };", "export const choose = (key) => { return 'other'; };"),
-            ("export const choose = function(key) { return key; };", "export const choose = function(key) { return 'other'; };"),
-            ("const choose = key => key; export { choose };", "const choose = key => 'other'; export { choose };"),
+            (
+                "export const choose = key => key;",
+                "export const choose = key => 'other';",
+            ),
+            (
+                "export const choose = (key) => { return key; };",
+                "export const choose = (key) => { return 'other'; };",
+            ),
+            (
+                "export const choose = function(key) { return key; };",
+                "export const choose = function(key) { return 'other'; };",
+            ),
+            (
+                "const choose = key => key; export { choose };",
+                "const choose = key => 'other'; export { choose };",
+            ),
         ] {
-            let files = [(caller_path, caller), (index_path, index), (helper_path, clean)];
-            assert!(workspace_findings(language, &files, &[caller_path], RECEIVER, true).is_empty(), "{language}: {clean}");
-            let files = [(caller_path, caller), (index_path, index), (helper_path, wrong)];
+            let files = [
+                (caller_path, caller),
+                (index_path, index),
+                (helper_path, clean),
+            ];
+            assert!(
+                workspace_findings(language, &files, &[caller_path], RECEIVER, true).is_empty(),
+                "{language}: {clean}"
+            );
+            let files = [
+                (caller_path, caller),
+                (index_path, index),
+                (helper_path, wrong),
+            ];
             let hits = workspace_findings(language, &files, &[caller_path], RECEIVER, true);
             assert!(!hits.is_empty(), "{language}: {wrong}: {hits:?}");
         }
         if language == "TypeScript" {
             let clean = "export const choose = (key: string): string => key;";
             let wrong = "export const choose = (key: string): string => 'other';";
-            assert!(workspace_findings(language, &[(caller_path, caller), (index_path, index), (helper_path, clean)], &[caller_path], RECEIVER, true).is_empty());
-            assert_key_pending_on_fallthrough(&workspace_findings(language, &[(caller_path, caller), (index_path, index), (helper_path, wrong)], &[caller_path], RECEIVER, true));
+            assert!(workspace_findings(
+                language,
+                &[
+                    (caller_path, caller),
+                    (index_path, index),
+                    (helper_path, clean)
+                ],
+                &[caller_path],
+                RECEIVER,
+                true
+            )
+            .is_empty());
+            assert_key_pending_on_fallthrough(&workspace_findings(
+                language,
+                &[
+                    (caller_path, caller),
+                    (index_path, index),
+                    (helper_path, wrong),
+                ],
+                &[caller_path],
+                RECEIVER,
+                true,
+            ));
         }
     }
 }
@@ -1658,11 +1972,30 @@ fn exported_web_function_values_preserve_key_identities() {
 fn default_exported_arrow_helpers_follow_returns() {
     let caller = "import pick from './helper';\nfunction pending(root, key) { root.register(key); root.remove(pick(key)); }";
     for (clean, wrong) in [
-        ("export default key => key;", "export default key => 'other';"),
-        ("export default function(key) { return key; }", "export default function(key) { return 'other'; }"),
+        (
+            "export default key => key;",
+            "export default key => 'other';",
+        ),
+        (
+            "export default function(key) { return key; }",
+            "export default function(key) { return 'other'; }",
+        ),
     ] {
-        assert!(workspace_findings("JavaScript", &[("worker.js", caller), ("helper.js", clean)], &["worker.js"], RECEIVER, true).is_empty());
-        assert_key_pending_on_fallthrough(&workspace_findings("JavaScript", &[("worker.js", caller), ("helper.js", wrong)], &["worker.js"], RECEIVER, true));
+        assert!(workspace_findings(
+            "JavaScript",
+            &[("worker.js", caller), ("helper.js", clean)],
+            &["worker.js"],
+            RECEIVER,
+            true
+        )
+        .is_empty());
+        assert_key_pending_on_fallthrough(&workspace_findings(
+            "JavaScript",
+            &[("worker.js", caller), ("helper.js", wrong)],
+            &["worker.js"],
+            RECEIVER,
+            true,
+        ));
     }
 }
 
@@ -1670,7 +2003,10 @@ fn default_exported_arrow_helpers_follow_returns() {
 fn top_level_arrow_functions_are_checked_as_entry_points() {
     let source = "const pending = (root, key) => { root.register(key); };";
     assert_key_pending_on_fallthrough(&findings("JavaScript", "worker.js", source, RECEIVER, true));
-    let clean = source.replace("root.register(key);", "root.register(key); root.remove(key);");
+    let clean = source.replace(
+        "root.register(key);",
+        "root.register(key); root.remove(key);",
+    );
     assert_clean_js(&clean);
 }
 
@@ -1696,13 +2032,28 @@ function pending(root, key, bad) {
     try { OPERATION }
     finally { root.remove(key); }
 }"#;
-    for operation in ["root.remove(choose(key, bad));", "const values = [choose(key, bad)];"] {
+    for operation in [
+        "root.remove(choose(key, bad));",
+        "const values = [choose(key, bad)];",
+    ] {
         let source = template.replace("OPERATION", operation);
         assert_clean_js(&source);
-        let wrong = source.replace("finally { root.remove(key); }", "finally { root.remove('other'); }");
+        let wrong = source.replace(
+            "finally { root.remove(key); }",
+            "finally { root.remove('other'); }",
+        );
         let hits = findings("JavaScript", "worker.js", &wrong, RECEIVER, true);
-        if operation.starts_with("root.remove") { assert_eq!(one(&hits).message, "Clean up root and key before implicit throw"); }
-        assert!(hits.iter().any(|hit| hit.message == "Clean up root and key before implicit throw"), "{hits:?}");
+        if operation.starts_with("root.remove") {
+            assert_eq!(
+                one(&hits).message,
+                "Clean up root and key before implicit throw"
+            );
+        }
+        assert!(
+            hits.iter()
+                .any(|hit| hit.message == "Clean up root and key before implicit throw"),
+            "{hits:?}"
+        );
     }
 }
 
@@ -1713,8 +2064,18 @@ function pending(root, key, maybe) {
     root.register(key);
     maybe?.(cleanup(root, key));
 }"#;
-    for source in [source.to_owned(), source.replace("maybe?.(cleanup(root, key))", "maybe?.([cleanup(root, key)])")] {
+    for source in [
+        source.to_owned(),
+        source.replace(
+            "maybe?.(cleanup(root, key))",
+            "maybe?.([cleanup(root, key)])",
+        ),
+    ] {
         let hits = findings("JavaScript", "worker.js", &source, RECEIVER, true);
-        assert!(hits.iter().any(|hit| hit.message == "Clean up root and key before fallthrough"), "{hits:?}");
+        assert!(
+            hits.iter()
+                .any(|hit| hit.message == "Clean up root and key before fallthrough"),
+            "{hits:?}"
+        );
     }
 }

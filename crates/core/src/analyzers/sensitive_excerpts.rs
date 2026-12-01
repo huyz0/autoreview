@@ -1,0 +1,60 @@
+use std::collections::BTreeMap;
+
+use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
+
+#[derive(Default)]
+pub(super) struct SensitiveExcerpts(BTreeMap<String, Vec<LocationRange>>);
+
+impl SensitiveExcerpts {
+    pub(super) fn add(&mut self, path: &str, range: LocationRange) {
+        self.0.entry(path.to_owned()).or_default().push(range);
+    }
+
+    pub(super) fn redact(&self, findings: &mut [AgentFinding]) {
+        self.redact_with_details(findings, false);
+    }
+
+    pub(super) fn redact_details(&self, findings: &mut [AgentFinding]) {
+        self.redact_with_details(findings, true);
+    }
+
+    fn redact_with_details(&self, findings: &mut [AgentFinding], omit_details: bool) {
+        if self.0.is_empty() {
+            return;
+        }
+        let overlaps = |location: &Location| {
+            if omit_details && location.side == Side::Old {
+                return false;
+            }
+            self.0.get(&location.path).is_some_and(|ranges| {
+                ranges.iter().any(|range| {
+                    range.start_line <= location.range.end_line.unwrap_or(location.range.start_line)
+                        && location.range.start_line <= range.end_line.unwrap_or(range.start_line)
+                })
+            })
+        };
+        for finding in findings {
+            if overlaps(&finding.location)
+                || finding.related_locations.iter().flatten().any(overlaps)
+            {
+                finding.location.snippet =
+                    "Source excerpt omitted because it overlaps credential data".into();
+                for location in finding.related_locations.iter_mut().flatten() {
+                    location.snippet = "Related source excerpt omitted".into();
+                }
+                finding.suggestion = None;
+                finding.suggested_patch = None;
+                if omit_details {
+                    finding.title = "Finding on a line containing credential data".into();
+                    finding.message =
+                        "Source details omitted because this finding overlaps credential data."
+                            .into();
+                    if let Some(meta) = &mut finding.meta {
+                        meta.retain(|key, _| matches!(key.as_str(), "rulePackId" | "subcategory"));
+                    }
+                    finding.tags = None;
+                }
+            }
+        }
+    }
+}

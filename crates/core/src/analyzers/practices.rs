@@ -21,7 +21,9 @@
 
 use std::path::Path;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PracticesLanguage {
@@ -44,26 +46,52 @@ fn language_for_file(path: &str) -> Option<PracticesLanguage> {
     match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("go") => Some(PracticesLanguage::Go),
         Some("java") | Some("kt") | Some("kts") => Some(PracticesLanguage::JavaOrKotlin),
-        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx") | Some("mjs") | Some("cjs") => Some(PracticesLanguage::JavaScriptOrTypeScript),
+        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx")
+        | Some("mjs") | Some("cjs") => Some(PracticesLanguage::JavaScriptOrTypeScript),
         _ => None,
     }
 }
 
 fn line_comment_prefix(language: PracticesLanguage) -> &'static str {
     match language {
-        PracticesLanguage::Go | PracticesLanguage::JavaOrKotlin | PracticesLanguage::JavaScriptOrTypeScript => "//",
+        PracticesLanguage::Go
+        | PracticesLanguage::JavaOrKotlin
+        | PracticesLanguage::JavaScriptOrTypeScript => "//",
     }
 }
 
-fn make_finding(rule_id: &str, path: &str, start_line: u32, end_line: u32, title: String, message: String, snippet: String) -> AgentFinding {
+fn make_finding(
+    rule_id: &str,
+    path: &str,
+    start_line: u32,
+    end_line: u32,
+    title: String,
+    message: String,
+    snippet: String,
+) -> AgentFinding {
     AgentFinding {
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-practices".to_string(), rule_id: Some(rule_id.to_string()), aspect: None, backend: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "autoreview-practices".to_string(),
+            rule_id: Some(rule_id.to_string()),
+            aspect: None,
+            backend: None,
+        },
         category: "style".to_string(),
         severity: Severity::Low,
         confidence: 1.0,
         title,
         message,
-        location: Location { path: path.to_string(), range: LocationRange { start_line, end_line: Some(end_line), ..Default::default() }, snippet, side: Side::New },
+        location: Location {
+            path: path.to_string(),
+            range: LocationRange {
+                start_line,
+                end_line: Some(end_line),
+                ..Default::default()
+            },
+            snippet,
+            side: Side::New,
+        },
         related_locations: None,
         suggestion: None,
         tags: None,
@@ -82,7 +110,11 @@ fn looks_like_commented_out_code(comment_text: &str) -> bool {
 
 /// Flags runs of 3+ consecutive `//` comment lines that all look like
 /// commented-out code, per `looks_like_commented_out_code`.
-fn detect_commented_out_code(path: &str, content: &str, language: PracticesLanguage) -> Vec<AgentFinding> {
+fn detect_commented_out_code(
+    path: &str,
+    content: &str,
+    language: PracticesLanguage,
+) -> Vec<AgentFinding> {
     let prefix = line_comment_prefix(language);
     let mut findings = Vec::new();
     let mut run_start: Option<usize> = None;
@@ -91,7 +123,10 @@ fn detect_commented_out_code(path: &str, content: &str, language: PracticesLangu
     let lines: Vec<&str> = content.lines().collect();
     for (idx, raw_line) in lines.iter().enumerate() {
         let trimmed = raw_line.trim();
-        let is_code_like_comment = trimmed.strip_prefix(prefix).map(looks_like_commented_out_code).unwrap_or(false);
+        let is_code_like_comment = trimmed
+            .strip_prefix(prefix)
+            .map(looks_like_commented_out_code)
+            .unwrap_or(false);
 
         if is_code_like_comment {
             if run_start.is_none() {
@@ -168,13 +203,19 @@ fn has_ticket_reference(text: &str) -> bool {
     false
 }
 
-fn detect_todo_without_ticket(path: &str, content: &str, language: PracticesLanguage) -> Vec<AgentFinding> {
+fn detect_todo_without_ticket(
+    path: &str,
+    content: &str,
+    language: PracticesLanguage,
+) -> Vec<AgentFinding> {
     let prefix = line_comment_prefix(language);
     let mut findings = Vec::new();
 
     for (idx, raw_line) in content.lines().enumerate() {
         let trimmed = raw_line.trim();
-        let Some(comment) = trimmed.strip_prefix(prefix) else { continue };
+        let Some(comment) = trimmed.strip_prefix(prefix) else {
+            continue;
+        };
         let upper = comment.to_uppercase();
         if !(upper.contains("TODO") || upper.contains("FIXME")) {
             continue;
@@ -206,7 +247,11 @@ fn detect_todo_without_ticket(path: &str, content: &str, language: PracticesLang
 /// should be trimmed or a sign the method needs splitting up, not more
 /// prose). Reuses `complexity::opens_function`'s same brace-style heuristic
 /// so both scanners treat function boundaries identically.
-fn detect_padding_comment(path: &str, content: &str, language: PracticesLanguage) -> Vec<AgentFinding> {
+fn detect_padding_comment(
+    path: &str,
+    content: &str,
+    language: PracticesLanguage,
+) -> Vec<AgentFinding> {
     use super::complexity::opens_function;
 
     const MIN_COMMENT_LINES: usize = 10;
@@ -227,7 +272,10 @@ fn detect_padding_comment(path: &str, content: &str, language: PracticesLanguage
             }
             let comment_len = j - comment_start;
 
-            if j < lines.len() && opens_function(lines[j].trim()).is_some() && comment_len >= MIN_COMMENT_LINES {
+            if j < lines.len()
+                && opens_function(lines[j].trim()).is_some()
+                && comment_len >= MIN_COMMENT_LINES
+            {
                 // Measure the function body by brace depth from its opening line.
                 let mut depth = 0i32;
                 let mut body_end = j;
@@ -281,7 +329,9 @@ fn detect_unused_import(path: &str, content: &str) -> Vec<AgentFinding> {
 
     for (idx, raw_line) in lines.iter().enumerate() {
         let trimmed = raw_line.trim();
-        let Some(rest) = trimmed.strip_prefix("import ") else { continue };
+        let Some(rest) = trimmed.strip_prefix("import ") else {
+            continue;
+        };
         let rest = rest.trim_end_matches(';').trim();
         if rest.ends_with(".*") || rest.starts_with("static ") {
             continue;
@@ -365,7 +415,10 @@ fn detect_unused_private_field(path: &str, content: &str) -> Vec<AgentFinding> {
 
     for (idx, raw_line) in lines.iter().enumerate() {
         let trimmed = raw_line.trim();
-        if !contains_whole_word(trimmed, "private") || trimmed.ends_with('{') || trimmed.ends_with('}') {
+        if !contains_whole_word(trimmed, "private")
+            || trimmed.ends_with('{')
+            || trimmed.ends_with('}')
+        {
             continue;
         }
 
@@ -373,11 +426,18 @@ fn detect_unused_private_field(path: &str, content: &str) -> Vec<AgentFinding> {
             continue; // a method declaration, not a field — handled separately
         }
 
-        let names: Vec<&str> = if let Some((_, after_keyword)) = trimmed.split_once("val ").or_else(|| trimmed.split_once("var ")) {
+        let names: Vec<&str> = if let Some((_, after_keyword)) = trimmed
+            .split_once("val ")
+            .or_else(|| trimmed.split_once("var "))
+        {
             // Kotlin: `private val NAME: TYPE = ...` / `private var NAME = ...`
             // — Kotlin doesn't allow comma-separated multi-declaration here,
             // so there's always exactly one name.
-            vec![after_keyword.split(&[':', '='][..]).next().unwrap_or(after_keyword).trim()]
+            vec![after_keyword
+                .split(&[':', '='][..])
+                .next()
+                .unwrap_or(after_keyword)
+                .trim()]
         } else if trimmed.ends_with(';') {
             // Java: `private [modifiers] TYPE NAME [, NAME2, ...] [= ...];`
             // — a comma-separated declaration (`private int a, b;`) shares
@@ -385,14 +445,23 @@ fn detect_unused_private_field(path: &str, content: &str) -> Vec<AgentFinding> {
             // last-token is a distinct field name, not just the final one.
             let body = trimmed.trim_end_matches(';');
             let head = body.split('=').next().unwrap_or(body).trim();
-            let Some((_, rest)) = head.split_once(char::is_whitespace) else { continue };
-            rest.split(',').filter_map(|part| part.split_whitespace().next_back()).collect()
+            let Some((_, rest)) = head.split_once(char::is_whitespace) else {
+                continue;
+            };
+            rest.split(',')
+                .filter_map(|part| part.split_whitespace().next_back())
+                .collect()
         } else {
             Vec::new()
         };
 
-        for name in names.into_iter().filter(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_')) {
-            let used_elsewhere = lines.iter().enumerate().any(|(other_idx, other_line)| other_idx != idx && contains_whole_word(other_line, name));
+        for name in names
+            .into_iter()
+            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_'))
+        {
+            let used_elsewhere = lines.iter().enumerate().any(|(other_idx, other_line)| {
+                other_idx != idx && contains_whole_word(other_line, name)
+            });
             if !used_elsewhere {
                 findings.push(make_finding(
                     "unused-private-field",
@@ -424,7 +493,9 @@ fn detect_unused_private_method(path: &str, content: &str) -> Vec<AgentFinding> 
         if !contains_whole_word(trimmed, "private") || opens_function(trimmed).is_none() {
             continue;
         }
-        let Some(name) = function_name(trimmed) else { continue };
+        let Some(name) = function_name(trimmed) else {
+            continue;
+        };
         // Constructors share their name with the class — a class always
         // "uses" its own constructor implicitly (instantiation happens
         // elsewhere, often in another file), so skip name-matches that
@@ -434,7 +505,9 @@ fn detect_unused_private_method(path: &str, content: &str) -> Vec<AgentFinding> 
             continue;
         }
 
-        let used_elsewhere = lines.iter().enumerate().any(|(other_idx, other_line)| other_idx != idx && contains_whole_word(other_line, name));
+        let used_elsewhere = lines.iter().enumerate().any(|(other_idx, other_line)| {
+            other_idx != idx && contains_whole_word(other_line, name)
+        });
         if !used_elsewhere {
             findings.push(make_finding(
                 "unused-private-method",
@@ -505,13 +578,17 @@ fn detect_duplicate_string_literals(path: &str, content: &str) -> Vec<AgentFindi
     const MIN_LITERAL_LEN: usize = 4;
     const MIN_OCCURRENCES: usize = 3;
 
-    let mut occurrences: std::collections::BTreeMap<String, Vec<u32>> = std::collections::BTreeMap::new();
+    let mut occurrences: std::collections::BTreeMap<String, Vec<u32>> =
+        std::collections::BTreeMap::new();
     for (idx, raw_line) in content.lines().enumerate() {
         for literal in extract_string_literals(raw_line) {
             if literal.chars().count() < MIN_LITERAL_LEN {
                 continue;
             }
-            occurrences.entry(literal).or_default().push((idx + 1) as u32);
+            occurrences
+                .entry(literal)
+                .or_default()
+                .push((idx + 1) as u32);
         }
     }
 
@@ -521,7 +598,11 @@ fn detect_duplicate_string_literals(path: &str, content: &str) -> Vec<AgentFindi
             continue;
         }
         let first_line = lines[0];
-        let other_lines = lines[1..].iter().map(|l| l.to_string()).collect::<Vec<_>>().join(", ");
+        let other_lines = lines[1..]
+            .iter()
+            .map(|l| l.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
         findings.push(make_finding(
             "duplicate-string-literal",
             path,
@@ -545,7 +626,9 @@ fn catch_variable_name(trimmed: &str) -> Option<&str> {
     // brace on the same line (`} catch (...) {`), not just a bare `catch (`
     // at the start of the line.
     let trimmed = trimmed.trim_start_matches('}').trim_start();
-    let rest = trimmed.strip_prefix("catch (").or_else(|| trimmed.strip_prefix("catch("))?;
+    let rest = trimmed
+        .strip_prefix("catch (")
+        .or_else(|| trimmed.strip_prefix("catch("))?;
     let inner = rest.split(')').next()?.trim();
     if let Some((var, _type)) = inner.split_once(':') {
         // Kotlin: `varname: Type`
@@ -622,7 +705,9 @@ fn detect_wildcard_imports(path: &str, content: &str) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
     for (idx, raw_line) in content.lines().enumerate() {
         let trimmed = raw_line.trim();
-        let Some(rest) = trimmed.strip_prefix("import ") else { continue };
+        let Some(rest) = trimmed.strip_prefix("import ") else {
+            continue;
+        };
         let rest = rest.trim_end_matches(';').trim();
         if rest.ends_with(".*") {
             findings.push(make_finding(
@@ -639,8 +724,10 @@ fn detect_wildcard_imports(path: &str, content: &str) -> Vec<AgentFinding> {
     findings
 }
 
-const BIDI_CONTROL_CHARS: [char; 9] =
-    ['\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'];
+const BIDI_CONTROL_CHARS: [char; 9] = [
+    '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}',
+    '\u{2069}',
+];
 
 /// Flags Unicode bidirectional control characters in source — the "Trojan
 /// Source" attack class, where an invisible reorder character makes code
@@ -675,7 +762,9 @@ fn detect_iterator_err_not_checked(path: &str, content: &str) -> Vec<AgentFindin
         if let Some(rest) = trimmed.strip_prefix("for ") {
             if let Some(dot) = rest.find(".Next()") {
                 let recv = rest[..dot].trim();
-                let is_identifier = !recv.is_empty() && recv.chars().all(|c| c.is_alphanumeric() || c == '_') && recv.chars().next().is_some_and(|c| !c.is_ascii_digit());
+                let is_identifier = !recv.is_empty()
+                    && recv.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    && recv.chars().next().is_some_and(|c| !c.is_ascii_digit());
                 if is_identifier {
                     let mut depth = 0i32;
                     let mut saw_open = false;
@@ -735,7 +824,11 @@ fn double_checked_locking_guard_var(trimmed: &str) -> Option<&str> {
     let close = rest.find(')')?;
     let cond = rest[..close].trim();
     let var = cond.strip_suffix("== null")?.trim();
-    if var.is_empty() || !var.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+    if var.is_empty()
+        || !var
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+    {
         return None;
     }
     Some(var)
@@ -755,18 +848,28 @@ fn detect_double_checked_locking_without_volatile(path: &str, content: &str) -> 
     let mut findings = Vec::new();
     for (idx, raw_line) in lines.iter().enumerate() {
         let trimmed = raw_line.trim();
-        let Some(var) = double_checked_locking_guard_var(trimmed) else { continue };
+        let Some(var) = double_checked_locking_guard_var(trimmed) else {
+            continue;
+        };
 
-        let window = |from: usize, span: usize| lines.iter().skip(from).take(span).map(|l| l.trim());
+        let window =
+            |from: usize, span: usize| lines.iter().skip(from).take(span).map(|l| l.trim());
 
-        let Some(sync_offset) = window(idx + 1, 5).position(|l| l.contains("synchronized")) else { continue };
+        let Some(sync_offset) = window(idx + 1, 5).position(|l| l.contains("synchronized")) else {
+            continue;
+        };
         let sync_idx = idx + 1 + sync_offset;
 
-        let Some(recheck_offset) = window(sync_idx + 1, 5).position(|l| double_checked_locking_guard_var(l) == Some(var)) else { continue };
+        let Some(recheck_offset) =
+            window(sync_idx + 1, 5).position(|l| double_checked_locking_guard_var(l) == Some(var))
+        else {
+            continue;
+        };
         let recheck_idx = sync_idx + 1 + recheck_offset;
 
         let assign_needle = format!("{var} =");
-        let assigns = window(recheck_idx + 1, 5).any(|l| l.starts_with(&assign_needle) && !l.starts_with(&format!("{var} ==")));
+        let assigns = window(recheck_idx + 1, 5)
+            .any(|l| l.starts_with(&assign_needle) && !l.starts_with(&format!("{var} ==")));
         if !assigns {
             continue;
         }
@@ -778,7 +881,8 @@ fn detect_double_checked_locking_without_volatile(path: &str, content: &str) -> 
             l.ends_with(';')
                 && !l.contains("volatile")
                 && !l.starts_with("//")
-                && (l.contains(&format!(" {field_name};")) || l.contains(&format!(" {field_name} =")))
+                && (l.contains(&format!(" {field_name};"))
+                    || l.contains(&format!(" {field_name} =")))
                 && !l.starts_with("if")
                 && !l.starts_with("return")
                 && !l.starts_with(field_name)
@@ -811,7 +915,10 @@ fn foreach_collection(trimmed: &str) -> Option<&str> {
     let inner = rest.strip_prefix('(')?.strip_suffix(')')?;
     let colon_pos = inner.rfind(':')?;
     let collection = inner[colon_pos + 1..].trim();
-    let is_simple = !collection.is_empty() && collection.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+    let is_simple = !collection.is_empty()
+        && collection
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '.');
     is_simple.then_some(collection)
 }
 
@@ -829,11 +936,14 @@ fn detect_concurrent_modification_during_foreach(path: &str, content: &str) -> V
     let mut findings = Vec::new();
     for (idx, raw_line) in lines.iter().enumerate() {
         let trimmed = raw_line.trim();
-        let Some(collection) = foreach_collection(trimmed) else { continue };
+        let Some(collection) = foreach_collection(trimmed) else {
+            continue;
+        };
 
-        let is_concurrent_safe = content
-            .lines()
-            .any(|l| l.contains(collection) && (l.contains("CopyOnWrite") || l.contains("Concurrent") || l.contains("Blocking")));
+        let is_concurrent_safe = content.lines().any(|l| {
+            l.contains(collection)
+                && (l.contains("CopyOnWrite") || l.contains("Concurrent") || l.contains("Blocking"))
+        });
         if is_concurrent_safe {
             continue;
         }
@@ -880,12 +990,23 @@ fn detect_concurrent_modification_during_foreach(path: &str, content: &str) -> V
 /// unparseable, since a false "pre-1.22" assumption would misfire on
 /// current code — precision over recall.
 pub(crate) fn go_module_targets_pre_1_22(repo_root: &Path) -> bool {
-    let Ok(content) = std::fs::read_to_string(repo_root.join("go.mod")) else { return false };
+    let Ok(content) = std::fs::read_to_string(repo_root.join("go.mod")) else {
+        return false;
+    };
     for line in content.lines() {
-        let Some(version) = line.trim().strip_prefix("go ") else { continue };
+        let Some(version) = line.trim().strip_prefix("go ") else {
+            continue;
+        };
         let mut parts = version.trim().split('.');
-        let Some(major) = parts.next().and_then(|p| p.parse::<u32>().ok()) else { return false };
-        let minor_digits: String = parts.next().unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect();
+        let Some(major) = parts.next().and_then(|p| p.parse::<u32>().ok()) else {
+            return false;
+        };
+        let minor_digits: String = parts
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         let minor = minor_digits.parse::<u32>().unwrap_or(0);
         return major < 1 || (major == 1 && minor < 22);
     }
@@ -912,8 +1033,12 @@ pub fn run_practices_check(repo_root: &Path, changed_files: &[String]) -> Vec<Ag
                 findings.extend(detect_unused_private_method(path, &content));
                 findings.extend(detect_duplicate_string_literals(path, &content));
                 findings.extend(detect_swallowed_exception(path, &content));
-                findings.extend(detect_double_checked_locking_without_volatile(path, &content));
-                findings.extend(detect_concurrent_modification_during_foreach(path, &content));
+                findings.extend(detect_double_checked_locking_without_volatile(
+                    path, &content,
+                ));
+                findings.extend(detect_concurrent_modification_during_foreach(
+                    path, &content,
+                ));
             }
             if language == PracticesLanguage::Go {
                 findings.extend(detect_iterator_err_not_checked(path, &content));
@@ -930,10 +1055,14 @@ mod tests {
 
     #[test]
     fn flags_a_run_of_three_or_more_commented_out_statements() {
-        let content = "func f() {\n\t// x := 1;\n\t// y := 2;\n\t// z := 3;\n\treal := 4\n\t_ = real\n}\n";
+        let content =
+            "func f() {\n\t// x := 1;\n\t// y := 2;\n\t// z := 3;\n\treal := 4\n\t_ = real\n}\n";
         let findings = detect_commented_out_code("main.go", content, PracticesLanguage::Go);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("commented-out-code"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("commented-out-code")
+        );
     }
 
     #[test]
@@ -955,7 +1084,10 @@ mod tests {
         let content = "func f() {\n\t// TODO: fix this properly\n}\n";
         let findings = detect_todo_without_ticket("main.go", content, PracticesLanguage::Go);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("todo-without-ticket"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("todo-without-ticket")
+        );
     }
 
     #[test]
@@ -988,7 +1120,10 @@ mod tests {
         let content = lines.join("\n");
         let findings = detect_padding_comment("main.go", &content, PracticesLanguage::Go);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("excessive-comment-padding"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("excessive-comment-padding")
+        );
     }
 
     #[test]
@@ -1060,7 +1195,10 @@ mod tests {
         let content = "public class S {\n    private int x;\n\n    int getY() { return 1; }\n}\n";
         let findings = detect_unused_private_field("S.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("unused-private-field"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("unused-private-field")
+        );
     }
 
     #[test]
@@ -1079,10 +1217,19 @@ mod tests {
 
     #[test]
     fn flags_each_name_in_a_comma_separated_private_field_declaration() {
-        let content = "public class S {\n    private int a, b;\n\n    int getB() { return b; }\n}\n";
+        let content =
+            "public class S {\n    private int a, b;\n\n    int getB() { return b; }\n}\n";
         let findings = detect_unused_private_field("S.java", content);
-        assert_eq!(findings.len(), 1, "only `a` is unused; `b` is used by getB()");
-        assert!(findings[0].title.contains('a'), "got: {:?}", findings[0].title);
+        assert_eq!(
+            findings.len(),
+            1,
+            "only `a` is unused; `b` is used by getB()"
+        );
+        assert!(
+            findings[0].title.contains('a'),
+            "got: {:?}",
+            findings[0].title
+        );
     }
 
     #[test]
@@ -1104,7 +1251,10 @@ mod tests {
         let content = "public class S {\n    private void helper() {\n    }\n    public void run() {\n    }\n}\n";
         let findings = detect_unused_private_method("S.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("unused-private-method"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("unused-private-method")
+        );
     }
 
     #[test]
@@ -1132,7 +1282,10 @@ mod tests {
         let content = "class S {\n    void a() { log(\"connection-refused\"); }\n    void b() { log(\"connection-refused\"); }\n    void c() { log(\"connection-refused\"); }\n}\n";
         let findings = detect_duplicate_string_literals("S.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("duplicate-string-literal"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("duplicate-string-literal")
+        );
         assert_eq!(findings[0].location.range.start_line, 2);
     }
 
@@ -1155,7 +1308,10 @@ mod tests {
         let content = "class S {\n    void a() {\n        try {\n            risky();\n        } catch (IOException e) {\n            log(\"operation failed\");\n        }\n    }\n}\n";
         let findings = detect_swallowed_exception("S.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("swallowed-exception"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("swallowed-exception")
+        );
     }
 
     #[test]
@@ -1185,7 +1341,10 @@ mod tests {
         let content = "import java.util.*;\n\npublic class S {}\n";
         let findings = detect_wildcard_imports("S.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("wildcard-import"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("wildcard-import")
+        );
     }
 
     #[test]
@@ -1207,7 +1366,11 @@ mod tests {
         // Go has no wildcard import syntax at all — sanity check that the
         // Go path never even calls detect_wildcard_imports.
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(1) }\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(1) }\n",
+        )
+        .unwrap();
         let findings = run_practices_check(dir.path(), &["main.go".to_string()]);
         assert!(findings.is_empty());
     }
@@ -1218,9 +1381,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("main.ts"), content).unwrap();
         let findings = run_practices_check(dir.path(), &["main.ts".to_string()]);
-        assert_eq!(findings.len(), 2, "expected a todo-without-ticket and a commented-out-code finding, got: {findings:#?}");
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("todo-without-ticket")), "got: {findings:#?}");
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("commented-out-code")), "got: {findings:#?}");
+        assert_eq!(
+            findings.len(),
+            2,
+            "expected a todo-without-ticket and a commented-out-code finding, got: {findings:#?}"
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("todo-without-ticket")),
+            "got: {findings:#?}"
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("commented-out-code")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1229,7 +1406,11 @@ mod tests {
         // and deliberately not run for TS/JS — a wildcard-shaped import
         // here must not trigger anything.
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.ts"), "import * as fs from \"fs\";\n\nfunction f(): void {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.ts"),
+            "import * as fs from \"fs\";\n\nfunction f(): void {}\n",
+        )
+        .unwrap();
         let findings = run_practices_check(dir.path(), &["main.ts".to_string()]);
         assert!(findings.is_empty(), "got: {findings:#?}");
     }
@@ -1237,7 +1418,11 @@ mod tests {
     #[test]
     fn run_practices_check_finds_issues_in_a_real_file_on_disk() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("S.java"), "import java.util.*;\n\npublic class S {\n    // TODO fix this\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("S.java"),
+            "import java.util.*;\n\npublic class S {\n    // TODO fix this\n}\n",
+        )
+        .unwrap();
         let findings = run_practices_check(dir.path(), &["S.java".to_string()]);
         assert_eq!(findings.len(), 2);
     }
@@ -1254,7 +1439,10 @@ mod tests {
         let content = "func f() {\n\t// admin\u{202E} \u{202D}rekcah\n}\n";
         let findings = detect_bidi_control_character("main.go", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("bidi-control-character"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("bidi-control-character")
+        );
     }
 
     #[test]
@@ -1269,7 +1457,10 @@ mod tests {
         let content = "public class Singleton {\n    private static Singleton instance;\n\n    public static Singleton getInstance() {\n        if (instance == null) {\n            synchronized (Singleton.class) {\n                if (instance == null) {\n                    instance = new Singleton();\n                }\n            }\n        }\n        return instance;\n    }\n}\n";
         let findings = detect_double_checked_locking_without_volatile("Singleton.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("double-checked-locking-no-volatile"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("double-checked-locking-no-volatile")
+        );
     }
 
     #[test]
@@ -1284,7 +1475,10 @@ mod tests {
         let content = "class Foo {\n    void f(java.util.List<String> items) {\n        for (String item : items) {\n            if (item.isEmpty()) {\n                items.remove(item);\n            }\n        }\n    }\n}\n";
         let findings = detect_concurrent_modification_during_foreach("Foo.java", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("concurrent-modification-during-foreach"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("concurrent-modification-during-foreach")
+        );
     }
 
     #[test]
@@ -1304,14 +1498,22 @@ mod tests {
     #[test]
     fn go_module_pre_1_22_reads_the_go_directive() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/x\n\ngo 1.20\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/x\n\ngo 1.20\n",
+        )
+        .unwrap();
         assert!(go_module_targets_pre_1_22(dir.path()));
     }
 
     #[test]
     fn go_module_1_22_and_later_is_not_flagged() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/x\n\ngo 1.23\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/x\n\ngo 1.23\n",
+        )
+        .unwrap();
         assert!(!go_module_targets_pre_1_22(dir.path()));
     }
 
@@ -1326,7 +1528,10 @@ mod tests {
         let content = "func f(db *sql.DB) {\n\trows, _ := db.Query(\"x\")\n\tdefer rows.Close()\n\tfor rows.Next() {\n\t}\n}\n";
         let findings = detect_iterator_err_not_checked("main.go", content);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("iterator-err-not-checked"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("iterator-err-not-checked")
+        );
     }
 
     #[test]

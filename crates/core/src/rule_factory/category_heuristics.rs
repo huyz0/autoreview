@@ -14,9 +14,38 @@
 /// the security bucket, not performance) — first match wins.
 pub fn guess_category(text: &str) -> String {
     let lower = text.to_lowercase();
-    const SECURITY_KEYWORDS: &[&str] = &["inject", "vulnerab", "secret", "credential", "xss", "csrf", "sanitiz", "escape", "auth", "password", "token"];
-    const PERFORMANCE_KEYWORDS: &[&str] = &["slow", "performance", "n+1", "allocat", "loop", "o(n", "cache", "latency"];
-    const DESIGN_KEYWORDS: &[&str] = &["naming", "extract", "duplicat", "readab", "abstraction", "coupling", "responsibility"];
+    const SECURITY_KEYWORDS: &[&str] = &[
+        "inject",
+        "vulnerab",
+        "secret",
+        "credential",
+        "xss",
+        "csrf",
+        "sanitiz",
+        "escape",
+        "auth",
+        "password",
+        "token",
+    ];
+    const PERFORMANCE_KEYWORDS: &[&str] = &[
+        "slow",
+        "performance",
+        "n+1",
+        "allocat",
+        "loop",
+        "o(n",
+        "cache",
+        "latency",
+    ];
+    const DESIGN_KEYWORDS: &[&str] = &[
+        "naming",
+        "extract",
+        "duplicat",
+        "readab",
+        "abstraction",
+        "coupling",
+        "responsibility",
+    ];
     if SECURITY_KEYWORDS.iter().any(|k| lower.contains(k)) {
         "security".to_string()
     } else if PERFORMANCE_KEYWORDS.iter().any(|k| lower.contains(k)) {
@@ -34,21 +63,33 @@ mod tests {
 
     #[test]
     fn guesses_security_category_for_injection_language() {
-        assert_eq!(guess_category("This looks vulnerable to SQL injection if the input isn't sanitized."), "security");
+        assert_eq!(
+            guess_category("This looks vulnerable to SQL injection if the input isn't sanitized."),
+            "security"
+        );
     }
 
     #[test]
     fn guesses_performance_category_for_n_plus_one_language() {
-        assert_eq!(guess_category("This issues a query inside the loop, which is an N+1 pattern."), "performance");
+        assert_eq!(
+            guess_category("This issues a query inside the loop, which is an N+1 pattern."),
+            "performance"
+        );
     }
 
     #[test]
     fn security_keywords_win_over_performance_keywords_when_both_present() {
-        assert_eq!(guess_category("This SQL injection risk also makes the loop slow."), "security");
+        assert_eq!(
+            guess_category("This SQL injection risk also makes the loop slow."),
+            "security"
+        );
     }
 
     #[test]
     fn defaults_to_correctness_when_no_keyword_matches() {
-        assert_eq!(guess_category("This should check for nil before dereferencing."), "correctness");
+        assert_eq!(
+            guess_category("This should check for nil before dereferencing."),
+            "correctness"
+        );
     }
 }

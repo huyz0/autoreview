@@ -16,7 +16,9 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use autoreview_schema::{Finding, FindingSourceKind, Severity, SuppressedFinding, SuppressedReason};
+use autoreview_schema::{
+    Finding, FindingSourceKind, Severity, SuppressedFinding, SuppressedReason,
+};
 
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
@@ -34,13 +36,23 @@ struct VerdictJson {
 /// approximate — always double-checked regardless of its own
 /// severity/category). Everything else passes through unexamined — this
 /// pass is deliberately narrow, not a second full review.
-pub fn select_for_verification<'a>(findings: &'a [Finding], noisy_categories: &[String], semantic_rule_ids: &std::collections::HashSet<String>) -> Vec<&'a Finding> {
+pub fn select_for_verification<'a>(
+    findings: &'a [Finding],
+    noisy_categories: &[String],
+    semantic_rule_ids: &std::collections::HashSet<String>,
+) -> Vec<&'a Finding> {
     findings
         .iter()
         .filter(|f| {
-            let is_high_severity_agent = matches!(f.source.kind, FindingSourceKind::Agent) && matches!(f.severity, Severity::Blocker | Severity::High);
-            let is_noisy_analyzer = matches!(f.source.kind, FindingSourceKind::Analyzer) && noisy_categories.iter().any(|c| c == &f.category);
-            let is_semantic_rule = f.source.rule_id.as_deref().is_some_and(|id| semantic_rule_ids.contains(id));
+            let is_high_severity_agent = matches!(f.source.kind, FindingSourceKind::Agent)
+                && matches!(f.severity, Severity::Blocker | Severity::High);
+            let is_noisy_analyzer = matches!(f.source.kind, FindingSourceKind::Analyzer)
+                && noisy_categories.iter().any(|c| c == &f.category);
+            let is_semantic_rule = f
+                .source
+                .rule_id
+                .as_deref()
+                .is_some_and(|id| semantic_rule_ids.contains(id));
             is_high_severity_agent || is_noisy_analyzer || is_semantic_rule
         })
         .collect()
@@ -68,7 +80,14 @@ pub struct VerifyResult {
     pub wall_ms: u64,
 }
 
-pub fn verify_finding(backend: &dyn AgentBackend, finding: &Finding, diff_text: &str, model: &str, max_turns: u32, cwd: &Path) -> VerifyResult {
+pub fn verify_finding(
+    backend: &dyn AgentBackend,
+    finding: &Finding,
+    diff_text: &str,
+    model: &str,
+    max_turns: u32,
+    cwd: &Path,
+) -> VerifyResult {
     let prompt = build_verify_prompt(finding, diff_text);
     let request = InvokeRequest {
         prompt,
@@ -82,11 +101,20 @@ pub fn verify_finding(backend: &dyn AgentBackend, finding: &Finding, diff_text: 
     let invoked = match backend.invoke(&request) {
         Ok(result) => result,
         Err(err) => {
-            return VerifyResult { keep: true, reason: format!("verify pass failed to invoke ({err}) — keeping finding (fail-open)"), completed: false, usage: Usage::default(), wall_ms: 0 };
+            return VerifyResult {
+                keep: true,
+                reason: format!(
+                    "verify pass failed to invoke ({err}) — keeping finding (fail-open)"
+                ),
+                completed: false,
+                usage: Usage::default(),
+                wall_ms: 0,
+            };
         }
     };
 
-    let parsed = extract_last_fenced_block(&invoked.final_text).and_then(|block| serde_json::from_str::<VerdictJson>(block).ok());
+    let parsed = extract_last_fenced_block(&invoked.final_text)
+        .and_then(|block| serde_json::from_str::<VerdictJson>(block).ok());
 
     match parsed {
         Some(verdict) => VerifyResult { keep: verdict.keep, reason: verdict.reason, completed: true, usage: invoked.usage, wall_ms: invoked.wall_ms },
@@ -133,15 +161,50 @@ pub struct VerifyOptions<'a> {
 // data, model choice, selection config) — no natural subgroup exists that
 // wouldn't just be a struct wrapping "everything but backend and findings".
 #[allow(clippy::too_many_arguments)]
-pub fn run_verify_pass(backend: &dyn AgentBackend, findings: Vec<Finding>, diff_text: &str, model: &str, max_turns: u32, cwd: &Path, noisy_categories: &[String], semantic_rule_ids: &std::collections::HashSet<String>) -> VerifyPassResult {
-    run_verify_pass_with_budget(backend, findings, diff_text, VerifyOptions {
-        model, max_turns, cwd, noisy_categories, semantic_rule_ids, budget: VerifyBudget::default(),
-    })
+pub fn run_verify_pass(
+    backend: &dyn AgentBackend,
+    findings: Vec<Finding>,
+    diff_text: &str,
+    model: &str,
+    max_turns: u32,
+    cwd: &Path,
+    noisy_categories: &[String],
+    semantic_rule_ids: &std::collections::HashSet<String>,
+) -> VerifyPassResult {
+    run_verify_pass_with_budget(
+        backend,
+        findings,
+        diff_text,
+        VerifyOptions {
+            model,
+            max_turns,
+            cwd,
+            noisy_categories,
+            semantic_rule_ids,
+            budget: VerifyBudget::default(),
+        },
+    )
 }
 
-pub fn run_verify_pass_with_budget(backend: &dyn AgentBackend, findings: Vec<Finding>, diff_text: &str, options: VerifyOptions<'_>) -> VerifyPassResult {
-    let VerifyOptions { model, max_turns, cwd, noisy_categories, semantic_rule_ids, budget } = options;
-    let to_verify: std::collections::HashSet<String> = select_for_verification(&findings, noisy_categories, semantic_rule_ids).into_iter().map(|f| f.id.clone()).collect();
+pub fn run_verify_pass_with_budget(
+    backend: &dyn AgentBackend,
+    findings: Vec<Finding>,
+    diff_text: &str,
+    options: VerifyOptions<'_>,
+) -> VerifyPassResult {
+    let VerifyOptions {
+        model,
+        max_turns,
+        cwd,
+        noisy_categories,
+        semantic_rule_ids,
+        budget,
+    } = options;
+    let to_verify: std::collections::HashSet<String> =
+        select_for_verification(&findings, noisy_categories, semantic_rule_ids)
+            .into_iter()
+            .map(|f| f.id.clone())
+            .collect();
 
     let mut kept = Vec::with_capacity(findings.len());
     let mut suppressed = Vec::new();
@@ -152,8 +215,14 @@ pub fn run_verify_pass_with_budget(backend: &dyn AgentBackend, findings: Vec<Fin
 
     for finding in findings {
         if !to_verify.contains(&finding.id)
-            || budget.deadline.is_some_and(|deadline| std::time::Instant::now() >= deadline)
-            || crate::triage::should_stop_for_budget(usage.usd.unwrap_or_default(), usage.usd.is_some(), budget.remaining_usd)
+            || budget
+                .deadline
+                .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+            || crate::triage::should_stop_for_budget(
+                usage.usd.unwrap_or_default(),
+                usage.usd.is_some(),
+                budget.remaining_usd,
+            )
         {
             kept.push(finding);
             continue;
@@ -167,11 +236,21 @@ pub fn run_verify_pass_with_budget(backend: &dyn AgentBackend, findings: Vec<Fin
         if result.keep {
             kept.push(finding);
         } else {
-            suppressed.push(SuppressedFinding { finding, reason: SuppressedReason::Refuted });
+            suppressed.push(SuppressedFinding {
+                finding,
+                reason: SuppressedReason::Refuted,
+            });
         }
     }
 
-    VerifyPassResult { kept, suppressed, usage, wall_ms, checked, completed }
+    VerifyPassResult {
+        kept,
+        suppressed,
+        usage,
+        wall_ms,
+        checked,
+        completed,
+    }
 }
 
 #[cfg(test)]
@@ -180,17 +259,39 @@ mod tests {
     use autoreview_schema::{FindingFingerprints, FindingSource, Location, LocationRange, Side};
     use std::cell::RefCell;
 
-    fn make_finding(id: &str, kind: FindingSourceKind, category: &str, severity: Severity) -> Finding {
+    fn make_finding(
+        id: &str,
+        kind: FindingSourceKind,
+        category: &str,
+        severity: Severity,
+    ) -> Finding {
         Finding {
             id: id.to_string(),
-            fingerprints: FindingFingerprints { primary: id.to_string(), secondary: None },
-            source: FindingSource { kind, tool: "claude-code".into(), rule_id: None, aspect: Some("security".into()), backend: None },
+            fingerprints: FindingFingerprints {
+                primary: id.to_string(),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind,
+                tool: "claude-code".into(),
+                rule_id: None,
+                aspect: Some("security".into()),
+                backend: None,
+            },
             category: category.to_string(),
             severity,
             confidence: 0.8,
             title: "t".into(),
             message: "m".into(),
-            location: Location { path: "a.ts".into(), range: LocationRange { start_line: 1, ..Default::default() }, snippet: "x".into(), side: Side::New },
+            location: Location {
+                path: "a.ts".into(),
+                range: LocationRange {
+                    start_line: 1,
+                    ..Default::default()
+                },
+                snippet: "x".into(),
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -202,10 +303,24 @@ mod tests {
     fn selects_high_and_blocker_agent_findings_regardless_of_category() {
         let findings = vec![
             make_finding("a", FindingSourceKind::Agent, "correctness", Severity::High),
-            make_finding("b", FindingSourceKind::Agent, "correctness", Severity::Blocker),
-            make_finding("c", FindingSourceKind::Agent, "correctness", Severity::Medium),
+            make_finding(
+                "b",
+                FindingSourceKind::Agent,
+                "correctness",
+                Severity::Blocker,
+            ),
+            make_finding(
+                "c",
+                FindingSourceKind::Agent,
+                "correctness",
+                Severity::Medium,
+            ),
         ];
-        let selected: Vec<&str> = select_for_verification(&findings, &[], &std::collections::HashSet::new()).into_iter().map(|f| f.id.as_str()).collect();
+        let selected: Vec<&str> =
+            select_for_verification(&findings, &[], &std::collections::HashSet::new())
+                .into_iter()
+                .map(|f| f.id.as_str())
+                .collect();
         assert_eq!(selected, vec!["a", "b"]);
     }
 
@@ -213,23 +328,50 @@ mod tests {
     fn selects_analyzer_findings_only_from_noisy_categories() {
         let findings = vec![
             make_finding("a", FindingSourceKind::Analyzer, "style", Severity::Low),
-            make_finding("b", FindingSourceKind::Analyzer, "correctness", Severity::Low),
+            make_finding(
+                "b",
+                FindingSourceKind::Analyzer,
+                "correctness",
+                Severity::Low,
+            ),
         ];
-        let selected: Vec<&str> =
-            select_for_verification(&findings, &["style".to_string()], &std::collections::HashSet::new()).into_iter().map(|f| f.id.as_str()).collect();
+        let selected: Vec<&str> = select_for_verification(
+            &findings,
+            &["style".to_string()],
+            &std::collections::HashSet::new(),
+        )
+        .into_iter()
+        .map(|f| f.id.as_str())
+        .collect();
         assert_eq!(selected, vec!["a"]);
     }
 
     #[test]
     fn selects_a_finding_whose_rule_is_marked_semantic_regardless_of_category_or_severity() {
         let findings = vec![
-            make_finding("a", FindingSourceKind::Analyzer, "performance", Severity::Low),
-            make_finding("b", FindingSourceKind::Analyzer, "performance", Severity::Low),
+            make_finding(
+                "a",
+                FindingSourceKind::Analyzer,
+                "performance",
+                Severity::Low,
+            ),
+            make_finding(
+                "b",
+                FindingSourceKind::Analyzer,
+                "performance",
+                Severity::Low,
+            ),
         ];
         let mut findings = findings;
         findings[0].source.rule_id = Some("go-nested-loop-linear-search".to_string());
-        let semantic: std::collections::HashSet<String> = ["go-nested-loop-linear-search".to_string()].into_iter().collect();
-        let selected: Vec<&str> = select_for_verification(&findings, &[], &semantic).into_iter().map(|f| f.id.as_str()).collect();
+        let semantic: std::collections::HashSet<String> =
+            ["go-nested-loop-linear-search".to_string()]
+                .into_iter()
+                .collect();
+        let selected: Vec<&str> = select_for_verification(&findings, &[], &semantic)
+            .into_iter()
+            .map(|f| f.id.as_str())
+            .collect();
         assert_eq!(selected, vec!["a"]);
     }
 
@@ -238,23 +380,40 @@ mod tests {
     }
 
     impl AgentBackend for ScriptedBackend {
-        fn invoke(&self, _req: &InvokeRequest) -> anyhow::Result<crate::agents::claude_code::InvokeResult> {
+        fn invoke(
+            &self,
+            _req: &InvokeRequest,
+        ) -> anyhow::Result<crate::agents::claude_code::InvokeResult> {
             let mut responses = self.responses.borrow_mut();
             if responses.is_empty() {
                 anyhow::bail!("no more scripted responses");
             }
-            responses.remove(0).map(|text| crate::agents::claude_code::InvokeResult { final_text: text, usage: Usage::default(), wall_ms: 5 })
+            responses
+                .remove(0)
+                .map(|text| crate::agents::claude_code::InvokeResult {
+                    final_text: text,
+                    usage: Usage::default(),
+                    wall_ms: 5,
+                })
         }
     }
 
     #[test]
     fn checked_go_error_heuristic_is_verified_and_fails_open() {
         let ids = crate::semantic_rule_ids(&[]);
-        let mut findings: Vec<_> = ["cancel", "error", "unavailable"].into_iter().map(|id| {
-            let mut finding = make_finding(id, FindingSourceKind::Analyzer, "correctness", Severity::Medium);
-            finding.source.rule_id = Some("go-checked-error-returned-nil".into());
-            finding
-        }).collect();
+        let mut findings: Vec<_> = ["cancel", "error", "unavailable"]
+            .into_iter()
+            .map(|id| {
+                let mut finding = make_finding(
+                    id,
+                    FindingSourceKind::Analyzer,
+                    "correctness",
+                    Severity::Medium,
+                );
+                finding.source.rule_id = Some("go-checked-error-returned-nil".into());
+                finding
+            })
+            .collect();
         let selected = select_for_verification(&findings, &[], &ids);
         assert_eq!(selected.len(), 3);
         let backend = ScriptedBackend { responses: RefCell::new(vec![
@@ -262,56 +421,160 @@ mod tests {
             Ok("```json\n{\"keep\": true, \"reason\": \"other errors are possible\"}\n```".into()),
             Err(anyhow::anyhow!("unavailable")),
         ]) };
-        let result = run_verify_pass(&backend, std::mem::take(&mut findings), "diff", "model", 1, Path::new("."), &[], &ids);
+        let result = run_verify_pass(
+            &backend,
+            std::mem::take(&mut findings),
+            "diff",
+            "model",
+            1,
+            Path::new("."),
+            &[],
+            &ids,
+        );
         assert_eq!(result.checked, 3);
         assert_eq!(result.suppressed.len(), 1);
         assert_eq!(result.suppressed[0].finding.id, "cancel");
-        assert_eq!(result.kept.iter().map(|finding| finding.id.as_str()).collect::<Vec<_>>(), ["error", "unavailable"]);
+        assert_eq!(
+            result
+                .kept
+                .iter()
+                .map(|finding| finding.id.as_str())
+                .collect::<Vec<_>>(),
+            ["error", "unavailable"]
+        );
     }
 
     #[test]
     fn a_refute_verdict_suppresses_the_finding() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok("```json\n{\"keep\": false, \"reason\": \"snippet doesn't match the diff\"}\n```".to_string())]) };
-        let findings = vec![make_finding("a", FindingSourceKind::Agent, "correctness", Severity::High)];
-        let result = run_verify_pass(&backend, findings, "diff text", "haiku", 2, Path::new("/repo"), &[], &std::collections::HashSet::new());
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![Ok(
+                "```json\n{\"keep\": false, \"reason\": \"snippet doesn't match the diff\"}\n```"
+                    .to_string(),
+            )]),
+        };
+        let findings = vec![make_finding(
+            "a",
+            FindingSourceKind::Agent,
+            "correctness",
+            Severity::High,
+        )];
+        let result = run_verify_pass(
+            &backend,
+            findings,
+            "diff text",
+            "haiku",
+            2,
+            Path::new("/repo"),
+            &[],
+            &std::collections::HashSet::new(),
+        );
         assert!(result.kept.is_empty());
         assert_eq!(result.suppressed.len(), 1);
-        assert!(matches!(result.suppressed[0].reason, SuppressedReason::Refuted));
+        assert!(matches!(
+            result.suppressed[0].reason,
+            SuppressedReason::Refuted
+        ));
         assert_eq!(result.checked, 1);
     }
 
     #[test]
     fn a_keep_verdict_leaves_the_finding_in_place() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok("```json\n{\"keep\": true, \"reason\": \"confirmed\"}\n```".to_string())]) };
-        let findings = vec![make_finding("a", FindingSourceKind::Agent, "correctness", Severity::High)];
-        let result = run_verify_pass(&backend, findings, "diff text", "haiku", 2, Path::new("/repo"), &[], &std::collections::HashSet::new());
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![Ok(
+                "```json\n{\"keep\": true, \"reason\": \"confirmed\"}\n```".to_string(),
+            )]),
+        };
+        let findings = vec![make_finding(
+            "a",
+            FindingSourceKind::Agent,
+            "correctness",
+            Severity::High,
+        )];
+        let result = run_verify_pass(
+            &backend,
+            findings,
+            "diff text",
+            "haiku",
+            2,
+            Path::new("/repo"),
+            &[],
+            &std::collections::HashSet::new(),
+        );
         assert_eq!(result.kept.len(), 1);
         assert!(result.suppressed.is_empty());
     }
 
     #[test]
     fn findings_outside_the_selection_are_never_invoked_on() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![]) };
-        let findings = vec![make_finding("a", FindingSourceKind::Agent, "correctness", Severity::Medium)];
-        let result = run_verify_pass(&backend, findings, "diff text", "haiku", 2, Path::new("/repo"), &[], &std::collections::HashSet::new());
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![]),
+        };
+        let findings = vec![make_finding(
+            "a",
+            FindingSourceKind::Agent,
+            "correctness",
+            Severity::Medium,
+        )];
+        let result = run_verify_pass(
+            &backend,
+            findings,
+            "diff text",
+            "haiku",
+            2,
+            Path::new("/repo"),
+            &[],
+            &std::collections::HashSet::new(),
+        );
         assert_eq!(result.kept.len(), 1);
         assert_eq!(result.checked, 0);
     }
 
     #[test]
     fn an_invoke_failure_fails_open_and_keeps_the_finding() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![]) };
-        let findings = vec![make_finding("a", FindingSourceKind::Agent, "correctness", Severity::Blocker)];
-        let result = run_verify_pass(&backend, findings, "diff text", "haiku", 2, Path::new("/repo"), &[], &std::collections::HashSet::new());
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![]),
+        };
+        let findings = vec![make_finding(
+            "a",
+            FindingSourceKind::Agent,
+            "correctness",
+            Severity::Blocker,
+        )];
+        let result = run_verify_pass(
+            &backend,
+            findings,
+            "diff text",
+            "haiku",
+            2,
+            Path::new("/repo"),
+            &[],
+            &std::collections::HashSet::new(),
+        );
         assert_eq!(result.kept.len(), 1);
         assert!(result.suppressed.is_empty());
     }
 
     #[test]
     fn a_malformed_verdict_response_fails_open_and_keeps_the_finding() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok("no json here".to_string())]) };
-        let findings = vec![make_finding("a", FindingSourceKind::Agent, "correctness", Severity::Blocker)];
-        let result = run_verify_pass(&backend, findings, "diff text", "haiku", 2, Path::new("/repo"), &[], &std::collections::HashSet::new());
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![Ok("no json here".to_string())]),
+        };
+        let findings = vec![make_finding(
+            "a",
+            FindingSourceKind::Agent,
+            "correctness",
+            Severity::Blocker,
+        )];
+        let result = run_verify_pass(
+            &backend,
+            findings,
+            "diff text",
+            "haiku",
+            2,
+            Path::new("/repo"),
+            &[],
+            &std::collections::HashSet::new(),
+        );
         assert_eq!(result.kept.len(), 1);
         assert!(result.suppressed.is_empty());
     }
@@ -324,21 +587,34 @@ mod tests {
                 self.0.set(self.0.get() + 1);
                 Ok(crate::InvokeResult {
                     final_text: " ```json\n{\"keep\":false,\"reason\":\"refuted\"}\n```".into(),
-                    usage: Usage { usd: Some(0.25), ..Usage::default() },
+                    usage: Usage {
+                        usd: Some(0.25),
+                        ..Usage::default()
+                    },
                     wall_ms: 5,
                 })
             }
         }
         let backend = MeteredBackend(std::cell::Cell::new(0));
-        let findings = ["a", "b", "c"].into_iter().map(|id|
-            make_finding(id, FindingSourceKind::Agent, "correctness", Severity::High)
-        ).collect();
+        let findings = ["a", "b", "c"]
+            .into_iter()
+            .map(|id| make_finding(id, FindingSourceKind::Agent, "correctness", Severity::High))
+            .collect();
         let result = run_verify_pass_with_budget(
-            &backend, findings, "diff", VerifyOptions {
-                model: "model", max_turns: 1, cwd: Path::new("/repo"), noisy_categories: &[],
+            &backend,
+            findings,
+            "diff",
+            VerifyOptions {
+                model: "model",
+                max_turns: 1,
+                cwd: Path::new("/repo"),
+                noisy_categories: &[],
                 semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget { remaining_usd: Some(0.50), deadline: None },
-            }
+                budget: VerifyBudget {
+                    remaining_usd: Some(0.50),
+                    deadline: None,
+                },
+            },
         );
         assert_eq!(backend.0.get(), 2);
         assert_eq!(result.usage.usd, Some(0.50));
@@ -348,14 +624,30 @@ mod tests {
 
     #[test]
     fn preserves_selected_findings_if_the_deadline_has_elapsed() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![]) };
-        let findings = vec![make_finding("a", FindingSourceKind::Agent, "correctness", Severity::Blocker)];
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![]),
+        };
+        let findings = vec![make_finding(
+            "a",
+            FindingSourceKind::Agent,
+            "correctness",
+            Severity::Blocker,
+        )];
         let result = run_verify_pass_with_budget(
-            &backend, findings, "diff", VerifyOptions {
-                model: "model", max_turns: 1, cwd: Path::new("/repo"), noisy_categories: &[],
+            &backend,
+            findings,
+            "diff",
+            VerifyOptions {
+                model: "model",
+                max_turns: 1,
+                cwd: Path::new("/repo"),
+                noisy_categories: &[],
                 semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget { remaining_usd: None, deadline: Some(std::time::Instant::now()) },
-            }
+                budget: VerifyBudget {
+                    remaining_usd: None,
+                    deadline: Some(std::time::Instant::now()),
+                },
+            },
         );
         assert_eq!(result.kept.len(), 1);
         assert_eq!(result.checked, 0);

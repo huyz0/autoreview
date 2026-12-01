@@ -245,7 +245,16 @@ impl<'t, 's> Strings<'t, 's> {
                 .rust
                 .as_ref()
                 .is_some_and(|source| source.is_standard_string(ty)),
-            Go => false,
+            Go
+            | Language::Python
+            | Language::Ruby
+            | Language::Php
+            | Language::CSharp
+            | Language::C
+            | Language::Elixir
+            | Language::Solidity
+            | Language::Ocaml
+            | Language::OcamlInterface => false,
         }
     }
 

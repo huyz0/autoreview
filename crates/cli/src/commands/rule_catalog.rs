@@ -6,20 +6,35 @@ use serde::{Deserialize, Serialize};
 
 pub(super) fn subcategory_matches(label: &str, selector: &str) -> bool {
     let selector = selector.trim();
-    label == selector || label.strip_prefix(selector).is_some_and(|suffix| suffix.starts_with('.'))
+    label == selector
+        || label
+            .strip_prefix(selector)
+            .is_some_and(|suffix| suffix.starts_with('.'))
 }
 
 pub fn list_builtin(subcategories: &[String], json: bool) -> anyhow::Result<()> {
-    let rules: Vec<_> = autoreview_core::list_builtin_rules().into_iter().filter(|rule| {
-        subcategories.is_empty() || rule.subcategories.iter().any(|label| {
-            subcategories.iter().any(|selector| subcategory_matches(label, selector))
+    let rules: Vec<_> = autoreview_core::list_builtin_rules()
+        .into_iter()
+        .filter(|rule| {
+            subcategories.is_empty()
+                || rule.subcategories.iter().any(|label| {
+                    subcategories
+                        .iter()
+                        .any(|selector| subcategory_matches(label, selector))
+                })
         })
-    }).collect();
+        .collect();
     if json {
         println!("{}", serde_json::to_string_pretty(&rules)?);
     } else {
         for rule in rules {
-            println!("{}\t{}\t{}\t{}", rule.id, rule.category, rule.kind, rule.subcategories.join(", "));
+            println!(
+                "{}\t{}\t{}\t{}",
+                rule.id,
+                rule.category,
+                rule.kind,
+                rule.subcategories.join(", ")
+            );
         }
     }
     Ok(())
@@ -74,15 +89,19 @@ struct RuleGuidance {
 
 fn native_notes() -> anyhow::Result<&'static BTreeMap<String, String>> {
     static NOTES: OnceLock<Result<BTreeMap<String, String>, serde_yaml::Error>> = OnceLock::new();
-    NOTES.get_or_init(|| serde_yaml::from_str(include_str!("../../rule-guidance/native.yml")))
+    NOTES
+        .get_or_init(|| serde_yaml::from_str(include_str!("../../rule-guidance/native.yml")))
         .as_ref()
         .map_err(|error| anyhow::anyhow!("{error}"))
         .context("Failed to load built-in guidance for native rules")
 }
 
 fn builtin_guidance(rule_id: &str) -> anyhow::Result<RuleGuidance> {
-    let rule = find_rule_definition(rule_id, &[])
-        .ok_or_else(|| anyhow::anyhow!("Unknown built-in rule '{rule_id}'. Use `autoreview rules list` to find its ID."))?;
+    let rule = find_rule_definition(rule_id, &[]).ok_or_else(|| {
+        anyhow::anyhow!(
+            "Unknown built-in rule '{rule_id}'. Use `autoreview rules list` to find its ID."
+        )
+    })?;
     let mut fields: GuidanceFields = serde_yaml::from_str(&rule.yaml)?;
     if matches!(rule.kind.as_str(), "artifact" | "framework" | "rust") && fields.note.is_none() {
         fields.note = native_notes()?.get(rule_id).cloned();
@@ -106,7 +125,14 @@ fn builtin_guidance(rule_id: &str) -> anyhow::Result<RuleGuidance> {
     if rule.semantic {
         settings.push("A normal review can use model verification to confirm matches. Use --static-only to inspect raw findings.");
     }
-    Ok(RuleGuidance { id: rule.id, kind: rule.kind, category: rule.category, semantic: rule.semantic, fields, settings })
+    Ok(RuleGuidance {
+        id: rule.id,
+        kind: rule.kind,
+        category: rule.category,
+        semantic: rule.semantic,
+        fields,
+        settings,
+    })
 }
 
 pub fn describe_builtin(rule_id: &str, json: bool) -> anyhow::Result<()> {
@@ -120,7 +146,10 @@ pub fn describe_builtin(rule_id: &str, json: bool) -> anyhow::Result<()> {
     if let Some(language) = &fields.language {
         println!("Language: {language}");
     }
-    for line in [&fields.title, &fields.message, &fields.note].into_iter().flatten() {
+    for line in [&fields.title, &fields.message, &fields.note]
+        .into_iter()
+        .flatten()
+    {
         println!("\n{}", line.trim());
     }
     if let Some(enabled_by) = &fields.enabled_by {
@@ -153,7 +182,8 @@ mod tests {
     #[test]
     fn all_catalog_entries_have_a_description_fix_and_settings() {
         for entry in autoreview_core::list_builtin_rules() {
-            let rule = builtin_guidance(&entry.id).unwrap_or_else(|error| panic!("{}: {error}", entry.id));
+            let rule =
+                builtin_guidance(&entry.id).unwrap_or_else(|error| panic!("{}: {error}", entry.id));
             assert!(
                 [&rule.fields.message, &rule.fields.title]
                     .into_iter()
@@ -163,7 +193,10 @@ mod tests {
                 entry.id
             );
             assert!(
-                rule.fields.note.as_deref().is_some_and(|note| !note.trim().is_empty()),
+                rule.fields
+                    .note
+                    .as_deref()
+                    .is_some_and(|note| !note.trim().is_empty()),
                 "{} is missing a fix explanation",
                 entry.id
             );
@@ -180,7 +213,10 @@ mod tests {
         let rule = builtin_guidance("cyclomatic-complexity").unwrap();
         assert_eq!(rule.fields.metric.as_deref(), Some("cyclomatic-complexity"));
         assert_eq!(rule.fields.threshold, Some(10));
-        assert!(rule.settings.iter().any(|setting| setting.contains("same metric")));
+        assert!(rule
+            .settings
+            .iter()
+            .any(|setting| setting.contains("same metric")));
     }
 
     #[test]
@@ -191,7 +227,12 @@ mod tests {
             "go-prometheus-high-cardinality-label",
         ] {
             let rule = builtin_guidance(id).unwrap();
-            assert!(rule.fields.note.as_deref().unwrap().contains("route template"));
+            assert!(rule
+                .fields
+                .note
+                .as_deref()
+                .unwrap()
+                .contains("route template"));
         }
     }
 
@@ -204,7 +245,13 @@ mod tests {
         let notes = native_notes().unwrap();
         assert_eq!(notes.len(), entries.len());
         for entry in entries {
-            assert!(notes.get(&entry.id).is_some_and(|note| !note.trim().is_empty()), "{}", entry.id);
+            assert!(
+                notes
+                    .get(&entry.id)
+                    .is_some_and(|note| !note.trim().is_empty()),
+                "{}",
+                entry.id
+            );
             let rule = builtin_guidance(&entry.id).unwrap();
             assert_eq!(rule.fields.note.as_ref(), notes.get(&entry.id));
         }

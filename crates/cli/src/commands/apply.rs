@@ -14,20 +14,42 @@ use autoreview_core::parses_cleanly;
 
 use super::history::{find_finding_in_run_reports, history_dir_for};
 
-fn patched_file_paths(repo_root: &Path, patch_path: &Path, reverse: bool) -> anyhow::Result<Vec<String>> {
+fn patched_file_paths(
+    repo_root: &Path,
+    patch_path: &Path,
+    reverse: bool,
+) -> anyhow::Result<Vec<String>> {
     let mut command = Command::new("git");
-    command.current_dir(repo_root).args(["apply", "--numstat", "-z"]);
+    command
+        .current_dir(repo_root)
+        .args(["apply", "--numstat", "-z"]);
     if reverse {
         command.arg("--reverse");
     }
     let output = command.arg(patch_path).output()?;
-    anyhow::ensure!(output.status.success(), "cannot read patch paths: {}", String::from_utf8_lossy(&output.stderr));
+    anyhow::ensure!(
+        output.status.success(),
+        "cannot read patch paths: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let stdout = std::str::from_utf8(&output.stdout)?;
-    stdout.split_terminator('\0').map(|record| {
-        let path = record.splitn(3, '\t').nth(2).ok_or_else(|| anyhow::anyhow!("invalid patch path record"))?;
-        anyhow::ensure!(!path.is_empty() && Path::new(path).components().all(|part| matches!(part, Component::Normal(_))), "invalid patch path: {path}");
-        Ok(path.to_owned())
-    }).collect()
+    stdout
+        .split_terminator('\0')
+        .map(|record| {
+            let path = record
+                .splitn(3, '\t')
+                .nth(2)
+                .ok_or_else(|| anyhow::anyhow!("invalid patch path record"))?;
+            anyhow::ensure!(
+                !path.is_empty()
+                    && Path::new(path)
+                        .components()
+                        .all(|part| matches!(part, Component::Normal(_))),
+                "invalid patch path: {path}"
+            );
+            Ok(path.to_owned())
+        })
+        .collect()
 }
 
 /// Outcome of trying to apply one patch to a repo — a plain enum (rather than
@@ -47,17 +69,30 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
     let patch_path = scratch.path().join("suggestion.patch");
     std::fs::write(&patch_path, patch)?;
 
-    let check = Command::new("git").args(["apply", "--check"]).arg(&patch_path).current_dir(repo_root).output()?;
+    let check = Command::new("git")
+        .args(["apply", "--check"])
+        .arg(&patch_path)
+        .current_dir(repo_root)
+        .output()?;
     if !check.status.success() {
-        return Ok(ApplyOutcome::FailedCheck { stderr: String::from_utf8_lossy(&check.stderr).trim().to_string() });
+        return Ok(ApplyOutcome::FailedCheck {
+            stderr: String::from_utf8_lossy(&check.stderr).trim().to_string(),
+        });
     }
 
     let paths = patched_file_paths(repo_root, &patch_path, false)?;
     let old_paths = patched_file_paths(repo_root, &patch_path, true)?;
     let work = scratch.path().join("work");
     std::fs::create_dir(&work)?;
-    let init = Command::new("git").args(["init", "--quiet", "--template="]).current_dir(&work).output()?;
-    anyhow::ensure!(init.status.success(), "cannot initialize patch validation directory: {}", String::from_utf8_lossy(&init.stderr));
+    let init = Command::new("git")
+        .args(["init", "--quiet", "--template="])
+        .current_dir(&work)
+        .output()?;
+    anyhow::ensure!(
+        init.status.success(),
+        "cannot initialize patch validation directory: {}",
+        String::from_utf8_lossy(&init.stderr)
+    );
     let canonical_root = repo_root.canonicalize()?;
     for path in old_paths.iter().chain(&paths) {
         let source = repo_root.join(path);
@@ -66,29 +101,51 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
             Err(err) => return Err(err.into()),
         };
-        anyhow::ensure!(metadata.is_file() && source.canonicalize()?.starts_with(&canonical_root), "cannot validate patch path {path} as a regular repository file");
+        anyhow::ensure!(
+            metadata.is_file() && source.canonicalize()?.starts_with(&canonical_root),
+            "cannot validate patch path {path} as a regular repository file"
+        );
         let destination = work.join(path);
         std::fs::create_dir_all(destination.parent().unwrap())?;
         std::fs::copy(source, destination)?;
     }
 
-    let trial = Command::new("git").args(["apply"]).arg(&patch_path).current_dir(&work).output()?;
-    anyhow::ensure!(trial.status.success(), "patch validation failed: {}", String::from_utf8_lossy(&trial.stderr));
+    let trial = Command::new("git")
+        .args(["apply"])
+        .arg(&patch_path)
+        .current_dir(&work)
+        .output()?;
+    anyhow::ensure!(
+        trial.status.success(),
+        "patch validation failed: {}",
+        String::from_utf8_lossy(&trial.stderr)
+    );
     for path in paths {
         let file = work.join(&path);
-        if file.symlink_metadata().is_ok_and(|metadata| metadata.is_file()) {
-            let Ok(content) = std::fs::read_to_string(&file) else { continue };
+        if file
+            .symlink_metadata()
+            .is_ok_and(|metadata| metadata.is_file())
+        {
+            let Ok(content) = std::fs::read_to_string(&file) else {
+                continue;
+            };
             if parses_cleanly(&file, &content) == Some(false) {
                 return Ok(ApplyOutcome::RejectedAfterParseFailure { path });
             }
         }
     }
 
-    let apply = Command::new("git").arg("apply").arg(&patch_path).current_dir(repo_root).output()?;
+    let apply = Command::new("git")
+        .arg("apply")
+        .arg(&patch_path)
+        .current_dir(repo_root)
+        .output()?;
     if apply.status.success() {
         Ok(ApplyOutcome::Applied)
     } else {
-        Ok(ApplyOutcome::ApplyFailedAfterCheckPassed { stderr: String::from_utf8_lossy(&apply.stderr).trim().to_string() })
+        Ok(ApplyOutcome::ApplyFailedAfterCheckPassed {
+            stderr: String::from_utf8_lossy(&apply.stderr).trim().to_string(),
+        })
     }
 }
 
@@ -104,17 +161,26 @@ pub fn run_apply(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
     };
 
     let Some(suggestion) = &finding.suggestion else {
-        println!("Finding {finding_id} ({}) has no suggested fix.", finding.title);
+        println!(
+            "Finding {finding_id} ({}) has no suggested fix.",
+            finding.title
+        );
         return Ok(());
     };
     let Some(patch) = &suggestion.patch else {
-        println!("Finding {finding_id}'s suggestion has no patch to apply: \"{}\"", suggestion.description);
+        println!(
+            "Finding {finding_id}'s suggestion has no patch to apply: \"{}\"",
+            suggestion.description
+        );
         return Ok(());
     };
 
     match apply_patch_to_repo(repo_root, patch)? {
         ApplyOutcome::Applied => {
-            println!("Applied patch for finding {finding_id} ({}): {}", finding.title, suggestion.description);
+            println!(
+                "Applied patch for finding {finding_id} ({}): {}",
+                finding.title, suggestion.description
+            );
             println!("Review the change with `git diff` before committing.");
         }
         ApplyOutcome::FailedCheck { stderr } => {
@@ -153,19 +219,34 @@ mod tests {
         let repo = init_repo(&[("main.go", "package main\n\nfunc main() {}\n")]);
         let patch = make_patch("", " println(\"hi\") ");
         let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
-        assert!(matches!(outcome, ApplyOutcome::Applied), "expected Applied, got {outcome:?}");
+        assert!(
+            matches!(outcome, ApplyOutcome::Applied),
+            "expected Applied, got {outcome:?}"
+        );
         let content = std::fs::read_to_string(repo.path().join("main.go")).unwrap();
-        assert!(content.contains("println(\"hi\")"), "file should contain the applied change, got:\n{content}");
+        assert!(
+            content.contains("println(\"hi\")"),
+            "file should contain the applied change, got:\n{content}"
+        );
     }
 
     #[test]
     fn a_patch_against_stale_context_fails_the_check_and_leaves_the_file_untouched() {
-        let repo = init_repo(&[("main.go", "package main\n\nfunc main() {\n\tprintln(\"already different\")\n}\n")]);
+        let repo = init_repo(&[(
+            "main.go",
+            "package main\n\nfunc main() {\n\tprintln(\"already different\")\n}\n",
+        )]);
         let patch = make_patch("", " println(\"hi\") ");
         let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
-        assert!(matches!(outcome, ApplyOutcome::FailedCheck { .. }), "expected FailedCheck, got {outcome:?}");
+        assert!(
+            matches!(outcome, ApplyOutcome::FailedCheck { .. }),
+            "expected FailedCheck, got {outcome:?}"
+        );
         let content = std::fs::read_to_string(repo.path().join("main.go")).unwrap();
-        assert!(content.contains("already different"), "file must be untouched when the sanity check fails, got:\n{content}");
+        assert!(
+            content.contains("already different"),
+            "file must be untouched when the sanity check fails, got:\n{content}"
+        );
     }
 
     #[test]
@@ -175,10 +256,17 @@ mod tests {
         // closing brace with an unrelated line, leaving main.go unparseable.
         let patch = "diff --git a/main.go b/main.go\nindex 0000000..1111111 100644\n--- a/main.go\n+++ b/main.go\n@@ -1,3 +1,3 @@\n package main\n \n-func main() {}\n+func main() {\n";
         let outcome = apply_patch_to_repo(repo.path(), patch).unwrap();
-        assert!(matches!(outcome, ApplyOutcome::RejectedAfterParseFailure { .. }), "expected RejectedAfterParseFailure, got {outcome:?}");
+        assert!(
+            matches!(outcome, ApplyOutcome::RejectedAfterParseFailure { .. }),
+            "expected RejectedAfterParseFailure, got {outcome:?}"
+        );
         let content = std::fs::read_to_string(repo.path().join("main.go")).unwrap();
         assert_eq!(content, "package main\n\nfunc main() {}\n");
-        let index = Command::new("git").args(["diff", "--cached", "--exit-code"]).current_dir(repo.path()).output().unwrap();
+        let index = Command::new("git")
+            .args(["diff", "--cached", "--exit-code"])
+            .current_dir(repo.path())
+            .output()
+            .unwrap();
         assert!(index.status.success(), "failed apply changed the index");
     }
 }

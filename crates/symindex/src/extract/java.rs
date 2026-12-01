@@ -46,7 +46,13 @@ pub fn extract_types(tree: &tree_sitter::Tree, source: &[u8], file: &Path) -> Ve
     types
 }
 
-fn collect_classes(node: Node, source: &[u8], file: &Path, scope: &Arc<JavaScope>, out: &mut Vec<TypeDecl>) {
+fn collect_classes(
+    node: Node,
+    source: &[u8],
+    file: &Path,
+    scope: &Arc<JavaScope>,
+    out: &mut Vec<TypeDecl>,
+) {
     if node.kind() == "class_declaration" {
         if let Some(type_decl) = extract_class(node, source, file, scope) {
             out.push(type_decl);
@@ -65,7 +71,10 @@ fn collect_classes(node: Node, source: &[u8], file: &Path, scope: &Arc<JavaScope
 fn extract_superclass(node: Node, source: &[u8]) -> Option<String> {
     let superclass = node.child_by_field_name("superclass")?;
     let mut cursor = superclass.walk();
-    let result = superclass.named_children(&mut cursor).next().map(|t| text(t, source).to_string());
+    let result = superclass
+        .named_children(&mut cursor)
+        .next()
+        .map(|t| text(t, source).to_string());
     result
 }
 
@@ -87,7 +96,12 @@ fn is_trivial_body(body: Node, source: &[u8]) -> bool {
     }
 }
 
-fn extract_class(node: Node, source: &[u8], file: &Path, scope: &Arc<JavaScope>) -> Option<TypeDecl> {
+fn extract_class(
+    node: Node,
+    source: &[u8],
+    file: &Path,
+    scope: &Arc<JavaScope>,
+) -> Option<TypeDecl> {
     let name_node = node.child_by_field_name("name")?;
     let name = text(name_node, source).to_string();
     let superclass = extract_superclass(node, source);
@@ -98,45 +112,81 @@ fn extract_class(node: Node, source: &[u8], file: &Path, scope: &Arc<JavaScope>)
 
     let mut methods = Vec::new();
     let mut cursor = body.walk();
-    for child in body.named_children(&mut cursor).filter(|node| node.kind() == "method_declaration") {
-        let Some(method) = extract_method(child, source, file, &name, &fields) else { continue };
+    for child in body
+        .named_children(&mut cursor)
+        .filter(|node| node.kind() == "method_declaration")
+    {
+        let Some(method) = extract_method(child, source, file, &name, &fields) else {
+            continue;
+        };
         if let Some(java) = &mut java {
             java.add_method(child, source);
         }
         methods.push(method);
     }
 
-    Some(TypeDecl { name, file: file.to_path_buf(), start_line: line_of(node), fields, methods, superclass, java })
+    Some(TypeDecl {
+        name,
+        file: file.to_path_buf(),
+        start_line: line_of(node),
+        fields,
+        methods,
+        superclass,
+        java,
+    })
 }
 
 fn extract_fields(body: Node, source: &[u8]) -> Vec<NamedSlot> {
     let mut fields = Vec::new();
     let mut cursor = body.walk();
-    for field in body.named_children(&mut cursor).filter(|node| node.kind() == "field_declaration") {
-        let type_text = field.child_by_field_name("type").map(|t| text(t, source).to_owned()).unwrap_or_default();
+    for field in body
+        .named_children(&mut cursor)
+        .filter(|node| node.kind() == "field_declaration")
+    {
+        let type_text = field
+            .child_by_field_name("type")
+            .map(|t| text(t, source).to_owned())
+            .unwrap_or_default();
         let mut cursor = field.walk();
         for declarator in field.children_by_field_name("declarator", &mut cursor) {
             if let Some(name) = declarator.child_by_field_name("name") {
-                fields.push(NamedSlot { name: text(name, source).to_owned(), type_text: type_text.clone() });
+                fields.push(NamedSlot {
+                    name: text(name, source).to_owned(),
+                    type_text: type_text.clone(),
+                });
             }
         }
     }
     fields
 }
 
-fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fields: &[NamedSlot]) -> Option<MethodDecl> {
+fn extract_method(
+    node: Node,
+    source: &[u8],
+    file: &Path,
+    owner_type: &str,
+    fields: &[NamedSlot],
+) -> Option<MethodDecl> {
     let name_node = node.child_by_field_name("name")?;
     let name = text(name_node, source).to_string();
-    let return_type_text = node.child_by_field_name("type").map(|t| text(t, source).to_string());
+    let return_type_text = node
+        .child_by_field_name("type")
+        .map(|t| text(t, source).to_string());
 
     let mut params = Vec::new();
     if let Some(params_node) = node.child_by_field_name("parameters") {
         let mut cursor = params_node.walk();
         for p in params_node.named_children(&mut cursor) {
             if p.kind() == "formal_parameter" {
-                let type_text = p.child_by_field_name("type").map(|t| text(t, source).to_string()).unwrap_or_default();
+                let type_text = p
+                    .child_by_field_name("type")
+                    .map(|t| text(t, source).to_string())
+                    .unwrap_or_default();
                 if let Some(param_name) = p.child_by_field_name("name") {
-                    params.push(NamedSlot { name: text(param_name, source).to_string(), type_text });
+                    params.push(NamedSlot {
+                        name: text(param_name, source).to_string(),
+                        type_text,
+                    });
                 }
             }
         }
@@ -147,7 +197,14 @@ fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fiel
     let mut chains = Vec::new();
     let mut trivial_body = false;
     if let Some(body) = node.child_by_field_name("body") {
-        walk_accesses(body, source, fields, &params, &mut own_field_accesses, &mut foreign_accesses);
+        walk_accesses(
+            body,
+            source,
+            fields,
+            &params,
+            &mut own_field_accesses,
+            &mut foreign_accesses,
+        );
         walk_chains(body, source, &mut chains);
         trivial_body = is_trivial_body(body, source);
     }
@@ -168,10 +225,20 @@ fn extract_method(node: Node, source: &[u8], file: &Path, owner_type: &str, fiel
     })
 }
 
-fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[NamedSlot], own: &mut Vec<AccessRef>, foreign: &mut Vec<ForeignAccessRef>) {
+fn walk_accesses(
+    node: Node,
+    source: &[u8],
+    fields: &[NamedSlot],
+    params: &[NamedSlot],
+    own: &mut Vec<AccessRef>,
+    foreign: &mut Vec<ForeignAccessRef>,
+) {
     match node.kind() {
         "field_access" => {
-            if let (Some(object), Some(field)) = (node.child_by_field_name("object"), node.child_by_field_name("field")) {
+            if let (Some(object), Some(field)) = (
+                node.child_by_field_name("object"),
+                node.child_by_field_name("field"),
+            ) {
                 let field_name = text(field, source).to_string();
                 let line = line_of(node);
                 if object.kind() == "this" {
@@ -181,18 +248,31 @@ fn walk_accesses(node: Node, source: &[u8], fields: &[NamedSlot], params: &[Name
                 } else if object.kind() == "identifier" {
                     let receiver_name = text(object, source).to_string();
                     if let Some(param) = params.iter().find(|p| p.name == receiver_name) {
-                        foreign.push(ForeignAccessRef { receiver_name, receiver_type: Some(param.type_text.clone()), member_name: field_name, line });
+                        foreign.push(ForeignAccessRef {
+                            receiver_name,
+                            receiver_type: Some(param.type_text.clone()),
+                            member_name: field_name,
+                            line,
+                        });
                     }
                 }
             }
         }
         "method_invocation" => {
-            if let (Some(object), Some(name_node)) = (node.child_by_field_name("object"), node.child_by_field_name("name")) {
+            if let (Some(object), Some(name_node)) = (
+                node.child_by_field_name("object"),
+                node.child_by_field_name("name"),
+            ) {
                 if object.kind() == "identifier" {
                     let receiver_name = text(object, source).to_string();
                     if let Some(param) = params.iter().find(|p| p.name == receiver_name) {
                         let member_name = text(name_node, source).to_string();
-                        foreign.push(ForeignAccessRef { receiver_name, receiver_type: Some(param.type_text.clone()), member_name, line: line_of(node) });
+                        foreign.push(ForeignAccessRef {
+                            receiver_name,
+                            receiver_type: Some(param.type_text.clone()),
+                            member_name,
+                            line: line_of(node),
+                        });
                     }
                 }
                 // `this.foo()` (object.kind() == "this") is an own-method call,
@@ -218,7 +298,13 @@ fn walk_chains(node: Node, source: &[u8], out: &mut Vec<CallChain>) {
     if node.kind() == "method_invocation" {
         let is_inner_link = node
             .parent()
-            .and_then(|p| if p.kind() == "method_invocation" { p.child_by_field_name("object") } else { None })
+            .and_then(|p| {
+                if p.kind() == "method_invocation" {
+                    p.child_by_field_name("object")
+                } else {
+                    None
+                }
+            })
             .map(|object| object.id() == node.id())
             .unwrap_or(false);
         if !is_inner_link {
@@ -242,9 +328,17 @@ fn build_chain(node: Node, source: &[u8]) -> CallChain {
     loop {
         if current.kind() != "method_invocation" {
             member_names_rev.reverse();
-            return CallChain { root_text: text(current, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+            return CallChain {
+                root_text: text(current, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            };
         }
-        let name_text = current.child_by_field_name("name").map(|n| text(n, source).to_string()).unwrap_or_default();
+        let name_text = current
+            .child_by_field_name("name")
+            .map(|n| text(n, source).to_string())
+            .unwrap_or_default();
         member_names_rev.push(name_text);
         match current.child_by_field_name("object") {
             Some(object) => current = object,
@@ -252,7 +346,12 @@ fn build_chain(node: Node, source: &[u8]) -> CallChain {
                 // An implicit-`this` call with no explicit object, e.g. a
                 // bare `foo()` invoking a method on the enclosing instance.
                 member_names_rev.reverse();
-                return CallChain { root_text: "this".to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+                return CallChain {
+                    root_text: "this".to_string(),
+                    depth: member_names_rev.len(),
+                    line,
+                    member_names: member_names_rev,
+                };
             }
         }
     }
@@ -265,7 +364,9 @@ mod tests {
 
     fn parse(source: &str) -> (tree_sitter::Tree, Vec<u8>) {
         let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&tree_sitter_java::LANGUAGE.into()).unwrap();
+        parser
+            .set_language(&tree_sitter_java::LANGUAGE.into())
+            .unwrap();
         let tree = parser.parse(source, None).unwrap();
         (tree, source.as_bytes().to_vec())
     }
@@ -283,54 +384,96 @@ mod tests {
         assert_eq!(types.len(), 1);
         let widget = &types[0];
         assert_eq!(widget.name, "Widget");
-        assert_eq!(widget.fields, vec![
-            NamedSlot { name: "quantity".into(), type_text: "int".into() },
-            NamedSlot { name: "name".into(), type_text: "String".into() },
-        ]);
+        assert_eq!(
+            widget.fields,
+            vec![
+                NamedSlot {
+                    name: "quantity".into(),
+                    type_text: "int".into()
+                },
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "String".into()
+                },
+            ]
+        );
         assert_eq!(widget.methods.len(), 1);
         assert_eq!(widget.methods[0].name, "total");
-        assert_eq!(widget.methods[0].own_field_accesses, vec![AccessRef { field_name: "quantity".into(), line: 6 }]);
+        assert_eq!(
+            widget.methods[0].own_field_accesses,
+            vec![AccessRef {
+                field_name: "quantity".into(),
+                line: 6
+            }]
+        );
     }
 
     #[test]
     fn a_multi_name_field_declaration_yields_one_slot_per_name() {
         let types = extract("class W {\n    String name, label;\n}\n");
-        assert_eq!(types[0].fields, vec![
-            NamedSlot { name: "name".into(), type_text: "String".into() },
-            NamedSlot { name: "label".into(), type_text: "String".into() },
-        ]);
+        assert_eq!(
+            types[0].fields,
+            vec![
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "String".into()
+                },
+                NamedSlot {
+                    name: "label".into(),
+                    type_text: "String".into()
+                },
+            ]
+        );
     }
 
     #[test]
     fn classifies_a_parameter_field_access_as_foreign() {
-        let types = extract("class W {\n    void f(Customer c) {\n        int x = c.balance;\n    }\n}\n");
+        let types =
+            extract("class W {\n    void f(Customer c) {\n        int x = c.balance;\n    }\n}\n");
         let method = &types[0].methods[0];
-        assert_eq!(method.foreign_accesses, vec![ForeignAccessRef {
-            receiver_name: "c".into(), receiver_type: Some("Customer".into()), member_name: "balance".into(), line: 3,
-        }]);
+        assert_eq!(
+            method.foreign_accesses,
+            vec![ForeignAccessRef {
+                receiver_name: "c".into(),
+                receiver_type: Some("Customer".into()),
+                member_name: "balance".into(),
+                line: 3,
+            }]
+        );
         assert!(method.own_field_accesses.is_empty());
     }
 
     #[test]
     fn classifies_a_parameter_method_invocation_as_foreign() {
-        let types = extract("class W {\n    void f(Customer c) {\n        int x = c.getBalance();\n    }\n}\n");
+        let types = extract(
+            "class W {\n    void f(Customer c) {\n        int x = c.getBalance();\n    }\n}\n",
+        );
         let method = &types[0].methods[0];
-        assert_eq!(method.foreign_accesses, vec![ForeignAccessRef {
-            receiver_name: "c".into(), receiver_type: Some("Customer".into()), member_name: "getBalance".into(), line: 3,
-        }]);
+        assert_eq!(
+            method.foreign_accesses,
+            vec![ForeignAccessRef {
+                receiver_name: "c".into(),
+                receiver_type: Some("Customer".into()),
+                member_name: "getBalance".into(),
+                line: 3,
+            }]
+        );
     }
 
     #[test]
     fn a_bare_field_reference_without_this_is_not_counted_as_an_own_access() {
         // Documented limitation (see module docs): bare identifiers aren't
         // scope-resolved, so this stays conservative rather than guessing.
-        let types = extract("class W {\n    int quantity;\n    int f() {\n        return quantity;\n    }\n}\n");
+        let types = extract(
+            "class W {\n    int quantity;\n    int f() {\n        return quantity;\n    }\n}\n",
+        );
         assert!(types[0].methods[0].own_field_accesses.is_empty());
     }
 
     #[test]
     fn this_dot_field_matching_no_known_field_is_not_counted() {
-        let types = extract("class W {\n    int f() {\n        return this.nonexistent;\n    }\n}\n");
+        let types =
+            extract("class W {\n    int f() {\n        return this.nonexistent;\n    }\n}\n");
         assert!(types[0].methods[0].own_field_accesses.is_empty());
     }
 
@@ -347,12 +490,23 @@ mod tests {
 
     #[test]
     fn method_params_and_return_type_are_captured_as_raw_text() {
-        let types = extract("class W {\n    boolean check(int x, String name) {\n        return true;\n    }\n}\n");
+        let types = extract(
+            "class W {\n    boolean check(int x, String name) {\n        return true;\n    }\n}\n",
+        );
         let method = &types[0].methods[0];
-        assert_eq!(method.params, vec![
-            NamedSlot { name: "x".into(), type_text: "int".into() },
-            NamedSlot { name: "name".into(), type_text: "String".into() },
-        ]);
+        assert_eq!(
+            method.params,
+            vec![
+                NamedSlot {
+                    name: "x".into(),
+                    type_text: "int".into()
+                },
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "String".into()
+                },
+            ]
+        );
         assert_eq!(method.return_type_text, Some("boolean".into()));
     }
 
@@ -368,15 +522,27 @@ mod tests {
     fn a_message_chain_is_recorded_as_a_single_maximal_chain_not_split_into_shorter_ones() {
         let types = extract("class W {\n    Owner owner;\n    String f() {\n        return owner.getAddress().getCity().toUpperCase();\n    }\n}\n");
         let chains = &types[0].methods[0].chains;
-        assert_eq!(chains.len(), 1, "expected exactly one maximal chain, got {chains:?}");
+        assert_eq!(
+            chains.len(),
+            1,
+            "expected exactly one maximal chain, got {chains:?}"
+        );
         assert_eq!(chains[0].root_text, "owner");
         assert_eq!(chains[0].depth, 3);
-        assert_eq!(chains[0].member_names, vec!["getAddress".to_string(), "getCity".to_string(), "toUpperCase".to_string()]);
+        assert_eq!(
+            chains[0].member_names,
+            vec![
+                "getAddress".to_string(),
+                "getCity".to_string(),
+                "toUpperCase".to_string()
+            ]
+        );
     }
 
     #[test]
     fn a_lone_method_call_is_a_depth_one_chain() {
-        let types = extract("class W {\n    void f(Customer c) {\n        c.getBalance();\n    }\n}\n");
+        let types =
+            extract("class W {\n    void f(Customer c) {\n        c.getBalance();\n    }\n}\n");
         let chains = &types[0].methods[0].chains;
         assert_eq!(chains.len(), 1);
         assert_eq!(chains[0].depth, 1);
@@ -415,7 +581,9 @@ mod tests {
 
     #[test]
     fn a_real_method_body_is_not_trivial() {
-        let types = extract("class Sub extends Base {\n    void save() {\n        this.persist();\n    }\n}\n");
+        let types = extract(
+            "class Sub extends Base {\n    void save() {\n        this.persist();\n    }\n}\n",
+        );
         assert!(!types[0].methods[0].is_trivial_body);
     }
 

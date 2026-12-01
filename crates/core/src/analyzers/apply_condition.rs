@@ -27,9 +27,15 @@ pub enum ApplyCondition {
 }
 
 impl ApplyCondition {
-    pub fn applies(&self, languages_present: &HashSet<Language>, categories_present: Option<&HashSet<String>>) -> bool {
+    pub fn applies(
+        &self,
+        languages_present: &HashSet<Language>,
+        categories_present: Option<&HashSet<String>>,
+    ) -> bool {
         match self {
-            ApplyCondition::AnyLanguage(langs) => langs.iter().any(|l| languages_present.contains(l)),
+            ApplyCondition::AnyLanguage(langs) => {
+                langs.iter().any(|l| languages_present.contains(l))
+            }
             ApplyCondition::AnyCategory(cats) => match categories_present {
                 None => true,
                 Some(present) => cats.iter().any(|c| present.contains(*c)),
@@ -46,13 +52,17 @@ mod tests {
     #[test]
     fn any_language_applies_when_one_of_its_languages_is_present() {
         let present: HashSet<Language> = [Language::Go].into_iter().collect();
-        assert!(ApplyCondition::AnyLanguage(&[Language::Go, Language::Java]).applies(&present, None));
+        assert!(
+            ApplyCondition::AnyLanguage(&[Language::Go, Language::Java]).applies(&present, None)
+        );
     }
 
     #[test]
     fn any_language_does_not_apply_when_none_of_its_languages_are_present() {
         let present: HashSet<Language> = [Language::Kotlin].into_iter().collect();
-        assert!(!ApplyCondition::AnyLanguage(&[Language::Go, Language::Java]).applies(&present, None));
+        assert!(
+            !ApplyCondition::AnyLanguage(&[Language::Go, Language::Java]).applies(&present, None)
+        );
     }
 
     #[test]
@@ -67,7 +77,9 @@ mod tests {
 
     #[test]
     fn any_category_applies_when_one_of_its_categories_is_in_the_restricted_set() {
-        let present: HashSet<String> = ["design".to_string(), "security".to_string()].into_iter().collect();
+        let present: HashSet<String> = ["design".to_string(), "security".to_string()]
+            .into_iter()
+            .collect();
         assert!(ApplyCondition::AnyCategory(&["design"]).applies(&HashSet::new(), Some(&present)));
     }
 

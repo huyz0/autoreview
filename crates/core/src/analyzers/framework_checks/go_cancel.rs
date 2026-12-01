@@ -1,8 +1,11 @@
 mod archive;
+mod cookie;
+mod crypto;
 mod flow;
 mod http;
 mod jwt;
 mod package;
+mod package_calls;
 mod range_assert;
 mod span;
 mod tls;
@@ -15,13 +18,20 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{location, Rule};
-pub(super) use http::RULE as HTTP_RULE;
 pub(super) use archive::RULE as ARCHIVE_RULE;
+pub(super) use cookie::GORILLA_RULE;
+pub(super) use cookie::RULE as COOKIE_RULE;
+pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
+pub(super) use http::RULE as HTTP_RULE;
 pub(super) use jwt::RULE as JWT_RULE;
+pub(super) use package_calls::{PPROF_RULE, SSH_RULE, TEMP_RULE};
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
+pub use tls::run_minimum_policy as run_go_tls_minimum_policy;
+pub(in crate::analyzers) use tls::MINIMUM_POLICY as GO_TLS_MINIMUM_POLICY;
 pub(super) use tls::RULE as TLS_RULE;
+pub(super) use tls::{CIPHER_RULE, PROTOCOL_RULE};
 pub(super) use transactions::RULE as TRANSACTION_RULE;
 
 pub(super) const RULE: Rule = Rule {
@@ -62,8 +72,13 @@ fn package_findings(peers: &[&package::File], paths: &[String]) -> Vec<AgentFind
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
             findings.extend(archive::findings(file));
+            findings.extend(cookie::findings(file, peers));
+            findings.extend(cookie::gorilla_findings(file, peers));
+            findings.extend(crypto::findings(file));
             findings.extend(jwt::findings(file));
+            findings.extend(package_calls::findings(file));
             findings.extend(tls::findings(file, peers));
+            findings.extend(tls::hardening_findings(file));
             findings.extend(transactions::findings(file));
             findings.extend(range_assert::findings(file, peers));
         }

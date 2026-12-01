@@ -16,6 +16,10 @@ github-actions-reusable-workflow-contract: >-
   Compare the caller's with and secrets keys with the called workflow's
   workflow_call declaration. Update any consumer expressions when renaming
   an output, or keep the old output available until callers are migrated.
+spring-actuator-sensitive-web-exposure: >-
+  Limit management.endpoints.web.exposure.include to the endpoints your monitoring
+  requires, such as health. If operations needs env, heapdump or similar diagnostics,
+  verify authentication and network restrictions on the management listener.
 spring-session-cookie-without-secure: >-
   In an HTTPS deployment, set server.servlet.session.cookie.secure=true in the
   production properties profile. Check the cookie returned through the deployed proxy so
@@ -185,6 +189,52 @@ rust-vec-set-len-before-initialization: >-
 rust-wall-clock-elapsed-unwrap: >-
   Start a retry timer with Instant::now() and measure using elapsed(). Keep SystemTime
   for recorded timestamps and handle its error when comparing calendar times.
+express-request-to-cors-origin: >-
+  Use a server-controlled origin allowlist and emit an allowed origin only after exact validation.
+express-request-to-frame-options: >-
+  Use a fixed X-Frame-Options server policy. When trusted origins need framing access, express
+  the allowed origins in a Content Security Policy frame-ancestors directive.
+express-request-to-render-view: >-
+  Keep the view name fixed or map accepted choices to a closed set of view names.
+  Pass display values as template data and validate them for their use in the view.
+express-request-to-external-redirect: >-
+  Map allowed destination keys to fixed routes or compare the exact URL that
+  will be sent against a fixed set of approved destinations. Reject unsupported
+  targets before calling res.redirect.
+express-request-to-html-response: >-
+  Use a template that escapes request values for their HTML context. For API
+  data, send structured JSON with its JSON content type.
+express-request-to-file-response: >-
+  Map public file identifiers to approved filenames and serve them from an
+  application-controlled directory. Check that the caller is allowed to
+  access the selected file within that directory.
+express-request-to-node-filesystem-path: >-
+  Map accepted file identifiers to fixed application-owned paths. Authorize
+  access to every selected source and destination before the filesystem call.
+express-request-to-libxml-entity-expansion: >-
+  Disable entity substitution for client-supplied XML. Check noent,
+  replaceEntities and explicit parser flags for the installed libxml wrapper.
+node-libxml-entity-expansion-in-vm: >-
+  Disable entity substitution in the libxml options used by the VM program.
+  Check the parser binding in the context together with the program source.
+express-request-to-node-vm-code: >-
+  Map accepted operations to fixed server-side code. Pass request values as
+  parameters or data instead of inserting them into the VM program source.
+javascript-lambda-event-to-node-vm-code: >-
+  Dispatch accepted operations to fixed code and pass event values as data.
+  Keep the source passed to node:vm under application control.
+javascript-lambda-event-to-dynamic-code: >-
+  Select approved operations with fixed code. Pass event values explicitly
+  as data rather than through eval or the Function constructor.
+javascript-browser-url-to-dynamic-code: >-
+  Treat URL-derived values as data. Pass a function to browser timers
+  and keep Function parameters and body text under application control.
+javascript-playwright-input-to-browser-code: >-
+  Keep browser evaluation and initialization code fixed. Pass approved
+  request or event values through a callback's separate data argument.
+javascript-puppeteer-input-to-browser-code: >-
+  Use a fixed browser callback and serialize request or event values as
+  separate arguments. Keep initialization program text under application control.
 express-request-to-axios-destination: >-
   For a request that checks an integration, translate its integration ID to a
   server-maintained endpoint. Apply the same destination policy to redirects and
@@ -224,10 +274,20 @@ go-otel-span-not-ended: >-
   After starting a span for a request, defer span.End() before the first possible early
   return. If the function returns the span for another owner to finish, make that
   transfer explicit.
+go-pprof-non-loopback-default-mux: >-
+  If operations needs profiling, run it on a dedicated loopback listener or a
+  separately authenticated diagnostics mux. A nil handler on the application
+  listener uses the default mux and serves the profiling routes registered there.
+go-predictable-shared-temp-file: >-
+  Use os.CreateTemp to get an exclusive, uniquely named file. For several temporary
+  files, use os.MkdirTemp and create them within that private directory.
 go-sql-db-write-during-transaction: >-
   When transferring funds, run both account updates through tx.ExecContext using the
   same transaction. A db.ExecContext write can commit even if the other update causes
   the transaction to roll back.
+go-ssh-host-key-verification-disabled: >-
+  Use knownhosts.New with the deployment's trusted known-hosts file, or use
+  ssh.FixedHostKey when provisioning a single server's host key.
 go-testify-range-element-self-comparison: >-
   For a parser test iterating over results, compare each element against expected[i]
   from an independently defined fixture. Verify lengths first so a missing result also
@@ -260,6 +320,14 @@ java-otel-discarded-current-scope: >-
   Wrap synchronous work that needs a span current in try (Scope scope =
   span.makeCurrent()) { ... }. Closing the scope restores the context for the previous
   request even if the work throws.
+java-xxe-unconfigured-parser: >-
+  Configure the same XML factory before creating a processor for untrusted input.
+  Deny external DTD access or reject DTDs for document and stream parsing.
+  For transformers, restrict both external DTDs and stylesheets.
+java-spel-injection: >-
+  If callers select a filter, map supported names to fixed server-authored
+  expressions and bind the input as data. Verify the origin of any value
+  included in expression text.
 java-spring-transaction-self-invocation: >-
   When a batch method calls its own transactional per-item method in Spring proxy mode,
   put the transaction on the public batch entry point if the batch should be atomic. For
@@ -311,6 +379,16 @@ node-aes-ecb-encryption: >-
   For newly encrypted records that may contain repeated fields, use an authenticated
   cipher such as AES-GCM with a distinct nonce per encryption under the same key. Store
   the nonce and authentication tag and verify the tag before using decrypted data.
+node-child-process-spawn-with-shell: >-
+  Use a fixed executable and pass data in an argument array with shell disabled.
+  For a task that genuinely requires a shell, keep the shell source fixed and
+  pass validated data through a separate input channel.
+node-hmac-hardcoded-key: >-
+  Read a signing key from a configured secret store and rotate a key that appeared
+  in source control. Keep key values out of logs and review findings.
+node-legacy-cipher-with-derived-iv: >-
+  Derive the key independently from the IV. Use createCipheriv or createDecipheriv
+  with an explicit nonce and review the format migration for existing encrypted data.
 node-jwt-ignores-expiration: >-
   When verifying a login token with jsonwebtoken, keep expiration checking enabled.
   Handle expired tokens through the application's refresh or reauthentication path
@@ -342,6 +420,17 @@ react-use-effect-interval-not-cleared: >-
   In a polling effect, save the ID returned by setInterval and return () =>
   clearInterval(id). Cleanup then stops the old poller when dependencies change or the
   component unmounts.
+react-dom-find-dom-node: >-
+  Attach a ref directly to the DOM element that the caller needs. Replace
+  findDOMNode with the referenced element and handle the unmounted case.
+react-class-unsafe-lifecycle: >-
+  Choose a replacement based on the method's work. Initialize state in a
+  field or constructor, handle subscriptions after commit, and use
+  getSnapshotBeforeUpdate for a snapshot of the DOM before an update.
+react-styled-component-created-during-render: >-
+  Define the styled component at module scope and pass changing inputs
+  as props. Move stylesheet interpolation with the component so its type
+  stays stable across renders.
 typescript-fetch-json-without-status-check: >-
   For a profile fetch, check response.ok before decoding and returning the success
   payload. Map a 404 to the application's missing-profile handling and propagate other
@@ -370,3 +459,609 @@ openapi-backward-compatibility: >-
   Preserve the existing request and response contract for deployed clients.
   Keep newly introduced inputs optional and retain response fields clients rely
   on, or introduce the incompatible contract under a new API version.
+go-insecure-cookie: >-
+  Set Secure and HttpOnly before issuing an HTTPS session cookie with
+  net/http.SetCookie. Keep cookies that scripts need to read separate from
+  session identifiers. The rule checks literal session, session_id, sessionid,
+  and sid names and follows straight-line assignments on locally defined cookies.
+go-gorilla-session-cookie-flags: >-
+  Set Secure and HttpOnly when replacing Gorilla session cookie options. Keep Secure
+  enabled when SameSite=None is needed for cross-site use. The check follows explicit
+  options and local overrides at NewCookie and supported Save calls. Check deployment
+  settings when the security flags depend on external configuration.
+go-tls-obsolete-version: >-
+  Remove obsolete protocol bounds or set them to TLS 1.2 or newer, taking both
+  MinVersion and MaxVersion into account. This checks literal protocol values
+  on resolved crypto/tls.Config literals and direct field assignments.
+go-tls-insecure-cipher-suite: >-
+  Prefer Go's maintained defaults by leaving CipherSuites nil. If an explicit
+  allowlist is required, remove suites listed by crypto/tls.InsecureCipherSuites.
+  A CipherSuites setting applies to TLS versions up to and including TLS 1.2.
+go-tls-minimum-version-policy: >-
+  Set MinVersion explicitly on crypto/tls.Config literals. Use at least the
+  project's configured floor of 1.2 or 1.3. Leave the setting disabled if
+  the project intentionally relies on Go's default floor.
+go-rsa-undersized-key: >-
+  If a protocol requires RSA, set the requested key size to at least 2048 bits.
+  This check can resolve a literal size or a simple file-level constant.
+go-des-cipher: >-
+  Use authenticated encryption such as AES-GCM for new data. Keep any DES or
+  Triple DES decryption needed for a migration isolated and read-only.
+go-rc4-cipher: >-
+  Use authenticated encryption such as AES-GCM for new data. Keep RC4 decoding
+  isolated if it is required to migrate existing data.
+go-weak-hash: >-
+  For fingerprints that must resist collisions, use SHA-256. For authenticity,
+  use a keyed MAC or signature. For passwords, use a password-hashing algorithm.
+  Check interoperability requirements where external protocols require legacy hashes.
+dockerfile-base-image-without-tag: >-
+  Choose an explicit image version or digest for external FROM instructions.
+  Local stage references and scratch do not resolve to registry images.
+dockerfile-base-image-latest-tag: >-
+  Replace the latest tag with a versioned tag or pin a digest for repeatable
+  builds. A valid digest determines the image even when a tag is present.
+dockerfile-base-image-without-digest: >-
+  Pin every external Dockerfile base to an image digest when the repository
+  enables the digest policy. Update pins when releasing base-image upgrades.
+dockerfile-runtime-root: >-
+  Create and select a non-root user in the final runtime stage. Check that it
+  can read the application and write to required directories. The rule follows
+  literal USER settings and explicit commands through local stage inheritance.
+dockerfile-duplicate-stage-instruction: >-
+  Keep one effective CMD, ENTRYPOINT, and HEALTHCHECK per build stage.
+  Review the earlier instruction before removing or combining it.
+dockerfile-duplicate-stage-name: >-
+  Give every build stage a unique alias. Update FROM and COPY references that
+  should use the renamed stage.
+dockerfile-copy-from-current-stage: >-
+  Copy files from the build context, another stage, or an external image.
+  A reference to the current stage creates a circular dependency.
+dockerfile-relative-workdir-without-base: >-
+  Set an absolute WORKDIR before using relative paths. A stage can also
+  inherit a known absolute base from another stage in the same Dockerfile.
+dockerfile-invalid-expose-port: >-
+  Specify a container port from 0 to 65535. For a range, list the smaller
+  port first. The rule checks literal ports and port ranges.
+dockerfile-maintainer-deprecated: >-
+  Move the maintainer name or contact information to the
+  org.opencontainers.image.authors label.
+dockerfile-json-args-recommended: >-
+  Use JSON array arguments for CMD and ENTRYPOINT to let the container
+  program receive signals directly. Declare SHELL when using a shell is intentional.
+dockerfile-constant-from-platform: >-
+  Omit the fixed FROM platform to follow the requested build target. Give an
+  intentionally platform-specific stage a name that identifies its OS or architecture.
+dockerfile-apt-install-confirmation: >-
+  Set an explicit confirmation policy for the apt-get install command. Use
+  -y or --assume-yes when the unattended build should proceed with the install.
+dockerfile-dnf-install-confirmation: >-
+  Use -y or --assumeyes when the unattended build should proceed with the dnf
+  install without waiting for confirmation.
+dockerfile-yum-install-confirmation: >-
+  Use -y or --assumeyes when the unattended build should proceed with the yum
+  install without waiting for confirmation.
+dockerfile-zypper-install-confirmation: >-
+  Put --non-interactive before install when the unattended build should use
+  zypper's default answers. License acceptance is a separate choice.
+dockerfile-apt-script-cli: >-
+  Use apt-get for package operations and apt-cache for package queries in
+  scripts. Review any option differences when switching commands.
+dockerfile-apt-install-recommends-implicit: >-
+  Use --no-install-recommends when the image needs required dependencies only.
+  Keep recommended packages with --install-recommends when the workload needs them.
+dockerfile-apt-package-lists-retained: >-
+  Delete the package lists after the final apt-get update in the same RUN,
+  or use a build cache mount covering /var/lib/apt/lists.
+dockerfile-dnf-cache-retained: >-
+  Run dnf clean all after the last cache-producing DNF operation in the same
+  RUN, or use a build cache mount covering the DNF cache directory.
+dockerfile-secret-in-build-arg-or-env: >-
+  Use a secret mount for build-time credentials. Supply runtime credentials
+  when starting the container. The finding shows only the variable name.
+gitleaks-detected-credential: >-
+  Remove the credential from the changed file and use a secret store or
+  environment injection. Rotate a credential that has been used.
+  The detector ID identifies the signature without showing the value.
+aspnet-web-config-debug-enabled: >-
+  Set the production compilation debug attribute to false. Verify the
+  effective setting after publish transformations and inheritance.
+aspnet-web-config-trace-enabled: >-
+  Disable application tracing in production. Enable diagnostics temporarily
+  in a controlled environment.
+aspnet-web-config-cookie-ssl-disabled: >-
+  Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
+  in the section identified by the finding.
+c-unbounded-gets: >-
+  Use fgets with the destination buffer size. Check the return value and detect
+  a truncated line before continuing.
+c-integer-conversion-without-error-reporting: >-
+  Use strtol or strtoll and check the end pointer, errno, and the destination
+  type's range before converting the result.
+c-duplicate-goto-after-unbraced-if: >-
+  Remove the unconditional duplicate if the jump should depend on the condition.
+  Use braces to make the intended body explicit.
+html-meta-http-equiv-typo: >-
+  Change the meta attribute spelling to http-equiv so the browser recognizes
+  the directive.
+html-plaintext-http-link: >-
+  Use the destination's HTTPS URL if the service supports it. Confirm the
+  replacement points to the same resource.
+java-jsse-client-obsolete-tls-protocol: >-
+  Remove obsolete protocols from jdk.tls.client.protocols. Use the JDK
+  provider defaults or name only the modern versions your peers support.
+java-jsse-unsafe-renegotiation-enabled: >-
+  Remove the legacy renegotiation override or set it to false before JSSE is
+  initialized. Upgrade peers that still require unsafe renegotiation.
+python-requests-missing-timeout: >-
+  Pass a timeout suited to the service. Use a connect/read timeout pair when
+  the two stages need different limits.
+python-requests-response-json-shortcut: >-
+  Consider calling the Requests response's json method. Preserve explicit
+  decoder settings, encoding choices, and exception handling if they matter.
+python-list-mutation-during-iteration: >-
+  Iterate over a snapshot of the list or collect the changes and apply them
+  after the loop.
+python-dict-deletion-during-iteration: >-
+  Iterate over a snapshot of the keys or defer deletion until after the loop
+  so the active dictionary iterator sees a stable size.
+java-apache-default-httpclient-deprecated: >-
+  Use the factory or builder for your Apache HttpClient version. Preserve configured
+  timeouts, pooling, and the client close lifecycle when migrating.
+java-apache-httpclient-obsolete-protocol: >-
+  Remove explicit obsolete protocol versions. Confirm the negotiated defaults and the
+  runtime provider policy support the required modern protocol versions.
+java-apache-httpclient-cleartext-request: >-
+  Configure an HTTPS origin and preserve certificate and hostname verification.
+  Confirm every request construction path uses the secure destination.
+java-sql-string-concat: >-
+  Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
+  or clauses when the caller can choose them.
+java-sql-runtime-text: >-
+  Review the callers supplying query text and its trust boundary. Keep statement text
+  fixed when practical and pass runtime values through the driver's parameter API.
+java-weak-hash: >-
+  Use SHA-256 or stronger when a fingerprint needs collision resistance. Use a keyed MAC
+  or signature to verify authenticity and a dedicated password hash for credentials.
+java-cipher-ecb-mode: >-
+  Select an authenticated mode suitable for the data format. Preserve the
+  required compatibility when reading ciphertext produced by the old mode.
+java-cipher-default-aes-mode: >-
+  Specify the intended algorithm, mode, and padding together so the provider
+  cannot select an implicit default.
+java-cipher-weak-algorithm: >-
+  Select a supported authenticated cipher and plan the transition for
+  stored ciphertext or legacy peers.
+java-ssl-context-obsolete-protocol: >-
+  Use a modern negotiated TLS context and disable obsolete versions in the
+  applicable provider or connection settings.
+ocaml-comparison-equivalent-to-boolean: >-
+  Use the Boolean expression directly where the comparison uses the standard
+  operator.
+ocaml-comparison-equivalent-to-negation: >-
+  Use the negation of the Boolean expression where the comparison uses the
+  standard operator.
+ocaml-useless-unit-else: >-
+  Omit the explicit else () branch. An unmatched condition already yields unit.
+ocaml-if-with-unit-then: >-
+  Consider negating the condition and placing the nonempty branch after then.
+ocaml-if-with-identical-branches: >-
+  Consider factoring out the common expression. Preserve condition evaluation
+  if it can cause effects or fail.
+ocaml-let-returns-bound-value: >-
+  Use the bound expression directly if the change preserves its type and
+  evaluation order.
+ocaml-reference-increment: >-
+  Use Stdlib.incr on the same reference where the update uses standard operators.
+ocaml-reference-decrement: >-
+  Use Stdlib.decr on the same reference where the update uses standard operators.
+docker-compose-host-docker-socket: >-
+  Remove the host socket mount or use_api_socket setting. If the service
+  needs Docker API access, restrict which daemon operations it can perform.
+  A read-only mount still lets the service connect to the socket.
+docker-compose-privileged-service: >-
+  Remove privileged mode. Grant only the Linux capabilities and device access
+  the service actually needs.
+docker-compose-seccomp-unconfined: >-
+  Use Docker's default seccomp profile or a custom profile that allows the
+  specific system calls the service needs.
+docker-compose-selinux-disabled: >-
+  Keep SELinux separation enabled. Set the required process or file labels
+  for the service and its mounts.
+kubernetes-host-ipc: >-
+  Leave hostIPC disabled unless the workload requires access to the node's IPC
+  namespace. Use in-pod or network IPC where possible.
+kubernetes-host-network: >-
+  Use the pod network and publish needed endpoints through a Service. Limit
+  host networking to workloads that depend on the node's network namespace.
+kubernetes-host-pid: >-
+  Leave hostPID disabled unless the workload needs to inspect host processes.
+  Use the pod process namespace for access within the workload.
+kubernetes-privileged-container: >-
+  Remove privileged mode from the container security context. Grant the
+  specific capabilities and device access it requires.
+kubernetes-allow-privilege-escalation: >-
+  Set allowPrivilegeEscalation to false when the container does not rely on
+  gaining privileges through executable file attributes.
+kubernetes-unconfined-seccomp: >-
+  Use RuntimeDefault or a suitably restricted Localhost profile. Check pod
+  defaults and overrides in regular, init, and ephemeral containers.
+kubernetes-host-docker-socket: >-
+  Remove the Docker socket hostPath and its volume mount or restrict access
+  to specific Docker API operations through an intermediary.
+kubernetes-core-api-wildcard-cluster-role: >-
+  Specify the core API resources and verbs the role needs. Verify where the
+  ClusterRole is bound before changing a shared role.
+kubeconfig-insecure-skip-tls-verify: >-
+  Configure the trusted cluster CA and remove insecure-skip-tls-verify.
+kubernetes-api-service-insecure-tls: >-
+  Configure caBundle for the backing service and remove insecureSkipTLSVerify.
+kubernetes-literal-secret: >-
+  Replace the checked-in value with a secret manager reference or an encrypted
+  manifest. Rotate any real credential already present in Git history.
+python-control-flow-exits-finally: >-
+  Keep cleanup in finally and move the return, break, or continue after it.
+  If you intend to handle an exception, use an except clause for that exception.
+python-self-identity-comparison: >-
+  Check both names in the comparison. For distinct objects use their respective
+  names. For a sentinel compare the value with the sentinel.
+python-string-identity-comparison: >-
+  Use == or != for text and bytes values. Use is or is not when you need to
+  check whether two references point to the same object.
+python-identity-compares-negated-value: >-
+  Use is not to negate an identity check. If the expression is meant to
+  compute a Boolean, make that intent explicit before comparing the values.
+python-implicit-string-concat-in-collection: >-
+  Add a comma for separate elements. If the fragments form one value, put
+  parentheses around the concatenation or use a single literal.
+python-raise-non-exception-literal: >-
+  Raise an exception instance such as ValueError("invalid input"). Inside
+  an exception handler, a bare raise propagates the active exception.
+python-return-outside-function: >-
+  Move return inside the function body that provides the value. At
+  module or class scope, define or assign the value where it belongs.
+python-unreachable-after-return: >-
+  Remove the first unreachable statement and review the rest of that block.
+  Move any required work before the return or into structured cleanup.
+python-blocking-sleep-in-async: >-
+  Await asyncio.sleep for a delay in a coroutine. Keep time.sleep in
+  synchronous code that runs off the event-loop thread.
+python-subprocess-call-status-discarded: >-
+  Check or propagate the exit status. When a nonzero status should fail
+  the operation, call subprocess.run with check=True.
+python-tempfile-mktemp: >-
+  Use tempfile.NamedTemporaryFile for a managed file or tempfile.mkstemp
+  when you need the file descriptor and path. The creating operation
+  reserves the name and opens the file together.
+python-debugger-entrypoint: >-
+  Remove unattended debugger calls or guard them with an explicit option
+  for interactive debugging sessions.
+python-interactive-exit-in-program: >-
+  Call sys.exit with the desired exit status from a program entry point.
+  Leave exit and quit for the interactive Python shell.
+python-executor-map-result-discarded: >-
+  Iterate over the results or collect them into a list. Retrieving the
+  results propagates exceptions raised by the mapped callable.
+python-cache-one-shot-function: >-
+  Move the cache to a helper that returns a reusable value such as a tuple.
+  Create a fresh iterator or coroutine when a caller asks for the data.
+python-write-to-read-only-file: >-
+  Choose a mode that matches the intended update. Use a separate output
+  file when the input should remain unchanged. Opening with w truncates
+  an existing file.
+python-replaces-open-file-handle: >-
+  Use a with block for each file handle. If manual lifetime management is
+  required, close the old handle before reassigning the variable.
+python-mutates-mutable-default: >-
+  Use None as the default and allocate the container in the function when
+  the argument is omitted. If the implementation should leave a supplied
+  container alone, copy it before changing it.
+python-jinja-autoescape-disabled: >-
+  Set autoescape=True for HTML or XML output. Use jinja2.select_autoescape
+  with the extensions you render when the same environment handles markup
+  and plain text.
+python-boto3-hardcoded-credential: >-
+  Remove literal AWS credentials from the SDK call. Use the Boto3 credential
+  provider chain with a workload role or an approved local profile. Rotate
+  any active secret or session credential that was committed.
+python-cryptography-small-rsa-key: >-
+  Set key_size to at least 2048 when generating a new RSA key. Check the
+  capacity and compatibility requirements of callers before replacing old keys.
+python-pycryptodome-small-rsa-key: >-
+  Use RSA.generate(3072) or a larger key size for new keys under PyCryptodome's
+  documented recommendation.
+python-small-dsa-key: >-
+  Use EdDSA for new signatures where possible. If a legacy integration
+  requires DSA, set the modulus size to at least 2048.
+python-cryptography-small-ec-key: >-
+  Pass an instance of a stronger curve, such as ec.SECP256R1(), to
+  generate_private_key. Ensure callers can accept the new key format.
+python-weak-hash: >-
+  Use SHA-256 or a current digest when you need collision resistance. Use
+  a password hashing algorithm for passwords. In hashlib, set
+  usedforsecurity=False only for deliberate nonsecurity uses.
+python-legacy-cipher-encryption: >-
+  Encrypt new data with a modern authenticated cipher. Keep any legacy
+  decrypt-only migration isolated from the new encryption path.
+python-ecb-encryption: >-
+  Use authenticated encryption such as AES-GCM or a high-level
+  authenticated cipher. Store or transmit the nonce and authentication tag
+  alongside the ciphertext as the API requires.
+python-pyramid-auth-ticket-without-secure: >-
+  Set secure=True on AuthTktAuthenticationPolicy or AuthTktCookieHelper
+  and serve the ticket over HTTPS.
+python-pyramid-auth-ticket-without-httponly: >-
+  Set http_only=True on the Pyramid authentication ticket so browser
+  scripts cannot read the cookie.
+python-tls-verification-disabled: >-
+  Use a verifying SSL context or the HTTP client's default verification.
+  Configure a trusted CA bundle for private services and retain hostname
+  checking.
+python-cleartext-client-url: >-
+  Use an HTTPS endpoint for remote web requests and a protected protocol
+  for file transfers. Update the URL source passed to the client.
+python-plaintext-ftp-client: >-
+  Use an encrypted file transfer protocol. When using FTP_TLS, protect
+  both the control channel and the data channel with prot_p().
+python-paramiko-unverified-host-key: >-
+  Load known host keys from trusted configuration and use RejectPolicy.
+  Add new keys through an independently verified provisioning path.
+python-unverified-logging-config-listener: >-
+  Supply a verify callback that rejects unauthenticated logging
+  configuration before parsing, or load the configuration locally.
+python-obsolete-tls-version: >-
+  Set the TLS context's minimum version to TLS 1.2 or higher. Keep
+  protocol negotiation enabled within supported versions.
+python-flask-get-mutates-session: >-
+  Keep MethodView GET handlers read-only. Move session writes to a non-GET
+  handler that represents the update.
+python-flask-duplicate-route-endpoint: >-
+  Give the views distinct endpoint names or register the same callable for both
+  paths.
+python-flask-json-text-response: >-
+  Return Flask JSON or an explicit application/json response. Preserve deliberate
+  serialization behavior when changing the response.
+python-flask-import-time-server: >-
+  Keep Flask.run behind the script entry point guard or start the local server
+  with the Flask CLI.
+python-flask-debug-enabled: >-
+  Turn off debug mode in deployable configuration. Enable it through a local
+  Flask CLI invocation when needed.
+python-flask-hardcoded-secret-key: >-
+  Load Flask's signing key from a secret provider or deployment configuration.
+  Rotate keys that were committed or deployed.
+python-flask-wtf-csrf-disabled: >-
+  Keep Flask-WTF CSRF checks enabled and use a deliberate endpoint-specific
+  exemption where required.
+python-flask-cors-wildcard-credentials: >-
+  Configure a finite set of trusted origins for each credentialed policy or
+  disable credentialed requests.
+python-flask-cookie-security-flags: >-
+  Mark session and authentication cookies Secure and HttpOnly. Set a SameSite
+  policy consistent with where the cookie must be sent.
+python-hardcoded-password-default: >-
+  Remove the literal default and require the caller to provide the
+  password through an approved secret source. Rotate any active value
+  that appeared in source.
+python-pyjwt-signature-verification-disabled: >-
+  Remove verify_signature=False from the decode options. Provide a trusted
+  key and an application-configured list of accepted algorithms.
+python-pyjwt-unsigned-token: >-
+  Encode trusted tokens with an approved signing algorithm and a securely
+  loaded key. Check that a supplied JOSE header agrees with the signing algorithm.
+python-pyjwt-hardcoded-signing-key: >-
+  Read the signing key from the application's secret provider. Replace and
+  rotate any active key that appeared in source.
+python-pyjwt-password-in-payload: >-
+  Remove the password from the claims map. Use a non-sensitive identifier
+  such as the subject claim.
+python-django-duplicate-url-path: >-
+  Consolidate the registrations after checking which defaults and reverse
+  lookups callers use. Django dispatches requests through the earlier entry.
+python-django-conflicting-url-path: >-
+  Keep the intended view on the shared route. Give the other view its own
+  route if it needs to remain reachable.
+python-django-url-path-with-different-names: >-
+  Choose a canonical name and update reverse calls and template URL tags.
+  If both names are intentional, check which registration supplies the
+  dispatch defaults before changing the list.
+python-django-duplicate-url-name: >-
+  Give the routes distinct names, such as product-list and archive-list.
+  Update reverse calls and template URL tags that use the shared name.
+java-boolean-assignment-in-condition: >-
+  Use the variable as the condition when the intent is to test its current
+  Boolean value. Put an intentional assignment in its own statement.
+java-if-condition-always-same: >-
+  Correct the operand or branch that made the result constant. Preserve
+  any work performed during condition evaluation, including calls that
+  can throw.
+terraform-aws-lambda-image-zip-fields: >-
+  Remove handler and runtime fields from image-packaged Lambda functions.
+  Set the handler and runtime in the image. Use image_config to override
+  the image's command or entry point when needed.
+terraform-aws-lambda-reserved-environment-variable: >-
+  Rename the application variable and update the code that reads it. Read
+  Lambda's built-in variable directly when the application needs that
+  runtime value.
+terraform-aws-ec2-optional-imds-token: >-
+  Set http_tokens to required after migrating callers to IMDSv2. Disable
+  http_endpoint if the instance does not need its metadata service.
+terraform-aws-eks-unrestricted-public-endpoint: >-
+  Enable private endpoint access or restrict public_access_cidrs to trusted
+  networks. Confirm that administrators and worker nodes can reach the API
+  after narrowing access.
+terraform-aws-search-encryption-at-rest-disabled: >-
+  Set encrypt_at_rest.enabled to true on a supported OpenSearch or Elasticsearch
+  engine. Check the KMS configuration and plan any migration before applying.
+terraform-aws-rds-public-access: >-
+  Leave publicly_accessible false unless the database must accept public
+  connections. Review subnet placement and security groups for any exception.
+terraform-aws-rds-literal-password: >-
+  Use RDS-managed credentials or inject the password through a protected
+  runtime input. Rotate real values already present in source control, including
+  values assigned to write-only fields.
+terraform-aws-iam-unrestricted-allow: >-
+  Replace wildcard actions and resources with the actions and resources the
+  identity requires. Check conditions and other applicable policies before
+  changing a shared policy.
+terraform-aws-iam-wildcard-action: >-
+  List the required actions explicitly within the existing resource scope.
+terraform-aws-api-gateway-legacy-tls: >-
+  Select a custom domain security policy with a minimum TLS version of 1.2.
+  Verify that clients can negotiate the chosen policy before deployment.
+terraform-aws-cloudfront-legacy-viewer-tls: >-
+  Set minimum_protocol_version to a policy that requires TLS 1.2 or newer.
+  Use a custom viewer certificate to replace the CloudFront default
+  certificate when a higher minimum is required.
+terraform-aws-codebuild-s3-artifact-encryption-disabled: >-
+  Remove encryption_disabled or set it to false in the affected S3
+  artifacts or secondary_artifacts block. Check the project key and
+  destination bucket policies when choosing the encryption configuration.
+terraform-aws-athena-result-encryption-can-be-overridden: >-
+  Set enforce_workgroup_configuration to true to require the workgroup
+  settings. If clients must choose their own output settings, set
+  enable_minimum_encryption_configuration to true to enforce the encryption
+  level separately.
+terraform-aws-ebs-default-encryption-disabled: >-
+  Set enabled to true on the regional EBS encryption-by-default resource.
+  To encrypt existing volumes, plan a separate migration for their data.
+terraform-aws-kinesis-stream-encryption-disabled: >-
+  Set encryption_type to KMS and configure kms_key_id with a key permitted
+  for the stream's producers and consumers.
+terraform-aws-opensearch-legacy-tls: >-
+  Select an OpenSearch endpoint policy that requires TLS 1.2 or later.
+terraform-aws-opensearch-unencrypted-node-transport: >-
+  Enable node-to-node encryption. Confirm whether the current engine
+  supports this change in place before applying it.
+terraform-aws-workspaces-unencrypted-root-volume: >-
+  Enable encryption on the root volume when launching the WorkSpace.
+  Plan a migration when changing encryption for an existing WorkSpace.
+terraform-aws-workspaces-unencrypted-user-volume: >-
+  Enable encryption on the user volume when launching the WorkSpace.
+  Plan a migration when changing encryption for an existing WorkSpace.
+terraform-azure-storage-allows-http: >-
+  Set https_traffic_only_enabled to true. On older AzureRM versions, use
+  enable_https_traffic_only. Connect to the storage endpoints over HTTPS.
+terraform-azure-app-service-allows-http: >-
+  Enable https_only on the Azure Web App, Function App, or deployment slot.
+  Verify that callers reach the app over HTTPS.
+terraform-azure-app-service-legacy-tls: >-
+  Set the application and SCM endpoint minimum TLS versions to 1.2 or higher.
+  On older AzureRM resource types, use min_tls_version for the app endpoint.
+terraform-azure-app-service-allows-plaintext-ftp: >-
+  Disable FTP publishing or set ftps_state to FtpsOnly when it is needed.
+  Verify your deployment workflow before changing the publishing settings.
+terraform-azure-app-service-remote-debugging: >-
+  Disable remote_debugging_enabled outside intentional debugging sessions.
+terraform-azure-storage-account-allows-anonymous-blob-access: >-
+  Disable allow_nested_items_to_be_public unless a container intentionally
+  serves content anonymously. On older AzureRM versions, check the
+  allow_blob_public_access setting.
+terraform-azure-storage-container-anonymous-access: >-
+  Set container_access_type to private for containers that require
+  authentication. Review the account's anonymous-access setting.
+terraform-azure-storage-firewall-default-allow: >-
+  Change default_action to Deny and retain the network rules that legitimate
+  clients need. Check whether the account needs its public endpoint.
+terraform-azure-file-sync-public-ingress: >-
+  Use AllowVirtualNetworksOnly when registered servers can connect through
+  private networking. Confirm private endpoint and DNS connectivity first.
+terraform-azure-key-vault-open-firewall: >-
+  Disable public network access for a private vault. If the public endpoint
+  is required, set network_acls.default_action to Deny and allow the required
+  IP ranges or virtual network subnets.
+terraform-azure-key-vault-purge-protection-disabled: >-
+  Set purge_protection_enabled to true when the vault and its objects must
+  remain recoverable for the full soft-delete retention period. Confirm
+  the retention requirements first. Azure prevents disabling purge
+  protection after activation.
+terraform-azure-iot-hub-open-firewall: >-
+  Disable public network access where devices use private networking. If a
+  public endpoint is required, configure a Deny fallback and allow the
+  required device and service IP ranges.
+terraform-azure-waf-policy-disabled: >-
+  Enable the WAF policy where it must protect traffic. Verify its association
+  with the intended gateway or Front Door domains and choose the required
+  detection or prevention mode.
+terraform-azure-aks-unrestricted-api-server: >-
+  Make the AKS cluster private or authorize only the networks that need to
+  reach its public API server.
+terraform-azure-custom-role-all-management-actions: >-
+  Replace the wildcard in actions with the specific management-plane
+  permissions the Azure role needs. Review its assignments and scopes.
+terraform-azure-linux-scale-set-password-authentication: >-
+  Disable password-based sign-in and configure approved SSH credentials
+  for administrators of the Linux scale set.
+terraform-azure-cosmosdb-unrestricted-public-access: >-
+  Disable public access where the account has private clients. If public
+  access is required, restrict it to the necessary IP ranges and networks.
+terraform-azure-cosmosdb-account-key-metadata-writes: >-
+  Disable metadata writes through account keys and use Azure RBAC to manage
+  database resources. Disable local authentication if clients do not need it.
+terraform-azure-redis-allows-cleartext: >-
+  Disable the non-SSL port on Cache for Redis or choose the Encrypted
+  client protocol on the Redis database. Verify that clients use TLS.
+terraform-gcp-cloud-sql-allows-cleartext: >-
+  Set ssl_mode to ENCRYPTED_ONLY, or use TRUSTED_CLIENT_CERTIFICATE_REQUIRED
+  on an engine that supports client certificates when they are required.
+  Older providers that use require_ssl can set it to true.
+terraform-gcp-cloud-sql-unrestricted-ipv4: >-
+  Remove the unrestricted IPv4 entry from authorized networks. Prefer private
+  connectivity or restrict the public endpoint to approved client networks.
+terraform-gcp-storage-bucket-public-iam: >-
+  Replace allUsers or allAuthenticatedUsers with the intended identities
+  unless the bucket must be public. Check public access prevention on the
+  bucket and its ancestors before changing the IAM policy.
+terraform-gcp-resource-public-iam: >-
+  Replace the public principal with the users, groups, or service accounts
+  that require this role, unless public access is intentional.
+terraform-gcp-iam-broad-parent-basic-role: >-
+  Replace the basic role with the predefined or custom permissions the
+  principal needs at the narrowest applicable resource scope.
+terraform-gcp-iam-project-wide-service-account-role: >-
+  Grant Service Account User or Service Account Token Creator on the
+  specific service accounts that the principal needs.
+terraform-gcp-firewall-world-sensitive-ingress: >-
+  Restrict ingress to FTP, SSH, MySQL, and Remote Desktop ports to the
+  source IP ranges that actually need access.
+terraform-gcp-gke-unrestricted-ip-control-plane: >-
+  Disable the public IP endpoint where possible. If IP access is required,
+  configure authorized networks with the necessary source CIDRs only.
+terraform-gcp-gke-legacy-abac-enabled: >-
+  Disable legacy ABAC and grant Kubernetes RBAC roles directly to the
+  approved users, groups, and service accounts.
+terraform-gcp-gke-legacy-client-certificates: >-
+  Disable legacy client certificate issuance. Use an approved identity
+  provider for API server access.
+terraform-gcp-gke-shielded-nodes-disabled: >-
+  Enable Shielded Nodes for verifiable node identity and boot integrity.
+terraform-gcp-shielded-integrity-monitoring-disabled: >-
+  Enable Shielded VM integrity monitoring on the Compute resource or GKE
+  node configuration.
+terraform-gcp-gke-exposes-compute-metadata-to-pods: >-
+  Enable Workload Identity Federation and configure the node pool to use
+  the GKE metadata server.
+terraform-gcp-gke-network-policy-disabled: >-
+  Enable network policy on clusters using the legacy datapath or configure
+  Dataplane V2 for built-in enforcement.
+erb-template-unescaped-output: >-
+  Use a normal escaped ERB tag for text from a request or database. If the page
+  intentionally accepts markup, sanitize it before rendering.
+erb-template-output-in-inline-script: >-
+  Move dynamic values to a data attribute or serialize a Ruby value as JSON with
+  Rails json_escape before inserting it as a JavaScript expression.
+ejs-template-unescaped-output: >-
+  Use an escaped output tag for text. If rendered HTML is required, pass
+  sanitized markup through the explicitly unescaped tag.
+mustache-template-unescaped-output: >-
+  Use regular escaped interpolation for text. Reserve unescaped tags for
+  values that have been sanitized for the HTML context.
+ejs-template-output-in-inline-script: >-
+  Keep dynamic values out of executable inline script. Prefer a separate
+  data boundary, or use a serializer that escapes characters for HTML script
+  context and produces data consumed by fixed code.
+mustache-template-output-in-inline-script: >-
+  Move dynamic values from script interpolation into a separate serialized
+  data boundary. Use fixed JavaScript to read the data.
+vue-template-dynamic-v-html: >-
+  Use text interpolation when displaying plain text. Before rendering
+  dynamic markup with v-html, sanitize it using an HTML sanitizer.

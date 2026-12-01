@@ -32,8 +32,14 @@ fn heading_level(line: &str) -> Option<(usize, &str)> {
 /// stripped — a criterion's text is what's checked, not whether the author
 /// happened to pre-tick it.
 fn parse_bullet(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("- ").or_else(|| line.strip_prefix("* "))?;
-    let rest = rest.strip_prefix("[ ] ").or_else(|| rest.strip_prefix("[x] ")).or_else(|| rest.strip_prefix("[X] ")).unwrap_or(rest);
+    let rest = line
+        .strip_prefix("- ")
+        .or_else(|| line.strip_prefix("* "))?;
+    let rest = rest
+        .strip_prefix("[ ] ")
+        .or_else(|| rest.strip_prefix("[x] "))
+        .or_else(|| rest.strip_prefix("[X] "))
+        .unwrap_or(rest);
     let rest = rest.trim();
     if rest.is_empty() {
         None
@@ -85,7 +91,11 @@ pub fn parse_spec(content: &str) -> Option<AcceptanceSpec> {
     if criteria.is_empty() {
         return None;
     }
-    Some(AcceptanceSpec { title, intent: intent_lines.join(" "), criteria })
+    Some(AcceptanceSpec {
+        title,
+        intent: intent_lines.join(" "),
+        criteria,
+    })
 }
 
 #[cfg(test)]
@@ -109,8 +119,18 @@ Cap per-user request rate so a single client can't exhaust the API.
 ";
         let spec = parse_spec(content).expect("should parse");
         assert_eq!(spec.title, "Add rate limiting");
-        assert_eq!(spec.intent, "Cap per-user request rate so a single client can't exhaust the API.");
-        assert_eq!(spec.criteria, vec!["Returns 429 when a user exceeds the configured rate", "Includes a Retry-After header on the 429 response", "Existing endpoints are unaffected when under the limit"]);
+        assert_eq!(
+            spec.intent,
+            "Cap per-user request rate so a single client can't exhaust the API."
+        );
+        assert_eq!(
+            spec.criteria,
+            vec![
+                "Returns 429 when a user exceeds the configured rate",
+                "Includes a Retry-After header on the 429 response",
+                "Existing endpoints are unaffected when under the limit"
+            ]
+        );
     }
 
     #[test]

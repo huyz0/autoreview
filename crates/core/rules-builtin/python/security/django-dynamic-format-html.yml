@@ -1,0 +1,24 @@
+id: python-django-dynamic-format-html
+language: Python
+category: security
+severity: warning
+kind: taint
+message: A dynamically constructed string is the format argument to {sink_call}. Use a fixed format string and pass values as separate arguments.
+note: >-
+  Django escapes the substitution values in format_html and format_html_join.
+  Keep any dynamic value in those arguments so it is escaped before insertion.
+metadata:
+  cwe: ["CWE-79"]
+  subcategory: ["output.html"]
+  references:
+    - https://docs.djangoproject.com/en/5.2/ref/utils/#django.utils.html.format_html
+    - https://docs.djangoproject.com/en/5.2/ref/utils/#django.utils.html.format_html_join
+sources:
+  - read: python.string.dynamic
+sinks:
+  - call: django.utils.html.format_html
+    argPositions: [0]
+    argKeywords: [format_string]
+  - call: django.utils.html.format_html_join
+    argPositions: [1]
+    argKeywords: [format_string]

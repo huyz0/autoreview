@@ -39,14 +39,26 @@ impl<'tree> Closures<'tree> {
         source: &[u8],
     ) -> Self {
         let mut candidates = candidates(function, places, source);
-        let bindings = candidates.iter().enumerate().filter_map(|(id, item)| Some((item.target?, id))).collect();
+        let bindings = candidates
+            .iter()
+            .enumerate()
+            .filter_map(|(id, item)| Some((item.target?, id)))
+            .collect();
         resolve_calls(function, &bindings, places, language, &mut candidates);
-        let mut closures = Self { bodies: Vec::new(), literals: HashMap::new(), calls: HashMap::new() };
+        let mut closures = Self {
+            bodies: Vec::new(),
+            literals: HashMap::new(),
+            calls: HashMap::new(),
+        };
         for candidate in candidates.into_iter().filter(|item| !item.uncertain) {
-            if let Some(body) = Closure::compile(candidate.literal, function, language, places, source) {
+            if let Some(body) =
+                Closure::compile(candidate.literal, function, language, places, source)
+            {
                 let id = closures.bodies.len();
                 closures.literals.insert(candidate.literal.start_byte(), id);
-                closures.calls.extend(candidate.calls.into_iter().map(|start| (start, id)));
+                closures
+                    .calls
+                    .extend(candidate.calls.into_iter().map(|start| (start, id)));
                 closures.bodies.push(body);
             }
         }
@@ -56,22 +68,34 @@ impl<'tree> Closures<'tree> {
     pub(super) fn literal(&self, node: Node<'_>) -> Option<&Closure<'tree>> {
         self.literals.get(&node.start_byte()).and_then(|&id| {
             let body = &self.bodies[id];
-            (body.node.byte_range() == node.byte_range() && body.node.kind() == node.kind()).then_some(body)
+            (body.node.byte_range() == node.byte_range() && body.node.kind() == node.kind())
+                .then_some(body)
         })
     }
 
     pub(super) fn call(&self, node: Node<'_>) -> Option<usize> {
         matches!(node.kind(), "call_expression" | "method_invocation")
-            .then(|| self.calls.get(&(node.start_byte(), node.end_byte())).copied())
+            .then(|| {
+                self.calls
+                    .get(&(node.start_byte(), node.end_byte()))
+                    .copied()
+            })
             .flatten()
     }
 }
 
-fn candidates<'tree>(function: Node<'tree>, places: &Places<'_, '_>, source: &[u8]) -> Vec<Candidate<'tree>> {
+fn candidates<'tree>(
+    function: Node<'tree>,
+    places: &Places<'_, '_>,
+    source: &[u8],
+) -> Vec<Candidate<'tree>> {
     let mut assigned = HashMap::new();
     for (target, value) in descendants(function).flat_map(|node| initializers(node, source)) {
         if literal(value) {
-            if let Some(binding) = places.binding(target, true).filter(|&binding| binding == target.start_byte()) {
+            if let Some(binding) = places
+                .binding(target, true)
+                .filter(|&binding| binding == target.start_byte())
+            {
                 assigned.insert(value.start_byte(), binding);
             }
         }
@@ -103,14 +127,21 @@ fn resolve_calls(
     candidates: &mut [Candidate<'_>],
 ) {
     for reference in descendants(function).filter(|node| site::identifier(*node)) {
-        let Some(binding) = places.binding(reference, true).filter(|&binding| binding != reference.start_byte()) else {
+        let Some(binding) = places
+            .binding(reference, true)
+            .filter(|&binding| binding != reference.start_byte())
+        else {
             continue;
         };
-        let Some(&candidate) = bindings.get(&binding) else { continue };
-        if let Some(call) = callee_use(reference, language, places.source())
-            .filter(|call| ordinary_call(candidates[candidate].literal, *call) && in_owner(*call, function))
-        {
-            candidates[candidate].calls.push((call.start_byte(), call.end_byte()));
+        let Some(&candidate) = bindings.get(&binding) else {
+            continue;
+        };
+        if let Some(call) = callee_use(reference, language, places.source()).filter(|call| {
+            ordinary_call(candidates[candidate].literal, *call) && in_owner(*call, function)
+        }) {
+            candidates[candidate]
+                .calls
+                .push((call.start_byte(), call.end_byte()));
         } else if !discarded_reference(reference, language, places.source()) {
             candidates[candidate].uncertain = true;
         }
@@ -123,10 +154,14 @@ fn discarded_reference(reference: Node<'_>, language: ContractLanguage, source: 
     }
     let assignment = std::iter::successors(reference.parent(), Node::parent)
         .find(|node| !matches!(node.kind(), "expression_list" | "parenthesized_expression"));
-    assignment.and_then(|node| assignment_parts(node, source)).is_some_and(|(target, value, _)| {
-        target.utf8_text(source) == Ok("_")
-            && value.is_some_and(|value| items(value).as_slice() == [reference] || transparent(value) == reference)
-    })
+    assignment
+        .and_then(|node| assignment_parts(node, source))
+        .is_some_and(|(target, value, _)| {
+            target.utf8_text(source) == Ok("_")
+                && value.is_some_and(|value| {
+                    items(value).as_slice() == [reference] || transparent(value) == reference
+                })
+        })
 }
 
 impl<'tree> Closure<'tree> {
@@ -141,9 +176,14 @@ impl<'tree> Closure<'tree> {
             return None;
         }
         let captures = captures(node, language, places, source)?;
-        let moving =
-            language == ContractLanguage::Rust && node.children(&mut node.walk()).any(|token| token.kind() == "move");
-        if language == ContractLanguage::Rust && !moving && outer_rebinds_capture(owner, node, places, &captures) {
+        let moving = language == ContractLanguage::Rust
+            && node
+                .children(&mut node.walk())
+                .any(|token| token.kind() == "move");
+        if language == ContractLanguage::Rust
+            && !moving
+            && outer_rebinds_capture(owner, node, places, &captures)
+        {
             return None;
         }
         let graph = lower::result_closure(grammar(language), source, node)?;
@@ -159,15 +199,28 @@ impl<'tree> Closure<'tree> {
         } else {
             Vec::new()
         };
-        Some(Self { node, graph, snapshots, tail: tail(node, language) })
+        Some(Self {
+            node,
+            graph,
+            snapshots,
+            tail: tail(node, language),
+        })
     }
 
     pub(super) fn remap(&self, place: Place) -> Place {
-        self.snapshots.iter().find_map(|&(original, snapshot)| (place == original).then_some(snapshot)).unwrap_or(place)
+        self.snapshots
+            .iter()
+            .find_map(|&(original, snapshot)| (place == original).then_some(snapshot))
+            .unwrap_or(place)
     }
 }
 
-fn captures(node: Node<'_>, language: ContractLanguage, places: &Places<'_, '_>, source: &[u8]) -> Option<Vec<Place>> {
+fn captures(
+    node: Node<'_>,
+    language: ContractLanguage,
+    places: &Places<'_, '_>,
+    source: &[u8],
+) -> Option<Vec<Place>> {
     let mut captured = Vec::new();
     let mut unknown = false;
     walk_names(node, source, language, |name, at| {
@@ -191,48 +244,74 @@ fn captures(node: Node<'_>, language: ContractLanguage, places: &Places<'_, '_>,
     (!unknown).then_some(captured)
 }
 
-fn outer_rebinds_capture(owner: Node<'_>, closure: Node<'_>, places: &Places<'_, '_>, captures: &[Place]) -> bool {
-    descendants(owner).filter(|node| node.start_byte() > closure.end_byte()).any(|node| {
-        let Some((target, _, true)) = assignment_parts(node, places.source()) else { return false };
-        targets(node, target)
-            .into_iter()
-            .any(|target| places.place(target, false).is_some_and(|place| captures.contains(&place)))
-    })
+fn outer_rebinds_capture(
+    owner: Node<'_>,
+    closure: Node<'_>,
+    places: &Places<'_, '_>,
+    captures: &[Place],
+) -> bool {
+    descendants(owner)
+        .filter(|node| node.start_byte() > closure.end_byte())
+        .any(|node| {
+            let Some((target, _, true)) = assignment_parts(node, places.source()) else {
+                return false;
+            };
+            targets(node, target).into_iter().any(|target| {
+                places
+                    .place(target, false)
+                    .is_some_and(|place| captures.contains(&place))
+            })
+        })
 }
 
-fn callee_use<'tree>(node: Node<'tree>, language: ContractLanguage, source: &[u8]) -> Option<Node<'tree>> {
-    let expr =
-        std::iter::successors(Some(node), Node::parent).take_while(|parent| transparent(*parent) == node).last()?;
+fn callee_use<'tree>(
+    node: Node<'tree>,
+    language: ContractLanguage,
+    source: &[u8],
+) -> Option<Node<'tree>> {
+    let expr = std::iter::successors(Some(node), Node::parent)
+        .take_while(|parent| transparent(*parent) == node)
+        .last()?;
     let call = expr.parent()?;
     match call.kind() {
         "call_expression" => {
-            let target = call.child_by_field_name("function").or_else(|| call.named_child(0));
-            (target == Some(expr) && !call.children(&mut call.walk()).any(|token| token.kind() == "optional_chain"))
-                .then_some(call)
+            let target = call
+                .child_by_field_name("function")
+                .or_else(|| call.named_child(0));
+            (target == Some(expr)
+                && !call
+                    .children(&mut call.walk())
+                    .any(|token| token.kind() == "optional_chain"))
+            .then_some(call)
         }
-        "method_invocation" if language == ContractLanguage::Java => java_sam(call, expr, source).then_some(call),
+        "method_invocation" if language == ContractLanguage::Java => {
+            java_sam(call, expr, source).then_some(call)
+        }
         _ => None,
     }
 }
 
 fn java_sam(call: Node<'_>, object: Node<'_>, source: &[u8]) -> bool {
     call.child_by_field_name("object") == Some(object)
-        && call.child_by_field_name("name").and_then(|name| name.utf8_text(source).ok()).is_some_and(|name| {
-            matches!(
-                name,
-                "run"
-                    | "call"
-                    | "get"
-                    | "apply"
-                    | "accept"
-                    | "test"
-                    | "compare"
-                    | "getAsBoolean"
-                    | "getAsInt"
-                    | "getAsLong"
-                    | "getAsDouble"
-            )
-        })
+        && call
+            .child_by_field_name("name")
+            .and_then(|name| name.utf8_text(source).ok())
+            .is_some_and(|name| {
+                matches!(
+                    name,
+                    "run"
+                        | "call"
+                        | "get"
+                        | "apply"
+                        | "accept"
+                        | "test"
+                        | "compare"
+                        | "getAsBoolean"
+                        | "getAsInt"
+                        | "getAsLong"
+                        | "getAsDouble"
+                )
+            })
 }
 
 fn ordinary_call(closure: Node<'_>, call: Node<'_>) -> bool {
@@ -242,20 +321,26 @@ fn ordinary_call(closure: Node<'_>, call: Node<'_>) -> bool {
         .take_while(|ancestor| !capture_scope(*ancestor) && ancestor.kind() != "method_declaration")
         .any(|ancestor| {
             ancestor.kind() == "try_statement"
-                || ancestor.kind() == "try_expression" && ancestor.child(0).is_some_and(|token| token.kind() == "try")
+                || ancestor.kind() == "try_expression"
+                    && ancestor.child(0).is_some_and(|token| token.kind() == "try")
         });
     if protected {
         return false;
     }
-    let context = std::iter::successors(call.parent(), Node::parent).find(|ancestor| transparent(*ancestor) != call);
-    if closure.children(&mut closure.walk()).any(|token| token.kind() == "async") {
+    let context = std::iter::successors(call.parent(), Node::parent)
+        .find(|ancestor| transparent(*ancestor) != call);
+    if closure
+        .children(&mut closure.walk())
+        .any(|token| token.kind() == "async")
+    {
         return context.is_some_and(|parent| parent.kind() == "await_expression");
     }
     !context.is_some_and(|parent| matches!(parent.kind(), "defer_statement" | "go_statement"))
 }
 
 fn in_owner(node: Node<'_>, owner: Node<'_>) -> bool {
-    std::iter::successors(node.parent(), Node::parent).find(|parent| *parent == owner || capture_scope(*parent))
+    std::iter::successors(node.parent(), Node::parent)
+        .find(|parent| *parent == owner || capture_scope(*parent))
         == Some(owner)
 }
 
@@ -268,7 +353,9 @@ fn literal(node: Node<'_>) -> bool {
             | "closure_expression"
             | "arrow_function"
             | "function_expression"
-    ) && !node.children(&mut node.walk()).any(|token| token.kind() == "*")
+    ) && !node
+        .children(&mut node.walk())
+        .any(|token| token.kind() == "*")
 }
 
 fn tail(node: Node<'_>, language: ContractLanguage) -> Option<Node<'_>> {

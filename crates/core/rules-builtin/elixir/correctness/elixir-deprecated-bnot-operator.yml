@@ -1,0 +1,37 @@
+id: elixir-deprecated-bnot-operator
+language: Elixir
+category: correctness
+severity: info
+message: >-
+  Use Bitwise.bnot/1 instead of the deprecated ~~~ complement operator.
+metadata:
+  subcategory: [language.deprecation]
+  references:
+    - https://elixir.hexdocs.pm/compatibility-and-deprecations.html
+    - https://elixir.hexdocs.pm/Bitwise.html#bnot/1
+note: >-
+  Call Bitwise.bnot(value) to keep the complement operation explicit. Keep any enclosing bitwise operations grouped as before.
+rule:
+  all:
+    - kind: unary_operator
+    - has:
+        field: operator
+        regex: '^~~~$'
+    - not:
+        inside:
+          kind: source
+          stopBy: end
+          has:
+            stopBy: end
+            kind: call
+            all:
+              - has:
+                  field: target
+                  regex: '^(def|defp|defmacro|defmacrop|defguard|defguardp)$'
+              - has:
+                  kind: arguments
+                  has:
+                    kind: unary_operator
+                    has:
+                      field: operator
+                      regex: '^~~~$'

@@ -255,6 +255,20 @@ A promoted rule can demote back to shadow (or a shadow rule reject) either
 automatically (the firing-history gate in `diff.rs`) or manually (`autoreview
 rules rollback <id>`).
 
+Use `tests/expectations.yaml` in a pattern candidate to check the exact
+starting lines of its findings. List fixture paths relative to `tests/`.
+Repeat a line if it should have multiple matches. A fixture with no expected
+findings uses an empty list.
+
+```yaml
+fixtures/mixed.go: [6, 10]
+fixtures/clean.go: []
+```
+
+`autoreview rules bench <clusterId>` reports every missing or extra finding.
+With this manifest, the bench checks the listed fixtures. Existing candidates
+can still use the file-level `tests/positive/` and `tests/negative/` checks.
+
 ## `skills/`
 
 Per-aspect (`correctness`, `design`, `security`, `performance`, ...)

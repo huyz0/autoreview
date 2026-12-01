@@ -80,7 +80,10 @@ async function reallocatedInLoop(urls: string[]) {
 fn assert_body_evidence(finding: &autoreview_schema::AgentFinding, primary: &str, first: &str) {
     assert_eq!(finding.source.rule_id.as_deref(), Some(BODY));
     assert_eq!(finding.location.snippet, primary);
-    assert_eq!(finding.related_locations.as_ref().unwrap()[0].snippet, first);
+    assert_eq!(
+        finding.related_locations.as_ref().unwrap()[0].snippet,
+        first
+    );
 }
 
 #[test]

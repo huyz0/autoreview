@@ -54,7 +54,8 @@ fn check_local_llm() -> CheckResult {
         detail: if ok {
             "reachable at http://localhost:8080/v1 (llama.cpp default)".to_string()
         } else {
-            "not reachable at http://localhost:8080/v1 — only needed for --backend local-llm".to_string()
+            "not reachable at http://localhost:8080/v1 — only needed for --backend local-llm"
+                .to_string()
         },
     }
 }
@@ -65,24 +66,69 @@ fn check_local_llm() -> CheckResult {
 /// (`doctor`'s own scope is tool availability, not credential detail).
 fn check_auth_github() -> CheckResult {
     let store = autoreview_core::CredentialStore::open_default();
-    let ok = store.load(autoreview_core::GITHUB_SERVICE, autoreview_core::GITHUB_ACCOUNT).ok().flatten().is_some();
-    let detail = if ok { "configured".to_string() } else { "not configured — only needed for GitHub-backed mining sources, see `autoreview auth status`".to_string() };
-    CheckResult { name: "auth-github", ok: true, detail }
+    let ok = store
+        .load(
+            autoreview_core::GITHUB_SERVICE,
+            autoreview_core::GITHUB_ACCOUNT,
+        )
+        .ok()
+        .flatten()
+        .is_some();
+    let detail = if ok {
+        "configured".to_string()
+    } else {
+        "not configured — only needed for GitHub-backed mining sources, see `autoreview auth status`".to_string()
+    };
+    CheckResult {
+        name: "auth-github",
+        ok: true,
+        detail,
+    }
 }
 
 fn check_auth_bitbucket() -> CheckResult {
     let store = autoreview_core::CredentialStore::open_default();
     let account = store.recall_account(autoreview_core::BITBUCKET_SERVICE);
-    let ok = account.as_deref().is_some_and(|email| store.load(autoreview_core::BITBUCKET_SERVICE, email).ok().flatten().is_some());
-    let detail = if ok { "configured".to_string() } else { "not configured — only needed for `rules mine --from-bitbucket-comments`, see `autoreview auth status`".to_string() };
-    CheckResult { name: "auth-bitbucket", ok: true, detail }
+    let ok = account.as_deref().is_some_and(|email| {
+        store
+            .load(autoreview_core::BITBUCKET_SERVICE, email)
+            .ok()
+            .flatten()
+            .is_some()
+    });
+    let detail = if ok {
+        "configured".to_string()
+    } else {
+        "not configured — only needed for `rules mine --from-bitbucket-comments`, see `autoreview auth status`".to_string()
+    };
+    CheckResult {
+        name: "auth-bitbucket",
+        ok: true,
+        detail,
+    }
 }
 
 fn check_auth_openai_compatible() -> CheckResult {
     let store = autoreview_core::CredentialStore::open_default();
-    let ok = store.load(autoreview_core::OPENAI_COMPAT_SERVICE, autoreview_core::OPENAI_COMPAT_ACCOUNT).ok().flatten().is_some();
-    let detail = if ok { "configured".to_string() } else { "not configured — only needed for --backend openai-compatible, see `autoreview auth status`".to_string() };
-    CheckResult { name: "auth-openai-compat", ok: true, detail }
+    let ok = store
+        .load(
+            autoreview_core::OPENAI_COMPAT_SERVICE,
+            autoreview_core::OPENAI_COMPAT_ACCOUNT,
+        )
+        .ok()
+        .flatten()
+        .is_some();
+    let detail = if ok {
+        "configured".to_string()
+    } else {
+        "not configured — only needed for --backend openai-compatible, see `autoreview auth status`"
+            .to_string()
+    };
+    CheckResult {
+        name: "auth-openai-compat",
+        ok: true,
+        detail,
+    }
 }
 
 fn check_config(repo_root: &Path) -> CheckResult {

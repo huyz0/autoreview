@@ -15,25 +15,59 @@ fn severity_label(s: Severity) -> &'static str {
 }
 
 fn rule_or_tool(f: &Finding) -> String {
-    let rule = f.source.rule_id.as_deref().unwrap_or(f.source.tool.as_str());
+    let rule = f
+        .source
+        .rule_id
+        .as_deref()
+        .unwrap_or(f.source.tool.as_str());
     format!("{}:{}", f.source.tool, rule)
 }
 
 fn index_line(f: &Finding) -> String {
-    format!("- `{}` [{}] {}:{} — {} ({})", f.id, severity_label(f.severity), f.location.path, f.location.range.start_line, f.title, rule_or_tool(f))
+    format!(
+        "- `{}` [{}] {}:{} — {} ({})",
+        f.id,
+        severity_label(f.severity),
+        f.location.path,
+        f.location.range.start_line,
+        f.title,
+        rule_or_tool(f)
+    )
 }
 
 /// Each finding has one row under its category. The row includes the path for searching.
 pub fn render_index(report: &ReviewReport) -> String {
     let mut out = String::new();
     out.push_str("# Review Index\n\n");
-    out.push_str(&format!("run: `{}` | tier: {} | findings: {} | suppressed: {}\n\n", report.run_id, report.plan.tier, report.findings.len(), report.suppressed.len()));
-    let gate = report.summary.gate.as_ref().map_or("unavailable", |gate| if gate.passed { "passed" } else { "failed" });
-    out.push_str(&format!("gate: {gate} | coverage gaps: {} | criterion verdicts: {}\n\n", report.analysis_coverage.len(), report.spec_verdicts.len()));
+    out.push_str(&format!(
+        "run: `{}` | tier: {} | findings: {} | suppressed: {}\n\n",
+        report.run_id,
+        report.plan.tier,
+        report.findings.len(),
+        report.suppressed.len()
+    ));
+    let gate = report.summary.gate.as_ref().map_or("unavailable", |gate| {
+        if gate.passed {
+            "passed"
+        } else {
+            "failed"
+        }
+    });
+    out.push_str(&format!(
+        "gate: {gate} | coverage gaps: {} | criterion verdicts: {}\n\n",
+        report.analysis_coverage.len(),
+        report.spec_verdicts.len()
+    ));
     if !report.invariant_verdicts.is_empty() {
         let mut counts = BTreeMap::new();
-        for item in &report.invariant_verdicts { *counts.entry(item.verdict.label()).or_insert(0) += 1; }
-        let counts = counts.into_iter().map(|(verdict, count)| format!("{verdict}: {count}")).collect::<Vec<_>>().join(" | ");
+        for item in &report.invariant_verdicts {
+            *counts.entry(item.verdict.label()).or_insert(0) += 1;
+        }
+        let counts = counts
+            .into_iter()
+            .map(|(verdict, count)| format!("{verdict}: {count}"))
+            .collect::<Vec<_>>()
+            .join(" | ");
         out.push_str(&format!("invariants: {counts}\n\n"));
     }
     render_analyzer_warnings(&mut out, &report.analyzer_warnings);
@@ -49,7 +83,14 @@ pub fn render_index(report: &ReviewReport) -> String {
         by_category.entry(f.category.as_str()).or_default().push(f);
     }
     for (category, mut findings) in by_category {
-        findings.sort_by(|a, b| a.location.path.cmp(&b.location.path).then(a.location.range.start_line.cmp(&b.location.range.start_line)));
+        findings.sort_by(|a, b| {
+            a.location.path.cmp(&b.location.path).then(
+                a.location
+                    .range
+                    .start_line
+                    .cmp(&b.location.range.start_line),
+            )
+        });
         out.push_str(&format!("### {category} ({})\n\n", findings.len()));
         for f in findings {
             out.push_str(&index_line(f));
@@ -64,19 +105,45 @@ pub fn render_index(report: &ReviewReport) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autoreview_schema::{FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, Side, SuppressedFinding, SuppressedReason, Tier};
+    use autoreview_schema::{
+        FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, Side,
+        SuppressedFinding, SuppressedReason, Tier,
+    };
 
-    fn make_finding(id: &str, category: &str, path: &str, line: u32, severity: Severity) -> Finding {
+    fn make_finding(
+        id: &str,
+        category: &str,
+        path: &str,
+        line: u32,
+        severity: Severity,
+    ) -> Finding {
         Finding {
             id: id.to_string(),
-            fingerprints: FindingFingerprints { primary: id.to_string(), secondary: None },
-            source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "ast-grep".into(), rule_id: Some("some-rule".into()), aspect: None, backend: None },
+            fingerprints: FindingFingerprints {
+                primary: id.to_string(),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind: FindingSourceKind::Analyzer,
+                tool: "ast-grep".into(),
+                rule_id: Some("some-rule".into()),
+                aspect: None,
+                backend: None,
+            },
             category: category.to_string(),
             severity,
             confidence: 1.0,
             title: format!("issue in {path}"),
             message: "m".into(),
-            location: Location { path: path.to_string(), range: LocationRange { start_line: line, ..Default::default() }, snippet: "x".into(), side: Side::New },
+            location: Location {
+                path: path.to_string(),
+                range: LocationRange {
+                    start_line: line,
+                    ..Default::default()
+                },
+                snippet: "x".into(),
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -120,7 +187,11 @@ mod tests {
 
     #[test]
     fn categories_and_paths_render_in_deterministic_alphabetical_order() {
-        let findings = vec![make_finding("f-1", "style", "z.ts", 1, Severity::Low), make_finding("f-2", "correctness", "b.ts", 1, Severity::Low), make_finding("f-3", "correctness", "a.ts", 1, Severity::Low)];
+        let findings = vec![
+            make_finding("f-1", "style", "z.ts", 1, Severity::Low),
+            make_finding("f-2", "correctness", "b.ts", 1, Severity::Low),
+            make_finding("f-3", "correctness", "a.ts", 1, Severity::Low),
+        ];
         let index = render_index(&make_report(findings, vec![]));
         let category_pos = index.find("### correctness").unwrap();
         let style_pos = index.find("### style").unwrap();
@@ -131,7 +202,10 @@ mod tests {
     #[test]
     fn header_reports_run_tier_and_counts() {
         let f = make_finding("f-1", "security", "a.ts", 1, Severity::High);
-        let suppressed = SuppressedFinding { finding: make_finding("f-2", "security", "a.ts", 2, Severity::Low), reason: SuppressedReason::Duplicate };
+        let suppressed = SuppressedFinding {
+            finding: make_finding("f-2", "security", "a.ts", 2, Severity::Low),
+            reason: SuppressedReason::Duplicate,
+        };
         let index = render_index(&make_report(vec![f], vec![suppressed]));
         assert!(index.contains("run: `run-1`"));
         assert!(index.contains("tier: standard"));

@@ -3,8 +3,8 @@ use tree_sitter::Node;
 use crate::cfg::{CallSite, CallTarget, IdentityOperand, Stmt, VarId};
 
 mod arguments;
-pub(crate) use arguments::{argument, arguments};
 use arguments::capture_arguments;
+pub(crate) use arguments::{argument, arguments};
 
 pub(super) fn named(
     name: String,
@@ -31,7 +31,9 @@ pub(crate) fn capture(call: Node<'_>, source: &[u8]) -> Option<Box<CallSite>> {
         .and_then(|node| node.utf8_text(source).ok())
         .map(str::to_owned);
     let (expression, awaited) = call_context(call);
-    let returned = expression.parent().is_some_and(|parent| matches!(parent.kind(), "return_statement" | "return_expression"));
+    let returned = expression
+        .parent()
+        .is_some_and(|parent| matches!(parent.kind(), "return_statement" | "return_expression"));
     Some(Box::new(CallSite {
         start: call.start_byte(),
         end: call.end_byte(),
@@ -41,6 +43,9 @@ pub(crate) fn capture(call: Node<'_>, source: &[u8]) -> Option<Box<CallSite>> {
         receiver,
         arguments: args.positional,
         named_arguments: args.named,
+        first_sequence_elements: Box::default(),
+        bound_arguments: Box::default(),
+        projected_return: None,
         local: local_call(call),
     }))
 }
@@ -50,7 +55,10 @@ fn call_context(mut expression: Node<'_>) -> (Node<'_>, bool) {
     while let Some(parent) = expression.parent() {
         match parent.kind() {
             "await_expression" => awaited = true,
-            "parenthesized_expression" | "as_expression" | "satisfies_expression" | "non_null_expression" => {}
+            "parenthesized_expression"
+            | "as_expression"
+            | "satisfies_expression"
+            | "non_null_expression" => {}
             _ => break,
         }
         expression = parent;
@@ -66,28 +74,48 @@ pub(super) fn await_binding(node: Node<'_>, source: &[u8]) -> Option<Stmt> {
         args: Vec::new(),
         assigned_to: None,
         site: Some(Box::new(CallSite {
-            start: node.start_byte(), end: node.end_byte(), discarded: false,
-            awaited: true, observed: true, receiver: Some(receiver.to_owned()),
-            arguments: Vec::new(), named_arguments: Box::default(), local: false,
+            start: node.start_byte(),
+            end: node.end_byte(),
+            discarded: false,
+            awaited: true,
+            observed: true,
+            receiver: Some(receiver.to_owned()),
+            arguments: Vec::new(),
+            named_arguments: Box::default(),
+            first_sequence_elements: Box::default(),
+            bound_arguments: Box::default(),
+            projected_return: None,
+            local: false,
         })),
     })
 }
 
 fn result_is_discarded(call: Node<'_>, source: &[u8]) -> bool {
-    let Some(parent) = call.parent() else { return false };
+    let Some(parent) = call.parent() else {
+        return false;
+    };
     match parent.kind() {
         "expression_statement" => true,
         "ternary_expression" => discarded_conditional_arm(call),
-        "block" => parent.parent().is_some_and(|owner| owner.kind() == "function_body"
-            || (owner.kind() == "match_arm" && discarded_match_arm(owner, source))),
+        "block" => parent.parent().is_some_and(|owner| {
+            owner.kind() == "function_body"
+                || (owner.kind() == "match_arm" && discarded_match_arm(owner, source))
+        }),
         "match_arm" => discarded_match_arm(parent, source),
-        "let_declaration" => parent.children(&mut parent.walk()).any(|part| part.kind() == "_"),
+        "let_declaration" => parent
+            .children(&mut parent.walk())
+            .any(|part| part.kind() == "_"),
         "expression_list" => {
-            let Some(assignment) = parent.parent().filter(|node| node.kind() == "assignment_statement") else {
+            let Some(assignment) = parent
+                .parent()
+                .filter(|node| node.kind() == "assignment_statement")
+            else {
                 return false;
             };
-            children(parent).count() == 1 && assignment.child_by_field_name("left")
-                .is_some_and(|lhs| lhs.utf8_text(source) == Ok("_"))
+            children(parent).count() == 1
+                && assignment
+                    .child_by_field_name("left")
+                    .is_some_and(|lhs| lhs.utf8_text(source) == Ok("_"))
         }
         _ => false,
     }
@@ -95,47 +123,95 @@ fn result_is_discarded(call: Node<'_>, source: &[u8]) -> bool {
 
 pub(crate) fn discarded_conditional_arm(node: Node<'_>) -> bool {
     let mut arm = node;
-    while let Some(wrapper) = arm.parent().filter(|parent| conditional_wrapper(parent.kind())) { arm = wrapper; }
-    let Some(parent) = arm.parent().filter(|parent| parent.kind() == "ternary_expression") else { return false; };
-    if !["consequence", "alternative"].into_iter().any(|field| parent.child_by_field_name(field) == Some(arm)) { return false; }
+    while let Some(wrapper) = arm
+        .parent()
+        .filter(|parent| conditional_wrapper(parent.kind()))
+    {
+        arm = wrapper;
+    }
+    let Some(parent) = arm
+        .parent()
+        .filter(|parent| parent.kind() == "ternary_expression")
+    else {
+        return false;
+    };
+    if !["consequence", "alternative"]
+        .into_iter()
+        .any(|field| parent.child_by_field_name(field) == Some(arm))
+    {
+        return false;
+    }
     discarded_conditional_expression(parent)
 }
 
 pub(crate) fn discarded_conditional_expression(node: Node<'_>) -> bool {
     let mut value = node;
-    while let Some(wrapper) = value.parent().filter(|parent| conditional_wrapper(parent.kind())) { value = wrapper; }
-    value.parent().is_some_and(|owner| owner.kind() == "expression_statement")
+    while let Some(wrapper) = value
+        .parent()
+        .filter(|parent| conditional_wrapper(parent.kind()))
+    {
+        value = wrapper;
+    }
+    value
+        .parent()
+        .is_some_and(|owner| owner.kind() == "expression_statement")
 }
 
 pub(crate) fn returned_conditional_expression(node: Node<'_>) -> bool {
     let mut value = node;
-    while let Some(wrapper) = value.parent().filter(|parent| conditional_wrapper(parent.kind())) { value = wrapper; }
-    value.parent().is_some_and(|owner| owner.kind() == "return_statement")
+    while let Some(wrapper) = value
+        .parent()
+        .filter(|parent| conditional_wrapper(parent.kind()))
+    {
+        value = wrapper;
+    }
+    value
+        .parent()
+        .is_some_and(|owner| owner.kind() == "return_statement")
 }
 
 pub(crate) fn assigned_conditional_expression(node: Node<'_>) -> bool {
     let mut value = node;
-    while let Some(wrapper) = value.parent().filter(|parent| conditional_wrapper(parent.kind())) { value = wrapper; }
+    while let Some(wrapper) = value
+        .parent()
+        .filter(|parent| conditional_wrapper(parent.kind()))
+    {
+        value = wrapper;
+    }
     value.parent().is_some_and(|owner| match owner.kind() {
         "variable_declarator" => owner.child_by_field_name("value") == Some(value),
-        "assignment_expression" | "augmented_assignment_expression" => owner.child_by_field_name("right") == Some(value),
+        "assignment_expression" | "augmented_assignment_expression" => {
+            owner.child_by_field_name("right") == Some(value)
+        }
         _ => false,
     })
 }
 
 fn conditional_wrapper(kind: &str) -> bool {
-    matches!(kind, "parenthesized_expression" | "as_expression" | "satisfies_expression" | "non_null_expression")
+    matches!(
+        kind,
+        "parenthesized_expression"
+            | "as_expression"
+            | "satisfies_expression"
+            | "non_null_expression"
+    )
 }
 
 fn discarded_match_arm(arm: Node<'_>, source: &[u8]) -> bool {
-    arm.parent().and_then(|body| body.parent()).is_some_and(|node| crate::lower::rust::discards_match(node, source))
+    arm.parent()
+        .and_then(|body| body.parent())
+        .is_some_and(|node| crate::lower::rust::discards_match(node, source))
 }
 
 fn local_call(call: Node<'_>) -> bool {
     if call.kind() == "method_invocation" {
-        return call.child_by_field_name("object").is_none_or(|object| object.kind() == "this");
+        return call
+            .child_by_field_name("object")
+            .is_none_or(|object| object.kind() == "this");
     }
-    call.child_by_field_name("function").or_else(|| call.named_child(0)).is_some_and(identifier)
+    call.child_by_field_name("function")
+        .or_else(|| call.named_child(0))
+        .is_some_and(identifier)
 }
 
 fn optional(call: Node<'_>) -> bool {
@@ -163,7 +239,9 @@ pub(crate) fn name(call: Node<'_>, source: &[u8]) -> Option<String> {
     match callee.kind() {
         "selector_expression" => super::go::call_target_name(call, source),
         "member_expression" => super::javascript::call_target_name(call, source),
-        "navigation_expression" | "call_expression" => super::kotlin::call_target_name(call, source),
+        "navigation_expression" | "call_expression" => {
+            super::kotlin::call_target_name(call, source)
+        }
         "field_expression" => Some(format!(
             "{}.{}",
             callee
@@ -218,6 +296,12 @@ pub(crate) fn operand(node: Node<'_>, source: &[u8]) -> Option<IdentityOperand> 
     }
     if matches!(spelling, "true" | "false") {
         return Some(IdentityOperand::Boolean(spelling == "true"));
+    }
+    if matches!(
+        (node.kind(), spelling),
+        ("true", "True") | ("false", "False")
+    ) {
+        return Some(IdentityOperand::Boolean(spelling == "True"));
     }
     if node.kind() == "parenthesized_expression" {
         return operand(node.named_child(0)?, source);

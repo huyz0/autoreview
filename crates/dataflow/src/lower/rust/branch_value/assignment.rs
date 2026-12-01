@@ -1,7 +1,7 @@
 use super::{from_value, outermost_group, Bindings, Lower, Mode, Node, NodeId};
 use crate::cfg::{BindingWrite, Stmt};
-use crate::lower::{keyed_syntax, record_evaluation};
 use crate::lower::rust::{destructuring, line, simple_binding};
+use crate::lower::{keyed_syntax, record_evaluation};
 
 pub(in crate::lower::rust) struct Assignment<'a> {
     declaration: Node<'a>,
@@ -21,22 +21,42 @@ pub(super) fn is_initializer(node: Node<'_>, source: &[u8]) -> bool {
 
 pub(super) fn is_reassignment(node: Node<'_>) -> bool {
     let value = outermost_group(node);
-    value.parent().is_some_and(|assignment| assignment_target(assignment) && assignment.child_by_field_name("right") == Some(value))
+    value.parent().is_some_and(|assignment| {
+        assignment_target(assignment) && assignment.child_by_field_name("right") == Some(value)
+    })
 }
 
 fn assignment_target(node: Node<'_>) -> bool {
-    node.kind() == "assignment_expression" && node.child_by_field_name("left").is_some_and(|target| target.kind() == "identifier")
+    node.kind() == "assignment_expression"
+        && node
+            .child_by_field_name("left")
+            .is_some_and(|target| target.kind() == "identifier")
 }
 
 impl Lower<'_> {
-    pub(in crate::lower::rust) fn lower_assignment(&mut self, node: Node<'_>, at: NodeId, names: &Bindings) -> Option<NodeId> {
-        let target = node.child_by_field_name("left").and_then(|target| self.variable(target, names));
+    pub(in crate::lower::rust) fn lower_assignment(
+        &mut self,
+        node: Node<'_>,
+        at: NodeId,
+        names: &Bindings,
+    ) -> Option<NodeId> {
+        let target = node
+            .child_by_field_name("left")
+            .and_then(|target| self.variable(target, names));
         let right = node.child_by_field_name("right");
-        if let Some(branch) = right.and_then(from_value).filter(|_| assignment_target(node)) {
-            return self.lower_branch_value(branch, at, names, &Mode::Assign(Assignment {
-                declaration: node,
-                local: target.as_deref(),
-            }));
+        if let Some(branch) = right
+            .and_then(from_value)
+            .filter(|_| assignment_target(node))
+        {
+            return self.lower_branch_value(
+                branch,
+                at,
+                names,
+                &Mode::Assign(Assignment {
+                    declaration: node,
+                    local: target.as_deref(),
+                }),
+            );
         }
         let end = self.value(right, at, names, target)?;
         record_evaluation(&mut self.cfg, end, node);
@@ -44,7 +64,12 @@ impl Lower<'_> {
         Some(end)
     }
 
-    pub(in crate::lower::rust) fn lower_local(&mut self, stmt: Node<'_>, at: NodeId, names: &mut Bindings) -> Option<NodeId> {
+    pub(in crate::lower::rust) fn lower_local(
+        &mut self,
+        stmt: Node<'_>,
+        at: NodeId,
+        names: &mut Bindings,
+    ) -> Option<NodeId> {
         if let Some(bindings) = destructuring::declaration_bindings(stmt, self.source) {
             return self.destructured_declaration(stmt, at, names, bindings);
         }
@@ -54,12 +79,7 @@ impl Lower<'_> {
         self.binding(stmt, at, names)
     }
 
-    fn binding(
-        &mut self,
-        stmt: Node<'_>,
-        at: NodeId,
-        names: &mut Bindings,
-    ) -> Option<NodeId> {
+    fn binding(&mut self, stmt: Node<'_>, at: NodeId, names: &mut Bindings) -> Option<NodeId> {
         let pattern = stmt.child_by_field_name("pattern");
         let name = pattern
             .filter(|n| n.kind() == "identifier")
@@ -103,7 +123,8 @@ impl Lower<'_> {
             }
         }
         if let Some(target) = declaration
-            .child_by_field_name("pattern").or_else(|| declaration.child_by_field_name("left"))
+            .child_by_field_name("pattern")
+            .or_else(|| declaration.child_by_field_name("left"))
             .filter(|target| target.kind() == "identifier" && self.cfg.keyed_flow.is_some())
         {
             let name = self.text(target).to_owned();
@@ -113,7 +134,11 @@ impl Lower<'_> {
                 end,
                 Stmt::Rebind(BindingWrite {
                     name,
-                    start: if declaration.kind() == "assignment_expression" { target.start_byte() } else { declaration.start_byte() },
+                    start: if declaration.kind() == "assignment_expression" {
+                        target.start_byte()
+                    } else {
+                        declaration.start_byte()
+                    },
                     value,
                 }),
                 line(declaration),

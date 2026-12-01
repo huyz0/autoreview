@@ -1,0 +1,37 @@
+id: elixir-deprecated-bxor-operator
+language: Elixir
+category: correctness
+severity: info
+message: >-
+  Use Bitwise.bxor/2 instead of the deprecated ^^^ operator, then check the grouping of the operands.
+metadata:
+  subcategory: [language.deprecation]
+  references:
+    - https://elixir.hexdocs.pm/compatibility-and-deprecations.html
+    - https://elixir.hexdocs.pm/Bitwise.html#bxor/2
+note: >-
+  Call Bitwise.bxor(left, right). Check parentheses around both operands when the original expression mixed operators.
+rule:
+  all:
+    - kind: binary_operator
+    - has:
+        field: operator
+        regex: '^\^\^\^$'
+    - not:
+        inside:
+          kind: source
+          stopBy: end
+          has:
+            stopBy: end
+            kind: call
+            all:
+              - has:
+                  field: target
+                  regex: '^(def|defp|defmacro|defmacrop|defguard|defguardp)$'
+              - has:
+                  kind: arguments
+                  has:
+                    kind: binary_operator
+                    has:
+                      field: operator
+                      regex: '^\^\^\^$'

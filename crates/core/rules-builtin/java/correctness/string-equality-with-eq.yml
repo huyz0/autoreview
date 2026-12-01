@@ -4,14 +4,32 @@ category: correctness
 severity: warning
 message: Comparing a String against a string literal with `==`/`!=` compares object identity, not content — two equal strings can still fail this check unless they happen to be interned. Use `.equals()` instead.
 rule:
+  kind: binary_expression
+  has:
+    field: operator
+    regex: '^(==|!=)$'
   any:
-    - pattern: $A == $STR
-    - pattern: $A != $STR
-    - pattern: $STR == $A
-    - pattern: $STR != $A
-constraints:
-  STR:
-    kind: string_literal
+    - has: { field: left, matches: string-operand }
+    - has: { field: right, matches: string-operand }
+  not:
+    any:
+      - has: { field: left, matches: null-operand }
+      - has: { field: right, matches: null-operand }
+utils:
+  string-operand:
+    any:
+      - kind: string_literal
+      - kind: parenthesized_expression
+        has:
+          kind: string_literal
+          stopBy: { not: { kind: parenthesized_expression } }
+  null-operand:
+    any:
+      - kind: null_literal
+      - kind: parenthesized_expression
+        has:
+          kind: null_literal
+          stopBy: { not: { kind: parenthesized_expression } }
 note: >-
   For a status loaded from a request, use "ready".equals(status) to compare text
   content. Identity comparison can give a different result for two string objects

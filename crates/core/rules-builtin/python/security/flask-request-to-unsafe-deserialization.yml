@@ -1,0 +1,33 @@
+id: python-flask-request-to-unsafe-deserialization
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Flask request value reaches the serialized input of {sink_call}. Use a format and loader designed for untrusted data.
+note: >-
+  For JSON, use Flask's request.get_json and validate the resulting structure.
+  For YAML, choose safe_load and validate the values against the expected schema.
+metadata:
+  cwe: ["CWE-502"]
+  subcategory: ["deserialization.unsafe"]
+  references:
+    - https://docs.python.org/3/library/pickle.html
+    - https://jsonpickle.readthedocs.io/en/latest/
+    - https://pyyaml.org/wiki/PyYAMLDocumentation
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.request\.(get_json|args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get)$'
+  - readRegex: '^flask\.request\.(args|form|values|cookies|headers|view_args|json|data|query_string|path|full_path|url)$'
+sinks:
+  - callRegex: '^(pickle|_pickle|dill)\.loads?$'
+    argPositions: [0]
+  - callRegex: '^dill\.load$'
+    argKeywords: [file]
+  - callRegex: '^dill\.loads$'
+    argKeywords: [str]
+  - callRegex: '^jsonpickle\.decode$'
+    argPositions: [0]
+    argKeywords: [string]
+  - callRegex: '^yaml\.unsafe_load(_all)?$'
+    argPositions: [0]
+    argKeywords: [stream]

@@ -46,7 +46,11 @@ impl FixedType {
         // and the sign bit used for the next cast in the chain.
         if self.signed {
             let signed = (aligned as i128) >> excess;
-            return if signed < 0 { FixedValue::Negative(signed) } else { FixedValue::Nonnegative(signed as u128) };
+            return if signed < 0 {
+                FixedValue::Negative(signed)
+            } else {
+                FixedValue::Nonnegative(signed as u128)
+            };
         }
         FixedValue::Nonnegative(aligned >> excess)
     }
@@ -62,11 +66,28 @@ impl FixedValue {
 }
 
 pub(super) fn negative_literal(spelling: &str, direct: bool) -> Option<FixedValue> {
-    let (digits, max) = ["i8", "i16", "i32", "i64", "i128"].into_iter()
-        .find_map(|suffix| Some((spelling.strip_suffix(suffix)?, FixedType::parse(suffix)?.positive_max())))
-        .unwrap_or((spelling, if direct { i32::MAX as u128 } else { i8::MAX as u128 }));
+    let (digits, max) = ["i8", "i16", "i32", "i64", "i128"]
+        .into_iter()
+        .find_map(|suffix| {
+            Some((
+                spelling.strip_suffix(suffix)?,
+                FixedType::parse(suffix)?.positive_max(),
+            ))
+        })
+        .unwrap_or((
+            spelling,
+            if direct {
+                i32::MAX as u128
+            } else {
+                i8::MAX as u128
+            },
+        ));
     let magnitude = parse_u128_digits(digits)?;
-    if magnitude > max + 1 { return None; }
-    if magnitude == 0 { return Some(FixedValue::Nonnegative(0)); }
+    if magnitude > max + 1 {
+        return None;
+    }
+    if magnitude == 0 {
+        return Some(FixedValue::Nonnegative(0));
+    }
     Some(FixedValue::Negative(0u128.wrapping_sub(magnitude) as i128))
 }

@@ -1,3 +1,4 @@
+mod c_checks;
 mod discarded_strings;
 mod fetch;
 mod go_cancel;
@@ -5,20 +6,24 @@ mod java;
 mod jest;
 mod node_security;
 mod node_tls;
-mod request_sinks;
-pub(super) mod route_policy;
 pub(super) mod outbox;
 mod prisma;
 mod promise_value;
+pub(super) mod python;
 mod rabbitmq;
 mod react;
+mod request_sinks;
+pub(super) mod route_policy;
 mod testing_library;
 pub(super) mod web;
+mod web_evaluation;
 mod web_markup;
 
+pub use go_cancel::run_go_tls_minimum_policy;
+pub(super) use go_cancel::GO_TLS_MINIMUM_POLICY;
+pub use java::run_nullability_regressions;
 pub use outbox::run_outbox_policy;
 pub use route_policy::run_express_route_policy;
-pub use java::run_nullability_regressions;
 
 use std::path::Path;
 
@@ -37,14 +42,36 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::TRANSACTION_RULE,
         &go_cancel::HTTP_RULE,
         &go_cancel::TLS_RULE,
+        &go_cancel::CIPHER_RULE,
+        &go_cancel::PROTOCOL_RULE,
+        &go_cancel::DES_RULE,
+        &go_cancel::HASH_RULE,
+        &go_cancel::RC4_RULE,
+        &go_cancel::RSA_RULE,
         &go_cancel::RANGE_ASSERT_RULE,
         &java::SPRING_RULE,
         &java::HIBERNATE_RULE,
+        &java::SPEL_RULE,
+        &java::XML_FACTORY_RULE,
+        &java::LEGACY_PROTOCOLS_RULE,
+        &java::UNSAFE_RENEGOTIATION_RULE,
+        &java::APACHE_CLEARTEXT,
+        &java::APACHE_DEPRECATED,
+        &java::APACHE_OLD_PROTOCOL,
+        &java::SQL_CONSTRUCTED,
+        &java::SQL_RUNTIME,
+        &java::WEAK_HASH_RULE,
+        &java::CIPHER_ECB_RULE,
+        &java::CIPHER_DEFAULT_AES_RULE,
+        &java::CIPHER_WEAK_RULE,
+        &java::SSL_CONTEXT_OBSOLETE_RULE,
         &java::OTEL_RULE,
         &java::CONSTRUCTOR_RULE,
         &java::EXECUTOR_SHUTDOWN_RULE,
         &java::PAGINATION_RULE,
         &java::NULLABILITY_REGRESSION_RULE,
+        &java::ASSIGNED_CONDITION_RULE,
+        &java::CONSTANT_CONDITION_RULE,
         &jest::RULE,
         &testing_library::USER_EVENT_RULE,
         &testing_library::WAIT_FOR_RULE,
@@ -53,15 +80,34 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::TYPESCRIPT_RULE,
         &react::INTERVAL_RULE,
         &react::LISTENER_RULE,
+        &react::migration::FIND_DOM_NODE,
+        &react::migration::CLASS_LIFECYCLE,
+        &react::migration::STYLED_DURING_RENDER,
         &prisma::RULE,
         &rabbitmq::RULE,
         &go_cancel::JWT_RULE,
         &go_cancel::ARCHIVE_RULE,
+        &go_cancel::PPROF_RULE,
+        &go_cancel::SSH_RULE,
+        &go_cancel::TEMP_RULE,
+        &go_cancel::COOKIE_RULE,
+        &go_cancel::GORILLA_RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
-    ].into_iter().chain(fetch::RULES).chain(discarded_strings::RULES)
-        .chain(promise_value::RULES).chain(node_security::RULES.iter().copied())
-        .chain(request_sinks::RULES.iter().copied())
+        &web_evaluation::RULE,
+    ]
+    .into_iter()
+    .chain(fetch::RULES)
+    .chain(discarded_strings::RULES)
+    .chain(promise_value::RULES)
+    .chain(node_security::RULES.iter().copied())
+    .chain(request_sinks::rules())
+    .chain(python::RULES.iter().copied())
+    .chain(c_checks::RULES)
+}
+
+pub(crate) fn rule_summaries() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    rules().map(|rule| (rule.id, rule.category, rule.message))
 }
 
 pub(super) fn semantic_ids() -> impl Iterator<Item = String> {
@@ -73,7 +119,11 @@ pub(super) fn catalog_entries() -> impl Iterator<Item = RuleCatalogEntry> {
         id: rule.id.into(),
         kind: "framework".into(),
         category: rule.category.into(),
-        subcategories: rule.subcategories.iter().map(|label| (*label).into()).collect(),
+        subcategories: rule
+            .subcategories
+            .iter()
+            .map(|label| (*label).into())
+            .collect(),
     })
 }
 
@@ -98,6 +148,8 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
     let mut findings = go_cancel::run(root, changed);
     findings.extend(java::run(root, changed));
     findings.extend(discarded_strings::run(root, changed));
+    findings.extend(python::run(root, changed));
+    findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
         web_findings.extend(prisma::inspect(path, source, file));
@@ -109,6 +161,7 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
+        web_findings.extend(web_evaluation::inspect(path, source, file));
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));
@@ -166,7 +219,7 @@ fn location(path: &str, node: Node<'_>, source: &str) -> Location {
     }
 }
 
-fn text<'s>(node: Node<'_>, source: &'s str) -> &'s str {
+pub(super) fn text<'s>(node: Node<'_>, source: &'s str) -> &'s str {
     node.utf8_text(source.as_bytes()).unwrap_or("")
 }
 
@@ -176,20 +229,33 @@ fn run_sources(
     accepts: impl Fn(autoreview_langsupport::Language) -> bool,
     check: impl Fn(&str, &str, Node<'_>, autoreview_langsupport::Language) -> Vec<AgentFinding>,
 ) -> Vec<AgentFinding> {
-    let Ok(root) = root.canonicalize() else { return Vec::new() };
+    let Ok(root) = root.canonicalize() else {
+        return Vec::new();
+    };
     let mut findings = Vec::new();
     for path in paths {
         let absolute = root.join(path);
-        let Some(language) = autoreview_langsupport::language_for_path(&absolute).filter(|language| accepts(*language))
+        let Some(language) = autoreview_langsupport::language_for_path(&absolute)
+            .filter(|language| accepts(*language))
         else {
             continue;
         };
-        let Some(mut parser) = autoreview_langsupport::parser_for(language) else { continue };
-        let Some(resolved) = absolute.canonicalize().ok().filter(|file| file.starts_with(&root)) else { continue };
+        let Some(mut parser) = autoreview_langsupport::parser_for(language) else {
+            continue;
+        };
+        let Some(resolved) = absolute
+            .canonicalize()
+            .ok()
+            .filter(|file| file.starts_with(&root))
+        else {
+            continue;
+        };
         if !absolute.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
             continue;
         }
-        let Some((source, tree)) = parse_source(&mut parser, &resolved) else { continue };
+        let Some((source, tree)) = parse_source(&mut parser, &resolved) else {
+            continue;
+        };
         findings.extend(check(path, &source, tree.root_node(), language));
     }
     findings
@@ -201,14 +267,14 @@ fn parse_source(parser: &mut Parser, path: &Path) -> Option<(String, Tree)> {
     (!tree.root_node().has_error()).then_some((source, tree))
 }
 
-fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {
+pub(super) fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
         .collect::<Vec<_>>()
         .into_iter()
 }
 
-fn descendants(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+pub(super) fn descendants(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     let mut stack = vec![node];
     std::iter::from_fn(move || {
         let node = stack.pop()?;

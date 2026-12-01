@@ -1,0 +1,23 @@
+id: python-flask-request-origin-to-mail-link
+language: Python
+category: security
+severity: warning
+kind: taint
+message: A request-derived origin reaches a link in a message passed to Flask-Mail. Generate email links from an application-controlled origin.
+note: >-
+  Build absolute links from an approved scheme, hostname, and port. Keep
+  request-selected values in the path or query. Flask's trusted-host
+  setting can still allow different ports for a permitted hostname.
+metadata:
+  cwe: ["CWE-20"]
+  subcategory: ["validation.runtime-boundaries"]
+  references:
+    - https://flask.palletsprojects.com/en/stable/web-security/#host-header-validation
+    - https://flask-mail.readthedocs.io/en/latest/
+sources:
+  - readRegex: '^flask\.(globals\.|helpers\.)?request\.(host|host_url|url_root|url|base_url)$'
+  - read: python.flask_mail.host_header
+  - read: flask.url_for.request_origin
+sinks:
+  - call: flask_mail.message.link_origin
+    argPositions: [0]

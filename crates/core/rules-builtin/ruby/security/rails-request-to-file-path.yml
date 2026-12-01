@@ -1,0 +1,36 @@
+id: ruby-rails-request-to-file-path
+language: Ruby
+kind: taint
+category: security
+severity: error
+message: Rails request data controls a filesystem path. Resolve the request value to an authorized file or directory before accessing it.
+note: >-
+  Use an application-owned mapping from request IDs to authorized files or
+  directories. For directory-based access, resolve the actual path and
+  enforce containment under a trusted root before reading or writing.
+metadata:
+  cwe: [CWE-22, CWE-73]
+  subcategory: [path.traversal]
+  references:
+    - https://api.rubyonrails.org/classes/ActionController/DataStreaming.html
+    - https://docs.ruby-lang.org/en/master/File.html
+sources:
+  - read: rails.params
+  - read: rails.cookies
+  - read: rails.request.env
+sinks:
+  - callRegex: '^rails\.controller\.send_file$'
+    argPositions: [0]
+  - callRegex: '^File\.(new|open|read|binread|readlines|foreach|write|binwrite|truncate)$'
+    argPositions: [0]
+  - callRegex: '^IO\.(read|binread|readlines|foreach|write|binwrite|sysopen)$'
+    argPositions: [0]
+  - callRegex: '^Dir\.(open|foreach|entries|children|each_child|glob|chdir|chroot|mkdir|delete|unlink|rmdir)$'
+    argPositions: [0]
+  - callRegex: '^(Kernel\.open|PStore\.new)$'
+    argPositions: [0]
+  - callRegex: '^(File\.(rename|link|symlink)|FileUtils\.(cp|cp_r|mv|install|ln|ln_s|ln_sf))$'
+    argPositions: [0, 1]
+  - callRegex: '^File\.(unlink|delete)$'
+  - callRegex: '^FileUtils\.(rm|rm_f|rm_r|rm_rf|mkdir|mkdir_p|rmdir|touch)$'
+    argPositions: [0]

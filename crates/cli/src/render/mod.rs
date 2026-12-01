@@ -13,7 +13,10 @@ fn render_analyzer_warnings(out: &mut String, warnings: &[String]) {
     }
     out.push_str("## Analyzer warnings\n\n");
     for warning in warnings {
-        out.push_str(&format!("- {}\n", warning.lines().collect::<Vec<_>>().join(" ")));
+        out.push_str(&format!(
+            "- {}\n",
+            warning.lines().collect::<Vec<_>>().join(" ")
+        ));
     }
     out.push('\n');
 }
@@ -24,21 +27,47 @@ mod tests {
     use std::collections::HashMap;
 
     use autoreview_schema::{
-        DiffStats, Finding, FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, PlanBudgets, ReviewPlan, ReviewReport,
-        ReviewTarget, Severity, Side, SuppressedFinding, SuppressedReason, Tier, TriageSignalScore,
+        DiffStats, Finding, FindingFingerprints, FindingSource, FindingSourceKind, Location,
+        LocationRange, PlanBudgets, ReviewPlan, ReviewReport, ReviewTarget, Severity, Side,
+        SuppressedFinding, SuppressedReason, Tier, TriageSignalScore,
     };
 
-    fn make_finding(severity: Severity, category: &str, title: &str, path: &str, line: u32) -> Finding {
+    fn make_finding(
+        severity: Severity,
+        category: &str,
+        title: &str,
+        path: &str,
+        line: u32,
+    ) -> Finding {
         Finding {
             id: format!("f-{title}"),
-            fingerprints: FindingFingerprints { primary: title.to_string(), secondary: None },
-            source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "ast-grep".into(), rule_id: Some("some-rule".into()), aspect: None, backend: None },
+            fingerprints: FindingFingerprints {
+                primary: title.to_string(),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind: FindingSourceKind::Analyzer,
+                tool: "ast-grep".into(),
+                rule_id: Some("some-rule".into()),
+                aspect: None,
+                backend: None,
+            },
             category: category.to_string(),
             severity,
             confidence: 1.0,
             title: title.to_string(),
             message: format!("{title} is a problem"),
-            location: Location { path: path.to_string(), range: LocationRange { start_line: line, start_col: None, end_line: None, end_col: None }, snippet: "x == x".into(), side: Side::New },
+            location: Location {
+                path: path.to_string(),
+                range: LocationRange {
+                    start_line: line,
+                    start_col: None,
+                    end_line: None,
+                    end_col: None,
+                },
+                snippet: "x == x".into(),
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -55,14 +84,27 @@ mod tests {
                 base_ref: "main~1".into(),
                 head_ref: "main".into(),
                 commits: None,
-                diff_stats: DiffStats { files: 1, additions: 5, deletions: 1, languages: HashMap::new() },
+                diff_stats: DiffStats {
+                    files: 1,
+                    additions: 5,
+                    deletions: 1,
+                    languages: HashMap::new(),
+                },
             },
             plan: ReviewPlan {
                 tier: Tier::Standard,
                 score: 22.7,
-                signals: vec![TriageSignalScore { signal: "linesChanged".into(), points: 1.2, detail: None }],
+                signals: vec![TriageSignalScore {
+                    signal: "linesChanged".into(),
+                    points: 1.2,
+                    detail: None,
+                }],
                 specialists: vec![],
-                budgets: PlanBudgets { max_agents: 3, total_token_cap: 400_000, wall_clock_sec: 480 },
+                budgets: PlanBudgets {
+                    max_agents: 3,
+                    total_token_cap: 400_000,
+                    wall_clock_sec: 480,
+                },
                 overrides: vec![],
             },
             findings,
@@ -86,10 +128,17 @@ mod tests {
         assert!(old.get("analysisCoverage").is_none());
         let restored: ReviewReport = serde_json::from_value(old).unwrap();
         assert!(restored.analysis_coverage.is_empty());
-        report.analysis_coverage.push(autoreview_schema::AnalysisCoverageIssue {
-            analyzer: "dataflow".into(), reason: "syntax_errors".into(), scope: "file".into(),
-            path: Some("main.go".into()), line: None, rule: None, detail: "partial".into(),
-        });
+        report
+            .analysis_coverage
+            .push(autoreview_schema::AnalysisCoverageIssue {
+                analyzer: "dataflow".into(),
+                reason: "syntax_errors".into(),
+                scope: "file".into(),
+                path: Some("main.go".into()),
+                line: None,
+                rule: None,
+                detail: "partial".into(),
+            });
         let encoded = serde_json::to_value(&report).unwrap();
         let restored: ReviewReport = serde_json::from_value(encoded).unwrap();
         assert_eq!(restored.analysis_coverage, report.analysis_coverage);
@@ -98,7 +147,9 @@ mod tests {
     #[test]
     fn both_markdown_views_show_incomplete_coverage_even_without_findings() {
         let mut report = make_report(vec![], vec![]);
-        report.analyzer_warnings.push("clippy run failed\nSee compiler diagnostics.".into());
+        report
+            .analyzer_warnings
+            .push("clippy run failed\nSee compiler diagnostics.".into());
         for view in [render_markdown(&report), render_index(&report)] {
             assert!(view.contains("## Analyzer warnings\n\n- clippy run failed See compiler diagnostics.\n\nNo findings."));
         }
@@ -119,7 +170,10 @@ mod tests {
         let high_pos = md.find("### High").unwrap();
         let medium_pos = md.find("### Medium").unwrap();
         let low_pos = md.find("### Low").unwrap();
-        assert!(high_pos < medium_pos && medium_pos < low_pos, "severities must render in blocker>...>info order:\n{md}");
+        assert!(
+            high_pos < medium_pos && medium_pos < low_pos,
+            "severities must render in blocker>...>info order:\n{md}"
+        );
 
         assert!(md.contains("high-issue"));
         assert!(md.contains("a.go:1"));
@@ -127,7 +181,13 @@ mod tests {
 
     #[test]
     fn includes_summary_tables_by_severity_and_category() {
-        let report = make_report(vec![make_finding(Severity::High, "security", "x", "a.go", 1), make_finding(Severity::High, "security", "y", "b.go", 2)], vec![]);
+        let report = make_report(
+            vec![
+                make_finding(Severity::High, "security", "x", "a.go", 1),
+                make_finding(Severity::High, "security", "y", "b.go", 2),
+            ],
+            vec![],
+        );
         let md = render_markdown(&report);
         assert!(md.contains("| High | 2 |"));
         assert!(md.contains("| security | 2 |"));
@@ -136,7 +196,13 @@ mod tests {
     #[test]
     fn lists_suppressed_findings_separately_from_the_main_findings_section() {
         let suppressed_finding = make_finding(Severity::Low, "style", "dup", "a.go", 1);
-        let report = make_report(vec![make_finding(Severity::High, "security", "kept", "a.go", 1)], vec![SuppressedFinding { finding: suppressed_finding, reason: SuppressedReason::Duplicate }]);
+        let report = make_report(
+            vec![make_finding(Severity::High, "security", "kept", "a.go", 1)],
+            vec![SuppressedFinding {
+                finding: suppressed_finding,
+                reason: SuppressedReason::Duplicate,
+            }],
+        );
         let md = render_markdown(&report);
         assert!(md.contains("## Suppressed (1)"));
         assert!(md.contains("dup"));

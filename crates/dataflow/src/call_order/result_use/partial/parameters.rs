@@ -110,19 +110,28 @@ fn parameter_read_before_branch(
         ..State::default()
     };
     state.aliases.insert(parameter);
-    straight_line(body, cfg, syntax, body.flow.entry, false, |_, effects, hidden| {
-        if hidden { return Some(false); }
-        if !effects
-            .iter()
-            .all(|effect| supported_effect_with_return(effect, true))
-        {
-            return Some(false);
-        }
-        if observes(effects, &mut state, return_used) {
-            return Some(true);
-        }
-        state.aliases.is_empty().then_some(false)
-    })
+    straight_line(
+        body,
+        cfg,
+        syntax,
+        body.flow.entry,
+        false,
+        |_, effects, hidden| {
+            if hidden {
+                return Some(false);
+            }
+            if !effects
+                .iter()
+                .all(|effect| supported_effect_with_return(effect, true))
+            {
+                return Some(false);
+            }
+            if observes(effects, &mut state, return_used) {
+                return Some(true);
+            }
+            state.aliases.is_empty().then_some(false)
+        },
+    )
 }
 
 fn unobserved(

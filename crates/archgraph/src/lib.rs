@@ -61,7 +61,10 @@ impl ImportGraph {
     }
 
     pub fn fan_in(&self, package: &str) -> usize {
-        self.edges.values().filter(|targets| targets.contains_key(package)).count()
+        self.edges
+            .values()
+            .filter(|targets| targets.contains_key(package))
+            .count()
     }
 
     /// The raw imported symbol(s) crossing directly from `from` to `to`,
@@ -81,7 +84,11 @@ impl ImportGraph {
 /// which callers use to skip archgraph entirely rather than error.
 pub fn discover_go_module_path(repo_root: &Path) -> Option<String> {
     let contents = std::fs::read_to_string(repo_root.join("go.mod")).ok()?;
-    contents.lines().find_map(|line| line.trim().strip_prefix("module ").map(|m| m.trim().to_string()))
+    contents.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("module ")
+            .map(|m| m.trim().to_string())
+    })
 }
 
 /// Every import path a Go file declares, single-line or block form —
@@ -89,7 +96,10 @@ pub fn discover_go_module_path(repo_root: &Path) -> Option<String> {
 /// package interprocedural summaries for `typed-nil-interface-return`)
 /// can reuse the same parsing instead of re-deriving it.
 pub fn extract_go_imports(content: &str) -> Vec<String> {
-    go_imports_with_lines(content).into_iter().map(|(target, _)| target).collect()
+    go_imports_with_lines(content)
+        .into_iter()
+        .map(|(target, _)| target)
+        .collect()
 }
 
 pub fn go_imports_with_lines(content: &str) -> Vec<(String, u32)> {
@@ -128,10 +138,21 @@ fn extract_quoted(s: &str) -> Option<String> {
     Some(s[start + 1..end].to_string())
 }
 
-const SKIP_DIRS: &[&str] = &[".git", "vendor", "node_modules", "testdata", "target", "build", ".gradle", "out"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    "vendor",
+    "node_modules",
+    "testdata",
+    "target",
+    "build",
+    ".gradle",
+    "out",
+];
 
 fn walk_go_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -159,15 +180,28 @@ pub fn build_go_import_graph(repo_root: &Path, module_path: &str) -> ImportGraph
     let mut graph = ImportGraph::default();
 
     for file in &files {
-        let Ok(rel) = file.strip_prefix(repo_root) else { continue };
+        let Ok(rel) = file.strip_prefix(repo_root) else {
+            continue;
+        };
         let Some(parent) = rel.parent() else { continue };
-        let package = if parent.as_os_str().is_empty() { module_path.to_string() } else { format!("{module_path}/{}", parent.to_string_lossy().replace('\\', "/")) };
+        let package = if parent.as_os_str().is_empty() {
+            module_path.to_string()
+        } else {
+            format!(
+                "{module_path}/{}",
+                parent.to_string_lossy().replace('\\', "/")
+            )
+        };
 
-        let Ok(content) = std::fs::read_to_string(file) else { continue };
+        let Ok(content) = std::fs::read_to_string(file) else {
+            continue;
+        };
         let entry = graph.edges.entry(package.clone()).or_default();
         for import in extract_go_imports(&content) {
             let is_internal = import == module_path
-                || import.strip_prefix(module_path).is_some_and(|suffix| suffix.starts_with('/'));
+                || import
+                    .strip_prefix(module_path)
+                    .is_some_and(|suffix| suffix.starts_with('/'));
             if is_internal && import != package {
                 // Go's own symbol granularity ceiling — see ImportGraph's
                 // doc comment: the import path itself is the only "symbol"
@@ -188,7 +222,10 @@ pub fn build_go_import_graph(repo_root: &Path, module_path: &str) -> ImportGraph
 /// `package_for_file` lives outside this crate, except Java/Kotlin's needs
 /// this crate's own parsing rather than a pure path computation).
 pub fn declared_package(content: &str) -> Option<String> {
-    content.lines().map(str::trim).find_map(|line| line.strip_prefix("package ").map(|rest| rest.trim_end_matches(';').trim().to_string()))
+    content.lines().map(str::trim).find_map(|line| {
+        line.strip_prefix("package ")
+            .map(|rest| rest.trim_end_matches(';').trim().to_string())
+    })
 }
 
 /// Extracts every `import foo.bar.Baz;`/`import foo.bar.*;` (Java) or
@@ -199,7 +236,10 @@ pub fn declared_package(content: &str) -> Option<String> {
 /// file's own cross-package call summaries (mirroring how it already uses
 /// `discover_go_module_path`/`extract_go_imports` for Go).
 pub fn extract_java_kotlin_imports(content: &str) -> Vec<String> {
-    java_kotlin_imports_with_lines(content).into_iter().map(|(target, _)| target).collect()
+    java_kotlin_imports_with_lines(content)
+        .into_iter()
+        .map(|(target, _)| target)
+        .collect()
 }
 
 pub fn java_kotlin_imports_with_lines(content: &str) -> Vec<(String, u32)> {
@@ -208,7 +248,11 @@ pub fn java_kotlin_imports_with_lines(content: &str) -> Vec<(String, u32)> {
         .enumerate()
         .filter_map(|(index, line)| {
             let rest = line.trim().strip_prefix("import ")?;
-            let target = rest.strip_prefix("static ").unwrap_or(rest).trim_end_matches(';').trim();
+            let target = rest
+                .strip_prefix("static ")
+                .unwrap_or(rest)
+                .trim_end_matches(';')
+                .trim();
             Some((target.to_string(), index as u32 + 1))
         })
         .collect()
@@ -231,19 +275,37 @@ fn walk_java_kotlin_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     walk_java_kotlin_files_with_coverage(dir, out, &mut Vec::new());
 }
 
-fn walk_java_kotlin_files_with_coverage(dir: &Path, out: &mut Vec<std::path::PathBuf>, unavailable: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { unavailable.push(dir.to_path_buf()); return };
+fn walk_java_kotlin_files_with_coverage(
+    dir: &Path,
+    out: &mut Vec<std::path::PathBuf>,
+    unavailable: &mut Vec<std::path::PathBuf>,
+) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        unavailable.push(dir.to_path_buf());
+        return;
+    };
     for entry in entries {
-        let Ok(entry) = entry else { unavailable.push(dir.to_path_buf()); continue };
+        let Ok(entry) = entry else {
+            unavailable.push(dir.to_path_buf());
+            continue;
+        };
         let path = entry.path();
-        let Ok(kind) = entry.file_type() else { unavailable.push(path); continue };
+        let Ok(kind) = entry.file_type() else {
+            unavailable.push(path);
+            continue;
+        };
         if kind.is_dir() {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if SKIP_DIRS.contains(&name) {
                 continue;
             }
             walk_java_kotlin_files_with_coverage(&path, out, unavailable);
-        } else if kind.is_file() && matches!(path.extension().and_then(|e| e.to_str()), Some("java") | Some("kt")) {
+        } else if kind.is_file()
+            && matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some("java") | Some("kt")
+            )
+        {
             out.push(path);
         }
     }
@@ -264,7 +326,10 @@ pub fn index_java_kotlin_packages_with_coverage(repo_root: &Path) -> JavaKotlinP
     let mut index = JavaKotlinPackageIndex::default();
     walk_java_kotlin_files_with_coverage(repo_root, &mut files, &mut index.unavailable);
     for file in files {
-        let Ok(content) = std::fs::read_to_string(&file) else { index.unavailable.push(file); continue };
+        let Ok(content) = std::fs::read_to_string(&file) else {
+            index.unavailable.push(file);
+            continue;
+        };
         if let Some(package) = declared_package(&content) {
             index.packages.entry(package).or_default().push(file);
         } else {
@@ -291,10 +356,18 @@ pub fn index_java_kotlin_packages(repo_root: &Path) -> HashMap<String, Vec<std::
 /// per-call, uncached cost `build_java_kotlin_import_graph` already pays
 /// on every review run today; not a new performance profile this crate
 /// hasn't already accepted.
-pub fn find_java_kotlin_files_declaring_package(repo_root: &Path, package: &str) -> Vec<std::path::PathBuf> {
+pub fn find_java_kotlin_files_declaring_package(
+    repo_root: &Path,
+    package: &str,
+) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
     walk_java_kotlin_files(repo_root, &mut files);
-    files.retain(|path| std::fs::read_to_string(path).ok().and_then(|content| declared_package(&content)).is_some_and(|p| p == package));
+    files.retain(|path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|content| declared_package(&content))
+            .is_some_and(|p| p == package)
+    });
     files
 }
 
@@ -313,8 +386,12 @@ pub fn build_java_kotlin_import_graph(repo_root: &Path) -> ImportGraph {
     let mut file_packages: Vec<(String, String)> = Vec::new();
     let mut declared_packages: HashSet<String> = HashSet::new();
     for file in &files {
-        let Ok(content) = std::fs::read_to_string(file) else { continue };
-        let Some(package) = declared_package(&content) else { continue };
+        let Ok(content) = std::fs::read_to_string(file) else {
+            continue;
+        };
+        let Some(package) = declared_package(&content) else {
+            continue;
+        };
         declared_packages.insert(package.clone());
         file_packages.push((package, content));
     }
@@ -357,13 +434,27 @@ pub fn detect_cycles(graph: &ImportGraph) -> Vec<Vec<String>> {
         if visited.contains(start) {
             continue;
         }
-        dfs(start, graph, &mut visited, &mut on_stack, &mut on_stack_set, &mut cycles);
+        dfs(
+            start,
+            graph,
+            &mut visited,
+            &mut on_stack,
+            &mut on_stack_set,
+            &mut cycles,
+        );
     }
 
     cycles
 }
 
-fn dfs(node: &str, graph: &ImportGraph, visited: &mut HashSet<String>, on_stack: &mut Vec<String>, on_stack_set: &mut HashSet<String>, cycles: &mut Vec<Vec<String>>) {
+fn dfs(
+    node: &str,
+    graph: &ImportGraph,
+    visited: &mut HashSet<String>,
+    on_stack: &mut Vec<String>,
+    on_stack_set: &mut HashSet<String>,
+    cycles: &mut Vec<Vec<String>>,
+) {
     visited.insert(node.to_string());
     on_stack.push(node.to_string());
     on_stack_set.insert(node.to_string());
@@ -398,7 +489,10 @@ pub fn go_package_for_file(file: &str, module_path: &str) -> Option<String> {
     if parent.as_os_str().is_empty() {
         Some(module_path.to_string())
     } else {
-        Some(format!("{module_path}/{}", parent.to_string_lossy().replace('\\', "/")))
+        Some(format!(
+            "{module_path}/{}",
+            parent.to_string_lossy().replace('\\', "/")
+        ))
     }
 }
 
@@ -421,7 +515,11 @@ pub fn java_kotlin_package_for_file(repo_root: &Path, file: &str) -> Option<Stri
 /// cheaper, more direct way to ask that question than a graph search.
 /// Ties broken by lexicographic node order, for deterministic output
 /// independent of `HashMap` iteration order.
-pub fn shortest_path_to(graph: &ImportGraph, from: &str, is_target: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+pub fn shortest_path_to(
+    graph: &ImportGraph,
+    from: &str,
+    is_target: impl Fn(&str) -> bool,
+) -> Option<Vec<String>> {
     use std::collections::VecDeque;
 
     let mut visited: HashSet<String> = HashSet::new();
@@ -431,7 +529,9 @@ pub fn shortest_path_to(graph: &ImportGraph, from: &str, is_target: impl Fn(&str
 
     while let Some(path) = queue.pop_front() {
         let last = path.last().expect("path is never empty").clone();
-        let Some(targets) = graph.edges.get(&last) else { continue };
+        let Some(targets) = graph.edges.get(&last) else {
+            continue;
+        };
         let mut sorted: Vec<&String> = targets.keys().collect();
         sorted.sort();
         for target in sorted {
@@ -463,8 +563,15 @@ mod tests {
     #[test]
     fn discover_go_module_path_reads_the_module_directive() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module github.com/example/myapp\n\ngo 1.22\n").unwrap();
-        assert_eq!(discover_go_module_path(dir.path()), Some("github.com/example/myapp".to_string()));
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module github.com/example/myapp\n\ngo 1.22\n",
+        )
+        .unwrap();
+        assert_eq!(
+            discover_go_module_path(dir.path()),
+            Some("github.com/example/myapp".to_string())
+        );
     }
 
     #[test]
@@ -477,31 +584,55 @@ mod tests {
     fn build_go_import_graph_creates_edges_only_for_internal_imports() {
         let dir = tempfile::tempdir().unwrap();
         write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport (\n\t\"fmt\"\n\t\"github.com/example/myapp/internal/b\"\n)\n\nfunc F() { fmt.Println(b.G()) }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nfunc G() int { return 1 }\n");
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nfunc G() int { return 1 }\n",
+        );
 
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
         let a = "github.com/example/myapp/internal/a";
         let b = "github.com/example/myapp/internal/b";
         assert!(graph.edges.get(a).unwrap().contains_key(b));
-        assert!(!graph.edges.get(a).unwrap().contains_key("fmt"), "stdlib imports must not become graph edges");
+        assert!(
+            !graph.edges.get(a).unwrap().contains_key("fmt"),
+            "stdlib imports must not become graph edges"
+        );
     }
 
     #[test]
     fn detect_cycles_finds_a_real_two_package_cycle() {
         let dir = tempfile::tempdir().unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n");
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n",
+        );
 
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
         let cycles = detect_cycles(&graph);
         assert_eq!(cycles.len(), 1, "got: {cycles:#?}");
-        assert_eq!(cycles[0].len(), 3, "a -> b -> a should be a 2-node cycle plus the repeated start: {:#?}", cycles[0]);
+        assert_eq!(
+            cycles[0].len(),
+            3,
+            "a -> b -> a should be a 2-node cycle plus the repeated start: {:#?}",
+            cycles[0]
+        );
     }
 
     #[test]
     fn detect_cycles_returns_empty_for_an_acyclic_graph() {
         let dir = tempfile::tempdir().unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
         write_go_file(dir.path(), "internal/b/b.go", "package b\n\nfunc G() {}\n");
 
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
@@ -511,8 +642,16 @@ mod tests {
     #[test]
     fn fan_in_and_fan_out_count_edges_correctly() {
         let dir = tempfile::tempdir().unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/c\"\n\nfunc F() { c.H() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/c\"\n\nfunc G() { c.H() }\n");
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/c\"\n\nfunc F() { c.H() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/c\"\n\nfunc G() { c.H() }\n",
+        );
         write_go_file(dir.path(), "internal/c/c.go", "package c\n\nfunc H() {}\n");
 
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
@@ -526,10 +665,19 @@ mod tests {
     #[test]
     fn symbols_crossing_returns_the_go_import_path_for_a_go_edge() {
         let dir = tempfile::tempdir().unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
         write_go_file(dir.path(), "internal/b/b.go", "package b\n\nfunc G() {}\n");
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
-        let symbols = graph.symbols_crossing("github.com/example/myapp/internal/a", "github.com/example/myapp/internal/b").unwrap();
+        let symbols = graph
+            .symbols_crossing(
+                "github.com/example/myapp/internal/a",
+                "github.com/example/myapp/internal/b",
+            )
+            .unwrap();
         assert_eq!(symbols.len(), 1, "got: {symbols:#?}");
         assert!(symbols.contains("github.com/example/myapp/internal/b"));
     }
@@ -537,12 +685,25 @@ mod tests {
     #[test]
     fn symbols_crossing_returns_the_java_classs_full_import_path() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nclass B {}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nclass B {}\n",
+        );
         let graph = build_java_kotlin_import_graph(dir.path());
-        let symbols = graph.symbols_crossing("com.example.a", "com.example.b").unwrap();
+        let symbols = graph
+            .symbols_crossing("com.example.a", "com.example.b")
+            .unwrap();
         assert_eq!(symbols.len(), 1, "got: {symbols:#?}");
-        assert!(symbols.contains("com.example.b.B"), "must record the full symbol, not just the package — got: {symbols:#?}");
+        assert!(
+            symbols.contains("com.example.b.B"),
+            "must record the full symbol, not just the package — got: {symbols:#?}"
+        );
     }
 
     #[test]
@@ -550,18 +711,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_go_file(dir.path(), "internal/a/a.go", "package a\n\nfunc F() {}\n");
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
-        assert!(graph.symbols_crossing("github.com/example/myapp/internal/a", "github.com/example/myapp/internal/nonexistent").is_none());
+        assert!(graph
+            .symbols_crossing(
+                "github.com/example/myapp/internal/a",
+                "github.com/example/myapp/internal/nonexistent"
+            )
+            .is_none());
     }
 
     #[test]
     fn shortest_path_to_finds_a_transitive_two_hop_chain() {
         let dir = tempfile::tempdir().unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/c\"\n\nfunc G() { c.H() }\n");
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/c\"\n\nfunc G() { c.H() }\n",
+        );
         write_go_file(dir.path(), "internal/c/c.go", "package c\n\nfunc H() {}\n");
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
 
-        let path = shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg == "github.com/example/myapp/internal/c");
+        let path = shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| {
+            pkg == "github.com/example/myapp/internal/c"
+        });
         assert_eq!(
             path,
             Some(vec![
@@ -578,7 +754,11 @@ mod tests {
         write_go_file(dir.path(), "internal/a/a.go", "package a\n\nfunc F() {}\n");
         write_go_file(dir.path(), "internal/b/b.go", "package b\n\nfunc G() {}\n");
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
-        assert!(shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg == "github.com/example/myapp/internal/b").is_none());
+        assert!(
+            shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg
+                == "github.com/example/myapp/internal/b")
+            .is_none()
+        );
     }
 
     #[test]
@@ -589,23 +769,43 @@ mod tests {
         // `is_target` would accept the start node immediately if this
         // function didn't deliberately exclude the zero-hop case — must
         // stay None since there's nowhere to actually go from `a`.
-        assert!(shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg == "github.com/example/myapp/internal/a").is_none());
+        assert!(
+            shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg
+                == "github.com/example/myapp/internal/a")
+            .is_none()
+        );
     }
 
     #[test]
     fn shortest_path_to_does_not_loop_forever_on_a_cycle() {
         let dir = tempfile::tempdir().unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n");
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n",
+        );
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
-        assert!(shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg == "github.com/example/myapp/internal/nonexistent").is_none());
+        assert!(
+            shortest_path_to(&graph, "github.com/example/myapp/internal/a", |pkg| pkg
+                == "github.com/example/myapp/internal/nonexistent")
+            .is_none()
+        );
     }
 
     #[test]
     fn walk_go_files_skips_vendor_and_git_directories() {
         let dir = tempfile::tempdir().unwrap();
         write_go_file(dir.path(), "internal/a/a.go", "package a\n");
-        write_go_file(dir.path(), "vendor/github.com/other/pkg.go", "package pkg\n");
+        write_go_file(
+            dir.path(),
+            "vendor/github.com/other/pkg.go",
+            "package pkg\n",
+        );
         write_go_file(dir.path(), ".git/objects/fake.go", "package fake\n");
 
         let graph = build_go_import_graph(dir.path(), "github.com/example/myapp");
@@ -620,8 +820,15 @@ mod tests {
 
     #[test]
     fn declared_package_reads_the_package_statement() {
-        assert_eq!(declared_package("package com.example.foo;\n\nclass Foo {}\n"), Some("com.example.foo".to_string()));
-        assert_eq!(declared_package("package com.example.foo\n\nclass Foo\n"), Some("com.example.foo".to_string()), "Kotlin has no trailing semicolon");
+        assert_eq!(
+            declared_package("package com.example.foo;\n\nclass Foo {}\n"),
+            Some("com.example.foo".to_string())
+        );
+        assert_eq!(
+            declared_package("package com.example.foo\n\nclass Foo\n"),
+            Some("com.example.foo".to_string()),
+            "Kotlin has no trailing semicolon"
+        );
         assert_eq!(declared_package("class Foo {}\n"), None);
     }
 
@@ -629,69 +836,140 @@ mod tests {
     fn build_java_kotlin_import_graph_creates_edges_only_for_internal_packages() {
         let dir = tempfile::tempdir().unwrap();
         write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.B;\nimport java.util.List;\n\nclass A {\n    B b;\n    List<String> items;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nclass B {}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nclass B {}\n",
+        );
 
         let graph = build_java_kotlin_import_graph(dir.path());
-        assert!(graph.edges.get("com.example.a").unwrap().contains_key("com.example.b"));
-        assert!(!graph.edges.get("com.example.a").unwrap().contains_key("java.util"), "stdlib imports must not become graph edges");
+        assert!(graph
+            .edges
+            .get("com.example.a")
+            .unwrap()
+            .contains_key("com.example.b"));
+        assert!(
+            !graph
+                .edges
+                .get("com.example.a")
+                .unwrap()
+                .contains_key("java.util"),
+            "stdlib imports must not become graph edges"
+        );
     }
 
     #[test]
     fn build_java_kotlin_import_graph_resolves_a_wildcard_import() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.*;\n\nclass A {\n    B b;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nclass B {}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nimport com.example.b.*;\n\nclass A {\n    B b;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nclass B {}\n",
+        );
 
         let graph = build_java_kotlin_import_graph(dir.path());
-        assert!(graph.edges.get("com.example.a").unwrap().contains_key("com.example.b"));
+        assert!(graph
+            .edges
+            .get("com.example.a")
+            .unwrap()
+            .contains_key("com.example.b"));
     }
 
     #[test]
     fn build_java_kotlin_import_graph_works_across_java_and_kotlin_files_in_the_same_package() {
         let dir = tempfile::tempdir().unwrap();
         write_source_file(dir.path(), "src/com/example/a/A.kt", "package com.example.a\n\nimport com.example.b.B\n\nclass A {\n    val b: B? = null\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nclass B {}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nclass B {}\n",
+        );
 
         let graph = build_java_kotlin_import_graph(dir.path());
-        assert!(graph.edges.get("com.example.a").unwrap().contains_key("com.example.b"));
+        assert!(graph
+            .edges
+            .get("com.example.a")
+            .unwrap()
+            .contains_key("com.example.b"));
     }
 
     #[test]
     fn find_java_kotlin_files_declaring_package_finds_files_across_the_whole_tree() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nclass B {}\n");
-        write_source_file(dir.path(), "src/com/example/b/impl/BImpl.kt", "package com.example.b\n\nclass BImpl : B()\n");
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nclass A {}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nclass B {}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/impl/BImpl.kt",
+            "package com.example.b\n\nclass BImpl : B()\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nclass A {}\n",
+        );
 
         let files = find_java_kotlin_files_declaring_package(dir.path(), "com.example.b");
         assert_eq!(files.len(), 2, "got: {files:#?}");
-        assert!(files.iter().all(|p| p.file_name().unwrap() == "B.java" || p.file_name().unwrap() == "BImpl.kt"));
+        assert!(files
+            .iter()
+            .all(|p| p.file_name().unwrap() == "B.java" || p.file_name().unwrap() == "BImpl.kt"));
     }
 
     #[test]
     fn package_index_reports_unreadable_sources_without_guessing_packages() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/example/A.java", "package example;\nclass A {}\n");
+        write_source_file(
+            dir.path(),
+            "src/example/A.java",
+            "package example;\nclass A {}\n",
+        );
         write_source_file(dir.path(), "src/example/Default.java", "class Default {}\n");
         std::fs::write(dir.path().join("src/example/B.kt"), [0xff, 0xfe]).unwrap();
         let index = index_java_kotlin_packages_with_coverage(dir.path());
         assert_eq!(index.packages["example"].len(), 1);
         assert_eq!(index.unavailable, vec![dir.path().join("src/example/B.kt")]);
-        assert_eq!(index.unclassified, vec![dir.path().join("src/example/Default.java")]);
+        assert_eq!(
+            index.unclassified,
+            vec![dir.path().join("src/example/Default.java")]
+        );
     }
 
     #[test]
     fn find_java_kotlin_files_declaring_package_returns_empty_for_an_unknown_package() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nclass A {}\n");
-        assert!(find_java_kotlin_files_declaring_package(dir.path(), "com.example.nonexistent").is_empty());
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nclass A {}\n",
+        );
+        assert!(
+            find_java_kotlin_files_declaring_package(dir.path(), "com.example.nonexistent")
+                .is_empty()
+        );
     }
 
     #[test]
     fn detect_cycles_finds_a_real_two_package_java_cycle() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n",
+        );
 
         let graph = build_java_kotlin_import_graph(dir.path());
         let cycles = detect_cycles(&graph);

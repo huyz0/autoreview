@@ -1,4 +1,7 @@
 mod local_values;
+mod writes;
+
+pub(in crate::analyzers::framework_checks) use writes::BindingWrites;
 
 use local_values::const_declarations;
 use tree_sitter::Node;
@@ -27,23 +30,160 @@ impl<'t, 's> NodeCalls<'t, 's> {
             "new_expression" => call.child_by_field_name("constructor")?,
             _ => return None,
         };
-        let callee = if callee.kind() == "parenthesized_expression" {
-            children(callee).find(|node| node.kind() != "comment")?
-        } else {
-            callee
+        self.resolve_reference(callee, modules)
+    }
+
+    pub fn stable_api_method<'m>(
+        &self,
+        call: Node<'t>,
+        modules: &[&'m str],
+        writes: &BindingWrites<'_>,
+    ) -> Option<(&'m str, &'s str)> {
+        let field = match call.kind() {
+            "call_expression" => "function",
+            "new_expression" => "constructor",
+            _ => return None,
         };
-        match callee.kind() {
-            "member_expression" => {
-                let member = field_text(callee, "property", self.source)?;
+        self.stable_api_reference(call.child_by_field_name(field)?, modules, writes)
+    }
+
+    fn stable_api_reference<'m>(
+        &self,
+        mut callee: Node<'t>,
+        modules: &[&'m str],
+        writes: &BindingWrites<'_>,
+    ) -> Option<(&'m str, &'s str)> {
+        for _ in 0..12 {
+            callee = unparenthesized(callee)?;
+            if let Some(receiver) = callee.child_by_field_name("object") {
+                let method = match callee.kind() {
+                    "member_expression" => field_text(callee, "property", self.source)?,
+                    "subscript_expression" => {
+                        string_literal(callee.child_by_field_name("index")?, self.source)?
+                    }
+                    _ => return None,
+                };
+                return Some((
+                    self.stable_namespace(receiver, modules, method, writes)?,
+                    method,
+                ));
+            }
+            if self
+                .unique_reference_binding(callee)
+                .is_some_and(|binding| writes.reassigned(binding))
+            {
+                return None;
+            }
+            if let Some((module, method)) = self.resolve_reference(callee, modules) {
+                return (!writes.namespace_member_changed(&[module], |member| member == method))
+                    .then_some((module, method));
+            }
+            callee = self.stable_initializer(callee, writes)?;
+        }
+        None
+    }
+
+    pub fn stable_namespace<'m>(
+        &self,
+        mut value: Node<'t>,
+        modules: &[&'m str],
+        method: &str,
+        writes: &BindingWrites<'_>,
+    ) -> Option<&'m str> {
+        for _ in 0..12 {
+            value = unparenthesized(value)?;
+            if self
+                .unique_reference_binding(value)
+                .is_some_and(|binding| writes.member_changed(binding, |member| member == method))
+            {
+                return None;
+            }
+            if let Some(module) = self.namespace_module(value, modules) {
+                return (!writes.namespace_member_changed(&[module], |member| member == method))
+                    .then_some(module);
+            }
+            value = self.stable_initializer(value, writes)?;
+        }
+        None
+    }
+
+    pub fn stable_function(
+        &self,
+        mut value: Node<'t>,
+        writes: &BindingWrites<'_>,
+    ) -> Option<Node<'t>> {
+        for _ in 0..12 {
+            value = unparenthesized(value)?;
+            match value.kind() {
+                "arrow_function" | "function_expression" => return Some(value),
+                "identifier" => {
+                    let binding = self.unique_binding(value)?;
+                    let parent = binding.parent()?;
+                    if parent.kind() == "function_declaration"
+                        && parent.child_by_field_name("name") == Some(binding)
+                        && !writes.reassigned(binding)
+                    {
+                        return Some(parent);
+                    }
+                    value = self.stable_initializer(value, writes)?;
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    pub fn resolve_reference<'m>(
+        &self,
+        mut reference: Node<'t>,
+        modules: &[&'m str],
+    ) -> Option<(&'m str, &'s str)> {
+        while reference.kind() == "parenthesized_expression" {
+            reference = children(reference).find(|node| node.kind() != "comment")?;
+        }
+        match reference.kind() {
+            "member_expression" | "subscript_expression" => {
+                let member = if reference.kind() == "member_expression" {
+                    field_text(reference, "property", self.source)?
+                } else {
+                    string_literal(reference.child_by_field_name("index")?, self.source)?
+                };
                 (member != "default").then_some(())?;
                 let module =
-                    self.namespace_module(callee.child_by_field_name("object")?, modules)?;
+                    self.namespace_module(reference.child_by_field_name("object")?, modules)?;
                 Some((module, member))
             }
-            "identifier" => self.imported_function(callee, modules),
-            "call_expression" => Some((self.required_module(callee, modules)?, "default")),
+            "identifier" => self.imported_function(reference, modules),
+            "call_expression" => Some((self.required_module(reference, modules)?, "default")),
             _ => None,
         }
+    }
+
+    pub fn stable_default_call(
+        &self,
+        call: Node<'t>,
+        module: &str,
+        writes: &BindingWrites<'_>,
+    ) -> bool {
+        let Some(callee) = call
+            .child_by_field_name("function")
+            .and_then(unparenthesized)
+        else {
+            return false;
+        };
+        if call.kind() != "call_expression" {
+            return false;
+        }
+        if callee.kind() == "identifier" && self.binding_scope(callee).is_some() {
+            return self.required_import(callee, &[module]) == Some(module)
+                && self
+                    .unique_binding(callee)
+                    .is_some_and(|binding| !writes.reassigned(binding))
+                || self
+                    .stable_initializer(callee, writes)
+                    .is_some_and(|value| self.required_module(value, &[module]) == Some(module));
+        }
+        self.resolve(call, &[module]) == Some((module, "default"))
     }
 
     fn imported_function<'m>(
@@ -56,7 +196,10 @@ impl<'t, 's> NodeCalls<'t, 's> {
             return None;
         }
         if let Some(scope) = self.scopes.visible(local, target) {
-            return self.local_require(target, scope, modules);
+            return self
+                .required_import(target, modules)
+                .map(|module| (module, "default"))
+                .or_else(|| self.local_require(target, scope, modules));
         }
         modules.iter().find_map(|&module| {
             self.runtime_imports(module)
@@ -84,15 +227,25 @@ impl<'t, 's> NodeCalls<'t, 's> {
         Some((self.required_module(value, modules)?, member))
     }
 
-    fn namespace_module<'m>(&self, object: Node<'t>, modules: &[&'m str]) -> Option<&'m str> {
+    pub fn namespace_module<'m>(&self, object: Node<'t>, modules: &[&'m str]) -> Option<&'m str> {
+        if modules.is_empty() {
+            return None;
+        }
         if object.kind() == "call_expression" {
             return self.required_module(object, modules);
         }
         let local = text(object, self.source);
-        if object.kind() != "identifier" || inside_named_expression(object, local, self.source) {
+        if !matches!(
+            object.kind(),
+            "identifier" | "shorthand_property_identifier"
+        ) || inside_named_expression(object, local, self.source)
+        {
             return None;
         }
         if let Some(scope) = self.scopes.visible(local, object) {
+            if let Some(module) = self.required_import(object, modules) {
+                return Some(module);
+            }
             let (module, member) = self.local_require(object, scope, modules)?;
             return (member == "default").then_some(module);
         }
@@ -107,6 +260,16 @@ impl<'t, 's> NodeCalls<'t, 's> {
                 })
                 .then_some(module)
         })
+    }
+
+    fn required_import<'m>(&self, reference: Node<'t>, modules: &[&'m str]) -> Option<&'m str> {
+        let declaration = self.unique_binding(reference)?.parent()?;
+        if declaration.kind() != "import_require_clause" || has_type_modifier(declaration.parent()?)
+        {
+            return None;
+        }
+        let module = string_literal(declaration.child_by_field_name("source")?, self.source)?;
+        modules.iter().copied().find(|name| *name == module)
     }
 
     fn required_module<'m>(&self, call: Node<'t>, modules: &[&'m str]) -> Option<&'m str> {
@@ -131,14 +294,63 @@ impl<'t, 's> NodeCalls<'t, 's> {
 
     pub fn unshadowed(&self, identifier: Node<'t>) -> bool {
         let name = text(identifier, self.source);
-        identifier.kind() == "identifier"
-            && self.scopes.visible(name, identifier).is_none()
+        matches!(
+            identifier.kind(),
+            "identifier" | "undefined" | "shorthand_property_identifier_pattern"
+        ) && self.scopes.visible(name, identifier).is_none()
             && !inside_named_expression(identifier, name, self.source)
             && !imports_binding(self.root, name, self.source)
     }
 
     pub fn binding_scope(&self, binding: Node<'t>) -> Option<Node<'t>> {
         self.scopes.visible(text(binding, self.source), binding)
+    }
+
+    pub fn unique_binding(&self, reference: Node<'t>) -> Option<Node<'t>> {
+        let reference = unparenthesized(reference)?;
+        let name = text(reference, self.source);
+        if !matches!(
+            reference.kind(),
+            "identifier"
+                | "shorthand_property_identifier"
+                | "shorthand_property_identifier_pattern"
+        ) || inside_named_expression(reference, name, self.source)
+        {
+            return None;
+        }
+        self.scopes.unique_visible_binding(name, reference)
+    }
+
+    pub fn unique_reference_binding(&self, reference: Node<'t>) -> Option<Node<'t>> {
+        let reference = unparenthesized(reference)?;
+        if self.binding_scope(reference).is_some() {
+            return self.unique_binding(reference);
+        }
+        let name = text(reference, self.source);
+        if !matches!(
+            reference.kind(),
+            "identifier" | "shorthand_property_identifier"
+        ) || inside_named_expression(reference, name, self.source)
+        {
+            return None;
+        }
+        let mut bindings = children(self.root)
+            .filter(|node| node.kind() == "import_statement" && !has_type_modifier(*node))
+            .flat_map(descendants)
+            .filter_map(|node| match node.kind() {
+                "import_specifier" if !has_type_modifier(node) => node
+                    .child_by_field_name("alias")
+                    .or_else(|| node.child_by_field_name("name")),
+                "identifier"
+                    if matches!(node.parent()?.kind(), "namespace_import" | "import_clause") =>
+                {
+                    Some(node)
+                }
+                _ => None,
+            })
+            .filter(|binding| text(*binding, self.source) == name);
+        let binding = bindings.next()?;
+        bindings.next().is_none().then_some(binding)
     }
 
     pub fn member(&self, node: Node<'t>) -> Option<(Node<'t>, &'s str)> {
@@ -148,6 +360,13 @@ impl<'t, 's> NodeCalls<'t, 's> {
             field_text(node, "property", self.source)?,
         ))
     }
+}
+
+pub(super) fn unparenthesized(mut node: Node<'_>) -> Option<Node<'_>> {
+    while node.kind() == "parenthesized_expression" {
+        node = children(node).find(|child| child.kind() != "comment")?;
+    }
+    Some(node)
 }
 
 fn has_type_modifier(node: Node<'_>) -> bool {
@@ -226,6 +445,45 @@ pub(in crate::analyzers::framework_checks) fn property<'t>(
         }
     }
     None
+}
+
+pub(in crate::analyzers::framework_checks) fn literal_property<'tree>(
+    object: Node<'tree>,
+    wanted: &str,
+    source: &str,
+) -> Option<Option<Node<'tree>>> {
+    if object.kind() != "object" {
+        return None;
+    }
+    let mut found = None;
+    for member in super::string_flow::meaningful_children(object).rev() {
+        let key = match member.kind() {
+            "pair" => member.child_by_field_name("key")?,
+            "shorthand_property_identifier" => member,
+            "method_definition" => member.child_by_field_name("name")?,
+            _ if found.is_some() => continue,
+            _ => return None,
+        };
+        let name = text(key, source);
+        if key.kind() == "computed_property_name" || name.contains('\\') {
+            if found.is_some() {
+                continue;
+            }
+            return None;
+        }
+        let name = string_literal(key, source).unwrap_or(name);
+        if name == "__proto__" {
+            return None;
+        }
+        if name == wanted && found.is_none() {
+            found = Some(if member.kind() == "shorthand_property_identifier" {
+                member
+            } else {
+                member.child_by_field_name("value")?
+            });
+        }
+    }
+    Some(found)
 }
 
 pub(in crate::analyzers::framework_checks) fn string_literal<'s>(

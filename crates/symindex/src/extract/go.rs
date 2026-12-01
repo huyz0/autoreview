@@ -53,8 +53,13 @@ pub fn extract_types(tree: &tree_sitter::Tree, source: &[u8], file: &Path) -> Ve
     collect_structs(root, source, file, &mut |_, decl| structs.push(decl));
 
     let mut cursor = root.walk();
-    for node in root.named_children(&mut cursor).filter(|node| node.kind() == "method_declaration") {
-        let Some(method) = extract_method(node, source, file) else { continue };
+    for node in root
+        .named_children(&mut cursor)
+        .filter(|node| node.kind() == "method_declaration")
+    {
+        let Some(method) = extract_method(node, source, file) else {
+            continue;
+        };
         if let Some(type_decl) = structs.iter_mut().find(|ty| ty.name == method.owner_type) {
             attach_method(type_decl, method);
         }
@@ -65,11 +70,21 @@ pub fn extract_types(tree: &tree_sitter::Tree, source: &[u8], file: &Path) -> Ve
 
 fn attach_method(owner: &mut TypeDecl, mut method: MethodDecl) {
     // The method body identifies the receiver. Its declaration supplies the field names.
-    method.own_field_accesses.retain(|access| owner.fields.iter().any(|field| field.name == access.field_name));
+    method.own_field_accesses.retain(|access| {
+        owner
+            .fields
+            .iter()
+            .any(|field| field.name == access.field_name)
+    });
     owner.methods.push(method);
 }
 
-fn collect_structs(node: Node, source: &[u8], file: &Path, record: &mut impl FnMut(Node, TypeDecl)) {
+fn collect_structs(
+    node: Node,
+    source: &[u8],
+    file: &Path,
+    record: &mut impl FnMut(Node, TypeDecl),
+) {
     if node.kind() == "type_declaration" {
         let mut cursor = node.walk();
         for spec in node.named_children(&mut cursor) {
@@ -99,16 +114,30 @@ fn extract_struct(spec: Node, source: &[u8], file: &Path) -> Option<TypeDecl> {
         let mut cursor = field_list.walk();
         for decl in field_list.named_children(&mut cursor) {
             if decl.kind() == "field_declaration" {
-                let type_text = decl.child_by_field_name("type").map(|t| text(t, source).to_string()).unwrap_or_default();
+                let type_text = decl
+                    .child_by_field_name("type")
+                    .map(|t| text(t, source).to_string())
+                    .unwrap_or_default();
                 let mut nc = decl.walk();
                 for name_field in decl.children_by_field_name("name", &mut nc) {
-                    fields.push(NamedSlot { name: text(name_field, source).to_string(), type_text: type_text.clone() });
+                    fields.push(NamedSlot {
+                        name: text(name_field, source).to_string(),
+                        type_text: type_text.clone(),
+                    });
                 }
             }
         }
     }
 
-    Some(TypeDecl { name, file: file.to_path_buf(), start_line: line_of(spec), fields, methods: Vec::new(), superclass: None, java: None })
+    Some(TypeDecl {
+        name,
+        file: file.to_path_buf(),
+        start_line: line_of(spec),
+        fields,
+        methods: Vec::new(),
+        superclass: None,
+        java: None,
+    })
 }
 
 fn extract_method(node: Node, source: &[u8], file: &Path) -> Option<MethodDecl> {
@@ -117,20 +146,30 @@ fn extract_method(node: Node, source: &[u8], file: &Path) -> Option<MethodDecl> 
     let receiver_type_node = receiver_decl.child_by_field_name("type")?;
     let owner_type = receiver_type_name(receiver_type_node, source)?.to_owned();
     // An unnamed receiver (`func (Widget) Foo()`) has no `name` field.
-    let receiver_name = receiver_decl.child_by_field_name("name").map(|n| text(n, source).to_string());
+    let receiver_name = receiver_decl
+        .child_by_field_name("name")
+        .map(|n| text(n, source).to_string());
 
     let name_node = node.child_by_field_name("name")?;
     let name = text(name_node, source).to_string();
-    let return_type_text = node.child_by_field_name("result").map(|t| text(t, source).to_string());
+    let return_type_text = node
+        .child_by_field_name("result")
+        .map(|t| text(t, source).to_string());
 
     let mut params = Vec::new();
     if let Some(params_node) = node.child_by_field_name("parameters") {
         let mut cursor = params_node.walk();
         for p in params_node.named_children(&mut cursor) {
             if p.kind() == "parameter_declaration" {
-                let type_text = p.child_by_field_name("type").map(|t| text(t, source).to_string()).unwrap_or_default();
+                let type_text = p
+                    .child_by_field_name("type")
+                    .map(|t| text(t, source).to_string())
+                    .unwrap_or_default();
                 if let Some(param_name) = p.child_by_field_name("name") {
-                    params.push(NamedSlot { name: text(param_name, source).to_string(), type_text });
+                    params.push(NamedSlot {
+                        name: text(param_name, source).to_string(),
+                        type_text,
+                    });
                 }
             }
         }
@@ -141,7 +180,14 @@ fn extract_method(node: Node, source: &[u8], file: &Path) -> Option<MethodDecl> 
     let mut foreign_accesses = Vec::new();
     let mut chains = Vec::new();
     if let Some(body) = node.child_by_field_name("body") {
-        walk_accesses(body, source, receiver_name.as_deref(), &params, &mut own_field_accesses, &mut foreign_accesses);
+        walk_accesses(
+            body,
+            source,
+            receiver_name.as_deref(),
+            &params,
+            &mut own_field_accesses,
+            &mut foreign_accesses,
+        );
         walk_chains(body, source, &mut chains);
     }
 
@@ -169,9 +215,19 @@ fn extract_method(node: Node, source: &[u8], file: &Path) -> Option<MethodDecl> 
 /// filtered there), since Go's single-pass walk here doesn't have the
 /// struct's field list in scope — methods are collected in a separate pass
 /// from structs and only joined by owner-type name afterward.
-fn walk_accesses(node: Node, source: &[u8], receiver_name: Option<&str>, params: &[NamedSlot], own: &mut Vec<AccessRef>, foreign: &mut Vec<ForeignAccessRef>) {
+fn walk_accesses(
+    node: Node,
+    source: &[u8],
+    receiver_name: Option<&str>,
+    params: &[NamedSlot],
+    own: &mut Vec<AccessRef>,
+    foreign: &mut Vec<ForeignAccessRef>,
+) {
     if node.kind() == "selector_expression" {
-        if let (Some(operand), Some(field)) = (node.child_by_field_name("operand"), node.child_by_field_name("field")) {
+        if let (Some(operand), Some(field)) = (
+            node.child_by_field_name("operand"),
+            node.child_by_field_name("field"),
+        ) {
             if operand.kind() == "identifier" {
                 let operand_text = text(operand, source);
                 let field_name = text(field, source).to_string();
@@ -179,7 +235,12 @@ fn walk_accesses(node: Node, source: &[u8], receiver_name: Option<&str>, params:
                 if Some(operand_text) == receiver_name {
                     own.push(AccessRef { field_name, line });
                 } else if let Some(param) = params.iter().find(|p| p.name == operand_text) {
-                    foreign.push(ForeignAccessRef { receiver_name: operand_text.to_string(), receiver_type: Some(param.type_text.clone()), member_name: field_name, line });
+                    foreign.push(ForeignAccessRef {
+                        receiver_name: operand_text.to_string(),
+                        receiver_type: Some(param.type_text.clone()),
+                        member_name: field_name,
+                        line,
+                    });
                 }
             }
         }
@@ -213,17 +274,27 @@ fn walk_chains(node: Node, source: &[u8], out: &mut Vec<CallChain>) {
 }
 
 fn is_inner_chain_link(call: Node) -> bool {
-    let Some(parent_selector) = call.parent() else { return false };
+    let Some(parent_selector) = call.parent() else {
+        return false;
+    };
     if parent_selector.kind() != "selector_expression" {
         return false;
     }
-    let Some(operand) = parent_selector.child_by_field_name("operand") else { return false };
+    let Some(operand) = parent_selector.child_by_field_name("operand") else {
+        return false;
+    };
     if operand.id() != call.id() {
         return false;
     }
     parent_selector
         .parent()
-        .and_then(|grandparent| if grandparent.kind() == "call_expression" { grandparent.child_by_field_name("function") } else { None })
+        .and_then(|grandparent| {
+            if grandparent.kind() == "call_expression" {
+                grandparent.child_by_field_name("function")
+            } else {
+                None
+            }
+        })
         .map(|f| f.id() == parent_selector.id())
         .unwrap_or(false)
 }
@@ -238,24 +309,47 @@ fn build_chain(node: Node, source: &[u8]) -> CallChain {
     loop {
         if current.kind() != "call_expression" {
             member_names_rev.reverse();
-            return CallChain { root_text: text(current, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+            return CallChain {
+                root_text: text(current, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            };
         }
         let Some(function) = current.child_by_field_name("function") else {
             member_names_rev.reverse();
-            return CallChain { root_text: text(current, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+            return CallChain {
+                root_text: text(current, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            };
         };
         if function.kind() != "selector_expression" {
             // A plain function call, e.g. `foo()` — not a method-chain link.
             member_names_rev.reverse();
-            return CallChain { root_text: text(function, source).to_string(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+            return CallChain {
+                root_text: text(function, source).to_string(),
+                depth: member_names_rev.len(),
+                line,
+                member_names: member_names_rev,
+            };
         }
-        let field_text = function.child_by_field_name("field").map(|f| text(f, source).to_string()).unwrap_or_default();
+        let field_text = function
+            .child_by_field_name("field")
+            .map(|f| text(f, source).to_string())
+            .unwrap_or_default();
         member_names_rev.push(field_text);
         match function.child_by_field_name("operand") {
             Some(operand) => current = operand,
             None => {
                 member_names_rev.reverse();
-                return CallChain { root_text: String::new(), depth: member_names_rev.len(), line, member_names: member_names_rev };
+                return CallChain {
+                    root_text: String::new(),
+                    depth: member_names_rev.len(),
+                    line,
+                    member_names: member_names_rev,
+                };
             }
         }
     }
@@ -268,7 +362,9 @@ mod tests {
 
     fn extract(source: &str) -> Vec<TypeDecl> {
         let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&tree_sitter_go::LANGUAGE.into()).unwrap();
+        parser
+            .set_language(&tree_sitter_go::LANGUAGE.into())
+            .unwrap();
         let tree = parser.parse(source, None).unwrap();
         extract_types(&tree, source.as_bytes(), &PathBuf::from("sample.go"))
     }
@@ -279,12 +375,27 @@ mod tests {
         assert_eq!(types.len(), 1);
         let widget = &types[0];
         assert_eq!(widget.name, "Widget");
-        assert_eq!(widget.fields, vec![
-            NamedSlot { name: "Quantity".into(), type_text: "int".into() },
-            NamedSlot { name: "Name".into(), type_text: "string".into() },
-        ]);
+        assert_eq!(
+            widget.fields,
+            vec![
+                NamedSlot {
+                    name: "Quantity".into(),
+                    type_text: "int".into()
+                },
+                NamedSlot {
+                    name: "Name".into(),
+                    type_text: "string".into()
+                },
+            ]
+        );
         assert_eq!(widget.methods.len(), 1);
-        assert_eq!(widget.methods[0].own_field_accesses, vec![AccessRef { field_name: "Quantity".into(), line: 9 }]);
+        assert_eq!(
+            widget.methods[0].own_field_accesses,
+            vec![AccessRef {
+                field_name: "Quantity".into(),
+                line: 9
+            }]
+        );
     }
 
     #[test]
@@ -293,25 +404,44 @@ mod tests {
         assert_eq!(types.len(), 1);
         let boxed = &types[0];
         assert_eq!(boxed.name, "Box");
-        assert_eq!(boxed.methods.len(), 1, "the generic receiver's method must attach to Box, not go unmatched: {boxed:#?}");
+        assert_eq!(
+            boxed.methods.len(),
+            1,
+            "the generic receiver's method must attach to Box, not go unmatched: {boxed:#?}"
+        );
     }
 
     #[test]
     fn a_multi_name_field_declaration_yields_one_slot_per_name() {
         let types = extract("package main\n\ntype Point struct {\n\tX, Y int\n}\n");
-        assert_eq!(types[0].fields, vec![
-            NamedSlot { name: "X".into(), type_text: "int".into() },
-            NamedSlot { name: "Y".into(), type_text: "int".into() },
-        ]);
+        assert_eq!(
+            types[0].fields,
+            vec![
+                NamedSlot {
+                    name: "X".into(),
+                    type_text: "int".into()
+                },
+                NamedSlot {
+                    name: "Y".into(),
+                    type_text: "int".into()
+                },
+            ]
+        );
     }
 
     #[test]
     fn classifies_a_parameter_field_access_as_foreign() {
         let types = extract("package main\n\ntype Widget struct {\n\tQuantity int\n}\n\nfunc (w *Widget) Combine(c *Customer) int {\n\treturn c.Balance\n}\n");
         let method = &types[0].methods[0];
-        assert_eq!(method.foreign_accesses, vec![ForeignAccessRef {
-            receiver_name: "c".into(), receiver_type: Some("*Customer".into()), member_name: "Balance".into(), line: 8,
-        }]);
+        assert_eq!(
+            method.foreign_accesses,
+            vec![ForeignAccessRef {
+                receiver_name: "c".into(),
+                receiver_type: Some("*Customer".into()),
+                member_name: "Balance".into(),
+                line: 8,
+            }]
+        );
     }
 
     #[test]
@@ -323,7 +453,9 @@ mod tests {
 
     #[test]
     fn an_unnamed_receiver_has_no_own_field_accesses_but_still_extracts_cleanly() {
-        let types = extract("package main\n\ntype Widget struct {\n\tX int\n}\n\nfunc (Widget) NoName() {}\n");
+        let types = extract(
+            "package main\n\ntype Widget struct {\n\tX int\n}\n\nfunc (Widget) NoName() {}\n",
+        );
         assert_eq!(types[0].methods.len(), 1);
         assert!(types[0].methods[0].own_field_accesses.is_empty());
     }
@@ -344,16 +476,27 @@ mod tests {
     fn method_params_and_return_type_are_captured_as_raw_text() {
         let types = extract("package main\n\ntype W struct{}\n\nfunc (w *W) Check(x int, name string) bool {\n\treturn true\n}\n");
         let method = &types[0].methods[0];
-        assert_eq!(method.params, vec![
-            NamedSlot { name: "x".into(), type_text: "int".into() },
-            NamedSlot { name: "name".into(), type_text: "string".into() },
-        ]);
+        assert_eq!(
+            method.params,
+            vec![
+                NamedSlot {
+                    name: "x".into(),
+                    type_text: "int".into()
+                },
+                NamedSlot {
+                    name: "name".into(),
+                    type_text: "string".into()
+                },
+            ]
+        );
         assert_eq!(method.return_type_text, Some("bool".into()));
     }
 
     #[test]
     fn a_plain_function_with_no_receiver_is_not_attached_to_any_type() {
-        let types = extract("package main\n\ntype W struct{ X int }\n\nfunc Standalone() int { return 1 }\n");
+        let types = extract(
+            "package main\n\ntype W struct{ X int }\n\nfunc Standalone() int { return 1 }\n",
+        );
         assert_eq!(types.len(), 1);
         assert!(types[0].methods.is_empty());
     }
@@ -362,10 +505,21 @@ mod tests {
     fn a_message_chain_is_recorded_as_a_single_maximal_chain_not_split_into_shorter_ones() {
         let types = extract("package main\n\ntype W struct{}\n\nfunc (w *W) Chain() string {\n\treturn w.Sub().GetCity().ToUpperCase()\n}\n");
         let chains = &types[0].methods[0].chains;
-        assert_eq!(chains.len(), 1, "expected exactly one maximal chain, got {chains:?}");
+        assert_eq!(
+            chains.len(),
+            1,
+            "expected exactly one maximal chain, got {chains:?}"
+        );
         assert_eq!(chains[0].root_text, "w");
         assert_eq!(chains[0].depth, 3);
-        assert_eq!(chains[0].member_names, vec!["Sub".to_string(), "GetCity".to_string(), "ToUpperCase".to_string()]);
+        assert_eq!(
+            chains[0].member_names,
+            vec![
+                "Sub".to_string(),
+                "GetCity".to_string(),
+                "ToUpperCase".to_string()
+            ]
+        );
     }
 
     #[test]

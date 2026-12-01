@@ -41,6 +41,30 @@ const ECB: Rule = Rule {
     message: "ECB exposes patterns in plaintext. Use an authenticated encryption mode such as AES-GCM for new encryption.",
     reference: "https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#cipher-modes",
 };
+const LEGACY_CIPHER: Rule = Rule {
+    id: "node-legacy-cipher-with-derived-iv",
+    category: "security",
+    subcategories: &["crypto.cipher-mode"],
+    title: "Node uses a legacy cipher API with a derived IV",
+    message: "Use createCipheriv or createDecipheriv with a separately derived key and an explicit IV. For new encryption, use an authenticated mode and a fresh IV as required by the mode.",
+    reference: "https://nodejs.org/api/deprecations.html#dep0106-cryptocreatecipher-and-cryptocreatedecipher",
+};
+const HARDCODED_HMAC: Rule = Rule {
+    id: "node-hmac-hardcoded-key",
+    category: "security",
+    subcategories: &["auth.credentials"],
+    title: "Node HMAC uses a hardcoded key",
+    message: "Load the HMAC key from a configured secret source. Rotate a key that was committed to source or shared outside its issuing environment.",
+    reference: "https://nodejs.org/api/crypto.html#cryptocreatehmacalgorithm-key-options",
+};
+const SPAWN_SHELL: Rule = Rule {
+    id: "node-child-process-spawn-with-shell",
+    category: "security",
+    subcategories: &["injection.command"],
+    title: "Node spawn enables shell interpretation",
+    message: "This spawn call passes arguments through a shell. Where shell behavior is unnecessary, keep shell disabled and pass validated data as separate arguments to a fixed executable.",
+    reference: "https://nodejs.org/api/child_process.html#child_processspawncommand-args-options",
+};
 
 pub(super) const RULES: &[&Rule] = &[
     &VERIFY_EXPIRATION,
@@ -48,6 +72,9 @@ pub(super) const RULES: &[&Rule] = &[
     &COOKIE_SECURE,
     &COOKIE_HTTP_ONLY,
     &ECB,
+    &LEGACY_CIPHER,
+    &HARDCODED_HMAC,
+    &SPAWN_SHELL,
 ];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
@@ -55,6 +82,8 @@ const MODULES: &[&str] = &[
     "cookie-session",
     "node:crypto",
     "crypto",
+    "node:child_process",
+    "child_process",
 ];
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
@@ -105,6 +134,45 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                     findings.push(site.finding(&ECB, algorithm, "CWE-327"));
                 }
             }
+            ("node:crypto" | "crypto", "createCipher" | "createDecipher") => {
+                let mut finding = site.finding(&LEGACY_CIPHER, call, "CWE-329");
+                finding.location.snippet = format!("Node crypto.{} call", api.1);
+                finding.related_locations = None;
+                findings.push(finding);
+            }
+            ("node:crypto" | "crypto", "createHmac") => {
+                if let Some(key) = argument(call, 1) {
+                    if let Some(literal) = constant_literal(&calls, key).filter(|node| {
+                        node.kind() == "string"
+                            || node.kind() == "template_string"
+                                && children(*node)
+                                    .all(|part| part.kind() != "template_substitution")
+                    }) {
+                        findings.push(site.hardcoded_hmac(key, literal));
+                    }
+                }
+            }
+            ("node:child_process" | "child_process", "spawn" | "spawnSync") => {
+                if let Some((setting, value)) = argument(call, 2)
+                    .or_else(|| argument(call, 1))
+                    .and_then(|arg| calls.options_object(arg, call))
+                    .and_then(|options| property(options, "shell", source))
+                {
+                    if let Some(value) = constant_literal(&calls, value).filter(|value| {
+                        value.kind() == "true"
+                            || string_literal(*value, source).is_some_and(|path| !path.is_empty())
+                    }) {
+                        let mut finding = site.finding(&SPAWN_SHELL, setting, "CWE-78");
+                        if !setting.byte_range().contains(&value.start_byte()) {
+                            finding
+                                .related_locations
+                                .get_or_insert_with(Vec::new)
+                                .push(location(path, value, source));
+                        }
+                        findings.push(finding);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -132,6 +200,19 @@ fn argument(call: Node<'_>, index: usize) -> Option<Node<'_>> {
         .nth(index)
 }
 
+fn constant_literal<'t>(calls: &NodeCalls<'t, '_>, mut value: Node<'t>) -> Option<Node<'t>> {
+    for _ in 0..16 {
+        value = match value.kind() {
+            "parenthesized_expression" | "as_expression" | "satisfies_expression" => {
+                children(value).find(|node| node.kind() != "comment")?
+            }
+            "identifier" => calls.const_initializer(value)?,
+            _ => return Some(value),
+        };
+    }
+    None
+}
+
 fn is_aes_ecb(node: Node<'_>, source: &str) -> bool {
     string_literal(node, source).is_some_and(|name| {
         ["aes-128-ecb", "aes-192-ecb", "aes-256-ecb"]
@@ -147,6 +228,22 @@ struct CallSite<'tree, 'source> {
 }
 
 impl CallSite<'_, '_> {
+    fn hardcoded_hmac(&self, key: Node<'_>, literal: Node<'_>) -> AgentFinding {
+        let mut finding = self.finding(&HARDCODED_HMAC, key, "CWE-798");
+        finding.location.snippet = "[HMAC key redacted]".into();
+        if let Some(related) = &mut finding.related_locations {
+            for call in related.iter_mut() {
+                call.snippet = "Node crypto.createHmac call".into();
+            }
+            if literal != key {
+                let mut origin = location(self.path, literal, self.source);
+                origin.snippet = "[HMAC key redacted]".into();
+                related.push(origin);
+            }
+        }
+        finding
+    }
+
     fn report_flags(
         &self,
         object: Node<'_>,

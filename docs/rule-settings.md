@@ -21,6 +21,450 @@ category, pass an aspect such as `--aspects correctness`. Use the same base,
 head, and flags before and after a settings change so you can compare the
 results.
 
+PHP syntax checks run on changed `.php` files using `language: Php` in
+pattern rules. The bundled rules check phpinfo, legacy mcrypt calls,
+cleartext FTP connection setup, explicit cURL peer verification disablement,
+and `empty` on a boolean expression. PHP taint analysis remains a separate
+capability.
+
+C# syntax checks run on changed `.cs` files. The built-in serializer rules
+cover zero-argument constructions with an in-scope namespace import or an
+explicit `global::` type. They use file-local syntax and leave project-wide
+symbol resolution to a C# compiler.
+
+C syntax checks run on changed `.c` files. The standard-library rules look
+for direct calls to `gets`, `atoi`, `atol`, or `atoll` with the
+corresponding system header in the file. They skip ambiguous same-file bindings.
+The duplicate `goto` rule relates both jumps so a change to either can be
+reported in a diff review.
+
+HTML document checks run on changed `.html` and `.htm` files. They flag
+misspelled `https-equiv` meta attributes and navigation links with explicit
+`http://` destinations, excluding localhost and standard loopback addresses.
+
+Elixir syntax checks run on changed `.ex` and `.exs` files. The built-in
+rules cover selected Bitwise and Calendar deprecations and suggest fusing
+adjacent Enum transformations when the callback and error order can be preserved.
+
+Solidity syntax checks run on changed `.sol` files. The block-hash check
+covers direct current-height calls and simple decimal arithmetic with a
+compatible Solidity 0.8 pragma outside `unchecked` blocks. The revert
+message advisory looks for plain ASCII reasons longer than 32 bytes.
+
+Java transport checks report obsolete protocols in a literal JSSE client
+protocol list and a literal request for unsafe renegotiation. The effective
+configuration also depends on provider support, disabled algorithms, and
+when JSSE is initialized.
+
+Java cryptography checks cover literal transformation names on bound JDK
+Cipher and SSLContext calls. The weak-hash rule resolves JDK MessageDigest,
+Commons Codec DigestUtils, and Guava Hashing calls.
+
+The Express view check follows request fields into the view name at a
+literal route registration. It resolves the response parameter for inline
+callbacks and local named handlers. A fixed view can still receive separate
+template data. The same request and response bindings support CORS and
+X-Frame-Options checks on statically named headers and distinguish fixed
+server policies from request-selected values.
+
+The Express redirect check uses those route bindings to follow request
+fields to the destination in `res.redirect`. It supports the default
+status and a known redirect status in the first argument. Fixed local prefixes and
+absolute origins may still carry request values in the path or query.
+Exact allowlists must check the destination that the response will send.
+
+The Express HTML response check tracks the selected response content type.
+String arguments to `send` use the default HTML type when no type is set.
+Raw `write` and `end` calls require evidence of an HTML content type.
+The file response check follows request data into the selected filename or
+`root` option. A fixed directory limits lexical traversal and can still
+contain files that require authorization.
+
+The Express filesystem check tracks route request values into the path
+arguments of Node file reads, writes, opens, copies, renames and stream
+creation. It resolves built-in module and method bindings, including
+supported promise APIs. Exact approved-path checks apply to the value passed
+to the operation. Path construction on its own and calls through opaque
+helpers remain outside the verified scope.
+
+The libxml Express check follows request data into XML parsing through a
+registered route. It resolves the parser package and effective options.
+The checks model the libxmljs 1.x option precedence and supported numeric
+flags. The legacy parseXmlString API and libxmljs2 use the noent option.
+Network restrictions alone do not establish that entity replacement is
+disabled.
+
+The Node VM libxml check parses known JavaScript string literals as source
+and resolves the parser through the supplied VM context object. It covers
+runInContext, runInNewContext and compileFunction with a proven parsing
+context. Dynamic source and unresolved context extensions remain outside
+the verified scope.
+
+The Node VM source checks trace Express request fields and the first parameter
+of a conventional Lambda-style handler export into the executable program
+argument. They resolve the Node built-in module and distinguish the source
+argument from sandbox data, compile parameters and VM options. The Lambda
+check uses source-level export evidence. Deployment configuration and
+cross-module re-exports are outside the verified scope.
+
+The dynamic JavaScript checks connect Lambda event values and browser URL
+values to resolved eval and Function calls. Browser checks also cover the
+program argument of setTimeout and setInterval. A function callback may
+receive separate data arguments. Function parses its parameter syntax
+alongside the body, so both kinds of source text are checked.
+
+The Playwright and Puppeteer checks follow local package bindings through
+browser, context, page and frame acquisition. They check program arguments
+reached by registered Express request data or conventional Lambda event
+data. Playwright initialization checks the effective script content.
+Script file selection, browser policy and cross-module receiver flows
+require separate evidence.
+
+The Java SQL checks resolve query-text arguments on JDBC, Spring JDBC,
+JPA, Hibernate, JDO, and Vert.x. They distinguish constructed text from
+a complete runtime query whose caller warrants review. Fixed fragments,
+binding parameters, and non-SQL overloads preserve their separate roles.
+
+Apache HttpClient 4 checks cover deprecation, explicit obsolete TLS versions,
+and cleartext requests with a bound client, request, and destination.
+
+Python checks use Requests import and response
+bindings to identify timeout and JSON parsing opportunities. Python
+collection checks relate a live iterator to changes on the same collection.
+
+Django SQL checks follow registered or typed request data into proven
+ORM `raw` SQL and `extra(where=...)` clauses. Bound parameters remain separate
+from query text. The Django file-path check adds FileResponse evidence when
+the selected path reaches the response stream, keeping the opening as
+the primary location.
+
+The dynamic SQL audit traces constructed text to bound Psycopg, pg8000,
+aiopg, asyncpg, and SQLAlchemy query arguments. It also checks SQLAlchemy
+text construction and uses one finding for a proven TextClause that then
+flows into execute. SQLAlchemy bare-string execute is modeled for pinned
+legacy 1.3 or 1.4 requirements. Bound values stay separate from SQL text.
+
+OCaml checks parse changed `.ml` implementations and `.mli` interfaces
+with their respective native grammars. They cover Boolean comparisons,
+conditional branches, local bindings, and simple reference updates.
+Malformed files report incomplete coverage.
+
+ASP.NET Web.config checks report explicit debug, trace, and cookie SSL
+settings within `system.web`. The findings identify the declaration and its
+scope. Deployment transforms and inherited settings can change runtime
+configuration.
+
+Ruby dataflow follows the `event:` keyword of a handler named in an AWS
+SAM template with a local `CodeUri`. It resolves top-level methods and
+class or module methods declared with `def self.name`. Changes to the
+template can trigger findings in an unchanged handler. The unsafe
+deserialization rule checks the first argument of `Marshal.load`,
+`Marshal.restore`, and explicit `YAML.unsafe_load` or
+`Psych.unsafe_load`. It follows local assignments, collection reads,
+interpolated strings, and supported branches. Unsupported syntax on a
+path to a matching sink can produce incomplete coverage.
+
+Ruby collection tracking follows the selected field of a literal hash or
+array through local aliases and branch joins. Computed keys can select
+several fields. Collection mutations and opaque calls can limit coverage.
+The Rails unsafe deserialization check follows controller `params`, unsigned
+`cookies`, and `request.env` into Marshal, explicit unsafe YAML, and
+`Oj.object_load`. It resolves these methods on directly declared Rails
+controllers and conventional `ApplicationController` subclasses under
+`app/controllers/`. Local variables, method parameters, and controller
+methods that shadow the framework accessors affect source resolution.
+
+Rails path checks follow request data into `send_file`, selected Ruby
+filesystem calls, and Rails file or view selectors. The positional
+checks distinguish paths from display filenames and file contents. The
+render check recognizes positional view names and literal `file`,
+`template`, `action`, and `partial` options. It can read both keyword
+syntax and explicit option hash literals. Options assembled in a
+variable and passed to `render` can limit coverage.
+
+Python checks run on changed `.py` and `.pyi` files. Built-in ast-grep
+patterns cover discarded equality comparisons in tests and invalid
+`__init__` methods. Built-in syntax checks also cover control flow that
+exits `finally`, invalid or unreachable code around `return`, suspicious
+identity comparisons, and ungrouped string concatenation in list and set
+literals. Custom Python packs support `kind: pattern` and `kind: taint`.
+
+Python taint checks follow call results within function bodies in `.py`
+files. The Flask dynamic-code rule follows request accessors, member reads,
+and named string parameters from literal Flask or Blueprint route decorators
+into the code argument of `eval` and `exec`. The Lambda rule follows
+the event parameter of a Python handler declared in an AWS SAM template with
+a local `CodeUri`. For unchanged templates, discovery covers `template.yaml`,
+`template.yml`, `template.json`, `sam.yaml` and `sam.yml`.
+
+Python taint checks follow assignments, projections, string building and
+branches within each function. If a function contains a matching sink and
+uses unsupported syntax, the report records incomplete coverage for it.
+The Flask shell rule checks the command in `os.system`. The Lambda shell
+rule also checks `os.popen`, recognized asyncio shell APIs, and selected
+subprocess APIs with an explicit `shell=True`. Separate Lambda checks cover
+executable selection. Flask and Lambda checks cover pickle, dill, jsonpickle
+and explicit PyYAML unsafe loaders. A Lambda SQL check follows event values
+into query text on resolved MySQL, PostgreSQL, SQL Server and SQLAlchemy
+database APIs. Separately bound values stay out of the query-text check.
+The Lambda DynamoDB check follows event data into the structure of legacy
+filters and current condition expressions on resolved clients and tables.
+It recognizes fixed filters that bind comparison values separately.
+The Lambda HTML response check follows event data into the body of a
+returned proxy response with an HTML content type. It recognizes
+`html.escape` in plain HTML text and retains checks for scripts and URLs.
+Python taint retains findings from supported paths even when later syntax
+makes coverage incomplete.
+
+Python call checks follow explicit absolute imports and aliases in
+`.py` files. They cover blocking `time.sleep` in async bodies, discarded
+`subprocess.call` statuses, unsafe temporary-name creation, interactive
+debugger and exit calls. Ambiguous bindings are skipped.
+Boto3 checks report credential-shaped literals in resolved client, resource,
+and session parameters with the reported values redacted.
+Python cryptography checks compare literal key sizes at resolved Cryptography
+and PyCryptodome APIs. RSA uses 2048 bits for Cryptography and PyCryptodome's
+documented recommendation of 3072 bits for its API. The rules also check DSA
+below 2048 bits and selected small elliptic curves.
+The Python hash check recognizes MD2, MD4, MD5 and SHA-1 selections on
+supported APIs. It accepts explicit `usedforsecurity=False` on hashlib.
+Cipher checks follow a resolved cipher constructor to `encryptor()` in
+Cryptography or `encrypt()` in PyCryptodome. They report legacy algorithms
+and ECB on those paths, including a proven preceding assignment.
+PyJWT checks read explicit signature-verification options, unsigned encoding
+options, literal signing keys, and password claims. They resolve stable
+aliases and redact the selected JWT arguments in findings.
+
+Python template rules check the compiled source in Flask and Jinja and
+the format string in Django HTML helpers. They follow dynamic string
+construction through assignments and accept fixed source or format strings
+with separate context or substitution values.
+Django taint checks use request annotations or statically resolved URL
+patterns to identify request inputs. They cover dynamic code, shell
+commands, file paths, SQL text, HTML response bodies, and outbound URLs.
+The outbound origin rule checks the destination passed to Requests and
+urllib, including a bound urllib Request passed to urlopen. A separate
+warning identifies request input that inserts raw path text after a fixed
+HTTP origin. Query, header, and body inputs are outside the path warning.
+Encoding a path segment does not authorize access to downstream routes.
+The Django URL checks compare literal routes in a module's `urlpatterns`.
+They report repeated paths, conflicting views, and names shared by routes to
+different views that accept the same supported reverse lookup arguments.
+Findings include both registrations.
+Flask route checks compare endpoint names within a resolved app or Blueprint.
+Different callables sharing an endpoint report. Multiple paths may register
+the same callable. Flask responses check returned JSON text that would use
+the default HTML media type, request data that reaches an HTML body, and
+request values that select a file or the serving directory. The file check
+allows a request-selected filename passed to send_from_directory with a
+trusted base. The HTML check respects statically visible media types and
+escapes that protect the selected body.
+
+The Flask outbound URL check follows request values into the origin of
+resolved Requests calls. Fixed authority with request data confined to
+path, query, headers, or body is allowed. The MethodView check detects
+reachable session writes in registered GET handlers.
+
+The Flask and Django redirect rules follow request values into the
+`Location` of a redirect response returned by a handler. They accept
+fixed origins and fixed relative prefixes that keep request data out of
+the origin. The Django rule also recognizes a host-and-scheme check on the
+same destination when only the checked value continues and the allowed hosts
+are fixed. A hostname supplied by the request requires separate evidence
+of trust.
+
+The Flask generated-redirect rule follows an external `url_for` value
+into a returned redirect. It resolves ordinary endpoints on the app
+serving the handler and checks whether local startup configuration fixes
+the generated hostname and port. A fixed origin also requires an explicit
+HTTP or HTTPS scheme. Flask's trusted-host setting validates hostnames and
+can leave the link's port request-dependent.
+
+The Flask-Mail rule checks the origin of HTTP and HTTPS links in the plain
+text or HTML passed to a same-app `Mail.send` or `Mail.send_message`.
+It recognizes `Mail(app)` and a matching startup `Mail.init_app(app)`.
+For a sent `Message`, it follows local aliases and the last verified
+write to each content field. The origin check accepts request data
+confined to the path, query, or surrounding message text.
+
+Flask settings checks follow applications and responses constructed through
+resolved Flask imports. They flag import-time development server calls,
+explicit debug enablement, literal signing keys, and settings that disable
+Flask-WTF CSRF protection. The signing key and nearby evidence are redacted.
+The cookie check looks at session-like names and cookies with explicitly
+configured security flags. The Flask-CORS check evaluates credential and origin
+options on the same policy, including resource and app-level overrides when
+they are statically visible. Runtime-loaded configuration can leave a policy
+unresolved. These checks use the standard rule filters.
+
+Pyramid checks cover missing or disabled Secure and HttpOnly flags on
+authentication-ticket cookies, including the `http_only` constructor option.
+The Pyramid HTML response rule supports request annotations and resolved
+`view_config` functions. It follows client-controlled fields to Response
+constructors and supported writes to the request's response body.
+The rule recognizes explicit plain-text and JSON media types and supported
+HTML text escaping.
+Python transport checks cover explicit verification disablement in Requests,
+urllib3, and selected standard-library TLS configurations. They also flag
+remote literal HTTP URLs at resolved Requests entry points and HTTP or FTP
+URLs at resolved urllib entry points. They also check plaintext urllib3 pools
+with known remote hosts and ftplib client construction. The endpoint rule
+accepts loopback hosts.
+Python also checks Paramiko policies that accept unknown host keys, started
+logging configuration listeners without an effective verifier, and explicit
+obsolete TLS versions on resolved standard-library and pyOpenSSL contexts.
+The password default rule reports nonempty string or bytes literals at
+parameters named `password`, with the values redacted.
+
+The executor check flags directly discarded `Executor.map` iterators when
+it can trace the receiver to a standard-library executor constructor.
+The cache check follows `functools.cache` and `functools.lru_cache` when
+the decorator directly wraps a generator or coroutine function.
+
+Python file checks flag writes through proven read-only handles, including
+the default mode and simple local aliases. They also report two openings
+assigned to the same local in one block when the first handle has no
+observed close or escape.
+
+The mutable-default check follows list, dictionary, and set defaults
+through simple local aliases and reassignments. It reports mutation sites
+where the original default can be established, including calls to mutating
+methods, indexed writes, and in-place operators.
+
+`python-jinja-autoescape-disabled` reports Jinja constructors whose initial
+HTML autoescaping is omitted or statically disabled. It resolves imports,
+positional and named settings, and stable local aliases. Calls with unpacked
+options or dynamic escaping policies are skipped. Review the finding in the
+context of the output format when the constructor renders plain text.
+
+Java condition checks report direct Boolean literal assignments used as
+conditions and fixed `if` outcomes. Fixed outcomes can come from literal
+logic or primitive Boolean locals with a known value in the same block.
+
+React framework checks resolve `findDOMNode` to `react-dom` and legacy
+lifecycles to a class that directly extends React's `Component` or
+`PureComponent`. The styled-components rule requires an imported factory,
+a render-local declaration, and use of the same binding in returned JSX.
+
+Terraform checks read changed `.tf` and `.tf.json` files. Correctness checks
+report literal ZIP fields on image-packaged Lambda functions and reserved
+names in literal Lambda environment maps. Security checks report optional
+IMDS tokens in EC2 instances and launch templates, TLS 1.0 policies on API Gateway REST
+custom domains, legacy CloudFront viewer policies, and explicit encryption
+opt-outs for CodeBuild S3 artifacts and regional EBS defaults. The Athena
+check reports an explicit waiver of workgroup settings where the workgroup
+selects KMS encryption for S3 query results and declares no separate
+encryption floor. EC2 resources can inherit their metadata settings
+from the account or AMI. Settings that require variable or module evaluation
+remain unresolved. Unparseable Terraform files appear in review coverage,
+and `--require-complete` treats them as incomplete.
+
+Terraform also checks server-side encryption for Kinesis Data Streams,
+including the AWS provider default of NONE. The OpenSearch and Elasticsearch
+checks cover legacy endpoint TLS policies and disabled node-to-node encryption.
+They also check omitted node encryption on a cluster with a declared
+multi-node configuration. Amazon WorkSpaces checks root and user volume
+encryption independently. IAM wildcard checks include Identity Center
+permission set inline policies.
+
+Terraform flags explicit HTTPS
+opt-outs on Azure Storage accounts and explicit policies that admit
+unencrypted direct Cloud SQL connections. The latter recognizes both
+`ssl_mode` and the legacy `require_ssl` setting.
+
+Azure checks distinguish anonymous blob access from network access. They
+inspect account and container permissions, inline and standalone firewall
+defaults, and File Sync ingress policy. Direct storage account references in
+the same Terraform module let the checks honor a blocking account setting.
+A change to that setting can surface a finding on an unchanged child
+resource. Module outputs and computed account references require separate
+evidence of effective access.
+
+The Key Vault check reports an enabled or default public endpoint with an
+omitted firewall or an explicit Allow ACL fallback. The IoT Hub check
+requires explicit public access and either an omitted network rule set or
+an explicit Allow fallback. Declared Deny fallbacks and unresolved rule-set
+expressions stay quiet. These checks describe network configuration on
+selected resources. Authentication is governed separately.
+
+Key Vault also checks for explicitly disabled or omitted purge protection.
+Soft-delete still gives authorized operators a recovery window. Purge
+protection prevents permanent deletion during that window, and Azure
+prevents turning it off after activation. Computed values remain unresolved.
+
+The Azure App Service and Function App checks cover HTTPS-only mode,
+explicit TLS 1.0 or 1.1 on the app and SCM endpoints, remote debugging,
+and explicit plaintext FTP publishing. Current and supported legacy
+resource declarations use their own TLS field names. Disabling either
+required publishing credential keeps the FTP declaration quiet. The checks
+cover supported deployment slots and leave computed values unresolved.
+
+Azure WAF policy checks flag explicit disablement on Application Gateway,
+Front Door Classic, and Front Door Standard or Premium policy declarations.
+Detection mode and policy associations are separate settings.
+
+The AKS check covers public control planes with omitted, empty, or
+unrestricted IPv4 allowlists. It recognizes both AzureRM allowlist fields,
+private clusters, and the special Azure load-balancer restriction.
+Azure custom role checks report management-plane wildcards without action
+exclusions. Linux scale set checks report explicit password authentication.
+
+Cosmos DB checks report an enabled public endpoint when IP and VNet
+filtering are absent or when the declared IP range covers all IPv4
+addresses. The standalone 0.0.0.0 entry is an Azure datacenter exception.
+The metadata check separately requires account-key authentication and
+metadata writes to be enabled or at their enabled defaults. Redis checks
+explicit non-SSL ports and plaintext client protocol settings.
+
+Cloud SQL also checks for unrestricted public IPv4 in authorized networks.
+It resolves dynamic blocks with literal collections and records incomplete
+coverage when a potentially unrestricted block has an unresolved expansion
+or public-IP flag. Cloud Storage checks public principals declared in bucket
+IAM member and binding resources. Organization and bucket public access
+prevention can override those grants.
+
+The same IAM principal check covers Artifact Registry repositories,
+BigQuery tables, Dataproc clusters, and Pub/Sub topics. IAM scope checks
+report broad basic roles at the folder or organization and project-wide
+Service Account User and Token Creator grants. Findings describe the
+configured scope and cite declared IAM conditions.
+
+The Google Cloud VPC firewall check covers declared IPv4 and IPv6 world
+sources reaching FTP, SSH, MySQL, or Remote Desktop ports. It handles port
+ranges, literal dynamic blocks, and ignores disabled and egress rules.
+The GKE check distinguishes direct IP access from DNS access, private-only
+endpoints, and explicit authorized networks. It reports unrestricted CIDRs
+and checks for an omitted allowlist when the cluster explicitly enables IP
+access. Other endpoint defaults depend on the GKE version and configuration.
+
+GKE hardening checks cover explicit legacy ABAC and client certificate
+issuance, Shielded Nodes opt-outs, Compute Engine metadata exposed to pods,
+and explicit disablement of legacy network policy. Dataplane V2 and
+Autopilot manage network policy enforcement independently. Integrity
+monitoring checks cover explicit opt-outs on inline and separate node pools,
+Compute instances, and instance templates.
+
+AWS checks also flag EKS public endpoints with unrestricted CIDRs, including
+the documented defaults for a declared `vpc_config` block. Literal private
+settings and restricted public CIDRs are accepted. OpenSearch and Elasticsearch
+checks report explicit at-rest encryption opt-outs. RDS checks flag explicit
+public endpoint settings and source literals in master password arguments,
+including write-only fields. Static report excerpts and patches that overlap
+RDS password arguments are omitted.
+
+IAM checks inspect Allow statements in Terraform IAM policy documents and
+identity policy resources. They recognize literal policy JSON and HCL
+`jsonencode` objects, and report the action and resource wildcards from the
+same statement. They describe the declaration. Policy attachments, overrides,
+permission boundaries, and organization policy determine effective access.
+
+Template security checks recognize EJS, Mustache, Rails HTML ERB, and Vue HTML
+templates. They flag dynamic unescaped output, output inside executable inline
+scripts, and dynamic Vue `v-html`. The ERB checks recognize Rails escaping
+helpers and inspect their placement in JavaScript. Trust, application-specific
+helpers, and sanitizer behavior still require review. External Vue templates
+and unsupported Vue template languages appear as incomplete coverage.
+
 ## Enable a shared pack
 
 Register a local directory or a Git repository in
@@ -95,8 +539,13 @@ verify the configuration. Other artifact settings take these values.
 
 | Setting under `artifactChecks` | Value |
 | --- | --- |
-| `githubActionsScriptInputs`, `githubActionsLeastPrivilege` | Enable either workflow check with `true`. |
+| `githubActionsScriptInputs` | Check GitHub Actions expressions directly substituted into `run` or `actions/github-script` code. Tracks selected event fields and input values, including aliases in workflow, job, and step environment mappings. |
+| `githubActionsLeastPrivilege` | Check for effective `write-all` permissions in workflow jobs. |
 | `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |
+| `goTlsMinimumVersion` | Set to `"1.2"` or `"1.3"` to require an explicit `MinVersion` at least that high in Go `crypto/tls.Config` literals. Omit the setting to leave this policy disabled. |
+| `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
+| `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
+| `semgrepConfig` | Path to a local Semgrep Community Edition rule file with unique IDs. AutoReview checks reporting fields on unversioned search and taint rules before invoking `semgrep` on `PATH`. |
 | `localeCatalogs` | List entries with a `reference` locale file and its `translations` file paths. |
 | `npmPackageCompleteness` | List `package.json` globs of npm packages to check for omitted entry-point dependencies. |
 | `postgresRequiredColumns` | Provide a tracked `schema` SQL file and `migrations` globs. The merge-base schema establishes which tables existed before the changed migrations. Use schema-qualified table names and migrations ordered by repository path. |
@@ -109,6 +558,114 @@ Use the [artifact settings schema](../crates/schema/src/artifact_config.rs)
 for the nested fields. Spring Boot cookie checks are enabled by the detected
 `application*.properties` path. Use the rule description to check which
 setting or file detection applies.
+
+Spring Boot Actuator exposure is checked in `application*.properties`,
+`application*.yaml` and `application*.yml` under `src/main/resources` or its
+`config` directory. The check reports a web exposure wildcard or explicitly
+included sensitive endpoints. Exclusions and access settings in the same
+configuration document apply. Profile selection, configuration supplied at
+runtime, listener reachability and application authentication require separate
+deployment evidence.
+
+The Go TLS minimum policy checks the value written in the configuration
+literal. An omitted field or explicit zero leaves the minimum to Go and
+triggers the opt-in rule. Values calculated at runtime are unresolved.
+
+### Check Dockerfiles
+
+AutoReview checks literal external `FROM` references in changed Dockerfiles
+and Containerfiles. It reports either an implicit or explicit `latest` tag by
+default. Enable `artifactChecks.dockerfileImageDigests` to require a digest on
+each literal external base image instead. That policy accepts lowercase
+SHA-256, SHA-384, and SHA-512 digests of the expected length. Both policies
+accept `scratch` and references to earlier build stages. References containing
+build arguments remain unresolved. The check runs without Docker or a registry
+connection.
+
+The runtime-user check follows the final stage and its local ancestors. It
+reports a literal root user or the root default from a scratch stage when it
+can also see the runtime command. Settings inherited from an external image
+and builds that select a different target stage require separate evidence.
+
+Correctness checks report repeated `CMD`, `ENTRYPOINT`, and `HEALTHCHECK`
+instructions within each build stage. They also report literal `EXPOSE` ports
+above 65535, reversed literal port ranges, and deprecated `MAINTAINER`
+instructions. Shell-form `CMD` and `ENTRYPOINT` get an advisory about signal
+handling unless a `SHELL` instruction applies locally or through an earlier
+stage. External images may also supply a shell through their image metadata.
+A fixed `FROM --platform` value in a general-purpose stage gets an
+advisory about building for other platforms. Variables and platform-specific
+stage names are supported.
+
+Installation checks report direct `apt-get`, `dnf`, `yum`, and `zypper`
+commands in `RUN` when the parsed arguments leave confirmation implicit.
+They cover JSON exec form and simple commands in the default POSIX shell.
+Custom shells, wrappers, dynamic arguments, and package-manager configuration
+files require separate evidence.
+The APT advisories prefer the scripting interfaces in `apt-get` and `apt-cache`
+and check whether a direct `apt-get install` selects a recommendation policy.
+An explicit choice to install recommended packages satisfies that advisory.
+
+The cache checks follow simple `&&` and `||` chains in the default shell. They
+report package lists or DNF cache data that can remain on a successful `RUN`
+path. Cleanup must run after the final cache-producing operation in that layer.
+A literal cache or tmpfs mount covering the default cache path keeps that path
+out of the layer. Custom cache directories and unsupported shell commands
+require separate evidence.
+
+The security check flags
+credential-like `ARG` and `ENV` names, such as `DB_PASSWORD` or `API_KEY`, and
+omits their values from findings.
+
+### Check Docker Compose files
+
+Security checks inspect changed `compose.yml`, `compose.yaml`,
+`docker-compose.yml`, and `docker-compose.yaml` files, including variants
+such as `compose.override.yaml`. A top-level `version` field is optional.
+The checks report privileged services, explicit seccomp or SELinux
+disablement, and service access to the host Docker API through a socket mount
+or `use_api_socket`.
+
+The socket check looks at the mount source in short and long syntax. An
+anonymous volume at a socket-shaped container path does not expose the host
+socket. A read-only bind can still give a service access to the Docker API.
+
+The checks resolve YAML anchors and merges within each service declaration.
+An explicit service setting takes precedence over inherited settings. Findings
+cite the declaration and any relevant references within the file. The checks
+run without Docker and inspect literal configuration in each changed file.
+Environment interpolation and effective configuration across Compose files
+require separate evidence.
+
+### Check Kubernetes manifests
+
+Security checks recognize Kubernetes workload manifests, ClusterRoles,
+APIServices, Secrets, and kubeconfig files in changed YAML and JSON. They
+inspect multi-document YAML and Kubernetes List items. Workload checks
+resolve pod templates, regular containers, init containers, and ephemeral
+containers. Container seccomp settings take precedence over pod defaults.
+Socket findings cite both the hostPath and the container mount.
+
+The checks flag explicitly unsafe declarations. Helm templates and
+Kustomize overlays require their rendered manifests. Wildcard ClusterRole
+findings describe the declared grant. Secret findings cover literal values
+under credential-like keys. Static report excerpts and suggested patches
+that overlap Secret data are omitted.
+
+### Run local Semgrep rules
+
+```yaml
+artifactChecks:
+  semgrepConfig: .autoreview/semgrep.yaml
+```
+
+The file can be relative to the repository or an absolute local path. It must
+contain a Semgrep `rules` list. AutoReview reads it once per review and uses the
+same rules for both revisions when comparing findings with `--new-findings`.
+Semgrep Community Edition scans the changed files in the checked Git snapshot
+with metrics and version checks disabled. Rule findings use IDs such as
+`semgrep.my-rule` and retain Semgrep's rule metadata. Scanner errors and rule
+skips appear in analysis coverage and can fail a review with `--require-complete`.
 
 ### Check npm package contents
 

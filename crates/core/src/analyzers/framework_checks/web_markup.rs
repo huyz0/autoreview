@@ -1,8 +1,9 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::web::node_calls::{property, NodeCalls};
-use super::web::{first_argument, string_flow};
+use super::web::ambient::{Ambient, Environment};
+use super::web::browser_url::BrowserUrl;
+use super::web::node_calls::{property, BindingWrites, NodeCalls};
 use super::{children, descendants, location, text, Rule};
 
 pub(super) const DOM_RULE: Rule = Rule {
@@ -23,17 +24,29 @@ pub(super) const REACT_RULE: Rule = Rule {
 };
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if !source.contains("location") {
+    if !source.contains("location")
+        || ![
+            "innerHTML",
+            "outerHTML",
+            "insertAdjacentHTML",
+            "dangerouslySetInnerHTML",
+        ]
+        .into_iter()
+        .any(|sink| source.contains(sink))
+    {
         return Vec::new();
     }
     let context = Markup {
         source,
         calls: NodeCalls::new(root, source),
     };
+    let writes = BindingWrites::new(root, &context.calls, &[]);
+    let ambient = Ambient::new(root, &context.calls, source, &writes, Environment::Browser);
+    let origins = BrowserUrl::new(root, &context.calls, source, &writes, &ambient);
     descendants(root)
         .filter_map(|node| {
             let (rule, value) = context.sink(node)?;
-            let origin = context.origin(value, 16)?;
+            let origin = origins.origin(value, 16)?;
             let mut finding = rule.finding(
                 location(path, node, source),
                 vec![location(path, origin, source)],
@@ -122,48 +135,6 @@ impl<'t> Markup<'t, '_> {
                 self.browser_global(receiver, "document")
                     && matches!(method, "getElementById" | "querySelector" | "createElement")
             })
-    }
-
-    fn origin(&self, expression: Node<'t>, fuel: usize) -> Option<Node<'t>> {
-        string_flow::origin(
-            &self.calls,
-            expression,
-            fuel,
-            &|value, remaining| match value.kind() {
-                "member_expression" => self.url_property(value).then_some(value),
-                "call_expression" => self.url_parameter(value, remaining),
-                _ => None,
-            },
-        )
-    }
-
-    fn url_parameter(&self, expression: Node<'t>, fuel: usize) -> Option<Node<'t>> {
-        let target = expression.child_by_field_name("function")?;
-        if matches!(
-            text(target, self.source),
-            "decodeURI" | "decodeURIComponent"
-        ) && self.calls.unshadowed(target)
-        {
-            return self.origin(first_argument(expression)?, fuel);
-        }
-        let (receiver, "get") = self.calls.member(target)? else {
-            return None;
-        };
-        if receiver.kind() != "new_expression"
-            || !self.global(
-                receiver.child_by_field_name("constructor")?,
-                "URLSearchParams",
-            )
-        {
-            return None;
-        }
-        self.origin(first_argument(receiver)?, fuel)
-    }
-
-    fn url_property(&self, node: Node<'t>) -> bool {
-        self.calls.member(node).is_some_and(|(receiver, field)| {
-            matches!(field, "search" | "hash" | "href") && self.browser_global(receiver, "location")
-        })
     }
 
     fn browser_global(&self, node: Node<'t>, expected: &str) -> bool {

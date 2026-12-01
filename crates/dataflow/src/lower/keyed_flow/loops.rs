@@ -255,7 +255,8 @@ fn iteration_value(node: Node<'_>) -> Option<Node<'_>> {
                 return range.child_by_field_name("right");
             }
             // Kotlin stores the iterable immediately after the binding.
-            let mut parts = site::children(node).skip_while(|part| part.kind() != "variable_declaration");
+            let mut parts =
+                site::children(node).skip_while(|part| part.kind() != "variable_declaration");
             parts.next()?;
             parts.next()
         }

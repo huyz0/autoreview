@@ -81,7 +81,10 @@ fn run_curl_json(url: &str, email: &str, token: &str, curl_binary: &str) -> anyh
     let auth_config = if email.is_empty() && token.is_empty() {
         None
     } else {
-        Some(crate::auth::curl_config::CurlAuthConfig::basic(email, token).map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?)
+        Some(
+            crate::auth::curl_config::CurlAuthConfig::basic(email, token)
+                .map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?,
+        )
     };
     let config_path = auth_config.as_ref().map(|c| c.path().display().to_string());
 
@@ -94,9 +97,15 @@ fn run_curl_json(url: &str, email: &str, token: &str, curl_binary: &str) -> anyh
     // curlBinary` is a real setting, and it previously appeared only in
     // this function's error message while the actual invocation ignored
     // it — so configuring it did nothing.
-    let output = Command::new(curl_binary).args(&args).output().map_err(|err| anyhow::anyhow!("failed to reach Bitbucket ({curl_binary} error): {err}"))?;
+    let output = Command::new(curl_binary)
+        .args(&args)
+        .output()
+        .map_err(|err| anyhow::anyhow!("failed to reach Bitbucket ({curl_binary} error): {err}"))?;
     if !output.status.success() {
-        anyhow::bail!("curl failed to run: {}", String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "curl failed to run: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let mut lines: Vec<&str> = stdout.lines().collect();
@@ -109,7 +118,14 @@ fn run_curl_json(url: &str, email: &str, token: &str, curl_binary: &str) -> anyh
     Ok(body)
 }
 
-fn list_merged_pr_ids(email: &str, token: &str, workspace: &str, repo_slug: &str, limit: usize, curl_binary: &str) -> anyhow::Result<Vec<u64>> {
+fn list_merged_pr_ids(
+    email: &str,
+    token: &str,
+    workspace: &str,
+    repo_slug: &str,
+    limit: usize,
+    curl_binary: &str,
+) -> anyhow::Result<Vec<u64>> {
     let pagelen = limit.clamp(1, 50);
     let mut next = Some(format!("https://api.bitbucket.org/2.0/repositories/{workspace}/{repo_slug}/pullrequests?state=MERGED&sort=-created_on&pagelen={pagelen}"));
     let mut ids = Vec::new();
@@ -128,7 +144,14 @@ fn list_merged_pr_ids(email: &str, token: &str, workspace: &str, repo_slug: &str
     Ok(ids)
 }
 
-fn fetch_pr_comments(email: &str, token: &str, workspace: &str, repo_slug: &str, pr_id: u64, curl_binary: &str) -> anyhow::Result<Vec<BbComment>> {
+fn fetch_pr_comments(
+    email: &str,
+    token: &str,
+    workspace: &str,
+    repo_slug: &str,
+    pr_id: u64,
+    curl_binary: &str,
+) -> anyhow::Result<Vec<BbComment>> {
     let mut next = Some(format!("https://api.bitbucket.org/2.0/repositories/{workspace}/{repo_slug}/pullrequests/{pr_id}/comments?pagelen=50"));
     let mut comments = Vec::new();
     let mut pages = 0;
@@ -170,7 +193,11 @@ fn comment_to_mined_row(comment: &BbComment, pr_id: u64) -> Option<MinedFindingR
 /// issues. `None` for a remote that isn't a `bitbucket.org` URL at all,
 /// or one missing either path segment.
 pub fn resolve_bitbucket_repo_slug(repo_root: &Path) -> Option<(String, String)> {
-    let output = Command::new("git").args(["remote", "get-url", "origin"]).current_dir(repo_root).output().ok()?;
+    let output = Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(repo_root)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -202,12 +229,34 @@ fn parse_bitbucket_workspace_and_slug(remote_url: &str) -> Option<(String, Strin
 /// worth a worker pool for an occasional, opt-in operation, and
 /// concurrent requests risk secondary rate limits" reasoning
 /// `mine_from_comments.rs` already states for GitHub.
-pub fn mine_from_bitbucket_pr_comments(email: &str, token: &str, workspace: &str, repo_slug: &str, lookback_prs: usize, curl_binary: &str) -> anyhow::Result<Vec<MinedFindingRow>> {
-    let pr_ids = list_merged_pr_ids(email, token, workspace, repo_slug, lookback_prs, curl_binary)?;
+pub fn mine_from_bitbucket_pr_comments(
+    email: &str,
+    token: &str,
+    workspace: &str,
+    repo_slug: &str,
+    lookback_prs: usize,
+    curl_binary: &str,
+) -> anyhow::Result<Vec<MinedFindingRow>> {
+    let pr_ids = list_merged_pr_ids(
+        email,
+        token,
+        workspace,
+        repo_slug,
+        lookback_prs,
+        curl_binary,
+    )?;
     let mut rows = Vec::new();
     for pr_id in pr_ids {
-        let Ok(comments) = fetch_pr_comments(email, token, workspace, repo_slug, pr_id, curl_binary) else { continue };
-        rows.extend(comments.iter().filter_map(|c| comment_to_mined_row(c, pr_id)));
+        let Ok(comments) =
+            fetch_pr_comments(email, token, workspace, repo_slug, pr_id, curl_binary)
+        else {
+            continue;
+        };
+        rows.extend(
+            comments
+                .iter()
+                .filter_map(|c| comment_to_mined_row(c, pr_id)),
+        );
     }
     Ok(rows)
 }
@@ -236,42 +285,90 @@ mod tests {
         assert_eq!(row.fingerprint, "bb-comment-112839025");
         assert_eq!(row.run_id, "bb-pr-447");
         assert_eq!(row.rule_id_or_aspect, "pr-review-comment");
-        assert!(row.title.starts_with("Thanks for the contribution"), "got: {}", row.title);
+        assert!(
+            row.title.starts_with("Thanks for the contribution"),
+            "got: {}",
+            row.title
+        );
     }
 
     #[test]
     fn filters_out_a_deleted_comment() {
-        let comment = BbComment { id: 1, content: BbContent { raw: "a".repeat(50) }, deleted: true };
+        let comment = BbComment {
+            id: 1,
+            content: BbContent {
+                raw: "a".repeat(50),
+            },
+            deleted: true,
+        };
         assert!(comment_to_mined_row(&comment, 1).is_none());
     }
 
     #[test]
     fn filters_out_short_low_signal_comments() {
         for body in ["lgtm", "nit", "+1", ""] {
-            let comment = BbComment { id: 1, content: BbContent { raw: body.to_string() }, deleted: false };
-            assert!(comment_to_mined_row(&comment, 1).is_none(), "expected {body:?} to be filtered");
+            let comment = BbComment {
+                id: 1,
+                content: BbContent {
+                    raw: body.to_string(),
+                },
+                deleted: false,
+            };
+            assert!(
+                comment_to_mined_row(&comment, 1).is_none(),
+                "expected {body:?} to be filtered"
+            );
         }
     }
 
     #[test]
     fn parses_workspace_and_repo_slug_from_an_https_remote() {
-        assert_eq!(parse_bitbucket_workspace_and_slug("https://bitbucket.org/my-team/my-repo.git"), Some(("my-team".to_string(), "my-repo".to_string())));
+        assert_eq!(
+            parse_bitbucket_workspace_and_slug("https://bitbucket.org/my-team/my-repo.git"),
+            Some(("my-team".to_string(), "my-repo".to_string()))
+        );
     }
 
     #[test]
     fn parses_workspace_and_repo_slug_from_an_ssh_remote() {
-        assert_eq!(parse_bitbucket_workspace_and_slug("git@bitbucket.org:my-team/my-repo.git"), Some(("my-team".to_string(), "my-repo".to_string())));
+        assert_eq!(
+            parse_bitbucket_workspace_and_slug("git@bitbucket.org:my-team/my-repo.git"),
+            Some(("my-team".to_string(), "my-repo".to_string()))
+        );
     }
 
     #[test]
     fn returns_none_for_a_non_bitbucket_remote() {
-        assert_eq!(parse_bitbucket_workspace_and_slug("git@github.com:my-team/my-repo.git"), None);
+        assert_eq!(
+            parse_bitbucket_workspace_and_slug("git@github.com:my-team/my-repo.git"),
+            None
+        );
     }
 
     #[test]
     fn different_prs_yield_distinct_run_ids() {
-        let a = comment_to_mined_row(&BbComment { id: 1, content: BbContent { raw: "Missing null check before dereferencing this pointer here.".to_string() }, deleted: false }, 100).unwrap();
-        let b = comment_to_mined_row(&BbComment { id: 2, content: BbContent { raw: "Missing null check before dereferencing this pointer here.".to_string() }, deleted: false }, 200).unwrap();
+        let a = comment_to_mined_row(
+            &BbComment {
+                id: 1,
+                content: BbContent {
+                    raw: "Missing null check before dereferencing this pointer here.".to_string(),
+                },
+                deleted: false,
+            },
+            100,
+        )
+        .unwrap();
+        let b = comment_to_mined_row(
+            &BbComment {
+                id: 2,
+                content: BbContent {
+                    raw: "Missing null check before dereferencing this pointer here.".to_string(),
+                },
+                deleted: false,
+            },
+            200,
+        )
+        .unwrap();
         assert_ne!(a.run_id, b.run_id);
     }
 
@@ -286,9 +383,17 @@ mod tests {
         // that; verifying this module's real-API integration isn't the
         // same claim as verifying it never gets rate-limited.
         match mine_from_bitbucket_pr_comments("", "", "atlassian", "atlassian-plugins", 3, "curl") {
-            Ok(rows) => assert!(!rows.is_empty(), "expected at least one substantive comment from real merged PRs"),
-            Err(err) if err.to_string().contains("failed to reach Bitbucket") || err.to_string().contains("HTTP 429") => {
-                eprintln!("skipping: network unavailable or rate-limited in this environment ({err})");
+            Ok(rows) => assert!(
+                !rows.is_empty(),
+                "expected at least one substantive comment from real merged PRs"
+            ),
+            Err(err)
+                if err.to_string().contains("failed to reach Bitbucket")
+                    || err.to_string().contains("HTTP 429") =>
+            {
+                eprintln!(
+                    "skipping: network unavailable or rate-limited in this environment ({err})"
+                );
             }
             Err(err) => panic!("got an unexpected error: {err}"),
         }

@@ -1,0 +1,23 @@
+id: python-django-request-to-file-path
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Django request value reaches the filename in {sink_call}. Resolve the request value through an allowlist of files or verify that the resolved path stays under the intended directory.
+note: Choose files by an approved identifier. For paths under a base directory, normalize the path and check containment before opening the file.
+metadata:
+  cwe: ["CWE-22"]
+  subcategory: ["injection.path"]
+  references:
+    - https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.HttpRequest
+    - https://docs.python.org/3/library/functions.html#open
+sources:
+  - parameter: django-request
+sinks:
+  - callRegex: '^(builtins\.|io\.|_io\.)?open$'
+    argPositions: [0]
+    argKeywords: [file]
+  - callRegex: '^django\.http\.(response\.)?FileResponse$'
+    argPositions: [0]
+    argKeywords: [streaming_content]
+    argumentShape: unbound

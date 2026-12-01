@@ -1,3 +1,11 @@
+mod hardening;
+
+pub use hardening::run_minimum_policy;
+pub(in crate::analyzers) use hardening::MINIMUM_POLICY;
+pub(in crate::analyzers::framework_checks) use hardening::{
+    findings as hardening_findings, CIPHER_RULE, PROTOCOL_RULE,
+};
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -30,26 +38,15 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
         })
         .flat_map(|function| {
             descendants(function).filter_map(move |assignment| {
-                let receiver = assigned_receiver(assignment, source)?;
-                let statements = assignment.parent()?.parent()?;
-                if assignment.parent()?.kind() != "statement_list"
-                    || statements.kind() != "block"
-                    || crosses_literal_function(statements, function)
-                {
+                let (receiver, field, value) = assigned_field(assignment, source)?;
+                if field != "InsecureSkipVerify" || value.kind() != "true" {
                     return None;
                 }
-                let name = text(receiver, source);
-                let declaration = previous_binding(assignment, name, source).or_else(|| {
-                    (function.child_by_field_name("body")? == statements)
-                        .then(|| typed_parameter(function, name, source))
-                        .flatten()
-                })?;
-                is_tls_binding(declaration, tls, source).then(|| {
-                    RULE.finding(
-                        location(&file.path, assignment, source),
-                        vec![location(&file.path, declaration, source)],
-                    )
-                })
+                let declaration = config_binding(assignment, function, receiver, tls, source)?;
+                Some(RULE.finding(
+                    location(&file.path, assignment, source),
+                    vec![location(&file.path, declaration, source)],
+                ))
             })
         })
         .collect()
@@ -80,21 +77,47 @@ fn crosses_literal_function(block: Node<'_>, function: Node<'_>) -> bool {
         .any(|node| node.kind() == "func_literal")
 }
 
-fn assigned_receiver<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
+fn assigned_field<'t, 's>(node: Node<'t>, source: &'s str) -> Option<(&'s str, &'s str, Node<'t>)> {
     if node.kind() != "assignment_statement" || node.child_by_field_name("operator")?.kind() != "="
     {
         return None;
     }
     let left = single_expression(node.child_by_field_name("left")?)?;
     let right = single_expression(node.child_by_field_name("right")?)?;
-    if left.kind() != "selector_expression"
-        || right.kind() != "true"
-        || text(left.child_by_field_name("field")?, source) != "InsecureSkipVerify"
+    if left.kind() != "selector_expression" {
+        return None;
+    }
+    let receiver = left
+        .child_by_field_name("operand")
+        .filter(|node| node.kind() == "identifier")?;
+    Some((
+        text(receiver, source),
+        text(left.child_by_field_name("field")?, source),
+        right,
+    ))
+}
+
+fn config_binding<'t>(
+    assignment: Node<'t>,
+    function: Node<'t>,
+    name: &str,
+    alias: &str,
+    source: &str,
+) -> Option<Node<'t>> {
+    let statements = assignment.parent()?.parent()?;
+    if assignment.parent()?.kind() != "statement_list"
+        || statements.kind() != "block"
+        || crosses_literal_function(statements, function)
     {
         return None;
     }
-    left.child_by_field_name("operand")
-        .filter(|receiver| receiver.kind() == "identifier")
+    previous_binding(assignment, name, source)
+        .or_else(|| {
+            (function.child_by_field_name("body")? == statements)
+                .then(|| typed_parameter(function, name, source))
+                .flatten()
+        })
+        .filter(|declaration| is_tls_binding(*declaration, alias, source))
 }
 
 fn single_expression(list: Node<'_>) -> Option<Node<'_>> {

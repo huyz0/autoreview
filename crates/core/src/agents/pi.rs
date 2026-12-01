@@ -93,8 +93,12 @@ pub fn parse_pi_json_output(stdout: &str) -> (String, Usage) {
         if line.is_empty() {
             continue;
         }
-        let Ok(event) = serde_json::from_str::<PiEvent>(line) else { continue };
-        let PiEvent::AgentEnd { messages } = event else { continue };
+        let Ok(event) = serde_json::from_str::<PiEvent>(line) else {
+            continue;
+        };
+        let PiEvent::AgentEnd { messages } = event else {
+            continue;
+        };
 
         for message in messages.iter().rev() {
             if message.role != "assistant" {
@@ -138,7 +142,10 @@ pub struct PiBackend {
 
 impl Default for PiBackend {
     fn default() -> Self {
-        Self { binary: "pi".to_string(), provider: None }
+        Self {
+            binary: "pi".to_string(),
+            provider: None,
+        }
     }
 }
 
@@ -182,11 +189,22 @@ impl AgentBackend for PiBackend {
         let stdout = String::from_utf8_lossy(&output.stdout);
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("pi exited with error: {}", if stderr.trim().is_empty() { "(no stderr captured)" } else { stderr.trim() });
+            anyhow::bail!(
+                "pi exited with error: {}",
+                if stderr.trim().is_empty() {
+                    "(no stderr captured)"
+                } else {
+                    stderr.trim()
+                }
+            );
         }
 
         let (final_text, usage) = parse_pi_json_output(&stdout);
-        Ok(InvokeResult { final_text, usage, wall_ms })
+        Ok(InvokeResult {
+            final_text,
+            usage,
+            wall_ms,
+        })
     }
 }
 
@@ -196,12 +214,21 @@ mod tests {
 
     #[test]
     fn maps_claude_style_tool_names_to_pi_tool_names() {
-        assert_eq!(map_allowed_tools(&["Read".to_string(), "Grep".to_string(), "Glob".to_string()]), "find,grep,read");
+        assert_eq!(
+            map_allowed_tools(&["Read".to_string(), "Grep".to_string(), "Glob".to_string()]),
+            "find,grep,read"
+        );
     }
 
     #[test]
     fn collapses_any_bash_command_capability_to_the_single_bash_tool() {
-        assert_eq!(map_allowed_tools(&["Bash(go build:*)".to_string(), "Bash(go test:*)".to_string()]), "bash");
+        assert_eq!(
+            map_allowed_tools(&[
+                "Bash(go build:*)".to_string(),
+                "Bash(go test:*)".to_string()
+            ]),
+            "bash"
+        );
     }
 
     #[test]

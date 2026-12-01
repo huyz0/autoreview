@@ -13,7 +13,10 @@ fn label(owner: Node<'_>) -> Option<Node<'_>> {
 }
 
 fn is_loop(node: Node<'_>) -> bool {
-    matches!(node.kind(), "for_expression" | "while_expression" | "loop_expression")
+    matches!(
+        node.kind(),
+        "for_expression" | "while_expression" | "loop_expression"
+    )
 }
 
 pub(crate) fn is_labeled_block(node: Node<'_>) -> bool {
@@ -26,31 +29,46 @@ pub(crate) fn block_binding(block: Node<'_>) -> String {
 
 fn traversable(parent: Node<'_>, jump: Node<'_>, source: &[u8]) -> bool {
     match parent.kind() {
-        "function_item" | "closure_expression" | "async_block" | "const_block" | "try_block" | "gen_block" => false,
+        "function_item" | "closure_expression" | "async_block" | "const_block" | "try_block"
+        | "gen_block" => false,
         "while_expression" | "if_expression" if contains_condition(parent, jump) => {
             super::conditional::control_test(parent, source).is_some()
         }
-        "for_expression" => parent.child_by_field_name("body")
+        "for_expression" => parent
+            .child_by_field_name("body")
             .is_some_and(|body| body.byte_range().contains(&jump.start_byte())),
         _ => true,
     }
 }
 
 fn contains_condition(owner: Node<'_>, jump: Node<'_>) -> bool {
-    owner.child_by_field_name("condition")
+    owner
+        .child_by_field_name("condition")
         .is_some_and(|condition| condition.byte_range().contains(&jump.start_byte()))
 }
 
 pub(crate) fn supports_label(node: Node<'_>, source: &[u8]) -> bool {
-    let Some(owner) = node.parent() else { return false };
+    let Some(owner) = node.parent() else {
+        return false;
+    };
     match owner.kind() {
-        "block" => argument_flow::can_evaluate(owner) && super::branch_value::supports_block_tail(owner, source),
+        "block" => {
+            argument_flow::can_evaluate(owner)
+                && super::branch_value::supports_block_tail(owner, source)
+        }
         "break_expression" | "continue_expression" => {
-            let Ok(name) = node.utf8_text(source) else { return false };
+            let Ok(name) = node.utf8_text(source) else {
+                return false;
+            };
             std::iter::successors(owner.parent(), |parent| parent.parent())
                 .take_while(|parent| traversable(*parent, owner, source))
-                .find(|parent| label(*parent).is_some_and(|candidate| candidate.utf8_text(source) == Ok(name)))
-                .is_some_and(|target| is_loop(target) || (owner.kind() == "break_expression" && is_labeled_block(target)))
+                .find(|parent| {
+                    label(*parent).is_some_and(|candidate| candidate.utf8_text(source) == Ok(name))
+                })
+                .is_some_and(|target| {
+                    is_loop(target)
+                        || (owner.kind() == "break_expression" && is_labeled_block(target))
+                })
         }
         _ => is_loop(owner),
     }
@@ -68,23 +86,45 @@ impl Lower<'_> {
 
     pub(super) fn push_loop(&mut self, owner: Node<'_>, head: NodeId, after: NodeId) {
         let label = label(owner).map(|node| self.text(node).to_owned());
-        self.loops.push(JumpTarget { label, head: Some(head), after });
+        self.loops.push(JumpTarget {
+            label,
+            head: Some(head),
+            after,
+        });
     }
 
     pub(super) fn labeled_block(
-        &mut self, block: Node<'_>, at: NodeId, names: &Bindings, target: Option<String>,
+        &mut self,
+        block: Node<'_>,
+        at: NodeId,
+        names: &Bindings,
+        target: Option<String>,
     ) -> Option<NodeId> {
         let after = self.cfg.push_node(block.end_position().row as u32 + 1);
         let label = label(block).map(|node| self.text(node).to_owned());
-        self.loops.push(JumpTarget { label, head: None, after });
+        self.loops.push(JumpTarget {
+            label,
+            head: None,
+            after,
+        });
         let temporary = block_binding(block);
-        let mode = Mode::Operand { syntax: block, temporary: &temporary };
+        let mode = Mode::Operand {
+            syntax: block,
+            temporary: &temporary,
+        };
         if let Some(end) = self.lower_value_block(block, at, &mut names.clone(), &mode) {
             self.edge(end, after, EdgeKind::Fallthrough);
         }
         self.loops.pop();
         if let Some(lhs) = target {
-            self.cfg.emit(after, Stmt::Assign { lhs, rhs: RhsShape::Var(temporary) }, line(block));
+            self.cfg.emit(
+                after,
+                Stmt::Assign {
+                    lhs,
+                    rhs: RhsShape::Var(temporary),
+                },
+                line(block),
+            );
         }
         self.has_incoming(after).then_some(after)
     }
@@ -110,12 +150,21 @@ impl Lower<'_> {
         }
     }
 
-    fn break_from_block(&mut self, stmt: Node<'_>, value: Option<Node<'_>>, at: NodeId, after: NodeId, names: &Bindings) {
+    fn break_from_block(
+        &mut self,
+        stmt: Node<'_>,
+        value: Option<Node<'_>>,
+        at: NodeId,
+        after: NodeId,
+        names: &Bindings,
+    ) {
         let named = label(stmt).map(|node| self.text(node));
-        let block = std::iter::successors(stmt.parent(), |parent| parent.parent())
-            .find(|node| is_labeled_block(*node) && label(*node).map(|label| self.text(label)) == named);
+        let block = std::iter::successors(stmt.parent(), |parent| parent.parent()).find(|node| {
+            is_labeled_block(*node) && label(*node).map(|label| self.text(label)) == named
+        });
         if let Some(block) = block {
-            if let Some(end) = self.complete_operand(block, value, &block_binding(block), at, names) {
+            if let Some(end) = self.complete_operand(block, value, &block_binding(block), at, names)
+            {
                 self.edge(end, after, EdgeKind::Fallthrough);
             }
         }

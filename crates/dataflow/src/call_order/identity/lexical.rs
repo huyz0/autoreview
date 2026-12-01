@@ -11,16 +11,19 @@ pub(super) struct LocalImport<'src> {
 
 impl<'src> Syntax<'src> {
     pub(super) fn record_local_import(&mut self, node: Node<'_>, source: &'src [u8]) {
-        let Some(scope) = node.parent().filter(|parent| parent.kind() == "block") else { return };
+        let Some(scope) = node.parent().filter(|parent| parent.kind() == "block") else {
+            return;
+        };
         let argument = node.child_by_field_name("argument");
         let mut names = Vec::new();
         if argument.is_none_or(|node| !import_names(node, source, None, &mut names)) {
             names.push(None);
         }
-        self.local_type_imports.extend(names.into_iter().map(|name| LocalImport {
-            scope: scope.byte_range(),
-            name,
-        }));
+        self.local_type_imports
+            .extend(names.into_iter().map(|name| LocalImport {
+                scope: scope.byte_range(),
+                name,
+            }));
     }
 
     pub(in crate::call_order) fn local_import_shadows(&self, name: &str, at: usize) -> bool {
@@ -30,19 +33,29 @@ impl<'src> Syntax<'src> {
     }
 }
 
-fn import_names<'src>(node: Node<'_>, source: &'src [u8], parent: Option<&'src str>, names: &mut Vec<Option<&'src str>>) -> bool {
+fn import_names<'src>(
+    node: Node<'_>,
+    source: &'src [u8],
+    parent: Option<&'src str>,
+    names: &mut Vec<Option<&'src str>>,
+) -> bool {
     match node.kind() {
         "use_list" => children(node).all(|part| import_names(part, source, parent, names)),
         "scoped_use_list" => {
-            let path = node.child_by_field_name("path").and_then(|path| last_name(path, source));
-            node.child_by_field_name("list").is_some_and(|list| import_names(list, source, path, names))
+            let path = node
+                .child_by_field_name("path")
+                .and_then(|path| last_name(path, source));
+            node.child_by_field_name("list")
+                .is_some_and(|list| import_names(list, source, path, names))
         }
         "use_wildcard" => {
             names.push(None);
             true
         }
         _ => {
-            let name = last_name(node, source).and_then(|name| if name == "self" { parent } else { Some(name) });
+            let name =
+                last_name(node, source)
+                    .and_then(|name| if name == "self" { parent } else { Some(name) });
             names.push(name);
             name.is_some()
         }
@@ -60,12 +73,20 @@ fn last_name<'src>(node: Node<'_>, source: &'src [u8]) -> Option<&'src str> {
 }
 
 impl Syntax<'_> {
-    pub(in crate::call_order) fn rust_primitive_unshadowed(&self, ty: Node<'_>, source: &[u8]) -> bool {
-        let Ok(name) = ty.utf8_text(source) else { return false };
+    pub(in crate::call_order) fn rust_primitive_unshadowed(
+        &self,
+        ty: Node<'_>,
+        source: &[u8],
+    ) -> bool {
+        let Ok(name) = ty.utf8_text(source) else {
+            return false;
+        };
         ty.kind() == "primitive_type"
             && !self.shadows_type(name)
             && std::iter::successors(ty.parent(), Node::parent)
-                .filter(|scope| matches!(scope.kind(), "block" | "declaration_list" | "source_file"))
+                .filter(|scope| {
+                    matches!(scope.kind(), "block" | "declaration_list" | "source_file")
+                })
                 .all(|scope| children(scope).all(|item| !shadows_primitive(item, name, source)))
     }
 
@@ -119,17 +140,24 @@ fn shadows_primitive(item: Node<'_>, name: &str, source: &[u8]) -> bool {
     match item.kind() {
         "use_declaration" => {
             let mut names = Vec::new();
-            let known = item.child_by_field_name("argument")
+            let known = item
+                .child_by_field_name("argument")
                 .is_some_and(|path| import_names(path, source, None, &mut names));
-            !known || names.into_iter().any(|local| local.is_none_or(|local| rust_name_matches(local, name)))
+            !known
+                || names
+                    .into_iter()
+                    .any(|local| local.is_none_or(|local| rust_name_matches(local, name)))
         }
-        "type_item" | "struct_item" | "enum_item" | "union_item" | "trait_item" | "mod_item" => item
-            .child_by_field_name("name")
-            .and_then(|node| node.utf8_text(source).ok())
-            .is_some_and(|local| rust_name_matches(local, name)),
+        "type_item" | "struct_item" | "enum_item" | "union_item" | "trait_item" | "mod_item" => {
+            item.child_by_field_name("name")
+                .and_then(|node| node.utf8_text(source).ok())
+                .is_some_and(|local| rust_name_matches(local, name))
+        }
         // Item macros may introduce an alias anywhere in the enclosing scope.
         "macro_invocation" => true,
-        "expression_statement" => children(item).next().is_some_and(|expr| expr.kind() == "macro_invocation"),
+        "expression_statement" => children(item)
+            .next()
+            .is_some_and(|expr| expr.kind() == "macro_invocation"),
         _ => false,
     }
 }

@@ -76,7 +76,10 @@ impl CredentialStore {
     /// since a GitHub/Bitbucket credential belongs to the person running
     /// this tool, not to any one repo.
     pub fn open_default() -> Self {
-        let fallback_dir = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("autoreview").join("credentials");
+        let fallback_dir = dirs::cache_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("autoreview")
+            .join("credentials");
         CredentialStore {
             fallback_dir,
             warned_fallback: OnceLock::new(),
@@ -115,7 +118,10 @@ impl CredentialStore {
         std::fs::create_dir_all(&self.fallback_dir)?;
         super::curl_config::harden_dir(&self.fallback_dir);
         let path = fallback_file_path(&self.fallback_dir, service);
-        let json = serde_json::to_string(&FallbackFileContents { account: account.to_string(), secret: secret.to_string() })?;
+        let json = serde_json::to_string(&FallbackFileContents {
+            account: account.to_string(),
+            secret: secret.to_string(),
+        })?;
         // Creates the file already owner-only rather than writing it and
         // chmod-ing after — see `curl_config::write_private_file` for why
         // that ordering matters, and why an existing file is replaced
@@ -176,7 +182,9 @@ impl CredentialStore {
     }
 
     pub fn recall_account(&self, service: &str) -> Option<String> {
-        std::fs::read_to_string(self.account_marker_path(service)).ok().map(|s| s.trim().to_string())
+        std::fs::read_to_string(self.account_marker_path(service))
+            .ok()
+            .map(|s| s.trim().to_string())
     }
 
     pub fn forget_account(&self, service: &str) -> std::io::Result<()> {
@@ -252,14 +260,21 @@ mod tests {
         // which depends on real keyring availability neither controlled
         // nor guaranteed here.
         let (store, _dir) = store_with_temp_fallback();
-        store.store_to_file("test-service", "alice", "s3cr3t").unwrap();
-        assert_eq!(store.load_from_file("test-service", "alice"), Some("s3cr3t".to_string()));
+        store
+            .store_to_file("test-service", "alice", "s3cr3t")
+            .unwrap();
+        assert_eq!(
+            store.load_from_file("test-service", "alice"),
+            Some("s3cr3t".to_string())
+        );
     }
 
     #[test]
     fn fallback_file_lookup_returns_none_for_a_mismatched_account() {
         let (store, _dir) = store_with_temp_fallback();
-        store.store_to_file("test-service", "alice", "s3cr3t").unwrap();
+        store
+            .store_to_file("test-service", "alice", "s3cr3t")
+            .unwrap();
         assert_eq!(store.load_from_file("test-service", "bob"), None);
     }
 
@@ -275,7 +290,9 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             let (store, dir) = store_with_temp_fallback();
-            store.store_to_file("test-service", "alice", "s3cr3t").unwrap();
+            store
+                .store_to_file("test-service", "alice", "s3cr3t")
+                .unwrap();
             let path = fallback_file_path(dir.path(), "test-service");
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600, "got: {mode:o}");
@@ -286,8 +303,13 @@ mod tests {
     fn remembers_and_recalls_an_account_name() {
         let (store, _dir) = store_with_temp_fallback();
         assert_eq!(store.recall_account("autoreview-bitbucket"), None);
-        store.remember_account("autoreview-bitbucket", "alice@example.com").unwrap();
-        assert_eq!(store.recall_account("autoreview-bitbucket"), Some("alice@example.com".to_string()));
+        store
+            .remember_account("autoreview-bitbucket", "alice@example.com")
+            .unwrap();
+        assert_eq!(
+            store.recall_account("autoreview-bitbucket"),
+            Some("alice@example.com".to_string())
+        );
     }
 
     #[test]
@@ -299,7 +321,9 @@ mod tests {
     #[test]
     fn forget_account_removes_a_previously_remembered_account() {
         let (store, _dir) = store_with_temp_fallback();
-        store.remember_account("autoreview-bitbucket", "alice@example.com").unwrap();
+        store
+            .remember_account("autoreview-bitbucket", "alice@example.com")
+            .unwrap();
         store.forget_account("autoreview-bitbucket").unwrap();
         assert_eq!(store.recall_account("autoreview-bitbucket"), None);
     }
@@ -313,7 +337,9 @@ mod tests {
     #[test]
     fn delete_file_removes_a_previously_stored_credential() {
         let (store, _dir) = store_with_temp_fallback();
-        store.store_to_file("test-service", "alice", "s3cr3t").unwrap();
+        store
+            .store_to_file("test-service", "alice", "s3cr3t")
+            .unwrap();
         store.delete_file("test-service").unwrap();
         assert_eq!(store.load_from_file("test-service", "alice"), None);
     }
@@ -321,7 +347,9 @@ mod tests {
     #[test]
     fn env_var_override_wins_over_the_fallback_file() {
         let (store, _dir) = store_with_temp_fallback();
-        store.store_to_file("autoreview-test-service", "alice", "file-secret").unwrap();
+        store
+            .store_to_file("autoreview-test-service", "alice", "file-secret")
+            .unwrap();
         // SAFETY: test-only, single-threaded within this test's own
         // process for the duration of the env var mutation.
         unsafe { std::env::set_var("AUTOREVIEW_TEST_SERVICE_TOKEN", "env-secret") };
@@ -333,7 +361,10 @@ mod tests {
     #[test]
     fn env_var_name_strips_the_autoreview_prefix_and_uppercases() {
         assert_eq!(env_var_name("autoreview-github"), "AUTOREVIEW_GITHUB_TOKEN");
-        assert_eq!(env_var_name("autoreview-bitbucket"), "AUTOREVIEW_BITBUCKET_TOKEN");
+        assert_eq!(
+            env_var_name("autoreview-bitbucket"),
+            "AUTOREVIEW_BITBUCKET_TOKEN"
+        );
     }
 
     #[test]
@@ -347,12 +378,29 @@ mod tests {
         // all, for instance) — the fallback-file path above already
         // covers that case directly and deterministically.
         let store = CredentialStore::open_default();
-        let Ok(via) = store.store("autoreview-credential-store-selftest", "selftest-account", "selftest-secret") else {
+        let Ok(via) = store.store(
+            "autoreview-credential-store-selftest",
+            "selftest-account",
+            "selftest-secret",
+        ) else {
             eprintln!("skipping: no credential backend reachable in this environment");
             return;
         };
-        assert_eq!(store.load("autoreview-credential-store-selftest", "selftest-account").unwrap(), Some("selftest-secret".to_string()));
-        store.delete("autoreview-credential-store-selftest", "selftest-account").unwrap();
-        assert_eq!(store.load("autoreview-credential-store-selftest", "selftest-account").unwrap(), None, "stored via {via:?}");
+        assert_eq!(
+            store
+                .load("autoreview-credential-store-selftest", "selftest-account")
+                .unwrap(),
+            Some("selftest-secret".to_string())
+        );
+        store
+            .delete("autoreview-credential-store-selftest", "selftest-account")
+            .unwrap();
+        assert_eq!(
+            store
+                .load("autoreview-credential-store-selftest", "selftest-account")
+                .unwrap(),
+            None,
+            "stored via {via:?}"
+        );
     }
 }

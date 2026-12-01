@@ -30,7 +30,13 @@ fn parse_tier(s: &str) -> Option<Tier> {
 }
 
 fn build_prompt(facts: &DiffFacts, score: f64, lower: Tier, upper: Tier) -> String {
-    let file_list: String = facts.files.iter().take(20).map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions)).collect::<Vec<_>>().join("\n");
+    let file_list: String = facts
+        .files
+        .iter()
+        .take(20)
+        .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))
+        .collect::<Vec<_>>()
+        .join("\n");
     format!(
         "A code-review triage heuristic scored this diff at {score:.1}, which falls right on the boundary between the '{lower}' and '{upper}' review tiers — the heuristic itself is not confident here. \
         You are the tie-breaker: pick whichever tier actually fits the risk of this diff, based on what changed, not the score.\n\n\
@@ -51,11 +57,25 @@ fn build_prompt(facts: &DiffFacts, score: f64, lower: Tier, upper: Tier) -> Stri
 /// `None`, and the caller keeps the heuristic's own tier — an unreachable or
 /// confused classifier should never be able to silently escalate or
 /// downgrade a review.
-pub fn classify_ambiguous_tier(backend: &dyn AgentBackend, facts: &DiffFacts, score: f64, lower: Tier, upper: Tier, model: &str, cwd: &Path) -> Option<Tier> {
+pub fn classify_ambiguous_tier(
+    backend: &dyn AgentBackend,
+    facts: &DiffFacts,
+    score: f64,
+    lower: Tier,
+    upper: Tier,
+    model: &str,
+    cwd: &Path,
+) -> Option<Tier> {
     classify_ambiguous_tier_with_usage(backend, facts, (score, (lower, upper)), model, cwd).0
 }
 
-pub fn classify_ambiguous_tier_with_usage(backend: &dyn AgentBackend, facts: &DiffFacts, boundary: (f64, (Tier, Tier)), model: &str, cwd: &Path) -> (Option<Tier>, Usage, u64) {
+pub fn classify_ambiguous_tier_with_usage(
+    backend: &dyn AgentBackend,
+    facts: &DiffFacts,
+    boundary: (f64, (Tier, Tier)),
+    model: &str,
+    cwd: &Path,
+) -> (Option<Tier>, Usage, u64) {
     let (score, (lower, upper)) = boundary;
     let request = InvokeRequest {
         prompt: build_prompt(facts, score, lower, upper),
@@ -66,7 +86,9 @@ pub fn classify_ambiguous_tier_with_usage(backend: &dyn AgentBackend, facts: &Di
         cwd: cwd.to_path_buf(),
     };
 
-    let Ok(invoked) = backend.invoke(&request) else { return (None, Usage::default(), 0) };
+    let Ok(invoked) = backend.invoke(&request) else {
+        return (None, Usage::default(), 0);
+    };
     let tier = extract_last_fenced_block(&invoked.final_text)
         .and_then(|block| serde_json::from_str::<ClassifierVerdict>(block).ok())
         .and_then(|verdict| parse_tier(&verdict.tier))
@@ -87,7 +109,11 @@ mod tests {
             repo_root: "/repo".into(),
             base_ref: "main~1".into(),
             head_ref: "main".into(),
-            files: vec![FileChange { path: "src/main.go".into(), additions: 5, deletions: 0 }],
+            files: vec![FileChange {
+                path: "src/main.go".into(),
+                additions: 5,
+                deletions: 0,
+            }],
             languages: HashMap::from([("go".to_string(), 1)]),
             sensitive_path_hit: false,
             sensitive_paths: vec![],
@@ -106,7 +132,11 @@ mod tests {
     impl AgentBackend for ScriptedBackend {
         fn invoke(&self, _req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
             match self.response.borrow_mut().take() {
-                Some(Ok(text)) => Ok(InvokeResult { final_text: text, usage: Default::default(), wall_ms: 1 }),
+                Some(Ok(text)) => Ok(InvokeResult {
+                    final_text: text,
+                    usage: Default::default(),
+                    wall_ms: 1,
+                }),
                 Some(Err(err)) => Err(err),
                 None => anyhow::bail!("no scripted response configured"),
             }
@@ -115,22 +145,54 @@ mod tests {
 
     #[test]
     fn picks_the_classified_tier_when_it_is_one_of_the_two_candidates() {
-        let backend = ScriptedBackend { response: RefCell::new(Some(Ok("```json\n{\"tier\": \"standard\"}\n```".to_string()))) };
-        let tier = classify_ambiguous_tier(&backend, &make_facts(), 22.0, Tier::Quick, Tier::Standard, "haiku", Path::new("/repo"));
+        let backend = ScriptedBackend {
+            response: RefCell::new(Some(Ok(
+                "```json\n{\"tier\": \"standard\"}\n```".to_string()
+            ))),
+        };
+        let tier = classify_ambiguous_tier(
+            &backend,
+            &make_facts(),
+            22.0,
+            Tier::Quick,
+            Tier::Standard,
+            "haiku",
+            Path::new("/repo"),
+        );
         assert_eq!(tier, Some(Tier::Standard));
     }
 
     #[test]
     fn fails_soft_to_none_on_invoke_error() {
-        let backend = ScriptedBackend { response: RefCell::new(Some(Err(anyhow::anyhow!("process failed")))) };
-        let tier = classify_ambiguous_tier(&backend, &make_facts(), 22.0, Tier::Quick, Tier::Standard, "haiku", Path::new("/repo"));
+        let backend = ScriptedBackend {
+            response: RefCell::new(Some(Err(anyhow::anyhow!("process failed")))),
+        };
+        let tier = classify_ambiguous_tier(
+            &backend,
+            &make_facts(),
+            22.0,
+            Tier::Quick,
+            Tier::Standard,
+            "haiku",
+            Path::new("/repo"),
+        );
         assert_eq!(tier, None);
     }
 
     #[test]
     fn fails_soft_to_none_on_malformed_response() {
-        let backend = ScriptedBackend { response: RefCell::new(Some(Ok("not json at all".to_string()))) };
-        let tier = classify_ambiguous_tier(&backend, &make_facts(), 22.0, Tier::Quick, Tier::Standard, "haiku", Path::new("/repo"));
+        let backend = ScriptedBackend {
+            response: RefCell::new(Some(Ok("not json at all".to_string()))),
+        };
+        let tier = classify_ambiguous_tier(
+            &backend,
+            &make_facts(),
+            22.0,
+            Tier::Quick,
+            Tier::Standard,
+            "haiku",
+            Path::new("/repo"),
+        );
         assert_eq!(tier, None);
     }
 
@@ -139,8 +201,18 @@ mod tests {
         // The classifier was only asked to choose between quick/standard —
         // a "deep" answer would be an escalation it wasn't authorized to
         // make, so this must fail soft rather than honor it.
-        let backend = ScriptedBackend { response: RefCell::new(Some(Ok("```json\n{\"tier\": \"deep\"}\n```".to_string()))) };
-        let tier = classify_ambiguous_tier(&backend, &make_facts(), 22.0, Tier::Quick, Tier::Standard, "haiku", Path::new("/repo"));
+        let backend = ScriptedBackend {
+            response: RefCell::new(Some(Ok("```json\n{\"tier\": \"deep\"}\n```".to_string()))),
+        };
+        let tier = classify_ambiguous_tier(
+            &backend,
+            &make_facts(),
+            22.0,
+            Tier::Quick,
+            Tier::Standard,
+            "haiku",
+            Path::new("/repo"),
+        );
         assert_eq!(tier, None);
     }
 }

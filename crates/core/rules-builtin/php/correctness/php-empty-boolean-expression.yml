@@ -1,0 +1,27 @@
+id: php-empty-boolean-expression
+language: Php
+category: correctness
+severity: info
+message: This empty call checks an expression that already evaluates to a boolean.
+metadata:
+  subcategory: [language.expressions]
+  references:
+    - https://www.php.net/manual/en/function.empty.php
+note: >-
+  Negate the expression directly to make the boolean check explicit.
+rule:
+  all:
+    - kind: function_call_expression
+    - has:
+        field: function
+        kind: name
+        regex: '^(?i:empty)$'
+    - has:
+        field: arguments
+        has:
+          kind: argument
+          has:
+            kind: binary_expression
+            has:
+              field: operator
+              regex: '^(?:&&|\|\|)$'

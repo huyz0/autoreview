@@ -193,9 +193,17 @@ fn empty() {
 "#;
         let findings = analyze_file("vec.rs", source);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some(super::UNINITIALIZED_LEN.id));
-        assert_eq!(findings[0].meta.as_ref().unwrap()["subcategory"][0], "memory.initialization");
-        assert!(findings[0].related_locations.as_ref().unwrap()[0].snippet.contains("with_capacity"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some(super::UNINITIALIZED_LEN.id)
+        );
+        assert_eq!(
+            findings[0].meta.as_ref().unwrap()["subcategory"][0],
+            "memory.initialization"
+        );
+        assert!(findings[0].related_locations.as_ref().unwrap()[0]
+            .snippet
+            .contains("with_capacity"));
     }
 
     #[test]
@@ -230,7 +238,13 @@ fn captured() {
 "#;
         let findings = analyze_file("prefix.rs", source);
         assert_eq!(findings.len(), 2, "{findings:#?}");
-        assert_eq!(findings.iter().map(|finding| finding.location.range.start_line).collect::<Vec<_>>(), [7, 13]);
+        assert_eq!(
+            findings
+                .iter()
+                .map(|finding| finding.location.range.start_line)
+                .collect::<Vec<_>>(),
+            [7, 13]
+        );
     }
 
     #[test]

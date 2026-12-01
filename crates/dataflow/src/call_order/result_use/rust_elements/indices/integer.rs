@@ -4,7 +4,9 @@ use crate::lower::rust::element_access::parse_u128_digits;
 
 use super::fixed_cast::{FixedType, FixedValue};
 
-const INTEGER_TYPES: [&str; 12] = ["usize", "isize", "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128"];
+const INTEGER_TYPES: [&str; 12] = [
+    "usize", "isize", "u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128",
+];
 
 #[derive(Clone, Copy)]
 enum CastSource {
@@ -26,11 +28,22 @@ pub(super) struct Integer {
 
 pub(super) fn literal(node: Node<'_>, source: &[u8]) -> Option<Integer> {
     let spelling = node.utf8_text(source).ok()?;
-    let (digits, cast_source) = INTEGER_TYPES.into_iter().find_map(|suffix| {
-        Some((spelling.strip_suffix(suffix)?, CastSource::TypedLiteral(source_max(suffix)?)))
-    }).unwrap_or((spelling, CastSource::InferredLiteral));
+    let (digits, cast_source) = INTEGER_TYPES
+        .into_iter()
+        .find_map(|suffix| {
+            Some((
+                spelling.strip_suffix(suffix)?,
+                CastSource::TypedLiteral(source_max(suffix)?),
+            ))
+        })
+        .unwrap_or((spelling, CastSource::InferredLiteral));
     let number = parse_u128_digits(digits)?;
-    Some(Integer { bits: number, fits_i8: i8::try_from(number).is_ok(), cast_source, ..Integer::plain(0) })
+    Some(Integer {
+        bits: number,
+        fits_i8: i8::try_from(number).is_ok(),
+        cast_source,
+        ..Integer::plain(0)
+    })
 }
 
 fn source_max(ty: &str) -> Option<u128> {
@@ -43,16 +56,28 @@ fn source_max(ty: &str) -> Option<u128> {
 
 impl Integer {
     fn plain(bits: usize) -> Self {
-        Self { bits: bits as u128, complemented: false, fits_i8: i8::try_from(bits).is_ok(), cast_source: CastSource::Computed }
+        Self {
+            bits: bits as u128,
+            complemented: false,
+            fits_i8: i8::try_from(bits).is_ok(),
+            cast_source: CastSource::Computed,
+        }
     }
 
     pub(super) fn index(self) -> Option<usize> {
-        (!self.complemented).then(|| usize::try_from(self.bits).ok()).flatten()
+        (!self.complemented)
+            .then(|| usize::try_from(self.bits).ok())
+            .flatten()
     }
 
     pub(super) fn complement(self) -> Option<Self> {
         u16::try_from(self.bits).ok()?;
-        Some(Self { complemented: !self.complemented, fits_i8: false, cast_source: CastSource::Computed, ..self })
+        Some(Self {
+            complemented: !self.complemented,
+            fits_i8: false,
+            cast_source: CastSource::Computed,
+            ..self
+        })
     }
 
     pub(super) fn with_annotation(mut self, ty: &str) -> Self {
@@ -85,7 +110,11 @@ impl Integer {
         let mut result = match operator {
             "&" | "|" | "^" => self.bitwise(operator, right)?,
             "<<" | ">>" => self.shift(operator, right)?,
-            _ => Self::plain(usize::from(arithmetic(operator, self.portable()?, right.portable()?)?)),
+            _ => Self::plain(usize::from(arithmetic(
+                operator,
+                self.portable()?,
+                right.portable()?,
+            )?)),
         };
         result.fits_i8 &= self.fits_i8 && right.fits_i8;
         Some(result)
@@ -104,18 +133,32 @@ impl Integer {
         let left_bits = self.low_bits()?;
         let right_bits = right.low_bits()?;
         let (bits, complemented) = match operator {
-            "&" => (left_bits & right_bits, self.complemented & right.complemented),
-            "|" => (left_bits | right_bits, self.complemented | right.complemented),
-            _ => (left_bits ^ right_bits, self.complemented ^ right.complemented),
+            "&" => (
+                left_bits & right_bits,
+                self.complemented & right.complemented,
+            ),
+            "|" => (
+                left_bits | right_bits,
+                self.complemented | right.complemented,
+            ),
+            _ => (
+                left_bits ^ right_bits,
+                self.complemented ^ right.complemented,
+            ),
         };
         let bits = if complemented { !bits } else { bits };
-        Some(Self { complemented, ..Self::plain(usize::from(bits)) })
+        Some(Self {
+            complemented,
+            ..Self::plain(usize::from(bits))
+        })
     }
 
     fn shift(self, operator: &str, right: Self) -> Option<Self> {
         let left = self.portable()?;
         let amount = u32::try_from(right.index()?).ok()?;
-        if !right.fits_i8 || amount >= u16::BITS { return None; }
+        if !right.fits_i8 || amount >= u16::BITS {
+            return None;
+        }
         // Widen before shifting so truncation on a 16-bit target cannot hide set bits.
         let bits = match operator {
             "<<" => u16::try_from(u32::from(left) << amount).ok()?,
@@ -158,7 +201,9 @@ mod tests {
             (">>", 32_768, 15, Some(1)),
             (">>", 1, 16, None),
         ] {
-            let result = Integer::plain(left).binary(operator, Integer::plain(right)).and_then(Integer::index);
+            let result = Integer::plain(left)
+                .binary(operator, Integer::plain(right))
+                .and_then(Integer::index);
             assert_eq!(result, expected, "{left} {operator} {right}");
         }
     }

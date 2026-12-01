@@ -1,0 +1,21 @@
+id: python-flask-request-origin-to-generated-redirect
+language: Python
+category: security
+severity: warning
+kind: taint
+message: The generated URL in this Flask redirect can use the origin of the incoming request. Use a relative endpoint URL or generate the link from a fixed application origin.
+note: >-
+  Prefer a relative URL when redirecting to a route in the same application.
+  When an absolute URL is necessary, set a trusted host, port, and scheme
+  for outbound links. Check incoming Host validation separately.
+metadata:
+  cwe: ["CWE-601"]
+  subcategory: ["network.redirect"]
+  references:
+    - https://flask.palletsprojects.com/en/stable/web-security/#host-header-validation
+    - https://flask.palletsprojects.com/en/stable/api/#flask.Flask.url_for
+sources:
+  - read: flask.url_for.request_origin
+sinks:
+  - call: flask.response.redirect_location
+    argPositions: [0]

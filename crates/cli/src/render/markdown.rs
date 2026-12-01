@@ -26,8 +26,15 @@ fn severity_label(s: Severity) -> &'static str {
 
 fn render_finding(f: &Finding) -> String {
     let mut out = String::new();
-    let rule = f.source.rule_id.as_deref().unwrap_or(f.source.tool.as_str());
-    out.push_str(&format!("#### {} — `{}:{}`\n\n", f.title, f.location.path, f.location.range.start_line));
+    let rule = f
+        .source
+        .rule_id
+        .as_deref()
+        .unwrap_or(f.source.tool.as_str());
+    out.push_str(&format!(
+        "#### {} — `{}:{}`\n\n",
+        f.title, f.location.path, f.location.range.start_line
+    ));
     out.push_str(&format!("- **Source:** {} (`{}`)\n", f.source.tool, rule));
     out.push_str(&format!("- **Category:** {}\n", f.category));
     out.push_str(&format!("- **Confidence:** {:.0}%\n", f.confidence * 100.0));
@@ -57,7 +64,12 @@ fn render_spec_verdicts(verdicts: &[CriterionResult]) -> String {
     let mut out = String::new();
     out.push_str("## Acceptance Criteria\n\n");
     for r in verdicts {
-        out.push_str(&format!("- {} **{}** — {}\n", verdict_marker(r.verdict), r.criterion, r.evidence));
+        out.push_str(&format!(
+            "- {} **{}** — {}\n",
+            verdict_marker(r.verdict),
+            r.criterion,
+            r.evidence
+        ));
     }
     out.push('\n');
     out
@@ -72,26 +84,48 @@ pub fn render_markdown(report: &ReviewReport) -> String {
 
     out.push_str("# Code Review Report\n\n");
     out.push_str(&format!("- **Repo:** `{}`\n", report.target.repo_root));
-    out.push_str(&format!("- **Diff:** `{}...{}`\n", report.target.base_ref, report.target.head_ref));
+    out.push_str(&format!(
+        "- **Diff:** `{}...{}`\n",
+        report.target.base_ref, report.target.head_ref
+    ));
     if let Some(commits) = &report.target.commits {
-        out.push_str(&format!("- **Commits:** `{}...{}`\n", commits.base, commits.head));
+        out.push_str(&format!(
+            "- **Commits:** `{}...{}`\n",
+            commits.base, commits.head
+        ));
     }
-    out.push_str(&format!("- **Run:** `{}` at {}\n", report.run_id, report.created_at));
+    out.push_str(&format!(
+        "- **Run:** `{}` at {}\n",
+        report.run_id, report.created_at
+    ));
     out.push_str(&format!(
         "- **Tier:** {} (score {:.1}){}\n",
         report.plan.tier,
         report.plan.score,
-        if report.plan.overrides.is_empty() { String::new() } else { format!(" — overrides: {}", report.plan.overrides.join(" ")) }
+        if report.plan.overrides.is_empty() {
+            String::new()
+        } else {
+            format!(" — overrides: {}", report.plan.overrides.join(" "))
+        }
     ));
     out.push_str(&format!(
         "- **Files changed:** {} (+{}/-{})\n",
-        report.target.diff_stats.files, report.target.diff_stats.additions, report.target.diff_stats.deletions
+        report.target.diff_stats.files,
+        report.target.diff_stats.additions,
+        report.target.diff_stats.deletions
     ));
     if report.costs.total.input_tokens > 0 || report.costs.total.output_tokens > 0 {
-        let usd = report.costs.total.usd.map(|u| format!(", ${u:.4}")).unwrap_or_default();
+        let usd = report
+            .costs
+            .total
+            .usd
+            .map(|u| format!(", ${u:.4}"))
+            .unwrap_or_default();
         out.push_str(&format!(
             "- **Cost:** {} input / {} output tokens, {}ms wall time{usd}\n",
-            report.costs.total.input_tokens, report.costs.total.output_tokens, report.costs.total.wall_ms
+            report.costs.total.input_tokens,
+            report.costs.total.output_tokens,
+            report.costs.total.wall_ms
         ));
     }
     out.push('\n');
@@ -102,7 +136,10 @@ pub fn render_markdown(report: &ReviewReport) -> String {
             out.push_str(&format!("- {condition}\n"));
         }
         for gap in &report.analysis_coverage {
-            out.push_str(&format!("- {} ({}): {}\n", gap.analyzer, gap.reason, gap.detail));
+            out.push_str(&format!(
+                "- {} ({}): {}\n",
+                gap.analyzer, gap.reason, gap.detail
+            ));
         }
         out.push('\n');
     }
@@ -127,7 +164,9 @@ pub fn render_markdown(report: &ReviewReport) -> String {
     out.push_str("| Severity | Count |\n|---|---|\n");
     let mut by_severity: BTreeMap<u8, (Severity, usize)> = BTreeMap::new();
     for f in &report.findings {
-        let entry = by_severity.entry(severity_rank(f.severity)).or_insert((f.severity, 0));
+        let entry = by_severity
+            .entry(severity_rank(f.severity))
+            .or_insert((f.severity, 0));
         entry.1 += 1;
     }
     for (severity, count) in by_severity.values() {
@@ -148,11 +187,25 @@ pub fn render_markdown(report: &ReviewReport) -> String {
     out.push_str("## Findings\n\n");
     let mut grouped: BTreeMap<u8, Vec<&Finding>> = BTreeMap::new();
     for f in &report.findings {
-        grouped.entry(severity_rank(f.severity)).or_default().push(f);
+        grouped
+            .entry(severity_rank(f.severity))
+            .or_default()
+            .push(f);
     }
     for (_, mut findings) in grouped {
-        findings.sort_by(|a, b| a.location.path.cmp(&b.location.path).then(a.location.range.start_line.cmp(&b.location.range.start_line)));
-        out.push_str(&format!("### {} ({})\n\n", severity_label(findings[0].severity), findings.len()));
+        findings.sort_by(|a, b| {
+            a.location.path.cmp(&b.location.path).then(
+                a.location
+                    .range
+                    .start_line
+                    .cmp(&b.location.range.start_line),
+            )
+        });
+        out.push_str(&format!(
+            "### {} ({})\n\n",
+            severity_label(findings[0].severity),
+            findings.len()
+        ));
         for f in findings {
             out.push_str(&render_finding(f));
         }
@@ -162,7 +215,13 @@ pub fn render_markdown(report: &ReviewReport) -> String {
         out.push_str(&format!("## Suppressed ({})\n\n", report.suppressed.len()));
         out.push_str("Findings suppressed as duplicates or below-confidence — kept for audit, not shown above.\n\n");
         for s in &report.suppressed {
-            out.push_str(&format!("- `{}` at {}:{} — {:?}\n", s.finding.title, s.finding.location.path, s.finding.location.range.start_line, s.reason));
+            out.push_str(&format!(
+                "- `{}` at {}:{} — {:?}\n",
+                s.finding.title,
+                s.finding.location.path,
+                s.finding.location.range.start_line,
+                s.reason
+            ));
         }
     }
 

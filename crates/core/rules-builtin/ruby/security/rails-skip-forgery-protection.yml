@@ -1,0 +1,35 @@
+id: ruby-rails-skip-forgery-protection
+language: Ruby
+category: security
+severity: warning
+message: This Rails controller skips forgery protection. Keep CSRF checks enabled for actions that use browser credentials or cookies. If a separate token-authenticated API requires an exception, scope it to those actions.
+metadata:
+  cwe: [CWE-352]
+  confidence: HIGH
+  references:
+    - https://api.rubyonrails.org/classes/ActionController/RequestForgeryProtection/ClassMethods.html
+rule:
+  all:
+    - any:
+        - pattern: skip_forgery_protection($$$ARGS)
+        - pattern: 'skip_before_action :verify_authenticity_token, $$$ARGS'
+        - pattern: 'skip_before_action :verify_authenticity_token'
+        - all:
+            - pattern: skip_forgery_protection
+            - inside:
+                kind: body_statement
+    - inside:
+        kind: class
+        has:
+          kind: superclass
+          regex: '^<\s*(?:::)?(?:ActionController::Base|(?:\w+::)*ApplicationController)$'
+        stopBy: end
+    - not:
+        inside:
+          any:
+            - kind: method
+            - kind: singleton_method
+          stopBy: end
+note: >-
+  A webhook that intentionally bypasses CSRF should independently authenticate
+  requests and avoid accepting browser sessions for the affected action.

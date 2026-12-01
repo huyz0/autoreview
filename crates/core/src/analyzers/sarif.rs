@@ -10,7 +10,9 @@
 
 use std::path::Path;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 fn map_level(level: Option<&str>) -> Severity {
     match level {
@@ -26,21 +28,55 @@ fn map_level(level: Option<&str>) -> Severity {
 /// Parses a SARIF 2.1.0 document (already read into a string) into
 /// `AgentFinding`s. Pure and I/O-free so it's trivially testable against
 /// literal SARIF fixtures without needing a real installed analyzer.
-pub fn parse_sarif_document(json: &str, tool_name_override: Option<&str>) -> anyhow::Result<Vec<AgentFinding>> {
+pub fn parse_sarif_document(
+    json: &str,
+    tool_name_override: Option<&str>,
+) -> anyhow::Result<Vec<AgentFinding>> {
     let doc: serde_json::Value = serde_json::from_str(json)?;
     let mut findings = Vec::new();
 
-    for run in doc.get("runs").and_then(|v| v.as_array()).into_iter().flatten() {
-        let driver_name = run.get("tool").and_then(|t| t.get("driver")).and_then(|d| d.get("name")).and_then(|n| n.as_str()).unwrap_or("sarif");
+    for run in doc
+        .get("runs")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let driver_name = run
+            .get("tool")
+            .and_then(|t| t.get("driver"))
+            .and_then(|d| d.get("name"))
+            .and_then(|n| n.as_str())
+            .unwrap_or("sarif");
         let tool = tool_name_override.unwrap_or(driver_name).to_string();
 
-        for result in run.get("results").and_then(|v| v.as_array()).into_iter().flatten() {
-            let rule_id = result.get("ruleId").and_then(|v| v.as_str()).map(str::to_string);
+        for result in run
+            .get("results")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let rule_id = result
+                .get("ruleId")
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
             let level = result.get("level").and_then(|v| v.as_str());
-            let message = result.get("message").and_then(|m| m.get("text")).and_then(|v| v.as_str()).unwrap_or("(no message)").to_string();
-            let category = result.get("properties").and_then(|p| p.get("category")).and_then(|v| v.as_str()).unwrap_or("correctness").to_string();
+            let message = result
+                .get("message")
+                .and_then(|m| m.get("text"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("(no message)")
+                .to_string();
+            let category = result
+                .get("properties")
+                .and_then(|p| p.get("category"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("correctness")
+                .to_string();
 
-            let location = result.get("locations").and_then(|v| v.as_array()).and_then(|locs| locs.first());
+            let location = result
+                .get("locations")
+                .and_then(|v| v.as_array())
+                .and_then(|locs| locs.first());
             let Some(physical) = location.and_then(|l| l.get("physicalLocation")) else {
                 // A result with no physical location can't be placed in a
                 // diff-anchored review — skip it rather than fabricating a
@@ -48,19 +84,46 @@ pub fn parse_sarif_document(json: &str, tool_name_override: Option<&str>) -> any
                 // be mapped cleanly" behavior.
                 continue;
             };
-            let Some(path) = physical.get("artifactLocation").and_then(|a| a.get("uri")).and_then(|v| v.as_str()) else { continue };
-            let start_line = physical.get("region").and_then(|r| r.get("startLine")).and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            let Some(path) = physical
+                .get("artifactLocation")
+                .and_then(|a| a.get("uri"))
+                .and_then(|v| v.as_str())
+            else {
+                continue;
+            };
+            let start_line = physical
+                .get("region")
+                .and_then(|r| r.get("startLine"))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1) as u32;
 
-            let title = rule_id.clone().map(|id| id.replace(['-', '_'], " ")).unwrap_or_else(|| tool.clone());
+            let title = rule_id
+                .clone()
+                .map(|id| id.replace(['-', '_'], " "))
+                .unwrap_or_else(|| tool.clone());
 
             findings.push(AgentFinding {
-                source: FindingSource { kind: FindingSourceKind::Analyzer, tool: tool.clone(), rule_id, aspect: None, backend: None },
+                source: FindingSource {
+                    kind: FindingSourceKind::Analyzer,
+                    tool: tool.clone(),
+                    rule_id,
+                    aspect: None,
+                    backend: None,
+                },
                 category,
                 severity: map_level(level),
                 confidence: 1.0,
                 title,
                 message,
-                location: Location { path: path.to_string(), range: LocationRange { start_line, ..Default::default() }, snippet: String::new(), side: Side::New },
+                location: Location {
+                    path: path.to_string(),
+                    range: LocationRange {
+                        start_line,
+                        ..Default::default()
+                    },
+                    snippet: String::new(),
+                    side: Side::New,
+                },
                 related_locations: None,
                 suggestion: None,
                 tags: None,
@@ -77,10 +140,17 @@ pub fn parse_sarif_document(json: &str, tool_name_override: Option<&str>) -> any
 /// `changed_files` (results on files outside the current diff aren't
 /// actionable in a diff review) — the same "scope to what changed" behavior
 /// as the ast-grep and golangci-lint adapters.
-pub fn ingest_sarif_file(sarif_path: &Path, changed_files: &[String], tool_name_override: Option<&str>) -> anyhow::Result<Vec<AgentFinding>> {
+pub fn ingest_sarif_file(
+    sarif_path: &Path,
+    changed_files: &[String],
+    tool_name_override: Option<&str>,
+) -> anyhow::Result<Vec<AgentFinding>> {
     let text = std::fs::read_to_string(sarif_path)?;
     let all = parse_sarif_document(&text, tool_name_override)?;
-    Ok(all.into_iter().filter(|f| changed_files.iter().any(|c| c == &f.location.path)).collect())
+    Ok(all
+        .into_iter()
+        .filter(|f| changed_files.iter().any(|c| c == &f.location.path))
+        .collect())
 }
 
 #[cfg(test)]
@@ -110,10 +180,17 @@ mod tests {
 
     #[test]
     fn parses_a_well_formed_result_into_a_finding() {
-        let findings = parse_sarif_document(&sample_sarif("error", "no-unused-vars", "src/a.ts", 12), None).unwrap();
+        let findings = parse_sarif_document(
+            &sample_sarif("error", "no-unused-vars", "src/a.ts", 12),
+            None,
+        )
+        .unwrap();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].source.tool, "eslint");
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("no-unused-vars"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("no-unused-vars")
+        );
         assert_eq!(findings[0].location.path, "src/a.ts");
         assert_eq!(findings[0].location.range.start_line, 12);
         assert_eq!(findings[0].severity, Severity::High);
@@ -135,7 +212,8 @@ mod tests {
 
     #[test]
     fn respects_a_tool_name_override() {
-        let findings = parse_sarif_document(&sample_sarif("warning", "x", "a.ts", 1), Some("detekt")).unwrap();
+        let findings =
+            parse_sarif_document(&sample_sarif("warning", "x", "a.ts", 1), Some("detekt")).unwrap();
         assert_eq!(findings[0].source.tool, "detekt");
     }
 

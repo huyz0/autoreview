@@ -1,0 +1,39 @@
+id: python-lambda-event-to-shell
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value reaches the shell command in {sink_call}. Use a fixed executable and pass validated data in a separate argument list.
+note: >-
+  Validate the event fields. Map allowed operation names to fixed executables
+  and pass data to subprocess.run as arguments with shell disabled.
+metadata:
+  cwe: ["CWE-78"]
+  subcategory: ["injection.command"]
+  references:
+    - https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html
+    - https://docs.python.org/3/library/os.html#os.system
+    - https://docs.python.org/3/library/subprocess.html#security-considerations
+    - https://docs.python.org/3/library/asyncio-subprocess.html#asyncio.create_subprocess_shell
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - callRegex: '^os\.system$'
+    argPositions: [0]
+  - callRegex: '^os\.popen$'
+    argPositions: [0]
+    argKeywords: [cmd]
+  - callRegex: '^asyncio\.(subprocess\.)?create_subprocess_shell$'
+    argPositions: [0]
+    argKeywords: [cmd]
+    argumentShape: scalar
+  - callRegex: '^asyncio\.loop\.subprocess_shell$'
+    argPositions: [1]
+    argKeywords: [cmd]
+    argumentShape: scalar
+  - callRegex: '^subprocess\.(Popen|run|call|check_call|check_output)$'
+    argPositions: [0]
+    argKeywords: [args]
+    argumentShape: first-sequence-element
+    whenKeywords:
+      shell: true

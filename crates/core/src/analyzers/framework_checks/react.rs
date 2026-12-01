@@ -1,11 +1,12 @@
 mod interval;
 mod listener;
+pub(super) mod migration;
 
 use std::collections::HashSet;
 
-use super::{children, descendants, location, text, AgentFinding, Node, Rule};
-use super::web::{binding_nodes, first_argument, named_imports};
 use super::web::node_calls::NodeCalls;
+use super::web::{binding_nodes, first_argument, named_imports};
+use super::{children, descendants, location, text, AgentFinding, Node, Rule};
 
 pub(super) const INTERVAL_RULE: Rule = Rule {
     id: "react-use-effect-interval-not-cleared",
@@ -26,33 +27,47 @@ pub(super) const LISTENER_RULE: Rule = Rule {
 };
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    let mut findings = migration::inspect(path, source, root);
     if !source.contains("react") {
-        return Vec::new();
+        return findings;
     }
     let hooks = imported_hooks(root, source);
     let check_timers = !hooks.is_empty() && !timer_bindings_shadowed(root, source);
-    let listener = source.contains("addEventListener").then(|| (
-        NodeCalls::new(root, source), listener::Bindings::new(root, source),
-    ));
+    let listener = source.contains("addEventListener").then(|| {
+        (
+            NodeCalls::new(root, source),
+            listener::Bindings::new(root, source),
+        )
+    });
     if !check_timers && listener.is_none() {
-        return Vec::new();
+        return findings;
     }
-    let mut findings = Vec::new();
     for call in descendants(root).filter(|node| node.kind() == "call_expression") {
-        let Some(function) = call.child_by_field_name("function") else { continue };
-        let Some(body) = first_argument(call).and_then(callback_body) else { continue };
+        let Some(function) = call.child_by_field_name("function") else {
+            continue;
+        };
+        let Some(body) = first_argument(call).and_then(callback_body) else {
+            continue;
+        };
         if check_timers && hooks.contains(&text(function, source)) {
             for (acquire, exit) in interval::findings(body, source) {
                 findings.push(INTERVAL_RULE.finding(
-                    location(path, exit, source), vec![location(path, acquire, source)],
+                    location(path, exit, source),
+                    vec![location(path, acquire, source)],
                 ));
             }
         }
         if let Some((calls, bindings)) = &listener {
             if calls.resolve(call, &["react"]) == Some(("react", "useEffect")) {
                 for (register, mismatch) in listener::findings(body, bindings) {
-                    let related = mismatch.map(|_| location(path, register, source)).into_iter().collect();
-                    findings.push(LISTENER_RULE.finding(location(path, mismatch.unwrap_or(register), source), related));
+                    let related = mismatch
+                        .map(|_| location(path, register, source))
+                        .into_iter()
+                        .collect();
+                    findings.push(LISTENER_RULE.finding(
+                        location(path, mismatch.unwrap_or(register), source),
+                        related,
+                    ));
                 }
             }
         }
@@ -70,14 +85,17 @@ fn imported_hooks<'s>(root: Node<'_>, source: &'s str) -> HashSet<&'s str> {
 fn timer_bindings_shadowed(root: Node<'_>, source: &str) -> bool {
     ["setInterval", "clearInterval"].into_iter().any(|name| {
         shadowed(root, source, name)
-            || children(root).filter(|part| part.kind() == "import_statement")
+            || children(root)
+                .filter(|part| part.kind() == "import_statement")
                 .flat_map(descendants)
                 .any(|node| node.kind() == "identifier" && text(node, source) == name)
     })
 }
 
 fn shadowed(root: Node<'_>, source: &str, name: &str) -> bool {
-    descendants(root).flat_map(binding_nodes).any(|node| text(node, source) == name)
+    descendants(root)
+        .flat_map(binding_nodes)
+        .any(|node| text(node, source) == name)
 }
 
 fn callback_body(node: Node<'_>) -> Option<Node<'_>> {

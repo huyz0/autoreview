@@ -30,6 +30,7 @@ pub(in crate::analyzers::framework_checks::java) struct Type {
     pub interfaces: Vec<String>,
     pub is_interface: bool,
     pub methods: Vec<Method>,
+    receiver_names: HashSet<String>,
     pub transaction: Option<Transaction>,
 }
 
@@ -109,6 +110,40 @@ impl Hierarchy {
             .get(&declaration.start_byte())
     }
 
+    pub fn ancestor_can_shadow(&self, owner: &Type, name: &str) -> bool {
+        let mut examined = HashSet::new();
+        let mut owners = vec![owner];
+        while let Some(current) = owners.pop() {
+            if !examined.insert(&current.name) {
+                continue;
+            }
+            for parent in current.superclass.iter().chain(&current.interfaces) {
+                if let Some(resolved) = self.named(current, parent) {
+                    if resolved.receiver_names.contains(name) {
+                        return true;
+                    }
+                    owners.push(resolved);
+                    continue;
+                }
+                let canonical = self.canonical(current, parent);
+                let unqualified_core = canonical.is_none()
+                    && current.wildcards.is_empty()
+                    && matches!(parent.as_str(), "Runnable" | "Cloneable");
+                match canonical.as_deref() {
+                    Some(
+                        "java.lang.Object"
+                        | "java.lang.Runnable"
+                        | "java.lang.Cloneable"
+                        | "java.io.Serializable",
+                    ) => {}
+                    _ if unqualified_core => {}
+                    _ => return true,
+                }
+            }
+        }
+        false
+    }
+
     pub fn aspectj_enabled(&self, java: &Java<'_>) -> bool {
         self.aspectj_paths.contains(java.path)
     }
@@ -132,7 +167,7 @@ impl Hierarchy {
         self.source_name(owner, raw).or_else(|| standard_type(raw))
     }
 
-    fn source_name(&self, owner: &Type, raw: &str) -> Option<String> {
+    pub fn source_name(&self, owner: &Type, raw: &str) -> Option<String> {
         for name in owner.local_names(raw) {
             if self.names.contains_key(&name) {
                 return Some(name);
@@ -162,6 +197,7 @@ fn standard_type(raw: &str) -> Option<String> {
             | "Long"
             | "Float"
             | "Double"
+            | "System"
     ) {
         return Some(format!("java.lang.{raw}"));
     }
@@ -215,13 +251,35 @@ impl Type {
                 .filter(|node| node.kind() == "method_declaration")
                 .filter_map(|node| Method::parse(java, node, is_interface))
                 .collect(),
+            receiver_names: class_members(declaration)
+                .flat_map(|member| {
+                    if member.kind() == "enum_body_declarations" {
+                        children(member).collect()
+                    } else {
+                        vec![member]
+                    }
+                })
+                .flat_map(|member| match member.kind() {
+                    "field_declaration" | "constant_declaration" => children(member)
+                        .filter(|node| node.kind() == "variable_declarator")
+                        .filter_map(|node| java.field(node, "name"))
+                        .collect(),
+                    _ if is_type(member) => java.field(member, "name").into_iter().collect(),
+                    _ => Vec::new(),
+                })
+                .map(str::to_owned)
+                .collect(),
             transaction: transaction(java, declaration),
         }
     }
 }
 
 impl Method {
-    pub(in crate::analyzers::framework_checks::java) fn parse(java: &Java<'_>, node: Node<'_>, interface: bool) -> Option<Self> {
+    pub(in crate::analyzers::framework_checks::java) fn parse(
+        java: &Java<'_>,
+        node: Node<'_>,
+        interface: bool,
+    ) -> Option<Self> {
         let params = node.child_by_field_name("parameters")?;
         let parameters = type_children(params)
             .filter(|part| part.kind() != "receiver_parameter")
@@ -234,7 +292,9 @@ impl Method {
             generic: node.child_by_field_name("type_parameters").is_some(),
             visibility: visibility(node, interface),
             is_static: modifiers(node).any(|modifier| modifier.kind() == "static"),
-            return_type: node.child_by_field_name("type").and_then(|node| simple_type(java, node)),
+            return_type: node
+                .child_by_field_name("type")
+                .and_then(|node| simple_type(java, node)),
             is_final: modifiers(node).any(|modifier| modifier.kind() == "final"),
             location: java.location(node),
             start: node.start_byte(),
@@ -298,7 +358,10 @@ fn transaction(java: &Java<'_>, node: Node<'_>) -> Option<Transaction> {
     })
 }
 
-pub(in crate::analyzers::framework_checks::java) fn type_key(java: &Java<'_>, declaration: Node<'_>) -> Option<String> {
+pub(in crate::analyzers::framework_checks::java) fn type_key(
+    java: &Java<'_>,
+    declaration: Node<'_>,
+) -> Option<String> {
     let mut hierarchy = vec![java.field(declaration, "name")?];
     let mut parent = declaration.parent()?;
     while matches!(parent.kind(), "class_body" | "interface_body") {

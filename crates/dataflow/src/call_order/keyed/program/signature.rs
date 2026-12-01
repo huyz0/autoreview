@@ -1,6 +1,6 @@
 use crate::lower::site::{children, identifier};
-use tree_sitter::Node;
 use std::collections::BTreeSet;
+use tree_sitter::Node;
 
 pub(super) struct Export {
     pub(super) name: String,
@@ -11,12 +11,14 @@ pub(super) struct Export {
 
 pub(super) fn export(node: Node<'_>, source: &[u8], name: String) -> Export {
     let parent = node.parent();
-    let owner = rust_associated_owner(node, source).or_else(|| parent
-        .filter(|parent| matches!(parent.kind(), "class_body" | "interface_body" | "enum_body"))
-        .and_then(|parent| parent.parent())
-        .and_then(|parent| parent.child_by_field_name("name"))
-        .and_then(|name| name.utf8_text(source).ok())
-        .map(str::to_owned));
+    let owner = rust_associated_owner(node, source).or_else(|| {
+        parent
+            .filter(|parent| matches!(parent.kind(), "class_body" | "interface_body" | "enum_body"))
+            .and_then(|parent| parent.parent())
+            .and_then(|parent| parent.child_by_field_name("name"))
+            .and_then(|name| name.utf8_text(source).ok())
+            .map(str::to_owned)
+    });
     let visible = is_visible(node, source, &name, owner.is_some());
     let default = parent.is_some_and(|parent| {
         parent.kind() == "export_statement"
@@ -24,11 +26,18 @@ pub(super) fn export(node: Node<'_>, source: &[u8], name: String) -> Export {
                 .children(&mut parent.walk())
                 .any(|node| node.kind() == "default")
     });
-    Export { name, owner, visible, default }
+    Export {
+        name,
+        owner,
+        visible,
+        default,
+    }
 }
 
 fn is_visible(node: Node<'_>, source: &[u8], name: &str, associated: bool) -> bool {
-    if node.kind() == "function_item" { return rust_function_visible(node, source, associated); }
+    if node.kind() == "function_item" {
+        return rust_function_visible(node, source, associated);
+    }
     let parent = node.parent();
     let signature = node
         .child_by_field_name("name")
@@ -54,16 +63,25 @@ fn is_visible(node: Node<'_>, source: &[u8], name: &str, associated: bool) -> bo
 }
 
 fn rust_function_visible(node: Node<'_>, source: &[u8], associated: bool) -> bool {
-    let visibility = children(node).find(|child| child.kind() == "visibility_modifier")
+    let visibility = children(node)
+        .find(|child| child.kind() == "visibility_modifier")
         .and_then(|visibility| visibility.utf8_text(source).ok());
-    if associated { visibility.is_some_and(|value| matches!(value, "pub" | "pub(crate)")) }
-    else { visibility.is_some() }
+    if associated {
+        visibility.is_some_and(|value| matches!(value, "pub" | "pub(crate)"))
+    } else {
+        visibility.is_some()
+    }
 }
 
 fn web_value_visible(parent: Option<Node<'_>>) -> bool {
-    parent.is_some_and(|parent| parent.kind() == "export_statement"
-        || (parent.kind() == "variable_declarator"
-            && parent.parent().and_then(|node| node.parent()).is_some_and(|node| node.kind() == "export_statement")))
+    parent.is_some_and(|parent| {
+        parent.kind() == "export_statement"
+            || (parent.kind() == "variable_declarator"
+                && parent
+                    .parent()
+                    .and_then(|node| node.parent())
+                    .is_some_and(|node| node.kind() == "export_statement"))
+    })
 }
 
 pub(super) fn candidate(node: Node<'_>, source: &[u8]) -> Option<String> {
@@ -79,7 +97,9 @@ pub(super) fn candidate(node: Node<'_>, source: &[u8]) -> Option<String> {
             owner.kind(),
             "source_file" | "program" | "export_statement" | "class_body"
         ),
-        "function_item" => owner.kind() == "source_file" || rust_associated_owner(node, source).is_some(),
+        "function_item" => {
+            owner.kind() == "source_file" || rust_associated_owner(node, source).is_some()
+        }
         _ => false,
     };
     if !local_owner
@@ -103,28 +123,65 @@ pub(super) fn candidate(node: Node<'_>, source: &[u8]) -> Option<String> {
 // Trait dispatch, generic implementations and conditional declarations need
 // additional type and configuration evidence before they can be resolved.
 fn rust_associated_owner(node: Node<'_>, source: &[u8]) -> Option<String> {
-    if node.kind() != "function_item" || has_attributes(node) || node.child_by_field_name("type_parameters").is_some() { return None; }
-    let body = node.parent().filter(|parent| parent.kind() == "declaration_list")?;
-    let implementation = body.parent().filter(|parent| parent.kind() == "impl_item")?;
-    if implementation.parent()?.kind() != "source_file" || implementation.child_by_field_name("trait").is_some()
-        || implementation.child_by_field_name("type_parameters").is_some() || has_attributes(implementation)
-        || children(implementation).any(|child| child.kind() == "where_clause") { return None; }
-    let ty = implementation.child_by_field_name("type").filter(|ty| ty.kind() == "type_identifier")?;
+    if node.kind() != "function_item"
+        || has_attributes(node)
+        || node.child_by_field_name("type_parameters").is_some()
+    {
+        return None;
+    }
+    let body = node
+        .parent()
+        .filter(|parent| parent.kind() == "declaration_list")?;
+    let implementation = body
+        .parent()
+        .filter(|parent| parent.kind() == "impl_item")?;
+    if implementation.parent()?.kind() != "source_file"
+        || implementation.child_by_field_name("trait").is_some()
+        || implementation
+            .child_by_field_name("type_parameters")
+            .is_some()
+        || has_attributes(implementation)
+        || children(implementation).any(|child| child.kind() == "where_clause")
+    {
+        return None;
+    }
+    let ty = implementation
+        .child_by_field_name("type")
+        .filter(|ty| ty.kind() == "type_identifier")?;
     Some(ty.utf8_text(source).ok()?.to_owned())
 }
 
 pub(super) fn local_rust_associated_owner(node: Node<'_>, source: &[u8]) -> Option<String> {
     let owner = rust_associated_owner(node, source)?;
     let root = node.parent()?.parent()?.parent()?;
-    let matching: Vec<_> = children(root).filter(|item| item.child_by_field_name("name")
-        .and_then(|name| name.utf8_text(source).ok()) == Some(owner.as_str())).collect();
+    let matching: Vec<_> = children(root)
+        .filter(|item| {
+            item.child_by_field_name("name")
+                .and_then(|name| name.utf8_text(source).ok())
+                == Some(owner.as_str())
+        })
+        .collect();
     matches!(matching.as_slice(), [item] if matches!(item.kind(), "struct_item" | "enum_item")
-        && !has_attributes(*item) && item.child_by_field_name("type_parameters").is_none()).then_some(owner)
+        && !has_attributes(*item) && item.child_by_field_name("type_parameters").is_none())
+    .then_some(owner)
 }
 
-pub(super) fn record_local_types(root: Node<'_>, source: &[u8], unit: usize, types: &mut BTreeSet<(usize, String)>) {
-    for item in children(root).filter(|item| matches!(item.kind(), "struct_item" | "enum_item" | "trait_item" | "type_item")) {
-        if let Some(name) = item.child_by_field_name("name").and_then(|name| name.utf8_text(source).ok()) {
+pub(super) fn record_local_types(
+    root: Node<'_>,
+    source: &[u8],
+    unit: usize,
+    types: &mut BTreeSet<(usize, String)>,
+) {
+    for item in children(root).filter(|item| {
+        matches!(
+            item.kind(),
+            "struct_item" | "enum_item" | "trait_item" | "type_item"
+        )
+    }) {
+        if let Some(name) = item
+            .child_by_field_name("name")
+            .and_then(|name| name.utf8_text(source).ok())
+        {
             types.insert((unit, name.to_owned()));
         }
     }
@@ -133,33 +190,65 @@ pub(super) fn record_local_types(root: Node<'_>, source: &[u8], unit: usize, typ
 /// Whether outer Rust attributes immediately precede an item.
 pub fn has_attributes(node: Node<'_>) -> bool {
     std::iter::successors(node.prev_named_sibling(), |node| node.prev_named_sibling())
-        .take_while(|node| matches!(node.kind(), "attribute_item" | "line_comment" | "block_comment"))
+        .take_while(|node| {
+            matches!(
+                node.kind(),
+                "attribute_item" | "line_comment" | "block_comment"
+            )
+        })
         .any(|node| node.kind() == "attribute_item")
 }
 
 fn web_binding_name(node: Node<'_>, source: &[u8]) -> Option<String> {
-    if node.has_error() || node.children(&mut node.walk()).any(|child| child.kind() == "async") {
-        return None;
-    }
-    if let Some(export) = node.parent().filter(|parent| parent.kind() == "export_statement") {
-        return export.children(&mut export.walk()).any(|child| child.kind() == "default").then(|| "default".to_owned());
-    }
-    let binding = node.parent().filter(|parent| parent.kind() == "variable_declarator")?;
-    let declaration = binding.parent().filter(|parent| parent.kind() == "lexical_declaration")?;
-    if binding.child_by_field_name("value") != Some(node)
-        || !declaration.children(&mut declaration.walk()).any(|child| child.kind() == "const")
-        || !declaration.parent().is_some_and(|parent| matches!(parent.kind(), "program" | "export_statement"))
+    if node.has_error()
+        || node
+            .children(&mut node.walk())
+            .any(|child| child.kind() == "async")
     {
         return None;
     }
-    let name = binding.child_by_field_name("name").filter(|name| identifier(*name))?;
+    if let Some(export) = node
+        .parent()
+        .filter(|parent| parent.kind() == "export_statement")
+    {
+        return export
+            .children(&mut export.walk())
+            .any(|child| child.kind() == "default")
+            .then(|| "default".to_owned());
+    }
+    let binding = node
+        .parent()
+        .filter(|parent| parent.kind() == "variable_declarator")?;
+    let declaration = binding
+        .parent()
+        .filter(|parent| parent.kind() == "lexical_declaration")?;
+    if binding.child_by_field_name("value") != Some(node)
+        || !declaration
+            .children(&mut declaration.walk())
+            .any(|child| child.kind() == "const")
+        || !declaration
+            .parent()
+            .is_some_and(|parent| matches!(parent.kind(), "program" | "export_statement"))
+    {
+        return None;
+    }
+    let name = binding
+        .child_by_field_name("name")
+        .filter(|name| identifier(*name))?;
     Some(name.utf8_text(source).ok()?.to_owned())
 }
 
 pub(super) fn parameters(node: Node<'_>, source: &[u8]) -> Option<Vec<String>> {
     if node.kind() == "arrow_function" {
         if let Some(parameter) = node.child_by_field_name("parameter") {
-            return identifier(parameter).then(|| parameter.utf8_text(source).ok().map(|name| vec![name.to_owned()])).flatten();
+            return identifier(parameter)
+                .then(|| {
+                    parameter
+                        .utf8_text(source)
+                        .ok()
+                        .map(|name| vec![name.to_owned()])
+                })
+                .flatten();
         }
     }
     let list = node
@@ -195,7 +284,11 @@ fn parameter_name(parameter: Node<'_>) -> Option<Node<'_>> {
     }
     if !matches!(
         parameter.kind(),
-        "parameter" | "formal_parameter" | "required_parameter" | "optional_parameter" | "parameter_declaration"
+        "parameter"
+            | "formal_parameter"
+            | "required_parameter"
+            | "optional_parameter"
+            | "parameter_declaration"
     ) {
         return None;
     }

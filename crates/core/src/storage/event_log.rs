@@ -32,7 +32,12 @@ pub fn events_from_report(report: &ReviewReport, host: &str) -> Vec<EventRecord>
         .map(|f| EventRecord {
             finding_fingerprint: f.fingerprints.primary.clone(),
             category: f.category.clone(),
-            rule_id_or_aspect: f.source.rule_id.clone().or_else(|| f.source.aspect.clone()).unwrap_or_else(|| f.source.tool.clone()),
+            rule_id_or_aspect: f
+                .source
+                .rule_id
+                .clone()
+                .or_else(|| f.source.aspect.clone())
+                .unwrap_or_else(|| f.source.tool.clone()),
             severity: format!("{:?}", f.severity).to_lowercase(),
             feedback: None,
             run_id: report.run_id.clone(),
@@ -46,7 +51,13 @@ pub fn events_from_report(report: &ReviewReport, host: &str) -> Vec<EventRecord>
 /// event, never a rewrite of the original finding's event (see the struct
 /// docs above), so a finding's full feedback history stays reconstructable by
 /// replaying the log in order.
-pub fn feedback_event(lookup: &crate::storage::FindingLookup, verdict: &str, run_id: &str, host: &str, timestamp: &str) -> EventRecord {
+pub fn feedback_event(
+    lookup: &crate::storage::FindingLookup,
+    verdict: &str,
+    run_id: &str,
+    host: &str,
+    timestamp: &str,
+) -> EventRecord {
     EventRecord {
         finding_fingerprint: lookup.fingerprint.clone(),
         category: lookup.category.clone(),
@@ -66,13 +77,21 @@ pub fn feedback_event(lookup: &crate::storage::FindingLookup, verdict: &str, run
 /// real merge. `date` is caller-supplied (e.g. "2026-07-12") rather than
 /// computed here, so this function has no wall-clock dependency and stays
 /// deterministic/testable.
-pub fn append_event_log(history_dir: &Path, date: &str, host: &str, events: &[EventRecord]) -> anyhow::Result<PathBuf> {
+pub fn append_event_log(
+    history_dir: &Path,
+    date: &str,
+    host: &str,
+    events: &[EventRecord],
+) -> anyhow::Result<PathBuf> {
     let events_dir = history_dir.join("events");
     std::fs::create_dir_all(&events_dir)?;
     let log_path = events_dir.join(format!("{date}-{host}.jsonl"));
 
     use std::io::Write;
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&log_path)?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)?;
     for event in events {
         writeln!(file, "{}", serde_json::to_string(event)?)?;
     }
@@ -85,7 +104,10 @@ mod tests {
     use autoreview_schema::Finding;
 
     fn make_report(findings: Vec<Finding>) -> ReviewReport {
-        ReviewReport { findings, ..autoreview_test_support::sample_review_report() }
+        ReviewReport {
+            findings,
+            ..autoreview_test_support::sample_review_report()
+        }
     }
 
     fn make_finding(fingerprint: &str, rule_id: Option<&str>, aspect: Option<&str>) -> Finding {
@@ -94,7 +116,11 @@ mod tests {
 
     #[test]
     fn maps_findings_to_events_with_no_feedback_at_write_time() {
-        let report = make_report(vec![make_finding("abc", Some("go-no-self-comparison"), None)]);
+        let report = make_report(vec![make_finding(
+            "abc",
+            Some("go-no-self-comparison"),
+            None,
+        )]);
         let events = events_from_report(&report, "test-host");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].finding_fingerprint, "abc");
@@ -118,8 +144,20 @@ mod tests {
         let report1 = make_report(vec![make_finding("a", Some("rule-a"), None)]);
         let report2 = make_report(vec![make_finding("b", Some("rule-b"), None)]);
 
-        let path1 = append_event_log(dir.path(), "2026-07-12", "host1", &events_from_report(&report1, "host1")).unwrap();
-        let path2 = append_event_log(dir.path(), "2026-07-12", "host1", &events_from_report(&report2, "host1")).unwrap();
+        let path1 = append_event_log(
+            dir.path(),
+            "2026-07-12",
+            "host1",
+            &events_from_report(&report1, "host1"),
+        )
+        .unwrap();
+        let path2 = append_event_log(
+            dir.path(),
+            "2026-07-12",
+            "host1",
+            &events_from_report(&report2, "host1"),
+        )
+        .unwrap();
         assert_eq!(path1, path2, "same date+host must append to the same file");
 
         let contents = std::fs::read_to_string(&path1).unwrap();
@@ -135,15 +173,34 @@ mod tests {
     fn different_hosts_on_the_same_date_get_separate_files() {
         let dir = tempfile::tempdir().unwrap();
         let report = make_report(vec![make_finding("a", Some("rule-a"), None)]);
-        let path_host1 = append_event_log(dir.path(), "2026-07-12", "host1", &events_from_report(&report, "host1")).unwrap();
-        let path_host2 = append_event_log(dir.path(), "2026-07-12", "host2", &events_from_report(&report, "host2")).unwrap();
+        let path_host1 = append_event_log(
+            dir.path(),
+            "2026-07-12",
+            "host1",
+            &events_from_report(&report, "host1"),
+        )
+        .unwrap();
+        let path_host2 = append_event_log(
+            dir.path(),
+            "2026-07-12",
+            "host2",
+            &events_from_report(&report, "host2"),
+        )
+        .unwrap();
         assert_ne!(path_host1, path_host2, "different hosts must never write to the same file — that's what makes team sync conflict-free");
     }
 
     #[test]
     fn feedback_event_carries_the_looked_up_fields_and_the_verdict() {
         use crate::storage::FindingLookup;
-        let lookup = FindingLookup { fingerprint: "abc".into(), category: "correctness".into(), severity: "medium".into(), rule_id_or_tool: "go-no-self-comparison".into(), title: "t".into(), message: "m".into() };
+        let lookup = FindingLookup {
+            fingerprint: "abc".into(),
+            category: "correctness".into(),
+            severity: "medium".into(),
+            rule_id_or_tool: "go-no-self-comparison".into(),
+            title: "t".into(),
+            message: "m".into(),
+        };
         let event = feedback_event(&lookup, "fp", "feedback", "host1", "2026-07-12T00:00:00Z");
         assert_eq!(event.finding_fingerprint, "abc");
         assert_eq!(event.category, "correctness");

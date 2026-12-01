@@ -1,0 +1,1 @@
+Bitwise.bxor(a, b)

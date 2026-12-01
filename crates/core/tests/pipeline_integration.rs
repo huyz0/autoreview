@@ -7,22 +7,40 @@
 
 use std::process::Command;
 
-use autoreview_core::{assign_fingerprints, collect_diff_facts, dedupe_exact, discover_manifests, load_config, plan_review, run_ast_grep, run_golangci_lint, to_finding, PlanOverrides};
+use autoreview_core::{
+    assign_fingerprints, collect_diff_facts, dedupe_exact, discover_manifests, load_config,
+    plan_review, run_ast_grep, run_golangci_lint, to_finding, PlanOverrides,
+};
 use autoreview_schema::Tier;
 use autoreview_test_support::init_repo_with_diff;
 
 fn ast_grep_available() -> bool {
-    Command::new("ast-grep").arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
+    Command::new("ast-grep")
+        .arg("--version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
 }
 
 fn golangci_lint_available() -> bool {
-    Command::new("golangci-lint").arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
+    Command::new("golangci-lint")
+        .arg("--version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
 }
 
 /// Runs Stage 0 through Stage 2 (no agent specialists — those need `claude`,
 /// covered separately) exactly as `autoreview diff` composes them, returning
 /// the deduped findings and the resulting plan for assertions.
-fn run_pipeline(repo_root: &std::path::Path, base: &str, head: &str) -> (Vec<autoreview_schema::Finding>, autoreview_schema::ReviewPlan) {
+fn run_pipeline(
+    repo_root: &std::path::Path,
+    base: &str,
+    head: &str,
+) -> (
+    Vec<autoreview_schema::Finding>,
+    autoreview_schema::ReviewPlan,
+) {
     let repo_root_str = repo_root.to_string_lossy().to_string();
     let config = load_config(&repo_root.join(".autoreview").join("config.yaml")).unwrap();
     let facts = collect_diff_facts(&repo_root_str, base, head, None).unwrap();
@@ -32,11 +50,23 @@ fn run_pipeline(repo_root: &std::path::Path, base: &str, head: &str) -> (Vec<aut
     let mut stage1 = Vec::new();
     stage1.extend(run_ast_grep(repo_root, &changed_paths, &[]).unwrap());
     stage1.extend(run_golangci_lint(repo_root, &changed_paths).unwrap());
-    stage1.extend(autoreview_core::run_symindex_check(repo_root, &changed_paths));
+    stage1.extend(autoreview_core::run_symindex_check(
+        repo_root,
+        &changed_paths,
+    ));
     let stage1_count = stage1.len();
-    let stage1_findings: Vec<_> = assign_fingerprints(stage1).into_iter().map(to_finding).collect();
+    let stage1_findings: Vec<_> = assign_fingerprints(stage1)
+        .into_iter()
+        .map(to_finding)
+        .collect();
 
-    let plan = plan_review(&facts, &config, &skills, stage1_count, PlanOverrides::default());
+    let plan = plan_review(
+        &facts,
+        &config,
+        &skills,
+        stage1_count,
+        PlanOverrides::default(),
+    );
     let dedupe_result = dedupe_exact(stage1_findings);
     (dedupe_result.findings, plan)
 }
@@ -60,13 +90,28 @@ fn seeded_bug_in_a_sensitive_path_surfaces_findings_and_escalates_tier() {
     let (findings, plan) = run_pipeline(repo.path(), "main~1", "main");
 
     assert!(
-        findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-no-self-comparison")),
+        findings
+            .iter()
+            .any(|f| f.source.rule_id.as_deref() == Some("go-no-self-comparison")),
         "expected the seeded self-comparison bug to be caught; findings were: {:?}",
-        findings.iter().map(|f| f.source.rule_id.clone()).collect::<Vec<_>>()
+        findings
+            .iter()
+            .map(|f| f.source.rule_id.clone())
+            .collect::<Vec<_>>()
     );
-    assert!(plan.signals.iter().any(|s| s.signal == "sensitivePathHit"), "auth/ path should trigger sensitivePathHit");
-    assert_ne!(plan.tier, Tier::Quick, "a sensitive-path hit plus a real analyzer finding should not stay at quick tier");
-    assert!(plan.specialists.iter().any(|s| s.aspect == "security"), "security specialist should be triggered by the sensitive path");
+    assert!(
+        plan.signals.iter().any(|s| s.signal == "sensitivePathHit"),
+        "auth/ path should trigger sensitivePathHit"
+    );
+    assert_ne!(
+        plan.tier,
+        Tier::Quick,
+        "a sensitive-path hit plus a real analyzer finding should not stay at quick tier"
+    );
+    assert!(
+        plan.specialists.iter().any(|s| s.aspect == "security"),
+        "security specialist should be triggered by the sensitive path"
+    );
 }
 
 #[test]
@@ -87,7 +132,14 @@ fn clean_diff_produces_no_findings_and_stays_at_quick_tier() {
 
     let (findings, plan) = run_pipeline(repo.path(), "main~1", "main");
 
-    assert!(findings.is_empty(), "expected no findings at all on genuinely clean code, got: {:?}", findings.iter().map(|f| (f.source.tool.clone(), f.title.clone())).collect::<Vec<_>>());
+    assert!(
+        findings.is_empty(),
+        "expected no findings at all on genuinely clean code, got: {:?}",
+        findings
+            .iter()
+            .map(|f| (f.source.tool.clone(), f.title.clone()))
+            .collect::<Vec<_>>()
+    );
     assert_eq!(plan.tier, Tier::Quick);
 }
 
@@ -105,10 +157,16 @@ fn a_deleted_file_in_the_diff_does_not_break_the_pipeline() {
     let repo = init_repo_with_diff(
         &[
             ("go.mod", "module example.com/test\n\ngo 1.21\n"),
-            ("main.go", "package main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n"),
+            (
+                "main.go",
+                "package main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n",
+            ),
             ("old.go", "package main\n\nfunc unused() {}\n"),
         ],
-        &[("removed-marker.go", "package main\n\n// this commit deletes old.go\n")],
+        &[(
+            "removed-marker.go",
+            "package main\n\n// this commit deletes old.go\n",
+        )],
         "delete old.go and add something else",
     );
     std::fs::remove_file(repo.path().join("old.go")).unwrap();
@@ -141,8 +199,13 @@ fn seeded_message_chain_surfaces_through_the_real_pipeline() {
     let (findings, _plan) = run_pipeline(repo.path(), "main~1", "main");
 
     assert!(
-        findings.iter().any(|f| f.source.rule_id.as_deref() == Some("message-chain")),
+        findings
+            .iter()
+            .any(|f| f.source.rule_id.as_deref() == Some("message-chain")),
         "expected the seeded message chain to be caught; findings were: {:?}",
-        findings.iter().map(|f| f.source.rule_id.clone()).collect::<Vec<_>>()
+        findings
+            .iter()
+            .map(|f| f.source.rule_id.clone())
+            .collect::<Vec<_>>()
     );
 }

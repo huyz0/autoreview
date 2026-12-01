@@ -13,14 +13,19 @@
 
 use std::path::Path;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 /// The nine bidi control characters golangci-lint's `bidichk` flags:
 /// embedding/override (U+202A-U+202E) and isolate (U+2066-U+2069) controls.
 /// Directional *marks* (U+200E LRM, U+200F RLM) are deliberately excluded —
 /// they don't reorder surrounding text the way these do, so including them
 /// would flag legitimate RTL-language comments/strings.
-const DANGEROUS_BIDI_CHARS: &[char] = &['\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'];
+const DANGEROUS_BIDI_CHARS: &[char] = &[
+    '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}',
+    '\u{2069}',
+];
 
 fn char_name(c: char) -> &'static str {
     match c {
@@ -61,7 +66,10 @@ fn make_finding(path: &str, line: u32, c: char) -> AgentFinding {
 /// Scans every changed file's current on-disk content for dangerous bidi
 /// control characters, one finding per occurrence. Binary/unreadable files
 /// are silently skipped (nothing to scan).
-pub fn run_bidi_control_character_check(repo_root: &Path, changed_files: &[String]) -> Vec<AgentFinding> {
+pub fn run_bidi_control_character_check(
+    repo_root: &Path,
+    changed_files: &[String],
+) -> Vec<AgentFinding> {
     changed_files
         .iter()
         .filter_map(|path| {
@@ -69,7 +77,11 @@ pub fn run_bidi_control_character_check(repo_root: &Path, changed_files: &[Strin
             let findings: Vec<AgentFinding> = content
                 .lines()
                 .enumerate()
-                .flat_map(|(idx, line)| line.chars().filter(|c| DANGEROUS_BIDI_CHARS.contains(c)).map(move |c| make_finding(path, (idx + 1) as u32, c)))
+                .flat_map(|(idx, line)| {
+                    line.chars()
+                        .filter(|c| DANGEROUS_BIDI_CHARS.contains(c))
+                        .map(move |c| make_finding(path, (idx + 1) as u32, c))
+                })
                 .collect();
             Some(findings)
         })
@@ -84,17 +96,28 @@ mod tests {
     #[test]
     fn flags_a_right_to_left_override_character() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\nfunc f() {\n\t// admin\u{202E} rekcah //\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\nfunc f() {\n\t// admin\u{202E} rekcah //\n}\n",
+        )
+        .unwrap();
         let findings = run_bidi_control_character_check(dir.path(), &["main.go".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("bidi-control-character"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("bidi-control-character")
+        );
         assert_eq!(findings[0].location.range.start_line, 4);
     }
 
     #[test]
     fn does_not_flag_plain_ascii_source() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\nfunc f() {\n\tprintln(\"hello\")\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\nfunc f() {\n\tprintln(\"hello\")\n}\n",
+        )
+        .unwrap();
         let findings = run_bidi_control_character_check(dir.path(), &["main.go".to_string()]);
         assert!(findings.is_empty(), "got: {findings:#?}");
     }
@@ -106,7 +129,11 @@ mod tests {
         // the flagged set does, so a comment using one for a legitimate
         // RTL-language annotation shouldn't be treated as an attack.
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\n// \u{200E}note\u{200F}\nfunc f() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\n// \u{200E}note\u{200F}\nfunc f() {}\n",
+        )
+        .unwrap();
         let findings = run_bidi_control_character_check(dir.path(), &["main.go".to_string()]);
         assert!(findings.is_empty(), "got: {findings:#?}");
     }
@@ -114,16 +141,27 @@ mod tests {
     #[test]
     fn flags_every_dangerous_character_in_the_flagged_set() {
         let dir = tempfile::tempdir().unwrap();
-        let content: String = DANGEROUS_BIDI_CHARS.iter().map(|c| format!("// {c}\n")).collect();
+        let content: String = DANGEROUS_BIDI_CHARS
+            .iter()
+            .map(|c| format!("// {c}\n"))
+            .collect();
         std::fs::write(dir.path().join("main.go"), &content).unwrap();
         let findings = run_bidi_control_character_check(dir.path(), &["main.go".to_string()]);
-        assert_eq!(findings.len(), DANGEROUS_BIDI_CHARS.len(), "got: {findings:#?}");
+        assert_eq!(
+            findings.len(),
+            DANGEROUS_BIDI_CHARS.len(),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn works_across_any_file_extension_not_just_go() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("Main.java"), "class Main {\n    // admin\u{202E} rekcah //\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("Main.java"),
+            "class Main {\n    // admin\u{202E} rekcah //\n}\n",
+        )
+        .unwrap();
         let findings = run_bidi_control_character_check(dir.path(), &["Main.java".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
     }

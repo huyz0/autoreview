@@ -9,6 +9,8 @@
 //!   documented limitation — a seed only carries finding *descriptions*,
 //!   not source code, so bench cannot invent fixtures itself). Runs the
 //!   drafted rule via the real `ast-grep` binary.
+//!   A `tests/expectations.yaml` manifest checks every finding line in each
+//!   listed fixture, including extra matches in a positive fixture.
 //! - **FP smoke test**: real, against a random sample of the *current
 //!   repo's* source files — no history-store dependency needed, so this one
 //!   is fully available today. Simplified from the plan's "<0.1% line-match
@@ -53,10 +55,13 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
 use autoreview_langsupport::{language_for_path, Language};
+use serde::Deserialize;
 
 use crate::analyzers::rule_pack::{run_ast_grep_scan, write_rule_file};
+
+mod exact;
+pub use exact::ExactFixtureResult;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelfTestResult {
@@ -68,7 +73,10 @@ pub struct SelfTestResult {
 
 impl SelfTestResult {
     pub fn passed(&self) -> bool {
-        self.positive_total > 0 && self.negative_total > 0 && self.positive_matched == self.positive_total && self.negative_matched == 0
+        self.positive_total > 0
+            && self.negative_total > 0
+            && self.positive_matched == self.positive_total
+            && self.negative_matched == 0
     }
 }
 
@@ -89,7 +97,8 @@ const FP_SAMPLE_CAP: usize = 40;
 
 impl FpSmokeResult {
     pub fn passed(&self) -> bool {
-        self.sampled_files == 0 || (self.matched_files as f64 / self.sampled_files as f64) <= MAX_FP_MATCH_RATE
+        self.sampled_files == 0
+            || (self.matched_files as f64 / self.sampled_files as f64) <= MAX_FP_MATCH_RATE
     }
 }
 
@@ -109,6 +118,7 @@ pub enum BenchVerdict {
 pub struct BenchReport {
     pub cluster_id: String,
     pub self_test: Option<SelfTestResult>,
+    pub exact_self_test: Option<ExactFixtureResult>,
     pub fp_smoke: Option<FpSmokeResult>,
     pub historical_precision_skipped_reason: String,
     pub verdict: BenchVerdict,
@@ -117,32 +127,61 @@ pub struct BenchReport {
 #[derive(Debug, Deserialize)]
 struct RuleLanguage {
     language: String,
+    #[serde(default, rename = "typescriptOnly")]
+    typescript_only: bool,
+}
+
+fn scan_matches(
+    contents: &str,
+    paths: &[&str],
+    cwd: &Path,
+) -> anyhow::Result<Vec<serde_json::Value>> {
+    let temp_dir = tempfile::tempdir()?;
+    write_rule_file(&temp_dir.path().join("rules/candidate.yml"), contents)?;
+    run_ast_grep_scan(temp_dir.path(), cwd, paths)?
+        .ok_or_else(|| anyhow::anyhow!("ast-grep is required to benchmark a pattern rule"))
 }
 
 /// Runs `ast-grep scan` with exactly one rule file against a set of target
 /// files, returning the count of files with at least one match. Files that
 /// don't exist are skipped (mirrors `run_ast_grep`'s own tolerance).
-fn count_matching_files(rule_path: &Path, target_files: &[PathBuf], cwd: &Path) -> anyhow::Result<usize> {
+fn count_matching_files(
+    contents: &str,
+    target_files: &[PathBuf],
+    cwd: &Path,
+) -> anyhow::Result<usize> {
     let existing: Vec<&PathBuf> = target_files.iter().filter(|p| p.exists()).collect();
     if existing.is_empty() {
         return Ok(0);
     }
 
-    let temp_dir = tempfile::tempdir()?;
-    write_rule_file(&temp_dir.path().join("rules/candidate.yml"), &std::fs::read_to_string(rule_path)?)?;
-    let relative: Vec<String> = existing.iter().filter_map(|p| p.strip_prefix(cwd).ok().map(|rel| rel.to_string_lossy().to_string())).collect();
+    let relative: Vec<String> = existing
+        .iter()
+        .filter_map(|p| {
+            p.strip_prefix(cwd)
+                .ok()
+                .map(|rel| rel.to_string_lossy().to_string())
+        })
+        .collect();
     let paths: Vec<&str> = relative.iter().map(String::as_str).collect();
-    let matches = run_ast_grep_scan(temp_dir.path(), cwd, &paths)?
-        .ok_or_else(|| anyhow::anyhow!("ast-grep is required to benchmark a pattern rule"))?;
+    let matches = scan_matches(contents, &paths, cwd)?;
 
-    let matched_files: std::collections::HashSet<String> = matches.iter().filter_map(|m| m.get("file").and_then(|v| v.as_str()).map(str::to_string)).collect();
+    let matched_files: std::collections::HashSet<String> = matches
+        .iter()
+        .filter_map(|m| m.get("file").and_then(|v| v.as_str()).map(str::to_string))
+        .collect();
     Ok(matched_files.len())
 }
 
 fn list_fixture_files(dir: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
-    entries.filter_map(Result::ok).filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .map(|entry| entry.path()).collect()
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
+        .collect()
 }
 
 const SKIP_DIRS: &[&str] = &[".git", "vendor", "node_modules", "target", ".autoreview"];
@@ -153,7 +192,9 @@ fn sample_repo_files(repo_root: &Path, language: Language) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![repo_root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
@@ -168,14 +209,25 @@ fn sample_repo_files(repo_root: &Path, language: Language) -> Vec<PathBuf> {
     found
 }
 
-fn sample_file(entry: std::fs::DirEntry, language: Language, directories: &mut Vec<PathBuf>) -> Option<PathBuf> {
+fn sample_file(
+    entry: std::fs::DirEntry,
+    language: Language,
+    directories: &mut Vec<PathBuf>,
+) -> Option<PathBuf> {
     let kind = entry.file_type().ok()?;
     let path = entry.path();
-    if kind.is_dir() && !entry.file_name().to_str().is_some_and(|name| SKIP_DIRS.contains(&name)) {
+    if kind.is_dir()
+        && !entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| SKIP_DIRS.contains(&name))
+    {
         directories.push(path);
         return None;
     }
-    (kind.is_file() && language_for_path(&path).is_some_and(|actual| actual.matches_rule_language(language))).then_some(path)
+    (kind.is_file()
+        && language_for_path(&path).is_some_and(|actual| actual.matches_rule_language(language)))
+    .then_some(path)
 }
 
 /// Runs bench for one candidate cluster. `repo_root` is the repo whose
@@ -184,43 +236,74 @@ fn sample_file(entry: std::fs::DirEntry, language: Language, directories: &mut V
 /// `tests/negative` fixture directories a human has supplied.
 pub fn run_bench(repo_root: &Path, cluster_id: &str) -> anyhow::Result<BenchReport> {
     super::validate_rule_path_id(cluster_id)?;
-    let candidate_dir = repo_root.join(".autoreview").join("rules").join("candidates").join(cluster_id);
+    let candidate_dir = repo_root
+        .join(".autoreview")
+        .join("rules")
+        .join("candidates")
+        .join(cluster_id);
     let rule_path = candidate_dir.join("rule.yaml");
     if !rule_path.exists() {
-        anyhow::bail!("no drafted rule found at {} — run `autoreview rules mine` first", rule_path.display());
+        anyhow::bail!(
+            "no drafted rule found at {} — run `autoreview rules mine` first",
+            rule_path.display()
+        );
     }
     anyhow::ensure!(
-        rule_path.symlink_metadata()?.is_file() && rule_path.canonicalize()?.starts_with(repo_root.canonicalize()?),
+        rule_path.symlink_metadata()?.is_file()
+            && rule_path
+                .canonicalize()?
+                .starts_with(repo_root.canonicalize()?),
         "candidate YAML must be a regular file inside the repository"
     );
 
     let rule_contents = std::fs::read_to_string(&rule_path)?;
     let rule_meta: RuleLanguage = serde_yaml::from_str(&rule_contents)?;
-    let language = Language::from_rule_name(&rule_meta.language).ok_or_else(|| anyhow::anyhow!("unsupported rule language '{}'", rule_meta.language))?;
+    let language = Language::from_rule_name(&rule_meta.language)
+        .ok_or_else(|| anyhow::anyhow!("unsupported rule language '{}'", rule_meta.language))?;
 
-    let positive_files = list_fixture_files(&candidate_dir.join("tests").join("positive"));
-    let negative_files = list_fixture_files(&candidate_dir.join("tests").join("negative"));
-
-    let self_test = if positive_files.is_empty() || negative_files.is_empty() {
+    let tests = candidate_dir.join("tests");
+    let typescript_only = language == Language::TypeScript && rule_meta.typescript_only;
+    let exact_self_test = exact::run(&tests, repo_root, &rule_contents, language, typescript_only)?;
+    let self_test = if exact_self_test.is_some() {
         None
     } else {
-        let positive_matched = count_matching_files(&rule_path, &positive_files, repo_root)?;
-        let negative_matched = count_matching_files(&rule_path, &negative_files, repo_root)?;
-        Some(SelfTestResult { positive_total: positive_files.len(), positive_matched, negative_total: negative_files.len(), negative_matched })
+        let positive_files = list_fixture_files(&tests.join("positive"));
+        let negative_files = list_fixture_files(&tests.join("negative"));
+        if positive_files.is_empty() || negative_files.is_empty() {
+            None
+        } else {
+            let positive_matched =
+                count_matching_files(&rule_contents, &positive_files, repo_root)?;
+            let negative_matched =
+                count_matching_files(&rule_contents, &negative_files, repo_root)?;
+            Some(SelfTestResult {
+                positive_total: positive_files.len(),
+                positive_matched,
+                negative_total: negative_files.len(),
+                negative_matched,
+            })
+        }
     };
 
     let sampled = sample_repo_files(repo_root, language);
     let fp_smoke = if sampled.is_empty() {
         None
     } else {
-        let matched_files = count_matching_files(&rule_path, &sampled, repo_root)?;
-        Some(FpSmokeResult { sampled_files: sampled.len(), matched_files })
+        let matched_files = count_matching_files(&rule_contents, &sampled, repo_root)?;
+        Some(FpSmokeResult {
+            sampled_files: sampled.len(),
+            matched_files,
+        })
     };
 
-    let verdict = match &self_test {
+    let passed = exact_self_test
+        .as_ref()
+        .map(ExactFixtureResult::passed)
+        .or_else(|| self_test.as_ref().map(SelfTestResult::passed));
+    let verdict = match passed {
         None => BenchVerdict::NeedsFixtures,
-        Some(result) if !result.passed() => BenchVerdict::SelfTestFailed,
-        Some(_) => match &fp_smoke {
+        Some(false) => BenchVerdict::SelfTestFailed,
+        Some(true) => match &fp_smoke {
             Some(result) if !result.passed() => BenchVerdict::FailedFpSmoke,
             _ => BenchVerdict::Candidate,
         },
@@ -229,6 +312,7 @@ pub fn run_bench(repo_root: &Path, cluster_id: &str) -> anyhow::Result<BenchRepo
     Ok(BenchReport {
         cluster_id: cluster_id.to_string(),
         self_test,
+        exact_self_test,
         fp_smoke,
         historical_precision_skipped_reason: "not implemented yet — the evidence exists in retained run reports, but replaying a pattern against a one-line snippet parses a different AST than the finding came from, and only human-labelled findings carry ground truth (see this module's docs)".to_string(),
         verdict,
@@ -242,18 +326,35 @@ mod bench_tests {
     #[test]
     fn smoke_samples_use_the_full_rule_language_family() {
         let repo = tempfile::tempdir().unwrap();
-        for filename in ["foo.ts", "foo.tsx", "foo.mts", "foo.cts", "foo.mjs", "build.kts"] {
+        for filename in [
+            "foo.ts",
+            "foo.tsx",
+            "foo.mts",
+            "foo.cts",
+            "foo.mjs",
+            "build.kts",
+        ] {
             std::fs::write(repo.path().join(filename), "").unwrap();
         }
-        assert_eq!(sample_repo_files(repo.path(), Language::TypeScript).len(), 4);
+        assert_eq!(
+            sample_repo_files(repo.path(), Language::TypeScript).len(),
+            4
+        );
         assert_eq!(sample_repo_files(repo.path(), Language::Tsx).len(), 1);
-        assert_eq!(sample_repo_files(repo.path(), Language::JavaScript).len(), 1);
+        assert_eq!(
+            sample_repo_files(repo.path(), Language::JavaScript).len(),
+            1
+        );
         assert_eq!(sample_repo_files(repo.path(), Language::Kotlin).len(), 1);
     }
     use std::process::Command;
 
     fn ast_grep_available() -> bool {
-        Command::new("ast-grep").arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
+        Command::new("ast-grep")
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
     }
 
     fn write(path: &Path, content: &str) {
@@ -296,8 +397,14 @@ mod bench_tests {
         let dir = tempfile::tempdir().unwrap();
         let candidate_dir = dir.path().join(".autoreview/rules/candidates/c1");
         write_rule(&candidate_dir);
-        write(&candidate_dir.join("tests/positive/positive.go"), "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n");
-        write(&candidate_dir.join("tests/negative/negative.go"), "package main\n\nfunc f(x, y int) bool {\n\treturn x == y\n}\n");
+        write(
+            &candidate_dir.join("tests/positive/positive.go"),
+            "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n",
+        );
+        write(
+            &candidate_dir.join("tests/negative/negative.go"),
+            "package main\n\nfunc f(x, y int) bool {\n\treturn x == y\n}\n",
+        );
 
         let report = run_bench(dir.path(), "c1").unwrap();
         let self_test = report.self_test.unwrap();
@@ -314,8 +421,14 @@ mod bench_tests {
         let dir = tempfile::tempdir().unwrap();
         let candidate_dir = dir.path().join(".autoreview/rules/candidates/c1");
         write_rule(&candidate_dir);
-        write(&candidate_dir.join("tests/positive/positive.go"), "package main\n\nfunc f(x, y int) bool {\n\treturn x == y\n}\n");
-        write(&candidate_dir.join("tests/negative/negative.go"), "package main\n\nfunc f(x, y int) bool {\n\treturn x != y\n}\n");
+        write(
+            &candidate_dir.join("tests/positive/positive.go"),
+            "package main\n\nfunc f(x, y int) bool {\n\treturn x == y\n}\n",
+        );
+        write(
+            &candidate_dir.join("tests/negative/negative.go"),
+            "package main\n\nfunc f(x, y int) bool {\n\treturn x != y\n}\n",
+        );
 
         let report = run_bench(dir.path(), "c1").unwrap();
         assert_eq!(report.verdict, BenchVerdict::SelfTestFailed);
@@ -330,6 +443,62 @@ mod bench_tests {
         let candidate_dir = dir.path().join(".autoreview/rules/candidates/c1");
         write_rule(&candidate_dir);
         let report = run_bench(dir.path(), "c1").unwrap();
-        assert!(report.historical_precision_skipped_reason.contains("not implemented yet"), "got: {}", report.historical_precision_skipped_reason);
+        assert!(
+            report
+                .historical_precision_skipped_reason
+                .contains("not implemented yet"),
+            "got: {}",
+            report.historical_precision_skipped_reason
+        );
+    }
+
+    #[test]
+    fn exact_fixtures_detect_extra_matches_and_missed_lines_in_one_file() {
+        if !ast_grep_available() {
+            return;
+        }
+        let repo = tempfile::tempdir().unwrap();
+        let candidate = repo.path().join(".autoreview/rules/candidates/c1");
+        write_rule(&candidate);
+        let tests = candidate.join("tests");
+        write(&tests.join("cases/mixed.go"), "package main\nfunc f(x, y int) bool {\n if x == x || y == y { return true }\n return x == y\n}\n");
+        write(
+            &tests.join("cases/clean.go"),
+            "package main\nfunc g(x, y int) bool { return x != y }\n",
+        );
+        let manifest = tests.join("expectations.yaml");
+        write(&manifest, "cases/mixed.go: [3, 4]\ncases/clean.go: []\n");
+
+        let report = run_bench(repo.path(), "c1").unwrap();
+        assert_eq!(report.verdict, BenchVerdict::SelfTestFailed);
+        let test = report.exact_self_test.unwrap();
+        assert_eq!((test.expected, test.actual), (2, 2));
+        assert_eq!(test.missing, [(PathBuf::from("cases/mixed.go"), 4)]);
+        assert_eq!(test.unexpected, [(PathBuf::from("cases/mixed.go"), 3)]);
+
+        write(&manifest, "cases/mixed.go: [3, 3]\ncases/clean.go: []\n");
+        let report = run_bench(repo.path(), "c1").unwrap();
+        assert_eq!(report.verdict, BenchVerdict::Candidate);
+        assert!(report.exact_self_test.unwrap().passed());
+    }
+
+    #[test]
+    fn exact_fixtures_reject_uncheckable_expectations_before_scanning() {
+        let repo = tempfile::tempdir().unwrap();
+        let candidate = repo.path().join(".autoreview/rules/candidates/c1");
+        write_rule(&candidate);
+        let tests = candidate.join("tests");
+        write(&tests.join("fixture.go"), "package main\nfunc f() {}\n");
+        write(&tests.join("invalid.go"), "package main\nfunc f(\n");
+        for (content, expected) in [
+            ("../outside.go: [1]\n", "must be relative"),
+            ("fixture.go: [3]\n", "invalid expected line"),
+            ("fixture.go: []\n", "need at least one expected finding"),
+            ("invalid.go: [2]\n", "syntax error in fixture"),
+        ] {
+            write(&tests.join("expectations.yaml"), content);
+            let error = run_bench(repo.path(), "c1").unwrap_err();
+            assert!(error.to_string().contains(expected), "{error:#}");
+        }
     }
 }

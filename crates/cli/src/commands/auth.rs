@@ -10,7 +10,10 @@
 use std::io::Write;
 use std::path::Path;
 
-use autoreview_core::{CredentialStore, StoredVia, BITBUCKET_SERVICE, GITHUB_ACCOUNT, GITHUB_SERVICE, OPENAI_COMPAT_ACCOUNT, OPENAI_COMPAT_SERVICE};
+use autoreview_core::{
+    CredentialStore, StoredVia, BITBUCKET_SERVICE, GITHUB_ACCOUNT, GITHUB_SERVICE,
+    OPENAI_COMPAT_ACCOUNT, OPENAI_COMPAT_SERVICE,
+};
 
 /// The OAuth scope requested for GitHub's device flow — `repo` (not the
 /// narrower `public_repo`) since reading PR review comments on a private
@@ -38,8 +41,16 @@ fn print_status_line(line: &StatusLine) {
 
 fn github_status(store: &CredentialStore) -> anyhow::Result<StatusLine> {
     let logged_in = store.load(GITHUB_SERVICE, GITHUB_ACCOUNT)?.is_some();
-    let detail = if logged_in { "logged in".to_string() } else { "not logged in — run `autoreview auth login github`".to_string() };
-    Ok(StatusLine { provider: "github", ok: logged_in, detail })
+    let detail = if logged_in {
+        "logged in".to_string()
+    } else {
+        "not logged in — run `autoreview auth login github`".to_string()
+    };
+    Ok(StatusLine {
+        provider: "github",
+        ok: logged_in,
+        detail,
+    })
 }
 
 fn bitbucket_status(store: &CredentialStore) -> anyhow::Result<StatusLine> {
@@ -52,13 +63,27 @@ fn bitbucket_status(store: &CredentialStore) -> anyhow::Result<StatusLine> {
         (Some(email), true) => format!("logged in as {email}"),
         _ => "not logged in — run `autoreview auth login bitbucket`".to_string(),
     };
-    Ok(StatusLine { provider: "bitbucket", ok: logged_in, detail })
+    Ok(StatusLine {
+        provider: "bitbucket",
+        ok: logged_in,
+        detail,
+    })
 }
 
 fn openai_compatible_status(store: &CredentialStore) -> anyhow::Result<StatusLine> {
-    let logged_in = store.load(OPENAI_COMPAT_SERVICE, OPENAI_COMPAT_ACCOUNT)?.is_some();
-    let detail = if logged_in { "logged in".to_string() } else { "not logged in — run `autoreview auth login openai-compatible`".to_string() };
-    Ok(StatusLine { provider: "openai-compat", ok: logged_in, detail })
+    let logged_in = store
+        .load(OPENAI_COMPAT_SERVICE, OPENAI_COMPAT_ACCOUNT)?
+        .is_some();
+    let detail = if logged_in {
+        "logged in".to_string()
+    } else {
+        "not logged in — run `autoreview auth login openai-compatible`".to_string()
+    };
+    Ok(StatusLine {
+        provider: "openai-compat",
+        ok: logged_in,
+        detail,
+    })
 }
 
 /// Read-only by default — checks only whether a credential is present in
@@ -97,7 +122,9 @@ fn run_auth_login_bitbucket(email: Option<String>, token: Option<String>) -> any
         // an empty --token flag value and "no flag at all" both fall
         // through to the same interactive prompt rather than silently
         // trying an empty string against the real API.
-        _ => rpassword::prompt_password("Bitbucket API token (input hidden, create one at id.atlassian.com): ")?,
+        _ => rpassword::prompt_password(
+            "Bitbucket API token (input hidden, create one at id.atlassian.com): ",
+        )?,
     };
     if token.is_empty() {
         anyhow::bail!("no API token provided");
@@ -129,7 +156,8 @@ fn run_auth_login_github(repo_root: &Path) -> anyhow::Result<()> {
     };
 
     let mut stdout = std::io::stdout();
-    let token = autoreview_core::run_device_flow(&client_id, GITHUB_OAUTH_SCOPE, "curl", &mut stdout)?;
+    let token =
+        autoreview_core::run_device_flow(&client_id, GITHUB_OAUTH_SCOPE, "curl", &mut stdout)?;
     println!("Authorized.");
 
     let store = CredentialStore::open_default();
@@ -177,12 +205,20 @@ fn run_auth_login_openai_compatible(repo_root: &Path, token: Option<String>) -> 
     Ok(())
 }
 
-pub fn run_auth_login(repo_root: &Path, provider: &str, email: Option<String>, token: Option<String>) -> anyhow::Result<()> {
+pub fn run_auth_login(
+    repo_root: &Path,
+    provider: &str,
+    email: Option<String>,
+    token: Option<String>,
+) -> anyhow::Result<()> {
     match provider {
         "bitbucket" => run_auth_login_bitbucket(email, token),
         "github" => run_auth_login_github(repo_root),
         "openai-compatible" => run_auth_login_openai_compatible(repo_root, token),
-        other => anyhow::bail!("unknown or not-yet-supported provider '{other}' — expected one of: {}", KNOWN_LOGIN_PROVIDERS.join(", ")),
+        other => anyhow::bail!(
+            "unknown or not-yet-supported provider '{other}' — expected one of: {}",
+            KNOWN_LOGIN_PROVIDERS.join(", ")
+        ),
     }
 }
 
@@ -219,7 +255,10 @@ pub fn run_auth_logout(provider: &str) -> anyhow::Result<()> {
             println!("Removed the locally stored OpenAI-compatible API key.");
             println!("Note: this does NOT revoke the key on the provider's side — revoke it from that provider's own dashboard (e.g. openrouter.ai/keys) if you want to.");
         }
-        other => anyhow::bail!("unknown provider '{other}' — expected one of: {}", KNOWN_LOGIN_PROVIDERS.join(", ")),
+        other => anyhow::bail!(
+            "unknown provider '{other}' — expected one of: {}",
+            KNOWN_LOGIN_PROVIDERS.join(", ")
+        ),
     }
     Ok(())
 }

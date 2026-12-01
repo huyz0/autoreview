@@ -34,7 +34,12 @@ struct EmbeddingData {
 /// first (and for our single-input requests, only) embedding vector.
 pub fn parse_embedding_response(body: &str) -> anyhow::Result<Vec<f32>> {
     let parsed: EmbeddingResponse = serde_json::from_str(body)?;
-    parsed.data.into_iter().next().map(|d| d.embedding).ok_or_else(|| anyhow::anyhow!("embeddings response had no data entries"))
+    parsed
+        .data
+        .into_iter()
+        .next()
+        .map(|d| d.embedding)
+        .ok_or_else(|| anyhow::anyhow!("embeddings response had no data entries"))
 }
 
 /// Ceiling on a single embedding request. Much tighter than
@@ -48,12 +53,28 @@ const REQUEST_TIMEOUT_SECONDS: &str = "60";
 /// Fetches an embedding vector for `text` from a local OpenAI-compatible
 /// server. Same shell-out-via-curl shape as `LocalLlmBackend::invoke` —
 /// see that module's docs for why curl over an HTTP client crate.
-pub fn fetch_embedding(base_url: &str, model: &str, text: &str, curl_binary: &str) -> anyhow::Result<Vec<f32>> {
+pub fn fetch_embedding(
+    base_url: &str,
+    model: &str,
+    text: &str,
+    curl_binary: &str,
+) -> anyhow::Result<Vec<f32>> {
     let body = serde_json::json!({ "model": model, "input": text });
     let url = format!("{}/embeddings", base_url.trim_end_matches('/'));
 
     let output = Command::new(curl_binary)
-        .args(["-sS", "-X", "POST", &url, "--max-time", REQUEST_TIMEOUT_SECONDS, "-H", "Content-Type: application/json", "-d", "@-"])
+        .args([
+            "-sS",
+            "-X",
+            "POST",
+            &url,
+            "--max-time",
+            REQUEST_TIMEOUT_SECONDS,
+            "-H",
+            "Content-Type: application/json",
+            "-d",
+            "@-",
+        ])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -69,7 +90,14 @@ pub fn fetch_embedding(base_url: &str, model: &str, text: &str, curl_binary: &st
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!("embedding request failed: {}", if stderr.trim().is_empty() { "(no stderr captured)" } else { stderr.trim() });
+        anyhow::bail!(
+            "embedding request failed: {}",
+            if stderr.trim().is_empty() {
+                "(no stderr captured)"
+            } else {
+                stderr.trim()
+            }
+        );
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -103,9 +131,18 @@ pub fn embedding_to_bytes(embedding: &[f32]) -> Vec<u8> {
 /// (wrong byte length) rather than silently truncating/panicking.
 pub fn embedding_from_bytes(bytes: &[u8]) -> anyhow::Result<Vec<f32>> {
     if !bytes.len().is_multiple_of(4) {
-        anyhow::bail!("embedding blob length {} is not a multiple of 4 bytes", bytes.len());
+        anyhow::bail!(
+            "embedding blob length {} is not a multiple of 4 bytes",
+            bytes.len()
+        );
     }
-    Ok(bytes.as_chunks::<4>().0.iter().copied().map(f32::from_le_bytes).collect())
+    Ok(bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(f32::from_le_bytes)
+        .collect())
 }
 
 #[cfg(test)]

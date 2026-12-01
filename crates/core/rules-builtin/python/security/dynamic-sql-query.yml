@@ -1,0 +1,50 @@
+id: python-dynamic-sql-query
+language: Python
+kind: taint
+category: security
+severity: warning
+message: Dynamically constructed text reaches the SQL argument in {sink_call}. Use fixed SQL with separately bound values or safely compose identifiers.
+note: >-
+  Keep the statement fixed and pass values through the driver's named or positional
+  bindings. For table or column choices, use a server-controlled allowlist or the
+  driver's identifier composition API.
+metadata:
+  cwe: ["CWE-89"]
+  subcategory: ["injection.sql"]
+  references:
+    - https://www.psycopg.org/psycopg3/docs/api/sql.html
+    - https://docs.sqlalchemy.org/en/20/core/connections.html
+    - https://magicstack.github.io/asyncpg/current/api/index.html
+sources:
+  - read: python.string.dynamic
+sanitizers:
+  - callRegex: '^psycopg2?\.sql\.(Identifier|Literal|Placeholder)$'
+sinks:
+  - callRegex: '^psycopg(\.async_cursor|2?\.cursor|\.async_connection|\.connection)\.(execute|executemany)$'
+    argPositions: [0]
+    argKeywords: [query]
+    argumentShape: unbound
+  - callRegex: '^(aiopg\.async_cursor|pg8000\.cursor)\.(execute|executemany)$'
+    argPositions: [0]
+    argKeywords: [operation]
+    argumentShape: unbound
+  - callRegex: '^pg8000\.native\.connection\.(run|prepare)$'
+    argPositions: [0]
+    argKeywords: [sql]
+    argumentShape: unbound
+  - callRegex: '^asyncpg\.(connection|pool)\.(execute|fetch|fetchrow|fetchval|fetchmany|prepare|cursor|copy_from_query)$'
+    argPositions: [0]
+    argKeywords: [query]
+    argumentShape: unbound
+  - callRegex: '^asyncpg\.(connection|pool)\.executemany$'
+    argPositions: [0]
+    argKeywords: [command]
+    argumentShape: unbound
+  - callRegex: '^sqlalchemy\.(sql\.(expression\.)?)?text$'
+    argPositions: [0]
+    argKeywords: [text]
+    argumentShape: unbound
+  - callRegex: '^sqlalchemy\.(connection\.(execute|exec_driver_sql)|legacy_engine\.execute)$'
+    argPositions: [0]
+    argKeywords: [statement]
+    argumentShape: unbound

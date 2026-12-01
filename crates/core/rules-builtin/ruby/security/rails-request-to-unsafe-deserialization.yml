@@ -1,0 +1,25 @@
+id: ruby-rails-request-to-unsafe-deserialization
+language: Ruby
+kind: taint
+category: security
+severity: error
+message: Rails request data reaches the serialized data argument of {sink_call}. Parse a data-only format and validate the resulting fields.
+note: >-
+  Parse JSON or use Psych.safe_load with a restrictive type list. Validate the
+  decoded fields before use. Reserve object deserialization for input produced
+  and controlled by a trusted process.
+metadata:
+  cwe: [CWE-502]
+  subcategory: [deserialization.unsafe]
+  references:
+    - https://guides.rubyonrails.org/action_controller_overview.html
+    - https://docs.ruby-lang.org/en/master/Marshal.html
+    - https://docs.ruby-lang.org/en/master/Psych.html
+    - https://github.com/ohler55/oj/blob/develop/pages/Security.md
+sources:
+  - read: rails.params
+  - read: rails.cookies
+  - read: rails.request.env
+sinks:
+  - callRegex: '^(Marshal\.(load|restore)|(Psych|YAML)\.unsafe_load|Oj\.object_load)$'
+    argPositions: [0]

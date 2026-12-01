@@ -58,10 +58,24 @@ impl AgentBackend for OpenAiCompatibleBackend {
         });
 
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
-        let auth_config = CurlAuthConfig::bearer(&self.api_key).map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?;
+        let auth_config = CurlAuthConfig::bearer(&self.api_key)
+            .map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?;
         let config_path = auth_config.path().display().to_string();
         let output = Command::new(&self.curl_binary)
-            .args(["-sS", "-X", "POST", &url, "--max-time", REQUEST_TIMEOUT_SECONDS, "-H", "Content-Type: application/json", "--config", &config_path, "-d", "@-"])
+            .args([
+                "-sS",
+                "-X",
+                "POST",
+                &url,
+                "--max-time",
+                REQUEST_TIMEOUT_SECONDS,
+                "-H",
+                "Content-Type: application/json",
+                "--config",
+                &config_path,
+                "-d",
+                "@-",
+            ])
             .current_dir(&req.cwd)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -79,13 +93,24 @@ impl AgentBackend for OpenAiCompatibleBackend {
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("openai-compatible request failed: {}", if stderr.trim().is_empty() { "(no stderr captured)" } else { stderr.trim() });
+            anyhow::bail!(
+                "openai-compatible request failed: {}",
+                if stderr.trim().is_empty() {
+                    "(no stderr captured)"
+                } else {
+                    stderr.trim()
+                }
+            );
         }
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let (final_text, usage) = parse_chat_completion_response(&stdout)
             .map_err(|err| anyhow::anyhow!("openai-compatible response did not match the OpenAI chat-completions contract: {err}\nraw response: {}", truncate(&stdout, 500)))?;
-        Ok(InvokeResult { final_text, usage, wall_ms })
+        Ok(InvokeResult {
+            final_text,
+            usage,
+            wall_ms,
+        })
     }
 }
 
@@ -104,7 +129,9 @@ pub fn openai_compatible_available(base_url: &str, api_key: &str, curl_binary: &
     if api_key.is_empty() {
         return false;
     }
-    let Ok(auth_config) = CurlAuthConfig::bearer(api_key) else { return false };
+    let Ok(auth_config) = CurlAuthConfig::bearer(api_key) else {
+        return false;
+    };
     let config_path = auth_config.path().display().to_string();
     let mut command = Command::new(curl_binary);
     command.args(["--config", &config_path]);
@@ -114,7 +141,10 @@ pub fn openai_compatible_available(base_url: &str, api_key: &str, curl_binary: &
 fn run_curl_with_status(args: &[&str]) -> anyhow::Result<(u32, String)> {
     let output = Command::new("curl").args(args).output()?;
     if !output.status.success() {
-        anyhow::bail!("curl failed to run: {}", String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "curl failed to run: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     // The last line is the status code, appended by `-w '\n%{http_code}'`
@@ -136,7 +166,12 @@ fn run_curl_with_status(args: &[&str]) -> anyhow::Result<(u32, String)> {
 /// every other check in this module — acceptable since it only runs once,
 /// at `auth login` time, not on every Stage-3 dispatch, and it's the only
 /// reliable way to actually catch a bad key before it's stored.
-pub fn verify_api_key(base_url: &str, model: &str, api_key: &str, curl_binary: &str) -> anyhow::Result<()> {
+pub fn verify_api_key(
+    base_url: &str,
+    model: &str,
+    api_key: &str,
+    curl_binary: &str,
+) -> anyhow::Result<()> {
     let body = serde_json::json!({
         "model": model,
         "messages": [{"role": "user", "content": "ping"}],
@@ -144,18 +179,38 @@ pub fn verify_api_key(base_url: &str, model: &str, api_key: &str, curl_binary: &
         "stream": false,
     })
     .to_string();
-    let auth_config = CurlAuthConfig::bearer(api_key).map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?;
+    let auth_config = CurlAuthConfig::bearer(api_key)
+        .map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?;
     let config_path = auth_config.path().display().to_string();
     let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
-    let (status, response_body) =
-        run_curl_with_status(&["-sS", "-X", "POST", &url, "--max-time", "20", "-H", "Content-Type: application/json", "--config", &config_path, "-w", "\n%{http_code}", "-d", &body])
-            .map_err(|err| anyhow::anyhow!("failed to reach {base_url} ({curl_binary} error): {err}"))?;
+    let (status, response_body) = run_curl_with_status(&[
+        "-sS",
+        "-X",
+        "POST",
+        &url,
+        "--max-time",
+        "20",
+        "-H",
+        "Content-Type: application/json",
+        "--config",
+        &config_path,
+        "-w",
+        "\n%{http_code}",
+        "-d",
+        &body,
+    ])
+    .map_err(|err| anyhow::anyhow!("failed to reach {base_url} ({curl_binary} error): {err}"))?;
 
     if status == 401 || status == 403 {
-        anyhow::bail!("the provider rejected this API key (HTTP {status}) — response: {}", truncate(response_body.trim(), 300));
+        anyhow::bail!(
+            "the provider rejected this API key (HTTP {status}) — response: {}",
+            truncate(response_body.trim(), 300)
+        );
     }
     if status == 0 {
-        anyhow::bail!("got no valid HTTP status back from {url} — check baseUrl in .autoreview/config.yaml");
+        anyhow::bail!(
+            "got no valid HTTP status back from {url} — check baseUrl in .autoreview/config.yaml"
+        );
     }
     if status >= 400 {
         anyhow::bail!(
@@ -172,12 +227,20 @@ mod tests {
 
     #[test]
     fn openai_compatible_available_is_false_with_no_api_key() {
-        assert!(!openai_compatible_available("https://openrouter.ai/api/v1", "", "curl"));
+        assert!(!openai_compatible_available(
+            "https://openrouter.ai/api/v1",
+            "",
+            "curl"
+        ));
     }
 
     #[test]
     fn openai_compatible_available_is_false_when_curl_itself_is_missing() {
-        assert!(!openai_compatible_available("https://openrouter.ai/api/v1", "sk-fake", "definitely-not-a-real-binary-xyz"));
+        assert!(!openai_compatible_available(
+            "https://openrouter.ai/api/v1",
+            "sk-fake",
+            "definitely-not-a-real-binary-xyz"
+        ));
     }
 
     /// Regression precedent from `local_llm_available`'s own test suite:
@@ -200,14 +263,22 @@ mod tests {
             }
         });
 
-        let available = openai_compatible_available(&format!("http://127.0.0.1:{port}"), "sk-fake", "curl");
+        let available =
+            openai_compatible_available(&format!("http://127.0.0.1:{port}"), "sk-fake", "curl");
         handle.join().unwrap();
-        assert!(!available, "a 401-only server must not be reported as available");
+        assert!(
+            !available,
+            "a 401-only server must not be reported as available"
+        );
     }
 
     #[test]
     fn invoke_reports_a_clear_error_when_the_request_itself_fails() {
-        let backend = OpenAiCompatibleBackend { base_url: "http://127.0.0.1:1".to_string(), api_key: "sk-fake".to_string(), curl_binary: "curl".to_string() };
+        let backend = OpenAiCompatibleBackend {
+            base_url: "http://127.0.0.1:1".to_string(),
+            api_key: "sk-fake".to_string(),
+            curl_binary: "curl".to_string(),
+        };
         let req = InvokeRequest {
             prompt: "hello".to_string(),
             system_prompt: "system".to_string(),
@@ -217,7 +288,10 @@ mod tests {
             cwd: std::env::temp_dir(),
         };
         match backend.invoke(&req) {
-            Err(err) => assert!(err.to_string().contains("openai-compatible request failed"), "got: {err}"),
+            Err(err) => assert!(
+                err.to_string().contains("openai-compatible request failed"),
+                "got: {err}"
+            ),
             Ok(_) => panic!("expected an error connecting to a port nothing is listening on"),
         }
     }
@@ -239,18 +313,29 @@ mod tests {
                 let mut buf = [0u8; 2048];
                 let _ = stream.read(&mut buf);
                 let body = r#"{"error":{"message":"Invalid API key","code":401}}"#;
-                let response = format!("HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                let response = format!(
+                    "HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
                 let _ = stream.write_all(response.as_bytes());
             }
         });
 
-        let result = verify_api_key(&format!("http://127.0.0.1:{port}"), "openrouter/auto", "sk-fake", "curl");
+        let result = verify_api_key(
+            &format!("http://127.0.0.1:{port}"),
+            "openrouter/auto",
+            "sk-fake",
+            "curl",
+        );
         handle.join().unwrap();
         let err = match result {
             Err(err) => err,
             Ok(()) => panic!("expected the fake 401 response to be reported as rejected"),
         };
-        assert!(err.to_string().contains("rejected this API key"), "got: {err}");
+        assert!(
+            err.to_string().contains("rejected this API key"),
+            "got: {err}"
+        );
         assert!(err.to_string().contains("Invalid API key"), "got: {err}");
     }
 
@@ -266,12 +351,20 @@ mod tests {
                 let mut buf = [0u8; 2048];
                 let _ = stream.read(&mut buf);
                 let body = r#"{"choices":[{"message":{"content":"pong"}}]}"#;
-                let response = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
                 let _ = stream.write_all(response.as_bytes());
             }
         });
 
-        let result = verify_api_key(&format!("http://127.0.0.1:{port}"), "openrouter/auto", "sk-real", "curl");
+        let result = verify_api_key(
+            &format!("http://127.0.0.1:{port}"),
+            "openrouter/auto",
+            "sk-real",
+            "curl",
+        );
         handle.join().unwrap();
         assert!(result.is_ok(), "got: {result:?}");
     }

@@ -1,6 +1,6 @@
 mod returns;
 
-use returns::{ChangedReturns, changed_returns};
+use returns::{changed_returns, ChangedReturns};
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -8,14 +8,14 @@ use std::path::Path;
 use autoreview_dataflow::{
     lower::java::lower_function, rules::java_kotlin_npe_risk::check_call_source,
 };
-use autoreview_langsupport::{Language, parser_for};
+use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
 use super::{
-    Java, children, class_members, descendants,
+    children, class_members, descendants,
     hierarchy::{Hierarchy, Lookup, Type},
-    parse_source, source_files,
+    parse_source, source_files, Java,
 };
 use crate::analyzers::framework_checks::Rule;
 

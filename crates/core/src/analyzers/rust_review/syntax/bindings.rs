@@ -14,10 +14,7 @@ impl<'tree, 'text> Source<'tree, 'text> {
             .filter(|binding| binding.kind() == "let_declaration")
     }
 
-    pub(in crate::analyzers) fn declaration(
-        &self,
-        name: Node<'tree>,
-    ) -> Option<Node<'tree>> {
+    pub(in crate::analyzers) fn declaration(&self, name: Node<'tree>) -> Option<Node<'tree>> {
         if name.kind() != "identifier" {
             return None;
         }

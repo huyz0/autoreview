@@ -4,7 +4,9 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 mod targets;
 
@@ -52,7 +54,8 @@ fn map_severity(linter: &str) -> Severity {
     match linter {
         "gosec" => Severity::High,
         "typecheck" => Severity::High, // the code doesn't compile
-        "gofmt" | "gofumpt" | "goimports" | "whitespace" | "wsl" | "wsl_v5" | "godot" | "misspell" | "lll" | "nlreturn" | "tagalign" | "gci" => Severity::Low,
+        "gofmt" | "gofumpt" | "goimports" | "whitespace" | "wsl" | "wsl_v5" | "godot"
+        | "misspell" | "lll" | "nlreturn" | "tagalign" | "gci" => Severity::Low,
         _ => Severity::Medium,
     }
 }
@@ -60,7 +63,8 @@ fn map_severity(linter: &str) -> Severity {
 fn map_category(linter: &str) -> &'static str {
     match linter {
         "gosec" | "sqlclosecheck" | "rowserrcheck" | "noctx" => "security",
-        "gofmt" | "gofumpt" | "goimports" | "whitespace" | "wsl" | "wsl_v5" | "godot" | "misspell" | "lll" | "nlreturn" | "tagalign" | "gci" => "style",
+        "gofmt" | "gofumpt" | "goimports" | "whitespace" | "wsl" | "wsl_v5" | "godot"
+        | "misspell" | "lll" | "nlreturn" | "tagalign" | "gci" => "style",
         _ => "correctness",
     }
 }
@@ -79,9 +83,18 @@ fn typecheck_location(diagnostic: &str) -> Option<(GolangciPos, &str)> {
             continue;
         }
         let mut parts = diagnostic[offset + 1..].splitn(3, ':');
-        if let (Some(line), Some(column), Some(message)) = (parts.next(), parts.next(), parts.next()) {
+        if let (Some(line), Some(column), Some(message)) =
+            (parts.next(), parts.next(), parts.next())
+        {
             if let (Ok(line), Ok(column)) = (line.parse(), column.parse()) {
-                return Some((GolangciPos { filename: filename.to_string(), line, column }, message.trim()));
+                return Some((
+                    GolangciPos {
+                        filename: filename.to_string(),
+                        line,
+                        column,
+                    },
+                    message.trim(),
+                ));
             }
         }
     }
@@ -89,22 +102,48 @@ fn typecheck_location(diagnostic: &str) -> Option<(GolangciPos, &str)> {
 }
 
 fn issue_to_finding(repo_root: &Path, issue: &GolangciIssue) -> AgentFinding {
-    let recovered = (issue.from_linter == "typecheck").then(|| issue.text.lines().find_map(typecheck_location)).flatten();
-    let (pos, message) = recovered.as_ref().map_or((&issue.pos, issue.text.as_str()), |(position, message)| (position, *message));
+    let recovered = (issue.from_linter == "typecheck")
+        .then(|| issue.text.lines().find_map(typecheck_location))
+        .flatten();
+    let (pos, message) = recovered
+        .as_ref()
+        .map_or((&issue.pos, issue.text.as_str()), |(position, message)| {
+            (position, *message)
+        });
     let filename = Path::new(&pos.filename);
-    let file = filename.strip_prefix(repo_root).unwrap_or(filename).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    let file = filename
+        .strip_prefix(repo_root)
+        .unwrap_or(filename)
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/");
     let path = file.strip_prefix("./").unwrap_or(&file).to_string();
     let severity = map_severity(&issue.from_linter);
     let category = map_category(&issue.from_linter).to_string();
 
     AgentFinding {
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "golangci-lint".to_string(), rule_id: Some(issue.from_linter.clone()), aspect: None, backend: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "golangci-lint".to_string(),
+            rule_id: Some(issue.from_linter.clone()),
+            aspect: None,
+            backend: None,
+        },
         category,
         severity,
         confidence: 1.0,
         title: message.lines().next().unwrap_or(message).to_string(),
         message: message.to_string(),
-        location: Location { path, range: LocationRange { start_line: pos.line.max(1), start_col: Some(pos.column), end_line: None, end_col: None }, snippet: issue.source_lines.as_deref().unwrap_or_default().join("\n"), side: Side::New },
+        location: Location {
+            path,
+            range: LocationRange {
+                start_line: pos.line.max(1),
+                start_col: Some(pos.column),
+                end_line: None,
+                end_col: None,
+            },
+            snippet: issue.source_lines.as_deref().unwrap_or_default().join("\n"),
+            side: Side::New,
+        },
         related_locations: None,
         suggestion: None,
         tags: None,
@@ -130,11 +169,23 @@ enum GolangciRunError {
 const GOLANGCI_LINT_MAX_ATTEMPTS: u32 = 3;
 const GOLANGCI_LINT_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
-fn run_golangci_lint_once(repo_root: &Path, go_files: &[&str], targets: &[&str]) -> Result<Option<Vec<AgentFinding>>, GolangciRunError> {
+fn run_golangci_lint_once(
+    repo_root: &Path,
+    go_files: &[&str],
+    targets: &[&str],
+) -> Result<Option<Vec<AgentFinding>>, GolangciRunError> {
     let temp_dir = tempfile::tempdir().map_err(|err| GolangciRunError::Other(err.into()))?;
     let json_path = temp_dir.path().join("golangci-out.json");
 
-    let output = match Command::new("golangci-lint").arg("run").arg("--output.json.path").arg(&json_path).arg("--").args(targets).current_dir(repo_root).output() {
+    let output = match Command::new("golangci-lint")
+        .arg("run")
+        .arg("--output.json.path")
+        .arg(&json_path)
+        .arg("--")
+        .args(targets)
+        .current_dir(repo_root)
+        .output()
+    {
         Ok(output) => output,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(GolangciRunError::Other(err.into())),
@@ -146,20 +197,37 @@ fn run_golangci_lint_once(repo_root: &Path, go_files: &[&str], targets: &[&str])
     // a config error, etc), which the read below surfaces naturally.
     let json_text = match std::fs::read_to_string(&json_path) {
         Ok(text) => text,
-        Err(_) => return Err(GolangciRunError::Retryable(String::from_utf8_lossy(&output.stderr).to_string())),
+        Err(_) => {
+            return Err(GolangciRunError::Retryable(
+                String::from_utf8_lossy(&output.stderr).to_string(),
+            ))
+        }
     };
 
     process_output(repo_root, go_files, &output, &json_text).map(Some)
 }
 
-fn process_output(repo_root: &Path, go_files: &[&str], output: &std::process::Output, json_text: &str) -> Result<Vec<AgentFinding>, GolangciRunError> {
-    let mut parsed: GolangciOutput = serde_json::from_str(json_text).map_err(|err| GolangciRunError::Other(err.into()))?;
+fn process_output(
+    repo_root: &Path,
+    go_files: &[&str],
+    output: &std::process::Output,
+    json_text: &str,
+) -> Result<Vec<AgentFinding>, GolangciRunError> {
+    let mut parsed: GolangciOutput =
+        serde_json::from_str(json_text).map_err(|err| GolangciRunError::Other(err.into()))?;
     let report_error = parsed.report.as_ref().and_then(|r| r.error.as_ref());
     if let Some(report_error) = report_error {
         // Newer versions put compiler diagnostics under Report.Error.
-        let compiler_issues = report_error.lines().filter_map(typecheck_location).map(|(pos, message)| GolangciIssue {
-            from_linter: "typecheck".to_string(), text: message.to_string(), pos, source_lines: None,
-        });
+        let compiler_issues =
+            report_error
+                .lines()
+                .filter_map(typecheck_location)
+                .map(|(pos, message)| GolangciIssue {
+                    from_linter: "typecheck".to_string(),
+                    text: message.to_string(),
+                    pos,
+                    source_lines: None,
+                });
         parsed.issues.extend(compiler_issues);
     }
     let changed_set: HashSet<&str> = go_files.iter().copied().collect();
@@ -169,15 +237,24 @@ fn process_output(repo_root: &Path, go_files: &[&str], output: &std::process::Ou
         return Err(GolangciRunError::Other(anyhow::anyhow!("golangci-lint reported a type-check error outside the changed files; package analysis is incomplete: {diagnostic}")));
     }
     if let Some(report_error) = report_error.filter(|_| findings.is_empty()) {
-        return Err(GolangciRunError::Other(anyhow::anyhow!("golangci-lint reported a package-level error: {report_error}")));
+        return Err(GolangciRunError::Other(anyhow::anyhow!(
+            "golangci-lint reported a package-level error: {report_error}"
+        )));
     }
     if !output.status.success() && parsed.issues.is_empty() {
-        return Err(GolangciRunError::Other(anyhow::anyhow!("golangci-lint failed without reporting issues: {}", String::from_utf8_lossy(&output.stderr))));
+        return Err(GolangciRunError::Other(anyhow::anyhow!(
+            "golangci-lint failed without reporting issues: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
     }
     Ok(findings)
 }
 
-fn filter_findings(repo_root: &Path, issues: &[GolangciIssue], changed: &HashSet<&str>) -> (Vec<AgentFinding>, Option<String>) {
+fn filter_findings(
+    repo_root: &Path,
+    issues: &[GolangciIssue],
+    changed: &HashSet<&str>,
+) -> (Vec<AgentFinding>, Option<String>) {
     let mut findings = Vec::new();
     let mut unreported_typecheck = None;
     for issue in issues {
@@ -185,7 +262,12 @@ fn filter_findings(repo_root: &Path, issues: &[GolangciIssue], changed: &HashSet
         if changed.contains(finding.location.path.as_str()) {
             findings.push(finding);
         } else if issue.from_linter == "typecheck" {
-            unreported_typecheck.get_or_insert_with(|| format!("{}:{}: {}", finding.location.path, finding.location.range.start_line, finding.message));
+            unreported_typecheck.get_or_insert_with(|| {
+                format!(
+                    "{}:{}: {}",
+                    finding.location.path, finding.location.range.start_line, finding.message
+                )
+            });
         }
     }
     (findings, unreported_typecheck)
@@ -199,7 +281,10 @@ fn filter_findings(repo_root: &Path, issues: &[GolangciIssue], changed: &HashSet
 /// "produced no output at all" failure mode (see `GolangciRunError`); any
 /// other failure (a real config/compile problem) surfaces immediately,
 /// unretried.
-pub fn run_golangci_lint(repo_root: &Path, changed_files: &[String]) -> anyhow::Result<Vec<AgentFinding>> {
+pub fn run_golangci_lint(
+    repo_root: &Path,
+    changed_files: &[String],
+) -> anyhow::Result<Vec<AgentFinding>> {
     let mut findings = Vec::new();
     for group in targets::groups(repo_root, changed_files) {
         let files: Vec<_> = group.files.iter().map(String::as_str).collect();
@@ -213,7 +298,11 @@ pub fn run_golangci_lint(repo_root: &Path, changed_files: &[String]) -> anyhow::
     Ok(findings)
 }
 
-fn run_with_retries(repo_root: &Path, go_files: &[&str], targets: &[&str]) -> anyhow::Result<Vec<AgentFinding>> {
+fn run_with_retries(
+    repo_root: &Path,
+    go_files: &[&str],
+    targets: &[&str],
+) -> anyhow::Result<Vec<AgentFinding>> {
     let mut attempt = 0;
     loop {
         attempt += 1;
@@ -257,12 +346,24 @@ mod tests {
             ("staticcheck", Severity::Medium, "correctness"),
             ("ineffassign", Severity::Medium, "correctness"),
             ("unused", Severity::Medium, "correctness"),
-            ("some-unrecognized-future-linter", Severity::Medium, "correctness"),
+            (
+                "some-unrecognized-future-linter",
+                Severity::Medium,
+                "correctness",
+            ),
         ];
 
         for (linter, expected_severity, expected_category) in cases {
-            assert_eq!(map_severity(linter), *expected_severity, "severity mismatch for linter '{linter}'");
-            assert_eq!(map_category(linter), *expected_category, "category mismatch for linter '{linter}'");
+            assert_eq!(
+                map_severity(linter),
+                *expected_severity,
+                "severity mismatch for linter '{linter}'"
+            );
+            assert_eq!(
+                map_category(linter),
+                *expected_category,
+                "category mismatch for linter '{linter}'"
+            );
         }
     }
 
@@ -279,7 +380,9 @@ mod tests {
     /// honest for anyone with v1 on their PATH instead of handing them
     /// four confusing panics.
     fn golangci_lint_available() -> bool {
-        let Ok(output) = Command::new("golangci-lint").arg("--version").output() else { return false };
+        let Ok(output) = Command::new("golangci-lint").arg("--version").output() else {
+            return false;
+        };
         if !output.status.success() {
             return false;
         }
@@ -293,7 +396,11 @@ mod tests {
 
     fn write_go_module(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/test\n\ngo 1.21\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/test\n\ngo 1.21\n",
+        )
+        .unwrap();
         for (name, contents) in files {
             let path = dir.path().join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -305,22 +412,45 @@ mod tests {
     #[test]
     fn separates_module_workspace_and_nonmodule_directories() {
         let dir = tempfile::tempdir().unwrap();
-        for path in ["mod/pkg/file.go", "workspace/pkg/file.go", "loose/a.go", "loose/b.go", "other/c.go"] {
+        for path in [
+            "mod/pkg/file.go",
+            "workspace/pkg/file.go",
+            "loose/a.go",
+            "loose/b.go",
+            "other/c.go",
+        ] {
             let full = dir.path().join(path);
             std::fs::create_dir_all(full.parent().unwrap()).unwrap();
             std::fs::write(full, "package p\n").unwrap();
         }
         std::fs::write(dir.path().join("mod/go.mod"), "module example.test/mod\n").unwrap();
         std::fs::write(dir.path().join("workspace/go.work"), "go 1.22\n").unwrap();
-        let input = ["mod/pkg/file.go", "workspace/pkg/file.go", "loose/a.go", "loose/b.go", "other/c.go", "missing.go", "../escape.go"];
+        let input = [
+            "mod/pkg/file.go",
+            "workspace/pkg/file.go",
+            "loose/a.go",
+            "loose/b.go",
+            "other/c.go",
+            "missing.go",
+            "../escape.go",
+        ];
         let groups = targets::groups(dir.path(), &input.map(str::to_owned));
         assert_eq!(groups.len(), 4);
-        let module = groups.iter().find(|group| group.prefix == Path::new("mod")).unwrap();
+        let module = groups
+            .iter()
+            .find(|group| group.prefix == Path::new("mod"))
+            .unwrap();
         assert_eq!(module.files, ["pkg/file.go"]);
         assert_eq!(module.targets, ["./pkg"]);
-        let workspace = groups.iter().find(|group| group.prefix == Path::new("workspace")).unwrap();
+        let workspace = groups
+            .iter()
+            .find(|group| group.prefix == Path::new("workspace"))
+            .unwrap();
         assert_eq!(workspace.targets, ["./pkg"]);
-        let loose = groups.iter().find(|group| group.targets.len() == 2).unwrap();
+        let loose = groups
+            .iter()
+            .find(|group| group.targets.len() == 2)
+            .unwrap();
         assert_eq!(loose.prefix, Path::new(""));
         assert_eq!(loose.targets, ["loose/a.go", "loose/b.go"]);
     }
@@ -328,21 +458,41 @@ mod tests {
     #[test]
     fn distinguishes_sibling_type_errors_from_unrelated_lint_findings() {
         let issue = |linter: &str, path: &str| GolangciIssue {
-            from_linter: linter.into(), text: "diagnostic".into(),
-            pos: GolangciPos { filename: path.into(), line: 1, column: 1 }, source_lines: None,
+            from_linter: linter.into(),
+            text: "diagnostic".into(),
+            pos: GolangciPos {
+                filename: path.into(),
+                line: 1,
+                column: 1,
+            },
+            source_lines: None,
         };
         let changed = HashSet::from(["main.go"]);
-        let (findings, incomplete) = filter_findings(Path::new("/repo"), &[issue("typecheck", "helper.go")], &changed);
+        let (findings, incomplete) = filter_findings(
+            Path::new("/repo"),
+            &[issue("typecheck", "helper.go")],
+            &changed,
+        );
         assert!(findings.is_empty());
-        assert!(incomplete.as_deref().is_some_and(|detail| detail.contains("helper.go")));
-        let (findings, incomplete) = filter_findings(Path::new("/repo"), &[issue("errcheck", "helper.go"), issue("typecheck", "main.go")], &changed);
+        assert!(incomplete
+            .as_deref()
+            .is_some_and(|detail| detail.contains("helper.go")));
+        let (findings, incomplete) = filter_findings(
+            Path::new("/repo"),
+            &[
+                issue("errcheck", "helper.go"),
+                issue("typecheck", "main.go"),
+            ],
+            &changed,
+        );
         assert_eq!(findings.len(), 1);
         assert!(incomplete.is_none());
     }
 
     #[test]
     fn returns_empty_without_invoking_when_no_go_files() {
-        let result = run_golangci_lint(Path::new("/nonexistent"), &["README.md".to_string()]).unwrap();
+        let result =
+            run_golangci_lint(Path::new("/nonexistent"), &["README.md".to_string()]).unwrap();
         assert!(result.is_empty());
     }
 
@@ -360,7 +510,11 @@ mod tests {
             "main.go",
             "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\tf, _ := os.Open(\"/nonexistent\")\n\tf.Close()\n\tfmt.Println(\"hi\")\n}\n",
         )]);
-        let findings = run_golangci_lint(dir.path(), &["main.go".to_string(), "deleted.go".to_string()]).unwrap();
+        let findings = run_golangci_lint(
+            dir.path(),
+            &["main.go".to_string(), "deleted.go".to_string()],
+        )
+        .unwrap();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].source.rule_id.as_deref(), Some("errcheck"));
     }
@@ -381,9 +535,17 @@ mod tests {
         // count) and still surfaces a clear failure once exhausted, rather
         // than hanging or panicking.
         let dir = write_go_module(&[("main.go", "package main\n\nfunc main() {}\n")]);
-        std::fs::write(dir.path().join(".golangci.yml"), "this is not: valid: yaml: [structure\n").unwrap();
+        std::fs::write(
+            dir.path().join(".golangci.yml"),
+            "this is not: valid: yaml: [structure\n",
+        )
+        .unwrap();
         let err = run_golangci_lint(dir.path(), &["main.go".to_string()]).unwrap_err();
-        assert!(err.to_string().contains(&format!("after {GOLANGCI_LINT_MAX_ATTEMPTS} attempt(s)")), "got: {err}");
+        assert!(
+            err.to_string()
+                .contains(&format!("after {GOLANGCI_LINT_MAX_ATTEMPTS} attempt(s)")),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -413,84 +575,150 @@ mod tests {
         }
         let dir = write_go_module(&[
             ("example.go", "package example\nfunc Check() { helper() }\n"),
-            ("helper.go", "package example\nfunc helper() error { return nil }\n"),
-            ("child/child.go", "package child\nfunc Check() { helper() }\n"),
-            ("child/helper.go", "package child\nfunc helper() error { return nil }\n"),
+            (
+                "helper.go",
+                "package example\nfunc helper() error { return nil }\n",
+            ),
+            (
+                "child/child.go",
+                "package child\nfunc Check() { helper() }\n",
+            ),
+            (
+                "child/helper.go",
+                "package child\nfunc helper() error { return nil }\n",
+            ),
         ]);
-        let findings = run_golangci_lint(dir.path(), &["example.go".to_string(), "child/child.go".to_string()]).unwrap();
+        let findings = run_golangci_lint(
+            dir.path(),
+            &["example.go".to_string(), "child/child.go".to_string()],
+        )
+        .unwrap();
         assert_eq!(findings.len(), 2, "got: {findings:#?}");
         for file in ["example.go", "child/child.go"] {
-            assert!(findings.iter().any(|finding| finding.location.path == file && finding.source.rule_id.as_deref() == Some("errcheck")));
+            assert!(findings.iter().any(|finding| finding.location.path == file
+                && finding.source.rule_id.as_deref() == Some("errcheck")));
         }
     }
 
     #[test]
     fn reviews_nested_modules_with_unchanged_siblings_and_repo_relative_paths() {
-        if !golangci_lint_available() { return; }
+        if !golangci_lint_available() {
+            return;
+        }
         let dir = write_go_module(&[
             ("root.go", "package root\nfunc Check() { helper() }\n"),
-            ("helper.go", "package root\nfunc helper() error { return nil }\n"),
+            (
+                "helper.go",
+                "package root\nfunc helper() error { return nil }\n",
+            ),
             ("nested/go.mod", "module example.com/nested\n\ngo 1.21\n"),
-            ("nested/child/changed.go", "package child\nfunc Check() { helper() }\n"),
-            ("nested/child/helper.go", "package child\nfunc helper() error { return nil }\n"),
+            (
+                "nested/child/changed.go",
+                "package child\nfunc Check() { helper() }\n",
+            ),
+            (
+                "nested/child/helper.go",
+                "package child\nfunc helper() error { return nil }\n",
+            ),
         ]);
-        let findings = run_golangci_lint(dir.path(), &["root.go".into(), "nested/child/changed.go".into()]).unwrap();
+        let findings = run_golangci_lint(
+            dir.path(),
+            &["root.go".into(), "nested/child/changed.go".into()],
+        )
+        .unwrap();
         assert_errcheck_paths(&findings, &["root.go", "nested/child/changed.go"]);
     }
 
     #[test]
     fn nested_module_with_no_root_go_module_uses_full_package() {
-        if !golangci_lint_available() { return; }
+        if !golangci_lint_available() {
+            return;
+        }
         let dir = write_go_module(&[
             ("tool/go.mod", "module example.com/tool\n\ngo 1.21\n"),
             ("tool/main.go", "package tool\nfunc Check() { helper() }\n"),
-            ("tool/helper.go", "package tool\nfunc helper() error { return nil }\n"),
+            (
+                "tool/helper.go",
+                "package tool\nfunc helper() error { return nil }\n",
+            ),
         ]);
         std::fs::remove_file(dir.path().join("go.mod")).unwrap();
         let findings = run_golangci_lint(dir.path(), &["tool/main.go".into()]).unwrap();
-        assert!(findings.iter().any(|finding| finding.location.path == "tool/main.go" && finding.source.rule_id.as_deref() == Some("errcheck")), "{findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|finding| finding.location.path == "tool/main.go"
+                    && finding.source.rule_id.as_deref() == Some("errcheck")),
+            "{findings:#?}"
+        );
     }
 
     #[test]
     fn reviews_modules_selected_by_go_workspace() {
-        if !golangci_lint_available() { return; }
+        if !golangci_lint_available() {
+            return;
+        }
         let dir = write_go_module(&[
             ("go.work", "go 1.21\nuse (\n ./one\n ./two\n)\n"),
             ("one/go.mod", "module example.com/one\n\ngo 1.21\n"),
             ("one/main.go", "package one\nfunc Check() { helper() }\n"),
-            ("one/helper.go", "package one\nfunc helper() error { return nil }\n"),
+            (
+                "one/helper.go",
+                "package one\nfunc helper() error { return nil }\n",
+            ),
             ("two/go.mod", "module example.com/two\n\ngo 1.21\n"),
             ("two/main.go", "package two\nfunc Check() { helper() }\n"),
-            ("two/helper.go", "package two\nfunc helper() error { return nil }\n"),
+            (
+                "two/helper.go",
+                "package two\nfunc helper() error { return nil }\n",
+            ),
         ]);
         std::fs::remove_file(dir.path().join("go.mod")).unwrap();
-        let findings = run_golangci_lint(dir.path(), &["one/main.go".into(), "two/main.go".into()]).unwrap();
+        let findings =
+            run_golangci_lint(dir.path(), &["one/main.go".into(), "two/main.go".into()]).unwrap();
         assert_errcheck_paths(&findings, &["one/main.go", "two/main.go"]);
     }
 
     fn assert_errcheck_paths(findings: &[AgentFinding], paths: &[&str]) {
         assert_eq!(findings.len(), paths.len(), "{findings:#?}");
         for path in paths {
-            assert!(findings.iter().any(|finding| finding.location.path == *path && finding.source.rule_id.as_deref() == Some("errcheck")), "{findings:#?}");
+            assert!(
+                findings.iter().any(|finding| finding.location.path == *path
+                    && finding.source.rule_id.as_deref() == Some("errcheck")),
+                "{findings:#?}"
+            );
         }
     }
 
     #[test]
     fn nested_module_reports_type_errors_in_unchanged_siblings() {
-        if !golangci_lint_available() { return; }
+        if !golangci_lint_available() {
+            return;
+        }
         let dir = write_go_module(&[
             ("tool/go.mod", "module example.com/tool\n\ngo 1.21\n"),
             ("tool/main.go", "package tool\nfunc Check() { helper() }\n"),
-            ("tool/helper.go", "package tool\nfunc helper() { missing() }\n"),
+            (
+                "tool/helper.go",
+                "package tool\nfunc helper() { missing() }\n",
+            ),
         ]);
         std::fs::remove_file(dir.path().join("go.mod")).unwrap();
         let result = run_golangci_lint(dir.path(), &["tool/main.go".into()]);
         match result {
-            Err(error) => assert!(error.to_string().contains("typecheck") || error.to_string().contains("type-check"), "{error:#}"),
+            Err(error) => assert!(
+                error.to_string().contains("typecheck") || error.to_string().contains("type-check"),
+                "{error:#}"
+            ),
             Ok(findings) => {
                 let json = dir.path().join("diagnostic.json");
-                let output = Command::new("golangci-lint").args(["run", "--output.json.path"]).arg(&json)
-                    .args(["--", "."]).current_dir(dir.path().join("tool")).output().unwrap();
+                let output = Command::new("golangci-lint")
+                    .args(["run", "--output.json.path"])
+                    .arg(&json)
+                    .args(["--", "."])
+                    .current_dir(dir.path().join("tool"))
+                    .output()
+                    .unwrap();
                 panic!("expected an incomplete-analysis error, got {findings:#?}; status: {}; stderr: {}; json: {}", output.status,
                     String::from_utf8_lossy(&output.stderr), std::fs::read_to_string(json).unwrap_or_default());
             }
@@ -503,7 +731,10 @@ mod tests {
             eprintln!("skipping: golangci-lint not on PATH");
             return;
         }
-        let dir = write_go_module(&[("main.go", "package main\n\nfunc main() {\n\tx := 5\n\t_ = 1\n}\n")]);
+        let dir = write_go_module(&[(
+            "main.go",
+            "package main\n\nfunc main() {\n\tx := 5\n\t_ = 1\n}\n",
+        )]);
         let findings = run_golangci_lint(dir.path(), &["main.go".to_string()]).unwrap();
 
         assert_eq!(findings.len(), 1);
@@ -521,7 +752,10 @@ mod tests {
             eprintln!("skipping: golangci-lint not on PATH");
             return;
         }
-        let dir = write_go_module(&[("main.go", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hi\")\n}\n")]);
+        let dir = write_go_module(&[(
+            "main.go",
+            "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hi\")\n}\n",
+        )]);
         let findings = run_golangci_lint(dir.path(), &["main.go".to_string()]).unwrap();
         assert!(findings.is_empty());
     }

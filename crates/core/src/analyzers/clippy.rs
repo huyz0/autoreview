@@ -7,7 +7,9 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 #[derive(Debug, Deserialize)]
 struct CargoMessage {
@@ -57,16 +59,44 @@ fn map_severity(level: &str) -> Severity {
 
 fn diagnostic_category(code: Option<&str>) -> &'static str {
     match code.and_then(|code| code.strip_prefix("clippy::")) {
-        Some("await_holding_lock" | "await_holding_refcell_ref" | "infinite_iter" | "invalid_regex"
-            | "out_of_bounds_indexing" | "suspicious_open_options" | "unused_io_amount" | "zombie_processes"
-            | "lines_filter_map_ok" | "let_underscore_future" | "assertions_on_constants"
-            | "should_panic_without_expect" | "fallible_impl_from" | "uninit_vec") => "correctness",
-        Some("box_collection" | "iter_overeager_cloned" | "large_enum_variant" | "manual_memcpy"
-            | "readonly_write_lock" | "redundant_allocation" | "regex_creation_in_loops"
-            | "result_large_err" | "slow_vector_initialization" | "format_push_string") => "performance",
-        Some("cognitive_complexity" | "too_many_arguments" | "type_complexity" | "ptr_arg"
-            | "return_self_not_must_use" | "missing_errors_doc" | "missing_safety_doc"
-            | "undocumented_unsafe_blocks") => "design",
+        Some(
+            "await_holding_lock"
+            | "await_holding_refcell_ref"
+            | "infinite_iter"
+            | "invalid_regex"
+            | "out_of_bounds_indexing"
+            | "suspicious_open_options"
+            | "unused_io_amount"
+            | "zombie_processes"
+            | "lines_filter_map_ok"
+            | "let_underscore_future"
+            | "assertions_on_constants"
+            | "should_panic_without_expect"
+            | "fallible_impl_from"
+            | "uninit_vec",
+        ) => "correctness",
+        Some(
+            "box_collection"
+            | "iter_overeager_cloned"
+            | "large_enum_variant"
+            | "manual_memcpy"
+            | "readonly_write_lock"
+            | "redundant_allocation"
+            | "regex_creation_in_loops"
+            | "result_large_err"
+            | "slow_vector_initialization"
+            | "format_push_string",
+        ) => "performance",
+        Some(
+            "cognitive_complexity"
+            | "too_many_arguments"
+            | "type_complexity"
+            | "ptr_arg"
+            | "return_self_not_must_use"
+            | "missing_errors_doc"
+            | "missing_safety_doc"
+            | "undocumented_unsafe_blocks",
+        ) => "design",
         Some(_) => "style",
         None => "correctness",
     }
@@ -80,27 +110,54 @@ fn parse_clippy_output(stdout: &str, changed_files: &HashSet<&str>) -> Vec<Agent
     let mut findings = Vec::new();
     let mut seen = HashSet::new();
     for line in stdout.lines() {
-        let Ok(msg) = serde_json::from_str::<CargoMessage>(line) else { continue };
+        let Ok(msg) = serde_json::from_str::<CargoMessage>(line) else {
+            continue;
+        };
         if msg.reason != "compiler-message" {
             continue;
         }
-        let Some(diagnostic) = msg.message else { continue };
+        let Some(diagnostic) = msg.message else {
+            continue;
+        };
         let code = diagnostic.code.as_ref().map(|code| code.code.as_str());
         let is_clippy = code.is_some_and(|code| code.starts_with("clippy::"));
         let is_error = diagnostic.level == "error";
-        if !(is_error || diagnostic.level == "warning" && (is_clippy || code == Some("unused_must_use"))) {
+        if !(is_error
+            || diagnostic.level == "warning" && (is_clippy || code == Some("unused_must_use")))
+        {
             continue;
         }
-        let Some((span, path)) = diagnostic.spans.iter().filter(|span| span.is_primary).find_map(|span| {
-            let path = span.file_name.replace(std::path::MAIN_SEPARATOR, "/");
-            changed_files.contains(path.as_str()).then_some((span, path))
-        }) else { continue };
-        if !seen.insert((path.clone(), span.line_start, span.column_start, code.map(str::to_owned), diagnostic.message.clone())) {
+        let Some((span, path)) = diagnostic
+            .spans
+            .iter()
+            .filter(|span| span.is_primary)
+            .find_map(|span| {
+                let path = span.file_name.replace(std::path::MAIN_SEPARATOR, "/");
+                changed_files
+                    .contains(path.as_str())
+                    .then_some((span, path))
+            })
+        else {
+            continue;
+        };
+        if !seen.insert((
+            path.clone(),
+            span.line_start,
+            span.column_start,
+            code.map(str::to_owned),
+            diagnostic.message.clone(),
+        )) {
             continue;
         }
 
         findings.push(AgentFinding {
-            source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "clippy".to_string(), rule_id: code.map(str::to_owned), aspect: None, backend: None },
+            source: FindingSource {
+                kind: FindingSourceKind::Analyzer,
+                tool: "clippy".to_string(),
+                rule_id: code.map(str::to_owned),
+                aspect: None,
+                backend: None,
+            },
             category: diagnostic_category(code).to_string(),
             severity: map_severity(&diagnostic.level),
             confidence: 1.0,
@@ -108,8 +165,18 @@ fn parse_clippy_output(stdout: &str, changed_files: &HashSet<&str>) -> Vec<Agent
             message: diagnostic.message.clone(),
             location: Location {
                 path,
-                range: LocationRange { start_line: span.line_start, start_col: Some(span.column_start), end_line: Some(span.line_end), end_col: Some(span.column_end) },
-                snippet: span.text.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n"),
+                range: LocationRange {
+                    start_line: span.line_start,
+                    start_col: Some(span.column_start),
+                    end_line: Some(span.line_end),
+                    end_col: Some(span.column_end),
+                },
+                snippet: span
+                    .text
+                    .iter()
+                    .map(|line| line.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
                 side: Side::New,
             },
             related_locations: None,
@@ -125,14 +192,25 @@ fn parse_clippy_output(stdout: &str, changed_files: &HashSet<&str>) -> Vec<Agent
 fn changed_packages(repo_root: &Path, changed_files: &HashSet<&str>) -> Option<BTreeSet<String>> {
     let root = repo_root.canonicalize().ok()?;
     let metadata = super::cargo_review::load_cargo_metadata(&root.join("Cargo.toml")).ok()?;
-    let members: Vec<_> = metadata.packages.iter()
+    let members: Vec<_> = metadata
+        .packages
+        .iter()
         .filter(|package| metadata.workspace_members.contains(&package.id))
-        .filter_map(|package| package.manifest_path.parent()?.canonicalize().ok().map(|directory| (directory, &package.name)))
+        .filter_map(|package| {
+            package
+                .manifest_path
+                .parent()?
+                .canonicalize()
+                .ok()
+                .map(|directory| (directory, &package.name))
+        })
         .collect();
     let mut packages = BTreeSet::new();
     for file in changed_files {
         let absolute = root.join(file);
-        let (_, package) = members.iter().filter(|(directory, _)| absolute.starts_with(directory))
+        let (_, package) = members
+            .iter()
+            .filter(|(directory, _)| absolute.starts_with(directory))
             .max_by_key(|(directory, _)| directory.components().count())?;
         packages.insert((*package).clone());
     }
@@ -140,12 +218,18 @@ fn changed_packages(repo_root: &Path, changed_files: &HashSet<&str>) -> Option<B
 }
 
 fn additional_targets(repo_root: &Path, relevant: &HashSet<&str>) -> Vec<&'static str> {
-    let includes = |name| relevant.iter().any(|path| path.split('/').any(|part| part == name));
+    let includes = |name| {
+        relevant
+            .iter()
+            .any(|path| path.split('/').any(|part| part == name))
+    };
     let mut targets = Vec::new();
-    if includes("tests") || relevant.iter().any(|path| {
-        std::fs::read_to_string(repo_root.join(path))
-            .is_ok_and(|source| super::rust_review::contains_inline_tests(&source))
-    }) {
+    if includes("tests")
+        || relevant.iter().any(|path| {
+            std::fs::read_to_string(repo_root.join(path))
+                .is_ok_and(|source| super::rust_review::contains_inline_tests(&source))
+        })
+    {
         targets.push("--tests");
     }
     if includes("examples") {
@@ -173,8 +257,13 @@ pub fn run_clippy(repo_root: &Path, changed_files: &[String]) -> anyhow::Result<
     Ok(result.findings)
 }
 
-pub fn run_clippy_with_status(repo_root: &Path, changed_files: &[String]) -> anyhow::Result<ClippyRun> {
-    let relevant: HashSet<&str> = changed_files.iter().map(String::as_str)
+pub fn run_clippy_with_status(
+    repo_root: &Path,
+    changed_files: &[String],
+) -> anyhow::Result<ClippyRun> {
+    let relevant: HashSet<&str> = changed_files
+        .iter()
+        .map(String::as_str)
         .filter(|p| is_relevant_source_file(p) && repo_root.join(p).is_file())
         .collect();
     if relevant.is_empty() || !repo_root.join("Cargo.toml").exists() {
@@ -182,14 +271,18 @@ pub fn run_clippy_with_status(repo_root: &Path, changed_files: &[String]) -> any
     }
 
     let mut command = Command::new("cargo");
-    command.args(["clippy", "--message-format=json", "--quiet"]).current_dir(repo_root);
+    command
+        .args(["clippy", "--message-format=json", "--quiet"])
+        .current_dir(repo_root);
     match changed_packages(repo_root, &relevant) {
         Some(packages) => {
             for package in packages {
                 command.arg("--package").arg(package);
             }
         }
-        None => { command.arg("--workspace"); }
+        None => {
+            command.arg("--workspace");
+        }
     }
     // Keep production findings even when an additional target fails to start.
     let production = command.output()?;
@@ -199,20 +292,33 @@ pub fn run_clippy_with_status(repo_root: &Path, changed_files: &[String]) -> any
     if !extra.is_empty() {
         match command.args(extra).output() {
             Ok(output) => collect_output(&mut result, output, "additional targets", &relevant),
-            Err(error) => result.failures.push(format!("cargo clippy additional targets could not start: {error}")),
+            Err(error) => result.failures.push(format!(
+                "cargo clippy additional targets could not start: {error}"
+            )),
         }
     }
     Ok(result)
 }
 
-fn collect_output(result: &mut ClippyRun, output: std::process::Output, phase: &str, relevant: &HashSet<&str>) {
-    result.findings.extend(parse_clippy_output(&String::from_utf8_lossy(&output.stdout), relevant));
+fn collect_output(
+    result: &mut ClippyRun,
+    output: std::process::Output,
+    phase: &str,
+    relevant: &HashSet<&str>,
+) {
+    result.findings.extend(parse_clippy_output(
+        &String::from_utf8_lossy(&output.stdout),
+        relevant,
+    ));
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let excerpt = stderr.lines().take(20).collect::<Vec<_>>().join("\n");
-        result.failures.push(format!("cargo clippy {phase} failed ({}): {}", output.status, excerpt.trim()));
+        result.failures.push(format!(
+            "cargo clippy {phase} failed ({}): {}",
+            output.status,
+            excerpt.trim()
+        ));
     }
-
 }
 
 #[cfg(test)]
@@ -220,15 +326,31 @@ mod tests {
     use super::*;
 
     fn clippy_available() -> bool {
-        Command::new("cargo").args(["clippy", "--version"]).output().map(|o| o.status.success()).unwrap_or(false)
+        Command::new("cargo")
+            .args(["clippy", "--version"])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
     }
 
     #[test]
     fn maps_known_clippy_categories_without_guessing_unknown_ids() {
-        assert_eq!(diagnostic_category(Some("clippy::regex_creation_in_loops")), "performance");
-        assert_eq!(diagnostic_category(Some("clippy::await_holding_lock")), "correctness");
-        assert_eq!(diagnostic_category(Some("clippy::type_complexity")), "design");
-        assert_eq!(diagnostic_category(Some("clippy::needless_return")), "style");
+        assert_eq!(
+            diagnostic_category(Some("clippy::regex_creation_in_loops")),
+            "performance"
+        );
+        assert_eq!(
+            diagnostic_category(Some("clippy::await_holding_lock")),
+            "correctness"
+        );
+        assert_eq!(
+            diagnostic_category(Some("clippy::type_complexity")),
+            "design"
+        );
+        assert_eq!(
+            diagnostic_category(Some("clippy::needless_return")),
+            "style"
+        );
         assert_eq!(diagnostic_category(Some("E0308")), "correctness");
         assert_eq!(diagnostic_category(None), "correctness");
     }
@@ -239,7 +361,10 @@ mod tests {
         let changed = std::collections::HashSet::from(["src/lib.rs"]);
         let findings = parse_clippy_output(line, &changed);
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("clippy::needless_return"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("clippy::needless_return")
+        );
         assert_eq!(findings[0].category, "style");
         assert_eq!(findings[0].location.range.start_line, 10);
     }
@@ -267,7 +392,11 @@ mod tests {
 
     #[test]
     fn run_clippy_returns_empty_when_no_changed_file_is_rust() {
-        let findings = run_clippy(Path::new("/nonexistent-repo-root"), &["main.go".to_string()]).unwrap();
+        let findings = run_clippy(
+            Path::new("/nonexistent-repo-root"),
+            &["main.go".to_string()],
+        )
+        .unwrap();
         assert!(findings.is_empty());
     }
 
@@ -277,13 +406,26 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"scratch\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(dir.path().join("src")).unwrap();
         // A textbook clippy::needless_return lint.
-        std::fs::write(dir.path().join("src/lib.rs"), "pub fn f(x: i32) -> i32 {\n    return x + 1;\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("src/lib.rs"),
+            "pub fn f(x: i32) -> i32 {\n    return x + 1;\n}\n",
+        )
+        .unwrap();
 
         let findings = run_clippy(dir.path(), &["src/lib.rs".to_string()]).unwrap();
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("clippy::needless_return")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("clippy::needless_return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -292,14 +434,21 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname = \"scratch_tests\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"scratch_tests\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(dir.path().join("src")).unwrap();
         std::fs::create_dir_all(dir.path().join("examples")).unwrap();
         std::fs::write(
             dir.path().join("examples/unrelated.rs"),
             "compile_error!(\"unrelated example\");\nfn main() {}",
-        ).unwrap();
-        std::fs::write(dir.path().join("src/lib.rs"), r#"
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("src/lib.rs"),
+            r#"
 pub fn outcome() -> Result<(), &'static str> { Ok(()) }
 
 #[cfg(not(test))]
@@ -310,24 +459,48 @@ mod tests {
     #[test]
     fn ignores_outcome() { super::outcome(); }
 }
-"#).unwrap();
+"#,
+        )
+        .unwrap();
         let clean_run = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()]).unwrap();
         assert!(clean_run.failures.is_empty(), "{:?}", clean_run.failures);
-        assert_eq!(clean_run.findings.iter().filter(|finding| {
-            finding.source.rule_id.as_deref() == Some("unused_must_use") && finding.category == "correctness"
-        }).count(), 2, "{:#?}", clean_run.findings);
+        assert_eq!(
+            clean_run
+                .findings
+                .iter()
+                .filter(|finding| {
+                    finding.source.rule_id.as_deref() == Some("unused_must_use")
+                        && finding.category == "correctness"
+                })
+                .count(),
+            2,
+            "{:#?}",
+            clean_run.findings
+        );
 
         std::fs::create_dir_all(dir.path().join("tests")).unwrap();
         std::fs::write(
             dir.path().join("tests/unrelated.rs"),
             "compile_error!(\"unrelated integration test\");",
-        ).unwrap();
+        )
+        .unwrap();
         let result = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()]).unwrap();
-        assert!(result.findings.iter().any(|finding| {
-            finding.source.rule_id.as_deref() == Some("unused_must_use")
-                && finding.location.snippet.contains("ignores_production_outcome")
-        }), "{:#?}", result.findings);
+        assert!(
+            result.findings.iter().any(|finding| {
+                finding.source.rule_id.as_deref() == Some("unused_must_use")
+                    && finding
+                        .location
+                        .snippet
+                        .contains("ignores_production_outcome")
+            }),
+            "{:#?}",
+            result.findings
+        );
         assert_eq!(result.failures.len(), 1);
-        assert!(result.failures[0].contains("additional targets failed"), "{:?}", result.failures);
+        assert!(
+            result.failures[0].contains("additional targets failed"),
+            "{:?}",
+            result.failures
+        );
     }
 }

@@ -16,7 +16,10 @@ use crate::lattice::Lattice;
 /// unreachable-by-construction node) start from `F::bottom()`. `transfer`
 /// receives the node's own id so a rule can special-case the entry node
 /// (e.g. seed initial facts) without needing a separate pre-pass.
-pub fn solve<S, F: Lattice>(cfg: &Cfg<S>, transfer: impl Fn(NodeId, &CfgNode<S>, &F) -> F) -> Vec<F> {
+pub fn solve<S, F: Lattice>(
+    cfg: &Cfg<S>,
+    transfer: impl Fn(NodeId, &CfgNode<S>, &F) -> F,
+) -> Vec<F> {
     let mut out_facts: Vec<F> = vec![F::bottom(); cfg.nodes.len()];
     let mut worklist: VecDeque<NodeId> = (0..cfg.nodes.len()).collect();
     let mut queued: Vec<bool> = vec![true; cfg.nodes.len()];
@@ -24,7 +27,9 @@ pub fn solve<S, F: Lattice>(cfg: &Cfg<S>, transfer: impl Fn(NodeId, &CfgNode<S>,
     while let Some(node) = worklist.pop_front() {
         queued[node] = false;
         let preds = cfg.predecessors(node);
-        let in_fact = preds.iter().fold(F::bottom(), |acc, &p| acc.join(&out_facts[p]));
+        let in_fact = preds
+            .iter()
+            .fold(F::bottom(), |acc, &p| acc.join(&out_facts[p]));
         let new_out = transfer(node, &cfg.nodes[node], &in_fact);
         if new_out != out_facts[node] {
             out_facts[node] = new_out;
@@ -61,7 +66,13 @@ mod tests {
     /// itself as reached; every other node just propagates whatever
     /// reached it (a plain "is this node on any path from entry" analysis).
     fn reachability(entry: NodeId) -> impl Fn(NodeId, &CfgNode<Stmt>, &Reached) -> Reached {
-        move |node, _cfg_node, in_fact| if node == entry { Reached(true) } else { in_fact.clone() }
+        move |node, _cfg_node, in_fact| {
+            if node == entry {
+                Reached(true)
+            } else {
+                in_fact.clone()
+            }
+        }
     }
 
     #[test]
@@ -79,7 +90,11 @@ mod tests {
         cfg.exit = join;
 
         let facts = solve(&cfg, reachability(entry));
-        assert_eq!(facts[join], Reached(true), "join node should be reachable via either branch");
+        assert_eq!(
+            facts[join],
+            Reached(true),
+            "join node should be reachable via either branch"
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
-use globset::{Glob, GlobSetBuilder};
 use autoreview_langsupport::{language_for_path, Language};
+use globset::{Glob, GlobSetBuilder};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
@@ -43,7 +43,12 @@ const DEPENDENCY_MANIFESTS: &[&str] = &[
     "pyproject.toml",
 ];
 
-const CI_INFRA_GLOBS: &[&str] = &[".github/workflows/**", "**/Dockerfile", "**/*.tf", ".gitlab-ci.yml"];
+const CI_INFRA_GLOBS: &[&str] = &[
+    ".github/workflows/**",
+    "**/Dockerfile",
+    "**/*.tf",
+    ".gitlab-ci.yml",
+];
 
 fn is_test_path(path: &str) -> bool {
     let lower = path.to_lowercase();
@@ -74,9 +79,13 @@ fn extension_language(path: &str) -> Option<&'static str> {
 
 fn is_web_test(path: &str) -> bool {
     let path = Path::new(path);
-    matches!(language_for_path(path), Some(Language::TypeScript | Language::Tsx | Language::JavaScript))
-        && path.file_stem().and_then(|stem| stem.to_str())
-            .is_some_and(|stem| stem.ends_with(".test") || stem.ends_with(".spec"))
+    matches!(
+        language_for_path(path),
+        Some(Language::TypeScript | Language::Tsx | Language::JavaScript)
+    ) && path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| stem.ends_with(".test") || stem.ends_with(".spec"))
 }
 
 fn build_globset(patterns: &[&str]) -> globset::GlobSet {
@@ -86,7 +95,9 @@ fn build_globset(patterns: &[&str]) -> globset::GlobSet {
             builder.add(glob);
         }
     }
-    builder.build().unwrap_or_else(|_| GlobSetBuilder::new().build().unwrap())
+    builder
+        .build()
+        .unwrap_or_else(|_| GlobSetBuilder::new().build().unwrap())
 }
 
 fn build_globset_owned(patterns: &[String]) -> globset::GlobSet {
@@ -94,47 +105,93 @@ fn build_globset_owned(patterns: &[String]) -> globset::GlobSet {
     build_globset(&refs)
 }
 
-fn git_diff_numstat(repo_root: &str, base_ref: &str, head_ref: &str) -> anyhow::Result<Vec<FileChange>> {
+fn git_diff_numstat(
+    repo_root: &str,
+    base_ref: &str,
+    head_ref: &str,
+) -> anyhow::Result<Vec<FileChange>> {
     let output = Command::new("git")
-        .args(["diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--numstat", "-z", &format!("{base_ref}...{head_ref}"), "--"])
+        .args([
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--find-renames",
+            "--numstat",
+            "-z",
+            &format!("{base_ref}...{head_ref}"),
+            "--",
+        ])
         .current_dir(repo_root)
         .output()?;
     if !output.status.success() {
-        anyhow::bail!("git diff --numstat failed: {}", String::from_utf8_lossy(&output.stderr));
+        anyhow::bail!(
+            "git diff --numstat failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
-    let stdout = std::str::from_utf8(&output.stdout).map_err(|_| anyhow::anyhow!("Git diff contains a path that cannot be represented as UTF-8"))?;
+    let stdout = std::str::from_utf8(&output.stdout).map_err(|_| {
+        anyhow::anyhow!("Git diff contains a path that cannot be represented as UTF-8")
+    })?;
     let mut records = stdout.split_terminator('\0');
     let mut changes = Vec::new();
     while let Some(record) = records.next() {
         let mut parts = record.splitn(3, '\t');
-        let (Some(add_str), Some(del_str), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+        let (Some(add_str), Some(del_str), Some(path)) = (parts.next(), parts.next(), parts.next())
+        else {
             anyhow::bail!("invalid Git diff --numstat record");
         };
         // Renames use a blank path in the stat record, followed by two
         // NUL-delimited paths. Analyzers need the path on the head side.
         let path = if path.is_empty() {
             records.next();
-            records.next().ok_or_else(|| anyhow::anyhow!("missing destination path in Git diff --numstat"))?
+            records
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("missing destination path in Git diff --numstat"))?
         } else {
             path
         };
-        let additions = if add_str == "-" { 0 } else { add_str.parse().unwrap_or(0) };
-        let deletions = if del_str == "-" { 0 } else { del_str.parse().unwrap_or(0) };
-        changes.push(FileChange { path: path.to_string(), additions, deletions });
+        let additions = if add_str == "-" {
+            0
+        } else {
+            add_str.parse().unwrap_or(0)
+        };
+        let deletions = if del_str == "-" {
+            0
+        } else {
+            del_str.parse().unwrap_or(0)
+        };
+        changes.push(FileChange {
+            path: path.to_string(),
+            additions,
+            deletions,
+        });
     }
     Ok(changes)
 }
 
 fn git_added_lines(repo_root: &str, base_ref: &str, head_ref: &str) -> anyhow::Result<String> {
     let output = Command::new("git")
-        .args(["diff", "--no-ext-diff", "--no-textconv", "--unified=0", &format!("{base_ref}...{head_ref}"), "--"])
+        .args([
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--unified=0",
+            &format!("{base_ref}...{head_ref}"),
+            "--",
+        ])
         .current_dir(repo_root)
         .output()?;
     if !output.status.success() {
-        anyhow::bail!("git diff --unified=0 failed: {}", String::from_utf8_lossy(&output.stderr));
+        anyhow::bail!(
+            "git diff --unified=0 failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let added: Vec<&str> = stdout.lines().filter(|l| l.starts_with('+') && !l.starts_with("+++")).collect();
+    let added: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
+        .collect();
     Ok(added.join("\n"))
 }
 
@@ -178,9 +235,14 @@ pub fn collect_diff_facts(
     }
 
     let sensitive_set = build_globset_owned(sensitive_globs);
-    let sensitive_paths: Vec<String> = files.iter().map(|f| f.path.clone()).filter(|p| sensitive_set.is_match(p)).collect();
+    let sensitive_paths: Vec<String> = files
+        .iter()
+        .map(|f| f.path.clone())
+        .filter(|p| sensitive_set.is_match(p))
+        .collect();
 
-    let dep_manifest_names: std::collections::HashSet<&str> = DEPENDENCY_MANIFESTS.iter().copied().collect();
+    let dep_manifest_names: std::collections::HashSet<&str> =
+        DEPENDENCY_MANIFESTS.iter().copied().collect();
     let dependency_change = files.iter().any(|f| {
         Path::new(&f.path)
             .file_name()
@@ -218,11 +280,17 @@ mod extension_tests {
     #[test]
     fn module_extensions_are_counted_for_triage_and_test_detection() {
         for extension in ["ts", "tsx", "mts", "cts"] {
-            assert_eq!(extension_language(&format!("worker.{extension}")), Some("typescript"));
+            assert_eq!(
+                extension_language(&format!("worker.{extension}")),
+                Some("typescript")
+            );
             assert!(is_test_path(&format!("worker.test.{extension}")));
         }
         for extension in ["js", "jsx", "mjs", "cjs"] {
-            assert_eq!(extension_language(&format!("worker.{extension}")), Some("javascript"));
+            assert_eq!(
+                extension_language(&format!("worker.{extension}")),
+                Some("javascript")
+            );
             assert!(is_test_path(&format!("worker.spec.{extension}")));
         }
         assert!(!is_test_path("worker.spec.rs"));

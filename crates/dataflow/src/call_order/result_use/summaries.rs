@@ -137,22 +137,48 @@ fn summarize(
     let analysis = effects::lower(plan, function, unit.source, true, calls);
     let mut summary = analysis.helper_summary(&parameters);
     let syntax = (function.node, unit.source);
-    let guard = (plan.spec.contract.as_ref().is_some_and(|contract| contract.language != crate::call_order::ContractLanguage::Go))
-        .then(|| super::partial::unique_parameter_guard(function.graph, plan, params)).flatten();
-    for (used, outcome) in [(false, &mut summary.when_discarded), (true, &mut summary.when_observed)] {
+    let guard = (plan
+        .spec
+        .contract
+        .as_ref()
+        .is_some_and(|contract| contract.language != crate::call_order::ContractLanguage::Go))
+    .then(|| super::partial::unique_parameter_guard(function.graph, plan, params))
+    .flatten();
+    for (used, outcome) in [
+        (false, &mut summary.when_discarded),
+        (true, &mut summary.when_observed),
+    ] {
         outcome.unobserved_parameters = super::partial::unobserved_parameters(
-            &analysis.owner, function.graph, plan, syntax, super::partial::ParameterQuery {
-                parameters: &parameters, return_used: used, has_closures: !analysis.closures.is_empty(), assumed_guard: None,
+            &analysis.owner,
+            function.graph,
+            plan,
+            syntax,
+            super::partial::ParameterQuery {
+                parameters: &parameters,
+                return_used: used,
+                has_closures: !analysis.closures.is_empty(),
+                assumed_guard: None,
             },
         );
         if let Some((guard_index, identity)) = &guard {
-            let specialized = |truth| super::partial::unobserved_parameters(
-                &analysis.owner, function.graph, plan, syntax,
-                super::partial::ParameterQuery { parameters: &parameters, return_used: used,
-                    has_closures: !analysis.closures.is_empty(), assumed_guard: Some((identity.clone(), truth)) },
-            );
+            let specialized = |truth| {
+                super::partial::unobserved_parameters(
+                    &analysis.owner,
+                    function.graph,
+                    plan,
+                    syntax,
+                    super::partial::ParameterQuery {
+                        parameters: &parameters,
+                        return_used: used,
+                        has_closures: !analysis.closures.is_empty(),
+                        assumed_guard: Some((identity.clone(), truth)),
+                    },
+                )
+            };
             outcome.conditional_parameters = Some(super::ConditionalParameters {
-                guard_index: *guard_index, when_false: specialized(false), when_true: specialized(true),
+                guard_index: *guard_index,
+                when_false: specialized(false),
+                when_true: specialized(true),
             });
         }
     }
@@ -167,7 +193,9 @@ fn set_origin_paths(summary: &mut HelperSummary, path: &str) {
             }
         }
         for origin in &mut outcome.opaque_origins {
-            if origin.path.is_none() { origin.path = (!path.is_empty()).then(|| path.to_owned()); }
+            if origin.path.is_none() {
+                origin.path = (!path.is_empty()).then(|| path.to_owned());
+            }
         }
     }
 }
@@ -241,11 +269,19 @@ mod tests {
             "function helper(value, flag) { if (flag) { flag = false; } if (flag) return value; }",
             "function helper(value, flag) { while (flag) { value = value; } return value; }",
         ] {
-            super::super::test_support::with_program((Language::JavaScript, ContractLanguage::Web), source, ("unused", "missing"), |program, units| {
-                let (summaries, exhausted) = build(program, units);
-                assert!(!exhausted);
-                assert_eq!(summaries[&0].when_observed.unobserved_parameters[0], None, "{source}");
-            });
+            super::super::test_support::with_program(
+                (Language::JavaScript, ContractLanguage::Web),
+                source,
+                ("unused", "missing"),
+                |program, units| {
+                    let (summaries, exhausted) = build(program, units);
+                    assert!(!exhausted);
+                    assert_eq!(
+                        summaries[&0].when_observed.unobserved_parameters[0], None,
+                        "{source}"
+                    );
+                },
+            );
         }
     }
 

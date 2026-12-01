@@ -1,6 +1,8 @@
 use std::{ops::Range, path::Path};
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 
@@ -17,7 +19,9 @@ pub(super) struct Rule {
 impl Rule {
     pub fn entry(&self) -> RuleCatalogEntry {
         RuleCatalogEntry {
-            id: self.id.into(), kind: "artifact".into(), category: self.category.into(),
+            id: self.id.into(),
+            kind: "artifact".into(),
+            category: self.category.into(),
             subcategories: vec![self.subcategory.into()],
         }
     }
@@ -30,8 +34,12 @@ impl Rule {
             "metadata": self.metadata(),
         });
         Some(RuleDefinition {
-            id: entry.id, source_label: "builtin".into(), kind: entry.kind,
-            category: entry.category, semantic: false, yaml: serde_yaml::to_string(&details).ok()?,
+            id: entry.id,
+            source_label: "builtin".into(),
+            kind: entry.kind,
+            category: entry.category,
+            semantic: false,
+            yaml: serde_yaml::to_string(&details).ok()?,
         })
     }
 
@@ -39,21 +47,45 @@ impl Rule {
         rule_metadata(self.reference, &[self.subcategory])
     }
 
-    pub fn finding(&self, path: &str, range: LocationRange, snippet: &str, message: String) -> AgentFinding {
+    pub fn finding(
+        &self,
+        path: &str,
+        range: LocationRange,
+        snippet: &str,
+        message: String,
+    ) -> AgentFinding {
         AgentFinding {
             source: FindingSource {
-                kind: FindingSourceKind::Analyzer, tool: self.tool.into(), rule_id: Some(self.id.into()),
-                aspect: None, backend: None,
+                kind: FindingSourceKind::Analyzer,
+                tool: self.tool.into(),
+                rule_id: Some(self.id.into()),
+                aspect: None,
+                backend: None,
             },
-            category: self.category.into(), severity: Severity::Medium, confidence: 1.0,
-            title: self.title.into(), message,
-            location: Location { path: path.into(), range, snippet: snippet.trim().into(), side: Side::New },
-            related_locations: None, suggestion: None, tags: None, meta: Some(self.metadata()), suggested_patch: None,
+            category: self.category.into(),
+            severity: Severity::Medium,
+            confidence: 1.0,
+            title: self.title.into(),
+            message,
+            location: Location {
+                path: path.into(),
+                range,
+                snippet: snippet.trim().into(),
+                side: Side::New,
+            },
+            related_locations: None,
+            suggestion: None,
+            tags: None,
+            meta: Some(self.metadata()),
+            suggested_patch: None,
         }
     }
 }
 
-pub(super) fn rule_metadata(reference: &str, subcategories: &[&str]) -> std::collections::HashMap<String, serde_json::Value> {
+pub(super) fn rule_metadata(
+    reference: &str,
+    subcategories: &[&str],
+) -> std::collections::HashMap<String, serde_json::Value> {
     std::collections::HashMap::from([
         ("references".into(), serde_json::json!([reference])),
         ("subcategory".into(), serde_json::json!(subcategories)),
@@ -68,6 +100,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::workflow_security::WRITE_ALL,
         &super::spring_session_policy::SECURE,
         &super::spring_session_policy::HTTP_ONLY,
+        &super::spring_actuator::RULE,
         &super::postgres_migrations::RULE,
         &super::postgres_migrations::REQUIRED_COLUMN,
         &super::locale_catalogs::MISSING_PLACEHOLDER,
@@ -82,18 +115,132 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::framework_checks::route_policy::AUTHORIZATION,
         &super::framework_checks::route_policy::LIMIT,
         &super::framework_checks::route_policy::RACE,
-    ].into_iter()
+        &super::framework_checks::GO_TLS_MINIMUM_POLICY,
+        &super::dockerfile::IMPLICIT_LATEST,
+        &super::dockerfile::EXPLICIT_LATEST,
+        &super::dockerfile::DIGEST,
+        &super::dockerfile::RUNTIME_ROOT,
+        &super::dockerfile::DUPLICATE_STAGE_INSTRUCTION,
+        &super::dockerfile::DUPLICATE_STAGE_NAME,
+        &super::dockerfile::COPY_FROM_SELF,
+        &super::dockerfile::RELATIVE_WORKDIR,
+        &super::dockerfile::INVALID_EXPOSE_PORT,
+        &super::dockerfile::MAINTAINER_DEPRECATED,
+        &super::dockerfile::JSON_ARGS_RECOMMENDED,
+        &super::dockerfile::CONSTANT_FROM_PLATFORM,
+        &super::dockerfile::run_commands::APT_CONFIRMATION,
+        &super::dockerfile::run_commands::DNF_CONFIRMATION,
+        &super::dockerfile::run_commands::YUM_CONFIRMATION,
+        &super::dockerfile::run_commands::ZYPPER_CONFIRMATION,
+        &super::dockerfile::run_commands::APT_SCRIPT_CLI,
+        &super::dockerfile::run_commands::APT_RECOMMENDATIONS,
+        &super::dockerfile::run_commands::APT_LISTS_RETAINED,
+        &super::dockerfile::run_commands::DNF_CACHE_RETAINED,
+        &super::dockerfile::BUILD_SECRET,
+        &super::gitleaks::RULE,
+        &super::aspnet_web_config::DEBUG,
+        &super::aspnet_web_config::TRACE,
+        &super::aspnet_web_config::COOKIE_SSL,
+        &super::docker_compose::HOST_DOCKER_SOCKET,
+        &super::docker_compose::PRIVILEGED_SERVICE,
+        &super::docker_compose::SECCOMP_UNCONFINED,
+        &super::docker_compose::SELINUX_DISABLED,
+        &super::terraform::LAMBDA_IMAGE_FIELDS,
+        &super::terraform::LAMBDA_RESERVED_ENV,
+        &super::terraform::EC2_OPTIONAL_IMDS_TOKEN,
+        &super::terraform::EKS_UNRESTRICTED_PUBLIC_ENDPOINT,
+        &super::terraform::SEARCH_ENCRYPTION_DISABLED,
+        &super::terraform::RDS_PUBLIC_ACCESS,
+        &super::terraform::RDS_LITERAL_PASSWORD,
+        &super::terraform::AWS_IAM_UNRESTRICTED_ALLOW,
+        &super::terraform::AWS_IAM_WILDCARD_ACTION,
+        &super::terraform::API_GATEWAY_LEGACY_TLS,
+        &super::terraform::CLOUDFRONT_LEGACY_TLS,
+        &super::terraform::CODEBUILD_S3_ENCRYPTION_DISABLED,
+        &super::terraform::ATHENA_RESULT_ENCRYPTION_OVERRIDE,
+        &super::terraform::EBS_DEFAULT_ENCRYPTION_DISABLED,
+        &super::terraform::KINESIS_UNENCRYPTED_STREAM,
+        &super::terraform::AWS_OPENSEARCH_LEGACY_TLS,
+        &super::terraform::AWS_OPENSEARCH_NODE_TRANSPORT_UNENCRYPTED,
+        &super::terraform::WORKSPACES_UNENCRYPTED_ROOT_VOLUME,
+        &super::terraform::WORKSPACES_UNENCRYPTED_USER_VOLUME,
+        &super::terraform::AZURE_STORAGE_HTTP,
+        &super::terraform::AZURE_APP_SERVICE_HTTP,
+        &super::terraform::AZURE_APP_SERVICE_LEGACY_TLS,
+        &super::terraform::AZURE_APP_SERVICE_PLAINTEXT_FTP,
+        &super::terraform::AZURE_APP_SERVICE_REMOTE_DEBUGGING,
+        &super::terraform::AZURE_STORAGE_ACCOUNT_ANONYMOUS_ACCESS,
+        &super::terraform::AZURE_STORAGE_CONTAINER_ANONYMOUS_ACCESS,
+        &super::terraform::AZURE_STORAGE_FIREWALL_DEFAULT_ALLOW,
+        &super::terraform::AZURE_FILE_SYNC_PUBLIC_INGRESS,
+        &super::terraform::AZURE_KEY_VAULT_OPEN_FIREWALL,
+        &super::terraform::AZURE_KEY_VAULT_PURGE_UNPROTECTED,
+        &super::terraform::AZURE_WAF_POLICY_DISABLED,
+        &super::terraform::AZURE_COSMOSDB_UNRESTRICTED_PUBLIC_ACCESS,
+        &super::terraform::AZURE_COSMOSDB_KEY_METADATA_WRITES,
+        &super::terraform::AZURE_REDIS_CLEARTEXT,
+        &super::terraform::AZURE_AKS_UNRESTRICTED_API,
+        &super::terraform::AZURE_ROLE_ALL_MANAGEMENT_ACTIONS,
+        &super::terraform::AZURE_VMSS_PASSWORD_AUTH,
+        &super::terraform::AZURE_IOT_HUB_OPEN_FIREWALL,
+        &super::terraform::GCP_CLOUD_SQL_CLEARTEXT,
+        &super::terraform::GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
+        &super::terraform::GCP_STORAGE_PUBLIC_IAM,
+        &super::terraform::GCP_RESOURCE_PUBLIC_IAM,
+        &super::terraform::GCP_PARENT_BASIC_ROLE,
+        &super::terraform::GCP_PROJECT_SERVICE_ACCOUNT_ROLE,
+        &super::terraform::GCP_FIREWALL_WORLD_SENSITIVE_PORTS,
+        &super::terraform::GCP_GKE_UNRESTRICTED_IP_CONTROL_PLANE,
+        &super::terraform::GCP_GKE_LEGACY_ABAC,
+        &super::terraform::GCP_GKE_LEGACY_CLIENT_CERTIFICATES,
+        &super::terraform::GCP_GKE_NETWORK_POLICY_DISABLED,
+        &super::terraform::GCP_GKE_SHIELDED_NODES_DISABLED,
+        &super::terraform::GCP_GKE_VM_METADATA_TO_PODS,
+        &super::terraform::GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
+        &super::templates::EJS_UNESCAPED,
+        &super::templates::META_HTTP_EQUIV,
+        &super::templates::PLAINTEXT_LINK,
+        &super::templates::MUSTACHE_UNESCAPED,
+        &super::templates::EJS_SCRIPT_OUTPUT,
+        &super::templates::MUSTACHE_SCRIPT_OUTPUT,
+        &super::templates::VUE_HTML,
+        &super::templates::ERB_UNESCAPED,
+        &super::templates::ERB_SCRIPT_OUTPUT,
+    ]
+    .into_iter()
+    .chain(super::kubernetes::RULES.iter().copied())
+    .chain(super::ocaml::RULES)
 }
 
 pub(super) fn read_snapshot_file(root: &Path, path: &Path) -> Option<String> {
+    std::fs::read_to_string(snapshot_file_path(root, path)?).ok()
+}
+
+pub(super) fn snapshot_file_path(root: &Path, path: &Path) -> Option<std::path::PathBuf> {
     let requested = root.join(path);
-    let resolved = requested.canonicalize().ok().filter(|file| file.starts_with(root))?;
-    requested.symlink_metadata().is_ok_and(|meta| meta.is_file())
-        .then(|| std::fs::read_to_string(resolved).ok()).flatten()
+    let resolved = requested
+        .canonicalize()
+        .ok()
+        .filter(|file| file.starts_with(root))?;
+    requested
+        .symlink_metadata()
+        .is_ok_and(|meta| meta.is_file())
+        .then_some(resolved)
 }
 
 pub(super) fn source_lines(source: &str, bytes: &Range<usize>) -> LocationRange {
-    let start_line = source[..bytes.start].bytes().filter(|byte| *byte == b'\n').count() as u32 + 1;
-    let extra_lines = source[bytes.clone()].bytes().filter(|byte| *byte == b'\n').count() as u32;
-    LocationRange { start_line, end_line: Some(start_line + extra_lines), ..Default::default() }
+    let start_line = source[..bytes.start]
+        .bytes()
+        .filter(|byte| *byte == b'\n')
+        .count() as u32
+        + 1;
+    let extra_lines = source[bytes.clone()]
+        .bytes()
+        .filter(|byte| *byte == b'\n')
+        .count() as u32;
+    LocationRange {
+        start_line,
+        end_line: Some(start_line + extra_lines),
+        ..Default::default()
+    }
 }

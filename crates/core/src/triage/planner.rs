@@ -1,13 +1,18 @@
 use globset::Glob;
 
 use autoreview_schema::{
-    AutoreviewConfig, PlanBudgets, ReviewPlan, SkillManifest, SpecialistPlanEntry, Tier, TriageSignalScore,
+    AutoreviewConfig, PlanBudgets, ReviewPlan, SkillManifest, SpecialistPlanEntry, Tier,
+    TriageSignalScore,
 };
 
 use super::signals::DiffFacts;
 
 fn lines_changed(facts: &DiffFacts) -> f64 {
-    facts.files.iter().map(|f| (f.additions + f.deletions) as f64).sum()
+    facts
+        .files
+        .iter()
+        .map(|f| (f.additions + f.deletions) as f64)
+        .sum()
 }
 
 fn clamp(value: f64, cap: Option<f64>) -> f64 {
@@ -21,30 +26,50 @@ fn clamp(value: f64, cap: Option<f64>) -> f64 {
 /// the score picks a tier. No LLM classifier here yet (M2, ambiguity-band only).
 /// `analyzer_finding_count` is the count of Stage-1 deterministic findings —
 /// Stage 1 runs before Stage 2 specifically so this signal is available.
-pub fn score_diff_facts(facts: &DiffFacts, config: &AutoreviewConfig, analyzer_finding_count: usize) -> (f64, Vec<TriageSignalScore>) {
+pub fn score_diff_facts(
+    facts: &DiffFacts,
+    config: &AutoreviewConfig,
+    analyzer_finding_count: usize,
+) -> (f64, Vec<TriageSignalScore>) {
     let w = &config.triage.signals;
     let mut signals = Vec::new();
 
     let mut push = |signal: &str, points: f64, detail: Option<String>| {
         if points > 0.0 {
-            signals.push(TriageSignalScore { signal: signal.to_string(), points, detail });
+            signals.push(TriageSignalScore {
+                signal: signal.to_string(),
+                points,
+                detail,
+            });
         }
     };
 
     if let Some(weight) = w.get("linesChanged") {
         if let Some(per_line) = weight.per_line {
-            push("linesChanged", clamp(lines_changed(facts) * per_line, weight.cap), None);
+            push(
+                "linesChanged",
+                clamp(lines_changed(facts) * per_line, weight.cap),
+                None,
+            );
         }
     }
     if let Some(weight) = w.get("filesChanged") {
         if let Some(per_file) = weight.per_file {
-            push("filesChanged", clamp(facts.files.len() as f64 * per_file, weight.cap), None);
+            push(
+                "filesChanged",
+                clamp(facts.files.len() as f64 * per_file, weight.cap),
+                None,
+            );
         }
     }
     if facts.sensitive_path_hit {
         if let Some(weight) = w.get("sensitivePathHit") {
             if let Some(points) = weight.points {
-                push("sensitivePathHit", points, Some(facts.sensitive_paths.join(", ")));
+                push(
+                    "sensitivePathHit",
+                    points,
+                    Some(facts.sensitive_paths.join(", ")),
+                );
             }
         }
     }
@@ -64,7 +89,11 @@ pub fn score_diff_facts(facts: &DiffFacts, config: &AutoreviewConfig, analyzer_f
     }
     if let Some(weight) = w.get("complexityDelta") {
         if let Some(per_branch) = weight.per_branch {
-            push("complexityDelta", clamp(facts.added_branch_keywords as f64 * per_branch, weight.cap), None);
+            push(
+                "complexityDelta",
+                clamp(facts.added_branch_keywords as f64 * per_branch, weight.cap),
+                None,
+            );
         }
     }
     if facts.source_touched_without_tests {
@@ -79,7 +108,11 @@ pub fn score_diff_facts(facts: &DiffFacts, config: &AutoreviewConfig, analyzer_f
             if let Some(per_finding_per_kloc) = weight.per_finding_per_kloc {
                 let kloc = (lines_changed(facts) / 1000.0).max(0.001);
                 let density = analyzer_finding_count as f64 / kloc;
-                push("analyzerDensity", clamp(density * per_finding_per_kloc, weight.cap), Some(format!("{analyzer_finding_count} finding(s)")));
+                push(
+                    "analyzerDensity",
+                    clamp(density * per_finding_per_kloc, weight.cap),
+                    Some(format!("{analyzer_finding_count} finding(s)")),
+                );
             }
         }
     }
@@ -132,7 +165,12 @@ pub fn tier_for_score(score: f64, config: &AutoreviewConfig) -> Tier {
     Tier::Deep
 }
 
-fn skill_matches_trigger(skill: &SkillManifest, facts: &DiffFacts, signal_names: &[String], tier: Tier) -> (bool, Vec<String>) {
+fn skill_matches_trigger(
+    skill: &SkillManifest,
+    facts: &DiffFacts,
+    signal_names: &[String],
+    tier: Tier,
+) -> (bool, Vec<String>) {
     let mut via = Vec::new();
     if skill.triggers.always {
         via.push("always".to_string());
@@ -153,8 +191,13 @@ fn skill_matches_trigger(skill: &SkillManifest, facts: &DiffFacts, signal_names:
 
     // Cost-class gating: expensive skills only run at standard/deep unless explicitly triggered
     // by a strong signal (sensitive path, dependency change) that should summon them even in quick tier.
-    let strong_override = via.iter().any(|v| v == "signal:sensitivePathHit" || v == "signal:dependencyChange");
-    if tier == Tier::Quick && skill.cost_class != autoreview_schema::CostClass::Quick && !strong_override {
+    let strong_override = via
+        .iter()
+        .any(|v| v == "signal:sensitivePathHit" || v == "signal:dependencyChange");
+    if tier == Tier::Quick
+        && skill.cost_class != autoreview_schema::CostClass::Quick
+        && !strong_override
+    {
         return (false, Vec::new());
     }
     (!via.is_empty(), via)
@@ -172,9 +215,18 @@ pub struct PlanOverrides {
     pub max_usd: Option<f64>,
 }
 
-pub fn plan_review(facts: &DiffFacts, config: &AutoreviewConfig, skills: &[SkillManifest], analyzer_finding_count: usize, overrides: PlanOverrides) -> ReviewPlan {
+pub fn plan_review(
+    facts: &DiffFacts,
+    config: &AutoreviewConfig,
+    skills: &[SkillManifest],
+    analyzer_finding_count: usize,
+    overrides: PlanOverrides,
+) -> ReviewPlan {
     let (score, signals) = score_diff_facts(facts, config, analyzer_finding_count);
-    let tier = overrides.tier.or(overrides.classified_tier).unwrap_or_else(|| tier_for_score(score, config));
+    let tier = overrides
+        .tier
+        .or(overrides.classified_tier)
+        .unwrap_or_else(|| tier_for_score(score, config));
     let signal_names: Vec<String> = signals.iter().map(|s| s.signal.clone()).collect();
 
     let budget = match tier {
@@ -246,7 +298,11 @@ mod tests {
             repo_root: "/repo".into(),
             base_ref: "main~1".into(),
             head_ref: "main".into(),
-            files: vec![super::super::signals::FileChange { path: "src/main.go".into(), additions: 5, deletions: 0 }],
+            files: vec![super::super::signals::FileChange {
+                path: "src/main.go".into(),
+                additions: 5,
+                deletions: 0,
+            }],
             languages: HashMap::from([("go".to_string(), 1)]),
             sensitive_path_hit: false,
             sensitive_paths: vec![],
@@ -293,7 +349,11 @@ mod tests {
     fn scores_a_tiny_uneventful_diff_into_quick_tier() {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|f| {
-            f.files = vec![super::super::signals::FileChange { path: "src/util.go".into(), additions: 2, deletions: 1 }];
+            f.files = vec![super::super::signals::FileChange {
+                path: "src/util.go".into(),
+                additions: 2,
+                deletions: 1,
+            }];
             f.source_touched_without_tests = false;
         });
         let (score, _) = score_diff_facts(&facts, &config, 0);
@@ -316,11 +376,23 @@ mod tests {
     fn respects_configured_per_signal_point_cap() {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|f| {
-            f.files = (0..500).map(|i| super::super::signals::FileChange { path: format!("f{i}.go"), additions: 1, deletions: 0 }).collect();
+            f.files = (0..500)
+                .map(|i| super::super::signals::FileChange {
+                    path: format!("f{i}.go"),
+                    additions: 1,
+                    deletions: 0,
+                })
+                .collect();
         });
         let (_, signals) = score_diff_facts(&facts, &config, 0);
         let files_changed = signals.iter().find(|s| s.signal == "filesChanged").unwrap();
-        let cap = config.triage.signals.get("filesChanged").unwrap().cap.unwrap();
+        let cap = config
+            .triage
+            .signals
+            .get("filesChanged")
+            .unwrap()
+            .cap
+            .unwrap();
         assert!(files_changed.points <= cap);
     }
 
@@ -330,11 +402,22 @@ mod tests {
         let facts = make_facts(|_| {});
 
         let (baseline_score, baseline_signals) = score_diff_facts(&facts, &config, 0);
-        assert!(!baseline_signals.iter().any(|s| s.signal == "analyzerDensity"));
+        assert!(!baseline_signals
+            .iter()
+            .any(|s| s.signal == "analyzerDensity"));
 
         let (with_findings_score, with_findings_signals) = score_diff_facts(&facts, &config, 3);
-        let density_signal = with_findings_signals.iter().find(|s| s.signal == "analyzerDensity").unwrap();
-        let cap = config.triage.signals.get("analyzerDensity").unwrap().cap.unwrap();
+        let density_signal = with_findings_signals
+            .iter()
+            .find(|s| s.signal == "analyzerDensity")
+            .unwrap();
+        let cap = config
+            .triage
+            .signals
+            .get("analyzerDensity")
+            .unwrap()
+            .cap
+            .unwrap();
         assert!(density_signal.points <= cap);
         assert!(with_findings_score > baseline_score);
     }
@@ -343,7 +426,15 @@ mod tests {
     fn does_not_summon_expensive_skill_in_quick_tier_without_strong_trigger() {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|_| {});
-        let skills = vec![make_skill("security", CostClass::Expensive, SkillTriggers { globs: vec![], signals: vec![], always: true })];
+        let skills = vec![make_skill(
+            "security",
+            CostClass::Expensive,
+            SkillTriggers {
+                globs: vec![],
+                signals: vec![],
+                always: true,
+            },
+        )];
         let plan = plan_review(&facts, &config, &skills, 0, PlanOverrides::default());
         assert_eq!(plan.tier, Tier::Quick);
         assert!(!plan.specialists.iter().any(|s| s.aspect == "security"));
@@ -354,19 +445,38 @@ mod tests {
         let mut config = AutoreviewConfig::default();
         // Force the tier to stay quick despite the sensitive-path hit, so this test
         // isolates the "strong trigger overrides cost-class gating" behavior itself.
-        config.triage.signals.get_mut("sensitivePathHit").unwrap().points = Some(5.0);
+        config
+            .triage
+            .signals
+            .get_mut("sensitivePathHit")
+            .unwrap()
+            .points = Some(5.0);
         config.triage.tiers.quick.max_score = Some(50.0);
 
         let facts = make_facts(|f| {
             f.sensitive_path_hit = true;
             f.sensitive_paths = vec!["auth/login.go".into()];
         });
-        let skills = vec![make_skill("security", CostClass::Expensive, SkillTriggers { globs: vec![], signals: vec!["sensitivePathHit".into()], always: false })];
+        let skills = vec![make_skill(
+            "security",
+            CostClass::Expensive,
+            SkillTriggers {
+                globs: vec![],
+                signals: vec!["sensitivePathHit".into()],
+                always: false,
+            },
+        )];
         let plan = plan_review(&facts, &config, &skills, 0, PlanOverrides::default());
 
         assert_eq!(plan.tier, Tier::Quick);
         assert!(plan.specialists.iter().any(|s| s.aspect == "security"));
-        assert!(plan.specialists.iter().find(|s| s.aspect == "security").unwrap().triggered_by.contains(&"signal:sensitivePathHit".to_string()));
+        assert!(plan
+            .specialists
+            .iter()
+            .find(|s| s.aspect == "security")
+            .unwrap()
+            .triggered_by
+            .contains(&"signal:sensitivePathHit".to_string()));
     }
 
     #[test]
@@ -376,9 +486,28 @@ mod tests {
         let facts = make_facts(|_| {});
         let skills: Vec<SkillManifest> = ["a", "b", "c", "d"]
             .iter()
-            .map(|id| make_skill(id, CostClass::Moderate, SkillTriggers { globs: vec![], signals: vec![], always: true }))
+            .map(|id| {
+                make_skill(
+                    id,
+                    CostClass::Moderate,
+                    SkillTriggers {
+                        globs: vec![],
+                        signals: vec![],
+                        always: true,
+                    },
+                )
+            })
             .collect();
-        let plan = plan_review(&facts, &config, &skills, 0, PlanOverrides { tier: Some(Tier::Deep), ..Default::default() });
+        let plan = plan_review(
+            &facts,
+            &config,
+            &skills,
+            0,
+            PlanOverrides {
+                tier: Some(Tier::Deep),
+                ..Default::default()
+            },
+        );
         assert_eq!(plan.specialists.len(), 2);
     }
 
@@ -388,17 +517,53 @@ mod tests {
         let facts = make_facts(|_| {});
         let skills: Vec<SkillManifest> = ["security", "design", "style"]
             .iter()
-            .map(|id| make_skill(id, CostClass::Moderate, SkillTriggers { globs: vec![], signals: vec![], always: true }))
+            .map(|id| {
+                make_skill(
+                    id,
+                    CostClass::Moderate,
+                    SkillTriggers {
+                        globs: vec![],
+                        signals: vec![],
+                        always: true,
+                    },
+                )
+            })
             .collect();
-        let plan = plan_review(&facts, &config, &skills, 0, PlanOverrides { tier: Some(Tier::Deep), aspects: Some(vec!["security".into()]), ..Default::default() });
-        assert_eq!(plan.specialists.iter().map(|s| s.aspect.clone()).collect::<Vec<_>>(), vec!["security".to_string()]);
+        let plan = plan_review(
+            &facts,
+            &config,
+            &skills,
+            0,
+            PlanOverrides {
+                tier: Some(Tier::Deep),
+                aspects: Some(vec!["security".into()]),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            plan.specialists
+                .iter()
+                .map(|s| s.aspect.clone())
+                .collect::<Vec<_>>(),
+            vec!["security".to_string()]
+        );
     }
 
     #[test]
     fn records_overrides_for_report_transparency() {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|_| {});
-        let plan = plan_review(&facts, &config, &[], 0, PlanOverrides { tier: Some(Tier::Deep), max_usd: Some(2.0), ..Default::default() });
+        let plan = plan_review(
+            &facts,
+            &config,
+            &[],
+            0,
+            PlanOverrides {
+                tier: Some(Tier::Deep),
+                max_usd: Some(2.0),
+                ..Default::default()
+            },
+        );
         assert!(plan.overrides.contains(&"--tier=deep".to_string()));
         assert!(plan.overrides.contains(&"--max-usd=2".to_string()));
     }
@@ -413,22 +578,43 @@ mod tests {
     #[test]
     fn ambiguous_tier_boundary_detects_the_quick_standard_boundary() {
         let config = AutoreviewConfig::default();
-        assert_eq!(ambiguous_tier_boundary(18.0, &config), Some((Tier::Quick, Tier::Standard)));
-        assert_eq!(ambiguous_tier_boundary(23.0, &config), Some((Tier::Quick, Tier::Standard)));
+        assert_eq!(
+            ambiguous_tier_boundary(18.0, &config),
+            Some((Tier::Quick, Tier::Standard))
+        );
+        assert_eq!(
+            ambiguous_tier_boundary(23.0, &config),
+            Some((Tier::Quick, Tier::Standard))
+        );
     }
 
     #[test]
     fn ambiguous_tier_boundary_detects_the_standard_deep_boundary() {
         let config = AutoreviewConfig::default();
-        assert_eq!(ambiguous_tier_boundary(58.0, &config), Some((Tier::Standard, Tier::Deep)));
-        assert_eq!(ambiguous_tier_boundary(63.0, &config), Some((Tier::Standard, Tier::Deep)));
+        assert_eq!(
+            ambiguous_tier_boundary(58.0, &config),
+            Some((Tier::Standard, Tier::Deep))
+        );
+        assert_eq!(
+            ambiguous_tier_boundary(63.0, &config),
+            Some((Tier::Standard, Tier::Deep))
+        );
     }
 
     #[test]
     fn classified_tier_override_is_used_when_no_explicit_tier_override_is_set() {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|_| {});
-        let plan = plan_review(&facts, &config, &[], 0, PlanOverrides { classified_tier: Some(Tier::Deep), ..Default::default() });
+        let plan = plan_review(
+            &facts,
+            &config,
+            &[],
+            0,
+            PlanOverrides {
+                classified_tier: Some(Tier::Deep),
+                ..Default::default()
+            },
+        );
         assert_eq!(plan.tier, Tier::Deep);
         assert!(plan.overrides.contains(&"classifier:tier=deep".to_string()));
     }
@@ -437,7 +623,17 @@ mod tests {
     fn explicit_tier_override_wins_over_classified_tier() {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|_| {});
-        let plan = plan_review(&facts, &config, &[], 0, PlanOverrides { tier: Some(Tier::Quick), classified_tier: Some(Tier::Deep), ..Default::default() });
+        let plan = plan_review(
+            &facts,
+            &config,
+            &[],
+            0,
+            PlanOverrides {
+                tier: Some(Tier::Quick),
+                classified_tier: Some(Tier::Deep),
+                ..Default::default()
+            },
+        );
         assert_eq!(plan.tier, Tier::Quick);
         assert!(plan.overrides.contains(&"--tier=quick".to_string()));
         assert!(!plan.overrides.iter().any(|o| o.starts_with("classifier:")));

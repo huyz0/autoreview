@@ -3,8 +3,16 @@ use autoreview_core::run_framework_checks;
 fn count(path: &str, source: &str) -> usize {
     let repo = tempfile::tempdir().unwrap();
     std::fs::write(repo.path().join(path), source).unwrap();
-    run_framework_checks(repo.path(), &[path.into()]).iter().filter(|finding|
-        finding.source.rule_id.as_deref().is_some_and(|id| id.ends_with("webcrypto-digest-promise-as-array"))).count()
+    run_framework_checks(repo.path(), &[path.into()])
+        .iter()
+        .filter(|finding| {
+            finding
+                .source
+                .rule_id
+                .as_deref()
+                .is_some_and(|id| id.ends_with("webcrypto-digest-promise-as-array"))
+        })
+        .count()
 }
 
 #[test]

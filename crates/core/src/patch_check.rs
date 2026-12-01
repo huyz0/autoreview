@@ -33,83 +33,128 @@ mod tests {
     #[test]
     fn valid_go_parses_cleanly() {
         let content = "package main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("main.go"), content), Some(true));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("main.go"), content),
+            Some(true)
+        );
     }
 
     #[test]
     fn go_with_a_missing_brace_fails_to_parse_cleanly() {
         let content = "package main\n\nfunc main() {\n\tprintln(\"hi\")\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("main.go"), content), Some(false));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("main.go"), content),
+            Some(false)
+        );
     }
 
     #[test]
     fn valid_java_parses_cleanly() {
         let content = "class Main {\n    static void main(String[] args) {\n        System.out.println(\"hi\");\n    }\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("Main.java"), content), Some(true));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("Main.java"), content),
+            Some(true)
+        );
     }
 
     #[test]
     fn java_with_an_unterminated_string_fails_to_parse_cleanly() {
         let content = "class Main {\n    static void main(String[] args) {\n        System.out.println(\"hi);\n    }\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("Main.java"), content), Some(false));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("Main.java"), content),
+            Some(false)
+        );
     }
 
     #[test]
     fn valid_kotlin_parses_cleanly() {
         let content = "fun main() {\n    println(\"hi\")\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("Main.kt"), content), Some(true));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("Main.kt"), content),
+            Some(true)
+        );
     }
 
     #[test]
     fn kotlin_with_a_missing_brace_fails_to_parse_cleanly() {
         let content = "fun main() {\n    println(\"hi\")\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("Main.kt"), content), Some(false));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("Main.kt"), content),
+            Some(false)
+        );
     }
 
     #[test]
     fn valid_typescript_parses_cleanly() {
         let content = "function main(): void {\n    console.log(\"hi\");\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("main.ts"), content), Some(true));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("main.ts"), content),
+            Some(true)
+        );
     }
 
     #[test]
     fn typescript_with_a_missing_brace_fails_to_parse_cleanly() {
         let content = "function main(): void {\n    console.log(\"hi\");\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("main.ts"), content), Some(false));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("main.ts"), content),
+            Some(false)
+        );
     }
 
     #[test]
     fn valid_tsx_parses_cleanly() {
         let content = "function App() {\n    return <div>hi</div>;\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("App.tsx"), content), Some(true));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("App.tsx"), content),
+            Some(true)
+        );
     }
 
     #[test]
     fn valid_javascript_parses_cleanly() {
         let content = "function main() {\n    console.log(\"hi\");\n}\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("main.js"), content), Some(true));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("main.js"), content),
+            Some(true)
+        );
     }
 
     #[test]
     fn javascript_with_a_missing_brace_fails_to_parse_cleanly() {
         let content = "function main() {\n    console.log(\"hi\");\n";
-        assert_eq!(parses_cleanly(&PathBuf::from("main.js"), content), Some(false));
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("main.js"), content),
+            Some(false)
+        );
     }
 
     #[test]
     fn unsupported_language_returns_none_not_a_verdict() {
-        assert_eq!(parses_cleanly(&PathBuf::from("README.md"), "# broken (("), None);
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("README.md"), "# broken (("),
+            None
+        );
     }
 
     #[test]
     fn parses_rust_and_rejects_an_unclosed_function() {
         let path = Path::new("main.rs");
-        assert_eq!(parses_cleanly(path, "fn main() { println!(\"hello\"); }"), Some(true));
-        assert_eq!(parses_cleanly(path, "fn main() { println!(\"hello\");"), Some(false));
+        assert_eq!(
+            parses_cleanly(path, "fn main() { println!(\"hello\"); }"),
+            Some(true)
+        );
+        assert_eq!(
+            parses_cleanly(path, "fn main() { println!(\"hello\");"),
+            Some(false)
+        );
     }
 
     #[test]
     fn a_file_with_no_extension_returns_none() {
-        assert_eq!(parses_cleanly(&PathBuf::from("Makefile"), "all:\n\techo hi\n"), None);
+        assert_eq!(
+            parses_cleanly(&PathBuf::from("Makefile"), "all:\n\techo hi\n"),
+            None
+        );
     }
 }

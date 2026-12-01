@@ -7,11 +7,15 @@ mod rust;
 
 use std::collections::HashMap;
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
-pub use limits::ComplexityThresholds;
+use lexical::{
+    count_params, is_abstract_member_signature, opens_class, opens_control_block, opens_interface,
+};
 pub(crate) use lexical::{function_name, opens_function};
-use lexical::{count_params, is_abstract_member_signature, opens_class, opens_control_block, opens_interface};
+pub use limits::ComplexityThresholds;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComplexityLanguage {
@@ -22,10 +26,14 @@ pub enum ComplexityLanguage {
 }
 
 pub fn language_for_file(path: &str) -> Option<ComplexityLanguage> {
-    match std::path::Path::new(path).extension().and_then(|e| e.to_str()) {
+    match std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+    {
         Some("go") => Some(ComplexityLanguage::Go),
         Some("java") | Some("kt") | Some("kts") => Some(ComplexityLanguage::JavaOrKotlin),
-        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx") | Some("mjs") | Some("cjs") => Some(ComplexityLanguage::JavaScriptOrTypeScript),
+        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx")
+        | Some("mjs") | Some("cjs") => Some(ComplexityLanguage::JavaScriptOrTypeScript),
         Some("rs") => Some(ComplexityLanguage::Rust),
         _ => None,
     }
@@ -33,12 +41,18 @@ pub fn language_for_file(path: &str) -> Option<ComplexityLanguage> {
 
 fn java_has_modifier(node: tree_sitter::Node<'_>, modifier: &str) -> bool {
     let mut cursor = node.walk();
-    let Some(modifiers) = node.named_children(&mut cursor).find(|child| child.kind() == "modifiers") else { return false };
+    let Some(modifiers) = node
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "modifiers")
+    else {
+        return false;
+    };
     let mut cursor = modifiers.walk();
-    let present = modifiers.children(&mut cursor).any(|child| child.kind() == modifier);
+    let present = modifiers
+        .children(&mut cursor)
+        .any(|child| child.kind() == modifier);
     present
 }
-
 
 struct OpenSpan {
     start_line: usize,
@@ -47,30 +61,65 @@ struct OpenSpan {
 }
 
 enum SpanKind {
-    Function { param_count: usize, max_nesting: usize, branch_count: usize, return_count: usize, cognitive_score: usize },
-    Class { member_count: usize },
+    Function {
+        param_count: usize,
+        max_nesting: usize,
+        branch_count: usize,
+        return_count: usize,
+        cognitive_score: usize,
+    },
+    Class {
+        member_count: usize,
+    },
     /// Go/Java `switch` only (deliberately not Kotlin's `when`: its arms use
     /// a bare `->` with no keyword prefix, which is indistinguishable from a
     /// lambda expression by this line-scan — counting them would be a
     /// meaningfully higher false-positive risk than the keyword-anchored
     /// `case`/`default` lines Go/Java use).
-    Switch { case_count: usize },
+    Switch {
+        case_count: usize,
+    },
     /// A member is either an abstract signature (`foo();`, counted per-line
     /// as the scan passes over it — it has no body/brace to trigger on) or
     /// a default/static method with a body (counted the same way a Class
     /// span counts its methods, at push time in the `opens_function` arm).
-    Interface { member_count: usize },
+    Interface {
+        member_count: usize,
+    },
 }
 
-fn build_finding(rule_id: &str, path: &str, start_line: u32, end_line: u32, title: String, message: String, meta: Option<HashMap<String, serde_json::Value>>) -> AgentFinding {
+fn build_finding(
+    rule_id: &str,
+    path: &str,
+    start_line: u32,
+    end_line: u32,
+    title: String,
+    message: String,
+    meta: Option<HashMap<String, serde_json::Value>>,
+) -> AgentFinding {
     AgentFinding {
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-complexity".to_string(), rule_id: Some(rule_id.to_string()), aspect: None, backend: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "autoreview-complexity".to_string(),
+            rule_id: Some(rule_id.to_string()),
+            aspect: None,
+            backend: None,
+        },
         category: "design".to_string(),
         severity: Severity::Medium,
         confidence: 1.0,
         title,
         message,
-        location: Location { path: path.to_string(), range: LocationRange { start_line, end_line: Some(end_line), ..Default::default() }, snippet: String::new(), side: Side::New },
+        location: Location {
+            path: path.to_string(),
+            range: LocationRange {
+                start_line,
+                end_line: Some(end_line),
+                ..Default::default()
+            },
+            snippet: String::new(),
+            side: Side::New,
+        },
         related_locations: None,
         suggestion: None,
         tags: None,
@@ -93,10 +142,22 @@ struct FunctionMetrics {
 type MakeFinding<'a> = dyn Fn(&str, &str, u32, u32, String, String) -> AgentFinding + 'a;
 
 fn append_function_findings(
-    findings: &mut Vec<AgentFinding>, path: &str, metrics: FunctionMetrics,
-    thresholds: &ComplexityThresholds, make_finding: &MakeFinding<'_>,
+    findings: &mut Vec<AgentFinding>,
+    path: &str,
+    metrics: FunctionMetrics,
+    thresholds: &ComplexityThresholds,
+    make_finding: &MakeFinding<'_>,
 ) {
-    let FunctionMetrics { end_line, line_count, param_count, max_nesting, branch_count, return_count, cognitive_score, .. } = metrics;
+    let FunctionMetrics {
+        end_line,
+        line_count,
+        param_count,
+        max_nesting,
+        branch_count,
+        return_count,
+        cognitive_score,
+        ..
+    } = metrics;
     let cyclomatic_complexity = branch_count + 1;
     if cyclomatic_complexity > thresholds.cyclomatic_complexity {
         findings.push(make_finding(
@@ -172,8 +233,18 @@ fn append_function_findings(
 /// kept so the dozens of existing unit tests in this file (and any other
 /// caller not concerned with YAML-configured thresholds) don't need to
 /// pass one explicitly.
-pub fn detect_complexity_in_file(path: &str, content: &str, language: ComplexityLanguage) -> Vec<AgentFinding> {
-    detect_complexity_in_file_with_thresholds(path, content, language, &ComplexityThresholds::default(), &HashMap::new())
+pub fn detect_complexity_in_file(
+    path: &str,
+    content: &str,
+    language: ComplexityLanguage,
+) -> Vec<AgentFinding> {
+    detect_complexity_in_file_with_thresholds(
+        path,
+        content,
+        language,
+        &ComplexityThresholds::default(),
+        &HashMap::new(),
+    )
 }
 
 /// Scans one file's content for long methods, long parameter lists, deep
@@ -183,11 +254,26 @@ pub fn detect_complexity_in_file(path: &str, content: &str, language: Complexity
 /// `pack_ids_by_metric` (metric name -> pack id) tags a finding's `meta`
 /// with `rulePackId` when the threshold that fired came from a registered
 /// pack rather than the builtin default.
-pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, language: ComplexityLanguage, thresholds: &ComplexityThresholds, pack_ids_by_metric: &HashMap<String, String>) -> Vec<AgentFinding> {
-    let make_finding = |rule_id: &str, path: &str, start_line: u32, end_line: u32, title: String, message: String| -> AgentFinding {
+pub fn detect_complexity_in_file_with_thresholds(
+    path: &str,
+    content: &str,
+    language: ComplexityLanguage,
+    thresholds: &ComplexityThresholds,
+    pack_ids_by_metric: &HashMap<String, String>,
+) -> Vec<AgentFinding> {
+    let make_finding = |rule_id: &str,
+                        path: &str,
+                        start_line: u32,
+                        end_line: u32,
+                        title: String,
+                        message: String|
+     -> AgentFinding {
         let meta = pack_ids_by_metric.get(rule_id).map(|pack_id| {
             let mut m = HashMap::new();
-            m.insert("rulePackId".to_string(), serde_json::Value::String(pack_id.clone()));
+            m.insert(
+                "rulePackId".to_string(),
+                serde_json::Value::String(pack_id.clone()),
+            );
             m
         });
         build_finding(rule_id, path, start_line, end_line, title, message, meta)
@@ -207,13 +293,27 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
         let line_no = idx + 1;
         let trimmed = raw_line.trim();
 
-        if let Some(OpenSpan { kind: SpanKind::Switch { case_count }, start_depth, .. }) = stack.last_mut() {
-            if depth == *start_depth + 1 && (trimmed.starts_with("case ") || trimmed == "default:" || trimmed.starts_with("default:")) {
+        if let Some(OpenSpan {
+            kind: SpanKind::Switch { case_count },
+            start_depth,
+            ..
+        }) = stack.last_mut()
+        {
+            if depth == *start_depth + 1
+                && (trimmed.starts_with("case ")
+                    || trimmed == "default:"
+                    || trimmed.starts_with("default:"))
+            {
                 *case_count += 1;
             }
         }
 
-        if let Some(OpenSpan { kind: SpanKind::Interface { member_count }, start_depth, .. }) = stack.last_mut() {
+        if let Some(OpenSpan {
+            kind: SpanKind::Interface { member_count },
+            start_depth,
+            ..
+        }) = stack.last_mut()
+        {
             if depth == *start_depth + 1 && is_abstract_member_signature(trimmed) {
                 *member_count += 1;
             }
@@ -222,7 +322,12 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
         if let Some(param_list) = opens_function(trimmed) {
             // A class member's method body sits one level inside its
             // enclosing class span — count it there before pushing our own.
-            if let Some(OpenSpan { kind: SpanKind::Class { member_count, .. }, start_depth, .. }) = stack.last_mut() {
+            if let Some(OpenSpan {
+                kind: SpanKind::Class { member_count, .. },
+                start_depth,
+                ..
+            }) = stack.last_mut()
+            {
                 // A class's own body content lives one level deeper than
                 // its `start_depth` (recorded *before* its opening brace
                 // incremented `depth`) — so a direct member sits at
@@ -231,7 +336,12 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
                     *member_count += 1;
                 }
             }
-            if let Some(OpenSpan { kind: SpanKind::Interface { member_count }, start_depth, .. }) = stack.last_mut() {
+            if let Some(OpenSpan {
+                kind: SpanKind::Interface { member_count },
+                start_depth,
+                ..
+            }) = stack.last_mut()
+            {
                 if depth == *start_depth + 1 {
                     *member_count += 1;
                 }
@@ -239,13 +349,23 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
             stack.push(OpenSpan {
                 start_line: line_no,
                 start_depth: depth,
-                kind: SpanKind::Function { param_count: count_params(param_list), max_nesting: 0, branch_count: 0, return_count: 0, cognitive_score: 0 },
+                kind: SpanKind::Function {
+                    param_count: count_params(param_list),
+                    max_nesting: 0,
+                    branch_count: 0,
+                    return_count: 0,
+                    cognitive_score: 0,
+                },
             });
             depth += 1;
             continue;
         }
 
-        if matches!(language, ComplexityLanguage::JavaOrKotlin | ComplexityLanguage::JavaScriptOrTypeScript) && opens_class(trimmed) {
+        if matches!(
+            language,
+            ComplexityLanguage::JavaOrKotlin | ComplexityLanguage::JavaScriptOrTypeScript
+        ) && opens_class(trimmed)
+        {
             stack.push(OpenSpan {
                 start_line: line_no,
                 start_depth: depth,
@@ -255,25 +375,55 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
             continue;
         }
 
-        if matches!(language, ComplexityLanguage::JavaOrKotlin | ComplexityLanguage::JavaScriptOrTypeScript) && opens_interface(trimmed) {
-            stack.push(OpenSpan { start_line: line_no, start_depth: depth, kind: SpanKind::Interface { member_count: 0 } });
+        if matches!(
+            language,
+            ComplexityLanguage::JavaOrKotlin | ComplexityLanguage::JavaScriptOrTypeScript
+        ) && opens_interface(trimmed)
+        {
+            stack.push(OpenSpan {
+                start_line: line_no,
+                start_depth: depth,
+                kind: SpanKind::Interface { member_count: 0 },
+            });
             depth += 1;
             continue;
         }
 
-        if trimmed == "return" || trimmed.starts_with("return ") || trimmed.starts_with("return;") || trimmed.starts_with("return(") {
+        if trimmed == "return"
+            || trimmed.starts_with("return ")
+            || trimmed.starts_with("return;")
+            || trimmed.starts_with("return(")
+        {
             // A `return` inside a `switch` sits under a Switch span, not
             // directly under its enclosing Function span (Switch spans are
             // pushed onto the stack same as Function/Class) — walk up to
             // the nearest Function span rather than assuming it's on top.
-            if let Some(OpenSpan { kind: SpanKind::Function { return_count, .. }, .. }) = stack.iter_mut().rev().find(|s| matches!(s.kind, SpanKind::Function { .. })) {
+            if let Some(OpenSpan {
+                kind: SpanKind::Function { return_count, .. },
+                ..
+            }) = stack
+                .iter_mut()
+                .rev()
+                .find(|s| matches!(s.kind, SpanKind::Function { .. }))
+            {
                 *return_count += 1;
             }
         }
 
         if trimmed.ends_with('{') {
             if opens_control_block(trimmed) {
-                if let Some(OpenSpan { kind: SpanKind::Function { max_nesting, branch_count, cognitive_score, .. }, start_depth, .. }) = stack.last_mut() {
+                if let Some(OpenSpan {
+                    kind:
+                        SpanKind::Function {
+                            max_nesting,
+                            branch_count,
+                            cognitive_score,
+                            ..
+                        },
+                    start_depth,
+                    ..
+                }) = stack.last_mut()
+                {
                     let relative = (depth - *start_depth + 1).max(0) as usize;
                     *max_nesting = (*max_nesting).max(relative);
                     *branch_count += 1;
@@ -284,7 +434,11 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
                     *cognitive_score += relative;
                 }
                 if trimmed.split_whitespace().next() == Some("switch") {
-                    stack.push(OpenSpan { start_line: line_no, start_depth: depth, kind: SpanKind::Switch { case_count: 0 } });
+                    stack.push(OpenSpan {
+                        start_line: line_no,
+                        start_depth: depth,
+                        kind: SpanKind::Switch { case_count: 0 },
+                    });
                 }
             }
             depth += 1;
@@ -305,13 +459,31 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
                 }
                 let span = stack.pop().unwrap();
                 match span.kind {
-                    SpanKind::Function { param_count, max_nesting, branch_count, return_count, cognitive_score } => {
+                    SpanKind::Function {
+                        param_count,
+                        max_nesting,
+                        branch_count,
+                        return_count,
+                        cognitive_score,
+                    } => {
                         let end_line = line_no as u32;
                         let line_count = end_line - span.start_line as u32;
-                        append_function_findings(&mut findings, path, FunctionMetrics {
-                            start_line: span.start_line as u32, end_line, line_count: line_count as usize,
-                            param_count, max_nesting, branch_count, return_count, cognitive_score,
-                        }, thresholds, &make_finding);
+                        append_function_findings(
+                            &mut findings,
+                            path,
+                            FunctionMetrics {
+                                start_line: span.start_line as u32,
+                                end_line,
+                                line_count: line_count as usize,
+                                param_count,
+                                max_nesting,
+                                branch_count,
+                                return_count,
+                                cognitive_score,
+                            },
+                            thresholds,
+                            &make_finding,
+                        );
                     }
                     SpanKind::Class { member_count } => {
                         if member_count > thresholds.god_class {
@@ -358,15 +530,26 @@ pub fn detect_complexity_in_file_with_thresholds(path: &str, content: &str, lang
     findings
 }
 
-pub fn run_complexity_check(repo_root: &std::path::Path, changed_files: &[String], registered_packs: &[crate::rule_packs::ResolvedRulePack]) -> Vec<AgentFinding> {
-    let (thresholds, pack_ids_by_metric) = super::threshold_rules::resolve_complexity_thresholds_with_provenance(registered_packs);
+pub fn run_complexity_check(
+    repo_root: &std::path::Path,
+    changed_files: &[String],
+    registered_packs: &[crate::rule_packs::ResolvedRulePack],
+) -> Vec<AgentFinding> {
+    let (thresholds, pack_ids_by_metric) =
+        super::threshold_rules::resolve_complexity_thresholds_with_provenance(registered_packs);
     changed_files
         .iter()
         .filter_map(|path| {
             let language = language_for_file(path)?;
             let full_path = repo_root.join(path);
             let content = std::fs::read_to_string(&full_path).ok()?;
-            Some(detect_complexity_in_file_with_thresholds(path, &content, language, &thresholds, &pack_ids_by_metric))
+            Some(detect_complexity_in_file_with_thresholds(
+                path,
+                &content,
+                language,
+                &thresholds,
+                &pack_ids_by_metric,
+            ))
         })
         .flatten()
         .collect()
@@ -381,7 +564,10 @@ mod tests {
         assert_eq!(count_params(""), 0);
         assert_eq!(count_params("a int"), 1);
         assert_eq!(count_params("a int, b string"), 2);
-        assert_eq!(count_params("a []int, b map[string]int, c func(int, int) bool"), 3);
+        assert_eq!(
+            count_params("a []int, b map[string]int, c func(int, int) bool"),
+            3
+        );
     }
 
     #[test]
@@ -392,14 +578,24 @@ mod tests {
         }
         content.push_str("}\n");
         let findings = detect_complexity_in_file("main.go", &content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_low_cyclomatic_complexity_in_go() {
         let content = "func doIt(x int) {\n\tif x > 0 {\n\t\tprintln(x)\n\t}\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -413,14 +609,42 @@ mod tests {
         }
         content.push_str("}\n");
 
-        let strict = ComplexityThresholds { cyclomatic_complexity: 5, ..ComplexityThresholds::default() };
-        let lenient = ComplexityThresholds { cyclomatic_complexity: 20, ..ComplexityThresholds::default() };
+        let strict = ComplexityThresholds {
+            cyclomatic_complexity: 5,
+            ..ComplexityThresholds::default()
+        };
+        let lenient = ComplexityThresholds {
+            cyclomatic_complexity: 20,
+            ..ComplexityThresholds::default()
+        };
 
-        let strict_findings = detect_complexity_in_file_with_thresholds("main.go", &content, ComplexityLanguage::Go, &strict, &HashMap::new());
-        let lenient_findings = detect_complexity_in_file_with_thresholds("main.go", &content, ComplexityLanguage::Go, &lenient, &HashMap::new());
+        let strict_findings = detect_complexity_in_file_with_thresholds(
+            "main.go",
+            &content,
+            ComplexityLanguage::Go,
+            &strict,
+            &HashMap::new(),
+        );
+        let lenient_findings = detect_complexity_in_file_with_thresholds(
+            "main.go",
+            &content,
+            ComplexityLanguage::Go,
+            &lenient,
+            &HashMap::new(),
+        );
 
-        assert!(strict_findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")), "got: {strict_findings:#?}");
-        assert!(!lenient_findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")), "got: {lenient_findings:#?}");
+        assert!(
+            strict_findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")),
+            "got: {strict_findings:#?}"
+        );
+        assert!(
+            !lenient_findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")),
+            "got: {lenient_findings:#?}"
+        );
     }
 
     #[test]
@@ -436,14 +660,24 @@ mod tests {
         }
         content.push_str("}\n");
         let findings = detect_complexity_in_file("main.go", &content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cognitive-complexity")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cognitive-complexity")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_low_cognitive_complexity_in_go() {
         let content = "func doIt(x int) {\n\tif x > 0 {\n\t\tprintln(x)\n\t}\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cognitive-complexity")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cognitive-complexity")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -454,14 +688,24 @@ mod tests {
         }
         content.push_str("\treturn -1\n}\n");
         let findings = detect_complexity_in_file("main.go", &content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("too-many-returns")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("too-many-returns")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_few_returns_in_go() {
         let content = "func doIt(x int) int {\n\tif x > 0 {\n\t\treturn 1\n\t}\n\treturn 0\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("too-many-returns")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("too-many-returns")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -472,7 +716,12 @@ mod tests {
         }
         content.push_str("\t}\n\treturn -1\n}\n");
         let findings = detect_complexity_in_file("main.go", &content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("too-many-returns")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("too-many-returns")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -483,7 +732,12 @@ mod tests {
         }
         body.push_str("}\n");
         let findings = detect_complexity_in_file("main.go", &body, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("long-method")), "expected a long-method finding, got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("long-method")),
+            "expected a long-method finding, got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -497,7 +751,12 @@ mod tests {
     fn flags_a_long_parameter_list_in_go() {
         let content = "func doIt(a int, b int, c int, d int, e int, f int) {\n\t_ = a\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("long-parameter-list")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("long-parameter-list")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -511,12 +770,18 @@ mod tests {
     fn flags_deep_nesting_in_go() {
         let content = "func doIt(x int) {\n\tif x > 0 {\n\t\tif x > 1 {\n\t\t\tif x > 2 {\n\t\t\t\tif x > 3 {\n\t\t\t\t\tif x > 4 {\n\t\t\t\t\t\tprintln(x)\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("deep-nesting")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("deep-nesting")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_shallow_nesting_in_go() {
-        let content = "func doIt(x int) {\n\tif x > 0 {\n\t\tif x > 1 {\n\t\t\tprintln(x)\n\t\t}\n\t}\n}\n";
+        let content =
+            "func doIt(x int) {\n\tif x > 0 {\n\t\tif x > 1 {\n\t\t\tprintln(x)\n\t\t}\n\t}\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
         assert!(findings.is_empty());
     }
@@ -525,18 +790,32 @@ mod tests {
     fn flags_a_god_class_in_java() {
         let mut content = String::from("public class Big {\n");
         for i in 0..25 {
-            content.push_str(&format!("    void method{i}() {{\n        int x = {i};\n    }}\n"));
+            content.push_str(&format!(
+                "    void method{i}() {{\n        int x = {i};\n    }}\n"
+            ));
         }
         content.push_str("}\n");
-        let findings = detect_complexity_in_file("Big.java", &content, ComplexityLanguage::JavaOrKotlin);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("god-class")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Big.java", &content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("god-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_small_class_in_java() {
         let content = "public class Small {\n    void method1() {\n        int x = 1;\n    }\n    void method2() {\n        int x = 2;\n    }\n}\n";
-        let findings = detect_complexity_in_file("Small.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("god-class")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Small.java", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("god-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -546,15 +825,27 @@ mod tests {
             content.push_str(&format!("    void method{i}();\n"));
         }
         content.push_str("}\n");
-        let findings = detect_complexity_in_file("Big.java", &content, ComplexityLanguage::JavaOrKotlin);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("complex-interface")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Big.java", &content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("complex-interface")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_small_interface_in_java() {
         let content = "public interface Small {\n    void method1();\n    void method2();\n}\n";
-        let findings = detect_complexity_in_file("Small.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("complex-interface")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Small.java", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("complex-interface")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -565,25 +856,44 @@ mod tests {
         }
         content.push_str("\t}\n}\n");
         let findings = detect_complexity_in_file("main.go", &content, ComplexityLanguage::Go);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("large-switch")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("large-switch")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_small_switch_statement_in_go() {
         let content = "func doIt(x int) {\n\tswitch x {\n\tcase 1:\n\t\tprintln(1)\n\tcase 2:\n\t\tprintln(2)\n\tdefault:\n\t\tprintln(0)\n\t}\n}\n";
         let findings = detect_complexity_in_file("main.go", content, ComplexityLanguage::Go);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("large-switch")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("large-switch")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn flags_a_large_switch_statement_in_java() {
-        let mut content = String::from("public class Big {\n    void doIt(int x) {\n        switch (x) {\n");
+        let mut content =
+            String::from("public class Big {\n    void doIt(int x) {\n        switch (x) {\n");
         for i in 0..10 {
-            content.push_str(&format!("        case {i}:\n            System.out.println({i});\n            break;\n"));
+            content.push_str(&format!(
+                "        case {i}:\n            System.out.println({i});\n            break;\n"
+            ));
         }
         content.push_str("        }\n    }\n}\n");
-        let findings = detect_complexity_in_file("Big.java", &content, ComplexityLanguage::JavaOrKotlin);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("large-switch")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Big.java", &content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("large-switch")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -596,43 +906,85 @@ mod tests {
             content.push_str(&format!("        {i} -> println({i})\n"));
         }
         content.push_str("    }\n}\n");
-        let findings = detect_complexity_in_file("Big.kt", &content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("large-switch")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Big.kt", &content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("large-switch")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn flags_a_utility_class_with_a_public_constructor() {
         let content = "public class StringUtils {\n    public static String reverse(String s) {\n        return s;\n    }\n    public static boolean isBlank(String s) {\n        return s.isEmpty();\n    }\n}\n";
-        let findings = detect_complexity_in_file("StringUtils.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("utility-class-public-constructor")), "got: {findings:#?}");
+        let findings = detect_complexity_in_file(
+            "StringUtils.java",
+            content,
+            ComplexityLanguage::JavaOrKotlin,
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("utility-class-public-constructor")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_utility_class_with_a_private_constructor() {
         let content = "public class StringUtils {\n    private StringUtils() {\n    }\n    public static String reverse(String s) {\n        return s;\n    }\n    public static boolean isBlank(String s) {\n        return s.isEmpty();\n    }\n}\n";
-        let findings = detect_complexity_in_file("StringUtils.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("utility-class-public-constructor")), "got: {findings:#?}");
+        let findings = detect_complexity_in_file(
+            "StringUtils.java",
+            content,
+            ComplexityLanguage::JavaOrKotlin,
+        );
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("utility-class-public-constructor")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_class_with_a_mix_of_static_and_instance_methods() {
         let content = "public class Widget {\n    public static Widget create() {\n        return new Widget();\n    }\n    public int size() {\n        return 1;\n    }\n}\n";
-        let findings = detect_complexity_in_file("Widget.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("utility-class-public-constructor")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Widget.java", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("utility-class-public-constructor")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn flags_a_data_class_in_java() {
         let content = "public class Point {\n    private int x;\n    private int y;\n    private String label;\n\n    public int getX() {\n        return x;\n    }\n    public void setX(int x) {\n        this.x = x;\n    }\n    public int getY() {\n        return y;\n    }\n    public void setY(int y) {\n        this.y = y;\n    }\n    public String getLabel() {\n        return label;\n    }\n}\n";
-        let findings = detect_complexity_in_file("Point.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("data-class")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Point.java", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("data-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_class_with_real_behavior_as_a_data_class() {
         let content = "public class Account {\n    private int balance;\n\n    public int getBalance() {\n        return balance;\n    }\n    public void deposit(int amount) {\n        balance += amount;\n        notifyListeners();\n        log(\"deposit\");\n    }\n    public void withdraw(int amount) {\n        balance -= amount;\n    }\n}\n";
-        let findings = detect_complexity_in_file("Account.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("data-class")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Account.java", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("data-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -640,21 +992,37 @@ mod tests {
         // Kotlin's `data class` is an intentional, blessed language
         // feature, not the JavaBean-era smell — this rule is Java-only.
         let content = "class Point {\n    fun getX(): Int {\n        return x\n    }\n    fun getY(): Int {\n        return y\n    }\n    fun getZ(): Int {\n        return z\n    }\n}\n";
-        let findings = detect_complexity_in_file("Point.kt", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("data-class")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Point.kt", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("data-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_small_number_of_accessors_as_a_data_class() {
         let content = "public class Pair {\n    private int a;\n    private int b;\n\n    public int getA() {\n        return a;\n    }\n    public int getB() {\n        return b;\n    }\n}\n";
-        let findings = detect_complexity_in_file("Pair.java", content, ComplexityLanguage::JavaOrKotlin);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("data-class")), "got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("Pair.java", content, ComplexityLanguage::JavaOrKotlin);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("data-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn language_for_file_recognizes_typescript_and_javascript_extensions() {
         for ext in ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"] {
-            assert_eq!(language_for_file(&format!("main.{ext}")), Some(ComplexityLanguage::JavaScriptOrTypeScript), "extension: {ext}");
+            assert_eq!(
+                language_for_file(&format!("main.{ext}")),
+                Some(ComplexityLanguage::JavaScriptOrTypeScript),
+                "extension: {ext}"
+            );
         }
     }
 
@@ -665,8 +1033,14 @@ mod tests {
             body.push_str(&format!("\tconst x{i} = {i};\n"));
         }
         body.push_str("}\n");
-        let findings = detect_complexity_in_file("main.ts", &body, ComplexityLanguage::JavaScriptOrTypeScript);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("long-method")), "expected a long-method finding, got: {findings:#?}");
+        let findings =
+            detect_complexity_in_file("main.ts", &body, ComplexityLanguage::JavaScriptOrTypeScript);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("long-method")),
+            "expected a long-method finding, got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -680,17 +1054,32 @@ mod tests {
         // it directly.
         let mut content = String::from("items.map(x => {\n");
         for i in 0..11 {
-            content.push_str(&format!("\tif (x === {i}) {{\n\t\tconsole.log({i});\n\t}}\n"));
+            content.push_str(&format!(
+                "\tif (x === {i}) {{\n\t\tconsole.log({i});\n\t}}\n"
+            ));
         }
         content.push_str("\treturn x;\n});\n");
-        let findings = detect_complexity_in_file("main.ts", &content, ComplexityLanguage::JavaScriptOrTypeScript);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")), "got: {findings:#?}");
+        let findings = detect_complexity_in_file(
+            "main.ts",
+            &content,
+            ComplexityLanguage::JavaScriptOrTypeScript,
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_short_typescript_function() {
         let content = "function doIt(): void {\n\tconst x = 1;\n\tconsole.log(x);\n}\n";
-        let findings = detect_complexity_in_file("main.ts", content, ComplexityLanguage::JavaScriptOrTypeScript);
+        let findings = detect_complexity_in_file(
+            "main.ts",
+            content,
+            ComplexityLanguage::JavaScriptOrTypeScript,
+        );
         assert!(findings.is_empty(), "got: {findings:#?}");
     }
 
@@ -698,11 +1087,22 @@ mod tests {
     fn flags_a_god_class_in_typescript() {
         let mut content = String::from("class Big {\n");
         for i in 0..25 {
-            content.push_str(&format!("    method{i}() {{\n        const x = {i};\n    }}\n"));
+            content.push_str(&format!(
+                "    method{i}() {{\n        const x = {i};\n    }}\n"
+            ));
         }
         content.push_str("}\n");
-        let findings = detect_complexity_in_file("Big.ts", &content, ComplexityLanguage::JavaScriptOrTypeScript);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("god-class")), "got: {findings:#?}");
+        let findings = detect_complexity_in_file(
+            "Big.ts",
+            &content,
+            ComplexityLanguage::JavaScriptOrTypeScript,
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("god-class")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -723,7 +1123,11 @@ mod tests {
     #[test]
     fn run_complexity_check_finds_issues_in_a_real_file_on_disk() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "func doIt(a int, b int, c int, d int, e int, f int) {\n\t_ = a\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "func doIt(a int, b int, c int, d int, e int, f int) {\n\t_ = a\n}\n",
+        )
+        .unwrap();
         let findings = run_complexity_check(dir.path(), &["main.go".to_string()], &[]);
         assert!(!findings.is_empty());
     }
@@ -740,26 +1144,50 @@ mod tests {
 
         let pack_dir = dir.path().join("pack");
         std::fs::create_dir_all(&pack_dir).unwrap();
-        std::fs::write(pack_dir.join("rulepack.yaml"), "id: acme-thresholds\nversion: \"1.0.0\"\n").unwrap();
+        std::fs::write(
+            pack_dir.join("rulepack.yaml"),
+            "id: acme-thresholds\nversion: \"1.0.0\"\n",
+        )
+        .unwrap();
         std::fs::write(
             pack_dir.join("tight.yml"),
             "id: acme-tight-cyclomatic-complexity\nkind: threshold\nlanguage: Go\ncategory: correctness\nseverity: warning\nmetric: cyclomatic-complexity\nthreshold: 2\nmessage: m\n",
         )
         .unwrap();
-        let packs = vec![crate::rule_packs::ResolvedRulePack { id: "acme-thresholds".to_string(), local_path: pack_dir, trust: autoreview_schema::RulePackTrust::Full }];
+        let packs = vec![crate::rule_packs::ResolvedRulePack {
+            id: "acme-thresholds".to_string(),
+            local_path: pack_dir,
+            trust: autoreview_schema::RulePackTrust::Full,
+        }];
 
         let findings = run_complexity_check(dir.path(), &["main.go".to_string()], &packs);
-        let finding = findings.iter().find(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity")).unwrap_or_else(|| panic!("got: {findings:#?}"));
-        let meta = finding.meta.as_ref().expect("expected meta to carry rulePackId");
-        assert_eq!(meta.get("rulePackId").and_then(|v| v.as_str()), Some("acme-thresholds"));
+        let finding = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some("cyclomatic-complexity"))
+            .unwrap_or_else(|| panic!("got: {findings:#?}"));
+        let meta = finding
+            .meta
+            .as_ref()
+            .expect("expected meta to carry rulePackId");
+        assert_eq!(
+            meta.get("rulePackId").and_then(|v| v.as_str()),
+            Some("acme-thresholds")
+        );
     }
 
     #[test]
     fn a_builtin_threshold_finding_has_no_meta() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "func doIt(a int, b int, c int, d int, e int, f int) {\n\t_ = a\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "func doIt(a int, b int, c int, d int, e int, f int) {\n\t_ = a\n}\n",
+        )
+        .unwrap();
         let findings = run_complexity_check(dir.path(), &["main.go".to_string()], &[]);
-        let finding = findings.iter().find(|f| f.source.rule_id.as_deref() == Some("long-parameter-list")).unwrap_or_else(|| panic!("got: {findings:#?}"));
+        let finding = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some("long-parameter-list"))
+            .unwrap_or_else(|| panic!("got: {findings:#?}"));
         assert!(finding.meta.is_none());
     }
 }

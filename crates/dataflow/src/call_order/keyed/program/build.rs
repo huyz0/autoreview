@@ -10,11 +10,16 @@ use super::signature::{candidate, export, parameters};
 use super::{Associated, Frame, KeyedFunction, KeyedUnit, Plan, Program, Scope, Unit};
 
 impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
-    pub(in crate::call_order) fn new(spec: &'spec CallOrderSpec, inputs: &[KeyedUnit<'src, '_, 'graph>]) -> Self {
+    pub(in crate::call_order) fn new(
+        spec: &'spec CallOrderSpec,
+        inputs: &[KeyedUnit<'src, '_, 'graph>],
+    ) -> Self {
         Self::build(Some(spec), inputs)
     }
 
-    pub(in crate::call_order::keyed) fn for_resolution(inputs: &[KeyedUnit<'src, '_, 'graph>]) -> Self {
+    pub(in crate::call_order::keyed) fn for_resolution(
+        inputs: &[KeyedUnit<'src, '_, 'graph>],
+    ) -> Self {
         Self::build(None, inputs)
     }
 
@@ -56,12 +61,18 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
     ) {
         let node = function.node;
         let scope = scope(node, unit);
-        let kotlin_list = spec.is_none().then(|| kotlin_parameter_list(node)).flatten();
+        let kotlin_list = spec
+            .is_none()
+            .then(|| kotlin_parameter_list(node))
+            .flatten();
         if let Some(list) = kotlin_list {
             self.index_kotlin_name(node, list, source, scope);
         }
         let (params, kotlin_defaults) = match kotlin_list {
-            Some(list) => kotlin_parameters(list, source).map_or((None, Vec::new()), |(params, defaults)| (Some(params), defaults)),
+            Some(list) => kotlin_parameters(list, source)
+                .map_or((None, Vec::new()), |(params, defaults)| {
+                    (Some(params), defaults)
+                }),
             None => (parameters(node, source), Vec::new()),
         };
         let export = params.as_ref().and_then(|params| {
@@ -70,21 +81,30 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
                 .entry((scope, name.clone(), params.len()))
                 .and_modify(|target| *target = None)
                 .or_insert(Some(self.frames.len()));
-            self.associated.register(unit, (node, source), &name, params.len(), self.frames.len());
+            self.associated
+                .register(unit, (node, source), &name, params.len(), self.frames.len());
             Some(export(node, source, name))
         });
         self.units[unit].frames.push(self.frames.len());
         let plan = spec.and_then(|spec| Plan::new(spec, function.graph, node, source, unit));
         let declined = spec.filter(|_| plan.is_none());
-        let declined_cleanup = declined.and_then(|spec| Plan::declined_cleanup(spec, function.graph, node, source, unit));
-        let declined_contract = declined.and_then(|spec| Plan::declined_contract(spec, function.graph, node, source, unit));
-        let resolution_syntax = spec.is_none().then(|| Plan::resolution_syntax(function.graph, node, source, unit)).flatten().map(Box::new);
+        let declined_cleanup = declined
+            .and_then(|spec| Plan::declined_cleanup(spec, function.graph, node, source, unit));
+        let declined_contract = declined
+            .and_then(|spec| Plan::declined_contract(spec, function.graph, node, source, unit));
+        let resolution_syntax = spec
+            .is_none()
+            .then(|| Plan::resolution_syntax(function.graph, node, source, unit))
+            .flatten()
+            .map(Box::new);
         let rust_support = (node.kind() == "function_item")
             .then(|| crate::lower::rust::supports_function_with_source(node, source));
         let rust_pattern_projections = if rust_support == Some(true) {
             crate::lower::rust::pattern_projection_sites(node, source, |aggregate| {
                 spec.is_some_and(CallOrderSpec::tracks_result_use)
-                    && !plan.as_ref().is_some_and(|plan| plan.rust_elements.tracks_aggregate(aggregate.start_byte()))
+                    && !plan.as_ref().is_some_and(|plan| {
+                        plan.rust_elements.tracks_aggregate(aggregate.start_byte())
+                    })
             })
         } else {
             Vec::new()
@@ -110,7 +130,12 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
 
 fn scope(node: Node<'_>, unit: usize) -> Scope {
     std::iter::successors(node.parent(), |parent| parent.parent())
-        .find(|parent| matches!(parent.kind(), "class_body" | "interface_body" | "enum_body" | "impl_item"))
+        .find(|parent| {
+            matches!(
+                parent.kind(),
+                "class_body" | "interface_body" | "enum_body" | "impl_item"
+            )
+        })
         .map_or(Scope::File(unit), |parent| {
             Scope::Class(unit, parent.start_byte())
         })

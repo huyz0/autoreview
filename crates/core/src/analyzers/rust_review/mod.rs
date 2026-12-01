@@ -5,10 +5,10 @@ mod mocking;
 mod panics;
 mod select_io;
 mod sql;
+pub(super) mod syntax;
 mod tasks;
 mod test_state;
 mod tls;
-pub(super) mod syntax;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -36,8 +36,13 @@ impl RustReviewRule {
     pub(super) fn subcategories(&self) -> &'static [&'static str] {
         match self.id {
             "rust-vec-set-len-before-initialization" => &["memory.initialization"],
-            "rust-timeout-consumes-join-handle" => &["reliability.cancellation", "concurrency.task-lifecycle"],
-            "rust-sqlx-pool-write-during-transaction" => &["persistence.transaction-boundaries", "persistence.data-integrity"],
+            "rust-timeout-consumes-join-handle" => {
+                &["reliability.cancellation", "concurrency.task-lifecycle"]
+            }
+            "rust-sqlx-pool-write-during-transaction" => &[
+                "persistence.transaction-boundaries",
+                "persistence.data-integrity",
+            ],
             "rust-tokio-select-restarts-read-exact" => &["concurrency.cancellation-safety"],
             "rust-tls-invalid-certificates" | "rust-tls-invalid-hostnames" => &["transport.tls"],
             _ => &[],
@@ -113,7 +118,10 @@ impl Review<'_, '_> {
             meta.insert("cwe".to_owned(), serde_json::json!([cwe]));
         }
         if !rule.subcategories().is_empty() {
-            meta.insert("subcategory".to_owned(), serde_json::json!(rule.subcategories()));
+            meta.insert(
+                "subcategory".to_owned(),
+                serde_json::json!(rule.subcategories()),
+            );
         }
         self.findings.push(AgentFinding {
             source: FindingSource {

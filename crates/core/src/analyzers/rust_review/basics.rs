@@ -105,11 +105,12 @@ fn local_expression_rule<'tree>(
         "call_expression" if wall_clock_unwrapped(source, node) => Some(&WALL_CLOCK),
         "call_expression" if blocks_current_thread(source, node) => Some(&BLOCK_IN_PLACE),
         "expression_statement" if discards_test_matches(source, node) => Some(&DISCARDED_MATCHES),
-        "expression_statement" if discards_assertion_task(source, node, false) => Some(&DETACHED_ASSERTION),
+        "expression_statement" if discards_assertion_task(source, node, false) => {
+            Some(&DETACHED_ASSERTION)
+        }
         _ => None,
     }
 }
-
 
 fn discards_test_matches<'tree>(source: &Source<'tree, '_>, node: Node<'tree>) -> bool {
     children(node)
@@ -127,7 +128,13 @@ pub(super) fn test_body<'tree>(source: &Source<'tree, '_>, node: Node<'tree>) ->
     attributes(function).any(|attr| {
         matches!(
             attr_name(source, attr).as_deref(),
-            Some("test" | "tokio::test" | "async_std::test" | "test_case::test_case" | "rstest::rstest")
+            Some(
+                "test"
+                    | "tokio::test"
+                    | "async_std::test"
+                    | "test_case::test_case"
+                    | "rstest::rstest"
+            )
         )
     }) && !attributes(function).any(|attr| {
         let name = attr_name(source, attr);
@@ -354,7 +361,8 @@ async fn example() {
 
     #[test]
     fn detects_scoped_parameterized_test_attributes_without_guessing() {
-        assert_eq!(ids(r#"
+        assert_eq!(
+            ids(r#"
 use test_case::test_case as case;
 use rstest::rstest;
 #[case(1)] fn first(value: i32) { matches!(value, 1); }
@@ -364,22 +372,33 @@ use rstest::rstest;
 #[case(5 => panics)] fn panics(value: i32) { matches!(value, 5); }
 #[rstest] #[should_panic] fn expected_panic() { matches!(panic!(), ()); }
 #[case(6)] fn safe(value: i32) { assert!(matches!(value, 6)); }
-"#), vec!["rust-discarded-test-matches"; 4]);
-        assert_eq!(ids(r#"
+"#),
+            vec!["rust-discarded-test-matches"; 4]
+        );
+        assert_eq!(
+            ids(r#"
 mod tests {
     use test_case::test_case;
     use super::*;
     #[test_case(1)] fn example(value: i32) { matches!(value, 1); }
 }
-"#), ["rust-discarded-test-matches"]);
-        for prefix in ["use other::matches;", "mod test_case { pub fn test_case() {} }", "use other::*;"] {
-            let fixture = format!(r#"{prefix}
+"#),
+            ["rust-discarded-test-matches"]
+        );
+        for prefix in [
+            "use other::matches;",
+            "mod test_case { pub fn test_case() {} }",
+            "use other::*;",
+        ] {
+            let fixture = format!(
+                r#"{prefix}
 mod tests {{
     use test_case::test_case;
     use super::*;
     #[test_case(1)] fn example(value: i32) {{ matches!(value, 1); }}
 }}
-"#);
+"#
+            );
             assert!(ids(&fixture).is_empty(), "{prefix}");
         }
         assert!(ids(r#"
@@ -390,19 +409,22 @@ mod tests {
         { use super::*; matches!(value, 1); }
     }
 }
-"#).is_empty());
+"#)
+        .is_empty());
         assert!(ids(r#"
 mod tokio {}
 mod tests {
     use super::*;
     #[tokio::test] async fn shadowed() { matches!(1, 1); }
 }
-"#).is_empty());
+"#)
+        .is_empty());
         assert!(ids(r#"
 #[test_case(1)] fn unknown(value: i32) { matches!(value, 1); }
 mod test_case { pub fn test_case() {} }
 #[test_case::test_case(2)] fn shadowed(value: i32) { matches!(value, 2); }
-"#).is_empty());
+"#)
+        .is_empty());
     }
 
     #[test]

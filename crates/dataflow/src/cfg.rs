@@ -31,19 +31,49 @@ pub enum RhsShape {
     /// A bare `nil`/`null` literal.
     NilLiteral,
     /// `x[a:b]` — re-slicing another variable.
-    Reslice { of: VarId },
+    Reslice {
+        of: VarId,
+    },
     /// A plain variable reference, `x = y`.
     Var(VarId),
     /// `&x` — taking a reference/address of another variable.
-    AddressOf { of: VarId },
+    AddressOf {
+        of: VarId,
+    },
     /// `a + b + "literal"` — string concatenation. Carries every
     /// identifier operand found anywhere in the expression (over-
     /// approximate — doesn't distinguish which operand is which), used
     /// by the taint engine to propagate taint through a concatenated
     /// value (e.g. a SQL query or file path built from a tainted part).
-    Concat { parts: Vec<VarId> },
+    Concat {
+        parts: Vec<VarId>,
+    },
+    /// A resolved member read, which can introduce taint or project a receiver's taint.
+    Read {
+        name: String,
+        receiver: Option<VarId>,
+    },
+    Aggregate(Vec<AggregateField>),
+    Projection {
+        receiver: VarId,
+        keys: Vec<Option<AggregateKey>>,
+        fallback: Option<VarId>,
+    },
     /// Anything this lowering pass doesn't specifically recognize.
     Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AggregateKey {
+    String(String),
+    Symbol(String),
+    Integer(i64),
+}
+
+#[derive(Debug, Clone)]
+pub enum AggregateField {
+    Known { key: AggregateKey, value: VarId },
+    Computed { key: VarId, value: VarId },
 }
 
 #[derive(Debug, Clone)]
@@ -57,9 +87,21 @@ pub enum CallTarget {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum IdentityOperand {
     Binding(String),
-    Fresh { name: String, start: usize, age: u8, unit: usize },
-    Scoped { name: String, owner: usize, unit: usize },
-    CallResult { start: usize, fallback: bool },
+    Fresh {
+        name: String,
+        start: usize,
+        age: u8,
+        unit: usize,
+    },
+    Scoped {
+        name: String,
+        owner: usize,
+        unit: usize,
+    },
+    CallResult {
+        start: usize,
+        fallback: bool,
+    },
     String(String),
     Integer(String),
     Boolean(bool),
@@ -82,8 +124,11 @@ pub struct CallSite {
     pub observed: bool,
     pub receiver: Option<String>,
     pub arguments: Vec<Option<IdentityOperand>>,
-    /// Kotlin labels and values are separate so positional consumers cannot use them as slots.
+    /// Named operands are kept separate from positional selectors.
     pub(crate) named_arguments: Box<[NamedArgument]>,
+    pub(crate) first_sequence_elements: Box<[(usize, Option<VarId>)]>,
+    pub(crate) bound_arguments: Box<[usize]>,
+    pub(crate) projected_return: Option<Box<[VarId]>>,
     pub(crate) local: bool,
 }
 
@@ -130,24 +175,52 @@ impl BindingWrite {
 
 #[derive(Debug, Clone)]
 pub enum Stmt {
-    Assign { lhs: VarId, rhs: RhsShape },
-    Return { value: Option<VarId> },
+    Assign {
+        lhs: VarId,
+        rhs: RhsShape,
+    },
+    Return {
+        value: Option<VarId>,
+    },
     ReturnIdentity(Option<IdentityOperand>),
-    Throw { exception: Option<String>, implicit: bool },
+    Throw {
+        exception: Option<String>,
+        implicit: bool,
+    },
     Rebind(BindingWrite),
-    LoopJump { target: NodeId, boundary: NodeId },
+    LoopJump {
+        target: NodeId,
+        boundary: NodeId,
+    },
     DeferredBlock(Box<Cfg<Stmt>>),
-    DeferredCall { target: String, site: Option<Box<CallSite>> },
-    Call { target: CallTarget, args: Vec<VarId>, assigned_to: Option<VarId>, site: Option<Box<CallSite>> },
-    Guard { var: VarId, op: GuardOp, against: GuardAgainst },
-    ClosureCapture { captured: Vec<VarId>, kind: ClosureKind },
+    DeferredCall {
+        target: String,
+        site: Option<Box<CallSite>>,
+    },
+    Call {
+        target: CallTarget,
+        args: Vec<VarId>,
+        assigned_to: Option<VarId>,
+        site: Option<Box<CallSite>>,
+    },
+    Guard {
+        var: VarId,
+        op: GuardOp,
+        against: GuardAgainst,
+    },
+    ClosureCapture {
+        captured: Vec<VarId>,
+        kind: ClosureKind,
+    },
     /// Marks the point where `vars` come into scope as a range-loop's own
     /// loop variables (pushed once, at the top of the loop body). Rules
     /// that need to know "is this variable a currently-active loop
     /// variable" (the pre-1.22 capture/address rules) key off this rather
     /// than any generic `Assign`, since an ordinary reassignment
     /// shouldn't be conflated with loop-variable scoping.
-    LoopVarBind { vars: Vec<VarId> },
+    LoopVarBind {
+        vars: Vec<VarId>,
+    },
     /// Anything not specifically recognized above. Keeps the statement's
     /// raw source text so a rule can still fall back to a textual
     /// whole-word reference check (e.g. "is `full` mentioned here at
@@ -189,7 +262,11 @@ impl<S> CfgNode<S> {
     }
 
     pub(crate) fn statement_line(&self, index: usize) -> u32 {
-        self.statement_lines.get(index).copied().flatten().unwrap_or(self.source_line)
+        self.statement_lines
+            .get(index)
+            .copied()
+            .flatten()
+            .unwrap_or(self.source_line)
     }
 }
 
@@ -220,11 +297,19 @@ pub struct Cfg<S> {
 
 impl<S> Cfg<S> {
     pub fn predecessors(&self, node: NodeId) -> Vec<NodeId> {
-        self.edges.iter().filter(|(_, to, _)| *to == node).map(|(from, _, _)| *from).collect()
+        self.edges
+            .iter()
+            .filter(|(_, to, _)| *to == node)
+            .map(|(from, _, _)| *from)
+            .collect()
     }
 
     pub fn successors(&self, node: NodeId) -> Vec<NodeId> {
-        self.edges.iter().filter(|(from, _, _)| *from == node).map(|(_, to, _)| *to).collect()
+        self.edges
+            .iter()
+            .filter(|(from, _, _)| *from == node)
+            .map(|(_, to, _)| *to)
+            .collect()
     }
 
     /// Marks nodes reachable from the entry through the modeled edges.
@@ -234,7 +319,12 @@ impl<S> Cfg<S> {
 
     pub fn reachable_where(&self, take_edge: impl Fn(NodeId, EdgeKind) -> bool) -> Vec<bool> {
         let mut reachable = vec![false; self.nodes.len()];
-        let mut pending: Vec<_> = self.nodes.get(self.entry).map(|_| self.entry).into_iter().collect();
+        let mut pending: Vec<_> = self
+            .nodes
+            .get(self.entry)
+            .map(|_| self.entry)
+            .into_iter()
+            .collect();
         while let Some(node) = pending.pop() {
             if !std::mem::replace(&mut reachable[node], true) {
                 pending.extend(self.edges.iter().filter_map(|&(from, to, kind)| {
@@ -251,7 +341,17 @@ impl<S> Cfg<S> {
     /// a fluent builder API, since the lowering passes' control flow is
     /// varied enough that a generic builder would just get in the way.
     pub fn push_node(&mut self, source_line: u32) -> NodeId {
-        self.nodes.push(CfgNode { stmts: Vec::new(), source_line, statement_lines: Vec::new(), condition: None, condition_span: None, return_start: None, throwing_call: None, loop_condition: false, evaluations: Vec::new() });
+        self.nodes.push(CfgNode {
+            stmts: Vec::new(),
+            source_line,
+            statement_lines: Vec::new(),
+            condition: None,
+            condition_span: None,
+            return_start: None,
+            throwing_call: None,
+            loop_condition: false,
+            evaluations: Vec::new(),
+        });
         self.nodes.len() - 1
     }
 
@@ -263,7 +363,16 @@ impl<S> Cfg<S> {
     }
 
     pub fn new_empty() -> Self {
-        Cfg { entry: 0, exit: 0, nodes: Vec::new(), edges: Vec::new(), keyed_flow: None, keyed_exceptions: false, loop_targets: Vec::new(), unreachable_calls: Vec::new() }
+        Cfg {
+            entry: 0,
+            exit: 0,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            keyed_flow: None,
+            keyed_exceptions: false,
+            loop_targets: Vec::new(),
+            unreachable_calls: Vec::new(),
+        }
     }
 }
 

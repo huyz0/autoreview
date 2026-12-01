@@ -1,8 +1,9 @@
-use std::path::{Component, Path};
+use std::path::Path;
 
 use autoreview_schema::{AgentFinding, LocationRange};
 
 use super::artifact_policy::{read_snapshot_file, Rule};
+use super::spring_config::{application_format, property, property_space, Format};
 
 pub(super) const SECURE: Rule = Rule {
     id: "spring-session-cookie-without-secure",
@@ -35,23 +36,7 @@ pub fn run_spring_session_policy(root: &Path, files: &[String]) -> Vec<AgentFind
 }
 
 fn is_application_properties(path: &Path) -> bool {
-    let Some(stem) = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_suffix(".properties"))
-    else {
-        return false;
-    };
-    if stem != "application" && stem.strip_prefix("application-").is_none_or(str::is_empty) {
-        return false;
-    }
-    let mut parent = path.components().rev().skip(1).peekable();
-    if parent.peek() == Some(&Component::Normal("config".as_ref())) {
-        parent.next();
-    }
-    ["resources", "main", "src"]
-        .iter()
-        .all(|part| parent.next() == Some(Component::Normal(part.as_ref())))
+    application_format(path) == Some(Format::Properties)
 }
 
 fn check_properties(path: &str, source: &str) -> Vec<AgentFinding> {
@@ -152,20 +137,6 @@ fn flag_index(key: &str) -> Option<usize> {
     } else {
         None
     }
-}
-
-fn property(line: &str) -> (&str, &str) {
-    let split = line
-        .find(|ch| matches!(ch, '=' | ':') || property_space(ch))
-        .unwrap_or(line.len());
-    let (key, value) = line.split_at(split);
-    let value = value.trim_start_matches(property_space);
-    let value = value.strip_prefix(['=', ':']).unwrap_or(value);
-    (key, value.trim_matches(property_space))
-}
-
-fn property_space(ch: char) -> bool {
-    matches!(ch, ' ' | '\t' | '\u{c}')
 }
 
 #[cfg(test)]

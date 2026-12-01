@@ -2,7 +2,10 @@
 
 use serde::Deserialize;
 
-use autoreview_dataflow::call_order::{CallOrderSpec, CollectionSelector, ContractLanguage, ContractMode, EntryIdentity, ResultContract};
+use autoreview_dataflow::call_order::{
+    CallOrderSpec, CollectionSelector, ContractLanguage, ContractMode, EntryIdentity,
+    ResultContract,
+};
 use autoreview_dataflow::taint::NamePattern;
 use autoreview_schema::Severity;
 
@@ -35,9 +38,14 @@ impl PatternYaml {
     fn into_name_pattern(self) -> anyhow::Result<NamePattern> {
         match (self.call, self.call_regex) {
             (Some(name), None) => Ok(NamePattern::suffix(name)),
-            (None, Some(pattern)) => NamePattern::regex(&pattern).map_err(|e| anyhow::anyhow!("invalid callRegex {pattern:?}: {e}")),
-            (None, None) => anyhow::bail!("an after/unless/before entry needs either `call` or `callRegex`"),
-            (Some(_), Some(_)) => anyhow::bail!("an after/unless/before entry can't set both `call` and `callRegex`"),
+            (None, Some(pattern)) => NamePattern::regex(&pattern)
+                .map_err(|e| anyhow::anyhow!("invalid callRegex {pattern:?}: {e}")),
+            (None, None) => {
+                anyhow::bail!("an after/unless/before entry needs either `call` or `callRegex`")
+            }
+            (Some(_), Some(_)) => {
+                anyhow::bail!("an after/unless/before entry can't set both `call` and `callRegex`")
+            }
         }
     }
 }
@@ -55,11 +63,20 @@ impl IdentityYaml {
     fn into_selector(self) -> anyhow::Result<EntryIdentity> {
         let collection = match (self.receiver, self.collection_argument) {
             (true, None) => CollectionSelector::Receiver,
-            (false, Some(index)) if index != self.key_argument => CollectionSelector::Argument(index),
-            (false, Some(_)) => anyhow::bail!("identity collectionArgument and keyArgument must select different arguments"),
-            _ => anyhow::bail!("identity needs exactly one of receiver: true or collectionArgument"),
+            (false, Some(index)) if index != self.key_argument => {
+                CollectionSelector::Argument(index)
+            }
+            (false, Some(_)) => anyhow::bail!(
+                "identity collectionArgument and keyArgument must select different arguments"
+            ),
+            _ => {
+                anyhow::bail!("identity needs exactly one of receiver: true or collectionArgument")
+            }
         };
-        Ok(EntryIdentity { collection, key_argument: self.key_argument })
+        Ok(EntryIdentity {
+            collection,
+            key_argument: self.key_argument,
+        })
     }
 }
 
@@ -122,17 +139,37 @@ impl ContractYaml {
                 && self.import.is_empty() && self.methods.is_empty() && self.borrows.is_empty(),
                 "typed sources require their matching language and a must-use contract without API names");
         } else {
-            anyhow::ensure!(!self.import.trim().is_empty(), "contract import must name the package or class");
-            anyhow::ensure!(!self.methods.is_empty() && self.methods.iter().chain(&self.borrows).all(|name| {
-                !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-            }), "contract methods and borrows must contain literal method names");
+            anyhow::ensure!(
+                !self.import.trim().is_empty(),
+                "contract import must name the package or class"
+            );
+            anyhow::ensure!(
+                !self.methods.is_empty()
+                    && self.methods.iter().chain(&self.borrows).all(|name| {
+                        !name.is_empty()
+                            && name
+                                .chars()
+                                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                    }),
+                "contract methods and borrows must contain literal method names"
+            );
         }
-        anyhow::ensure!(!(self.acquire_awaited || self.complete_observed)
-            || (language == ContractLanguage::Web && mode == ContractMode::MustComplete),
-            "acquireAwaited and completeObserved require a web must-complete contract");
+        anyhow::ensure!(
+            !(self.acquire_awaited || self.complete_observed)
+                || (language == ContractLanguage::Web && mode == ContractMode::MustComplete),
+            "acquireAwaited and completeObserved require a web must-complete contract"
+        );
         Ok(ResultContract {
-            mode, language, import: self.import, methods: self.methods, borrows: self.borrows,
-            acquire_awaited: self.acquire_awaited, complete_observed: self.complete_observed, typed_promise_factory, typed_promise, typed_go_error,
+            mode,
+            language,
+            import: self.import,
+            methods: self.methods,
+            borrows: self.borrows,
+            acquire_awaited: self.acquire_awaited,
+            complete_observed: self.complete_observed,
+            typed_promise_factory,
+            typed_promise,
+            typed_go_error,
         })
     }
 }
@@ -168,11 +205,21 @@ fn parse_call_order_rule(contents: &str) -> Option<CallOrderRuleDef> {
     }
 
     let yaml = validate_shape(yaml).ok()?;
-    let check_before_return = yaml.contract.as_ref().is_some_and(|contract| matches!(contract.mode, ContractModeYaml::MustComplete))
+    let check_before_return = yaml
+        .contract
+        .as_ref()
+        .is_some_and(|contract| matches!(contract.mode, ContractModeYaml::MustComplete))
         || yaml.check_before_return;
-    let contract = yaml.contract.map(|contract| contract.resolve(&yaml.language)).transpose().ok()?;
+    let contract = yaml
+        .contract
+        .map(|contract| contract.resolve(&yaml.language))
+        .transpose()
+        .ok()?;
     let patterns = |values: Vec<PatternYaml>| -> Option<Vec<NamePattern>> {
-        values.into_iter().map(|entry| entry.into_name_pattern().ok()).collect()
+        values
+            .into_iter()
+            .map(|entry| entry.into_name_pattern().ok())
+            .collect()
     };
     let after = patterns(yaml.after)?;
     let unless = patterns(yaml.unless)?;
@@ -190,7 +237,11 @@ fn parse_call_order_rule(contents: &str) -> Option<CallOrderRuleDef> {
             unless,
             before,
             check_before_return,
-            identity: yaml.identity.map(IdentityYaml::into_selector).transpose().ok()?,
+            identity: yaml
+                .identity
+                .map(IdentityYaml::into_selector)
+                .transpose()
+                .ok()?,
             contract,
         },
         pack_id: None,
@@ -200,17 +251,32 @@ fn parse_call_order_rule(contents: &str) -> Option<CallOrderRuleDef> {
 
 fn validate_shape(yaml: CallOrderRuleYaml) -> anyhow::Result<CallOrderRuleYaml> {
     if let Some(contract) = &yaml.contract {
-        anyhow::ensure!(yaml.identity.is_none() && yaml.after.is_empty() && yaml.before.is_empty() && !yaml.check_before_return,
-            "contract replaces identity, after, before, and checkBeforeReturn");
+        anyhow::ensure!(
+            yaml.identity.is_none()
+                && yaml.after.is_empty()
+                && yaml.before.is_empty()
+                && !yaml.check_before_return,
+            "contract replaces identity, after, before, and checkBeforeReturn"
+        );
         match contract.mode {
-            ContractModeYaml::MustUse => anyhow::ensure!(yaml.unless.is_empty() && contract.borrows.is_empty(),
-                "must-use does not take unless or borrows"),
-            ContractModeYaml::MustComplete => anyhow::ensure!(!yaml.unless.is_empty(),
-                "must-complete requires an unless list of completion methods"),
+            ContractModeYaml::MustUse => anyhow::ensure!(
+                yaml.unless.is_empty() && contract.borrows.is_empty(),
+                "must-use does not take unless or borrows"
+            ),
+            ContractModeYaml::MustComplete => anyhow::ensure!(
+                !yaml.unless.is_empty(),
+                "must-complete requires an unless list of completion methods"
+            ),
         }
     } else {
-        anyhow::ensure!(!yaml.after.is_empty(), "call-sequence requires a nonempty after list");
-        anyhow::ensure!(!yaml.unless.is_empty(), "call-sequence requires a nonempty unless list");
+        anyhow::ensure!(
+            !yaml.after.is_empty(),
+            "call-sequence requires a nonempty after list"
+        );
+        anyhow::ensure!(
+            !yaml.unless.is_empty(),
+            "call-sequence requires a nonempty unless list"
+        );
     }
     Ok(yaml)
 }
@@ -254,8 +320,12 @@ mod tests {
         let yaml = "id: typed\nlanguage: TypeScript\ncategory: correctness\nseverity: warning\nkind: call-sequence\nmessage: discarded promise\ncontract:\n  mode: must-use\n  source: typed-promise-factory\n";
         let parsed = parse_call_order_rule(yaml).unwrap();
         assert!(parsed.spec.contract.as_ref().unwrap().typed_promise_factory);
-        let skipped = autoreview_dataflow::call_order::check_keyed_units_with_coverage(&parsed.spec, &[]);
-        assert_eq!(skipped.limitations[0].reason, "typed_promise_source_unavailable");
+        let skipped =
+            autoreview_dataflow::call_order::check_keyed_units_with_coverage(&parsed.spec, &[]);
+        assert_eq!(
+            skipped.limitations[0].reason,
+            "typed_promise_source_unavailable"
+        );
         assert!(validate_call_sequence(&yaml.replace("TypeScript", "Tsx")).is_ok());
         assert!(validate_call_sequence(&yaml.replace("TypeScript", "JavaScript")).is_err());
         assert_invalid_typed_contracts(yaml);
@@ -272,15 +342,22 @@ mod tests {
         let yaml = "id: typed-go\nlanguage: Go\ncategory: correctness\nseverity: warning\nkind: call-sequence\nmessage: discarded error\ncontract:\n  mode: must-use\n  source: typed-go-error\n";
         let parsed = parse_call_order_rule(yaml).unwrap();
         assert!(parsed.spec.contract.as_ref().unwrap().typed_go_error);
-        let skipped = autoreview_dataflow::call_order::check_keyed_units_with_coverage(&parsed.spec, &[]);
-        assert_eq!(skipped.limitations[0].reason, "typed_go_error_source_unavailable");
+        let skipped =
+            autoreview_dataflow::call_order::check_keyed_units_with_coverage(&parsed.spec, &[]);
+        assert_eq!(
+            skipped.limitations[0].reason,
+            "typed_go_error_source_unavailable"
+        );
         assert!(validate_call_sequence(&yaml.replace("language: Go", "language: Rust")).is_err());
         assert_invalid_typed_contracts(yaml);
     }
 
     fn assert_invalid_typed_contracts(yaml: &str) {
         assert!(validate_call_sequence(&yaml.replace("must-use", "must-complete")).is_err());
-        assert!(validate_call_sequence(&format!("{yaml}  import: example\n  methods: [run]\n")).is_err());
+        assert!(
+            validate_call_sequence(&format!("{yaml}  import: example\n  methods: [run]\n"))
+                .is_err()
+        );
     }
 
     #[test]
@@ -329,13 +406,27 @@ checkBeforeReturn: true
     fn validates_identity_selectors_consistently_with_rule_loading() {
         let rule = "id: sample\nkind: call-sequence\ncategory: correctness\nafter: [{call: add}]\nunless: [{call: remove}]\n";
         let valid = [
-            ("{receiver: true, keyArgument: 0}", CollectionSelector::Receiver, 0),
-            ("{collectionArgument: 0, keyArgument: 2}", CollectionSelector::Argument(0), 2),
+            (
+                "{receiver: true, keyArgument: 0}",
+                CollectionSelector::Receiver,
+                0,
+            ),
+            (
+                "{collectionArgument: 0, keyArgument: 2}",
+                CollectionSelector::Argument(0),
+                2,
+            ),
         ];
         for (identity, collection, key_argument) in valid {
             let contents = format!("{rule}identity: {identity}\n");
             assert!(validate_call_sequence(&contents).is_ok());
-            assert_eq!(parse_call_order_rule(&contents).unwrap().spec.identity, Some(EntryIdentity { collection, key_argument }));
+            assert_eq!(
+                parse_call_order_rule(&contents).unwrap().spec.identity,
+                Some(EntryIdentity {
+                    collection,
+                    key_argument
+                })
+            );
         }
         for identity in [
             "{receiver: true, collectionArgument: 0, keyArgument: 1}",
@@ -357,7 +448,10 @@ checkBeforeReturn: true
         let source = "  import: os\n  methods: [Rename]\n";
         let check = |mode, extensions| {
             let data = format!("{required}contract:\n  mode: {mode}\n{source}{extensions}");
-            assert_eq!(validate_call_sequence(&data).is_ok(), parse_call_order_rule(&data).is_some());
+            assert_eq!(
+                validate_call_sequence(&data).is_ok(),
+                parse_call_order_rule(&data).is_some()
+            );
             validate_call_sequence(&data).is_ok()
         };
         assert!(check("must-use", ""));

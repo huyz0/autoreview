@@ -51,7 +51,11 @@ fn comment_to_mined_row(comment: &GhReviewComment, pr_number: u64) -> Option<Min
         return None;
     }
     let title: String = body.chars().take(TITLE_PREFIX_CHARS).collect();
-    let path_suffix = comment.path.as_deref().map(|p| format!(" (in {p})")).unwrap_or_default();
+    let path_suffix = comment
+        .path
+        .as_deref()
+        .map(|p| format!(" (in {p})"))
+        .unwrap_or_default();
     Some(MinedFindingRow {
         fingerprint: format!("gh-comment-{}", comment.id),
         category: guess_category(body),
@@ -65,7 +69,11 @@ fn comment_to_mined_row(comment: &GhReviewComment, pr_number: u64) -> Option<Min
 fn run_gh(gh_binary: &str, args: &[&str]) -> anyhow::Result<String> {
     let output = Command::new(gh_binary).args(args).output()?;
     if !output.status.success() {
-        anyhow::bail!("{gh_binary} {} failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "{gh_binary} {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -77,7 +85,12 @@ struct GhPrNumber {
 
 fn list_merged_pr_numbers(gh_binary: &str, limit: usize) -> anyhow::Result<Vec<u64>> {
     let limit_str = limit.to_string();
-    let stdout = run_gh(gh_binary, &["pr", "list", "--state", "merged", "--limit", &limit_str, "--json", "number"])?;
+    let stdout = run_gh(
+        gh_binary,
+        &[
+            "pr", "list", "--state", "merged", "--limit", &limit_str, "--json", "number",
+        ],
+    )?;
     let prs: Vec<GhPrNumber> = serde_json::from_str(&stdout)?;
     Ok(prs.into_iter().map(|p| p.number).collect())
 }
@@ -87,9 +100,21 @@ fn list_merged_pr_numbers(gh_binary: &str, limit: usize) -> anyhow::Result<Vec<u
 /// anything), so this only ever pulls the handful of fields actually used —
 /// verified against a real public repo's PR review comments before this
 /// query shape was committed to, not assumed from API docs.
-fn fetch_review_comments(gh_binary: &str, repo_slug: &str, pr_number: u64) -> anyhow::Result<Vec<GhReviewComment>> {
+fn fetch_review_comments(
+    gh_binary: &str,
+    repo_slug: &str,
+    pr_number: u64,
+) -> anyhow::Result<Vec<GhReviewComment>> {
     let path = format!("repos/{repo_slug}/pulls/{pr_number}/comments");
-    let stdout = run_gh(gh_binary, &["api", &path, "--jq", r#"[.[] | select(.user.type != "Bot") | {id, body, path}]"#])?;
+    let stdout = run_gh(
+        gh_binary,
+        &[
+            "api",
+            &path,
+            "--jq",
+            r#"[.[] | select(.user.type != "Bot") | {id, body, path}]"#,
+        ],
+    )?;
     Ok(serde_json::from_str(&stdout)?)
 }
 
@@ -97,7 +122,17 @@ fn fetch_review_comments(gh_binary: &str, repo_slug: &str, pr_number: u64) -> an
 /// since `gh api`'s path-based calls (unlike `gh pr list`) don't infer the
 /// repo from cwd on their own.
 fn current_repo_slug(gh_binary: &str) -> anyhow::Result<String> {
-    let stdout = run_gh(gh_binary, &["repo", "view", "--json", "owner,name", "--jq", ".owner.login + \"/\" + .name"])?;
+    let stdout = run_gh(
+        gh_binary,
+        &[
+            "repo",
+            "view",
+            "--json",
+            "owner,name",
+            "--jq",
+            ".owner.login + \"/\" + .name",
+        ],
+    )?;
     Ok(stdout.trim().to_string())
 }
 
@@ -112,13 +147,22 @@ fn current_repo_slug(gh_binary: &str) -> anyhow::Result<String> {
 /// didn't seem worth it for a first pass) — so this isn't unit-tested
 /// directly; `comment_to_mined_row`/`guess_category` carry the tested
 /// logic.
-pub fn mine_from_pr_comments(gh_binary: &str, limit_prs: usize) -> anyhow::Result<Vec<MinedFindingRow>> {
+pub fn mine_from_pr_comments(
+    gh_binary: &str,
+    limit_prs: usize,
+) -> anyhow::Result<Vec<MinedFindingRow>> {
     let repo_slug = current_repo_slug(gh_binary)?;
     let pr_numbers = list_merged_pr_numbers(gh_binary, limit_prs)?;
     let mut rows = Vec::new();
     for pr_number in pr_numbers {
-        let Ok(comments) = fetch_review_comments(gh_binary, &repo_slug, pr_number) else { continue };
-        rows.extend(comments.iter().filter_map(|c| comment_to_mined_row(c, pr_number)));
+        let Ok(comments) = fetch_review_comments(gh_binary, &repo_slug, pr_number) else {
+            continue;
+        };
+        rows.extend(
+            comments
+                .iter()
+                .filter_map(|c| comment_to_mined_row(c, pr_number)),
+        );
     }
     Ok(rows)
 }
@@ -128,7 +172,11 @@ mod tests {
     use super::*;
 
     fn comment(id: u64, body: &str, path: Option<&str>) -> GhReviewComment {
-        GhReviewComment { id, body: body.to_string(), path: path.map(str::to_string) }
+        GhReviewComment {
+            id,
+            body: body.to_string(),
+            path: path.map(str::to_string),
+        }
     }
 
     #[test]
@@ -145,7 +193,10 @@ mod tests {
     #[test]
     fn filters_out_short_low_signal_comments() {
         for body in ["lgtm", "nit", "+1", "same here", ""] {
-            assert!(comment_to_mined_row(&comment(1, body, None), 1).is_none(), "expected {body:?} to be filtered");
+            assert!(
+                comment_to_mined_row(&comment(1, body, None), 1).is_none(),
+                "expected {body:?} to be filtered"
+            );
         }
     }
 
@@ -157,8 +208,24 @@ mod tests {
 
     #[test]
     fn different_comments_across_different_prs_yield_distinct_run_ids() {
-        let a = comment_to_mined_row(&comment(1, "Missing null check before dereferencing this pointer here.", None), 100).unwrap();
-        let b = comment_to_mined_row(&comment(2, "Missing null check before dereferencing this pointer here.", None), 200).unwrap();
+        let a = comment_to_mined_row(
+            &comment(
+                1,
+                "Missing null check before dereferencing this pointer here.",
+                None,
+            ),
+            100,
+        )
+        .unwrap();
+        let b = comment_to_mined_row(
+            &comment(
+                2,
+                "Missing null check before dereferencing this pointer here.",
+                None,
+            ),
+            200,
+        )
+        .unwrap();
         assert_ne!(a.run_id, b.run_id);
     }
 }

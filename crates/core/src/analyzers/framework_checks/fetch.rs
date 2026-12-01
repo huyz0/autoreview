@@ -77,8 +77,11 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         if !syntax.has_fetch(function) {
             continue;
         }
-        let cfg = autoreview_dataflow::lower::keyed_variant(language, source.as_bytes(), function);
-        flow::find_issues(&cfg, &syntax, &mut issues);
+        if let Some(cfg) =
+            autoreview_dataflow::lower::keyed_variant(language, source.as_bytes(), function)
+        {
+            flow::find_issues(&cfg, &syntax, &mut issues);
+        }
     }
     issues
         .into_iter()

@@ -32,14 +32,21 @@ pub fn find_message_chains(index: &SymbolIndex, min_depth: usize) -> Vec<ChainFi
     index
         .methods()
         .flat_map(|m| {
-            m.chains.iter().filter(move |c| c.depth >= min_depth).map(move |c| ChainFinding {
-                file: m.file.clone(),
-                line: c.line,
-                owner_type: m.owner_type.clone(),
-                method: m.name.clone(),
-                depth: c.depth,
-                chain_text: if c.root_text.is_empty() { c.member_names.join(".") } else { format!("{}.{}", c.root_text, c.member_names.join(".")) },
-            })
+            m.chains
+                .iter()
+                .filter(move |c| c.depth >= min_depth)
+                .map(move |c| ChainFinding {
+                    file: m.file.clone(),
+                    line: c.line,
+                    owner_type: m.owner_type.clone(),
+                    method: m.name.clone(),
+                    depth: c.depth,
+                    chain_text: if c.root_text.is_empty() {
+                        c.member_names.join(".")
+                    } else {
+                        format!("{}.{}", c.root_text, c.member_names.join("."))
+                    },
+                })
         })
         .collect()
 }
@@ -62,7 +69,9 @@ pub struct FeatureEnvyFinding {
 
 impl FeatureEnvyFinding {
     pub fn helper_locations(&self) -> impl Iterator<Item = &HelperLocation> {
-        self.helper_evidence.iter().flat_map(|access| &access.locations)
+        self.helper_evidence
+            .iter()
+            .flat_map(|access| &access.locations)
     }
 }
 
@@ -70,12 +79,18 @@ impl FeatureEnvyFinding {
 /// contribute accesses from a resolved helper that works on a forwarded
 /// parameter. A finding must clear both the absolute floor and the margin
 /// over the caller's own-field accesses.
-pub fn find_feature_envy(index: &SymbolIndex, min_foreign_accesses: usize, margin: i64) -> Vec<FeatureEnvyFinding> {
+pub fn find_feature_envy(
+    index: &SymbolIndex,
+    min_foreign_accesses: usize,
+    margin: i64,
+) -> Vec<FeatureEnvyFinding> {
     let mut findings = Vec::new();
     for method in index.methods() {
         let own_count = method.own_field_accesses.len();
         for (envied_type, score) in feature_envy_scores(method) {
-            if score.count >= min_foreign_accesses && score.count as i64 - own_count as i64 >= margin {
+            if score.count >= min_foreign_accesses
+                && score.count as i64 - own_count as i64 >= margin
+            {
                 findings.push(FeatureEnvyFinding {
                     file: method.file.clone(),
                     line: method.start_line,
@@ -105,10 +120,20 @@ fn feature_envy_scores(method: &MethodDecl) -> BTreeMap<&str, FeatureEnvyScore<'
         score.count += access.count;
         score.helpers.push(access);
     }
-    for raw_type in method.foreign_accesses.iter().filter_map(|access| access.receiver_type.as_deref()) {
+    for raw_type in method
+        .foreign_accesses
+        .iter()
+        .filter_map(|access| access.receiver_type.as_deref())
+    {
         // The helper index has already identified the declaration behind this Go pointer type.
-        let receiver_type = raw_type.strip_prefix('*').map(str::trim_start)
-            .filter(|name| scores.get(name).is_some_and(|score| !score.helpers.is_empty()))
+        let receiver_type = raw_type
+            .strip_prefix('*')
+            .map(str::trim_start)
+            .filter(|name| {
+                scores
+                    .get(name)
+                    .is_some_and(|score| !score.helpers.is_empty())
+            })
             .unwrap_or(raw_type);
         scores.entry(receiver_type).or_default().count += 1;
     }
@@ -144,13 +169,21 @@ pub struct DataClumpFinding {
 }
 
 fn signature_key(window: &[NamedSlot]) -> String {
-    window.iter().map(|s| format!("{}:{}", s.name, s.type_text)).collect::<Vec<_>>().join(",")
+    window
+        .iter()
+        .map(|s| format!("{}:{}", s.name, s.type_text))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn scope_key(method: &MethodDecl, scope: ClumpScope) -> String {
     match scope {
         ClumpScope::WholeIndex => String::new(),
-        ClumpScope::SameDirectory => method.file.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
+        ClumpScope::SameDirectory => method
+            .file
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
     }
 }
 
@@ -161,10 +194,18 @@ fn scope_key(method: &MethodDecl, scope: ClumpScope) -> String {
 /// don't inflate its count). A method with a longer parameter list can
 /// contribute more than one candidate window (e.g. a 5-param method has
 /// three length-3 windows); each window is judged as its own signature.
-pub fn find_data_clumps(index: &SymbolIndex, min_len: usize, min_methods: usize, scope: ClumpScope) -> Vec<DataClumpFinding> {
+pub fn find_data_clumps(
+    index: &SymbolIndex,
+    min_len: usize,
+    min_methods: usize,
+    scope: ClumpScope,
+) -> Vec<DataClumpFinding> {
     let mut scoped_groups: BTreeMap<String, Vec<&MethodDecl>> = BTreeMap::new();
     for method in index.methods() {
-        scoped_groups.entry(scope_key(method, scope)).or_default().push(method);
+        scoped_groups
+            .entry(scope_key(method, scope))
+            .or_default()
+            .push(method);
     }
 
     let mut findings = Vec::new();
@@ -175,7 +216,10 @@ pub fn find_data_clumps(index: &SymbolIndex, min_len: usize, min_methods: usize,
                 continue;
             }
             for window in method.params.windows(min_len) {
-                by_signature.entry(signature_key(window)).or_default().push((method, window));
+                by_signature
+                    .entry(signature_key(window))
+                    .or_default()
+                    .push((method, window));
             }
         }
 
@@ -184,14 +228,26 @@ pub fn find_data_clumps(index: &SymbolIndex, min_len: usize, min_methods: usize,
             let mut members = Vec::new();
             let mut signature: Option<Vec<NamedSlot>> = None;
             for (method, window) in occurrences {
-                let key = (method.owner_type.clone(), method.name.clone(), method.file.clone());
+                let key = (
+                    method.owner_type.clone(),
+                    method.name.clone(),
+                    method.file.clone(),
+                );
                 if seen.insert(key) {
-                    members.push(ClumpMember { owner_type: method.owner_type.clone(), method: method.name.clone(), file: method.file.clone(), line: method.start_line });
+                    members.push(ClumpMember {
+                        owner_type: method.owner_type.clone(),
+                        method: method.name.clone(),
+                        file: method.file.clone(),
+                        line: method.start_line,
+                    });
                     signature.get_or_insert_with(|| window.to_vec());
                 }
             }
             if members.len() >= min_methods {
-                findings.push(DataClumpFinding { signature: signature.unwrap_or_default(), methods: members });
+                findings.push(DataClumpFinding {
+                    signature: signature.unwrap_or_default(),
+                    methods: members,
+                });
             }
         }
     }
@@ -220,15 +276,20 @@ pub struct RefusedBequestFinding {
 pub fn find_refused_bequest(index: &SymbolIndex) -> Vec<RefusedBequestFinding> {
     // A per-subclass `index.find_type` linear scan makes this O(types²);
     // building one name->type lookup up front makes the whole pass O(types).
-    let types_by_name: std::collections::HashMap<&str, &TypeDecl> = index.types.iter().map(|t| (t.name.as_str(), t)).collect();
+    let types_by_name: std::collections::HashMap<&str, &TypeDecl> =
+        index.types.iter().map(|t| (t.name.as_str(), t)).collect();
 
     let mut findings = java_bequest::find(index);
     for sub in &index.types {
         if java_bequest::is_java(&sub.file) {
             continue;
         }
-        let Some(super_name) = &sub.superclass else { continue };
-        let Some(parent) = types_by_name.get(super_name.as_str()).copied() else { continue };
+        let Some(super_name) = &sub.superclass else {
+            continue;
+        };
+        let Some(parent) = types_by_name.get(super_name.as_str()).copied() else {
+            continue;
+        };
         for method in &sub.methods {
             if !method.is_trivial_body {
                 continue;
@@ -276,7 +337,17 @@ mod tests {
     }
 
     fn index_with_method(method: MethodDecl) -> SymbolIndex {
-        SymbolIndex { types: vec![TypeDecl { name: "Widget".to_string(), file: PathBuf::from("Widget.java"), start_line: 1, fields: vec![], methods: vec![method], superclass: None, java: None }] }
+        SymbolIndex {
+            types: vec![TypeDecl {
+                name: "Widget".to_string(),
+                file: PathBuf::from("Widget.java"),
+                start_line: 1,
+                fields: vec![],
+                methods: vec![method],
+                superclass: None,
+                java: None,
+            }],
+        }
     }
 
     #[test]
@@ -308,11 +379,21 @@ mod tests {
     }
 
     fn method_with_accesses(own_count: usize, foreign_type_counts: &[(&str, usize)]) -> MethodDecl {
-        let own_field_accesses = (0..own_count).map(|i| AccessRef { field_name: format!("f{i}"), line: 1 }).collect();
+        let own_field_accesses = (0..own_count)
+            .map(|i| AccessRef {
+                field_name: format!("f{i}"),
+                line: 1,
+            })
+            .collect();
         let mut foreign_accesses = Vec::new();
         for (type_name, count) in foreign_type_counts {
             for i in 0..*count {
-                foreign_accesses.push(ForeignAccessRef { receiver_name: format!("p{i}"), receiver_type: Some(type_name.to_string()), member_name: format!("m{i}"), line: 1 });
+                foreign_accesses.push(ForeignAccessRef {
+                    receiver_name: format!("p{i}"),
+                    receiver_type: Some(type_name.to_string()),
+                    member_name: format!("m{i}"),
+                    line: 1,
+                });
             }
         }
         MethodDecl {
@@ -366,7 +447,11 @@ mod tests {
     fn foreign_accesses_to_different_types_are_judged_independently() {
         let index = index_with_method(method_with_accesses(0, &[("Customer", 3), ("Invoice", 1)]));
         let findings = find_feature_envy(&index, 3, 2);
-        assert_eq!(findings.len(), 1, "Invoice's count (1) shouldn't clear the floor on its own");
+        assert_eq!(
+            findings.len(),
+            1,
+            "Invoice's count (1) shouldn't clear the floor on its own"
+        );
         assert_eq!(findings[0].envied_type, "Customer");
     }
 
@@ -376,14 +461,25 @@ mod tests {
         assert!(find_feature_envy(&index, 3, 2).is_empty());
     }
 
-    fn method_with_params(owner_type: &str, file: &str, name: &str, params: &[(&str, &str)]) -> MethodDecl {
+    fn method_with_params(
+        owner_type: &str,
+        file: &str,
+        name: &str,
+        params: &[(&str, &str)],
+    ) -> MethodDecl {
         MethodDecl {
             name: name.to_string(),
             owner_type: owner_type.to_string(),
             file: PathBuf::from(file),
             start_line: 1,
             end_line: 2,
-            params: params.iter().map(|(n, t)| NamedSlot { name: n.to_string(), type_text: t.to_string() }).collect(),
+            params: params
+                .iter()
+                .map(|(n, t)| NamedSlot {
+                    name: n.to_string(),
+                    type_text: t.to_string(),
+                })
+                .collect(),
             return_type_text: None,
             own_field_accesses: vec![],
             foreign_accesses: vec![],
@@ -396,10 +492,21 @@ mod tests {
     fn index_with_methods(methods: Vec<MethodDecl>) -> SymbolIndex {
         let mut types: Vec<TypeDecl> = Vec::new();
         for m in methods {
-            if let Some(t) = types.iter_mut().find(|t| t.name == m.owner_type && t.file == m.file) {
+            if let Some(t) = types
+                .iter_mut()
+                .find(|t| t.name == m.owner_type && t.file == m.file)
+            {
                 t.methods.push(m);
             } else {
-                types.push(TypeDecl { name: m.owner_type.clone(), file: m.file.clone(), start_line: 1, fields: vec![], methods: vec![m], superclass: None, java: None });
+                types.push(TypeDecl {
+                    name: m.owner_type.clone(),
+                    file: m.file.clone(),
+                    start_line: 1,
+                    fields: vec![],
+                    methods: vec![m],
+                    superclass: None,
+                    java: None,
+                });
             }
         }
         SymbolIndex { types }
@@ -421,7 +528,10 @@ mod tests {
 
     #[test]
     fn a_clump_below_min_methods_is_not_reported() {
-        let index = index_with_methods(vec![method_with_params("A", "a.java", "one", CLUMP), method_with_params("B", "b.java", "two", CLUMP)]);
+        let index = index_with_methods(vec![
+            method_with_params("A", "a.java", "one", CLUMP),
+            method_with_params("B", "b.java", "two", CLUMP),
+        ]);
         assert!(find_data_clumps(&index, 3, 3, ClumpScope::WholeIndex).is_empty());
     }
 
@@ -432,7 +542,10 @@ mod tests {
             method_with_params("B", "pkg2/b.java", "two", CLUMP),
             method_with_params("C", "pkg3/c.java", "three", CLUMP),
         ]);
-        assert_eq!(find_data_clumps(&index, 3, 3, ClumpScope::WholeIndex).len(), 1);
+        assert_eq!(
+            find_data_clumps(&index, 3, 3, ClumpScope::WholeIndex).len(),
+            1
+        );
     }
 
     #[test]
@@ -452,7 +565,10 @@ mod tests {
             method_with_params("B", "pkg1/b.java", "two", CLUMP),
             method_with_params("C", "pkg1/c.java", "three", CLUMP),
         ]);
-        assert_eq!(find_data_clumps(&index, 3, 3, ClumpScope::SameDirectory).len(), 1);
+        assert_eq!(
+            find_data_clumps(&index, 3, 3, ClumpScope::SameDirectory).len(),
+            1
+        );
     }
 
     #[test]

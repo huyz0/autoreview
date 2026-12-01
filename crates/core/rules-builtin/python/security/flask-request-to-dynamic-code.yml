@@ -1,0 +1,23 @@
+id: python-flask-request-to-dynamic-code
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Flask request value reaches Python's {sink_call} as the code argument. Parse data with a format-specific parser, or dispatch an allowed operation by name.
+note: >-
+  For structured request data, parse JSON with Flask's request.get_json and
+  validate its schema. If the route selects an operation, map allowed names to
+  functions explicitly.
+metadata:
+  cwe: ["CWE-95"]
+  subcategory: ["injection.code"]
+  references:
+    - https://docs.python.org/3/library/functions.html#eval
+    - https://flask.palletsprojects.com/en/stable/api/#flask.Request.get_json
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.request\.(get_json|args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get)$'
+  - readRegex: '^flask\.request\.(args|form|values|cookies|headers|view_args|json|data|query_string|path|full_path|url)$'
+sinks:
+  - callRegex: '^(builtins\.)?(eval|exec)$'
+    argPositions: [0]

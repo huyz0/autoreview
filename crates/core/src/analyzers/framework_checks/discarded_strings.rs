@@ -2,7 +2,9 @@ mod bindings;
 
 use std::path::Path;
 
-use autoreview_langsupport::Language::{self, Go, Java, JavaScript, Kotlin, Rust, Tsx, TypeScript};
+use autoreview_langsupport::Language::{
+    self, Go, Java, JavaScript, Kotlin, Python, Rust, Tsx, TypeScript,
+};
 use tree_sitter::Node;
 
 use super::{children, descendants, location, text, web::field_text, AgentFinding, Rule};
@@ -27,7 +29,7 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
-    super::run_sources(root, paths, |_| true, inspect)
+    super::run_sources(root, paths, |language| language != Python, inspect)
 }
 
 fn inspect(path: &str, source: &str, root: Node<'_>, language: Language) -> Vec<AgentFinding> {
@@ -39,6 +41,15 @@ fn inspect(path: &str, source: &str, root: Node<'_>, language: Language) -> Vec<
         JavaScript => 3,
         TypeScript | Tsx => 4,
         Rust => 5,
+        Python
+        | Language::Ruby
+        | Language::Php
+        | Language::CSharp
+        | Language::C
+        | Language::Elixir
+        | Language::Solidity
+        | Language::Ocaml
+        | Language::OcamlInterface => return Vec::new(),
     }];
     descendants(root)
         .filter(|node| discarded(*node, language))
