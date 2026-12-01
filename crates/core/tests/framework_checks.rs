@@ -2163,6 +2163,83 @@ export const other = (active: boolean) => active ? <span>First</span> : <span>Se
 }
 
 #[test]
+fn javascript_overwritten_values_require_two_safe_writes_to_one_local() {
+    let source = r#"let outside = 1;
+outside = 2;
+
+function initialized() {
+    let local = "old"; // report
+    local = "new";
+    return local;
+}
+
+function separated() {
+    var local;
+    local = 1; // report
+    local = 2;
+    return local;
+}
+
+function readsIt() {
+    let local = 1;
+    local = local + 1;
+    return local;
+}
+
+function calls() {
+    let local = value();
+    local = 2;
+    return local;
+}
+
+function target(other) {
+    let local = 1;
+    other.local = 2;
+    outside = 3;
+    outside = 4;
+}
+
+function control(enabled) {
+    let local = 1;
+    if (enabled) local = 2;
+    return local;
+}
+
+function immutable() {
+    const local = 1;
+    local = 2;
+}
+"#;
+    let findings = scan(&[("writes.js", source)], &["writes.js"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| line.ends_with("// report").then_some(index as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("javascript-overwritten-local-assignment")
+        })
+        .collect();
+    assert_eq!(
+        actual
+            .iter()
+            .map(|finding| finding.location.range.start_line)
+            .collect::<Vec<_>>(),
+        expected,
+    );
+    for (finding, initial) in actual.iter().zip(expected) {
+        assert_eq!(
+            finding.related_locations.as_ref().unwrap()[0]
+                .range
+                .start_line,
+            initial + 1
+        );
+    }
+}
+
+#[test]
 fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
     let source = r#"from builtins import set as make_set
 

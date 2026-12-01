@@ -397,6 +397,8 @@ JavaScript and TypeScript syntax checks report executable debugger
 statements and conditional expressions with identical branches. The
 conditional check keeps condition effects and exceptions in its
 guidance.
+The local assignment check reports one literal write immediately
+overwritten by another literal write to the same function-local variable.
 
 Terraform checks read changed `.tf` and `.tf.json` files. Correctness checks
 report literal ZIP fields on image-packaged Lambda functions and reserved

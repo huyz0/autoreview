@@ -359,6 +359,9 @@ javascript-debugger-statement: >-
 javascript-identical-ternary-branches: >-
   Check whether either branch should return a different result. Keep
   the condition's effects and exceptions if you simplify the branches.
+javascript-overwritten-local-assignment: >-
+  Remove the first value because the next statement replaces it before a
+  read. Keep the declaration if later statements still use the variable.
 javascript-fetch-json-without-status-check: >-
   For a profile fetch, check response.ok before decoding and returning the success
   payload. Map a 404 to the application's missing-profile handling and propagate other
