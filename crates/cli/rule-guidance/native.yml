@@ -1130,6 +1130,15 @@ terraform-gcp-gke-shielded-nodes-disabled: >-
 terraform-gcp-shielded-integrity-monitoring-disabled: >-
   Enable Shielded VM integrity monitoring on the Compute resource or GKE
   node configuration.
+terraform-aws-alb-retains-invalid-http-headers: >-
+  Enable drop_invalid_header_fields to enforce the load balancer's
+  allowed header-name character set.
+terraform-aws-redshift-parameter-group-disables-required-tls: >-
+  Set require_ssl to true and check that clients can use TLS before
+  applying the associated parameter group.
+terraform-aws-sns-topic-omits-server-side-encryption: >-
+  Configure a supported KMS key and verify publishers have the
+  permissions required to use it.
 terraform-aws-documentdb-audit-logs-not-exported: >-
   Include audit in enabled_cloudwatch_logs_exports and verify auditing
   in the DocumentDB cluster parameter group.

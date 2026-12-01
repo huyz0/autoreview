@@ -71,6 +71,35 @@ pub(in crate::analyzers) const SQS_QUEUE_ENCRYPTION_DISABLED: Rule = Rule {
     enabled_by: "Terraform AWS SQS queues",
 };
 
+pub(in crate::analyzers) const SNS_TOPIC_ENCRYPTION_OMITTED: Rule = Rule {
+    id: "terraform-aws-sns-topic-omits-server-side-encryption",
+    title: "SNS topic configuration leaves server-side encryption unset",
+    reference: "https://docs.aws.amazon.com/sns/latest/dg/sns-enable-encryption-for-topic.html",
+    enabled_by: "Terraform AWS SNS topics",
+    ..SQS_QUEUE_ENCRYPTION_DISABLED
+};
+
+pub(super) fn sns_topic(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let key = "kms_master_key_id";
+    let site = match source.field(resource.body, key) {
+        Some(field)
+            if source.is_null(field.value) || source.string(field.value).as_deref() == Some("") =>
+        {
+            field.site
+        }
+        None if !source.has_field(resource.body, key) => resource.site,
+        _ => return None,
+    };
+    Some(resource_finding(
+        &SNS_TOPIC_ENCRYPTION_OMITTED, path, resource, site, key,
+        "Configure a supported KMS key for SNS server-side encryption and confirm that the topic's publishers have the required permissions.",
+    ))
+}
+
 pub(super) fn sqs_queue(
     path: &str,
     source: &Source<'_>,

@@ -29,14 +29,16 @@ use super::sensitive_excerpts::SensitiveExcerpts;
 use syntax::{Format, Resource, Source};
 
 pub(super) use aws_configuration::{
-    DOCDB_AUDIT_LOGS_NOT_EXPORTED, EKS_UNRESTRICTED_PUBLIC_ENDPOINT,
-    RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED, RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS,
+    ALB_INVALID_HEADER_FILTER_DISABLED, DOCDB_AUDIT_LOGS_NOT_EXPORTED,
+    EKS_UNRESTRICTED_PUBLIC_ENDPOINT, RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
+    RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS, REDSHIFT_REQUIRES_TLS_DISABLED,
     SEARCH_ENCRYPTION_DISABLED,
 };
 pub(super) use aws_encryption::{
     ATHENA_RESULT_ENCRYPTION_OVERRIDE, CODEBUILD_S3_ENCRYPTION_DISABLED,
-    EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM, SQS_QUEUE_ENCRYPTION_DISABLED,
-    WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
+    EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM, SNS_TOPIC_ENCRYPTION_OMITTED,
+    SQS_QUEUE_ENCRYPTION_DISABLED, WORKSPACES_UNENCRYPTED_ROOT_VOLUME,
+    WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
 pub(super) use aws_iam::{AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION};
 pub(super) use aws_security::{
@@ -164,6 +166,23 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                         ));
                 }
                 match kind.as_str() {
+                    "aws_lb" | "aws_alb" if security => {
+                        review.findings.extend(aws_configuration::alb_header_filter(
+                            path, &syntax, &resource,
+                        ));
+                    }
+                    "aws_redshift_parameter_group" if security => {
+                        review
+                            .findings
+                            .extend(aws_configuration::redshift_required_tls(
+                                path, &syntax, &resource,
+                            ));
+                    }
+                    "aws_sns_topic" if security => {
+                        review
+                            .findings
+                            .extend(aws_encryption::sns_topic(path, &syntax, &resource));
+                    }
                     "aws_docdb_cluster" if security => {
                         review
                             .findings
@@ -388,6 +407,91 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aws_alb_redshift_and_sns_respect_known_types_and_explicit_alternatives() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "aws_lb" "default_filter" {}
+resource "aws_alb" "strictest" {
+  drop_invalid_header_fields = false
+  desync_mitigation_mode = "strictest"
+}
+resource "aws_lb" "network" {
+  load_balancer_type = "network"
+}
+resource "aws_lb" "unknown_mode" {
+  desync_mitigation_mode = var.mode
+}
+resource "aws_redshift_parameter_group" "explicit" {
+  family = "redshift-1.0"
+  parameter {
+    name = "require_ssl"
+    value = "false"
+  }
+}
+resource "aws_redshift_parameter_group" "default_tls" {
+  family = "redshift-2.0"
+}
+resource "aws_sns_topic" "unset_key" {}
+resource "aws_sns_topic" "key_reference" {
+  kms_master_key_id = aws_kms_key.notifications.arn
+}
+resource "aws_redshift_parameter_group" "legacy_default_tls" {
+  family = "redshift-1.0"
+}
+resource "aws_lb" "unknown_filter" {
+  drop_invalid_header_fields = var.filter
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "aws_alb": {
+      "explicit": {"load_balancer_type": "application", "drop_invalid_header_fields": false}
+    },
+    "aws_redshift_parameter_group": {
+      "explicit": {
+        "family": "redshift-2.0",
+        "parameter": [{"name":"require_ssl","value":false}]
+      }
+    },
+    "aws_sns_topic": {
+      "empty_key": {"kms_master_key_id": ""},
+      "aws_key": {"kms_master_key_id": "alias/aws/sns"}
+    }
+  }
+}
+"#;
+        let paths = ["settings.tf".to_owned(), "settings.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("settings.tf", 1, ALB_INVALID_HEADER_FILTER_DISABLED.id),
+                ("settings.tf", 3, ALB_INVALID_HEADER_FILTER_DISABLED.id),
+                ("settings.tf", 9, ALB_INVALID_HEADER_FILTER_DISABLED.id),
+                ("settings.tf", 16, REDSHIFT_REQUIRES_TLS_DISABLED.id),
+                ("settings.tf", 22, SNS_TOPIC_ENCRYPTION_OMITTED.id),
+                ("settings.tf", 27, REDSHIFT_REQUIRES_TLS_DISABLED.id),
+                ("settings.tf.json", 4, ALB_INVALID_HEADER_FILTER_DISABLED.id),
+                ("settings.tf.json", 9, REDSHIFT_REQUIRES_TLS_DISABLED.id),
+                ("settings.tf.json", 13, SNS_TOPIC_ENCRYPTION_OMITTED.id),
+            ]
+        );
+    }
 
     #[test]
     fn aws_docdb_exports_and_sqs_encryption_preserve_service_defaults() {

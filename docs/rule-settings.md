@@ -522,6 +522,12 @@ checks report explicit at-rest encryption opt-outs. RDS checks flag explicit
 public endpoint settings and source literals in master password arguments,
 including write-only fields. Static report excerpts and patches that overlap
 RDS password arguments are omitted.
+The Application Load Balancer check reports disabled or omitted invalid
+HTTP header filtering. The Redshift check reports explicit false
+`require_ssl` values and the documented legacy `redshift-1.0` default
+when the group omits the parameter. The SNS check reports a missing or
+empty topic KMS setting.
+
 The DocumentDB audit export check requires a declared CloudWatch audit
 export. Event generation depends on the cluster parameter group. The SQS
 check reports explicit SSE-SQS disablement when KMS is unset. Amazon SQS

@@ -59,6 +59,110 @@ pub(in crate::analyzers) const DOCDB_AUDIT_LOGS_NOT_EXPORTED: Rule = Rule {
     ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
 };
 
+pub(in crate::analyzers) const ALB_INVALID_HEADER_FILTER_DISABLED: Rule = Rule {
+    id: "terraform-aws-alb-retains-invalid-http-headers",
+    subcategory: "access-control.network",
+    title: "Application Load Balancer leaves invalid HTTP header filtering disabled",
+    reference: "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html#load-balancer-attributes",
+    enabled_by: "Terraform AWS Application Load Balancers",
+    ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
+};
+
+pub(in crate::analyzers) const REDSHIFT_REQUIRES_TLS_DISABLED: Rule = Rule {
+    id: "terraform-aws-redshift-parameter-group-disables-required-tls",
+    subcategory: "transport.tls",
+    title: "Redshift parameter group leaves TLS optional",
+    reference:
+        "https://docs.aws.amazon.com/redshift/latest/mgmt/working-with-parameter-groups.html",
+    enabled_by: "Terraform AWS Redshift cluster parameter groups",
+    ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
+};
+
+pub(super) fn alb_header_filter(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let kind = "load_balancer_type";
+    let application = match source.field(resource.body, kind) {
+        Some(field) => {
+            source.is_null(field.value)
+                || source.string(field.value).as_deref() == Some("application")
+        }
+        None => !source.has_field(resource.body, kind),
+    };
+    if !application {
+        return None;
+    }
+    let key = "drop_invalid_header_fields";
+    let site = match source.field(resource.body, key) {
+        Some(field)
+            if source.is_null(field.value)
+                || source.coerced_boolean(field.value) == Some(false) =>
+        {
+            field.site
+        }
+        None if !source.has_field(resource.body, key) => resource.site,
+        _ => return None,
+    };
+    Some(resource_finding(
+        &ALB_INVALID_HEADER_FILTER_DISABLED, path, resource, site, key,
+        "Enable drop_invalid_header_fields so the load balancer drops header names outside its allowed character set.",
+    ))
+}
+
+pub(super) fn redshift_required_tls(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let family = source.field(resource.body, "family")?;
+    let family_name = source.string(family.value)?;
+    if !matches!(family_name.as_str(), "redshift-1.0" | "redshift-2.0")
+        || !source.dynamic_blocks(resource.body, "parameter").is_empty()
+    {
+        return None;
+    }
+
+    let parameters = source.blocks(resource.body, "parameter");
+    if let Some(field) = source.field(resource.body, "parameter") {
+        let resolved = source.sequence(field.value).map_or_else(
+            || !parameters.is_empty() || source.is_null(field.value),
+            |items| items.len() == parameters.len(),
+        );
+        if !resolved {
+            return None;
+        }
+    } else if source.has_field(resource.body, "parameter")
+        || (parameters.is_empty() && source.has_block(resource.body, "parameter"))
+    {
+        return None;
+    }
+
+    let mut require_ssl = None;
+    for parameter in parameters {
+        let name = source.string(source.field(parameter, "name")?.value)?;
+        if name.eq_ignore_ascii_case("require_ssl") && require_ssl.replace(parameter).is_some() {
+            return None;
+        }
+    }
+    let (site, evidence) = match require_ssl {
+        Some(parameter) => {
+            let value = source.field(parameter, "value")?;
+            (source.coerced_boolean(value.value) == Some(false))
+                .then_some((value.site, "require_ssl = false"))?
+        }
+        None if family_name == "redshift-1.0" => {
+            (family.site, "redshift-1.0 defaults require_ssl to false")
+        }
+        None => return None,
+    };
+    Some(resource_finding(
+        &REDSHIFT_REQUIRES_TLS_DISABLED, path, resource, site, evidence,
+        "Set require_ssl to true and confirm that clients can connect over TLS before applying the associated parameter group.",
+    ))
+}
+
 pub(super) fn docdb_audit_export(
     path: &str,
     source: &Source<'_>,
