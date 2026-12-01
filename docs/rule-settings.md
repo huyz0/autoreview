@@ -622,6 +622,12 @@ when failures in earlier commands can be hidden. It tracks literal
 `pipefail`, or check the commands separately. Scripts in compound blocks,
 subshells, heredocs, and unknown shells require separate evidence.
 
+The default-shell advisory reports a direct forced symbolic link from
+`/bin/sh` to Bash or Zsh in a shell-form `RUN` before any applicable
+`SHELL` instruction. Use `SHELL` when the interpreter change is intended only
+for later Dockerfile instructions. A symlink also affects image scripts that
+invoke `/bin/sh`.
+
 The cache checks follow simple `&&` and `||` chains in the default shell. They
 report APT package lists, DNF cache data, or APK repository indexes that can
 remain on a successful `RUN` path. Cleanup must run after the final

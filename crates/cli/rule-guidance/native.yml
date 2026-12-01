@@ -568,6 +568,9 @@ dockerfile-run-cd-use-workdir: >-
 dockerfile-run-pipeline-without-pipefail: >-
   Use a shell that supports pipefail and enable it before the pipeline, or
   check each command separately so an earlier failure cannot be hidden.
+dockerfile-run-relinks-default-shell: >-
+  Declare SHELL when only shell-form Dockerfile instructions should use a
+  different interpreter. Replacing /bin/sh also affects scripts in the image.
 dockerfile-secret-in-build-arg-or-env: >-
   Use a secret mount for build-time credentials. Supply runtime credentials
   when starting the container. The finding shows only the variable name.

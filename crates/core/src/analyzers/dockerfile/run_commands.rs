@@ -7,9 +7,11 @@ use super::{node_text, Rule, ShellMode, DUPLICATE_STAGE_INSTRUCTION};
 
 mod cache;
 mod pipefail;
+mod shell_link;
 mod workdir;
 pub(in super::super) use cache::{APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
 pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;
+pub(in super::super) use shell_link::RUN_RELINKS_DEFAULT_SHELL;
 pub(in super::super) use workdir::RUN_CD_USE_WORKDIR;
 
 pub(in super::super) const APT_CONFIRMATION: Rule = Rule {
@@ -150,7 +152,9 @@ pub(super) fn inspect(
                         return;
                     };
                     let program = executable_name(&executable);
-                    if program != "apt" && manager(program).is_none() {
+                    let relinks_shell =
+                        matches!(executable.as_ref(), "ln" | "/bin/ln" | "/usr/bin/ln");
+                    if !relinks_shell && program != "apt" && manager(program).is_none() {
                         return;
                     }
                     if program == "apt-get"
@@ -171,7 +175,16 @@ pub(super) fn inspect(
                         args.push(word);
                     }
                     let position = shell_position(payload.start_position(), name.start_position());
-                    inspect_command(path, instruction, position, &args, &mut findings);
+                    if relinks_shell {
+                        findings.extend(shell_link::inspect(
+                            path,
+                            instruction,
+                            position,
+                            &args[1..],
+                        ));
+                    } else {
+                        inspect_command(path, instruction, position, &args, &mut findings);
+                    }
                 });
         }
         _ => {}
