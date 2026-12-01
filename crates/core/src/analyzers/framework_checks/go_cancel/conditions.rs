@@ -1,7 +1,7 @@
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::super::{children, descendants, location, text, Rule};
+use super::super::{children, descendants, location, same_syntax, text, Rule};
 use super::package::{local_names, File};
 
 pub(in crate::analyzers::framework_checks) const LITERAL_CONDITION: Rule = Rule {
@@ -202,36 +202,6 @@ fn single_statement(block: Node<'_>) -> Option<Node<'_>> {
             "expression_statement" | "return_statement" | "assignment_statement"
         ))
     .then_some(statement)
-}
-
-fn same_syntax(left: Node<'_>, right: Node<'_>, source: &str) -> bool {
-    let mut pairs = vec![(left, right)];
-    while let Some((left, right)) = pairs.pop() {
-        if left.kind() != right.kind() {
-            return false;
-        }
-        if left.child_count() == 0 && right.child_count() == 0 {
-            if text(left, source) != text(right, source) {
-                return false;
-            }
-            continue;
-        }
-        let (mut left_cursor, mut right_cursor) = (left.walk(), right.walk());
-        let mut left_children = left
-            .children(&mut left_cursor)
-            .filter(|node| !node.is_extra());
-        let mut right_children = right
-            .children(&mut right_cursor)
-            .filter(|node| !node.is_extra());
-        loop {
-            match (left_children.next(), right_children.next()) {
-                (Some(left), Some(right)) => pairs.push((left, right)),
-                (None, None) => break,
-                _ => return false,
-            }
-        }
-    }
-    true
 }
 
 #[cfg(test)]

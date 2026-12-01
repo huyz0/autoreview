@@ -56,6 +56,12 @@ comparisons with the same name on both sides, and truthiness guards before
 an equality check for zero on the same value. The self-comparison advisory
 excludes assertions and comparison methods. If a value might be NaN or use
 custom equality, review the intended comparison before changing it.
+Python duplicate-key checks compare literal keys by value in dictionary
+displays and literal pair sequences passed to the builtin `dict`. The
+branch checks report repeated literal conditions or names with an
+immediately preceding literal assignment. They also report identical
+single statements. Consolidating branches can still change
+the effects of evaluating a condition.
 
 The Go template rule follows request strings through local assignments,
 simple branches, concatenation, and bound formatting calls. It reports

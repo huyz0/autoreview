@@ -1914,7 +1914,12 @@ def replace_alias_in_closure(values=[]):
     replace()
     alias.append(1)
 "#;
-    let findings = scan(&[("defaults.py", source)], &["defaults.py"]);
+    let findings: Vec<_> = scan(&[("defaults.py", source)], &["defaults.py"])
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-mutates-mutable-default")
+        })
+        .collect();
     let expected: Vec<_> = source
         .lines()
         .enumerate()
@@ -1923,13 +1928,7 @@ def replace_alias_in_closure(values=[]):
         .collect();
     let actual: Vec<_> = findings
         .iter()
-        .map(|finding| {
-            assert_eq!(
-                finding.source.rule_id.as_deref(),
-                Some("python-mutates-mutable-default")
-            );
-            finding.location.range.start_line
-        })
+        .map(|finding| finding.location.range.start_line)
         .collect();
     assert_eq!(actual, expected);
     assert_eq!(

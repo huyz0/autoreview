@@ -767,6 +767,14 @@ python-literal-string-condition: >-
 python-truthiness-rejects-zero: >-
   Test for zero directly, or use is not None when distinguishing a missing
   value from a numeric zero.
+python-duplicate-literal-dict-key: >-
+  Give each intended mapping entry a distinct key. Preserve any value
+  evaluation with side effects when changing the earlier entry.
+python-identical-if-branches: >-
+  Check whether the two branches should differ. Preserve condition
+  evaluation if it can have effects.
+python-redundant-elif-condition: >-
+  Check whether the elif should test a different value.
 python-implicit-string-concat-in-collection: >-
   Add a comma for separate elements. If the fragments form one value, put
   parentheses around the concatenation or use a single literal.

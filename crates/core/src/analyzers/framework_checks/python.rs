@@ -11,6 +11,7 @@ mod defaults;
 mod django;
 mod django_orm;
 mod django_urls;
+mod duplicates;
 mod dynamodb;
 mod files;
 mod flask;
@@ -536,6 +537,9 @@ pub(super) const RULES: &[&Rule] = &[
     &conditions::SELF_COMPARISON,
     &conditions::STRING_CONDITION,
     &conditions::TRUTHINESS_REJECTS_ZERO,
+    &duplicates::DICT_KEY,
+    &duplicates::IDENTICAL_BRANCHES,
+    &duplicates::REPEATED_ELIF,
     &credentials::PASSWORD_DEFAULT,
     &jwt::SIGNATURE_DISABLED,
     &jwt::UNSIGNED_TOKEN,
@@ -603,11 +607,16 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
             }
             "if_statement" | "elif_clause" if executable => {
                 findings.extend(conditions::branch(path, source, node));
+                if node.kind() == "if_statement" {
+                    findings.extend(duplicates::branches(&file, node));
+                }
             }
+            "dictionary" if executable => findings.extend(duplicates::dictionary(&file, node)),
             "boolean_operator" if executable => {
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                findings.extend(duplicates::dict_constructor(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
                 findings.extend(boto3::inspect(project, path, source, node, bindings));
                 if inspect_security_sdks {

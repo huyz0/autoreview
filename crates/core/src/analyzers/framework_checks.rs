@@ -294,6 +294,36 @@ pub(super) fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'
         .into_iter()
 }
 
+fn same_syntax(left: Node<'_>, right: Node<'_>, source: &str) -> bool {
+    let mut pairs = vec![(left, right)];
+    while let Some((left, right)) = pairs.pop() {
+        if left.kind() != right.kind() {
+            return false;
+        }
+        if left.child_count() == 0 && right.child_count() == 0 {
+            if text(left, source) != text(right, source) {
+                return false;
+            }
+            continue;
+        }
+        let (mut left_cursor, mut right_cursor) = (left.walk(), right.walk());
+        let mut left_children = left
+            .children(&mut left_cursor)
+            .filter(|node| !node.is_extra());
+        let mut right_children = right
+            .children(&mut right_cursor)
+            .filter(|node| !node.is_extra());
+        loop {
+            match (left_children.next(), right_children.next()) {
+                (Some(left), Some(right)) => pairs.push((left, right)),
+                (None, None) => break,
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
 pub(super) fn descendants(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     let mut stack = vec![node];
     std::iter::from_fn(move || {
