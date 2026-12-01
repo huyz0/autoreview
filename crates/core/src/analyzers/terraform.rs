@@ -68,7 +68,8 @@ pub(super) use gcp_exposure::{
 pub(super) use gcp_hardening::{
     GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES, GCP_GKE_NETWORK_POLICY_DISABLED,
     GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS, GCP_INSTANCE_OS_LOGIN_DISABLED,
-    GCP_INSTANCE_SERIAL_CONSOLE_ENABLED, GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
+    GCP_INSTANCE_SERIAL_CONSOLE_ENABLED, GCP_REDIS_AUTH_DISABLED, GCP_REDIS_CLIENT_TLS_DISABLED,
+    GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
 };
 pub(super) use gcp_iam::{
     GCP_PARENT_BASIC_ROLE, GCP_PROJECT_SERVICE_ACCOUNT_ROLE, GCP_RESOURCE_PUBLIC_IAM,
@@ -216,6 +217,14 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                     "google_sql_database_instance" if security => {
                         gcp_exposure::cloud_sql(path, &syntax, &resource, &mut review);
                     }
+                    "google_redis_instance" if security => {
+                        gcp_hardening::inspect_redis_instance(
+                            path,
+                            &syntax,
+                            &resource,
+                            &mut review.findings,
+                        );
+                    }
                     "google_compute_firewall" if security => {
                         gcp_network::firewall(path, &syntax, &resource, &mut review.findings);
                     }
@@ -357,6 +366,73 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gcp_redis_checks_default_scope_and_explicit_settings_independently() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "google_redis_instance" "defaults" {
+  memory_size_gb = 1
+}
+resource "google_redis_instance" "explicit" {
+  auth_enabled = false
+  transit_encryption_mode = "DISABLED"
+}
+resource "google_redis_instance" "enabled" {
+  auth_enabled = true
+  transit_encryption_mode = "SERVER_AUTHENTICATION"
+}
+resource "google_redis_instance" "dynamic" {
+  auth_enabled = var.auth
+  transit_encryption_mode = var.mode
+}
+resource "google_redis_instance" "duplicate" {
+  auth_enabled = false
+  auth_enabled = true
+  transit_encryption_mode = "SERVER_AUTHENTICATION"
+}
+resource "google_redis_cluster" "other_resource" {
+  transit_encryption_mode = "DISABLED"
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "google_redis_instance": {
+      "nulls": {
+        "auth_enabled": null,
+        "transit_encryption_mode": null
+      }
+    }
+  }
+}
+"#;
+        let paths = ["redis.tf".to_owned(), "redis.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("redis.tf", 1, GCP_REDIS_AUTH_DISABLED.id),
+                ("redis.tf", 1, GCP_REDIS_CLIENT_TLS_DISABLED.id),
+                ("redis.tf", 5, GCP_REDIS_AUTH_DISABLED.id),
+                ("redis.tf", 6, GCP_REDIS_CLIENT_TLS_DISABLED.id),
+                ("redis.tf.json", 5, GCP_REDIS_AUTH_DISABLED.id),
+                ("redis.tf.json", 6, GCP_REDIS_CLIENT_TLS_DISABLED.id),
+            ]
+        );
+    }
 
     #[test]
     fn database_checks_require_explicit_supported_resource_settings() {

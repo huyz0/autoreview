@@ -507,6 +507,10 @@ and interactive serial console enablement. They read literal instance settings
 and leave inherited project settings and organization policy to deployment
 verification.
 
+For Memorystore for Redis instances, the authentication and client TLS
+checks use the documented disabled defaults. Explicit disabled values also
+match in HCL and Terraform JSON. Computed settings stay outside these checks.
+
 AWS checks also flag EKS public endpoints with unrestricted CIDRs, including
 the documented defaults for a declared `vpc_config` block. Literal private
 settings and restricted public CIDRs are accepted. OpenSearch and Elasticsearch

@@ -209,6 +209,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::GCP_SHIELDED_INTEGRITY_MONITORING_DISABLED,
         &super::terraform::GCP_INSTANCE_OS_LOGIN_DISABLED,
         &super::terraform::GCP_INSTANCE_SERIAL_CONSOLE_ENABLED,
+        &super::terraform::GCP_REDIS_AUTH_DISABLED,
+        &super::terraform::GCP_REDIS_CLIENT_TLS_DISABLED,
         &super::templates::EJS_UNESCAPED,
         &super::templates::META_HTTP_EQUIV,
         &super::templates::PLAINTEXT_LINK,

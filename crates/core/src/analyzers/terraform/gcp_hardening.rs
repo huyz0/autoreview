@@ -78,6 +78,62 @@ pub(in crate::analyzers) const GCP_INSTANCE_SERIAL_CONSOLE_ENABLED: Rule = Rule 
     ..GCP_INSTANCE_OS_LOGIN_DISABLED
 };
 
+pub(in crate::analyzers) const GCP_REDIS_AUTH_DISABLED: Rule = Rule {
+    id: "terraform-gcp-redis-auth-disabled",
+    subcategory: "access-control.authentication",
+    title: "Memorystore instance configuration leaves Redis AUTH disabled",
+    reference: "https://docs.cloud.google.com/memorystore/docs/redis/reference/rest/v1/projects.locations.instances",
+    enabled_by: "Terraform Memorystore for Redis instances",
+    ..GCP_GKE_LEGACY_ABAC
+};
+
+pub(in crate::analyzers) const GCP_REDIS_CLIENT_TLS_DISABLED: Rule = Rule {
+    id: "terraform-gcp-redis-client-tls-disabled",
+    subcategory: "transport.tls",
+    title: "Memorystore instance configuration leaves Redis client TLS disabled",
+    reference: "https://docs.cloud.google.com/memorystore/docs/redis/manage-in-transit-encryption",
+    ..GCP_REDIS_AUTH_DISABLED
+};
+
+pub(super) fn inspect_redis_instance(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let auth = "auth_enabled";
+    if let Some(site) = disabled_redis_setting(source, resource, auth, |value| {
+        source.coerced_boolean(value) == Some(false)
+    }) {
+        findings.push(resource_finding(
+            &GCP_REDIS_AUTH_DISABLED, path, resource, site, auth,
+            "Redis AUTH defaults to off. Enable auth_enabled and configure clients to authenticate.",
+        ));
+    }
+    let tls = "transit_encryption_mode";
+    if let Some(site) = disabled_redis_setting(source, resource, tls, |value| {
+        source.string(value).as_deref() == Some("DISABLED")
+    }) {
+        findings.push(resource_finding(
+            &GCP_REDIS_CLIENT_TLS_DISABLED, path, resource, site, tls,
+            "Client TLS defaults to disabled. Use SERVER_AUTHENTICATION for new instances and plan a migration before replacing an existing instance.",
+        ));
+    }
+}
+
+fn disabled_redis_setting<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    key: &str,
+    is_disabled: impl Fn(Node<'tree>) -> bool,
+) -> Option<Node<'tree>> {
+    match source.field(resource.body, key) {
+        Some(field) if source.is_null(field.value) || is_disabled(field.value) => Some(field.site),
+        None if !source.has_field(resource.body, key) => Some(resource.site),
+        _ => None,
+    }
+}
+
 pub(super) fn inspect_instance_metadata(
     path: &str,
     source: &Source<'_>,
