@@ -7,6 +7,7 @@ use tree_sitter::{Node, Parser};
 
 use super::artifact_policy::{read_snapshot_file, Rule};
 
+pub(super) mod add;
 pub(super) mod run_commands;
 mod shell;
 
@@ -224,6 +225,7 @@ fn inspect(
                 findings.extend(stage.observe(path, instruction, source));
             }
             match instruction.kind() {
+                "add_instruction" => findings.extend(add::inspect(path, source, instruction)),
                 "arg_instruction" | "env_instruction" => {
                     findings.extend(secret_findings(path, source, instruction));
                 }

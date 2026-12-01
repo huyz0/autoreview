@@ -140,6 +140,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::dockerfile::run_commands::RUN_CD_USE_WORKDIR,
         &super::dockerfile::run_commands::RUN_PIPELINE_WITHOUT_PIPEFAIL,
         &super::dockerfile::run_commands::RUN_RELINKS_DEFAULT_SHELL,
+        &super::dockerfile::run_commands::RUN_SUDO,
+        &super::dockerfile::add::REMOTE_ADD_WITHOUT_CHECKSUM,
         &super::dockerfile::BUILD_SECRET,
         &super::gitleaks::RULE,
         &super::aspnet_web_config::DEBUG,

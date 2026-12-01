@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
+use autoreview_schema::{AgentFinding, Location, LocationRange, Severity, Side};
 use tree_sitter::{Node, Parser, Point};
 
 use super::{node_text, Rule, ShellMode, DUPLICATE_STAGE_INSTRUCTION};
@@ -56,6 +56,14 @@ pub(in super::super) const APT_RECOMMENDATIONS: Rule = Rule {
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
+pub(in super::super) const RUN_SUDO: Rule = Rule {
+    id: "dockerfile-run-sudo",
+    category: "maintainability",
+    title: "Dockerfile RUN invokes sudo",
+    reference: "https://docs.docker.com/build/building/best-practices/#user",
+    ..DUPLICATE_STAGE_INSTRUCTION
+};
+
 pub(super) fn inspect(
     path: &str,
     source: &str,
@@ -87,6 +95,9 @@ pub(super) fn inspect(
                 })
                 .collect::<Result<Vec<_>, _>>();
             if let Ok(args) = args {
+                if shell.is_default_posix() {
+                    findings.extend(sudo_finding(path, instruction, position, &args));
+                }
                 inspect_command(path, instruction, position, &args, &mut findings);
                 findings.extend(cache::exec(path, source, instruction, position, &args));
             }
@@ -152,9 +163,7 @@ pub(super) fn inspect(
                         return;
                     };
                     let program = executable_name(&executable);
-                    let relinks_shell =
-                        matches!(executable.as_ref(), "ln" | "/bin/ln" | "/usr/bin/ln");
-                    if !relinks_shell && program != "apt" && manager(program).is_none() {
+                    if !matches!(program, "ln" | "sudo" | "apt") && manager(program).is_none() {
                         return;
                     }
                     if program == "apt-get"
@@ -175,15 +184,15 @@ pub(super) fn inspect(
                         args.push(word);
                     }
                     let position = shell_position(payload.start_position(), name.start_position());
-                    if relinks_shell {
-                        findings.extend(shell_link::inspect(
+                    match executable_name(&args[0]) {
+                        "ln" => findings.extend(shell_link::inspect(
                             path,
                             instruction,
                             position,
                             &args[1..],
-                        ));
-                    } else {
-                        inspect_command(path, instruction, position, &args, &mut findings);
+                        )),
+                        "sudo" => findings.extend(sudo_finding(path, instruction, position, &args)),
+                        _ => inspect_command(path, instruction, position, &args, &mut findings),
                     }
                 });
         }
@@ -300,6 +309,80 @@ fn executable_name(command: &str) -> &str {
         .strip_prefix("/usr/bin/")
         .or_else(|| command.strip_prefix("/bin/"))
         .unwrap_or(command)
+}
+
+fn sudo_finding(
+    path: &str,
+    instruction: Node<'_>,
+    position: Point,
+    args: &[Cow<'_, str>],
+) -> Option<AgentFinding> {
+    let (executable, args) = args.split_first()?;
+    if executable_name(executable) != "sudo" || !sudo_runs_command(args) {
+        return None;
+    }
+    let mut finding = command_finding(
+        path,
+        instruction,
+        position,
+        &RUN_SUDO,
+        "sudo",
+        "Use USER to select the account for this build step, then switch to the intended runtime user after setup. sudo can introduce TTY and signal-handling behavior into the build.".into(),
+    );
+    finding.severity = Severity::Low;
+    Some(finding)
+}
+
+fn sudo_runs_command(args: &[Cow<'_, str>]) -> bool {
+    let mut args = args.iter().map(Cow::as_ref);
+    while let Some(arg) = args.next() {
+        match arg {
+            "--" => return args.next().is_some_and(|command| !command.is_empty()),
+            "-u" | "--user" | "-g" | "--group" => {
+                if args.next().is_none() {
+                    return false;
+                }
+            }
+            "-E" | "-H" | "-n" | "--preserve-env" | "--set-home" | "--non-interactive" => {}
+            _ => return !arg.is_empty() && !arg.starts_with('-'),
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+#[test]
+fn sudo_advisory_requires_a_direct_literal_command_invocation() {
+    let source = r#"FROM debian:12
+RUN apt-get install -y sudo
+USER app
+RUN sudo apt-get install -y curl
+RUN prepare && /usr/bin/sudo -n -u root -- apt-get update
+RUN ["sudo", "--", "id"]
+RUN sudo --version
+RUN sudo -u root
+RUN echo 'sudo apt-get install -y curl'
+RUN tool sudo id
+RUN sudo "$COMMAND"
+SHELL ["powershell", "-Command"]
+RUN sudo tool
+"#;
+    let temp = tempfile::tempdir().unwrap();
+    let path = "Dockerfile".to_owned();
+    std::fs::write(temp.path().join(&path), source).unwrap();
+    let review = super::run(temp.path(), &[path], false).unwrap();
+    assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+    let findings = review
+        .findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some(RUN_SUDO.id))
+        .map(|finding| {
+            assert_eq!(finding.severity, Severity::Low);
+            assert_eq!(finding.location.snippet, "sudo");
+            finding.location.range.start_line
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(findings, [4, 5, 6]);
 }
 
 fn manager(command: &str) -> Option<(Manager, &'static Rule, &'static str)> {

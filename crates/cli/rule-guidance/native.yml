@@ -571,6 +571,12 @@ dockerfile-run-pipeline-without-pipefail: >-
 dockerfile-run-relinks-default-shell: >-
   Declare SHELL when only shell-form Dockerfile instructions should use a
   different interpreter. Replacing /bin/sh also affects scripts in the image.
+dockerfile-run-sudo: >-
+  Select the build-step account with USER and restore the intended runtime
+  user after any privileged setup.
+dockerfile-remote-add-without-checksum: >-
+  Download over HTTPS and set ADD --checksum to the expected SHA-256 digest
+  so Docker can verify the downloaded file.
 dockerfile-secret-in-build-arg-or-env: >-
   Use a secret mount for build-time credentials. Supply runtime credentials
   when starting the container. The finding shows only the variable name.

@@ -628,6 +628,14 @@ The default-shell advisory reports a direct forced symbolic link from
 for later Dockerfile instructions. A symlink also affects image scripts that
 invoke `/bin/sh`.
 
+The sudo advisory covers literal, direct command invocations in a default
+POSIX stage. Select the build-step user with `USER` and restore the intended
+runtime user after setup.
+
+The remote ADD check flags literal HTTP or HTTPS file downloads that omit
+`--checksum`. The check covers shell-form sources and keeps URLs out of the
+finding text. Local archives and Git sources require separate evidence.
+
 The cache checks follow simple `&&` and `||` chains in the default shell. They
 report APT package lists, DNF cache data, or APK repository indexes that can
 remain on a successful `RUN` path. Cleanup must run after the final
