@@ -1,4 +1,5 @@
 mod archive;
+mod conditions;
 mod cookie;
 mod crypto;
 mod flow;
@@ -20,6 +21,7 @@ use tree_sitter::Node;
 
 use super::{location, Rule};
 pub(super) use archive::RULE as ARCHIVE_RULE;
+pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE_IF};
 pub(super) use cookie::GORILLA_RULE;
 pub(super) use cookie::RULE as COOKIE_RULE;
 pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
@@ -74,6 +76,7 @@ fn package_findings(peers: &[&package::File], paths: &[String]) -> Vec<AgentFind
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
             findings.extend(template::findings(file));
+            findings.extend(conditions::findings(file, peers));
             findings.extend(archive::findings(file));
             findings.extend(cookie::findings(file, peers));
             findings.extend(cookie::gorilla_findings(file, peers));

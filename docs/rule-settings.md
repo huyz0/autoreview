@@ -63,6 +63,12 @@ conversions to trusted `html/template` types and links the request read.
 Closures, indirect writes, and request aliases through other functions
 require separate evidence.
 
+Go condition checks flag unshadowed boolean constants in if conditions,
+stable predicates repeated in immediate else-if branches, and identical
+single statements in both branches. The identical-branch diagnostic
+preserves the distinction between duplicate statements and a condition
+whose evaluation has effects.
+
 Java transport checks report obsolete protocols in a literal JSSE client
 protocol list and a literal request for unsafe renegotiation. The effective
 configuration also depends on provider support, disabled algorithms, and
