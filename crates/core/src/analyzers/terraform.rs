@@ -29,8 +29,8 @@ use super::sensitive_excerpts::SensitiveExcerpts;
 use syntax::{Format, Resource, Source};
 
 pub(super) use aws_configuration::{
-    EKS_UNRESTRICTED_PUBLIC_ENDPOINT, RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS,
-    SEARCH_ENCRYPTION_DISABLED,
+    EKS_UNRESTRICTED_PUBLIC_ENDPOINT, RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
+    RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS, SEARCH_ENCRYPTION_DISABLED,
 };
 pub(super) use aws_encryption::{
     ATHENA_RESULT_ENCRYPTION_OVERRIDE, CODEBUILD_S3_ENCRYPTION_DISABLED,
@@ -62,7 +62,9 @@ pub(super) use cloud_transport::{
     AWS_OPENSEARCH_LEGACY_TLS, AWS_OPENSEARCH_NODE_TRANSPORT_UNENCRYPTED, AZURE_STORAGE_HTTP,
     GCP_CLOUD_SQL_CLEARTEXT,
 };
-pub(super) use gcp_exposure::GCP_CLOUD_SQL_UNRESTRICTED_IPV4;
+pub(super) use gcp_exposure::{
+    GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED, GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
+};
 pub(super) use gcp_hardening::{
     GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES, GCP_GKE_NETWORK_POLICY_DISABLED,
     GCP_GKE_SHIELDED_NODES_DISABLED, GCP_GKE_VM_METADATA_TO_PODS, GCP_INSTANCE_OS_LOGIN_DISABLED,
@@ -151,6 +153,13 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                     security,
                     &mut review,
                 );
+                if security && kind == "aws_db_instance" {
+                    review
+                        .findings
+                        .extend(aws_configuration::rds_backup_retention(
+                            path, &syntax, &resource,
+                        ));
+                }
                 match kind.as_str() {
                     "aws_lambda_function" if correctness => {
                         lambda::inspect(path, &syntax, &resource, &mut review.findings);
@@ -348,6 +357,147 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn database_checks_require_explicit_supported_resource_settings() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "aws_db_instance" "zero" {
+  backup_retention_period = 0 # report
+}
+resource "aws_db_instance" "defaulted" {
+}
+resource "aws_db_instance" "dynamic" {
+  backup_retention_period = var.days
+}
+resource "aws_rds_cluster" "cluster" {
+  backup_retention_period = 0
+}
+resource "aws_db_instance" "aurora" {
+  engine = "aurora-postgresql"
+  backup_retention_period = 0
+}
+resource "aws_db_instance" "custom_oracle" {
+  engine = "custom-oracle-ee"
+  backup_retention_period = 0
+}
+resource "aws_db_instance" "unknown_engine" {
+  engine = var.engine
+  backup_retention_period = 0
+}
+resource "google_sql_database_instance" "mysql" {
+  database_version = "MYSQL_8_0"
+  settings {
+    database_flags {
+      name = "local_infile"
+      value = "on" # report
+    }
+  }
+}
+resource "google_sql_database_instance" "postgres" {
+  database_version = "POSTGRES_16"
+  settings {
+    database_flags {
+      name = "local_infile"
+      value = "on"
+    }
+  }
+}
+resource "google_sql_database_instance" "invalid_mysql_version" {
+  database_version = "MYSQL_unknown"
+  settings {
+    database_flags {
+      name = "local_infile"
+      value = "on"
+    }
+  }
+}
+resource "google_sql_database_instance" "off" {
+  database_version = "MYSQL_8_0"
+  settings {
+    database_flags {
+      name = "local_infile"
+      value = "off"
+    }
+  }
+}
+resource "google_sql_database_instance" "duplicate" {
+  database_version = "MYSQL_8_0"
+  settings {
+    database_flags {
+      name = "local_infile"
+      value = "on"
+    }
+    database_flags {
+      name = "local_infile"
+      value = "off"
+    }
+  }
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "aws_db_instance": {
+      "test": {
+        "backup_retention_period": "0"
+      }
+    },
+    "google_sql_database_instance": {
+      "test": {
+        "database_version": "MYSQL_8_4",
+        "settings": [{
+          "database_flags": [{
+            "name": "local_infile",
+            "value": "on"
+          }]
+        }]
+      }
+    }
+  }
+}
+"#;
+        let paths = ["db.tf".to_owned(), "db.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        let anchors: Vec<_> = hcl
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| line.ends_with("# report").then_some(index as u32 + 1))
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                (
+                    "db.tf",
+                    anchors[0],
+                    RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED.id
+                ),
+                (
+                    "db.tf",
+                    anchors[1],
+                    GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED.id
+                ),
+                ("db.tf.json", 5, RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED.id),
+                (
+                    "db.tf.json",
+                    14,
+                    GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED.id
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn gcp_instance_metadata_reports_only_proven_security_overrides() {

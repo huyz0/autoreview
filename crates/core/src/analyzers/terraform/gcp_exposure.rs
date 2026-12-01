@@ -16,15 +16,27 @@ pub(in crate::analyzers) const GCP_CLOUD_SQL_UNRESTRICTED_IPV4: Rule = Rule {
     enabled_by: "Terraform Google Cloud SQL database instance resources",
 };
 
+pub(in crate::analyzers) const GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED: Rule = Rule {
+    id: "terraform-gcp-cloud-sql-mysql-local-infile-enabled",
+    subcategory: "data-protection.file-access",
+    title: "Cloud SQL MySQL configuration enables local file loading",
+    reference: "https://docs.cloud.google.com/sql/docs/mysql/flags#list-flags",
+    ..GCP_CLOUD_SQL_UNRESTRICTED_IPV4
+};
+
 pub(super) fn cloud_sql(
     path: &str,
     source: &Source<'_>,
     resource: &Resource<'_>,
     review: &mut Review,
 ) {
-    let ip = source
-        .block(resource.body, "settings")
-        .and_then(|settings| source.block(settings, "ip_configuration"));
+    let Some(settings) = source.block(resource.body, "settings") else {
+        return;
+    };
+    review
+        .findings
+        .extend(mysql_local_infile(path, source, resource, settings));
+    let ip = source.block(settings, "ip_configuration");
     let Some(ip) = ip else { return };
     review
         .findings
@@ -66,6 +78,48 @@ pub(super) fn cloud_sql(
                 "The dynamic authorized network contains an unrestricted range, but its expansion or public IPv4 setting could not be resolved.")),
         }
     }
+}
+
+fn mysql_local_infile(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    settings: Node<'_>,
+) -> Option<AgentFinding> {
+    let version = source.field(resource.body, "database_version")?;
+    let version = source.string(version.value)?;
+    let version = version.strip_prefix("MYSQL_")?;
+    if !version.contains('_')
+        || version
+            .split('_')
+            .any(|part| part.is_empty() || !part.bytes().all(|digit| digit.is_ascii_digit()))
+        || !source.dynamic_blocks(resource.body, "settings").is_empty()
+        || !source.dynamic_blocks(settings, "database_flags").is_empty()
+    {
+        return None;
+    }
+    let mut matching_flag = None;
+    for flags in source.blocks(settings, "database_flags") {
+        let name = source.field(flags, "name")?;
+        if source.string(name.value)?.as_str() == "local_infile" {
+            if matching_flag.is_some() {
+                return None;
+            }
+            matching_flag = Some(flags);
+        }
+    }
+    let value = source.field(matching_flag?, "value")?;
+    if source.string(value.value).as_deref() != Some("on") {
+        return None;
+    }
+    Some(resource_finding(
+        &GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED,
+        path,
+        resource,
+        value.site,
+        "local_infile = on",
+        "Turn off local_infile unless the application requires loading files from clients.",
+    ))
 }
 
 fn unrestricted<'tree>(source: &Source<'_>, body: Node<'tree>) -> Option<Field<'tree>> {

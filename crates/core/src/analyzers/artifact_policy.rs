@@ -193,6 +193,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AZURE_IOT_HUB_OPEN_FIREWALL,
         &super::terraform::GCP_CLOUD_SQL_CLEARTEXT,
         &super::terraform::GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
+        &super::terraform::GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED,
+        &super::terraform::RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
         &super::terraform::GCP_STORAGE_PUBLIC_IAM,
         &super::terraform::GCP_RESOURCE_PUBLIC_IAM,
         &super::terraform::GCP_PARENT_BASIC_ROLE,

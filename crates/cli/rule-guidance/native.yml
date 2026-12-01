@@ -1130,6 +1130,13 @@ terraform-gcp-gke-shielded-nodes-disabled: >-
 terraform-gcp-shielded-integrity-monitoring-disabled: >-
   Enable Shielded VM integrity monitoring on the Compute resource or GKE
   node configuration.
+terraform-aws-rds-instance-disables-automated-backups: >-
+  Use a nonzero retention period when this database requires automated
+  backups. Plan for an outage when changing an existing instance from
+  zero retention.
+terraform-gcp-cloud-sql-mysql-local-infile-enabled: >-
+  Turn off local_infile unless the application requires loading files
+  from clients.
 terraform-gcp-instance-disables-os-login: >-
   Enable OS Login in instance metadata or remove the override after
   confirming it inherits enabled project metadata.

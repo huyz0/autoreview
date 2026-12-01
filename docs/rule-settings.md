@@ -514,6 +514,9 @@ checks report explicit at-rest encryption opt-outs. RDS checks flag explicit
 public endpoint settings and source literals in master password arguments,
 including write-only fields. Static report excerpts and patches that overlap
 RDS password arguments are omitted.
+The RDS backup check reports a literal zero retention period on a DB
+instance. The Cloud SQL check reports a literal MySQL `local_infile`
+flag set to `on` in an instance's database settings.
 
 IAM checks inspect Allow statements in Terraform IAM policy documents and
 identity policy resources. They recognize literal policy JSON and HCL

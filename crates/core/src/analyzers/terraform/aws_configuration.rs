@@ -41,6 +41,41 @@ pub(in crate::analyzers) const RDS_LITERAL_PASSWORD: Rule = Rule {
     ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
 };
 
+pub(in crate::analyzers) const RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED: Rule = Rule {
+    id: "terraform-aws-rds-instance-disables-automated-backups",
+    subcategory: "data-protection.backups",
+    title: "RDS DB instance declares zero automated backup retention",
+    reference: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html",
+    enabled_by: "Terraform AWS RDS DB instances",
+    ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
+};
+
+pub(super) fn rds_backup_retention(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let field = source.field(resource.body, "backup_retention_period")?;
+    if source.unsigned_integer(field.value) != Some(0)
+        && source.string(field.value).as_deref() != Some("0")
+    {
+        return None;
+    }
+    let engine = "engine";
+    if source.has_field(resource.body, engine)
+        && !source
+            .field(resource.body, engine)
+            .and_then(|field| source.string(field.value))
+            .is_some_and(|name| !name.starts_with("aurora") && !name.starts_with("custom-oracle"))
+    {
+        return None;
+    }
+    Some(resource_finding(
+        &RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED, path, resource, field.site, "backup_retention_period = 0",
+        "Set a nonzero retention period where the database requires automated backups. Plan for an outage when changing an existing instance from zero retention.",
+    ))
+}
+
 pub(super) fn eks_endpoint(
     path: &str,
     source: &Source<'_>,
