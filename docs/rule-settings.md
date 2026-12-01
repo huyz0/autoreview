@@ -393,6 +393,11 @@ setter in a synchronous inline JSX event handler. The analyzer requires
 direct writes that preserve primitive state and checks for earlier setter
 calls in the same handler.
 
+JavaScript and TypeScript syntax checks report executable debugger
+statements and conditional expressions with identical branches. The
+conditional check keeps condition effects and exceptions in its
+guidance.
+
 Terraform checks read changed `.tf` and `.tf.json` files. Correctness checks
 report literal ZIP fields on image-packaged Lambda functions and reserved
 names in literal Lambda environment maps. Security checks report optional

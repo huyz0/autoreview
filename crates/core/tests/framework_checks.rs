@@ -2105,6 +2105,64 @@ func invoked(input []string, use func(*string)) {
 }
 
 #[test]
+fn javascript_debugger_and_identical_ternaries_use_executable_syntax() {
+    let javascript = r#"// debugger;
+const details = { debugger: "debugger;" };
+function dispatch(value) {
+    debugger;
+    return tick() ? value : value;
+}
+const distinct = tick() ? 1 : 2;
+const comment = tick() ? value /* a */ : value /* b */;
+"#;
+    let tsx = r#"export function View(active: boolean) {
+    return active ? <span>Same</span> : <span>Same</span>;
+}
+export const other = (active: boolean) => active ? <span>First</span> : <span>Second</span>;
+"#;
+    let findings = scan(
+        &[("app.js", javascript), ("View.tsx", tsx)],
+        &["app.js", "View.tsx"],
+    );
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "javascript-debugger-statement" | "javascript-identical-ternary-branches"
+            )
+            .then_some((
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                id,
+            ))
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            ("View.tsx", 2, "javascript-identical-ternary-branches"),
+            ("app.js", 4, "javascript-debugger-statement"),
+            ("app.js", 5, "javascript-identical-ternary-branches"),
+            ("app.js", 8, "javascript-identical-ternary-branches"),
+        ]
+    );
+    let duplicate = findings
+        .iter()
+        .find(|finding| {
+            finding.location.path == "app.js"
+                && finding.location.range.start_line == 5
+                && finding.source.rule_id.as_deref()
+                    == Some("javascript-identical-ternary-branches")
+        })
+        .unwrap();
+    assert_eq!(duplicate.related_locations.as_ref().unwrap().len(), 2);
+    assert!(duplicate.suggested_patch.is_none());
+}
+
+#[test]
 fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
     let source = r#"from builtins import set as make_set
 
