@@ -50,6 +50,42 @@ pub(in crate::analyzers) const RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED: Rule = R
     ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
 };
 
+pub(in crate::analyzers) const DOCDB_AUDIT_LOGS_NOT_EXPORTED: Rule = Rule {
+    id: "terraform-aws-documentdb-audit-logs-not-exported",
+    subcategory: "logging.audit",
+    title: "DocumentDB cluster configuration omits CloudWatch audit log export",
+    reference: "https://docs.aws.amazon.com/documentdb/latest/devguide/event-auditing.html",
+    enabled_by: "Terraform AWS DocumentDB clusters",
+    ..EKS_UNRESTRICTED_PUBLIC_ENDPOINT
+};
+
+pub(super) fn docdb_audit_export(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let key = "enabled_cloudwatch_logs_exports";
+    let site = match source.field(resource.body, key) {
+        Some(field) if source.is_null(field.value) => field.site,
+        Some(field) => {
+            let exports = source.literal_sequence(field.value)?;
+            if !exports
+                .iter()
+                .all(|value| source.string(*value).as_deref() == Some("profiler"))
+            {
+                return None;
+            }
+            field.site
+        }
+        None if !source.has_field(resource.body, key) => resource.site,
+        None => return None,
+    };
+    Some(resource_finding(
+        &DOCDB_AUDIT_LOGS_NOT_EXPORTED, path, resource, site, key,
+        "Include audit in the CloudWatch log exports and verify event auditing in the cluster parameter group.",
+    ))
+}
+
 pub(super) fn rds_backup_retention(
     path: &str,
     source: &Source<'_>,

@@ -29,12 +29,13 @@ use super::sensitive_excerpts::SensitiveExcerpts;
 use syntax::{Format, Resource, Source};
 
 pub(super) use aws_configuration::{
-    EKS_UNRESTRICTED_PUBLIC_ENDPOINT, RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
-    RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS, SEARCH_ENCRYPTION_DISABLED,
+    DOCDB_AUDIT_LOGS_NOT_EXPORTED, EKS_UNRESTRICTED_PUBLIC_ENDPOINT,
+    RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED, RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS,
+    SEARCH_ENCRYPTION_DISABLED,
 };
 pub(super) use aws_encryption::{
     ATHENA_RESULT_ENCRYPTION_OVERRIDE, CODEBUILD_S3_ENCRYPTION_DISABLED,
-    EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM,
+    EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM, SQS_QUEUE_ENCRYPTION_DISABLED,
     WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
 pub(super) use aws_iam::{AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION};
@@ -163,6 +164,18 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                         ));
                 }
                 match kind.as_str() {
+                    "aws_docdb_cluster" if security => {
+                        review
+                            .findings
+                            .extend(aws_configuration::docdb_audit_export(
+                                path, &syntax, &resource,
+                            ));
+                    }
+                    "aws_sqs_queue" if security => {
+                        review
+                            .findings
+                            .extend(aws_encryption::sqs_queue(path, &syntax, &resource));
+                    }
                     "aws_lambda_function" if correctness => {
                         lambda::inspect(path, &syntax, &resource, &mut review.findings);
                     }
@@ -375,6 +388,83 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aws_docdb_exports_and_sqs_encryption_preserve_service_defaults() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "aws_docdb_cluster" "missing" {}
+resource "aws_docdb_cluster" "profiler" {
+  enabled_cloudwatch_logs_exports = ["profiler"]
+}
+resource "aws_docdb_cluster" "audit" {
+  enabled_cloudwatch_logs_exports = ["profiler", "audit"]
+}
+resource "aws_docdb_cluster" "dynamic" {
+  enabled_cloudwatch_logs_exports = ["profiler", var.extra]
+}
+resource "aws_docdb_cluster" "duplicate" {
+  enabled_cloudwatch_logs_exports = []
+  enabled_cloudwatch_logs_exports = ["audit"]
+}
+resource "aws_sqs_queue" "disabled" {
+  sqs_managed_sse_enabled = false
+}
+resource "aws_sqs_queue" "default_on" {}
+resource "aws_sqs_queue" "uses_kms" {
+  kms_master_key_id = "alias/aws/sqs"
+}
+resource "aws_sqs_queue" "unknown_kms" {
+  sqs_managed_sse_enabled = false
+  kms_master_key_id = var.key
+}
+resource "aws_sqs_queue" "conflicting_kms" {
+  sqs_managed_sse_enabled = false
+  kms_master_key_id = ""
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "aws_docdb_cluster": {
+      "null_export": {"enabled_cloudwatch_logs_exports": null},
+      "empty_export": {"enabled_cloudwatch_logs_exports": []},
+      "computed": {"enabled_cloudwatch_logs_exports": "${var.logs}"}
+    },
+    "aws_sqs_queue": {
+      "null_kms": {"sqs_managed_sse_enabled": false, "kms_master_key_id": null},
+      "kms": {"kms_master_key_id": "alias/aws/sqs"},
+      "default_on": {}
+    }
+  }
+}
+"#;
+        let paths = ["aws.tf".to_owned(), "aws.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                ("aws.tf", 1, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
+                ("aws.tf", 3, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
+                ("aws.tf", 16, SQS_QUEUE_ENCRYPTION_DISABLED.id),
+                ("aws.tf.json", 4, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
+                ("aws.tf.json", 5, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
+                ("aws.tf.json", 9, SQS_QUEUE_ENCRYPTION_DISABLED.id),
+            ]
+        );
+    }
 
     #[test]
     fn gcp_dns_checks_explicit_public_zone_state_and_unique_signing_roles() {

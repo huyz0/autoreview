@@ -61,6 +61,39 @@ pub(in crate::analyzers) const WORKSPACES_UNENCRYPTED_USER_VOLUME: Rule = Rule {
     ..WORKSPACES_UNENCRYPTED_ROOT_VOLUME
 };
 
+pub(in crate::analyzers) const SQS_QUEUE_ENCRYPTION_DISABLED: Rule = Rule {
+    id: "terraform-aws-sqs-explicitly-disables-queue-encryption",
+    category: "security",
+    subcategory: "data.encryption",
+    tool: TOOL,
+    title: "SQS queue configuration explicitly disables server-side encryption",
+    reference: "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-server-side-encryption.html",
+    enabled_by: "Terraform AWS SQS queues",
+};
+
+pub(super) fn sqs_queue(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let disabled = source.field(resource.body, "sqs_managed_sse_enabled")?;
+    if source.coerced_boolean(disabled.value) != Some(false) {
+        return None;
+    }
+    let kms = "kms_master_key_id";
+    let no_kms = match source.field(resource.body, kms) {
+        Some(field) => source.is_null(field.value),
+        None => !source.has_field(resource.body, kms),
+    };
+    if !no_kms {
+        return None;
+    }
+    Some(resource_finding(
+        &SQS_QUEUE_ENCRYPTION_DISABLED, path, resource, disabled.site, "sqs_managed_sse_enabled = false",
+        "Use SQS-managed encryption or replace the disabled setting with a supported KMS key configuration.",
+    ))
+}
+
 pub(super) fn workspaces(
     path: &str,
     source: &Source<'_>,

@@ -1130,6 +1130,12 @@ terraform-gcp-gke-shielded-nodes-disabled: >-
 terraform-gcp-shielded-integrity-monitoring-disabled: >-
   Enable Shielded VM integrity monitoring on the Compute resource or GKE
   node configuration.
+terraform-aws-documentdb-audit-logs-not-exported: >-
+  Include audit in enabled_cloudwatch_logs_exports and verify auditing
+  in the DocumentDB cluster parameter group.
+terraform-aws-sqs-explicitly-disables-queue-encryption: >-
+  Use SQS-managed encryption or replace the disabled setting with a
+  supported KMS key configuration.
 terraform-aws-rds-instance-disables-automated-backups: >-
   Use a nonzero retention period when this database requires automated
   backups. Plan for an outage when changing an existing instance from

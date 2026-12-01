@@ -86,7 +86,9 @@ impl Source<'_> {
                     if !matches!(name.kind(), "identifier" | "string_lit") {
                         return None;
                     }
-                    let body = parts.find(|node| node.kind() == "body")?;
+                    // Empty HCL declarations have no body node. The block itself
+                    // still exposes an empty set of attributes and nested blocks.
+                    let body = parts.find(|node| node.kind() == "body").unwrap_or(block);
                     Some(Resource {
                         kind: label,
                         name,
