@@ -399,6 +399,9 @@ conditional check keeps condition effects and exceptions in its
 guidance.
 The local assignment check reports one literal write immediately
 overwritten by another literal write to the same function-local variable.
+The Node zlib check uses the documented 30,000-job example as its
+threshold. It reports a counted loop that directly queues one proven
+callback-style zlib call per iteration.
 
 Terraform checks read changed `.tf` and `.tf.json` files. Correctness checks
 report literal ZIP fields on image-packaged Lambda functions and reserved

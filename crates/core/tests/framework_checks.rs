@@ -2240,6 +2240,80 @@ function immutable() {
 }
 
 #[test]
+fn javascript_zlib_jobs_require_a_proven_large_callback_loop() {
+    let source = r#"const zlib = require("node:zlib");
+const payload = Buffer.from("example");
+
+for (let i = 0; i < 30000; ++i) {
+    zlib.deflate(payload, () => {}); // report
+}
+
+for (let i = 1; i <= 30000; i++) {
+    zlib.gzip(payload, () => {}); // report
+}
+
+for (let i = 0; i < 30000; i += 1) {
+    zlib.deflate(payload, () => {}); // report
+}
+
+for (let i = 0; i < 30000; i += 2) {
+    zlib.deflate(payload, () => {});
+}
+
+for (let i = 0; i < 29999; ++i) {
+    zlib.deflate(payload, () => {});
+}
+
+[1, 2, 3].forEach(() => zlib.deflate(payload, () => {}));
+
+for (let i = 0; i < 30000; ++i) {
+    zlib.deflateSync(payload);
+}
+
+for (let i = 0; i < 30000; ++i) {
+    if (i > 2) break;
+    zlib.deflate(payload, () => {});
+}
+
+function shadowed(zlib) {
+    for (let i = 0; i < 30000; ++i) {
+        zlib.deflate(payload, () => {});
+    }
+}
+"#;
+    let findings = scan(&[("compress.js", source)], &["compress.js"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(index, line)| line.ends_with("// report").then_some(index as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("javascript-zlib-large-callback-loop")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+    let imported = r#"import * as compression from "node:zlib";
+for (let i = 0; i < 30000; i += 1) {
+    compression.deflate("example", () => {});
+}
+"#;
+    let imported_findings = scan(&[("compression.js", imported)], &["compression.js"]);
+    assert_eq!(
+        imported_findings
+            .iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref() == Some("javascript-zlib-large-callback-loop")
+            })
+            .map(|finding| finding.location.range.start_line)
+            .collect::<Vec<_>>(),
+        [3]
+    );
+}
+
+#[test]
 fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
     let source = r#"from builtins import set as make_set
 

@@ -6,6 +6,7 @@ mod java;
 mod jest;
 mod node_security;
 mod node_tls;
+mod node_zlib;
 pub(super) mod outbox;
 mod prisma;
 mod promise_value;
@@ -111,6 +112,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_local_writes::RULE,
         &web_syntax::DEBUGGER,
         &web_syntax::IDENTICAL_TERNARY,
+        &node_zlib::RULE,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -185,6 +187,7 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
         web_findings.extend(testing_library::inspect(root, path, source, file));
         web_findings.extend(node_security::inspect(path, source, file));
         web_findings.extend(node_tls::inspect(path, source, file));
+        web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
