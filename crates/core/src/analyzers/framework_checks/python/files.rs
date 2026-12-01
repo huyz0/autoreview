@@ -10,6 +10,10 @@ use super::{
     children, descendants, location, text, unparenthesized, AgentFinding, PythonBindings, Rule,
 };
 
+mod temporary;
+
+pub(super) use temporary::READ_UNFLUSHED_TEMPFILE;
+
 pub(super) const WRITE_READ_ONLY: Rule = Rule {
     id: "python-write-to-read-only-file",
     category: "correctness",
@@ -182,17 +186,21 @@ impl<'tree> FileChecks<'_, 'tree> {
         let (path, _) = self
             .bindings
             .call_origin(callee.child_by_field_name("object")?)?;
+        Some(Opener {
+            mode_position: 0,
+            import: self.path_constructor(path)?.import,
+        })
+    }
+
+    fn path_constructor(&self, call: Node<'tree>) -> Option<super::bindings::Target<'tree>> {
         let target = self
             .bindings
-            .resolve(path.child_by_field_name("function")?)?;
+            .resolve(call.child_by_field_name("function")?)?;
         (matches!(
             target.name.as_str(),
             "pathlib.Path" | "pathlib.PosixPath" | "pathlib.WindowsPath"
         ) && !local_module(self.project, self.path, &target.name))
-        .then_some(Opener {
-            mode_position: 0,
-            import: target.import,
-        })
+        .then_some(target)
     }
 
     fn is_read_only(&self, call: Node<'tree>, mode_position: usize) -> bool {

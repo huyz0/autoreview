@@ -1922,6 +1922,92 @@ def nested_assignment(path, condition):
 }
 
 #[test]
+fn python_named_tempfile_reads_require_an_adjacent_unflushed_write() {
+    let source = r#"from pathlib import Path
+from tempfile import NamedTemporaryFile as named
+
+def via_path(value):
+    with named(delete=False) as stream:
+        stream.write(value)
+        return Path(stream.name).read_bytes()  # report
+
+def via_open():
+    stream = named(delete=False)
+    stream.flush()
+    stream.write(b"value")
+    result = open(file=stream.name, mode="rb").read()  # report
+    return result
+
+def flushed():
+    with named(delete=False) as stream:
+        stream.write(b"value")
+        stream.flush()
+        return Path(stream.name).read_bytes()
+
+def unbuffered():
+    with named(buffering=0, delete=False) as stream:
+        stream.write(b"value")
+        return Path(stream.name).read_bytes()
+
+def same_handle():
+    with named(delete=False) as stream:
+        stream.write(b"value")
+        return stream.read()
+
+def different_file():
+    with named(delete=False) as first, named(delete=False) as second:
+        first.write(b"value")
+        return Path(second.name).read_bytes()
+
+def path_only():
+    with named(delete=False) as stream:
+        stream.write(b"value")
+        return stream.name
+
+def dynamic_reader(target):
+    with named(delete=False) as stream:
+        stream.write(b"value")
+        return open(stream.name, "rb", opener=target).read()
+
+def conditional_flush(apply):
+    with named(delete=False) as stream:
+        stream.write(b"value")
+        if apply:
+            stream.flush()
+        return Path(stream.name).read_bytes()
+"#;
+    let findings = scan(&[("sample.py", source)], &["sample.py"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.ends_with("# report"))
+        .map(|(index, _)| index as u32 + 1)
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-reads-unflushed-named-tempfile")
+        })
+        .collect();
+    assert_eq!(
+        actual
+            .iter()
+            .map(|finding| finding.location.range.start_line)
+            .collect::<Vec<_>>(),
+        expected,
+        "{findings:#?}"
+    );
+    for (finding, line) in actual.iter().zip(expected) {
+        assert_eq!(
+            finding.related_locations.as_ref().unwrap()[0]
+                .range
+                .start_line,
+            line - 1
+        );
+    }
+}
+
+#[test]
 fn python_mutable_defaults_follow_aliases_and_reaching_bindings() {
     let source = r#"from builtins import set as make_set
 

@@ -504,6 +504,7 @@ pub(super) const RULES: &[&Rule] = &[
     &files::WRITE_READ_ONLY,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
+    &files::READ_UNFLUSHED_TEMPFILE,
     &defaults::MUTATED_DEFAULT,
     &jinja::AUTOESCAPE_DISABLED,
     &flask::IMPORT_TIME_SERVER,
@@ -575,6 +576,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         .into_iter()
         .any(|module| source.contains(module));
     let inspect_flask = source.contains("flask");
+    let inspect_tempfile = source.contains("tempfile");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
@@ -631,6 +633,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                     flask::inspect_call(&file, node, &mut findings);
                 }
                 findings.extend(file_checks.write(node));
+                if inspect_tempfile {
+                    findings.extend(file_checks.read_unflushed_tempfile(node));
+                }
             }
             "assignment" if executable => {
                 if inspect_transport {

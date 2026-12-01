@@ -360,6 +360,9 @@ handle from builtin open, io.open, or pathlib.Path.open that reaches
 the end of the function or a direct return or raise without an observed
 close or transfer of ownership. It skips functions with possible nested
 captures or indirect access to locals and defers branch-dependent cleanup.
+The named temporary file check links an explicit write to the next
+statement's read through a separate handle opened with the same temporary
+file's name.
 
 The mutable-default check follows list, dictionary, and set defaults
 through simple local aliases and reassignments. It reports mutation sites
