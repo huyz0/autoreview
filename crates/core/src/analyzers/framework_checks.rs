@@ -42,6 +42,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::TRACE_PARENT_RULE,
         &go_cancel::TRANSACTION_RULE,
         &go_cancel::HTTP_RULE,
+        &go_cancel::TEMPLATE_RULE,
         &go_cancel::TLS_RULE,
         &go_cancel::CIPHER_RULE,
         &go_cancel::PROTOCOL_RULE,

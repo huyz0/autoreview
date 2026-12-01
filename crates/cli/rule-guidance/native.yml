@@ -262,6 +262,9 @@ go-http-handler-discards-request-context: >-
   If a Go handler fetches a profile from another service, pass r.Context() to
   http.NewRequestWithContext. To cap the upstream call, derive a timeout from
   r.Context() so client disconnects still cancel it.
+go-request-data-as-trusted-template-type: >-
+  Pass request-derived values to html/template as ordinary strings. The
+  template can then escape each value for its output context.
 go-jwt-v5-claims-validation-disabled: >-
   When a middleware accepts signed tokens for authentication, leave parser claim
   validation enabled and enforce the expected issuer, audience, and expiration policy

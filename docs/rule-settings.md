@@ -57,6 +57,12 @@ an equality check for zero on the same value. The self-comparison advisory
 excludes assertions and comparison methods. If a value might be NaN or use
 custom equality, review the intended comparison before changing it.
 
+The Go template rule follows request strings through local assignments,
+simple branches, concatenation, and bound formatting calls. It reports
+conversions to trusted `html/template` types and links the request read.
+Closures, indirect writes, and request aliases through other functions
+require separate evidence.
+
 Java transport checks report obsolete protocols in a literal JSSE client
 protocol list and a literal request for unsafe renegotiation. The effective
 configuration also depends on provider support, disabled algorithms, and

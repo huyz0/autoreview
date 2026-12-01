@@ -8,6 +8,7 @@ mod package;
 mod package_calls;
 mod range_assert;
 mod span;
+mod template;
 mod tls;
 mod transactions;
 
@@ -28,6 +29,7 @@ pub(super) use package_calls::{PPROF_RULE, SSH_RULE, TEMP_RULE};
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
+pub(super) use template::RULE as TEMPLATE_RULE;
 pub use tls::run_minimum_policy as run_go_tls_minimum_policy;
 pub(in crate::analyzers) use tls::MINIMUM_POLICY as GO_TLS_MINIMUM_POLICY;
 pub(super) use tls::RULE as TLS_RULE;
@@ -71,6 +73,7 @@ fn package_findings(peers: &[&package::File], paths: &[String]) -> Vec<AgentFind
         if paths.contains(&file.path) {
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
+            findings.extend(template::findings(file));
             findings.extend(archive::findings(file));
             findings.extend(cookie::findings(file, peers));
             findings.extend(cookie::gorilla_findings(file, peers));
