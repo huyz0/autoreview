@@ -4,8 +4,8 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    binding_in_scope, children, descendants, enclosing_method, expression_field, location,
-    member_owner, strip_parens, Rule,
+    binding_type, children, descendants, enclosing_method, expression_field, local_receiver,
+    location, member_owner, strip_parens, Rule,
 };
 
 use super::names::{identifier, Names};
@@ -115,12 +115,7 @@ fn evidence<'tree>(
         return Some((&ECB, owner));
     }
     let binding = local_receiver(receiver, source)?;
-    let declaration = if binding.kind() == "parameter" {
-        binding
-    } else {
-        binding.parent()?
-    };
-    let ty = declaration.child_by_field_name("type")?;
+    let ty = binding_type(binding)?;
     if names.resolves(ty, source, SYMMETRIC, false) {
         Some((&ECB, ty))
     } else if ty.kind() == "implicit_type" {
@@ -151,25 +146,6 @@ fn factory<'tree>(
     names
         .resolves(owner, source, allowed, true)
         .then_some(owner)
-}
-
-fn local_receiver<'tree>(receiver: Node<'tree>, source: &str) -> Option<Node<'tree>> {
-    if receiver.kind() != "identifier" {
-        return None;
-    }
-    let method = enclosing_method(receiver)?;
-    let name = identifier(receiver, source);
-    let mut bindings = descendants(method).filter(|node| {
-        matches!(node.kind(), "parameter" | "variable_declarator")
-            && node.start_byte() < receiver.start_byte()
-            && enclosing_method(*node) == Some(method)
-            && binding_in_scope(*node, method, receiver)
-            && node
-                .child_by_field_name("name")
-                .is_some_and(|id| identifier(id, source) == name)
-    });
-    let binding = bindings.next()?;
-    bindings.next().is_none().then_some(binding)
 }
 
 fn initializer(binding: Node<'_>) -> Option<Node<'_>> {

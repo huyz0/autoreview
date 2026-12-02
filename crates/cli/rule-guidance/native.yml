@@ -807,6 +807,15 @@ csharp-identitymodel-token-expiration-check-disabled: >-
 csharp-identitymodel-signed-token-requirement-disabled: >-
   Require signed tokens and use the trusted issuer's signing keys when these
   validation parameters are used for authentication.
+csharp-aspnet-directory-browsing-enabled: >-
+  Remove directory browsing from production startup or limit it to the intended
+  environment and protect the route that exposes files.
+csharp-identity-password-failure-lockout-disabled: >-
+  Set lockoutOnFailure to true when failed password attempts should count
+  toward the configured Identity lockout policy.
+csharp-httplistener-top-level-wildcard-binding: >-
+  Register explicit hostnames for this HttpListener prefix so it handles only
+  requests addressed to the intended hosts.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

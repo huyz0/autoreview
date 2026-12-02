@@ -10,6 +10,7 @@ pub(super) struct Names {
     types: HashSet<String>,
     values: HashSet<String>,
     namespace_types: HashSet<String>,
+    extension_methods: HashSet<String>,
     imported: bool,
     unknown_static_import: bool,
 }
@@ -31,6 +32,7 @@ impl Names {
             types: HashSet::new(),
             values: HashSet::new(),
             namespace_types: HashSet::new(),
+            extension_methods: HashSet::new(),
             imported: false,
             unknown_static_import: false,
         };
@@ -81,6 +83,9 @@ impl Names {
                 "type_parameter" if current => {
                     self.types.insert(name.into());
                 }
+                "method_declaration" if has_extension_receiver(node, source) => {
+                    self.extension_methods.insert(name.into());
+                }
                 "namespace_declaration" | "file_scoped_namespace_declaration" => {
                     let namespace = compact(name_node, source);
                     let mut segments = namespace
@@ -114,9 +119,21 @@ impl Names {
         allowed: &[&str],
         expression: bool,
     ) -> bool {
-        let spelling = compact(node, source);
+        self.resolves_spelling(&compact(node, source), allowed, expression)
+    }
+
+    pub(super) fn has_extension_method(&self, name: &str) -> bool {
+        self.extension_methods.contains(name)
+    }
+
+    pub(super) fn resolves_spelling(
+        &self,
+        spelling: &str,
+        allowed: &[&str],
+        expression: bool,
+    ) -> bool {
         let fully_qualified = spelling.strip_prefix("global::");
-        let qualified = fully_qualified.unwrap_or(&spelling);
+        let qualified = fully_qualified.unwrap_or(spelling);
         if let Some(name) = qualified
             .strip_prefix(self.namespace)
             .and_then(|name| name.strip_prefix('.'))
@@ -130,9 +147,9 @@ impl Names {
         self.imported
             && !self.unknown_static_import
             && !self.types.contains(self.root_namespace)
-            && allowed.contains(&spelling.as_str())
-            && !self.types.contains(&spelling)
-            && !(expression && self.values.contains(&spelling))
+            && allowed.contains(&spelling)
+            && !self.types.contains(spelling)
+            && !(expression && self.values.contains(spelling))
     }
 
     pub(super) fn new_type<'tree>(
@@ -147,6 +164,15 @@ impl Names {
         let ty = node.child_by_field_name("type")?;
         self.resolves(ty, source, allowed, false).then_some(ty)
     }
+}
+
+fn has_extension_receiver(method: Node<'_>, source: &str) -> bool {
+    method
+        .child_by_field_name("parameters")
+        .and_then(|params| children(params).find(|node| node.kind() == "parameter"))
+        .is_some_and(|first| {
+            children(first).any(|node| node.kind() == "modifier" && text(node, source) == "this")
+        })
 }
 
 pub(super) fn identifier<'source>(node: Node<'_>, source: &'source str) -> &'source str {

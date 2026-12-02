@@ -9,10 +9,13 @@ use crate::analyzers::artifact_policy::read_snapshot_file;
 use super::{children, descendants, location, text, Rule};
 
 mod crypto;
+mod hosting;
 mod identity_model;
 mod names;
 pub(super) use crypto::RULES as CRYPTO_RULES;
+pub(super) use hosting::RULES as HOSTING_RULES;
 pub(super) use identity_model::RULES as IDENTITY_MODEL_RULES;
+use names::identifier;
 
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
     id: "csharp-double-epsilon-as-tolerance",
@@ -34,6 +37,7 @@ pub(super) fn inspect(
     }
     let mut findings = crypto::inspect(root, path, source, syntax);
     findings.extend(identity_model::inspect(root, path, source, syntax));
+    findings.extend(hosting::inspect(root, path, source, syntax));
     if !source.contains("Epsilon") {
         return findings;
     }
@@ -338,6 +342,34 @@ fn is_double_operand(
         }
     }
     bindings == 1
+}
+
+fn local_receiver<'tree>(receiver: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    if receiver.kind() != "identifier" {
+        return None;
+    }
+    let method = enclosing_method(receiver)?;
+    let name = identifier(receiver, source);
+    let mut bindings = descendants(method).filter(|node| {
+        matches!(node.kind(), "parameter" | "variable_declarator")
+            && node.start_byte() < receiver.start_byte()
+            && enclosing_method(*node) == Some(method)
+            && binding_in_scope(*node, method, receiver)
+            && node
+                .child_by_field_name("name")
+                .is_some_and(|id| identifier(id, source) == name)
+    });
+    let binding = bindings.next()?;
+    bindings.next().is_none().then_some(binding)
+}
+
+fn binding_type(binding: Node<'_>) -> Option<Node<'_>> {
+    let declaration = if binding.kind() == "parameter" {
+        binding
+    } else {
+        binding.parent()?
+    };
+    declaration.child_by_field_name("type")
 }
 
 fn binding_in_scope(mut binding: Node<'_>, method: Node<'_>, use_site: Node<'_>) -> bool {
