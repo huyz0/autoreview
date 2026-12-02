@@ -57,6 +57,14 @@ const NAMED_STR_SLICE: Rule = Rule {
     reference: "https://github.com/ocaml/ocaml/blob/5.3/otherlibs/str/str.ml",
     ..BOOLEAN
 };
+const FIND_WITHOUT_HANDLER: Rule = Rule {
+    id: "ocaml-find-without-not-found-handler",
+    category: "maintainability",
+    subcategory: "maintainability.error-handling",
+    title: "Lookup has no definite local Not_found handler",
+    reference: "https://ocaml.org/manual/5.4/api/Hashtbl.html",
+    ..BOOLEAN
+};
 const UNIT_ELSE: Rule = Rule {
     id: "ocaml-useless-unit-else",
     title: "Explicit unit else branch is redundant",
@@ -90,7 +98,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 13] = [
+pub(super) const RULES: [&Rule; 14] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -98,6 +106,7 @@ pub(super) const RULES: [&Rule; 13] = [
     &LIST_EMPTINESS,
     &REDUNDANT_SPRINTF,
     &NAMED_STR_SLICE,
+    &FIND_WITHOUT_HANDLER,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -186,6 +195,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let mut modules_rebound = HashSet::new();
     let mut recursive_values = HashSet::new();
     let mut uses_str = false;
+    let mut not_found_rebound = false;
     for node in descendants(root) {
         match node.kind() {
             "open_module" | "include_module" | "local_open_expression" => reopened = true,
@@ -220,6 +230,13 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                 modules_rebound.insert(text(node, source));
             }
             "value_definition" => recursive_values.extend(recursive_bindings(node, source)),
+            "constructor_declaration"
+                if parts(node).next().is_some_and(|name| {
+                    name.kind() == "constructor_name" && text(name, source) == "Not_found"
+                }) =>
+            {
+                not_found_rebound = true
+            }
             "value_path"
                 if matches!(
                     text(node, source),
@@ -258,6 +275,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                 &integer_operators,
             )
             .or_else(|| redundant_sprintf(node, source, &modules_rebound))
+            .or_else(|| find_without_handler(node, source, &modules_rebound, not_found_rebound))
             .or_else(|| {
                 if str_available {
                     named_str_slice(node, source, &modules_rebound, standard_subtraction)
@@ -302,6 +320,174 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
 }
 
 type Hit = (&'static Rule, &'static str);
+
+fn find_without_handler(
+    node: Node<'_>,
+    source: &str,
+    modules_rebound: &HashSet<&str>,
+    not_found_rebound: bool,
+) -> Option<Hit> {
+    let function = strip_parentheses(node.child_by_field_name("function")?);
+    let (module, is_list) = match text(function, source) {
+        "List.find" => ("List", true),
+        "Hashtbl.find" => ("Hashtbl", false),
+        "Stdlib.List.find" => ("Stdlib", true),
+        "Stdlib.Hashtbl.find" => ("Stdlib", false),
+        _ => return None,
+    };
+    if modules_rebound.contains(module) {
+        return None;
+    }
+    let mut cursor = node.walk();
+    let mut args = node
+        .children_by_field_name("argument", &mut cursor)
+        .map(strip_parentheses);
+    let (first, second) = (args.next()?, args.next()?);
+    if [first, second]
+        .iter()
+        .any(|arg| arg.kind() == "labeled_argument")
+        || (is_list
+            && matches!(
+                first.kind(),
+                "number"
+                    | "character"
+                    | "boolean"
+                    | "string"
+                    | "quoted_string"
+                    | "unit"
+                    | "empty_list"
+            ))
+    {
+        return None;
+    }
+    let mut child = node;
+    while let Some(parent) = child.parent() {
+        match parent.kind() {
+            "fun_expression" | "function_expression" if !immediately_applied(parent, source) => {
+                break
+            }
+            "lazy_expression" | "method_definition" | "functor" | "class_function" => break,
+            "let_binding" if parts(parent).any(|part| part.kind() == "parameter") => break,
+            "try_expression" | "match_expression"
+                if parent.child_by_field_name("expression") == Some(child) =>
+            {
+                let match_exception = parent.kind() == "match_expression";
+                if match_exception && parts(parent).any(|part| part.kind() == "match_operator") {
+                    child = parent;
+                    continue;
+                }
+                if parts(parent)
+                    .filter(|case| case.kind() == "match_case")
+                    .any(|case| {
+                        parts(case)
+                            .find(|part| part.kind() == "guard")
+                            .is_none_or(|guard| {
+                                parts(guard).next().is_some_and(|expr| {
+                                    let expr = strip_parentheses(expr);
+                                    expr.kind() == "boolean" && text(expr, source) == "true"
+                                })
+                            })
+                            && case
+                                .child_by_field_name("body")
+                                .is_some_and(|body| body.kind() != "refutation_case")
+                            && case.child_by_field_name("pattern").is_some_and(|pattern| {
+                                catches_not_found(
+                                    pattern,
+                                    source,
+                                    match_exception,
+                                    not_found_rebound,
+                                    modules_rebound.contains("Stdlib"),
+                                    32,
+                                )
+                            })
+                    })
+                {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+        child = parent;
+    }
+    Some((&FIND_WITHOUT_HANDLER,
+        "A missing entry can raise Not_found here. Consider handling absence locally if propagation is unintended."))
+}
+
+fn immediately_applied(function: Node<'_>, source: &str) -> bool {
+    let parameters = if function.kind() == "function_expression" {
+        1
+    } else {
+        let mut count = 0;
+        for parameter in parts(function).filter(|part| part.kind() == "parameter") {
+            if text(parameter, source).starts_with(['~', '?']) {
+                return false;
+            }
+            count += 1;
+        }
+        count
+    };
+    let mut callee = function;
+    while let Some(parent) = callee
+        .parent()
+        .filter(|parent| parent.kind() == "parenthesized_expression")
+    {
+        callee = parent;
+    }
+    let Some(call) = callee.parent().filter(|parent| {
+        parent.kind() == "application_expression"
+            && parent.child_by_field_name("function") == Some(callee)
+    }) else {
+        return false;
+    };
+    parameters > 0
+        && call
+            .children_by_field_name("argument", &mut call.walk())
+            .take_while(|argument| argument.kind() != "labeled_argument")
+            .count()
+            >= parameters
+}
+
+fn catches_not_found(
+    pattern: Node<'_>,
+    source: &str,
+    needs_exception_pattern: bool,
+    not_found_rebound: bool,
+    stdlib_rebound: bool,
+    fuel: u8,
+) -> bool {
+    if fuel == 0 {
+        return false;
+    }
+    let catches = |child, needs_exception_pattern| {
+        catches_not_found(
+            child,
+            source,
+            needs_exception_pattern,
+            not_found_rebound,
+            stdlib_rebound,
+            fuel - 1,
+        )
+    };
+    match pattern.kind() {
+        "exception_pattern" if needs_exception_pattern => pattern
+            .child_by_field_name("pattern")
+            .is_some_and(|part| catches(part, false)),
+        "parenthesized_pattern" => parts(pattern)
+            .next()
+            .is_some_and(|part| catches(part, needs_exception_pattern)),
+        "alias_pattern" | "typed_pattern" => pattern
+            .child_by_field_name("pattern")
+            .is_some_and(|part| catches(part, needs_exception_pattern)),
+        "or_pattern" => parts(pattern).any(|part| catches(part, needs_exception_pattern)),
+        "any_pattern" | "value_pattern" if !needs_exception_pattern => true,
+        "constructor_path" if !needs_exception_pattern => match text(pattern, source) {
+            "Not_found" => !not_found_rebound,
+            "Stdlib.Not_found" => !stdlib_rebound,
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 fn named_str_slice(
     node: Node<'_>,
@@ -733,6 +919,62 @@ fn field<'source>(node: Node<'_>, name: &str, source: &'source str) -> Option<&'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lookup_handlers_cover_only_executed_protected_expressions() {
+        let source = r#"let direct p xs = List.find p xs (* expected *)
+let wrong t = try Hashtbl.find t 1 with Failure _ -> 0 (* expected *)
+let guarded p xs = try List.find p xs with Not_found when false -> 0 (* expected *)
+let true_guard p xs = try List.find p xs with Not_found when true -> 0
+let handled p xs = try List.find p xs with Not_found -> 0
+let handled_all t = try Hashtbl.find t 1 with _ -> 0
+let match_handled t = match Hashtbl.find t 1 with v -> v | exception Not_found -> 0
+let match_all t = match Hashtbl.find t 1 with v -> v | exception _ -> 0
+let match_value t = match Hashtbl.find t 1 with _ -> 0 (* expected *)
+let in_arm t = try 0 with Not_found -> Hashtbl.find t 1 (* expected *)
+let nested t = try (try Hashtbl.find t 1 with Failure _ -> 0) with Not_found -> 0
+let or_case t = try Hashtbl.find t 1 with (Not_found | Failure _) -> 0
+let alias_case t = try Hashtbl.find t 1 with (Not_found as e) -> 0
+let defer p xs = try (fun () -> List.find p xs) with Not_found -> (fun () -> 0) (* expected *)
+let immediate p xs = try (fun () -> List.find p xs) () with Not_found -> 0
+let local p xs = try (let f () = List.find p xs in f) with Not_found -> (fun () -> 0) (* expected *)
+let delayed p xs = try lazy (List.find p xs) with Not_found -> lazy 0 (* expected *)
+let partial p = List.find p
+let invalid xs = List.find 1 xs
+let opt p xs = List.find_opt p xs
+"#;
+        let shadow = r#"exception Not_found
+let custom t = try Hashtbl.find t 1 with Not_found -> 0 (* expected *)
+let standard t = try Hashtbl.find t 1 with Stdlib.Not_found -> 0
+"#;
+        let module_shadow = r#"module List = struct let find _ _ = 0 end
+let local p xs = List.find p xs
+let standard p xs = Stdlib.List.find p xs (* expected *)
+"#;
+        let mut parser = parser_for(Language::Ocaml).unwrap();
+        for (name, input) in [
+            ("source", source),
+            ("shadow", shadow),
+            ("module_shadow", module_shadow),
+        ] {
+            let tree = parser.parse(input, None).unwrap();
+            assert!(!tree.root_node().has_error(), "{name}");
+            let mut findings = Vec::new();
+            inspect("lookup.ml", input, tree.root_node(), &mut findings);
+            let actual: Vec<_> = findings
+                .iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(FIND_WITHOUT_HANDLER.id))
+                .map(|hit| hit.location.range.start_line)
+                .collect();
+            let expected: Vec<_> = input
+                .lines()
+                .enumerate()
+                .filter(|(_, line)| line.ends_with("(* expected *)"))
+                .map(|(index, _)| index as u32 + 1)
+                .collect();
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
 
     #[test]
     fn named_str_slices_require_existing_str_and_stable_repeated_operands() {

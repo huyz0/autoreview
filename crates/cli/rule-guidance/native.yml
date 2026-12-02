@@ -797,6 +797,9 @@ ocaml-redundant-sprintf: >-
 ocaml-string-sub-has-str-helper: >-
   Where the file already uses Str, consider the named helper for the same byte
   slice. Confirm that callers do not rely on exception text or backtraces.
+ocaml-find-without-not-found-handler: >-
+  Handle Not_found locally if absence is expected and callers do not own that
+  behavior. Consider find_opt on OCaml 4.05 and later and handle its option result.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-
