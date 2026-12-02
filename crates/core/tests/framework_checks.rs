@@ -19,6 +19,34 @@ fn scan(sources: &[(&str, &str)], changed: &[&str]) -> Vec<autoreview_schema::Ag
 }
 
 #[test]
+fn pymongo_obsolete_auth_mechanism_resolves_imports_and_abstains_on_unknown_values() {
+    let positive =
+        include_str!("fixtures/rules/python-pymongo-obsolete-auth-mechanism/positive.py");
+    let negative =
+        include_str!("fixtures/rules/python-pymongo-obsolete-auth-mechanism/negative.py");
+    let findings = scan(
+        &[("positive.py", positive), ("negative.py", negative)],
+        &["positive.py", "negative.py"],
+    );
+    let matching: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-pymongo-obsolete-auth-mechanism")
+        })
+        .collect();
+    assert_eq!(matching.len(), 4, "{matching:#?}");
+    assert!(matching
+        .iter()
+        .all(|finding| finding.location.path == "positive.py"));
+    assert!(matching.iter().all(|finding| {
+        finding
+            .related_locations
+            .as_ref()
+            .is_some_and(|items| !items.is_empty())
+    }));
+}
+
+#[test]
 fn go_package_call_checks_require_resolved_imports_and_unsafe_arguments() {
     let source = r#"
 package fixture

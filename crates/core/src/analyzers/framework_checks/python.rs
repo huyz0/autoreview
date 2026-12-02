@@ -31,6 +31,7 @@ mod mail;
 mod objects;
 mod outbound;
 mod pyramid;
+mod pymongo;
 mod pytest_snapshot;
 mod redirects;
 mod responses;
@@ -619,6 +620,7 @@ pub(super) const RULES: &[&Rule] = &[
     &duplicates::IDENTICAL_BRANCHES,
     &duplicates::REPEATED_ELIF,
     &credentials::PASSWORD_DEFAULT,
+    &pymongo::RULE,
     &jwt::SIGNATURE_DISABLED,
     &jwt::UNSIGNED_TOKEN,
     &jwt::HARDCODED_KEY,
@@ -682,6 +684,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let inspect_tempfile = source.contains("tempfile");
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
     let inspect_sqlalchemy = source.contains("sqlalchemy");
+    let inspect_pymongo = source.contains("pymongo");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
@@ -732,6 +735,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                if inspect_pymongo {
+                    findings.extend(pymongo::inspect(&file, node));
+                }
                 if inspect_snapshot {
                     findings.extend(pytest_snapshot::inspect(&file, node));
                 }
