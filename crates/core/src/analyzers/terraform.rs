@@ -14,6 +14,7 @@ mod gcp_iam;
 mod gcp_network;
 mod gcp_ssl_policy;
 mod lambda;
+mod lambda_permissions;
 mod syntax;
 
 use std::{
@@ -85,6 +86,9 @@ pub(super) use gcp_network::{
 };
 pub(super) use gcp_ssl_policy::{GCP_COMPUTE_SSL_LEGACY_TLS, GCP_COMPUTE_SSL_STATIC_RSA};
 pub(super) use lambda::{LAMBDA_IMAGE_FIELDS, LAMBDA_RESERVED_ENV};
+pub(super) use lambda_permissions::{
+    LAMBDA_LOGS_SOURCE_MISSING_STREAM_WILDCARD, LAMBDA_SERVICE_INVOKE_SOURCE_UNRESTRICTED,
+};
 
 const TOOL: &str = "autoreview-terraform";
 
@@ -117,6 +121,7 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
     let mut hcl = None;
     let mut json = None;
     let mut azure_modules = BTreeMap::new();
+    let mut aws_provider_locks = BTreeMap::new();
     for (path, format) in files {
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             if enabled && root.join(path).symlink_metadata().is_ok() {
@@ -142,6 +147,15 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
         let syntax = Source {
             format,
             text: &source,
+        };
+        let aws_provider = if correctness && source.contains("aws_lambda_permission") {
+            let module = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+            aws_provider_locks
+                .entry(module.to_path_buf())
+                .or_insert_with(|| lambda_permissions::locked_aws_provider(&root, module))
+                .as_ref()
+        } else {
+            None
         };
         if let Some(root) = tree
             .as_ref()
@@ -199,6 +213,17 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                     }
                     "aws_lambda_function" if correctness => {
                         lambda::inspect(path, &syntax, &resource, &mut review.findings);
+                    }
+                    "aws_lambda_permission" if security || correctness => {
+                        lambda_permissions::inspect(
+                            path,
+                            &syntax,
+                            &resource,
+                            security,
+                            correctness,
+                            aws_provider,
+                            &mut review.findings,
+                        );
                     }
                     "azurerm_storage_sync" if security => {
                         review

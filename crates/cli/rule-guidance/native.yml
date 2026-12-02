@@ -1014,6 +1014,15 @@ terraform-aws-lambda-image-zip-fields: >-
   Remove handler and runtime fields from image-packaged Lambda functions.
   Set the handler and runtime in the image. Use image_config to override
   the image's command or entry point when needed.
+terraform-aws-lambda-service-invoke-source-unrestricted: >-
+  Scope the Lambda permission to the intended invoking resource with
+  source_arn. Use source_account when the integration supports an
+  account restriction, and use both when the service requires both.
+terraform-aws-lambda-logs-source-missing-stream-wildcard: >-
+  Set source_arn to the target CloudWatch log-group ARN with the trailing
+  :* suffix documented for Lambda subscriptions. Keep the ARN restricted
+  to the intended log group and verify that its subscription delivers logs.
+  The AWS provider's modern log-group ARN attributes omit this suffix.
 terraform-aws-lambda-reserved-environment-variable: >-
   Rename the application variable and update the code that reads it. Read
   Lambda's built-in variable directly when the application needs that

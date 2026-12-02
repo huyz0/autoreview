@@ -118,6 +118,28 @@ impl Source<'_> {
         }
     }
 
+    pub(super) fn labeled_hcl_block<'tree>(
+        &self,
+        root: Node<'tree>,
+        kind: &str,
+        label: &str,
+    ) -> Option<Node<'tree>> {
+        let mut matches = named(root)
+            .filter(|node| node.kind() == "body")
+            .flat_map(named)
+            .filter_map(|block| {
+                let mut parts = hcl_block_parts(block, self, kind)?
+                    .filter(|node| !matches!(node.kind(), "block_start" | "block_end"));
+                if self.string(parts.next()?).as_deref() != Some(label) {
+                    return None;
+                }
+                let body = parts.next().filter(|node| node.kind() == "body");
+                Some(body.filter(|_| parts.next().is_none()))
+            });
+        let body = matches.next()?;
+        matches.next().is_none().then_some(body).flatten()
+    }
+
     pub(super) fn field<'tree>(&self, body: Node<'tree>, name: &str) -> Option<Field<'tree>> {
         let mut matched = self
             .fields(body)
