@@ -2,7 +2,7 @@ use autoreview_langsupport::{language_for_path, Language};
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::super::web::node_calls::{property, NodeCalls};
+use super::super::web::node_calls::{property, BindingWrites, NodeCalls};
 use super::super::{children, descendants, location, Rule};
 
 const MODULES: &[&str] = &["https", "node:https", "tls", "node:tls"];
@@ -30,10 +30,19 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         _ => &JAVASCRIPT_RULE,
     };
     let calls = NodeCalls::new(root, source);
+    let writes = BindingWrites::new(root, &calls, MODULES);
     descendants(root)
         .filter_map(|call| {
-            let (module, member) = calls.resolve(call, MODULES)?;
+            let (module, member) = calls.stable_api_method(call, MODULES, &writes)?;
             let module = module.trim_start_matches("node:");
+            let aliases: &[&str] = match module {
+                "https" => &["https", "node:https"],
+                "tls" => &["tls", "node:tls"],
+                _ => return None,
+            };
+            if writes.namespace_member_changed(aliases, |name| name == member) {
+                return None;
+            }
             let mut args = children(call.child_by_field_name("arguments")?)
                 .filter(|argument| argument.kind() != "comment");
             let first = args.next()?;
