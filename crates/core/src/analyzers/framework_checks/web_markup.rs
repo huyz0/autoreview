@@ -23,22 +23,33 @@ pub(super) const REACT_RULE: Rule = Rule {
     ..DOM_RULE
 };
 
+pub(super) const REACT_MARKDOWN_RULE: Rule = Rule {
+    id: "react-markdown-url-input-to-raw-html",
+    title: "React Markdown parses URL input with the raw HTML plugin",
+    message: "Remove rehype-raw for URL-derived Markdown, or sanitize the resulting HTML with rehype-sanitize after raw HTML parsing.",
+    reference: "https://github.com/remarkjs/react-markdown#security",
+    ..DOM_RULE
+};
+
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    let react_markdown = source.contains("react-markdown") && source.contains("rehype-raw");
     if !source.contains("location")
-        || ![
-            "innerHTML",
-            "outerHTML",
-            "insertAdjacentHTML",
-            "dangerouslySetInnerHTML",
-        ]
-        .into_iter()
-        .any(|sink| source.contains(sink))
+        || !(react_markdown
+            || [
+                "innerHTML",
+                "outerHTML",
+                "insertAdjacentHTML",
+                "dangerouslySetInnerHTML",
+            ]
+            .into_iter()
+            .any(|sink| source.contains(sink)))
     {
         return Vec::new();
     }
     let context = Markup {
         source,
         calls: NodeCalls::new(root, source),
+        react_markdown,
     };
     let writes = BindingWrites::new(root, &context.calls, &[]);
     let ambient = Ambient::new(root, &context.calls, source, &writes, Environment::Browser);
@@ -63,6 +74,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
 struct Markup<'t, 's> {
     source: &'s str,
     calls: NodeCalls<'t, 's>,
+    react_markdown: bool,
 }
 
 impl<'t> Markup<'t, '_> {
@@ -85,9 +97,13 @@ impl<'t> Markup<'t, '_> {
                     .nth(1)?;
                 Some((&DOM_RULE, value))
             }
-            "jsx_opening_element" | "jsx_self_closing_element" => {
-                Some((&REACT_RULE, self.react_raw_html(node)?))
-            }
+            "jsx_opening_element" | "jsx_self_closing_element" => self
+                .react_raw_html(node)
+                .map(|value| (&REACT_RULE, value))
+                .or_else(|| {
+                    self.react_markdown_html(node)
+                        .map(|value| (&REACT_MARKDOWN_RULE, value))
+                }),
             _ => None,
         }
     }
@@ -119,6 +135,76 @@ impl<'t> Markup<'t, '_> {
         None
     }
 
+    fn react_markdown_html(&self, node: Node<'t>) -> Option<Node<'t>> {
+        const MARKDOWN: &[&str] = &["react-markdown"];
+        const RAW: &[&str] = &["rehype-raw"];
+
+        if !self.react_markdown {
+            return None;
+        }
+        let tag = node.child_by_field_name("name")?;
+        if tag.kind() != "identifier"
+            || self.calls.resolve_reference(tag, MARKDOWN) != Some(("react-markdown", "default"))
+        {
+            return None;
+        }
+
+        let mut plugins = None;
+        let mut input = None;
+        for attribute in children(node) {
+            match attribute.kind() {
+                "jsx_expression" => return None,
+                "jsx_attribute" => {}
+                _ => continue,
+            }
+            let mut parts = children(attribute).filter(|part| part.kind() != "comment");
+            let slot = match text(parts.next()?, self.source) {
+                "rehypePlugins" => &mut plugins,
+                "children" => &mut input,
+                "allowElement"
+                | "allowedElements"
+                | "disallowedElements"
+                | "components"
+                | "remarkPlugins"
+                | "remarkRehypeOptions"
+                | "skipHtml"
+                | "unwrapDisallowed"
+                | "urlTransform" => return None,
+                _ => continue,
+            };
+            if slot.replace(jsx_expression_value(parts.next()?)?).is_some() {
+                return None;
+            }
+        }
+
+        let plugins = plugins.filter(|value| value.kind() == "array")?;
+        let mut entries = children(plugins).filter(|entry| entry.kind() != "comment");
+        if self.calls.resolve_reference(entries.next()?, RAW) != Some(("rehype-raw", "default"))
+            || entries.next().is_some()
+        {
+            return None;
+        }
+
+        if node.kind() == "jsx_opening_element" {
+            let parent = node
+                .parent()
+                .filter(|parent| parent.kind() == "jsx_element")?;
+            for child in children(parent) {
+                match child.kind() {
+                    "jsx_opening_element" | "jsx_closing_element" => {}
+                    "jsx_text"
+                        if text(child, self.source).trim().is_empty()
+                            && text(child, self.source).contains('\n') => {}
+                    "jsx_expression" if input.is_none() => {
+                        input = Some(jsx_expression_value(child)?)
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        input
+    }
+
     fn dom_element(&self, node: Node<'t>, fuel: usize) -> bool {
         if fuel == 0 {
             return false;
@@ -148,4 +234,11 @@ impl<'t> Markup<'t, '_> {
     fn global(&self, node: Node<'t>, name: &str) -> bool {
         text(node, self.source) == name && self.calls.unshadowed(node)
     }
+}
+
+fn jsx_expression_value(node: Node<'_>) -> Option<Node<'_>> {
+    if node.kind() != "jsx_expression" {
+        return None;
+    }
+    children(node).find(|child| child.kind() != "comment")
 }

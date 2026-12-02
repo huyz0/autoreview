@@ -395,6 +395,11 @@ setter in a synchronous inline JSX event handler. The analyzer requires
 direct writes that preserve primitive state and checks for earlier setter
 calls in the same handler.
 
+The React Markdown check tracks browser URL input into a Markdown component
+that enables raw HTML parsing with `rehype-raw`. It covers a direct plugin
+list and a single JSX child or `children` property. Custom filters, spread
+properties, and other plugin configurations stay outside this check.
+
 JavaScript and TypeScript syntax checks report debugger statements,
 conditional expressions with identical branches, and simple assignments
 or initialized declarations that write to a binding named `undefined`. The

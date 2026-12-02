@@ -441,6 +441,9 @@ rabbitmq-ack-in-finally: >-
   After processing and persisting a message, acknowledge it on success. On failure,
   choose reject, dead-lettering, or a bounded retry according to the consumer policy. An
   unconditional finally acknowledgement loses the broker's retry opportunity.
+react-markdown-url-input-to-raw-html: >-
+  Remove rehype-raw for URL-derived Markdown, or add rehype-sanitize after
+  raw HTML parsing.
 react-url-input-to-raw-html: >-
   For a URL-derived page heading, render the value in JSX as text, for example
   <h1>{title}</h1>. Use an HTML sanitizer for content that genuinely requires rendering

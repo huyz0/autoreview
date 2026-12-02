@@ -3403,6 +3403,47 @@ func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 }
 
 #[test]
+fn react_markdown_requires_url_flow_to_a_bound_raw_html_pipeline() {
+    let tsx = r#"import PageMarkup from "react-markdown";
+import parseHtml from "rehype-raw";
+import sanitize from "rehype-sanitize";
+const text = new URLSearchParams(window.location.search).get("preview");
+const nested = <PageMarkup rehypePlugins={[parseHtml]}>{text}</PageMarkup>;
+const prop = <PageMarkup rehypePlugins={[parseHtml]} children={window.location.hash}/>;
+const safe = <PageMarkup rehypePlugins={[parseHtml, sanitize]}>{text}</PageMarkup>;
+const staticMarkup = <PageMarkup rehypePlugins={[parseHtml]}>{'Hello'}</PageMarkup>;
+const another = <Editor rehypePlugins={[parseHtml]}>{text}</Editor>;
+const modified = <PageMarkup rehypePlugins={[otherPlugin]}>{text}</PageMarkup>;
+const filtered = <PageMarkup allowedElements={['b']} rehypePlugins={[parseHtml]}>{text}</PageMarkup>;
+const spread = <PageMarkup rehypePlugins={[parseHtml]} {...options}>{text}</PageMarkup>;
+const defaults = <PageMarkup>{text}</PageMarkup>;
+function local(PageMarkup, parseHtml) {
+    return <PageMarkup rehypePlugins={[parseHtml]}>{text}</PageMarkup>;
+}
+const multiline = <PageMarkup rehypePlugins={[parseHtml]}>
+    {text}
+</PageMarkup>;
+"#;
+    let findings = scan(&[("Page.tsx", tsx)], &["Page.tsx"]);
+    let mut sites: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("react-markdown-url-input-to-raw-html")
+        })
+        .map(|finding| {
+            (
+                finding.location.range.start_line,
+                finding.related_locations.as_ref().unwrap()[0]
+                    .range
+                    .start_line,
+            )
+        })
+        .collect();
+    sites.sort_unstable();
+    assert_eq!(sites, [(5, 4), (6, 6), (17, 4)]);
+}
+
+#[test]
 fn url_markup_requires_a_browser_source_and_a_raw_html_sink() {
     let js = r#"const target = document.querySelector('.preview');
 const query = new URLSearchParams(window.location.search).get('label');

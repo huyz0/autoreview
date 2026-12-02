@@ -108,6 +108,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::GORILLA_RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
+        &web_markup::REACT_MARKDOWN_RULE,
         &web_evaluation::RULE,
         &web_local_writes::RULE,
         &web_syntax::DEBUGGER,
