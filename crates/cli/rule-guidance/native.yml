@@ -1072,6 +1072,9 @@ java-posix-file-other-write-permission: >-
 java-jndi-directory-search-constructed-filter: >-
   Use a fixed LDAP filter expression and pass values through the
   DirContext.search overload that accepts separate filter arguments.
+java-mongodb-nosqli-where: >-
+  Avoid MongoDB's $where JavaScript predicate. Express comparisons with typed
+  filters such as Filters.eq or Filters.gt, and preserve the intended query semantics.
 java-sql-string-concat: >-
   Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
   or clauses when the caller can choose them.

@@ -14,6 +14,7 @@ mod jdk;
 mod jdk_transport;
 mod jsse;
 mod ldap;
+mod mongodb;
 mod nullability;
 mod otel;
 pub use nullability::run as run_nullability_regressions;
@@ -68,6 +69,7 @@ pub(super) use jca_data::{
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use ldap::RULE as JNDI_CONSTRUCTED_FILTER_RULE;
+pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
@@ -161,6 +163,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("javax.naming") && source.contains("search") {
             findings.extend(ldap::findings(&java, types));
+        }
+        if source.contains("com.mongodb") || source.contains("BasicDBObject") {
+            findings.extend(mongodb::findings(&java, types));
         }
         if source.contains("setPosixFilePermissions") {
             findings.extend(posix_permissions::findings(&java, types));
