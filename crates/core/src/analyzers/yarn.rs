@@ -59,7 +59,7 @@ fn inspect(root: &Path) -> Option<AgentFinding> {
         "npmMinimalAgeGate",
         "This repository config sets a zero delay for the npm release-age gate. Remove the setting to use the pinned Yarn default, or choose a positive duration.".into(),
     );
-    finding.related_locations = Some(vec![pin]);
+    finding.related_locations = Some(pin);
     Some(finding)
 }
 

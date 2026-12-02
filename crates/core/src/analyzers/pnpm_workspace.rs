@@ -125,7 +125,7 @@ fn inspect(root: &Path, workspace: &Path) -> Vec<AgentFinding> {
             snippet,
             message.into(),
         );
-        finding.related_locations = Some(vec![pin.clone()]);
+        finding.related_locations = Some(pin.clone());
         Some(finding)
     })
     .collect()

@@ -34,6 +34,7 @@ pub mod ocaml;
 pub mod openapi_contract;
 pub mod openapi_security;
 mod package_manager_pin;
+pub mod package_release_age;
 pub mod pnpm_workspace;
 pub mod renovate;
 pub mod postgres_migrations;
