@@ -104,6 +104,10 @@ impl Hierarchy {
         }
     }
 
+    pub fn declares_type(&self, qualified: &str) -> bool {
+        self.names.contains_key(qualified)
+    }
+
     pub fn owner(&self, java: &Java<'_>, declaration: Node<'_>) -> Option<&Type> {
         self.declarations
             .get(java.path)?

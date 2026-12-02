@@ -929,6 +929,11 @@ c-numeric-sscanf-without-range-reporting: >-
 rust-weak-digest-for-prehash-signature: >-
   Use a collision-resistant prehash such as SHA-256 for new signatures and
   update verifiers to use the same digest.
+java-commons-net-ftp-cleartext-connection: >-
+  Use SFTP or an FTPS client that verifies the server identity for the remote
+  transfer.
+java-commons-net-telnet-cleartext-connection: >-
+  Use an SSH client that verifies the server identity for the remote connection.
 java-plain-socket-cleartext-write: >-
   Use a TLS-enabled client that verifies the server identity, and write only
   after the secure connection is established.

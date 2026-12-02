@@ -1,6 +1,7 @@
 mod apache;
 mod auth0_jwt;
 mod bindings;
+mod commons_net;
 mod conditions;
 mod constructor;
 mod digest;
@@ -43,6 +44,7 @@ pub(super) use apache::{
     OLD_PROTOCOL as APACHE_OLD_PROTOCOL,
 };
 pub(super) use auth0_jwt::RULES as AUTH0_JWT_RULES;
+pub(super) use commons_net::RULES as COMMONS_NET_RULES;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use digest::RULE as WEAK_HASH_RULE;
@@ -119,6 +121,9 @@ pub(super) fn run_with_cookie_names(
             && !source.contains("setSocketImplFactory")
         {
             findings.extend(raw_socket::java_findings(&java, types));
+        }
+        if source.contains("org.apache.commons.net") && source.contains("connect") {
+            findings.extend(commons_net::findings(&java, types));
         }
         if source.contains("setProperty") {
             findings.extend(jsse::findings(&java, types));

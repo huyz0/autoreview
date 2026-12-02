@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     children, descendants, jdk,
-    transport::{arguments, constructor_of, local_origin, one_argument},
+    transport::{adjacent_local_origin, arguments, constructor_of, one_argument},
     Hierarchy, Java,
 };
 use crate::analyzers::framework_checks::{location, Rule};
@@ -46,12 +46,7 @@ fn java_write<'tree>(
     if call.has_error() {
         return None;
     }
-    let statement = call
-        .parent()
-        .filter(|node| node.kind() == "expression_statement")?;
-    if statement.parent()?.kind() != "block"
-        || !one_argument(call).is_some_and(|payload| java_payload(java, payload))
-    {
+    if !one_argument(call).is_some_and(|payload| java_payload(java, payload)) {
         return None;
     }
     let stream = call.child_by_field_name("object")?;
@@ -61,21 +56,8 @@ fn java_write<'tree>(
     {
         return None;
     }
-    let receiver = stream.child_by_field_name("object")?;
-    if receiver.kind() != "identifier" {
-        return None;
-    }
-    let (creation, binding) = local_origin(java, receiver, true)?;
-    let declaration = binding?.parent()?;
-    let previous = std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())?;
-    if declaration != previous
-        || children(declaration)
-            .filter(|node| node.kind() == "variable_declarator")
-            .count()
-            != 1
-        || !constructor_of(java, types, creation, SOCKET)
-    {
+    let creation = adjacent_local_origin(java, stream.child_by_field_name("object")?, call)?;
+    if !constructor_of(java, types, creation, SOCKET) {
         return None;
     }
     let mut target = arguments(creation)?;

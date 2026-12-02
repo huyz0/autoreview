@@ -66,6 +66,32 @@ pub(super) fn local_origin<'t>(
     Some((initializer, Some(declarator)))
 }
 
+pub(super) fn adjacent_local_origin<'tree>(
+    java: &Java<'tree>,
+    receiver: Node<'tree>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    if receiver.kind() != "identifier" {
+        return None;
+    }
+    let statement = call
+        .parent()
+        .filter(|node| node.kind() == "expression_statement")?;
+    if statement.parent()?.kind() != "block" {
+        return None;
+    }
+    let (initializer, binding) = local_origin(java, receiver, true)?;
+    let declaration = binding?.parent()?;
+    let previous = std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
+        .find(|part| !part.is_extra())?;
+    (declaration == previous
+        && children(declaration)
+            .filter(|part| part.kind() == "variable_declarator")
+            .count()
+            == 1)
+        .then_some(initializer)
+}
+
 fn resource_binding<'t>(
     java: &Java<'t>,
     reference: Node<'t>,
