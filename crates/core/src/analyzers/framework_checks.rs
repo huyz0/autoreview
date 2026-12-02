@@ -1,4 +1,5 @@
 mod c_checks;
+mod csharp_checks;
 mod discarded_strings;
 mod fetch;
 mod go_cancel;
@@ -139,6 +140,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_zlib::RULE,
         &node_tls::server::RULE,
         &php_laravel::SESSION_HTTP_ONLY,
+        &csharp_checks::DOUBLE_EPSILON,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -213,6 +215,8 @@ pub fn run_framework_checks_with_cookie_names(
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
+            } else if language == Language::CSharp {
+                findings.extend(csharp_checks::inspect(root, path, source, syntax));
             }
             findings
         },

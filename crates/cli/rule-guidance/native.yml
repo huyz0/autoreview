@@ -700,6 +700,9 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+csharp-double-epsilon-as-tolerance: >-
+  Choose an absolute or relative tolerance for the values' scale and the
+  domain's error budget. Use exact equality when exact equality is required.
 html-meta-http-equiv-typo: >-
   Change the meta attribute spelling to http-equiv so the browser recognizes
   the directive.
