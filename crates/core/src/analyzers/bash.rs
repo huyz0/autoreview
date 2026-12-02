@@ -50,6 +50,33 @@ pub fn is_target(path: &str) -> bool {
     )
 }
 
+pub(super) fn executes_download(source: &str, bash_shell: bool) -> bool {
+    if !source.contains("curl") && !source.contains("wget") {
+        return false;
+    }
+    let mut parser = Parser::new();
+    if parser
+        .set_language(&tree_sitter_bash::LANGUAGE.into())
+        .is_err()
+    {
+        return false;
+    }
+    let Some(tree) = parser
+        .parse(source, None)
+        .filter(|tree| !tree.root_node().has_error())
+    else {
+        return false;
+    };
+    if !bash_shell
+        && descendants(tree.root_node()).any(|node| node.kind() == "process_substitution")
+    {
+        return false;
+    }
+    let mut findings = Vec::new();
+    download::inspect("", source, tree.root_node(), &mut findings);
+    !findings.is_empty()
+}
+
 pub fn run(
     root: &Path,
     paths: &[String],

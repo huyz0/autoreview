@@ -8,6 +8,9 @@ github-actions-script-input: >-
   A workflow that records a pull request title should pass the title through the step's
   env block and read the quoted environment variable as data through a fixed output
   format. This keeps GitHub expression substitution outside the shell script.
+github-actions-download-output-executed: >-
+  Download the artifact in a separate step, verify its pinned checksum or signature,
+  and execute the verified local file.
 github-actions-write-all: >-
   Set contents: read on a job that only checks out source and runs tests. Give a release
   job its required write scope on that job alone, so other jobs run with narrower
