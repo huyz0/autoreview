@@ -794,6 +794,9 @@ ocaml-list-length-used-for-emptiness: >-
 ocaml-redundant-sprintf: >-
   Use the string directly when callers only care about its contents. Keep any
   evaluation of the string argument and preserve its expected type.
+ocaml-string-sub-has-str-helper: >-
+  Where the file already uses Str, consider the named helper for the same byte
+  slice. Confirm that callers do not rely on exception text or backtraces.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

@@ -49,6 +49,14 @@ const REDUNDANT_SPRINTF: Rule = Rule {
     reference: "https://ocaml.org/manual/5.3/api/Stdlib.Printf.html",
     ..BOOLEAN
 };
+const NAMED_STR_SLICE: Rule = Rule {
+    id: "ocaml-string-sub-has-str-helper",
+    category: "maintainability",
+    subcategory: "maintainability.string-slicing",
+    title: "An existing Str library helper expresses this byte slice",
+    reference: "https://github.com/ocaml/ocaml/blob/5.3/otherlibs/str/str.ml",
+    ..BOOLEAN
+};
 const UNIT_ELSE: Rule = Rule {
     id: "ocaml-useless-unit-else",
     title: "Explicit unit else branch is redundant",
@@ -82,13 +90,14 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 12] = [
+pub(super) const RULES: [&Rule; 13] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
     &SELF_COMPARE,
     &LIST_EMPTINESS,
     &REDUNDANT_SPRINTF,
+    &NAMED_STR_SLICE,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -176,6 +185,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let mut compare_rebound = false;
     let mut modules_rebound = HashSet::new();
     let mut recursive_values = HashSet::new();
+    let mut uses_str = false;
     for node in descendants(root) {
         match node.kind() {
             "open_module" | "include_module" | "local_open_expression" => reopened = true,
@@ -210,6 +220,21 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                 modules_rebound.insert(text(node, source));
             }
             "value_definition" => recursive_values.extend(recursive_bindings(node, source)),
+            "value_path"
+                if matches!(
+                    text(node, source),
+                    "Str.regexp"
+                        | "Str.regexp_case_fold"
+                        | "Str.string_match"
+                        | "Str.global_replace"
+                        | "Str.split"
+                        | "Str.first_chars"
+                        | "Str.last_chars"
+                        | "Str.string_after"
+                ) && !within_extension(node) =>
+            {
+                uses_str = true;
+            }
             _ => {}
         }
     }
@@ -217,6 +242,8 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
         |operators: &[&str]| !reopened && operators.iter().all(|op| !rebound.contains(op));
     let compare = standard(&["=", "==", "!=", "<>"]);
     let structural_equality = standard(&["="]);
+    let str_available = uses_str && !modules_rebound.contains("Str");
+    let standard_subtraction = standard(&["-"]);
     let update = standard(&[":=", "!", "+", "-"]);
     let integer_operators = ["+", "-", "*"].map(|operator| (operator, standard(&[operator])));
     for node in descendants(root) {
@@ -230,7 +257,14 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                 &modules_rebound,
                 &integer_operators,
             )
-            .or_else(|| redundant_sprintf(node, source, &modules_rebound)),
+            .or_else(|| redundant_sprintf(node, source, &modules_rebound))
+            .or_else(|| {
+                if str_available {
+                    named_str_slice(node, source, &modules_rebound, standard_subtraction)
+                } else {
+                    None
+                }
+            }),
             "infix_expression" => {
                 let self_equality = structural_equality
                     .then(|| integer_equality(node, source, &integer_operators))
@@ -268,6 +302,92 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
 }
 
 type Hit = (&'static Rule, &'static str);
+
+fn named_str_slice(
+    node: Node<'_>,
+    source: &str,
+    modules_rebound: &HashSet<&str>,
+    standard_subtraction: bool,
+) -> Option<Hit> {
+    let trusted_string = |function: Node<'_>, member: &str| {
+        let name = text(strip_parentheses(function), source);
+        let (module, name) = name.rsplit_once('.').unwrap_or_default();
+        name == member
+            && match module {
+                "String" => !modules_rebound.contains("String"),
+                "Stdlib.String" => !modules_rebound.contains("Stdlib"),
+                _ => false,
+            }
+    };
+    if !trusted_string(node.child_by_field_name("function")?, "sub") {
+        return None;
+    }
+    let mut cursor = node.walk();
+    let mut args = node
+        .children_by_field_name("argument", &mut cursor)
+        .map(strip_parentheses);
+    let (input, start, size) = (args.next()?, args.next()?, args.next()?);
+    if args.next().is_some()
+        || [input, start, size]
+            .iter()
+            .any(|arg| arg.kind() == "labeled_argument")
+    {
+        return None;
+    }
+    if start.kind() == "number" && text(start, source) == "0" {
+        return Some((
+            &NAMED_STR_SLICE,
+            "Consider Str.first_chars for the same byte prefix.",
+        ));
+    }
+    if !standard_subtraction {
+        return None;
+    }
+    let matches_remaining = |expression: Node<'_>, n: Node<'_>| -> Option<()> {
+        if expression.kind() != "infix_expression" || field(expression, "operator", source)? != "-"
+        {
+            return None;
+        }
+        let len = strip_parentheses(expression.child_by_field_name("left")?);
+        if len.kind() != "application_expression"
+            || !trusted_string(len.child_by_field_name("function")?, "length")
+        {
+            return None;
+        }
+        let mut cursor = len.walk();
+        let mut args = len.children_by_field_name("argument", &mut cursor);
+        let repeated = strip_parentheses(args.next()?);
+        let offset = strip_parentheses(expression.child_by_field_name("right")?);
+        let stable_offset = simple_value(n).is_some()
+            || (n.kind() == "number"
+                && text(n, source)
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || b == b'_'));
+        (args.next().is_none()
+            && simple_value(input).is_some()
+            && simple_value(repeated).is_some()
+            && stable_offset
+            && n.kind() == offset.kind()
+            && !text(input, source).starts_with("__")
+            && !text(n, source).starts_with("__")
+            && text(input, source) == text(repeated, source)
+            && text(n, source) == text(offset, source))
+        .then_some(())
+    };
+    if matches_remaining(size, start).is_some() {
+        Some((
+            &NAMED_STR_SLICE,
+            "Consider Str.string_after for the same byte suffix.",
+        ))
+    } else if matches_remaining(start, size).is_some() {
+        Some((
+            &NAMED_STR_SLICE,
+            "Consider Str.last_chars for the same trailing bytes.",
+        ))
+    } else {
+        None
+    }
+}
 
 fn redundant_sprintf(node: Node<'_>, source: &str, modules_rebound: &HashSet<&str>) -> Option<Hit> {
     let function = strip_parentheses(node.child_by_field_name("function")?);
@@ -613,6 +733,60 @@ fn field<'source>(node: Node<'_>, name: &str, source: &'source str) -> Option<&'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_str_slices_require_existing_str_and_stable_repeated_operands() {
+        let source = r#"let pattern = Str.regexp "x"
+let prefix s n = String.sub s 0 n (* expected *)
+let after s n = String.sub s n (String.length s - n) (* expected *)
+let last s = Stdlib.String.sub s (String.length s - 20) 20 (* expected *)
+let different s t n = String.sub s n (String.length t - n)
+let offset s n m = String.sub s n (String.length s - m)
+let repeated f n = String.sub (f ()) n (String.length (f ()) - n)
+let repeated_offset s next = String.sub s (next ()) (String.length s - next ())
+"#;
+        let no_dependency = r#"let no s n = String.sub s 0 n
+(* Str.regexp is mentioned only in this comment. *)
+"#;
+        let shadow_str = r#"module Str = struct let regexp x = x end
+let pattern = Str.regexp "x"
+let no s n = String.sub s 0 n
+"#;
+        let shadow_string = r#"module String = struct let sub _ _ _ = "fake" end
+let pattern = Str.regexp "x"
+let no s n = String.sub s 0 n
+"#;
+        let shadow_subtraction = r#"let ( - ) _ _ = 1
+let pattern = Str.regexp "x"
+let no s n = String.sub s n (String.length s - n)
+let prefix s n = String.sub s 0 n (* expected *)
+"#;
+        let mut parser = parser_for(Language::Ocaml).unwrap();
+        for (name, input) in [
+            ("source", source),
+            ("no_dependency", no_dependency),
+            ("shadow_str", shadow_str),
+            ("shadow_string", shadow_string),
+            ("shadow_subtraction", shadow_subtraction),
+        ] {
+            let tree = parser.parse(input, None).unwrap();
+            assert!(!tree.root_node().has_error(), "{name}");
+            let mut findings = Vec::new();
+            inspect("slice.ml", input, tree.root_node(), &mut findings);
+            let actual: Vec<_> = findings
+                .into_iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(NAMED_STR_SLICE.id))
+                .map(|hit| hit.location.range.start_line)
+                .collect();
+            let expected: Vec<_> = input
+                .lines()
+                .enumerate()
+                .filter(|(_, line)| line.ends_with("(* expected *)"))
+                .map(|(index, _)| index as u32 + 1)
+                .collect();
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
 
     #[test]
     fn redundant_sprintf_requires_an_identity_format_and_standard_printf() {
