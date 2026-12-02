@@ -831,6 +831,15 @@ html-template-unquoted-dynamic-attribute: >-
 html-template-direct-dynamic-href: >-
   Build the link from a trusted route or validate the complete URL against the
   allowed schemes and destinations before rendering it.
+cloudformation-s3-public-access-block-option-disabled: >-
+  Keep S3 Block Public Access options enabled unless public access is an
+  intentional requirement. Check the account and organization settings too.
+aws-json-s3-policy-unrestricted-principal: >-
+  Name the AWS accounts, roles, or services that need access to the S3
+  resources and limit the actions to those they require.
+aws-json-role-trust-unrestricted-principal: >-
+  Specify the principals that can assume the role and add appropriate
+  conditions when delegation crosses an account boundary.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

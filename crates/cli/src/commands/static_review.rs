@@ -334,6 +334,7 @@ fn artifact_findings(
         findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
         findings.extend(autoreview_core::analyzers::renovate::run(root, paths));
         findings.extend(autoreview_core::analyzers::yarn::run(root, paths));
+        findings.extend(autoreview_core::analyzers::aws_json::run(root, paths));
         findings.extend(autoreview_core::analyzers::openapi_security::run(
             root, paths,
         ));
