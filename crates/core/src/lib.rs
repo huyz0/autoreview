@@ -80,7 +80,7 @@ pub use auth::{
     BITBUCKET_SERVICE, GITHUB_ACCOUNT, GITHUB_SERVICE, OPENAI_COMPAT_ACCOUNT, OPENAI_COMPAT_SERVICE,
 };
 pub use config::load_config;
-pub use context::{collect_context, render_context_block, ContextItem};
+pub use context::{collect_context, collect_external_context, merge_context, render_context_block, ContextItem};
 pub use patch_check::parses_cleanly;
 pub use report::*;
 pub use rule_factory::bench::{

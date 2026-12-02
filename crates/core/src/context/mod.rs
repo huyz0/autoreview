@@ -1,6 +1,10 @@
-use std::path::Path;
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use anyhow::Context;
 use globset::Glob;
 
 use autoreview_schema::ContextProviderConfig;
@@ -18,15 +22,23 @@ pub struct ContextItem {
 /// correctness one, so it's deliberately simple (char count as a proxy).
 const MAX_ITEM_CHARS: usize = 4_000;
 const MAX_TOTAL_CHARS: usize = 12_000;
+const MAX_EXTERNAL_CHARS: usize = 8_000;
+const TRUNCATED: &str = "\n... [truncated]";
 
 fn truncate(s: &str, max_chars: usize) -> String {
     if s.chars().count() <= max_chars {
         s.to_string()
     } else {
-        format!(
-            "{}\n... [truncated]",
-            s.chars().take(max_chars).collect::<String>()
-        )
+        truncated_prefix(s, max_chars)
+    }
+}
+
+fn truncated_prefix(s: &str, max_chars: usize) -> String {
+    let text = s.chars().take(max_chars.saturating_sub(TRUNCATED.len())).collect::<String>();
+    if max_chars >= TRUNCATED.len() {
+        format!("{text}{TRUNCATED}")
+    } else {
+        text
     }
 }
 
@@ -189,6 +201,79 @@ pub fn collect_context(
         }
     }
 
+    budget_context(items)
+}
+
+/// Load caller-selected evidence separately from the Git checkout. A directory
+/// holds a curated set of briefs; an index or nested archive is for discovery.
+pub fn collect_external_context(directory: Option<&Path>, files: &[PathBuf]) -> anyhow::Result<Vec<ContextItem>> {
+    let mut paths = files.to_vec();
+    if let Some(directory) = directory {
+        let mut entries = Vec::new();
+        for entry in directory.read_dir().with_context(|| format!("read context directory {}", directory.display()))? {
+            let entry = entry.with_context(|| format!("list context directory {}", directory.display()))?;
+            let path = entry.path();
+            if entry.file_type()?.is_file() && entry.file_name() != "index.md"
+                && matches!(path.extension().and_then(|ext| ext.to_str()), Some("md" | "txt"))
+            {
+                entries.push(path);
+            }
+        }
+        entries.sort();
+        paths.extend(entries);
+    }
+
+    let mut items = Vec::new();
+    let mut remaining = MAX_EXTERNAL_CHARS;
+    let mut seen = HashSet::new();
+    for path in paths {
+        if remaining < TRUNCATED.len() + 1 {
+            break;
+        }
+        let item = read_external_context(&path, remaining.min(MAX_ITEM_CHARS), &mut seen)
+            .with_context(|| format!("read context file {}", path.display()))?;
+        if let Some(item) = item.filter(|item| !item.content.is_empty()) {
+            remaining -= item.content.chars().count();
+            items.push(item);
+        }
+    }
+    Ok(items)
+}
+
+fn read_external_context(path: &Path, limit: usize, seen: &mut HashSet<PathBuf>) -> anyhow::Result<Option<ContextItem>> {
+    anyhow::ensure!(path.symlink_metadata()?.is_file(), "expected a regular file");
+    if !seen.insert(path.canonicalize()?) {
+        return Ok(None);
+    }
+    // A UTF-8 character occupies up to four bytes. One extra byte tells
+    // truncate whether there is more material even for all four-byte input.
+    let byte_limit = limit * 4 + 1;
+    let mut bytes = Vec::new();
+    File::open(path)?.take(byte_limit as u64).read_to_end(&mut bytes)?;
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        Err(error) if bytes.len() == byte_limit && error.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..error.valid_up_to()])?
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let content = if bytes.len() == byte_limit {
+        truncated_prefix(text.trim(), limit)
+    } else {
+        truncate(text.trim(), limit)
+    };
+    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+    Ok(Some(ContextItem {
+        label: format!("External evidence / {}", name.escape_debug()),
+        content,
+    }))
+}
+
+pub fn merge_context(external: &[ContextItem], project: Vec<ContextItem>) -> Vec<ContextItem> {
+    budget_context(external.iter().cloned().chain(project))
+}
+
+fn budget_context(items: impl IntoIterator<Item = ContextItem>) -> Vec<ContextItem> {
     let mut total = 0usize;
     let mut budgeted = Vec::new();
     for item in items {
@@ -236,6 +321,54 @@ mod tests {
             source_touched_without_tests: false,
             added_branch_keywords: 0,
         }
+    }
+
+    #[test]
+    fn external_context_prioritizes_explicit_files_and_sorted_briefs() {
+        let dir = tempfile::tempdir().unwrap();
+        let briefs = dir.path().join("briefs");
+        std::fs::create_dir(&briefs).unwrap();
+        let selected = dir.path().join("selected.md");
+        std::fs::write(&selected, "⚙".repeat(MAX_ITEM_CHARS + 10)).unwrap();
+        std::fs::write(briefs.join("02-history.md"), "past decisions").unwrap();
+        std::fs::write(briefs.join("01-current.txt"), "🦀".repeat(MAX_ITEM_CHARS + 10)).unwrap();
+        std::fs::write(briefs.join("index.md"), "source list").unwrap();
+        std::fs::write(briefs.join("other.json"), "unselected metadata").unwrap();
+        std::fs::create_dir(briefs.join("archive")).unwrap();
+        std::fs::write(briefs.join("archive/old.md"), "older discussion").unwrap();
+
+        let items = collect_external_context(Some(&briefs), &[selected]).unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items[0].label.ends_with("selected.md"));
+        assert!(items[1].label.ends_with("01-current.txt"));
+        for item in &items {
+            assert_eq!(item.content.chars().count(), MAX_ITEM_CHARS);
+            assert!(item.content.ends_with(TRUNCATED));
+        }
+
+        let combined = merge_context(&items, vec![ContextItem {
+            label: "project guidance".into(),
+            content: "x".repeat(MAX_ITEM_CHARS),
+        }]);
+        assert_eq!(combined.len(), 3);
+        assert_eq!(combined.last().unwrap().label, "project guidance");
+        assert_eq!(combined.iter().map(|item| item.content.chars().count()).sum::<usize>(), MAX_TOTAL_CHARS);
+
+        std::fs::remove_file(briefs.join("01-current.txt")).unwrap();
+        let explicit = briefs.join("02-history.md");
+        let items = collect_external_context(Some(&briefs), &[explicit]).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].content, "past decisions");
+    }
+
+    #[test]
+    fn external_context_reports_invalid_explicit_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.md");
+        std::fs::write(&bad, [255]).unwrap();
+        let error = collect_external_context(None, &[bad]).unwrap_err();
+        assert!(error.to_string().contains("bad.md"));
+        assert!(collect_external_context(Some(&dir.path().join("missing")), &[]).is_err());
     }
 
     #[test]

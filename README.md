@@ -396,6 +396,37 @@ autoreview invariants --file invariants.json show INVARIANT_ID
 autoreview invariants list --status shadow
 ```
 
+### External review context
+
+Keep selected Jira tickets, Confluence decisions, and relevant PRs in a local
+directory. Include links to the original sources in each Markdown file. An
+optional `index.md` can group sources by subsystem for discovery. For a large
+PR archive, search the archive by subsystem, issue, or changed path and export
+the relevant sources into the directory.
+
+For discovery in Codex, give the directory alongside the repository scope.
+For example, ask “Discover storage invariants using the evidence in
+`D:\review-context\storage`.” Discovery can read sources in batches and check
+which historical decisions still apply to the reviewed revision.
+
+For a diff review, pass the directory explicitly:
+
+```sh
+autoreview diff --base origin/main --head HEAD --context-dir /tmp/storage-context
+```
+
+The AI specialists read regular top-level `.md` and `.txt` files in filename
+order, skipping `index.md`. Use numbered filenames to prioritize evidence.
+Repeat `--context-file` to put specific UTF-8 files ahead of the directory.
+The shared prompt budget is 12,000 characters, with up to 4,000 per file and
+8,000 total from external files. These inputs work outside the Git snapshot.
+The configured AI backend receives the selected excerpts as reference material.
+
+The [TWG exporter](tools/twg-context/README.md) prepares a directory for either
+workflow from explicitly selected Bitbucket, Jira, and Confluence URLs.
+
+### Review the catalog
+
 Use `invariants --file invariants.json render` for the full Markdown report.
 Choose which candidates to save, then use the existing rule or skill review
 commands to approve them. `rules review` lists candidate state. Run `rules bench`
