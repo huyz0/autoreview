@@ -13,6 +13,7 @@ mod jca_data;
 mod jdk;
 mod jdk_transport;
 mod jsse;
+mod ldap;
 mod nullability;
 mod otel;
 pub use nullability::run as run_nullability_regressions;
@@ -66,16 +67,17 @@ pub(super) use jca_data::{
 };
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
+pub(super) use ldap::RULE as JNDI_CONSTRUCTED_FILTER_RULE;
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
 pub(super) use raw_socket::RULES as JVM_PLAIN_SOCKET_RULES;
-pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
 pub(super) use servlet_cookie::{
     HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
 };
 pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
+pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
 pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
 pub(in crate::analyzers) use trust_callbacks::TrustCallbacks;
 pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
@@ -156,6 +158,9 @@ pub(super) fn run_with_cookie_names(
         }
         if sql::candidate_source(&source) {
             findings.extend(sql::findings(&java, types));
+        }
+        if source.contains("javax.naming") && source.contains("search") {
+            findings.extend(ldap::findings(&java, types));
         }
         if source.contains("setPosixFilePermissions") {
             findings.extend(posix_permissions::findings(&java, types));

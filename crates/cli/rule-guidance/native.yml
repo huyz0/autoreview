@@ -1066,6 +1066,9 @@ java-aes-gcm-fixed-encryption-nonce: >-
 java-posix-file-other-write-permission: >-
   Remove the POSIX write bit for others on the script or configuration file.
   Give authorized writers access through the owner or a dedicated group.
+java-jndi-directory-search-constructed-filter: >-
+  Use a fixed LDAP filter expression and pass values through the
+  DirContext.search overload that accepts separate filter arguments.
 java-sql-string-concat: >-
   Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
   or clauses when the caller can choose them.

@@ -95,6 +95,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
         &java::SQL_RUNTIME,
+        &java::JNDI_CONSTRUCTED_FILTER_RULE,
         &java::WEAK_HASH_RULE,
         &java::DIGEST_HEX_RULE,
         &java::NULL_CIPHER_RULE,

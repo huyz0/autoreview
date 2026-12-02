@@ -5,6 +5,7 @@ use tree_sitter::Node;
 
 use super::{bindings, children, descendants, jdk, Hierarchy, Java};
 use crate::analyzers::framework_checks::Rule;
+pub(super) use text_value::direct_changes;
 use text_value::{Content, JavaValue, TextProbe};
 
 pub(in crate::analyzers::framework_checks) const CONSTRUCTED: Rule = Rule {
@@ -231,7 +232,7 @@ fn typed_argument<'t>(node: Node<'t>, probe: &TextProbe<'_, 't>, name: &str) -> 
     typ.is_some_and(|typ| jdk::type_name_is(probe.java, probe.types, typ, name))
 }
 
-fn receiver_type<'t>(
+pub(super) fn receiver_type<'t>(
     java: &Java<'t>,
     types: &Hierarchy,
     receiver: Node<'t>,
@@ -300,6 +301,10 @@ fn receiver_type<'t>(
         "method_invocation" => {
             let source = receiver.child_by_field_name("object")?;
             let (parent, product) = match java.field(receiver, "name")? {
+                "connection" if arguments(receiver)?.next().is_none() => {
+                    // Hibernate 3 exposes its JDBC connection through this API.
+                    (&["org.hibernate.Session"][..], "java.sql.Connection")
+                }
                 "createStatement" => (&["java.sql.Connection"][..], "java.sql.Statement"),
                 "prepareStatement" => (&["java.sql.Connection"][..], "java.sql.PreparedStatement"),
                 "prepareCall" => (&["java.sql.Connection"][..], "java.sql.CallableStatement"),
@@ -346,7 +351,7 @@ fn receiver_type<'t>(
         .find(|name| jdk::type_name_is(java, types, type_node, name))
 }
 
-fn unwrap(mut node: Node<'_>) -> Node<'_> {
+pub(super) fn unwrap(mut node: Node<'_>) -> Node<'_> {
     while node.kind() == "parenthesized_expression" {
         let Some(child) = children(node).find(|node| !node.is_extra()) else {
             break;
@@ -370,6 +375,40 @@ fn source_lines<'s>(source: &'s str, node: Node<'_>) -> &'s str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hibernate_legacy_connection_uses_the_jdbc_query_operand() {
+        let root = tempfile::tempdir().unwrap();
+        let source = r#"import java.sql.PreparedStatement;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+class Report {
+    void direct(Session session, String label) throws Exception {
+        String query = "SELECT label FROM reports WHERE label = '" + label + "'";
+        try (PreparedStatement ps = session.connection().prepareStatement(query)) {
+            ps.executeQuery();
+        }
+    }
+    void fromFactory(SessionFactory factory, String label) throws Exception {
+        var session = factory.openSession();
+        String query = "SELECT label FROM reports WHERE label = '" + label + "'";
+        session.connection().prepareStatement(query);
+        session.connection().prepareStatement("SELECT label FROM reports WHERE label = ?");
+    }
+    void unknown(FakeSession session, String label) throws Exception {
+        session.connection().prepareStatement("SELECT label FROM reports WHERE label = '" + label + "'");
+    }
+}
+"#;
+        std::fs::write(root.path().join("Report.java"), source).unwrap();
+        let rows = super::super::run(root.path(), &["Report.java".into()]);
+        let lines: Vec<_> = rows
+            .iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(CONSTRUCTED.id))
+            .map(|hit| hit.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [7, 14]);
+    }
 
     #[test]
     fn bound_sql_analyzer_preserves_the_legacy_rule_fixture_contract() {

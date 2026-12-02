@@ -443,7 +443,7 @@ impl<'t> TextProbe<'_, 't> {
     }
 }
 
-pub(super) fn direct_changes<'t>(
+pub(in crate::analyzers::framework_checks::java) fn direct_changes<'t>(
     java: &Java<'t>,
     reference: Node<'t>,
     declaration: Node<'t>,
