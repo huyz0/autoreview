@@ -1714,6 +1714,16 @@ semgrep-config-contradictory-patterns: >-
   Remove or narrow the exclusion so the intended positive matches can survive.
 semgrep-config-duplicate-pattern: >-
   Keep one copy of the repeated pattern in the group.
+semgrep-config-bare-metavariable: >-
+  Start with a concrete expression that binds the metavariable and constrain
+  or focus that bound value.
+semgrep-config-top-level-ellipsis: >-
+  Use the selective statement directly, with ellipses only where the
+  pattern needs them.
+semgrep-config-unanchored-function-pattern: >-
+  Anchor the pattern on a concrete call, function name, or body statement.
+semgrep-config-unanchored-property-pattern: >-
+  Anchor the pattern on a known property, method, or receiver.
 semgrep-config-interfile-under-metadata: >-
   For a rule that needs cross-file analysis, set options.interfile to true and
   select a Semgrep engine that supports cross-file analysis.

@@ -5,6 +5,8 @@ use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
 use super::artifact_policy::{read_snapshot_file, Rule};
 use super::marked_yaml::{document, Node};
 
+mod selectivity;
+
 const REFERENCE: &str = "https://semgrep.dev/docs/writing-rules/rule-syntax";
 
 const DUPLICATE: Rule = Rule {
@@ -44,11 +46,15 @@ const INTERFILE_METADATA: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) const RULES: [&Rule; 4] = [
+pub(super) const RULES: [&Rule; 8] = [
     &DUPLICATE,
     &CONTRADICTION,
     &SINGLE_CHILD,
     &INTERFILE_METADATA,
+    &selectivity::BARE_METAVARIABLE,
+    &selectivity::TOP_ELLIPSIS,
+    &selectivity::BROAD_FUNCTION,
+    &selectivity::BROAD_PROPERTY,
 ];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -92,6 +98,9 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             }
             if let Some(formula) = search_formula(rule) {
                 inspect_group(path, &formula, &mut findings);
+                if let Some((_, languages)) = rule.field("languages") {
+                    selectivity::inspect(path, &formula, languages, &mut findings);
+                }
             }
         }
     }
@@ -208,7 +217,7 @@ fn has_matching_formula(rule: &Node) -> bool {
         && matches!(mode, None | Some(Some("search")))
         && search_root.is_some_and(|(key, value)| match key.text() {
             Some("match") => yaml_string(value).is_some() || formula_mapping(value, true),
-            Some("pattern" | "pattern-regex") => yaml_string(value).is_some(),
+            Some("pattern" | "pattern-regex") => pattern_text(value).is_some(),
             Some("patterns" | "pattern-either") => formula_list(value, false),
             _ => false,
         })
@@ -281,6 +290,7 @@ fn search_formula(rule: &Node) -> Option<Clause<'_>> {
 
 struct Clause<'a> {
     key: &'a Node,
+    value: &'a Node,
     formula: Formula<'a>,
 }
 
@@ -299,14 +309,14 @@ impl<'a> Clause<'a> {
             return None;
         }
         let formula = match key.text()? {
-            "pattern" => Formula::Pattern(yaml_string(value)?),
-            "pattern-not" => Formula::Negative(yaml_string(value)?),
+            "pattern" => Formula::Pattern(pattern_text(value)?),
+            "pattern-not" => Formula::Negative(pattern_text(value)?),
             "pattern-inside" | "pattern-regex" => {
-                yaml_string(value)?;
+                pattern_text(value)?;
                 Formula::RangeFilter
             }
             "pattern-not-inside" | "pattern-not-regex" => {
-                yaml_string(value)?;
+                pattern_text(value)?;
                 Formula::RangeExclusion
             }
             "focus-metavariable" => {
@@ -345,7 +355,11 @@ impl<'a> Clause<'a> {
             }
             _ => return None,
         };
-        Some(Self { key, formula })
+        Some(Self {
+            key,
+            value,
+            formula,
+        })
     }
 
     fn is_positive(&self) -> bool {
@@ -353,6 +367,14 @@ impl<'a> Clause<'a> {
             self.formula,
             Formula::Pattern(_) | Formula::RangeFilter | Formula::Group { .. }
         )
+    }
+}
+
+fn pattern_text(node: &Node) -> Option<&str> {
+    if node.is_plain_scalar() {
+        yaml_string(node)
+    } else {
+        node.string_text().filter(|text| !text.trim().is_empty())
     }
 }
 
