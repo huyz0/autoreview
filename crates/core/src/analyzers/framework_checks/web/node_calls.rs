@@ -381,7 +381,9 @@ impl<'t, 's> NodeCalls<'t, 's> {
     }
 }
 
-pub(super) fn unparenthesized(mut node: Node<'_>) -> Option<Node<'_>> {
+pub(in crate::analyzers::framework_checks) fn unparenthesized(
+    mut node: Node<'_>,
+) -> Option<Node<'_>> {
     while node.kind() == "parenthesized_expression" {
         node = children(node).find(|child| child.kind() != "comment")?;
     }

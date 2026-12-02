@@ -1,9 +1,12 @@
 mod interval;
 mod listener;
 pub(super) mod migration;
+mod prop_snapshot;
 mod state_noop;
 
 use std::collections::HashSet;
+
+pub(super) use prop_snapshot::RULE as PROP_SNAPSHOT_RULE;
 
 use super::web::node_calls::NodeCalls;
 use super::web::{binding_nodes, first_argument, named_imports};
@@ -39,6 +42,7 @@ pub(super) const STATE_NOOP_RULE: Rule = Rule {
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     let mut findings = migration::inspect(path, source, root);
     findings.extend(state_noop::inspect(path, source, root));
+    findings.extend(prop_snapshot::inspect(path, source, root));
     if !source.contains("react") {
         return findings;
     }

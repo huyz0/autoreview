@@ -488,6 +488,9 @@ react-use-effect-interval-not-cleared: >-
   In a polling effect, save the ID returned by setInterval and return () =>
   clearInterval(id). Cleanup then stops the old poller when dependencies change or the
   component unmounts.
+react-prop-state-stale-snapshot: >-
+  Read the current prop during rendering when the UI should follow its updates.
+  If the prop intentionally supplies only an initial value, name it with the initial or default prefix.
 react-redundant-state-setter: >-
   Pass the intended next value. If the handler only reapplies its captured state,
   remove that call after checking the handler for queued state updates.
