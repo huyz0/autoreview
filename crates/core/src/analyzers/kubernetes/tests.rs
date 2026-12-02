@@ -15,6 +15,67 @@ fn ids(report: &Review) -> Vec<&str> {
 }
 
 #[test]
+fn a_mixed_manifest_retains_kubernetes_and_argo_parse_coverage() {
+    let result = review(
+        "apiVersion: argoproj.io/v1alpha1\nkind: WorkflowEventBinding\nspec: {}\n---\napiVersion: v1\nkind: Pod\nspec: [\n",
+    );
+    assert_eq!(result.coverage.len(), 2);
+    assert_eq!(result.coverage[0].reason, "parse_failed");
+    assert_eq!(result.coverage[0].rule, None);
+    assert_eq!(
+        result.coverage[1].rule.as_deref(),
+        Some(ARGO_EVENT_KEY_RULE_ID)
+    );
+}
+
+#[test]
+fn checks_only_hyphenated_dot_access_in_argo_parameter_expressions() {
+    let result = review(
+        r#"apiVersion: argoproj.io/v1alpha1
+kind: WorkflowEventBinding
+metadata:
+  name: event-binding
+spec:
+  event:
+    selector: payload.selector-key
+  submit:
+    arguments:
+      parameters:
+      - valueFrom: {event: payload.base-branch}
+      - valueFrom: {event: payload.pull_request.head-name}
+      - valueFrom: {event: "payload['base-branch']"}
+      - valueFrom: {event: payload.base_branch}
+      - valueFrom: {event: payload.count-1}
+      - valueFrom: {event: payload.count-namespace}
+      - valueFrom: {event: payload.count-payload.offset}
+      - valueFrom: {event: payload.count - offset}
+      - valueFrom: {event: payload..base-branch}
+      - valueFrom: {event: 'let offset = 1; payload.count-offset'}
+      - value: payload.literal-key
+---
+apiVersion: example.com/v1alpha1
+kind: WorkflowEventBinding
+spec:
+  submit:
+    arguments:
+      parameters:
+      - valueFrom: {event: payload.example-product}
+"#,
+    );
+    assert!(result.coverage.is_empty());
+    assert_eq!(
+        ids(&result),
+        [ARGO_EVENT_KEY_RULE_ID, ARGO_EVENT_KEY_RULE_ID]
+    );
+    let lines: Vec<_> = result
+        .findings
+        .iter()
+        .map(|hit| hit.location.range.start_line)
+        .collect();
+    assert_eq!(lines, [11, 12]);
+}
+
+#[test]
 fn checks_typed_workloads_inside_a_stream_and_list() {
     let result = review(
         r"apiVersion: example.com/v1

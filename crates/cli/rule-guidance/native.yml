@@ -882,6 +882,9 @@ kubernetes-api-service-insecure-tls: >-
 kubernetes-literal-secret: >-
   Replace the checked-in value with a secret manager reference or an encrypted
   manifest. Rotate any real credential already present in Git history.
+argo-event-payload-hyphenated-dot-access: >-
+  Use bracket notation when the event producer sends a hyphenated payload key,
+  such as payload['base-branch']. Keep the original payload key unchanged.
 python-control-flow-exits-finally: >-
   Keep cleanup in finally and move the return, break, or continue after it.
   If you intend to handle an exception, use an except clause for that exception.

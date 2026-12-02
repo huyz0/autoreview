@@ -71,6 +71,16 @@ pub(super) const SECRET: Rule = Rule {
     reference: "https://kubernetes.io/docs/concepts/security/secrets-good-practices/",
     ..HOST_IPC
 };
+pub const ARGO_EVENT_KEY_RULE_ID: &str = "argo-event-payload-hyphenated-dot-access";
+pub(super) const ARGO_EVENT_KEY: Rule = Rule {
+    id: ARGO_EVENT_KEY_RULE_ID,
+    category: "correctness",
+    subcategory: "correctness.configuration",
+    title: "An unquoted hyphen in an Argo payload access is read as subtraction",
+    reference: "https://argo-workflows.readthedocs.io/en/latest/events/#event-expression-syntax-and-the-event-expression-environment",
+    enabled_by: "Argo WorkflowEventBinding",
+    ..HOST_IPC
+};
 
 pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &HOST_IPC,
@@ -84,4 +94,5 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &KUBECONFIG_TLS,
     &API_SERVICE_TLS,
     &SECRET,
+    &ARGO_EVENT_KEY,
 ];

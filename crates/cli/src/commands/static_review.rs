@@ -154,9 +154,16 @@ pub(super) fn collect(
     match autoreview_core::analyzers::kubernetes::run(input.source_root, changed_files) {
         Ok(review) => {
             review.redact_excerpts(&mut findings);
-            if input.wants("security") {
-                findings.extend(review.findings);
-                for issue in review.coverage {
+            findings.extend(
+                review
+                    .findings
+                    .into_iter()
+                    .filter(|finding| input.wants(&finding.category)),
+            );
+            for issue in review.coverage {
+                let argo = issue.rule.as_deref()
+                    == Some(autoreview_core::analyzers::kubernetes::ARGO_EVENT_KEY_RULE_ID);
+                if input.wants(if argo { "correctness" } else { "security" }) {
                     record_warning(&mut warnings, issue.detail.clone());
                     coverage.push(issue);
                 }

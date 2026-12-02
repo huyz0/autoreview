@@ -14,6 +14,7 @@ use super::{
 };
 
 mod policy;
+pub use policy::ARGO_EVENT_KEY_RULE_ID;
 pub(super) use policy::RULES;
 use policy::*;
 
@@ -62,13 +63,24 @@ fn inspect(path: &str, source: &str, review: &mut Review) {
     if !source.contains("apiVersion") || !source.contains("kind") {
         return;
     }
-    let mut recognized = false;
+    let argo_config =
+        source.contains("WorkflowEventBinding") && source.contains("argoproj.io/v1alpha1");
+    let kubernetes_config = resembles_manifest(source);
+    let mut recognized_kubernetes = false;
+    let mut recognized_argo = false;
     for parsed in documents(source) {
         let root = match parsed {
             Ok(root) => root,
             Err(line) => {
-                if recognized || resembles_manifest(source) {
-                    review.coverage.push(issue(path, line, "parse_failed"));
+                if recognized_kubernetes || kubernetes_config {
+                    review
+                        .coverage
+                        .push(issue(path, line, "parse_failed", false));
+                }
+                if recognized_argo || argo_config {
+                    review
+                        .coverage
+                        .push(issue(path, line, "parse_failed", true));
                 }
                 break;
             }
@@ -78,15 +90,39 @@ fn inspect(path: &str, source: &str, review: &mut Review) {
             aliases: Aliases::new(&root),
         };
         let mut budget = 4096;
-        match doc.inspect(Resolved::new(&root), &mut budget, 0, review) {
-            Ok(value) => recognized |= value,
-            Err(Unresolved) if recognized || resembles_manifest(source) => {
-                recognized = true;
+        let document = Resolved::new(&root);
+        let is_argo = [
+            ("kind", "WorkflowEventBinding"),
+            ("apiVersion", "argoproj.io/v1alpha1"),
+        ]
+        .iter()
+        .all(|(key, value)| {
+            doc.field(&document, &[*key])
+                .ok()
+                .flatten()
+                .is_some_and(|field| field.node.text() == Some(*value))
+        });
+        match doc.inspect(document, &mut budget, 0, review) {
+            Ok(value) if is_argo => recognized_argo |= value,
+            Ok(value) => recognized_kubernetes |= value,
+            Err(Unresolved) if is_argo => {
+                recognized_argo = true;
                 review
                     .coverage
-                    .push(issue(path, root.line, "unresolved_configuration"));
+                    .push(issue(path, root.line, "unresolved_configuration", true));
             }
-            Err(Unresolved) => {}
+            Err(Unresolved) => {
+                if recognized_kubernetes || kubernetes_config {
+                    recognized_kubernetes = true;
+                    review
+                        .coverage
+                        .push(issue(path, root.line, "unresolved_configuration", false));
+                } else if argo_config {
+                    review
+                        .coverage
+                        .push(issue(path, root.line, "unresolved_configuration", true));
+                }
+            }
         }
     }
 }
@@ -118,15 +154,20 @@ fn resembles_manifest(source: &str) -> bool {
         })
 }
 
-fn issue(path: &str, line: u32, reason: &str) -> AnalysisCoverageIssue {
+fn issue(path: &str, line: u32, reason: &str, argo: bool) -> AnalysisCoverageIssue {
+    let context = if argo {
+        "Argo event binding"
+    } else {
+        "Kubernetes configuration"
+    };
     AnalysisCoverageIssue {
         analyzer: TOOL.into(),
         reason: reason.into(),
         scope: "file".into(),
         path: Some(path.into()),
         line: Some(line),
-        rule: None,
-        detail: format!("Could not fully inspect the Kubernetes configuration in {path}."),
+        rule: argo.then(|| ARGO_EVENT_KEY_RULE_ID.into()),
+        detail: format!("Could not fully inspect the {context} in {path}."),
     }
 }
 
@@ -174,6 +215,9 @@ impl<'a> Manifest<'a> {
                 self.kubeconfig(&root, &mut review.findings)?
             }
             ("v1", "Secret") => self.secret(&root, review)?,
+            ("argoproj.io/v1alpha1", "WorkflowEventBinding") => {
+                self.argo_parameters(&root, budget, &mut review.findings)?;
+            }
             ("rbac.authorization.k8s.io/v1", "ClusterRole") => {
                 self.cluster_role(&root, &mut review.findings)?
             }
@@ -221,6 +265,30 @@ impl<'a> Manifest<'a> {
             value = child;
         }
         Ok(Some(value))
+    }
+
+    fn argo_parameters(
+        &self,
+        root: &Resolved<'a>,
+        budget: &mut usize,
+        findings: &mut Vec<AgentFinding>,
+    ) -> Result<(), Unresolved> {
+        let parameters = self.field(root, &["spec", "submit", "arguments", "parameters"])?;
+        let name = self.name(root, &["metadata", "name"], "WorkflowEventBinding");
+        for parameter in self.list(parameters)? {
+            *budget = budget.checked_sub(1).ok_or(Unresolved)?;
+            if let Some(event) = self.field(&parameter, &["valueFrom", "event"])? {
+                if event.node.string_text().is_some_and(joined_payload_key) {
+                    findings.push(self.finding(
+                        &ARGO_EVENT_KEY,
+                        event,
+                        name,
+                        "Use bracket notation if the producer sends a hyphenated JSON key, for example payload['base-branch'].",
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn true_field(
@@ -561,6 +629,53 @@ impl<'a> Manifest<'a> {
         finding.related_locations = (!related.is_empty()).then_some(related);
         finding
     }
+}
+
+fn joined_payload_key(value: &str) -> bool {
+    fn identifier(value: &str) -> bool {
+        let mut bytes = value.bytes();
+        bytes
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+            && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    }
+
+    let Some(path) = value.trim().strip_prefix("payload.") else {
+        return false;
+    };
+    let key = match path.rsplit_once('.') {
+        Some((prefix, key)) if prefix.split('.').all(identifier) => key,
+        Some(_) => return false,
+        None => path,
+    };
+    let Some((first, suffix)) = key.split_once('-') else {
+        return false;
+    };
+    identifier(first)
+        && suffix.split('-').all(|word| {
+            identifier(word)
+                && !matches!(
+                    word,
+                    "namespace"
+                        | "discriminator"
+                        | "metadata"
+                        | "payload"
+                        | "true"
+                        | "false"
+                        | "nil"
+                        | "not"
+                        | "and"
+                        | "or"
+                        | "in"
+                        | "matches"
+                        | "contains"
+                        | "startsWith"
+                        | "endsWith"
+                        | "let"
+                        | "if"
+                        | "else"
+                )
+        })
 }
 
 fn pod_spec_path(version: &str, kind: &str) -> Option<&'static [&'static str]> {
