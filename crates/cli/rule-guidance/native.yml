@@ -791,6 +791,9 @@ ocaml-integer-self-compare: >-
 ocaml-list-length-used-for-emptiness: >-
   If the list is finite, use an emptiness test that evaluates the operand once.
   A list can be cyclic, in which case traversing it has different termination behavior.
+ocaml-redundant-sprintf: >-
+  Use the string directly when callers only care about its contents. Keep any
+  evaluation of the string argument and preserve its expected type.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

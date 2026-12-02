@@ -41,6 +41,14 @@ const LIST_EMPTINESS: Rule = Rule {
     reference: "https://ocaml.org/manual/5.3/api/List.html",
     ..BOOLEAN
 };
+const REDUNDANT_SPRINTF: Rule = Rule {
+    id: "ocaml-redundant-sprintf",
+    category: "performance",
+    subcategory: "performance.string-formatting",
+    title: "Printf.sprintf performs no formatting",
+    reference: "https://ocaml.org/manual/5.3/api/Stdlib.Printf.html",
+    ..BOOLEAN
+};
 const UNIT_ELSE: Rule = Rule {
     id: "ocaml-useless-unit-else",
     title: "Explicit unit else branch is redundant",
@@ -74,12 +82,13 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 11] = [
+pub(super) const RULES: [&Rule; 12] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
     &SELF_COMPARE,
     &LIST_EMPTINESS,
+    &REDUNDANT_SPRINTF,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -220,7 +229,8 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                 compare_rebound,
                 &modules_rebound,
                 &integer_operators,
-            ),
+            )
+            .or_else(|| redundant_sprintf(node, source, &modules_rebound)),
             "infix_expression" => {
                 let self_equality = structural_equality
                     .then(|| integer_equality(node, source, &integer_operators))
@@ -258,6 +268,49 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
 }
 
 type Hit = (&'static Rule, &'static str);
+
+fn redundant_sprintf(node: Node<'_>, source: &str, modules_rebound: &HashSet<&str>) -> Option<Hit> {
+    let function = strip_parentheses(node.child_by_field_name("function")?);
+    match text(function, source) {
+        "Printf.sprintf" if !modules_rebound.contains("Printf") => {}
+        "Stdlib.Printf.sprintf" if !modules_rebound.contains("Stdlib") => {}
+        _ => return None,
+    }
+    let mut cursor = node.walk();
+    let mut arguments = node.children_by_field_name("argument", &mut cursor);
+    let format = strip_parentheses(arguments.next()?);
+    let literal = match format.kind() {
+        "string" => {
+            let literal = text(format, source).strip_prefix('"')?.strip_suffix('"')?;
+            // A numeric escape can introduce a format directive.
+            if literal.contains('\\') {
+                return None;
+            }
+            literal
+        }
+        "quoted_string" => parts(format)
+            .next()
+            .map_or("", |content| text(content, source)),
+        _ => return None,
+    };
+    match arguments.next() {
+        None if !literal.contains('%') => Some((
+            &REDUNDANT_SPRINTF,
+            "Consider using the string literal directly if only its contents matter.",
+        )),
+        Some(argument)
+            if literal == "%s"
+                && argument.kind() != "labeled_argument"
+                && arguments.next().is_none() =>
+        {
+            Some((
+                &REDUNDANT_SPRINTF,
+                "Consider using the string argument directly if only its contents matter.",
+            ))
+        }
+        _ => None,
+    }
+}
 
 fn recursive_bindings<'a>(definition: Node<'_>, source: &'a str) -> Vec<&'a str> {
     if !definition
@@ -560,6 +613,49 @@ fn field<'source>(node: Node<'_>, name: &str, source: &'source str) -> Option<&'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redundant_sprintf_requires_an_identity_format_and_standard_printf() {
+        let source = r#"let literal = Printf.sprintf "hello" (* expected *)
+let empty = Printf.sprintf "" (* expected *)
+let tagged = Stdlib.Printf.sprintf {tag|hello|tag} (* expected *)
+let one x = Printf.sprintf "%s" x (* expected *)
+let effect f = Printf.sprintf {|%s|} (f ()) (* expected *)
+let percent = Printf.sprintf "%%"
+let escaped = Printf.sprintf "\037d" 1
+let raw_percent = Printf.sprintf {|%%|}
+let quoted x = Printf.sprintf "%S" x
+let padded x = Printf.sprintf "%12s" x
+let partial = Printf.sprintf "%s"
+let combined x = Printf.sprintf "%s!" x
+let other = Format.sprintf "same"
+"#;
+        let shadow = r#"module Printf = struct let sprintf _ = "different" end
+let local = Printf.sprintf "hello"
+"#;
+        let opened = r#"open Alternate
+let local = Printf.sprintf "hello"
+"#;
+        let mut parser = parser_for(Language::Ocaml).unwrap();
+        for (name, input) in [("source", source), ("shadow", shadow), ("opened", opened)] {
+            let tree = parser.parse(input, None).unwrap();
+            assert!(!tree.root_node().has_error(), "{name}");
+            let mut findings = Vec::new();
+            inspect("format.ml", input, tree.root_node(), &mut findings);
+            let actual: Vec<_> = findings
+                .into_iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(REDUNDANT_SPRINTF.id))
+                .map(|hit| hit.location.range.start_line)
+                .collect();
+            let expected: Vec<_> = input
+                .lines()
+                .enumerate()
+                .filter(|(_, line)| line.ends_with("(* expected *)"))
+                .map(|(index, _)| index as u32 + 1)
+                .collect();
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
 
     #[test]
     fn checks_comparisons_that_only_test_whether_a_list_is_empty() {
