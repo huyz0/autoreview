@@ -3,7 +3,7 @@ use std::{collections::BTreeSet, ops::Range};
 use autoreview_schema::AgentFinding;
 use tree_sitter::{Node, Parser};
 
-use super::super::html;
+use super::super::{html, mask_spans};
 use super::{source_lines, Rule, Template, TOOL};
 
 pub(super) const RULE: Rule = Rule {
@@ -29,15 +29,7 @@ pub(super) fn inspect(
     {
         return Vec::new();
     }
-    let mut masked = source.as_bytes().to_vec();
-    for span in &template.masks {
-        for byte in &mut masked[span.clone()] {
-            if !matches!(*byte, b'\n' | b'\r') {
-                *byte = b' ';
-            }
-        }
-    }
-    let Ok(masked) = String::from_utf8(masked) else {
+    let Ok(masked) = String::from_utf8(mask_spans(source, &template.masks)) else {
         return Vec::new();
     };
     let Some(tree) = parser.parse(&masked, None) else {

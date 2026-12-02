@@ -2,6 +2,8 @@ mod django;
 mod document;
 mod erb;
 mod html;
+mod jsf;
+mod jsp;
 mod lex;
 
 use std::path::Path;
@@ -59,6 +61,12 @@ pub(super) const VUE_HTML: Rule = Rule {
     ..EJS_UNESCAPED
 };
 
+pub(super) const JVM_TEMPLATE_RULES: [&Rule; 3] = [
+    &jsp::EL_UNESCAPED,
+    &jsp::SPRING_EVAL,
+    &jsf::OUTPUT_ESCAPE_DISABLED,
+];
+
 #[derive(Clone, Copy)]
 enum Format {
     Ejs,
@@ -66,6 +74,8 @@ enum Format {
     Vue,
     Erb,
     Django,
+    Jsf,
+    Jsp,
 }
 
 impl Format {
@@ -74,6 +84,8 @@ impl Format {
             "ejs" => Some(Self::Ejs),
             "mustache" | "mst" => Some(Self::Mustache),
             "vue" => Some(Self::Vue),
+            "xhtml" => Some(Self::Jsf),
+            "jsp" => Some(Self::Jsp),
             "django" | "djhtml" => Some(Self::Django),
             "html" | "htm" if path.components().any(|part| part.as_os_str() == "templates") => {
                 Some(Self::Django)
@@ -133,6 +145,10 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         match format {
             Format::Vue => inspect_vue(path, &source, &mut html, &mut javascript, &mut review),
             Format::Django => review.findings.extend(django::inspect(path, &source, &mut html)),
+            Format::Jsf => review.findings.extend(jsf::inspect(path, &source)),
+            Format::Jsp => review
+                .findings
+                .extend(jsp::inspect(path, &source, &mut html)),
             Format::Erb => erb::inspect(
                 path,
                 &source,
@@ -171,7 +187,7 @@ fn inspect_server(
             &MUSTACHE_UNESCAPED,
             &MUSTACHE_SCRIPT_OUTPUT,
         ),
-        Format::Vue | Format::Erb | Format::Django => return,
+        Format::Vue | Format::Erb | Format::Django | Format::Jsf | Format::Jsp => return,
     };
     if let Some(offset) = tags.error {
         review.coverage.push(issue(
@@ -250,14 +266,7 @@ fn script_ranges(
     {
         return Vec::new();
     }
-    let mut masked = source.as_bytes().to_vec();
-    for span in masks {
-        for byte in &mut masked[span.clone()] {
-            if !matches!(*byte, b'\n' | b'\r') {
-                *byte = b' ';
-            }
-        }
-    }
+    let masked = mask_spans(source, masks);
     let Some(tree) = html_parser.parse(&masked, None) else {
         return Vec::new();
     };
@@ -271,6 +280,18 @@ fn script_ranges(
         ));
     }
     html::scripts(root, source)
+}
+
+fn mask_spans(source: &str, masks: &[std::ops::Range<usize>]) -> Vec<u8> {
+    let mut masked = source.as_bytes().to_vec();
+    for span in masks {
+        for byte in &mut masked[span.clone()] {
+            if !matches!(*byte, b'\n' | b'\r') {
+                *byte = b' ';
+            }
+        }
+    }
+    masked
 }
 
 fn inspect_vue(

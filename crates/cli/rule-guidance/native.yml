@@ -482,6 +482,15 @@ kotlin-rsa-key-size-below-2048: >-
 kotlin-commons-digest-weak-algorithm: >-
   Use a digest such as SHA-256 when the output needs collision resistance.
   Use keyed authentication when the recipient must verify the sender.
+jsp-unescaped-request-parameter: >-
+  Use JSTL c:out or the appropriate HTML escaping function for request
+  parameters rendered in ordinary JSP text or quoted text attributes.
+jsp-spring-eval-request-parameter: >-
+  Keep the Spring expression fixed and pass request values as data. Escaping
+  the result does not make request-derived expression text safe to evaluate.
+jsf-output-text-escape-disabled: >-
+  Retain the default Faces escaping for dynamic text. Use escaped or
+  deliberately sanitized markup when HTML output is required.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-
