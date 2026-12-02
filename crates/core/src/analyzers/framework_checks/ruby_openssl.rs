@@ -6,6 +6,7 @@ use super::{
     rails_config::defines_constant,
     ruby_syntax::{
         constant_path, import_applies, imports_library, literal_string, modifies_namespace,
+        stable_value,
     },
     text, Rule,
 };
@@ -162,49 +163,6 @@ fn invocation<'tree, 'source>(
         .filter(|child| !child.is_extra())
         .collect();
     Some((receiver, method, arguments))
-}
-
-fn stable_value<'tree>(value: Node<'tree>, site: Node<'tree>, source: &str) -> Node<'tree> {
-    if value.kind() != "identifier" {
-        return value;
-    }
-    let name = text(value, source);
-    let Some((body, statement)) = local_statement(site) else {
-        return value;
-    };
-    let is_reference = |node: Node<'_>| node.kind() == "identifier" && text(node, source) == name;
-    if descendants(statement).any(|node| node != value && is_reference(node)) {
-        return value;
-    }
-    let mut binding = None;
-    for previous in children(body).take_while(|child| *child != statement) {
-        let assigns = previous.kind() == "assignment"
-            && previous.child_by_field_name("left").is_some_and(|target| {
-                target.kind() == "identifier" && text(target, source) == name
-            });
-        if assigns && binding.is_none() {
-            binding = previous.child_by_field_name("right");
-        } else if descendants(previous).any(is_reference) {
-            return value;
-        }
-    }
-    binding.unwrap_or(value)
-}
-
-fn local_statement(site: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
-    for statement in std::iter::successors(Some(site), Node::parent) {
-        let body = statement.parent()?;
-        if matches!(body.kind(), "program" | "body_statement") {
-            return Some((body, statement));
-        }
-        if matches!(
-            body.kind(),
-            "block" | "do_block" | "block_body" | "lambda" | "then" | "else" | "rescue"
-        ) {
-            return None;
-        }
-    }
-    None
 }
 
 fn decimal(node: Node<'_>, source: &str) -> Option<u32> {

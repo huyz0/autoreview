@@ -926,6 +926,12 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+ruby-net-http-cleartext-request: >-
+  Use an HTTPS destination. Confirm that the service supports HTTPS before
+  changing the URI.
+ruby-open-uri-cleartext-request: >-
+  Use an HTTPS destination for downloads or an authenticated secure transfer
+  client for FTP resources.
 ruby-net-ftp-cleartext-login: >-
   Use SFTP or enable verified TLS for FTP before sending login information.
 ruby-net-telnet-cleartext-connection: >-

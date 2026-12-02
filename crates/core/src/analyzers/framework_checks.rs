@@ -22,6 +22,7 @@ mod rails_config;
 mod react;
 mod request_sinks;
 pub(super) mod route_policy;
+mod ruby_http;
 mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
@@ -183,6 +184,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(std::iter::once(&rails_config::LOGGING_RULE))
     .chain(ruby_openssl::RULES)
     .chain(ruby_transport::RULES)
+    .chain(ruby_http::RULES)
     .chain(request_sinks::rules())
     .chain(python::RULES.iter().copied())
     .chain(c_checks::RULES)
@@ -294,6 +296,7 @@ pub fn review_framework_checks(
                 ));
                 findings.extend(rails_config::inspect_logging(path, source, syntax));
                 findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
+                findings.extend(ruby_http::inspect(path, source, syntax));
                 findings.extend(ruby_transport::inspect(
                     path,
                     source,

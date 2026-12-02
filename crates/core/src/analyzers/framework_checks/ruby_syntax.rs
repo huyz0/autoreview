@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use tree_sitter::Node;
 
 use super::{children, descendants, rails_config::defines_constant, text};
@@ -48,6 +50,8 @@ pub(super) fn modifies_namespace(root: Node<'_>, source: &str, namespace: &str) 
                 "class" | "module" => node.child_by_field_name("name"),
                 "assignment" | "operator_assignment" => node.child_by_field_name("left"),
                 "singleton_method" => node.child_by_field_name("object"),
+                "singleton_class" => node.child_by_field_name("value"),
+                "call" => return changes_constant(node, source, namespace),
                 "method" => {
                     return node
                         .child_by_field_name("name")
@@ -55,13 +59,59 @@ pub(super) fn modifies_namespace(root: Node<'_>, source: &str, namespace: &str) 
                 }
                 _ => None,
             };
-            target.is_some_and(|target| {
-                let spelling = text(target, source).trim_start_matches("::");
-                spelling
-                    .strip_prefix(namespace)
-                    .is_some_and(|tail| tail.trim_start().starts_with("::"))
-            })
+            target.is_some_and(|target| in_namespace(text(target, source), namespace))
         })
+}
+
+fn in_namespace(spelling: &str, namespace: &str) -> bool {
+    let spelling = spelling.trim_start_matches("::");
+    spelling == namespace
+        || spelling
+            .strip_prefix(namespace)
+            .is_some_and(|tail| tail.trim_start().starts_with("::"))
+}
+
+fn changes_constant(call: Node<'_>, source: &str, namespace: &str) -> bool {
+    let Some(receiver) = call.child_by_field_name("receiver") else {
+        return false;
+    };
+    let method = call
+        .child_by_field_name("method")
+        .map(|name| text(name, source));
+    if in_namespace(text(receiver, source), namespace)
+        && matches!(
+            method,
+            Some(
+                "const_set"
+                    | "remove_const"
+                    | "class_eval"
+                    | "module_eval"
+                    | "define_method"
+                    | "define_singleton_method"
+                    | "prepend"
+                    | "extend"
+                    | "include"
+                    | "send"
+                    | "public_send"
+                    | "__send__"
+            )
+        )
+    {
+        return true;
+    }
+    if matches!(method, Some("const_set" | "remove_const"))
+        && constant_path(receiver, &["Object"], source)
+    {
+        return call
+            .child_by_field_name("arguments")
+            .and_then(|args| children(args).find(|argument| !argument.is_extra()))
+            .is_some_and(|name| {
+                literal_string(name, source) == Some(namespace)
+                    || name.kind() == "simple_symbol"
+                        && text(name, source).strip_prefix(':') == Some(namespace)
+            });
+    }
+    false
 }
 
 pub(super) fn constant_path(node: Node<'_>, expected: &[&str], source: &str) -> bool {
@@ -100,4 +150,75 @@ pub(super) fn literal_string<'source>(
         .strip_prefix(delimiter)?
         .strip_suffix(delimiter)
         .filter(|value| !value.is_empty())
+}
+pub(super) fn stable_value<'tree>(
+    value: Node<'tree>,
+    site: Node<'tree>,
+    source: &str,
+) -> Node<'tree> {
+    if value.kind() != "identifier" {
+        return value;
+    }
+    let name = text(value, source);
+    let Some((body, statement)) = local_statement(site) else {
+        return value;
+    };
+    let is_reference = |node: Node<'_>| node.kind() == "identifier" && text(node, source) == name;
+    if descendants(statement).any(|node| node != value && is_reference(node)) {
+        return value;
+    }
+    let mut binding = None;
+    for previous in children(body).take_while(|child| *child != statement) {
+        let assigns = previous.kind() == "assignment"
+            && previous.child_by_field_name("left").is_some_and(|target| {
+                target.kind() == "identifier" && text(target, source) == name
+            });
+        if assigns && binding.is_none() {
+            binding = previous.child_by_field_name("right");
+        } else if descendants(previous).any(is_reference) {
+            return value;
+        }
+    }
+    binding.unwrap_or(value)
+}
+
+fn local_statement(site: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+    for statement in std::iter::successors(Some(site), Node::parent) {
+        let body = statement.parent()?;
+        if matches!(body.kind(), "program" | "body_statement") {
+            return Some((body, statement));
+        }
+        if matches!(
+            body.kind(),
+            "block" | "do_block" | "block_body" | "lambda" | "then" | "else" | "rescue"
+        ) {
+            return None;
+        }
+    }
+    None
+}
+
+pub(super) fn remote_host(host: &str) -> bool {
+    if let Ok(address) = host.parse::<IpAddr>() {
+        let address = match address {
+            IpAddr::V6(ipv6) => ipv6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(address),
+            IpAddr::V4(_) => address,
+        };
+        return !address.is_loopback() && !address.is_unspecified();
+    }
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    host.contains('.')
+        && !host.ends_with(".localhost")
+        && host != "localhost.localdomain"
+        && host
+            .rsplit_once('.')
+            .is_some_and(|(_, suffix)| suffix.bytes().any(|byte| byte.is_ascii_alphabetic()))
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
 }

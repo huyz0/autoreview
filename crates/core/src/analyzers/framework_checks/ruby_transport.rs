@@ -1,4 +1,4 @@
-use std::{collections::HashSet, net::IpAddr};
+use std::collections::HashSet;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
@@ -7,6 +7,7 @@ use super::{
     children, descendants, location,
     ruby_syntax::{
         constant_path, import_applies, imports_library, literal_string, modifies_namespace,
+        remote_host,
     },
     text, Rule,
 };
@@ -52,9 +53,6 @@ pub(super) fn inspect(
         } else if imports_library(node, source, "net/telnet") {
             telnet_imports.push(node);
         } else if let Some(receiver) = node.child_by_field_name("receiver") {
-            if changes_net_library(node, receiver, source) {
-                return Vec::new();
-            }
             calls.push((node, receiver));
         }
     }
@@ -239,49 +237,6 @@ fn direct_telnet_target(args: &[Node<'_>], source: &str) -> bool {
         }
     }
     remote
-}
-
-fn remote_host(host: &str) -> bool {
-    if let Ok(address) = host.parse::<IpAddr>() {
-        return !address.is_loopback() && !address.is_unspecified();
-    }
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    host.contains('.')
-        && !host.ends_with(".localhost")
-        && host != "localhost.localdomain"
-        && host
-            .rsplit_once('.')
-            .is_some_and(|(_, suffix)| suffix.bytes().any(|byte| byte.is_ascii_alphabetic()))
-        && host.split('.').all(|label| {
-            !label.is_empty()
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-}
-
-fn changes_net_library(call: Node<'_>, receiver: Node<'_>, source: &str) -> bool {
-    let name = call
-        .child_by_field_name("method")
-        .map(|name| text(name, source));
-    matches!(
-        name,
-        Some(
-            "const_set"
-                | "remove_const"
-                | "class_eval"
-                | "module_eval"
-                | "define_method"
-                | "define_singleton_method"
-                | "prepend"
-                | "extend"
-                | "include"
-        )
-    ) && (constant_path(receiver, &["Net"], source)
-        || constant_path(receiver, &["Net", "FTP"], source)
-        || constant_path(receiver, &["Net", "Telnet"], source))
 }
 
 #[cfg(test)]
