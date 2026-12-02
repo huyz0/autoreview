@@ -65,6 +65,21 @@ pub(in crate::analyzers) fn is_test_item(node: Node<'_>, text: &str) -> bool {
     })
 }
 
+pub(super) fn direct_result_call<'t>(source: &Source<'t, '_>, node: Node<'t>) -> Option<Node<'t>> {
+    match node.kind() {
+        "try_expression" => node.named_child(0),
+        "call_expression" => {
+            let (receiver, method) = method_call(node)?;
+            matches!(
+                (source.text(method), arguments(node).count()),
+                ("unwrap", 0) | ("expect", 1)
+            )
+            .then_some(receiver)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn arguments(call: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     call.child_by_field_name("arguments")
         .into_iter()
@@ -353,6 +368,7 @@ fn known_crate(name: &str) -> bool {
             | "mockall"
             | "reqwest"
             | "native_tls"
+            | "openssl"
             | "tracing"
             | "tempfile"
             | "rustls"

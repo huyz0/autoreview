@@ -3,6 +3,7 @@ mod collections;
 mod design;
 mod mocking;
 mod panics;
+mod reqwest_headers;
 mod select_io;
 mod sql;
 pub(super) mod syntax;
@@ -45,6 +46,7 @@ impl RustReviewRule {
             ],
             "rust-tokio-select-restarts-read-exact" => &["concurrency.cancellation-safety"],
             "rust-tls-invalid-certificates" | "rust-tls-invalid-hostnames" => &["transport.tls"],
+            "rust-reqwest-authorization-header-not-sensitive" => &["secrets.redaction"],
             _ => &[],
         }
     }
@@ -70,7 +72,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
         .chain(test_state::RULES)
         .chain(tls::RULES)
         .copied()
-        .chain(std::iter::once(&select_io::RULE))
+        .chain([&select_io::RULE, &reqwest_headers::RULE])
 }
 
 struct Review<'tree, 'text> {
@@ -174,6 +176,7 @@ fn analyze_file(path: &str, text: &str) -> Vec<AgentFinding> {
         select_io::check(&mut review, node);
         test_state::check(&mut review, node);
         tls::check(&mut review, node);
+        reqwest_headers::check(&mut review, node);
     }
     review.findings
 }

@@ -158,6 +158,10 @@ rust-timeout-consumes-join-handle: >-
   When a spawned request worker has a fixed time budget, pass the remaining duration
   and &mut handle to timeout. If it expires, request cancellation and await the
   handle when cleanup must finish before returning.
+rust-reqwest-authorization-header-not-sensitive: >-
+  Mark the Authorization HeaderValue sensitive with set_sensitive(true)
+  before inserting or appending it to the header map. Keep the raw value
+  out of log formatting that bypasses HeaderValue's Debug implementation.
 rust-tls-invalid-certificates: >-
   For a service with a private CA, add that CA to the client's trusted roots and keep
   normal chain verification enabled. Test a connection using the expected CA and
