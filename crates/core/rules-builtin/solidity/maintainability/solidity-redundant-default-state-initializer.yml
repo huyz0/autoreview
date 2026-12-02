@@ -1,0 +1,37 @@
+id: solidity-redundant-default-state-initializer
+language: Solidity
+category: maintainability
+severity: info
+message: This mutable state variable explicitly initializes to Solidity's default value.
+metadata:
+  subcategory: [maintainability.redundancy]
+  references:
+    - https://docs.soliditylang.org/en/latest/control-structures.html#scoping-and-declarations
+    - https://docs.soliditylang.org/en/latest/contracts.html#constructors
+note: Omit the initializer when the implicit default communicates intent. Keep any initializer that documents a deliberate contract convention.
+rule:
+  all:
+    - kind: state_variable_declaration
+    - has:
+        field: type
+        kind: type_name
+        has: {kind: primitive_type}
+    - inside:
+        stopBy: end
+        all:
+          - kind: contract_declaration
+          - regex: '^contract\s'
+          - not:
+              has:
+                any:
+                  - kind: inheritance_specifier
+                  - kind: layout_specifier
+    - not:
+        follows:
+          kind: state_variable_declaration
+          stopBy: end
+    - any:
+        - regex: '^u?int[0-9]*\s+(?:(?:private|internal|public)\s+)?[A-Za-z_]\w*\s*=\s*0\s*;$'
+        - regex: '^bool\s+(?:(?:private|internal|public)\s+)?[A-Za-z_]\w*\s*=\s*false\s*;$'
+        - regex: >-
+            ^(?:bytes|string)\s+(?:(?:private|internal|public)\s+)?[A-Za-z_]\w*\s*=\s*(?:""|'')\s*;$
