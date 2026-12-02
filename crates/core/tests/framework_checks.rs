@@ -4135,6 +4135,55 @@ verify(incoming, runtimeKey, { ignoreExpiration: true });
 }
 
 #[test]
+fn node_jwt_package_options_prove_package_identity_and_literal_semantics() {
+    let source = r#"
+const jwt = require("jsonwebtoken");
+const { decode } = require("jwt-simple");
+const key = "fixture-signing-key-never-echo";
+jwt.sign(payload, key); // signing
+jwt.sign(payload, "fixture-header-key-never-echo", { header: { alg: "HS384" } }); // signing
+jwt.sign(payload, key, { algorithm: "RS256", header: { alg: "HS256" } }); // signing
+jwt.sign(payload, key, (error, value) => finish(error, value)); // signing
+jwt.sign(payload, key, { algorithm: "HS256", header: { alg: "RS256" } });
+jwt.sign(payload, key, { algorithm: "none" });
+jwt.sign(payload, key, { header: runtimeHeader });
+jwt.sign(payload, key, ...runtimeSigningOptions);
+jwt.verify(incoming, key);
+jwt.sign(payload, "-----BEGIN PRIVATE KEY-----");
+jwt.sign(payload, process.env.JWT_KEY);
+decode(incoming, runtimeKey, true); // verification
+const accidentallyString = "false";
+decode(incoming, runtimeKey, accidentallyString); // verification
+decode(incoming, runtimeKey, false);
+decode(incoming, runtimeKey, "");
+decode(incoming, runtimeKey, configuredFlag);
+decode(incoming, runtimeKey, false, "HS256");
+function locallyDefined(decode) { return decode(incoming, runtimeKey, true); }
+"#;
+    let found = scan(&[("tokens.js", source)], &["tokens.js"]);
+    for (id, marker) in [
+        ("node-jsonwebtoken-hardcoded-signing-key", "// signing"),
+        ("node-jwt-simple-verification-disabled", "// verification"),
+    ] {
+        let mut actual: Vec<_> = found
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+            .map(|finding| finding.location.range.start_line)
+            .collect();
+        actual.sort_unstable();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| line.ends_with(marker).then_some(index as u32 + 1))
+            .collect();
+        assert_eq!(actual, expected, "{id}");
+    }
+    assert!(!serde_json::to_string(&found)
+        .unwrap()
+        .contains("never-echo"));
+}
+
+#[test]
 fn node_crypto_and_spawn_checks_resolve_aliases_and_keep_secrets_out_of_evidence() {
     let source = r#"
 import crypto from "node:crypto";

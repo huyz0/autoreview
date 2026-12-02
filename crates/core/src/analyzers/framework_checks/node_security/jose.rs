@@ -1,7 +1,7 @@
 use super::{
     argument, children, is_hmac_algorithm, is_shared_key, jwt_algorithms, literal_property,
-    location, resolve_scalar, string_literal, uses_symmetric_jwt_algorithms, AgentFinding,
-    BindingWrites, CallSite, Node, NodeCalls, Rule, SensitiveExcerpts, SESSION_SECRET,
+    resolve_scalar, string_literal, uses_symmetric_jwt_algorithms, AgentFinding, BindingWrites,
+    CallSite, Node, NodeCalls, Rule, SensitiveExcerpts, SESSION_SECRET,
 };
 
 const MODULES: &[&str] = &["jose"];
@@ -68,6 +68,12 @@ pub(super) fn inspect<'t>(
         let mut finding = site.finding(&UNSECURED_VERIFY, key, "CWE-347");
         finding.location.snippet = "JOSE JWT verification key".into();
         finding.related_locations = None;
+        if resolved != key {
+            site.related_setting(&mut finding, resolved, "JOSE verification key origin");
+        }
+        if let Some(options) = options {
+            site.related_setting(&mut finding, options, "JOSE verification options");
+        }
         return Some(finding);
     }
     if algorithms.is_some_and(|value| !uses_symmetric_jwt_algorithms(value, source)) {
@@ -96,13 +102,7 @@ pub(super) fn inspect<'t>(
     if !is_shared_key(value) || value.contains("-----BEGIN") {
         return None;
     }
-    let origin = location(site.path, literal, source);
-    sensitive.add(site.path, origin.range);
-    let mut finding = site.finding(&HARDCODED_KEY, site.call, "CWE-798");
-    if let Some(related) = &mut finding.related_locations {
-        related.push(origin);
-    }
-    Some(finding)
+    Some(site.hardcoded_jwt_key(&HARDCODED_KEY, literal, options, sensitive))
 }
 
 fn hmac_signing_options(options: Node<'_>, source: &str) -> Option<bool> {

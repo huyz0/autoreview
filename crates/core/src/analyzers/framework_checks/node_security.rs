@@ -1,4 +1,5 @@
 mod jose;
+mod jwt_packages;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
@@ -95,13 +96,21 @@ pub(super) const RULES: &[&Rule] = &[
     &JWT_SECRET,
     &jose::HARDCODED_KEY,
     &jose::UNSECURED_VERIFY,
+    &jwt_packages::HARDCODED_SIGNING_KEY,
+    &jwt_packages::DISABLED_VERIFICATION,
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
     &SPAWN_SHELL,
 ];
 const SECRET_MODULES: &[&str] = &["express-session", "express-jwt"];
-const TRACKED_SECURITY_MODULES: &[&str] = &["express-session", "express-jwt", "jose"];
+const TRACKED_SECURITY_MODULES: &[&str] = &[
+    "express-session",
+    "express-jwt",
+    "jose",
+    "jsonwebtoken",
+    "jwt-simple",
+];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
     "express-session",
@@ -120,11 +129,18 @@ pub(super) fn inspect(
 ) -> Vec<AgentFinding> {
     let inspect_secrets = SECRET_MODULES.iter().any(|module| source.contains(module));
     let inspect_jose = source.contains("jose");
-    if !inspect_secrets && !inspect_jose && !MODULES.iter().any(|module| source.contains(module)) {
+    let inspect_jwt_packages = jwt_packages::MODULES
+        .iter()
+        .any(|module| source.contains(module));
+    if !inspect_secrets
+        && !inspect_jose
+        && !inspect_jwt_packages
+        && !MODULES.iter().any(|module| source.contains(module))
+    {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
-    let writes = (inspect_secrets || inspect_jose)
+    let writes = (inspect_secrets || inspect_jose || inspect_jwt_packages)
         .then(|| BindingWrites::new(root, &calls, TRACKED_SECURITY_MODULES));
     let mut findings = Vec::new();
     for call in descendants(root).filter(|node| node.kind() == "call_expression") {
@@ -135,6 +151,9 @@ pub(super) fn inspect(
             }
             if inspect_jose {
                 findings.extend(jose::inspect(&site, &calls, writes, sensitive));
+            }
+            if inspect_jwt_packages {
+                findings.extend(jwt_packages::inspect(&site, &calls, writes, sensitive));
             }
         }
         let Some(api) = calls.resolve(call, MODULES) else {
@@ -418,6 +437,36 @@ impl<'t> CallSite<'t, '_> {
             }
         }
         finding
+    }
+
+    fn hardcoded_jwt_key(
+        &self,
+        rule: &Rule,
+        literal: Node<'_>,
+        options: Option<Node<'_>>,
+        sensitive: &mut SensitiveExcerpts,
+    ) -> AgentFinding {
+        let origin = location(self.path, literal, self.source);
+        sensitive.add(self.path, origin.range);
+        let mut finding = self.finding(rule, self.call, "CWE-798");
+        if let Some(related) = &mut finding.related_locations {
+            related.push(origin);
+        }
+        if let Some(options) =
+            options.filter(|node| !self.call.byte_range().contains(&node.start_byte()))
+        {
+            self.related_setting(&mut finding, options, "JWT signing or verification options");
+        }
+        finding
+    }
+
+    fn related_setting(&self, finding: &mut AgentFinding, node: Node<'_>, description: &str) {
+        let mut related = location(self.path, node, self.source);
+        related.snippet = description.into();
+        finding
+            .related_locations
+            .get_or_insert_with(Vec::new)
+            .push(related);
     }
 
     fn report_flags(

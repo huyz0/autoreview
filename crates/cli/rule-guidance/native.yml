@@ -471,6 +471,12 @@ jose-jwt-hardcoded-symmetric-key: >-
 jose-jwt-unsecured-verification: >-
   Use the issuer's trusted verification key and pin the allowed signed algorithms
   before trusting JWT claims for authentication.
+node-jsonwebtoken-hardcoded-signing-key: >-
+  Load the symmetric signing key from a configured secret store and coordinate
+  rotation with token consumers.
+node-jwt-simple-verification-disabled: >-
+  Keep verification enabled and pass the expected signing algorithm in the
+  algorithm argument. Verify the signature before using JWT claims.
 node-legacy-cipher-with-derived-iv: >-
   Derive the key independently from the IV. Use createCipheriv or createDecipheriv
   with an explicit nonce and review the format migration for existing encrypted data.
