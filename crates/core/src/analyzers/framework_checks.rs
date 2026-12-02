@@ -53,6 +53,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::REVERSE_PROXY_DIRECTOR_RULE,
         &go_cancel::HTTP_REQUEST_DECOMPRESSION_RULE,
         &go_cancel::FILESYSTEM_PATH_RULE,
+        &go_cancel::THIRD_PARTY_SEND,
         &go_cancel::TEMPLATE_RULE,
         &go_cancel::LITERAL_CONDITION,
         &go_cancel::REPEATED_ELSE_IF,

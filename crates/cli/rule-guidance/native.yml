@@ -1313,3 +1313,6 @@ go-reverse-proxy-director-configured: >-
 go-filesystem-path-join-windows-semantics: >-
   Use filepath.Join to build the native path passed to the OS so Windows drive roots and UNC shares
   survive path cleaning.
+go-third-party-http-client-cleartext-request: >-
+  Use an HTTPS destination with GoRequest or GRequests so the HTTP client can protect and
+  authenticate the connection in transit.

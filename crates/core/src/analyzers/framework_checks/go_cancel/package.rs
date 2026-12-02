@@ -20,6 +20,18 @@ pub(super) fn package_alias<'a>(file: &'a File, path: &str, default: &'a str) ->
     import_alias(file.root(), &file.source, path, default)
 }
 
+pub(super) fn package_dot_import(file: &File, path: &str) -> bool {
+    descendants(file.root())
+        .filter(|node| node.kind() == "import_spec")
+        .any(|node| {
+            node.child_by_field_name("name")
+                .is_some_and(|name| text(name, &file.source) == ".")
+                && node.child_by_field_name("path").is_some_and(|import| {
+                    text(import, &file.source).trim_matches(['"', '`']) == path
+                })
+        })
+}
+
 pub(super) fn import_alias<'a>(
     root: Node<'_>,
     source: &'a str,

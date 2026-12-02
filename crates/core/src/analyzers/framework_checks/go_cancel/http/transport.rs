@@ -1,8 +1,15 @@
+mod third_party;
+
+pub(in crate::analyzers::framework_checks::go_cancel) use third_party::findings as third_party_findings;
+pub(in crate::analyzers::framework_checks) use third_party::RULE as THIRD_PARTY_SEND;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::super::{children, descendants, grpc_target, location, text, Rule};
-use super::super::package::{declaration_names, local_names, package_alias, File};
+use super::super::package::{
+    declaration_names, local_names, package_alias, package_dot_import, File,
+};
 use super::super::package_calls::{selector, string};
 use super::qualified;
 
@@ -57,6 +64,12 @@ pub(in crate::analyzers::framework_checks::go_cancel) fn findings(
 }
 
 fn has_opaque_http_defaults(file: &File) -> bool {
+    if !file.source.contains("DefaultClient") && !file.source.contains("DefaultTransport") {
+        return false;
+    }
+    if package_dot_import(file, "net/http") {
+        return true;
+    }
     let Some(alias) = package_alias(file, "net/http", "http") else {
         return false;
     };

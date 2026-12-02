@@ -35,7 +35,7 @@ pub(super) use decompression::RULE as HTTP_REQUEST_DECOMPRESSION_RULE;
 pub(super) use filesystem_path::RULE as FILESYSTEM_PATH_RULE;
 pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
 pub(super) use http::RULE as HTTP_RULE;
-pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND};
+pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND, THIRD_PARTY_SEND};
 pub(super) use jwt::RULE as JWT_RULE;
 pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
@@ -102,6 +102,7 @@ fn package_findings(
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
             findings.extend(http::transport_findings(file, peers));
+            findings.extend(http::third_party_transport_findings(file, peers));
             findings.extend(decompression::findings(file, peers));
             findings.extend(filesystem_path::findings(file));
             if supports_rewrite {

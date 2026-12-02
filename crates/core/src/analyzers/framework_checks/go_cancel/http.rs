@@ -1,7 +1,8 @@
 mod transport;
 pub(super) use transport::findings as transport_findings;
+pub(super) use transport::third_party_findings as third_party_transport_findings;
 pub(in crate::analyzers::framework_checks) use transport::{
-    CONSTRUCT as CLEARTEXT_CONSTRUCTOR, SEND as CLEARTEXT_SEND,
+    CONSTRUCT as CLEARTEXT_CONSTRUCTOR, SEND as CLEARTEXT_SEND, THIRD_PARTY_SEND,
 };
 
 use autoreview_schema::AgentFinding;
