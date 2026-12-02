@@ -38,6 +38,38 @@ pub(in crate::analyzers) const AWS_SQS_WILDCARD_PRINCIPAL: Rule = Rule {
     ..AWS_SQS_WILDCARD_ACTION
 };
 
+pub(in crate::analyzers) const AWS_ECR_WILDCARD_PRINCIPAL: Rule = Rule {
+    id: "terraform-aws-ecr-repository-policy-wildcard-principal",
+    title: "Private ECR repository policy Allow uses a wildcard principal",
+    reference: "https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policies.html",
+    enabled_by: "Terraform private ECR repository policies",
+    ..AWS_SQS_WILDCARD_PRINCIPAL
+};
+
+pub(in crate::analyzers) const AWS_GLACIER_WILDCARD_PRINCIPAL: Rule = Rule {
+    id: "terraform-aws-glacier-vault-policy-wildcard-principal",
+    title: "Glacier vault policy Allow uses a wildcard principal",
+    reference: "https://docs.aws.amazon.com/amazonglacier/latest/dev/vault-access-policy.html",
+    enabled_by: "Terraform Amazon Glacier vault access policies",
+    ..AWS_SQS_WILDCARD_PRINCIPAL
+};
+
+pub(in crate::analyzers) const AWS_KMS_WILDCARD_PRINCIPAL: Rule = Rule {
+    id: "terraform-aws-kms-key-policy-wildcard-principal",
+    title: "KMS key policy grants all key actions to a wildcard principal",
+    reference: "https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-overview.html",
+    enabled_by: "Terraform AWS KMS key and key policy resources",
+    ..AWS_SQS_WILDCARD_PRINCIPAL
+};
+
+pub(in crate::analyzers) const AWS_TRUST_WILDCARD_PRINCIPAL: Rule = Rule {
+    id: "terraform-aws-iam-role-trust-wildcard-principal",
+    title: "IAM role trust policy allows AssumeRole for a wildcard AWS principal",
+    reference: "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_principal.html",
+    enabled_by: "Terraform AWS IAM role trust policies",
+    ..AWS_SQS_WILDCARD_PRINCIPAL
+};
+
 pub(super) fn policy_document(
     path: &str,
     source: &Source<'_>,
@@ -181,7 +213,7 @@ pub(super) fn sqs_policy(
                     &AWS_SQS_WILDCARD_ACTION,
                 ));
             }
-            if principal_wildcard && actions.contains(is_sqs_action) {
+            if principal_wildcard.is_wildcard() && actions.contains(is_sqs_action) {
                 findings.push(sqs_finding(
                     path,
                     resource,
@@ -191,17 +223,18 @@ pub(super) fn sqs_policy(
             }
         }
     } else if let Some(text) = source.static_document_text(policy.value) {
-        let Ok(document) = serde_json::from_str::<LiteralPolicy<SqsStatement>>(&text) else {
+        let Ok(document) = serde_json::from_str::<LiteralPolicy<ResourcePolicyStatement>>(&text)
+        else {
             return;
         };
         let mut action = false;
         let mut principal = false;
         for entry in document.statement.into_vec() {
-            let SqsStatement::Valid(entry) = entry else {
+            let ResourcePolicyStatement::Valid(entry) = entry else {
                 continue;
             };
             if entry.effect.as_deref() != Some("Allow")
-                || entry.condition
+                || entry.condition != Condition::Absent
                 || entry.not_action
                 || entry.not_principal
             {
@@ -210,14 +243,14 @@ pub(super) fn sqs_policy(
             let (Some(actions), Some(principals)) = (entry.action, entry.principal) else {
                 continue;
             };
-            let Some(principal_wildcard) = principals.wildcard() else {
+            let Some(principal_wildcard) = principals.scope() else {
                 continue;
             };
             if !actions.valid_literals() {
                 continue;
             }
             action |= actions.contains(is_sqs_wildcard_action);
-            principal |= principal_wildcard && actions.contains(is_sqs_action);
+            principal |= principal_wildcard.is_wildcard() && actions.contains(is_sqs_action);
         }
         for (hit, rule) in [
             (action, &AWS_SQS_WILDCARD_ACTION),
@@ -228,6 +261,304 @@ pub(super) fn sqs_policy(
             }
         }
     }
+}
+
+enum ResourcePolicy<'a> {
+    Ecr(Option<String>),
+    Glacier(&'a str),
+    Kms,
+    RoleTrust,
+}
+
+impl ResourcePolicy<'_> {
+    fn rule(&self) -> &'static Rule {
+        match self {
+            Self::Ecr(_) => &AWS_ECR_WILDCARD_PRINCIPAL,
+            Self::Glacier(_) => &AWS_GLACIER_WILDCARD_PRINCIPAL,
+            Self::Kms => &AWS_KMS_WILDCARD_PRINCIPAL,
+            Self::RoleTrust => &AWS_TRUST_WILDCARD_PRINCIPAL,
+        }
+    }
+
+    fn allows_condition(&self, condition: Condition) -> bool {
+        condition == Condition::Absent
+            || (matches!(self, Self::RoleTrust) && condition == Condition::Empty)
+    }
+
+    fn matches(
+        &self,
+        principal: PrincipalScope,
+        actions: &Values,
+        resources: Option<&Values>,
+    ) -> bool {
+        if !principal.is_wildcard() || !actions.valid_literals() {
+            return false;
+        }
+        match self {
+            Self::Ecr(repository) => {
+                actions.contains(|action| service_action(action, "ecr", ECR_REPOSITORY_ACTIONS))
+                    && resources.is_none_or(|values| {
+                        values.contains(|arn| {
+                            arn == "*"
+                                || repository.as_deref().is_some_and(|name| {
+                                    service_resource_name(arn, "ecr", "repository/") == Some(name)
+                                })
+                        })
+                    })
+            }
+            Self::Glacier(vault) => {
+                actions.contains(|action| service_action(action, "glacier", GLACIER_VAULT_ACTIONS))
+                    && resources.is_some_and(|values| {
+                        values.contains(|arn| {
+                            service_resource_name(arn, "glacier", "vaults/") == Some(vault)
+                        })
+                    })
+            }
+            Self::Kms => {
+                actions.contains(|value| value == "*" || value.eq_ignore_ascii_case("kms:*"))
+                    && resources.is_some_and(Values::contains_wildcard)
+            }
+            Self::RoleTrust => {
+                principal == PrincipalScope::AllAws
+                    && resources.is_none()
+                    && actions.all(|value| value.eq_ignore_ascii_case("sts:AssumeRole"))
+            }
+        }
+    }
+}
+
+pub(super) fn wildcard_resource_principal(
+    path: &str,
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let vault_name;
+    let target = match kind {
+        "aws_ecr_repository_policy" => ResourcePolicy::Ecr(
+            source
+                .field(resource.body, "repository")
+                .and_then(|field| source.string(field.value)),
+        ),
+        "aws_glacier_vault" => {
+            let Some(name) = source
+                .field(resource.body, "name")
+                .and_then(|field| source.string(field.value))
+            else {
+                return;
+            };
+            vault_name = name;
+            ResourcePolicy::Glacier(&vault_name)
+        }
+        "aws_kms_key" | "aws_kms_key_policy" => ResourcePolicy::Kms,
+        "aws_iam_role" => ResourcePolicy::RoleTrust,
+        _ => return,
+    };
+    let attribute = match &target {
+        ResourcePolicy::Glacier(_) => "access_policy",
+        ResourcePolicy::RoleTrust => "assume_role_policy",
+        _ => "policy",
+    };
+    let Some(policy) = source.field(resource.body, attribute) else {
+        return;
+    };
+    let locations: Vec<_> = if let Some(document) = source.call_argument(policy.value, "jsonencode")
+    {
+        let fields = source.map_fields(document);
+        if !has_direct_unique_fields(source, &fields) {
+            return;
+        }
+        encoded_statements(source, &fields)
+            .into_iter()
+            .filter_map(|entry| encoded_wildcard_resource_principal(source, entry, &target))
+            .collect()
+    } else if let Some(text) = source.static_document_text(policy.value) {
+        let Ok(document) = serde_json::from_str::<LiteralPolicy<ResourcePolicyStatement>>(&text)
+        else {
+            return;
+        };
+        document
+            .statement
+            .into_vec()
+            .iter()
+            .any(|entry| {
+                let ResourcePolicyStatement::Valid(entry) = entry else {
+                    return false;
+                };
+                if entry.effect.as_deref() != Some("Allow")
+                    || !target.allows_condition(entry.condition)
+                    || entry.not_action
+                    || entry.not_principal
+                    || entry.not_resource
+                {
+                    return false;
+                }
+                let (Some(actions), Some(principal)) = (
+                    &entry.action,
+                    entry.principal.as_ref().and_then(LiteralPrincipal::scope),
+                ) else {
+                    return false;
+                };
+                let resources = match &entry.resource {
+                    Some(value) => match serde_json::from_value::<Values>(value.clone()) {
+                        Ok(values) if values.valid_literals() => Some(values),
+                        _ => return false,
+                    },
+                    None => None,
+                };
+                target.matches(principal, actions, resources.as_ref())
+            })
+            .then_some(policy.site)
+            .into_iter()
+            .collect()
+    } else {
+        return;
+    };
+    let message = if matches!(target, ResourcePolicy::RoleTrust) {
+        "Name the accounts or roles that need to assume this role and apply conditions appropriate to the trust relationship."
+    } else {
+        "Name the intended AWS accounts, roles, or services. Review any other policies that affect access to this resource."
+    };
+    for site in locations {
+        findings.push(resource_finding(
+            target.rule(),
+            path,
+            resource,
+            site,
+            "wildcard principal",
+            message,
+        ));
+    }
+}
+
+fn encoded_wildcard_resource_principal<'t>(
+    source: &Source<'_>,
+    entry: Node<'t>,
+    target: &ResourcePolicy<'_>,
+) -> Option<Node<'t>> {
+    let fields = source.map_fields(entry);
+    if !has_direct_unique_fields(source, &fields) {
+        return None;
+    }
+    let field = |name| unique_field(source, &fields, name);
+    if field("Effect")
+        .and_then(|effect| source.string(effect.value))
+        .as_deref()
+        != Some("Allow")
+        || ["NotAction", "NotPrincipal", "NotResource"]
+            .iter()
+            .any(|name| field(name).is_some())
+    {
+        return None;
+    }
+    let condition = match field("Condition") {
+        None => Condition::Absent,
+        Some(field)
+            if source.is_object(field.value) && source.map_fields(field.value).is_empty() =>
+        {
+            Condition::Empty
+        }
+        _ => Condition::Other,
+    };
+    if !target.allows_condition(condition) {
+        return None;
+    }
+    let action = literal_hcl_values(source, field("Action")?.value)?;
+    let principal = field("Principal")?;
+    let scope = literal_hcl_principal(source, principal.value)?;
+    let resources = match field("Resource") {
+        Some(field) => Some(literal_hcl_values(source, field.value)?),
+        None => None,
+    };
+    target
+        .matches(scope, &action, resources.as_ref())
+        .then_some(principal.site)
+}
+
+const ECR_REPOSITORY_ACTIONS: &[&str] = &[
+    "BatchCheckLayerAvailability",
+    "BatchDeleteImage",
+    "BatchGetImage",
+    "CompleteLayerUpload",
+    "DeleteLifecyclePolicy",
+    "DeleteRepository",
+    "DeleteRepositoryPolicy",
+    "DescribeImageScanFindings",
+    "DescribeImages",
+    "DescribeRepositories",
+    "GetDownloadUrlForLayer",
+    "GetLifecyclePolicy",
+    "GetLifecyclePolicyPreview",
+    "GetRepositoryPolicy",
+    "InitiateLayerUpload",
+    "ListImages",
+    "ListTagsForResource",
+    "PutImage",
+    "PutImageScanningConfiguration",
+    "PutImageTagMutability",
+    "PutLifecyclePolicy",
+    "SetRepositoryPolicy",
+    "StartImageScan",
+    "StartLifecyclePolicyPreview",
+    "TagResource",
+    "UntagResource",
+    "UploadLayerPart",
+];
+
+const GLACIER_VAULT_ACTIONS: &[&str] = &[
+    "AbortMultipartUpload",
+    "AbortVaultLock",
+    "AddTagsToVault",
+    "CompleteMultipartUpload",
+    "CompleteVaultLock",
+    "DeleteArchive",
+    "DeleteVault",
+    "DeleteVaultAccessPolicy",
+    "DeleteVaultNotifications",
+    "DescribeJob",
+    "DescribeVault",
+    "GetJobOutput",
+    "GetVaultAccessPolicy",
+    "GetVaultLock",
+    "GetVaultNotifications",
+    "InitiateJob",
+    "InitiateMultipartUpload",
+    "InitiateVaultLock",
+    "ListJobs",
+    "ListMultipartUploads",
+    "ListParts",
+    "ListTagsForVault",
+    "RemoveTagsFromVault",
+    "SetVaultAccessPolicy",
+    "SetVaultNotifications",
+    "UploadArchive",
+    "UploadMultipartPart",
+];
+
+fn service_action(action: &str, expected_service: &str, resource_actions: &[&str]) -> bool {
+    action == "*"
+        || action.split_once(':').is_some_and(|(service, operation)| {
+            service.eq_ignore_ascii_case(expected_service)
+                && (operation == "*"
+                    || resource_actions
+                        .iter()
+                        .any(|value| value.eq_ignore_ascii_case(operation)))
+        })
+}
+
+fn service_resource_name<'a>(arn: &'a str, service: &str, prefix: &str) -> Option<&'a str> {
+    let mut arn = arn.splitn(6, ':');
+    let valid = matches!(arn.next(), Some("arn"))
+        && matches!(arn.next(), Some("aws" | "aws-us-gov" | "aws-cn"))
+        && arn.next() == Some(service)
+        && arn
+            .next()
+            .is_some_and(|region| !region.is_empty() && !region.contains('*'))
+        && arn.next().is_some_and(|account| {
+            account.len() == 12 && account.bytes().all(|byte| byte.is_ascii_digit())
+        });
+    valid.then(|| arn.next()?.strip_prefix(prefix)).flatten()
 }
 
 fn literal_hcl_values(source: &Source<'_>, node: Node<'_>) -> Option<Values> {
@@ -245,15 +576,30 @@ fn literal_hcl_values(source: &Source<'_>, node: Node<'_>) -> Option<Values> {
     values.valid_literals().then_some(values)
 }
 
-fn literal_hcl_principal(source: &Source<'_>, node: Node<'_>) -> Option<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PrincipalScope {
+    Restricted,
+    All,
+    AllAws,
+    AllAwsMixed,
+}
+
+impl PrincipalScope {
+    fn is_wildcard(self) -> bool {
+        self != Self::Restricted
+    }
+}
+
+fn literal_hcl_principal(source: &Source<'_>, node: Node<'_>) -> Option<PrincipalScope> {
     if let Some(value) = source.string(node) {
-        return (!value.is_empty()).then_some(value == "*");
+        return principal_string(&value);
     }
     let fields = source.map_fields(node);
     if fields.is_empty() || !has_direct_unique_fields(source, &fields) {
         return None;
     }
     let mut wildcard = false;
+    let aws_only = fields.len() == 1;
     for field in fields {
         let name = source.key_name(field.key)?;
         if !matches!(
@@ -265,7 +611,21 @@ fn literal_hcl_principal(source: &Source<'_>, node: Node<'_>) -> Option<bool> {
         let values = literal_hcl_values(source, field.value)?;
         wildcard |= name == "AWS" && values.contains_wildcard();
     }
-    Some(wildcard)
+    Some(if wildcard && aws_only {
+        PrincipalScope::AllAws
+    } else if wildcard {
+        PrincipalScope::AllAwsMixed
+    } else {
+        PrincipalScope::Restricted
+    })
+}
+
+fn principal_string(value: &str) -> Option<PrincipalScope> {
+    (!value.is_empty()).then_some(if value == "*" {
+        PrincipalScope::All
+    } else {
+        PrincipalScope::Restricted
+    })
 }
 
 fn has_direct_unique_fields(source: &Source<'_>, fields: &[Field<'_>]) -> bool {
@@ -473,23 +833,49 @@ struct LiteralStatement {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum SqsStatement {
-    Valid(LiteralSqsStatement),
+enum ResourcePolicyStatement {
+    Valid(LiteralResourcePolicyFields),
     Invalid(serde::de::IgnoredAny),
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct LiteralSqsStatement {
+struct LiteralResourcePolicyFields {
     effect: Option<String>,
     action: Option<Values>,
     principal: Option<LiteralPrincipal>,
-    #[serde(default, deserialize_with = "present")]
-    condition: bool,
+    #[serde(default, deserialize_with = "literal_condition")]
+    condition: Condition,
     #[serde(default, deserialize_with = "present")]
     not_action: bool,
     #[serde(default, deserialize_with = "present")]
     not_principal: bool,
+    #[serde(default, deserialize_with = "literal_value")]
+    resource: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "present")]
+    not_resource: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Condition {
+    #[default]
+    Absent,
+    Empty,
+    Other,
+}
+
+fn literal_condition<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Condition, D::Error> {
+    let value = serde_json::Value::deserialize(value)?;
+    Ok(match value {
+        serde_json::Value::Object(map) if map.is_empty() => Condition::Empty,
+        _ => Condition::Other,
+    })
+}
+
+fn literal_value<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(value).map(Some)
 }
 
 fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
@@ -526,9 +912,9 @@ fn literal_members<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<
 }
 
 impl LiteralPrincipal {
-    fn wildcard(&self) -> Option<bool> {
+    fn scope(&self) -> Option<PrincipalScope> {
         match self {
-            Self::Named(value) => (!value.is_empty()).then_some(value == "*"),
+            Self::Named(value) => principal_string(value),
             Self::Scoped(members) => {
                 let mut values = [
                     &members.aws,
@@ -542,7 +928,20 @@ impl LiteralPrincipal {
                 if values.peek().is_none() || !values.all(Values::valid_literals) {
                     return None;
                 }
-                Some(members.aws.as_ref().is_some_and(Values::contains_wildcard))
+                Some(
+                    if members.aws.as_ref().is_some_and(Values::contains_wildcard) {
+                        if members.service.is_none()
+                            && members.federated.is_none()
+                            && members.canonical_user.is_none()
+                        {
+                            PrincipalScope::AllAws
+                        } else {
+                            PrincipalScope::AllAwsMixed
+                        }
+                    } else {
+                        PrincipalScope::Restricted
+                    },
+                )
             }
         }
     }
@@ -574,6 +973,13 @@ impl Values {
             Self::Many(values) => values.iter().any(|value| predicate(value)),
         }
     }
+
+    fn all(&self, predicate: impl Fn(&str) -> bool) -> bool {
+        match self {
+            Self::One(value) => predicate(value),
+            Self::Many(values) => values.iter().all(|value| predicate(value)),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -594,6 +1000,66 @@ mod tests {
             .iter()
             .map(|item| item.source.rule_id.as_deref().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn checks_wildcard_principal_in_the_attached_policy_statement() {
+        let report = review(
+            "policies.tf",
+            r#"resource "aws_ecr_repository_policy" "wide" {
+  repository = "app"
+  policy = jsonencode({Statement = [
+    {Effect = "Deny", Action = "ecr:*", Principal = "*"},
+    {Effect = "Allow", Action = "ecr:*", Principal = ["*"]},
+    {Effect = "Allow", Action = "ecr:GetAuthorizationToken", Principal = "*"},
+    {Effect = "Allow", Action = "ecr:DescribeRegistry", Principal = "*"},
+    {Effect = "Allow", Action = "ecr:BatchGetImage", Principal = "*", Resource = "arn:aws:ecr:us-east-1:123456789012:repository/other"},
+    {Effect = "Allow", Action = "ecr:BatchGetImage", Principal = {AWS = "*"}}
+  ]})
+}
+resource "aws_glacier_vault" "vault" {
+  name = "Archive"
+  access_policy = jsonencode({Statement = [
+    {Effect = "Allow", Action = "glacier:*", Principal = "*", Resource = "arn:aws:glacier:us-east-1:123456789012:vaults/Other"},
+    {Effect = "Allow", Action = "glacier:ListVaults", Principal = "*", Resource = "arn:aws:glacier:us-east-1:123456789012:vaults/Archive"},
+    {Effect = "Allow", Action = "glacier:GetJobOutput", Principal = "*", Resource = "arn:aws:glacier:us-east-1:123456789012:vaults/Archive"}
+  ]})
+}
+resource "aws_kms_key_policy" "wide" {
+  key_id = aws_kms_key.key.id
+  policy = <<POLICY
+{"Statement":[
+  {"Effect":"Allow","Action":"kms:*","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Resource":"*"},
+  {"Effect":"Allow","Action":"kms:*","Principal":"*","Resource":"*","Condition":{"StringEquals":{"aws:PrincipalOrgID":"o-example"}}},
+  {"Effect":"Allow","Action":"kms:*","Principal":"*","Resource":"*"}
+]}
+POLICY
+}
+resource "aws_iam_role" "trust" {
+  assume_role_policy = jsonencode({Statement = [
+    {Effect = "Allow", Action = "sts:AssumeRole", Principal = "*"},
+    {Effect = "Allow", Action = ["sts:AssumeRole", "s3:GetObject"], Principal = {AWS = "*"}},
+    {Effect = "Allow", Action = "sts:AssumeRole", Principal = {AWS = "*", Federated = "accounts.example.com"}},
+    {Effect = "Allow", Action = "sts:AssumeRole", Principal = {AWS = "*"}, Resource = "*"},
+    {Effect = "Allow", Action = "sts:AssumeRole", Principal = {AWS = "*"}, Condition = {}}
+  ]})
+}
+resource "aws_iam_role" "conditional" {
+  assume_role_policy = <<TRUST
+{"Statement":{"Effect":"Allow","Action":"sts:AssumeRole","Principal":{"AWS":"*"},"Condition":{"ArnEquals":{"aws:PrincipalArn":"arn:aws:iam::123456789012:role/app"}}}}
+TRUST
+}
+"#,
+        );
+        assert_eq!(
+            ids(&report),
+            [
+                AWS_ECR_WILDCARD_PRINCIPAL.id,
+                AWS_GLACIER_WILDCARD_PRINCIPAL.id,
+                AWS_KMS_WILDCARD_PRINCIPAL.id,
+                AWS_TRUST_WILDCARD_PRINCIPAL.id,
+            ]
+        );
     }
 
     #[test]

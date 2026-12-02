@@ -1417,6 +1417,15 @@ terraform-aws-sqs-policy-wildcard-action: >-
   List the specific SQS actions the queue policy must allow.
 terraform-aws-sqs-policy-wildcard-principal: >-
   Name the AWS accounts, roles, or services that require access to this queue.
+terraform-aws-ecr-repository-policy-wildcard-principal: >-
+  Name the accounts, roles, or services that need access to this private ECR repository.
+terraform-aws-glacier-vault-policy-wildcard-principal: >-
+  Limit vault access to the accounts and roles that need it.
+terraform-aws-iam-role-trust-wildcard-principal: >-
+  Name the accounts or roles that can assume this role. Add specific conditions for the trust relationship.
+terraform-aws-kms-key-policy-wildcard-principal: >-
+  Grant only the KMS actions each intended key administrator or user needs.
+  Preserve required account delegation and key administration during the change.
 hugo-base-url-missing-scheme-or-host: >-
   Set the site's baseURL to an absolute address with a scheme and host.
   Check which environment or command-line settings apply to the build.

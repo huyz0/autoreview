@@ -74,9 +74,18 @@ pub(super) fn inspect(
         | "aws_iam_role"
         | "aws_ssoadmin_permission_set_inline_policy" => {
             aws_iam::resource_policy(path, source, kind, resource, findings);
+            if kind == "aws_iam_role" {
+                aws_iam::wildcard_resource_principal(path, source, kind, resource, findings);
+            }
         }
         "aws_sqs_queue_policy" => {
             aws_iam::sqs_policy(path, source, resource, findings);
+        }
+        "aws_ecr_repository_policy"
+        | "aws_glacier_vault"
+        | "aws_kms_key"
+        | "aws_kms_key_policy" => {
+            aws_iam::wildcard_resource_principal(path, source, kind, resource, findings);
         }
         "aws_api_gateway_domain_name" => findings.extend(api_gateway_tls(path, source, resource)),
         "aws_cloudfront_distribution" => findings.extend(cloudfront_tls(path, source, resource)),
