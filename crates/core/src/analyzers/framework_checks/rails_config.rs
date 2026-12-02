@@ -3,7 +3,9 @@ use tree_sitter::Node;
 
 use super::{children, descendants, location, text, Rule};
 
+mod legacy_secrets;
 mod session;
+pub(super) use legacy_secrets::{run as inspect_legacy_secrets, RULE as LEGACY_SECRETS_RULE};
 pub(super) use session::{inspect as inspect_session, RULES as SESSION_RULES};
 
 const FORCE_SSL: Rule = Rule {

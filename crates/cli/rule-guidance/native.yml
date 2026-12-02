@@ -855,6 +855,9 @@ rails-cookie-store-secure-disabled: >-
 rails-secret-key-base-literal: >-
   Read secret_key_base from Rails credentials or a protected environment
   variable. Rotate the committed value and plan for affected sessions.
+rails-legacy-secrets-yaml-literal: >-
+  Remove the plaintext production secret from config/secrets.yml. If it was
+  used, rotate it and migrate to Rails credentials or protected runtime secrets.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

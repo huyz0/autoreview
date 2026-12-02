@@ -161,6 +161,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
     .chain(rails_config::SESSION_RULES)
+    .chain(std::iter::once(&rails_config::LEGACY_SECRETS_RULE))
     .chain(ruby_openssl::RULES)
     .chain(request_sinks::rules())
     .chain(python::RULES.iter().copied())
@@ -236,6 +237,7 @@ pub fn review_framework_checks(
 ) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut findings = go_cancel::run(root, changed);
+    findings.extend(rails_config::inspect_legacy_secrets(root, changed, &mut sensitive));
     findings.extend(java::run_with_cookie_names(
         root,
         changed,
