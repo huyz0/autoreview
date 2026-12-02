@@ -165,6 +165,7 @@ impl<'a, 'tree, 'source> Ambient<'a, 'tree, 'source> {
                         "URL",
                         "decodeURI",
                         "decodeURIComponent",
+                        "fetch",
                         "open",
                         "top",
                         "parent",

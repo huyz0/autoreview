@@ -3403,6 +3403,89 @@ func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 }
 
 #[test]
+fn javascript_transport_reports_bound_requests_and_explicit_legacy_server_minimums() {
+    let browser = r#"import request from "axios";
+const endpoint = "HTTP://api.example.test:8080/value?key=example-secret";
+fetch(endpoint);
+request.get("http://api.example.test/a");
+const settings = {url: "http://api.example.test/b"};
+request(settings);
+request({url: "http://api.example.test/c"});
+fetch("http://docs.localhost./page");
+fetch("http://127.0.0.42:8080");
+fetch("http://127.1:8080");
+fetch("http://[::ffff:127.0.0.1]/page");
+fetch("https://api.example.test/a");
+fetch("http://api.example.test:65536");
+request({baseURL: "https://api.example.test", url: "http://api.example.test", allowAbsoluteUrls: false});
+request.get("http://api.example.test", dynamicOptions);
+function sameName(fetch, request) {
+    fetch("http://api.example.test");
+    request.get("http://api.example.test");
+}
+fetch("http://api.example.test", "GET");
+fetch("http://api.example.test", ...unknownOptions);
+"#;
+    let node = r#"import https from "node:https";
+import {createServer as createTls} from "node:tls";
+https.createServer({minVersion: "TLSv1"});
+const options = {minVersion: "TLSv1.1"};
+createTls(options);
+https.createServer({minVersion: "TLSv1.2"});
+https.createServer({secureProtocol: "SSLv23_server_method"});
+https.createServer({minVersion: "TLSv1", secureOptions: knownFlags});
+https.createServer({minVersion: "TLSv1", ...overrides});
+function unrelated(createTls) { createTls({minVersion: "TLSv1"}); }
+"#;
+    let replacements = r#"import request from "axios";
+request.defaults.allowAbsoluteUrls = false;
+request.get("http://api.example.test");
+Object.assign(window, {fetch: custom});
+window.fetch("http://api.example.test");
+"#;
+    let findings = scan(
+        &[
+            ("client.js", browser),
+            ("server.ts", node),
+            ("override.js", replacements),
+        ],
+        &["client.js", "server.ts", "override.js"],
+    );
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            if !matches!(
+                id,
+                "web-fetch-axios-cleartext-url" | "node-tls-server-allows-legacy-minimum-version"
+            ) {
+                return None;
+            }
+            assert!(!finding.location.snippet.contains("example-secret"));
+            let related = &finding.related_locations.as_ref().unwrap()[0];
+            assert!(!related.snippet.contains("example-secret"));
+            Some((
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                related.range.start_line,
+            ))
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            ("client.js", 3, 2),
+            ("client.js", 4, 4),
+            ("client.js", 6, 5),
+            ("client.js", 7, 7),
+            ("server.ts", 3, 3),
+            ("server.ts", 5, 4),
+        ]
+    );
+}
+
+#[test]
 fn browser_postmessage_distinguishes_cross_window_wildcards_and_other_receivers() {
     let javascript = r#"const popup = window.open("/editor");
 popup.postMessage(payload, "*");

@@ -441,6 +441,10 @@ rabbitmq-ack-in-finally: >-
   After processing and persisting a message, acknowledge it on success. On failure,
   choose reject, dead-lettering, or a bounded retry according to the consumer policy. An
   unconditional finally acknowledgement loses the broker's retry opportunity.
+node-tls-server-allows-legacy-minimum-version: >-
+  Set minVersion to TLSv1.2 or a later supported protocol.
+web-fetch-axios-cleartext-url: >-
+  Use HTTPS for remote requests that require confidentiality or integrity.
 web-postmessage-wildcard-target-origin: >-
   Use the receiving window's exact origin for messages containing
   nonpublic data.

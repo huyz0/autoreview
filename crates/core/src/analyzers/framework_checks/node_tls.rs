@@ -2,6 +2,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 mod client;
+pub(super) mod server;
 
 use super::web::{
     node_calls::{imports_binding, inside_named_expression, string_literal},
@@ -23,6 +24,7 @@ pub(super) const RULE: Rule = Rule {
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     let mut findings = client::inspect(path, source, root);
+    findings.extend(server::inspect(path, source, root));
     if !source.contains(VARIABLE) || imports_binding(root, "process", source) {
         return findings;
     }

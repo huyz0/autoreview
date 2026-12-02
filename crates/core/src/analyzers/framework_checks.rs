@@ -17,6 +17,7 @@ mod request_sinks;
 pub(super) mod route_policy;
 mod testing_library;
 pub(super) mod web;
+mod web_cleartext;
 mod web_evaluation;
 mod web_local_writes;
 mod web_markup;
@@ -107,6 +108,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::TEMP_RULE,
         &go_cancel::COOKIE_RULE,
         &go_cancel::GORILLA_RULE,
+        &web_cleartext::RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
         &web_markup::REACT_MARKDOWN_RULE,
@@ -117,6 +119,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_syntax::IDENTICAL_TERNARY,
         &web_syntax::WRITES_UNDEFINED,
         &node_zlib::RULE,
+        &node_tls::server::RULE,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -193,6 +196,7 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
         web_findings.extend(node_tls::inspect(path, source, file));
         web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
+        web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
         web_findings.extend(web_postmessage::inspect(path, source, file));

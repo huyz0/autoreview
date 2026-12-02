@@ -395,6 +395,12 @@ setter in a synchronous inline JSX event handler. The analyzer requires
 direct writes that preserve primitive state and checks for earlier setter
 calls in the same handler.
 
+The transport checks report literal remote HTTP URLs passed to global
+`fetch` or a bound Axios client. They leave local and unresolved URLs outside
+the check. The Node TLS check reports explicitly configured TLS 1.0 and
+1.1 server minimums. The current runtime default and unresolved protocol
+controls stay outside that check.
+
 The browser messaging check reports explicit wildcard origins in
 `postMessage` calls to proven parent, top, opener, or popup windows. It
 covers the target-origin string and options-object forms.
