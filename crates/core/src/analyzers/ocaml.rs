@@ -172,15 +172,12 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         let parser = cache.as_mut().context("could not load the OCaml grammar")?;
         let tree = parser.parse(&source, None);
         if let Some(tree) = tree.filter(|tree| !tree.root_node().has_error()) {
-            let source_path = Path::new(path);
-            let target = source_path.parent().is_some_and(|directory| {
-                !source_path
-                    .file_stem()
-                    .is_some_and(pervasives::is_module_name)
-                    && *compiler_targets
+            let target = source.contains("Pervasives")
+                && Path::new(path).parent().is_some_and(|directory| {
+                    *compiler_targets
                         .entry(directory)
                         .or_insert_with(|| pervasives::has_modern_compiler(&root, directory))
-            });
+                });
             inspect(
                 path,
                 &source,

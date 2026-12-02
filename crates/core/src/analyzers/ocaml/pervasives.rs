@@ -26,9 +26,10 @@ pub(super) fn deprecated_reference(node: Node<'_>, source: &str) -> Option<Hit> 
     .then_some((&DEPRECATED, "Use the corresponding Stdlib member."))
 }
 
-pub(super) fn is_module_name(stem: &OsStr) -> bool {
-    stem.to_str()
-        .is_some_and(|stem| stem.eq_ignore_ascii_case("pervasives"))
+fn shadows_standard_module(stem: &OsStr) -> bool {
+    stem.to_str().is_some_and(|stem| {
+        stem.eq_ignore_ascii_case("pervasives") || stem.eq_ignore_ascii_case("stdlib")
+    })
 }
 
 pub(super) fn has_modern_compiler(root: &Path, directory: &Path) -> bool {
@@ -47,7 +48,9 @@ fn sole_package_manifest(root: &Path, directory: &Path) -> Option<std::path::Pat
     for entry in directory.read_dir().ok()? {
         let path = entry.ok()?.path();
         match path.extension().and_then(OsStr::to_str) {
-            Some("ml" | "mli") if path.file_stem().is_some_and(is_module_name) => return None,
+            Some("ml" | "mli") if path.file_stem().is_some_and(shadows_standard_module) => {
+                return None
+            }
             Some("opam") => {
                 if manifest.replace(path).is_some() {
                     return None;
@@ -141,7 +144,8 @@ fn group_end(tokens: &[Token<'_>]) -> Option<usize> {
     None
 }
 
-type Version = (u32, u32, u32);
+// Opam distinguishes a version written as 4.08 from 4.08.0.
+type Version = (u32, u32, Option<u32>);
 
 fn plain_version(value: &str) -> Option<Version> {
     let mut digits = value.split('.').map(|part| {
@@ -153,14 +157,17 @@ fn plain_version(value: &str) -> Option<Version> {
     });
     let major = digits.next()??;
     let minor = digits.next()??;
-    let patch = digits.next().unwrap_or(Some(0))?;
+    let patch = match digits.next() {
+        Some(value) => Some(value?),
+        None => None,
+    };
     digits.next().is_none().then_some((major, minor, patch))
 }
 
 fn constraints_require_modern(filter: &[Token<'_>]) -> bool {
     use Token::{Comparison, Punctuation as P, Quoted};
 
-    let mut lower = (0, 0, 0);
+    let mut lower = ((0, 0, None), false);
     let mut upper = None;
     for constraint in filter.split(|token| *token == P(b'&')) {
         let [Comparison(operator), Quoted(Some(version))] = constraint else {
@@ -169,16 +176,11 @@ fn constraints_require_modern(filter: &[Token<'_>]) -> bool {
         let Some(version) = plain_version(version) else {
             return false;
         };
-        match *operator {
-            "=" | ">=" => lower = lower.max(version),
-            ">" => {
-                let Some(patch) = version.2.checked_add(1) else {
-                    return false;
-                };
-                lower = lower.max((version.0, version.1, patch));
-            }
-            "<" | "<=" => {}
-            _ => return false,
+        if !matches!(*operator, "=" | ">=" | ">" | "<=" | "<") {
+            return false;
+        }
+        if matches!(*operator, "=" | ">=" | ">") {
+            lower = lower.max((version, *operator == ">"));
         }
         if matches!(*operator, "=" | "<" | "<=") {
             // For the same version, false sorts first and represents an exclusive bound.
@@ -186,9 +188,11 @@ fn constraints_require_modern(filter: &[Token<'_>]) -> bool {
             upper = Some(upper.map_or(bound, |old| bound.min(old)));
         }
     }
-    lower >= (4, 8, 0)
-        && upper
-            .is_none_or(|(version, inclusive)| lower < version || (lower == version && inclusive))
+    let (minimum, exclusive) = lower;
+    minimum >= (4, 8, None)
+        && upper.is_none_or(|(maximum, inclusive)| {
+            minimum < maximum || (minimum == maximum && !exclusive && inclusive)
+        })
 }
 
 fn tokenize(mut input: &str) -> Option<Vec<Token<'_>>> {
@@ -294,6 +298,8 @@ mod tests {
             ),
             (r#"depends: ["ocaml" {= "5.0.0"}]"#, true),
             (r#"depends: ["ocaml" {>= "4.08" & < "5.0"}]"#, true),
+            (r#"depends: ["ocaml" {> "4.08" & < "4.08.1"}]"#, true),
+            (r#"depends: ["ocaml" {>= "4.08.0" & <= "4.08"}]"#, false),
             (r#"depends: ["ocaml" {>= "4.08" & < "4.08"}]"#, false),
             (r#"depends: ["ocaml" {>= "5.0" & = "4.07"}]"#, false),
             (r#"depends: ["ocaml" {>= "4.07"}]"#, false),
