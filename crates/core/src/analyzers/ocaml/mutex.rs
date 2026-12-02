@@ -67,7 +67,10 @@ pub(super) fn unprotected_lock(
                 .then_some((&EXCEPTION_UNSAFE, "An operation before release can raise. Install exception-safe cleanup before running it."));
         }
         if name == Some("Fun.protect") && !modules_rebound.contains("Fun") {
-            return (may_raise && finalizer_mutex(step, source) == Some(binding)).then_some((
+            let (release_binding, work) = finally_and_work(step, source)?;
+            let eager_work =
+                step_can_raise(strip_parentheses(work), source, root, modules_rebound, 16);
+            return (release_binding == binding && (may_raise || eager_work)).then_some((
                 &EXCEPTION_UNSAFE,
                 "An operation can raise before the mutex finalizer is installed.",
             ));
@@ -97,7 +100,10 @@ fn mutex_argument<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
     args.next().is_none().then(|| text(name, source))
 }
 
-fn finalizer_mutex<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
+fn finally_and_work<'tree, 'source>(
+    call: Node<'tree>,
+    source: &'source str,
+) -> Option<(&'source str, Node<'tree>)> {
     let mut cursor = call.walk();
     let mut args = call.children_by_field_name("argument", &mut cursor);
     let (first, second) = (args.next()?, args.next()?);
@@ -126,9 +132,10 @@ fn finalizer_mutex<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
         return None;
     }
     let release = strip_parentheses(lambda.child_by_field_name("body")?);
-    (call_name(release, source)? == "Mutex.unlock" && !within_extension(release))
-        .then(|| mutex_argument(release, source))
-        .flatten()
+    if call_name(release, source)? != "Mutex.unlock" || within_extension(release) {
+        return None;
+    }
+    Some((mutex_argument(release, source)?, work))
 }
 
 fn step_can_raise(
@@ -232,6 +239,9 @@ let late mutex work =
 let protected mutex work =
   Mutex.lock mutex;
   Fun.protect ~finally:(fun () -> Mutex.unlock mutex) work
+let eager mutex make_work =
+  Mutex.lock mutex; (* expected *)
+  Fun.protect ~finally:(fun () -> Mutex.unlock mutex) (make_work ())
 let structured mutex work = Mutex.protect mutex work
 let immediate mutex = Mutex.lock mutex; Mutex.unlock mutex
 let inert mutex = Mutex.lock mutex; ignore (1 + 1); Mutex.unlock mutex
