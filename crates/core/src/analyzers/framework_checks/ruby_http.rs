@@ -10,6 +10,8 @@ use super::{
     text, Rule,
 };
 
+mod third_party;
+
 const NET_HTTP: Rule = Rule {
     id: "ruby-net-http-cleartext-request",
     category: "security",
@@ -28,14 +30,21 @@ const OPEN_URI: Rule = Rule {
     ..NET_HTTP
 };
 
-pub(super) const RULES: [&Rule; 2] = [&NET_HTTP, &OPEN_URI];
+pub(super) const RULES: [&Rule; 3] = [&NET_HTTP, &OPEN_URI, &third_party::REQUEST];
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    if root.has_error() || !source.contains("://") {
+        return Vec::new();
+    }
+    let mut findings = inspect_stdlib(path, source, root);
+    findings.extend(third_party::inspect(path, source, root));
+    findings
+}
+
+fn inspect_stdlib(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     let http = source.contains("net/http");
     let open = source.contains("open-uri");
-    if root.has_error()
-        || !(http || open)
-        || !source.contains("://")
+    if !(http || open)
         || modifies_namespace(root, source, "URI")
         || modifies_namespace(root, source, "Net")
         || overrides_uri(root, source)

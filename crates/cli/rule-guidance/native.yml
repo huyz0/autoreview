@@ -926,6 +926,9 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+ruby-third-party-http-cleartext-request: >-
+  Use an HTTPS destination for the HTTParty or RestClient request. Confirm that
+  the service supports TLS before changing the URL.
 ruby-net-http-cleartext-request: >-
   Use an HTTPS destination. Confirm that the service supports HTTPS before
   changing the URI.
