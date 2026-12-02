@@ -132,7 +132,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         };
         match format {
             Format::Vue => inspect_vue(path, &source, &mut html, &mut javascript, &mut review),
-            Format::Django => review.findings.extend(django::inspect(path, &source)),
+            Format::Django => review.findings.extend(django::inspect(path, &source, &mut html)),
             Format::Erb => erb::inspect(
                 path,
                 &source,

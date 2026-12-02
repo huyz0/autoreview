@@ -473,6 +473,9 @@ django-template-debug-tag: >-
 django-template-safeseq-join: >-
   Join template values without marking each element safe unless the elements
   have been sanitized for the output context.
+django-template-post-form-without-csrf-token: >-
+  Include csrf_token inside a Django POST form that submits to a CSRF-protected
+  view on the same site.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-

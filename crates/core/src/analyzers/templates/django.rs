@@ -1,3 +1,5 @@
+mod csrf;
+
 use std::{
     collections::BTreeMap,
     ops::Range,
@@ -32,8 +34,8 @@ const SAFESEQ_JOIN: Rule = Rule {
     ..AUTOESCAPE_DISABLED
 };
 
-pub(in crate::analyzers) const RULES: [&Rule; 3] =
-    [&AUTOESCAPE_DISABLED, &DEBUG_TAG, &SAFESEQ_JOIN];
+pub(in crate::analyzers) const RULES: [&Rule; 4] =
+    [&AUTOESCAPE_DISABLED, &DEBUG_TAG, &SAFESEQ_JOIN, &csrf::RULE];
 
 pub(super) fn is_template(
     root: &Path,
@@ -114,29 +116,74 @@ enum Frame<'s> {
     Other(&'s str),
 }
 
-pub(super) fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
-    let mut findings = Vec::new();
-    let mut scopes = Vec::new();
-    let mut comment = false;
+type Token<'s> = (u8, &'s str, Range<usize>);
+
+#[derive(Default)]
+struct Template<'s> {
+    active: Vec<Token<'s>>,
+    masks: Vec<Range<usize>>,
+}
+
+fn lex(source: &str) -> Option<Template<'_>> {
+    let mut template = Template::default();
+    let mut comment = None;
     let mut verbatim = None;
     for (kind, body, span) in tokens(source) {
         // Django handles verbatim while lexing, before the parser skips comments.
         if let Some(name) = verbatim {
             if kind == b'%' && body.strip_prefix("endverbatim") == Some(name) {
+                if comment.is_none() {
+                    template.masks.push(span);
+                }
                 verbatim = None;
             }
             continue;
         }
         if kind == b'%' && (body == "verbatim" || body.starts_with("verbatim ")) {
             verbatim = body.strip_prefix("verbatim");
-            continue;
-        }
-        if comment {
-            if kind == b'%' && body == "endcomment" {
-                comment = false;
+            if comment.is_none() {
+                template.masks.push(span);
             }
             continue;
         }
+        if let Some(start) = comment {
+            if kind == b'%' && body == "endcomment" {
+                template.masks.push(start..span.end);
+                comment = None;
+            }
+            continue;
+        }
+        if kind == b'%' && body.split_whitespace().next() == Some("comment") {
+            comment = Some(span.start);
+            continue;
+        }
+        template.masks.push(span.clone());
+        if kind != b'#' {
+            template.active.push((kind, body, span));
+        }
+    }
+    (comment.is_none() && verbatim.is_none()).then_some(template)
+}
+
+pub(super) fn inspect(
+    path: &str,
+    source: &str,
+    html: &mut tree_sitter::Parser,
+) -> Vec<AgentFinding> {
+    let Some(template) = lex(source) else {
+        return Vec::new();
+    };
+    let Some(mut findings) = inspect_tags(path, source, &template.active) else {
+        return Vec::new();
+    };
+    findings.extend(csrf::inspect(path, source, html, &template));
+    findings
+}
+
+fn inspect_tags(path: &str, source: &str, active: &[Token<'_>]) -> Option<Vec<AgentFinding>> {
+    let mut findings = Vec::new();
+    let mut scopes = Vec::new();
+    for (kind, body, span) in active.iter().cloned() {
         if kind == b'{' {
             inspect_variable(path, source, body, span, &mut scopes, &mut findings);
             continue;
@@ -146,7 +193,6 @@ pub(super) fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
         }
         let mut words = body.split_whitespace();
         match words.next() {
-            Some("comment") => comment = true,
             Some("debug") if words.next().is_none() => findings.push(DEBUG_TAG.finding(
                 path,
                 source_lines(source, &span),
@@ -155,27 +201,27 @@ pub(super) fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
             )),
             Some("filter") => {
                 let Some(filters) = quoted_segments(&body["filter".len()..]) else {
-                    return Vec::new();
+                    return None;
                 };
                 if !filters.iter().all(|part| {
                     let name = part.split(':').next().unwrap().trim();
                     is_variable(name) && !name.contains('.') && !matches!(name, "escape" | "safe")
                 }) {
-                    return Vec::new();
+                    return None;
                 }
                 scopes.push(Frame::Filter { force_escape: filters.last() == Some(&"force_escape") });
             }
             Some("endfilter") => {
                 if !matches!(scopes.pop(), Some(Frame::Filter { .. })) {
-                    return Vec::new();
+                    return None;
                 }
             }
             Some("autoescape") => {
                 let Some(mode @ ("off" | "on")) = words.next() else {
-                    return Vec::new();
+                    return None;
                 };
                 if words.next().is_some() {
-                    return Vec::new();
+                    return None;
                 }
                 scopes.push(Frame::Autoescape {
                     disabled: mode == "off",
@@ -185,7 +231,7 @@ pub(super) fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
             }
             Some("endautoescape") => {
                 let Some(Frame::Autoescape { start, output, .. }) = scopes.pop() else {
-                    return Vec::new();
+                    return None;
                 };
                 if let Some(output) = output {
                     let mut finding = AUTOESCAPE_DISABLED.finding(
@@ -205,16 +251,13 @@ pub(super) fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
             Some(tag) if is_common_block(tag) => scopes.push(Frame::Other(tag)),
             Some(tag) if tag.strip_prefix("end").is_some_and(is_common_block) => {
                 if !matches!(scopes.pop(), Some(Frame::Other(open)) if tag.strip_prefix("end") == Some(open)) {
-                    return Vec::new();
+                    return None;
                 }
             }
             _ => {}
         }
     }
-    if !scopes.is_empty() || comment || verbatim.is_some() {
-        return Vec::new();
-    }
-    findings
+    scopes.is_empty().then_some(findings)
 }
 
 fn is_common_block(tag: &str) -> bool {
@@ -321,7 +364,7 @@ fn quoted_segments(value: &str) -> Option<Vec<&str>> {
     (quote.is_none() && parts.iter().all(|part| !part.is_empty())).then_some(parts)
 }
 
-fn tokens(source: &str) -> Vec<(u8, &str, Range<usize>)> {
+fn tokens(source: &str) -> Vec<Token<'_>> {
     let mut tokens = Vec::new();
     let mut offset = 0;
     for line in source.split_inclusive('\n') {
@@ -358,6 +401,12 @@ fn tokens(source: &str) -> Vec<(u8, &str, Range<usize>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
+        lex(source)
+            .and_then(|template| inspect_tags(path, source, &template.active))
+            .unwrap_or_default()
+    }
 
     #[test]
     fn applies_django_scopes_and_filter_boundaries() {
