@@ -926,6 +926,10 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+ruby-net-ftp-cleartext-login: >-
+  Use SFTP or enable verified TLS for FTP before sending login information.
+ruby-net-telnet-cleartext-connection: >-
+  Use an SSH client that verifies the server identity for the remote connection.
 csharp-regex-infinite-match-timeout: >-
   Pass a finite timeout that fits the pattern and expected input size so an
   unexpectedly expensive match cannot run without a time budget.

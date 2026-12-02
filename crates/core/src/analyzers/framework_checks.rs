@@ -23,6 +23,8 @@ mod react;
 mod request_sinks;
 pub(super) mod route_policy;
 mod ruby_openssl;
+mod ruby_syntax;
+mod ruby_transport;
 mod testing_library;
 pub(super) mod web;
 mod web_cleartext;
@@ -180,6 +182,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))
     .chain(std::iter::once(&rails_config::LOGGING_RULE))
     .chain(ruby_openssl::RULES)
+    .chain(ruby_transport::RULES)
     .chain(request_sinks::rules())
     .chain(python::RULES.iter().copied())
     .chain(c_checks::RULES)
@@ -291,6 +294,12 @@ pub fn review_framework_checks(
                 ));
                 findings.extend(rails_config::inspect_logging(path, source, syntax));
                 findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
+                findings.extend(ruby_transport::inspect(
+                    path,
+                    source,
+                    syntax,
+                    &mut sensitive,
+                ));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
             } else if language == Language::CSharp {

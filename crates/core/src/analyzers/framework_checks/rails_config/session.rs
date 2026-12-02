@@ -5,7 +5,7 @@ use super::{
     binds_config, children, config_owner, configure_body, defines_constant, descendants,
     keyword_arguments, location, member, text, KeywordArguments, Rule,
 };
-use crate::analyzers::framework_checks::ruby_openssl::literal_string;
+use crate::analyzers::framework_checks::ruby_syntax::literal_string;
 use crate::analyzers::sensitive_excerpts::SensitiveExcerpts;
 
 const HTTP_ONLY: Rule = Rule {

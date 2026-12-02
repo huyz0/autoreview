@@ -10,7 +10,7 @@ use super::{
     defines_constant, descendants, keyword_arguments, location, text, Rule,
 };
 use crate::analyzers::{
-    artifact_policy::read_snapshot_file, framework_checks::ruby_openssl::literal_string,
+    artifact_policy::read_snapshot_file, framework_checks::ruby_syntax::literal_string,
     sensitive_excerpts::SensitiveExcerpts,
 };
 
