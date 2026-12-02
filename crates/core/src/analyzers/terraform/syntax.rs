@@ -74,6 +74,36 @@ impl Source<'_> {
         self.declarations(root, "data")
     }
 
+    pub(super) fn provider_bodies<'tree>(
+        &self,
+        root: Node<'tree>,
+        label: &str,
+    ) -> Vec<Node<'tree>> {
+        match self.format {
+            Format::Hcl => named(root)
+                .filter(|node| node.kind() == "body")
+                .flat_map(named)
+                .filter_map(|block| {
+                    let mut parts = hcl_block_parts(block, self, "provider")?
+                        .filter(|node| !matches!(node.kind(), "block_start" | "block_end"));
+                    if self.key_name(parts.next()?).as_deref() != Some(label) {
+                        return None;
+                    }
+                    let body = parts.next().filter(|node| node.kind() == "body")?;
+                    parts.next().is_none().then_some(body)
+                })
+                .collect(),
+            Format::Json => named(root)
+                .flat_map(json_members)
+                .filter(|field| self.key_name(field.key).as_deref() == Some("provider"))
+                .flat_map(|field| objects(field.value))
+                .flat_map(json_members)
+                .filter(|field| self.key_name(field.key).as_deref() == Some(label))
+                .flat_map(|field| objects(field.value))
+                .collect(),
+        }
+    }
+
     fn declarations<'tree>(&self, root: Node<'tree>, kind: &str) -> Vec<Resource<'tree>> {
         match self.format {
             Format::Hcl => named(root)

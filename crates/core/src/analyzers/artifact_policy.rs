@@ -176,6 +176,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AWS_IAM_PASSROLE_WILDCARD_RESOURCE,
         &super::terraform::AWS_SQS_WILDCARD_ACTION,
         &super::terraform::AWS_SECURITY_GROUP_WORLD_INGRESS,
+        &super::terraform::AWS_LAMBDA_LITERAL_SECRET,
+        &super::terraform::AWS_PROVIDER_LITERAL_SECRET,
         &super::terraform::AWS_SQS_WILDCARD_PRINCIPAL,
         &super::terraform::AWS_ECR_WILDCARD_PRINCIPAL,
         &super::terraform::AWS_GLACIER_WILDCARD_PRINCIPAL,

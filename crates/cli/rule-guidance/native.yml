@@ -1136,6 +1136,11 @@ terraform-aws-lambda-reserved-environment-variable: >-
   Rename the application variable and update the code that reads it. Read
   Lambda's built-in variable directly when the application needs that
   runtime value.
+terraform-aws-lambda-literal-secret-key: >-
+  Use the Lambda execution role for AWS access. Remove the literal key and rotate it if valid.
+terraform-aws-provider-literal-secret-key: >-
+  Configure a workload identity or the AWS credential chain outside the Terraform source.
+  Remove the literal key and rotate it if valid.
 terraform-aws-ec2-optional-imds-token: >-
   Set http_tokens to required after migrating callers to IMDSv2. Disable
   http_endpoint if the instance does not need its metadata service.

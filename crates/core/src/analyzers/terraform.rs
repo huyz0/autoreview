@@ -1,4 +1,5 @@
 mod aws_configuration;
+mod aws_credentials;
 mod aws_encryption;
 mod aws_iam;
 mod aws_lb_listener;
@@ -36,6 +37,8 @@ use tree_sitter::{Node, Tree};
 
 use super::artifact_policy::{read_snapshot_file, Rule};
 use super::sensitive_excerpts::SensitiveExcerpts;
+
+pub(super) use aws_credentials::{AWS_LAMBDA_LITERAL_SECRET, AWS_PROVIDER_LITERAL_SECRET};
 use syntax::{Format, Resource, Source};
 
 pub(super) use aws_configuration::{
@@ -201,6 +204,7 @@ pub fn run_with_s3_versioning(
             .map(Tree::root_node)
             .filter(|root| syntax.valid_document(*root))
         {
+            aws_credentials::providers(path, &syntax, root, security, &mut review);
             for resource in syntax.resources(root) {
                 let Some(kind) = syntax.key_name(resource.kind) else {
                     continue;
@@ -229,6 +233,9 @@ pub fn run_with_s3_versioning(
                     security,
                     &mut review,
                 );
+                if kind == "aws_lambda_function" {
+                    aws_credentials::lambda(path, &syntax, &resource, security, &mut review);
+                }
                 if security && kind == "aws_db_instance" {
                     review
                         .findings
