@@ -1,6 +1,6 @@
 use tree_sitter::Node;
 
-use super::{children, descendants, location, text, AgentFinding, Rule};
+use super::{children, descendants, location, plain_string, text, AgentFinding, Rule};
 
 pub(in crate::analyzers::framework_checks) const KOTLIN_NULL_CIPHER: Rule = Rule {
     id: "kotlin-null-cipher-encryption",
@@ -20,6 +20,24 @@ pub(in crate::analyzers::framework_checks) const KOTLIN_DIGEST_HEX: Rule = Rule 
     reference: "https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.text/to-hex-string.html",
 };
 
+pub(in crate::analyzers::framework_checks) const KOTLIN_RSA_KEY_SIZE: Rule = Rule {
+    id: "kotlin-rsa-key-size-below-2048",
+    category: "security",
+    subcategories: &["crypto.key-management"],
+    title: "Kotlin RSA key generator requests fewer than 2048 bits",
+    message: "Generate RSA keys with a modulus of at least 2048 bits and follow any stricter requirements of your deployment.",
+    reference: "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+};
+
+pub(in crate::analyzers::framework_checks) const KOTLIN_COMMONS_DIGEST: Rule = Rule {
+    id: "kotlin-commons-digest-weak-algorithm",
+    category: "security",
+    subcategories: &["crypto.algorithm"],
+    title: "Kotlin selects an MD5 or SHA-1 digest from Commons Codec",
+    message: "Use a modern digest such as SHA-256 when this hash must resist collisions.",
+    reference: "https://commons.apache.org/proper/commons-codec/apidocs/org/apache/commons/codec/digest/DigestUtils.html",
+};
+
 pub(super) fn inspect<'s>(
     path: &str,
     source: &'s str,
@@ -36,6 +54,9 @@ pub(super) fn inspect<'s>(
         .filter_map(|node| match node.kind() {
             "return_expression" => context.null_cipher(node),
             "for_statement" => context.digest_hex(node),
+            "call_expression" => context
+                .rsa_size(node)
+                .or_else(|| context.commons_digest(node)),
             _ => None,
         })
         .collect()
@@ -59,6 +80,105 @@ impl<'s, Resolver: Fn(&'s str) -> Option<&'s str>> Context<'_, 's, Resolver> {
     fn same_identifier(&self, node: Node<'_>, name: Node<'_>) -> bool {
         node.kind() == "identifier"
             && self.text(node).trim_matches('`') == self.text(name).trim_matches('`')
+    }
+
+    fn rsa_size(&self, init: Node<'_>) -> Option<AgentFinding> {
+        const OWNER: &str = "java.security.KeyPairGenerator";
+        if init.parent()?.kind() != "block" {
+            return None;
+        }
+        let (generator, arguments) = self.method(init, "initialize")?;
+        let size = bit_count(*arguments.first()?, self.source)?;
+        if !(512..2048).contains(&size) || arguments.len() > 2 {
+            return None;
+        }
+        if arguments
+            .get(1)
+            .is_some_and(|node| non_byte_literal(*node) || self.references(*node, generator))
+        {
+            return None;
+        }
+        let (name, declared_type, factory) = local_binding(previous(init)?)?;
+        if !self.same_identifier(generator, name)
+            || declared_type.is_some_and(|ty| !self.owner(ty, OWNER))
+        {
+            return None;
+        }
+        let (owner, arguments) = self.method(factory, "getInstance")?;
+        if !self.owner(owner, OWNER)
+            || !plain_string(*arguments.first()?, self.source)?.eq_ignore_ascii_case("RSA")
+            || arguments.len() > 2
+            || arguments
+                .get(1)
+                .is_some_and(|provider| plain_string(*provider, self.source) != Some("SunRsaSign"))
+        {
+            return None;
+        }
+        let next_use = std::iter::successors(adjacent(init, Node::next_named_sibling), |node| {
+            adjacent(*node, Node::next_named_sibling)
+        })
+        .find(|node| self.references(*node, generator));
+        if next_use.is_some_and(|node| !self.generates_pair(node, generator)) {
+            return None;
+        }
+        let mut finding = KOTLIN_RSA_KEY_SIZE.finding(
+            location(self.path, init, self.source),
+            vec![location(self.path, factory, self.source)],
+        );
+        if let Some(metadata) = &mut finding.meta {
+            metadata.insert("cwe".into(), serde_json::json!(["CWE-326"]));
+        }
+        Some(finding)
+    }
+
+    fn references(&self, node: Node<'_>, name: Node<'_>) -> bool {
+        self.same_identifier(node, name)
+            || descendants(node).any(|descendant| self.same_identifier(descendant, name))
+    }
+
+    fn generates_pair(&self, node: Node<'_>, name: Node<'_>) -> bool {
+        let expression = match node.kind() {
+            "call_expression" => Some(node),
+            "return_expression" => only_child(node),
+            "property_declaration" => local_binding(node).map(|(_, _, initializer)| initializer),
+            _ => None,
+        };
+        expression.is_some_and(|expression| {
+            self.method(expression, "generateKeyPair")
+                .or_else(|| self.method(expression, "genKeyPair"))
+                .is_some_and(|(receiver, arguments)| {
+                    self.same_identifier(receiver, name) && arguments.is_empty()
+                })
+        })
+    }
+
+    fn commons_digest(&self, expression: Node<'_>) -> Option<AgentFinding> {
+        const OWNER: &str = "org.apache.commons.codec.digest.DigestUtils";
+        let (callee, args) = call(expression)?;
+        if !args.is_empty() {
+            return None;
+        }
+        let owner = (self.resolve)(self.text(callee));
+        let imported_factory = owner.is_some_and(|owner| {
+            matches!(
+                owner,
+                "org.apache.commons.codec.digest.DigestUtils.getMd5Digest"
+                    | "org.apache.commons.codec.digest.DigestUtils.getSha1Digest"
+            )
+        });
+        let qualified_factory = ["getMd5Digest", "getSha1Digest"].into_iter().any(|member| {
+            self.member(callee, member)
+                .is_some_and(|node| self.owner(node, OWNER))
+        });
+        if !imported_factory && !qualified_factory {
+            return None;
+        }
+        let mut finding =
+            KOTLIN_COMMONS_DIGEST.finding(location(self.path, expression, self.source), Vec::new());
+        if let Some(metadata) = &mut finding.meta {
+            metadata.insert("cwe".into(), serde_json::json!(["CWE-327"]));
+        }
+        Some(finding)
     }
 
     fn null_cipher(&self, returned: Node<'_>) -> Option<AgentFinding> {
@@ -281,6 +401,11 @@ fn call(node: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
 }
 
 fn binding(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+    let (name, ty, value) = local_binding(node)?;
+    ty.is_none().then_some((name, value))
+}
+
+fn local_binding(node: Node<'_>) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
     if node.kind() != "property_declaration" || node.child(0)?.kind() != "val" {
         return None;
     }
@@ -288,15 +413,111 @@ fn binding(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     let variable = parts
         .next()
         .filter(|node| node.kind() == "variable_declaration")?;
-    let name = only_child(variable).filter(|node| node.kind() == "identifier")?;
+    let mut declaration = semantic_children(variable);
+    let name = declaration
+        .next()
+        .filter(|node| node.kind() == "identifier")?;
+    let ty = declaration.next();
     let initializer = parts.next()?;
-    (parts.next().is_none() && initializer.kind() == "call_expression")
-        .then_some((name, initializer))
+    (declaration.next().is_none()
+        && parts.next().is_none()
+        && initializer.kind() == "call_expression")
+        .then_some((name, ty, initializer))
+}
+
+fn bit_count(node: Node<'_>, source: &str) -> Option<u32> {
+    let mut literal = node;
+    while literal.kind() == "parenthesized_expression" {
+        literal = only_child(literal)?;
+    }
+    if literal.kind() != "number_literal" {
+        return None;
+    }
+    let digits = text(literal, source).replace('_', "");
+    if let Some(hex) = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+    {
+        u32::from_str_radix(hex, 16).ok()
+    } else if let Some(binary) = digits
+        .strip_prefix("0b")
+        .or_else(|| digits.strip_prefix("0B"))
+    {
+        u32::from_str_radix(binary, 2).ok()
+    } else {
+        digits.parse().ok()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kotlin_jca_checks_request_size_and_resolved_commons_factories() {
+        let source = r#"import java.security.KeyPairGenerator as Generator
+import org.apache.commons.codec.digest.DigestUtils as Codec
+import org.apache.commons.codec.digest.DigestUtils.getSha1Digest as sha1Factory
+
+fun direct() {
+    val keys: Generator = Generator.getInstance("RSA", "SunRsaSign")
+    keys.initialize(0x400) // rsa
+    keys.generateKeyPair()
+}
+
+fun overridden() {
+    val keys = Generator.getInstance("RSA")
+    keys.initialize(1024)
+    keys.initialize(2048)
+    keys.generateKeyPair()
+}
+
+fun escaped() {
+    val keys = Generator.getInstance("RSA")
+    keys.initialize(1024)
+    acquire(keys)
+}
+
+fun other(bits: Int) {
+    val keys = Generator.getInstance("EC")
+    keys.initialize(512)
+    val rsa = Generator.getInstance("RSA")
+    rsa.initialize(bits)
+}
+
+fun hashes() {
+    Codec.getMd5Digest() // digest
+    sha1Factory() // digest
+    Codec.getSha256Digest()
+}
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Build.kt"), source).unwrap();
+        let mut actual = crate::run_framework_checks(dir.path(), &["Build.kt".into()])
+            .into_iter()
+            .filter_map(|finding| {
+                let id = finding.source.rule_id?;
+                let marker = if id == KOTLIN_RSA_KEY_SIZE.id {
+                    "rsa"
+                } else if id == KOTLIN_COMMONS_DIGEST.id {
+                    "digest"
+                } else {
+                    return None;
+                };
+                Some((finding.location.range.start_line, marker))
+            })
+            .collect::<Vec<_>>();
+        actual.sort_unstable();
+        let expected = source
+            .lines()
+            .enumerate()
+            .filter_map(|(line, src)| {
+                let (_, marker) = src.split_once(" // ")?;
+                Some((line as u32 + 1, marker))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn resolves_returned_null_cipher_and_fixed_width_digest_context() {

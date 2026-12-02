@@ -88,6 +88,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::NULL_CIPHER_RULE,
         &java::KOTLIN_DIGEST_HEX,
         &java::KOTLIN_NULL_CIPHER,
+        &java::KOTLIN_RSA_KEY_SIZE,
+        &java::KOTLIN_COMMONS_DIGEST,
         &java::RSA_KEY_SIZE_RULE,
         &java::BLOWFISH_KEY_SIZE_RULE,
         &java::CIPHER_ECB_RULE,

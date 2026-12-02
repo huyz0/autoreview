@@ -476,6 +476,12 @@ django-template-safeseq-join: >-
 django-template-post-form-without-csrf-token: >-
   Include csrf_token inside a Django POST form that submits to a CSRF-protected
   view on the same site.
+kotlin-rsa-key-size-below-2048: >-
+  Use an RSA modulus of at least 2048 bits. Follow stricter key-size requirements
+  when the deployment specifies them.
+kotlin-commons-digest-weak-algorithm: >-
+  Use a digest such as SHA-256 when the output needs collision resistance.
+  Use keyed authentication when the recipient must verify the sender.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-

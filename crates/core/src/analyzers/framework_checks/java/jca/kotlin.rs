@@ -8,7 +8,9 @@ use super::{
 use crate::analyzers::framework_checks::{children, descendants, location, text};
 
 mod data;
-pub(in crate::analyzers::framework_checks) use data::{KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER};
+pub(in crate::analyzers::framework_checks) use data::{
+    KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE,
+};
 
 pub(in crate::analyzers::framework_checks) fn inspect(
     path: &str,
@@ -17,7 +19,10 @@ pub(in crate::analyzers::framework_checks) fn inspect(
 ) -> Vec<AgentFinding> {
     let crypto_factory = source.contains("getInstance") && source.contains("javax.crypto");
     let data_flow = source.contains("NullCipher") && source.contains("doFinal")
-        || source.contains("MessageDigest") && source.contains("toHexString");
+        || source.contains("MessageDigest") && source.contains("toHexString")
+        || source.contains("KeyPairGenerator") && source.contains("initialize")
+        || source.contains("org.apache.commons.codec.digest.DigestUtils")
+            && (source.contains("getMd5Digest") || source.contains("getSha1Digest"));
     if !crypto_factory && !data_flow {
         return Vec::new();
     }
@@ -140,10 +145,7 @@ fn call_rules<'a>(
     if expression.next().is_some() || arguments.count() > 1 {
         return None;
     }
-    let value = text(literal, source).strip_prefix('"')?.strip_suffix('"')?;
-    if value.contains(['$', '"', '\\', '\r', '\n']) {
-        return None;
-    }
+    let value = plain_string(literal, source)?;
     match owner {
         CIPHER => {
             let [mode, algorithm] = cipher_rules(value);
@@ -153,4 +155,12 @@ fn call_rules<'a>(
         KEY_GENERATOR => Some(([key_rule(value), None], "KeyGenerator.getInstance(…)")),
         _ => None,
     }
+}
+
+fn plain_string<'s>(node: Node<'_>, source: &'s str) -> Option<&'s str> {
+    if node.kind() != "string_literal" {
+        return None;
+    }
+    let value = text(node, source).strip_prefix('"')?.strip_suffix('"')?;
+    (!value.contains(['$', '"', '\\', '\r', '\n'])).then_some(value)
 }
