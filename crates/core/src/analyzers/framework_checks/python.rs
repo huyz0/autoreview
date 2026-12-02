@@ -23,6 +23,7 @@ mod duplicates;
 mod dynamodb;
 mod files;
 mod flask;
+mod hashids;
 mod iteration;
 mod jinja;
 mod jwt;
@@ -585,6 +586,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_templates::AUTOESCAPE_DISABLED,
     &django_settings::BACKEND_AUTOESCAPE_DISABLED,
     &django_settings::HASHIDS_SECRET_KEY,
+    &flask::HASHIDS_SECRET_KEY,
     &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
     &django_urls::CONFLICTING_PATH,
@@ -625,6 +627,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
             .iter()
             .any(|term| source.contains(term));
     let inspect_hashids = source.contains("hashids") && source.contains("SECRET_KEY");
+    let inspect_flask_hashids = inspect_flask
+        && source.contains("hashids")
+        && (source.contains("SECRET_KEY") || source.contains("secret_key"));
     let inspect_snapshot = source.contains("pytest_snapshot") && source.contains("assert_match");
     let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
@@ -704,6 +709,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
                 if inspect_hashids {
                     findings.extend(django_settings::inspect_hashids(&file, node));
+                }
+                if inspect_flask_hashids {
+                    findings.extend(flask::inspect_hashids(&file, node));
                 }
                 findings.extend(file_checks.write(node));
                 if inspect_tempfile {

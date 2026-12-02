@@ -2,8 +2,8 @@ use tree_sitter::Node;
 
 use super::arguments::{argument_at, plain_string, static_value, Argument};
 use super::{
-    calls, children, location, scopes, text, unparenthesized, AgentFinding, PythonBindings, Rule,
-    Scope,
+    calls, children, hashids, location, scopes, text, unparenthesized, AgentFinding,
+    PythonBindings, Rule, Scope,
 };
 
 mod config;
@@ -30,6 +30,101 @@ pub(super) const DEBUG_ENABLED: Rule = Rule {
     message: "Keep debug mode off in deployable code. Enable it through the local development configuration when needed.",
     reference: "https://flask.palletsprojects.com/en/stable/config/#DEBUG",
 };
+
+pub(super) const HASHIDS_SECRET_KEY: Rule = Rule {
+    id: "python-flask-hashids-signing-secret",
+    category: "security",
+    subcategories: &["configuration.insecure", "auth.credentials"],
+    title: "Hashids uses the Flask signing key as its salt",
+    message: "Configure a separate Hashids salt. Reserve Flask's SECRET_KEY for signing.",
+    reference: "https://flask.palletsprojects.com/en/stable/config/#SECRET_KEY",
+};
+
+pub(super) fn inspect_hashids<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<AgentFinding> {
+    let (salt, target) = hashids::salt(file, call)?;
+    let (value, assignments) = static_value(&file.bindings, salt);
+    let evidence = if let Some(("secret_key", app)) = member(file, value) {
+        signing_app(file, app, value)?
+    } else {
+        let configuration = secret_key_configuration(file, value)?;
+        if let Some((_, proof)) = config::config_origin(file, configuration) {
+            proof
+        } else {
+            let ("config", app) = member(file, configuration)? else {
+                return None;
+            };
+            signing_app(file, app, value)?
+        }
+    };
+    Some(report(
+        file,
+        &HASHIDS_SECRET_KEY,
+        value,
+        evidence
+            .into_iter()
+            .chain(target.import)
+            .chain([call])
+            .chain(assignments),
+        Some("CWE-327"),
+    ))
+}
+
+fn secret_key_configuration<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    value: Node<'tree>,
+) -> Option<Node<'tree>> {
+    if value.kind() != "subscript" {
+        return None;
+    }
+    let mut cursor = value.walk();
+    let mut keys = value.children_by_field_name("subscript", &mut cursor);
+    let key = keys.next()?;
+    if plain_string(key, file.source) != Some("SECRET_KEY") || keys.next().is_some() {
+        return None;
+    }
+    // A trailing comma supplies a tuple key instead of the string key.
+    if value
+        .children(&mut value.walk())
+        .any(|child| child.kind() == ",")
+    {
+        return None;
+    }
+    value.child_by_field_name("value").map(unparenthesized)
+}
+
+fn signing_app<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    app: Node<'tree>,
+    lookup: Node<'tree>,
+) -> Option<Vec<Node<'tree>>> {
+    if let Some((_, evidence)) = app_origin(file, app) {
+        return Some(evidence);
+    }
+    let target = imported(file, app)?;
+    if !matches!(
+        target.name.as_str(),
+        "flask.current_app" | "flask.globals.current_app"
+    ) || file.source.contains("app_context")
+    {
+        return None;
+    }
+    let (_, Scope::Function(function)) = scopes(lookup).next()? else {
+        return None;
+    };
+    let apps = file.flask_requesting_apps(function);
+    let [factory] = apps.as_slice() else {
+        return None;
+    };
+    let registration = file.flask_requesting_registration(function, *factory)?;
+    let import = factory
+        .child_by_field_name("function")
+        .and_then(|callee| imported(file, callee))?
+        .import?;
+    Some(vec![target.import?, import, *factory, registration])
+}
 
 pub(super) fn inspect_call<'t>(
     file: &PythonBindings<'_, 't>,
@@ -304,6 +399,35 @@ fn report<'t>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hashids_uses_only_the_flask_signing_key_in_the_salt_slot() {
+        let root = tempfile::tempdir().unwrap();
+        let source = r#"from flask import Flask, current_app as current
+import hashids as ids
+app = Flask(__name__)
+Hashids = ids.Hashids
+value = Hashids(salt=app.config["SECRET_KEY"])
+value = Hashids(app.secret_key)
+quiet = Hashids(app.config["OTHER_KEY"])
+quiet = Hashids(app.config["SECRET_KEY",])
+quiet = Hashids("audit-salt", app.secret_key)
+quiet = Hashids(current.config["SECRET_KEY"])
+@app.get("/")
+def view():
+    return Hashids(current.config["SECRET_KEY"])
+def outside():
+    return Hashids(current.config["SECRET_KEY"])
+"#;
+        std::fs::write(root.path().join("app.py"), source).unwrap();
+        let hits = super::super::run(root.path(), &["app.py".into()]);
+        let lines: Vec<_> = hits
+            .iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(super::HASHIDS_SECRET_KEY.id))
+            .map(|hit| hit.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [5, 6, 13]);
+    }
+
     #[test]
     fn flask_checks_confirm_target_identity_and_effective_configuration() {
         let root = tempfile::tempdir().unwrap();

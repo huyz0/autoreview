@@ -476,6 +476,9 @@ django-template-backend-autoescape-disabled: >-
 django-hashids-uses-secret-key: >-
   Use a separate Hashids salt. Keep Django's SECRET_KEY dedicated to framework
   signing and security features.
+python-flask-hashids-signing-secret: >-
+  Configure an independent Hashids salt. Keep Flask's SECRET_KEY dedicated to
+  application signing.
 django-template-autoescape-block-disabled: >-
   Keep autoescaping enabled where the template renders HTML variables.
   Explicitly escape any dynamic value in a block that must keep autoescape off.

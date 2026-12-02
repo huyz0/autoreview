@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tree_sitter::Node;
 
-use super::arguments::{call_arguments, plain_string, static_value};
+use super::arguments::{plain_string, static_value};
 use super::calls::local_module;
+use super::hashids;
 use super::{
     children, descendants, location, text, unparenthesized, AgentFinding, PythonBindings, Rule,
 };
@@ -155,26 +156,7 @@ pub(super) fn inspect_hashids<'tree>(
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
     let function = call.child_by_field_name("function")?;
-    let target = file.bindings.resolve_aliases(function)?;
-    if target.name != "hashids.Hashids"
-        || local_module(file.project, file.path, &target.name)
-        || file.bindings.has_alias_member_write(function)
-    {
-        return None;
-    }
-    let (positionals, keywords) = call_arguments(file.source, call)?;
-    let names = ["salt", "min_length", "alphabet"];
-    if positionals.len() > names.len()
-        || keywords
-            .keys()
-            .any(|key| !names[positionals.len()..].contains(key))
-    {
-        return None;
-    }
-    let salt = positionals
-        .first()
-        .copied()
-        .or_else(|| keywords.get("salt").copied())?;
+    let (salt, target) = hashids::salt(file, call)?;
     let settings = file.bindings.resolve_aliases(salt)?;
     if settings.name != "django.conf.settings.SECRET_KEY"
         || local_module(file.project, file.path, &settings.name)
