@@ -1,10 +1,8 @@
-use std::net::IpAddr;
-
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
 use super::syntax::{Field, Format, Resource, Source};
-use super::{location, resource_finding, Rule, TOOL};
+use super::{location, resource_finding, world_source, Rule, SENSITIVE_TCP_PORTS, TOOL};
 
 pub(in crate::analyzers) const GCP_FIREWALL_WORLD_SENSITIVE_PORTS: Rule = Rule {
     id: "terraform-gcp-firewall-world-sensitive-ingress",
@@ -25,7 +23,54 @@ pub(in crate::analyzers) const GCP_GKE_UNRESTRICTED_IP_CONTROL_PLANE: Rule = Rul
     ..GCP_FIREWALL_WORLD_SENSITIVE_PORTS
 };
 
-const SENSITIVE_PORTS: [u16; 5] = [20, 21, 22, 3306, 3389];
+pub(in crate::analyzers) const GCP_PROJECT_DEFAULT_NETWORK: Rule = Rule {
+    id: "terraform-gcp-project-retains-default-network-setting",
+    title: "Google Cloud project configuration retains default network behavior",
+    reference: "https://registry.terraform.io/providers/hashicorp/google/7.24.0/docs/resources/google_project",
+    enabled_by: "Terraform Google Cloud projects",
+    ..GCP_FIREWALL_WORLD_SENSITIVE_PORTS
+};
+
+pub(super) fn project_default_network(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let body = resource.body;
+    let disabled = source
+        .field(body, "count")
+        .and_then(|field| source.unsigned_integer(field.value))
+        == Some(0);
+    if disabled
+        || ["name", "project_id"].into_iter().any(|key| {
+            source
+                .field(body, key)
+                .is_none_or(|field| source.is_null(field.value))
+        })
+    {
+        return None;
+    }
+    let key = "auto_create_network";
+    let site = match source.field(body, key) {
+        Some(field)
+            if source.coerced_boolean(field.value) == Some(true) || source.is_null(field.value) =>
+        {
+            field.site
+        }
+        None if !source.has_field(body, key) => resource.site,
+        _ => return None,
+    };
+    let mut finding = resource_finding(
+        &GCP_PROJECT_DEFAULT_NETWORK,
+        path,
+        resource,
+        site,
+        key,
+        "Set auto_create_network to false if the project should discard the default network. Use the organization policy constraint compute.skipDefaultNetworkCreation when the network must be skipped during project creation.",
+    );
+    finding.severity = Severity::Info;
+    Some(finding)
+}
 
 pub(super) fn firewall(
     path: &str,
@@ -53,7 +98,11 @@ pub(super) fn firewall(
     let Some(world) = source
         .field(resource.body, "source_ranges")
         .and_then(|field| source.literal_sequence(field.value))
-        .and_then(|ranges| ranges.into_iter().find(|range| is_world(source, *range)))
+        .and_then(|ranges| {
+            ranges
+                .into_iter()
+                .find(|range| world_source(source, *range).is_some())
+        })
     else {
         return;
     };
@@ -99,14 +148,14 @@ fn sensitive_ingress<'tree>(
     protocol: Field<'tree>,
 ) -> Option<(Node<'tree>, Vec<u16>)> {
     match source.string(protocol.value)?.to_ascii_lowercase().as_str() {
-        "all" => Some((protocol.site, SENSITIVE_PORTS.to_vec())),
+        "all" => Some((protocol.site, SENSITIVE_TCP_PORTS.to_vec())),
         "tcp" | "6" => match source.field(block, "ports") {
             Some(field) if !source.is_null(field.value) => {
                 let values = source.literal_sequence(field.value)?;
                 let ports = if values.is_empty() {
-                    SENSITIVE_PORTS.to_vec()
+                    SENSITIVE_TCP_PORTS.to_vec()
                 } else {
-                    SENSITIVE_PORTS
+                    SENSITIVE_TCP_PORTS
                         .into_iter()
                         .filter(|port| {
                             values
@@ -117,9 +166,9 @@ fn sensitive_ingress<'tree>(
                 };
                 (!ports.is_empty()).then_some((field.site, ports))
             }
-            Some(field) => Some((field.site, SENSITIVE_PORTS.to_vec())),
+            Some(field) => Some((field.site, SENSITIVE_TCP_PORTS.to_vec())),
             None if !source.has_field(block, "ports") => {
-                Some((protocol.site, SENSITIVE_PORTS.to_vec()))
+                Some((protocol.site, SENSITIVE_TCP_PORTS.to_vec()))
             }
             None => None,
         },
@@ -166,7 +215,7 @@ pub(super) fn gke_control_plane(
                 .filter_map(|(cidr, iteration)| {
                     Some((source.field(cidr, "cidr_block")?, iteration))
                 })
-                .find(|(field, _)| is_world(source, field.value))?;
+                .find(|(field, _)| world_source(source, field.value).is_some())?;
             (world.site, "The configured authorized network includes every address in its IP family. Use a narrower CIDR if the control plane's public IP endpoint is used.", iteration)
         }
         None if !source.has_block(resource.body, networks) => {
@@ -199,13 +248,6 @@ pub(super) fn gke_control_plane(
         related.push(location(path, field.site, "cidr_blocks for_each"));
     }
     Some(finding)
-}
-
-fn is_world(source: &Source<'_>, node: Node<'_>) -> bool {
-    source.string(node).is_some_and(|cidr| {
-        cidr.split_once('/')
-            .is_some_and(|(ip, prefix)| prefix == "0" && ip.parse::<IpAddr>().is_ok())
-    })
 }
 
 fn literal_blocks<'tree>(
@@ -377,5 +419,34 @@ resource "google_compute_firewall" "unresolved" {
             .map(|item| item.location.range.start_line)
             .collect();
         assert_eq!(sites, [3, 4]);
+    }
+    #[test]
+    fn checks_project_configured_default_network_without_inheriting_org_policy() {
+        let source = r#"{
+  "resource": {
+    "google_project": {
+      "omitted": {"name":"Sample", "project_id":"sample-one"},
+      "explicit": {"name":"Sample", "project_id":"sample-two", "auto_create_network":true},
+      "unset": {"name":"Sample", "project_id":"sample-three", "auto_create_network":null},
+      "disabled": {"name":"Sample", "project_id":"sample-four", "auto_create_network":false},
+      "dynamic": {"name":"Sample", "project_id":"sample-five", "auto_create_network":"${var.create}"},
+      "empty_count": {"count":0, "name":"Sample", "project_id":"sample-six"}
+    }
+  }
+}"#;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("projects.tf.json"), source).unwrap();
+        let report = run(dir.path(), &["projects.tf.json".into()], |_| true).unwrap();
+        assert!(report.coverage.is_empty());
+        let lines: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref() == Some(GCP_PROJECT_DEFAULT_NETWORK.id)
+                    && finding.severity == Severity::Info
+            })
+            .map(|finding| finding.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [4, 5, 6]);
     }
 }

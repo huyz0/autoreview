@@ -97,6 +97,11 @@ pub(super) fn inspect(
             findings.extend(aws_encryption::ebs(path, source, resource))
         }
         "aws_ebs_volume" => findings.extend(aws_encryption::ebs_volume(path, source, resource)),
+        "aws_security_group"
+        | "aws_security_group_rule"
+        | "aws_vpc_security_group_ingress_rule" => {
+            super::aws_network::inspect(path, source, kind, resource, findings);
+        }
         "aws_launch_configuration" => {
             aws_encryption::ebs_launch_devices(path, source, resource, findings)
         }

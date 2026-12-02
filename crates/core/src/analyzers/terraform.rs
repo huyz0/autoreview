@@ -3,6 +3,7 @@ mod aws_encryption;
 mod aws_iam;
 mod aws_lb_listener;
 mod aws_listener_rules;
+mod aws_network;
 mod aws_s3_versioning;
 mod aws_security;
 mod azure_access;
@@ -25,6 +26,7 @@ mod syntax;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    net::IpAddr,
     path::Path,
 };
 
@@ -54,6 +56,7 @@ pub(super) use aws_iam::{
     AWS_SQS_WILDCARD_PRINCIPAL, AWS_TRUST_WILDCARD_PRINCIPAL,
 };
 pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TLS};
+pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
 pub(super) use aws_s3_versioning::S3_VERSIONING_NOT_ENABLED;
 pub(super) use aws_security::{
     API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN, S3_BUCKET_PUBLIC_ACL,
@@ -95,6 +98,7 @@ pub(super) use gcp_iam::{
 };
 pub(super) use gcp_network::{
     GCP_FIREWALL_WORLD_SENSITIVE_PORTS, GCP_GKE_UNRESTRICTED_IP_CONTROL_PLANE,
+    GCP_PROJECT_DEFAULT_NETWORK,
 };
 pub(super) use gcp_ssl_policy::{GCP_COMPUTE_SSL_LEGACY_TLS, GCP_COMPUTE_SSL_STATIC_RSA};
 pub(super) use lambda::{LAMBDA_IMAGE_FIELDS, LAMBDA_RESERVED_ENV};
@@ -377,6 +381,11 @@ pub fn run_with_s3_versioning(
                     "google_compute_firewall" if security => {
                         gcp_network::firewall(path, &syntax, &resource, &mut review.findings);
                     }
+                    "google_project" if security => {
+                        review.findings.extend(gcp_network::project_default_network(
+                            path, &syntax, &resource,
+                        ));
+                    }
                     "google_container_cluster" if security => {
                         review
                             .findings
@@ -527,6 +536,14 @@ fn range(node: Node<'_>) -> LocationRange {
         end_line: Some(node.end_position().row as u32 + 1),
         end_col: Some(node.end_position().column as u32 + 1),
     }
+}
+
+const SENSITIVE_TCP_PORTS: [u16; 5] = [20, 21, 22, 3306, 3389];
+
+fn world_source(source: &Source<'_>, node: Node<'_>) -> Option<IpAddr> {
+    let value = source.string(node)?;
+    let (ip, prefix) = value.split_once('/')?;
+    (prefix == "0").then(|| ip.parse().ok()).flatten()
 }
 
 fn location(path: &str, node: Node<'_>, snippet: &str) -> Location {

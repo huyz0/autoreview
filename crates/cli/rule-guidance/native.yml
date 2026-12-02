@@ -1308,6 +1308,9 @@ terraform-gcp-iam-project-wide-service-account-role: >-
 terraform-gcp-firewall-world-sensitive-ingress: >-
   Restrict ingress to FTP, SSH, MySQL, and Remote Desktop ports to the
   source IP ranges that actually need access.
+terraform-gcp-project-retains-default-network-setting: >-
+  Set auto_create_network to false if the project should discard the default network.
+  Use compute.skipDefaultNetworkCreation to skip it at project creation.
 terraform-gcp-gke-unrestricted-ip-control-plane: >-
   Disable the public IP endpoint where possible. If IP access is required,
   configure authorized networks with the necessary source CIDRs only.
@@ -1415,6 +1418,8 @@ semgrep-config-interfile-under-metadata: >-
   select a Semgrep engine that supports cross-file analysis.
 terraform-aws-sqs-policy-wildcard-action: >-
   List the specific SQS actions the queue policy must allow.
+terraform-aws-security-group-world-sensitive-ingress: >-
+  Limit ingress to FTP, SSH, MySQL, and Remote Desktop ports to only the approved source networks.
 terraform-aws-sqs-policy-wildcard-principal: >-
   Name the AWS accounts, roles, or services that require access to this queue.
 terraform-aws-ecr-repository-policy-wildcard-principal: >-
