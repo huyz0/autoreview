@@ -465,6 +465,12 @@ express-session-hardcoded-secret: >-
 express-jwt-hardcoded-secret: >-
   Load the shared verification secret from a configured secret store. Coordinate
   rotation with the token issuer.
+jose-jwt-hardcoded-symmetric-key: >-
+  Read a symmetric JWT key from a configured secret store and coordinate rotation
+  with systems that sign or verify the tokens.
+jose-jwt-unsecured-verification: >-
+  Use the issuer's trusted verification key and pin the allowed signed algorithms
+  before trusting JWT claims for authentication.
 node-legacy-cipher-with-derived-iv: >-
   Derive the key independently from the IV. Use createCipheriv or createDecipheriv
   with an explicit nonce and review the format migration for existing encrypted data.

@@ -74,7 +74,10 @@ impl<'t, 's> NodeCalls<'t, 's> {
             {
                 return None;
             }
-            if let Some((module, method)) = self.resolve_reference(callee, modules) {
+            if let Some((module, method)) = self
+                .resolve_reference(callee, modules)
+                .or_else(|| self.required_namespace_export(callee, modules))
+            {
                 return (!writes.namespace_member_changed(&[module], |member| member == method))
                     .then_some((module, method));
             }
@@ -83,14 +86,22 @@ impl<'t, 's> NodeCalls<'t, 's> {
         None
     }
 
-    pub(super) fn stable_api_export_method<'m>(
+    pub(in crate::analyzers::framework_checks) fn stable_api_export_method<'m>(
         &self,
         call: Node<'t>,
         modules: &[&'m str],
         writes: &BindingWrites<'_>,
     ) -> Option<(&'m str, &'s str, &'s str)> {
-        let callee = unparenthesized(call.child_by_field_name("function")?)?;
-        let (receiver, method) = self.member(callee)?;
+        self.stable_api_export_member(call.child_by_field_name("function")?, modules, writes)
+    }
+
+    pub(in crate::analyzers::framework_checks) fn stable_api_export_member<'m>(
+        &self,
+        expression: Node<'t>,
+        modules: &[&'m str],
+        writes: &BindingWrites<'_>,
+    ) -> Option<(&'m str, &'s str, &'s str)> {
+        let (receiver, method) = self.member(unparenthesized(expression)?)?;
         if self
             .unique_reference_binding(receiver)
             .is_some_and(|binding| writes.member_changed(binding, |name| name == method))
@@ -234,6 +245,30 @@ impl<'t, 's> NodeCalls<'t, 's> {
         scope: Node<'t>,
         modules: &[&'m str],
     ) -> Option<(&'m str, &'s str)> {
+        let (member, value) = self.local_require_binding(use_site, scope)?;
+        Some((self.required_module(value, modules)?, member))
+    }
+
+    fn required_namespace_export<'m>(
+        &self,
+        use_site: Node<'t>,
+        modules: &[&'m str],
+    ) -> Option<(&'m str, &'s str)> {
+        let scope = self.binding_scope(use_site)?;
+        let (member, value) = self.local_require_binding(use_site, scope)?;
+        if member == "default" {
+            return None;
+        }
+        // A named destructure may read a local namespace initialized from require.
+        let namespace = self.const_initializer(value)?;
+        Some((self.required_module(namespace, modules)?, member))
+    }
+
+    fn local_require_binding(
+        &self,
+        use_site: Node<'t>,
+        scope: Node<'t>,
+    ) -> Option<(&'s str, Node<'t>)> {
         let name = text(use_site, self.source);
         let mut bindings = const_declarations(scope).filter_map(|decl| {
             let pattern = decl.child_by_field_name("name")?;
@@ -243,7 +278,7 @@ impl<'t, 's> NodeCalls<'t, 's> {
         });
         let (member, value) = bindings.next()?;
         (bindings.next().is_none()).then_some(())?;
-        Some((self.required_module(value, modules)?, member))
+        Some((member, value))
     }
 
     pub fn namespace_module<'m>(&self, object: Node<'t>, modules: &[&'m str]) -> Option<&'m str> {

@@ -4072,6 +4072,69 @@ function unrelated(session) { session({ secret: "ordinary-string" }); }
 }
 
 #[test]
+fn legacy_jose_checks_resolved_key_use_and_cross_alias_writes() {
+    let source = r#"
+const jose = require("jose");
+const { JWT: tokens, JWK: keys } = jose;
+const shared = "synthetic-jose-fixture-never-echo";
+const wrapped = keys.asKey(shared);
+tokens.sign(payload, wrapped, { algorithm: "HS256" }); // key
+tokens.verify(incoming, "synthetic-direct-fixture-never-echo"); // key
+tokens.verify(incoming, keys.None); // verification
+tokens.verify(incoming, keys.None, { algorithms: ["HS256"] });
+tokens.verify(incoming, keys.None, runtimePolicy);
+tokens.verify(incoming, keys.None, ...runtimeOptions);
+tokens.verify(incoming, "-----BEGIN PUBLIC KEY-----", { algorithms: ["RS256"] });
+tokens.verify(incoming, process.env.SHARED_KEY);
+tokens.sign(payload, keys.None);
+tokens.sign(payload, shared, { header: { alg: "EdDSA" } });
+tokens.sign(payload, keys.asKey(shared, { use: "enc" }));
+tokens.sign(payload, keys.asKey(shared, ...runtimeParameters));
+"#;
+    let changed = r#"
+const jose = require("jose");
+const { JWT } = jose;
+const { JWT: alternate } = jose;
+alternate.verify = customVerify;
+JWT.verify(incoming, "synthetic-other-fixture");
+const jsonwebtoken = require("jsonwebtoken");
+jsonwebtoken.verify = customVerify;
+const { verify } = jsonwebtoken;
+verify(incoming, runtimeKey, { ignoreExpiration: true });
+"#;
+    let found = scan(
+        &[("legacy.js", source), ("overwritten.js", changed)],
+        &["legacy.js", "overwritten.js"],
+    );
+    for (id, marker) in [
+        ("jose-jwt-hardcoded-symmetric-key", "// key"),
+        ("jose-jwt-unsecured-verification", "// verification"),
+    ] {
+        let mut actual: Vec<_> = found
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+            .map(|finding| {
+                assert_eq!(finding.location.path, "legacy.js");
+                finding.location.range.start_line
+            })
+            .collect();
+        actual.sort_unstable();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| line.ends_with(marker).then_some(index as u32 + 1))
+            .collect();
+        assert_eq!(actual, expected, "{id}");
+    }
+    assert!(!found
+        .iter()
+        .any(|finding| finding.source.rule_id.as_deref() == Some("node-jwt-ignores-expiration")));
+    assert!(!serde_json::to_string(&found)
+        .unwrap()
+        .contains("never-echo"));
+}
+
+#[test]
 fn node_crypto_and_spawn_checks_resolve_aliases_and_keep_secrets_out_of_evidence() {
     let source = r#"
 import crypto from "node:crypto";

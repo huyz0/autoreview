@@ -143,8 +143,9 @@ impl<'s> BindingWrites<'s> {
                         .or_default()
                         .push(member);
                 } else if !tracked_modules.is_empty() {
-                    if let Some((module, export)) =
-                        calls.resolve_reference(reference, tracked_modules)
+                    if let Some((module, export)) = calls
+                        .resolve_reference(reference, tracked_modules)
+                        .or_else(|| calls.required_namespace_export(reference, tracked_modules))
                     {
                         self.export_writes
                             .entry((module, export))

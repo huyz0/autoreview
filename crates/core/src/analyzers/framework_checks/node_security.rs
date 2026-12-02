@@ -1,3 +1,5 @@
+mod jose;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -91,12 +93,15 @@ pub(super) const RULES: &[&Rule] = &[
     &COOKIE_HTTP_ONLY,
     &SESSION_SECRET,
     &JWT_SECRET,
+    &jose::HARDCODED_KEY,
+    &jose::UNSECURED_VERIFY,
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
     &SPAWN_SHELL,
 ];
 const SECRET_MODULES: &[&str] = &["express-session", "express-jwt"];
+const TRACKED_SECURITY_MODULES: &[&str] = &["express-session", "express-jwt", "jose"];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
     "express-session",
@@ -114,17 +119,22 @@ pub(super) fn inspect(
     sensitive: &mut SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
     let inspect_secrets = SECRET_MODULES.iter().any(|module| source.contains(module));
-    if !inspect_secrets && !MODULES.iter().any(|module| source.contains(module)) {
+    let inspect_jose = source.contains("jose");
+    if !inspect_secrets && !inspect_jose && !MODULES.iter().any(|module| source.contains(module)) {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
-    let writes = inspect_secrets.then(|| BindingWrites::new(root, &calls, SECRET_MODULES));
+    let writes = (inspect_secrets || inspect_jose)
+        .then(|| BindingWrites::new(root, &calls, TRACKED_SECURITY_MODULES));
     let mut findings = Vec::new();
     for call in descendants(root).filter(|node| node.kind() == "call_expression") {
         let site = CallSite { path, source, call };
         if let Some(writes) = &writes {
-            if let Some(finding) = site.express_secret(&calls, writes, sensitive) {
-                findings.push(finding);
+            if inspect_secrets {
+                findings.extend(site.express_secret(&calls, writes, sensitive));
+            }
+            if inspect_jose {
+                findings.extend(jose::inspect(&site, &calls, writes, sensitive));
             }
         }
         let Some(api) = calls.resolve(call, MODULES) else {
@@ -250,29 +260,43 @@ fn secret_options<'t>(
 }
 
 fn uses_symmetric_jwt_algorithms(value: Node<'_>, source: &str) -> bool {
+    jwt_algorithms(value, source)
+        .is_some_and(|algorithms| algorithms.iter().all(|name| is_hmac_algorithm(name)))
+}
+
+fn is_hmac_algorithm(name: &str) -> bool {
+    matches!(name, "HS256" | "HS384" | "HS512")
+}
+
+fn jwt_algorithms<'s>(value: Node<'_>, source: &'s str) -> Option<Vec<&'s str>> {
     if value.kind() != "array" {
-        return false;
+        return None;
     }
     let mut expect_item = true;
-    let mut found = false;
+    let mut algorithms = Vec::new();
     let mut cursor = value.walk();
     for part in value.children(&mut cursor) {
         match part.kind() {
             "[" | "]" | "comment" => {}
             "," if !expect_item => expect_item = true,
-            _ if expect_item
-                && matches!(
-                    string_literal(part, source),
-                    Some("HS256" | "HS384" | "HS512")
-                ) =>
-            {
+            _ if expect_item => {
                 expect_item = false;
-                found = true;
+                algorithms.push(string_literal(part, source)?);
             }
-            _ => return false,
+            _ => return None,
         }
     }
-    found
+    (!algorithms.is_empty()).then_some(algorithms)
+}
+
+fn is_shared_key(value: &str) -> bool {
+    let value = value.trim();
+    !value.is_empty()
+        && !value.contains("-----BEGIN ")
+        && !value.starts_with("ssh-")
+        && !value.starts_with("ecdsa-sha2-")
+        && !value.starts_with("sk-ssh-")
+        && !value.starts_with("sk-ecdsa-")
 }
 
 fn session_options<'t>(
@@ -360,15 +384,7 @@ impl<'t> CallSite<'t, '_> {
         let secret = literal_property(options, "secret", self.source)??;
         let literal = resolve_scalar(secret, |binding| calls.stable_initializer(binding, writes))?;
         let value = string_literal(literal, self.source)?;
-        let value = value.trim();
-        if value.is_empty()
-            || module == "express-jwt"
-                && (value.contains("-----BEGIN ")
-                    || value.starts_with("ssh-")
-                    || value.starts_with("ecdsa-sha2-")
-                    || value.starts_with("sk-ssh-")
-                    || value.starts_with("sk-ecdsa-"))
-        {
+        if value.trim().is_empty() || module == "express-jwt" && !is_shared_key(value) {
             return None;
         }
         let origin = location(self.path, literal, self.source);
