@@ -17,6 +17,7 @@ mod otel;
 pub use nullability::run as run_nullability_regressions;
 pub(super) use nullability::RULE as NULLABILITY_REGRESSION_RULE;
 mod pagination;
+mod posix_permissions;
 mod servlet_cookie;
 mod spel;
 mod spring;
@@ -61,6 +62,7 @@ pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
+pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
 pub(super) use servlet_cookie::{
     HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
 };
@@ -133,6 +135,9 @@ pub(super) fn run_with_cookie_names(
         }
         if sql::candidate_source(&source) {
             findings.extend(sql::findings(&java, types));
+        }
+        if source.contains("setPosixFilePermissions") {
+            findings.extend(posix_permissions::findings(&java, types));
         }
         if source.contains("addCookie") {
             findings.extend(servlet_cookie::findings(&java, types, session_cookie_names));

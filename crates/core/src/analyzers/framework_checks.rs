@@ -83,6 +83,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::APACHE_CLEARTEXT,
         &java::APACHE_DEPRECATED,
         &java::APACHE_OLD_PROTOCOL,
+        &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
         &java::SQL_RUNTIME,
         &java::WEAK_HASH_RULE,

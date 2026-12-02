@@ -949,6 +949,9 @@ java-aes-cbc-fixed-encryption-iv: >-
 java-aes-gcm-fixed-encryption-nonce: >-
   Use a fresh nonce for every AES-GCM encryption with the same key.
   Store the nonce alongside its ciphertext for decryption.
+java-posix-file-other-write-permission: >-
+  Remove the POSIX write bit for others on the script or configuration file.
+  Give authorized writers access through the owner or a dedicated group.
 java-sql-string-concat: >-
   Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
   or clauses when the caller can choose them.
