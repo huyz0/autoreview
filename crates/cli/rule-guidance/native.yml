@@ -488,6 +488,10 @@ react-use-effect-interval-not-cleared: >-
   In a polling effect, save the ID returned by setInterval and return () =>
   clearInterval(id). Cleanup then stops the old poller when dependencies change or the
   component unmounts.
+python-uncalled-method-condition: >-
+  Call the method in the condition if its return value should determine the branch.
+python-unreferenced-inner-function: >-
+  Add the missing call or remove the unused nested function.
 react-prop-state-stale-snapshot: >-
   Read the current prop during rendering when the UI should follow its updates.
   If the prop intentionally supplies only an initial value, name it with the initial or default prefix.

@@ -288,29 +288,34 @@ pub(super) fn may_access_locals_indirectly<'tree>(
 ) -> bool {
     descendants(suite).any(|node| match node.kind() {
         "function_definition" | "class_definition" | "lambda" | "generator_expression" => true,
-        "call" => {
-            let target = node
-                .child_by_field_name("function")
-                .and_then(|callee| bindings.resolve_aliases(callee));
-            match target.as_ref().map(|target| target.name.as_str()) {
-                Some(
-                    "locals"
-                    | "builtins.locals"
-                    | "eval"
-                    | "builtins.eval"
-                    | "exec"
-                    | "builtins.exec"
-                    | "inspect.currentframe"
-                    | "sys._getframe",
-                ) => true,
-                Some("vars" | "builtins.vars") => node
-                    .child_by_field_name("arguments")
-                    .is_some_and(|args| children(args).all(|arg| arg.is_extra())),
-                _ => false,
-            }
-        }
+        "call" => call_may_access_locals(node, bindings),
         _ => false,
     })
+}
+
+pub(super) fn call_may_access_locals<'tree>(
+    node: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
+) -> bool {
+    let target = node
+        .child_by_field_name("function")
+        .and_then(|callee| bindings.resolve_aliases(callee));
+    match target.as_ref().map(|target| target.name.as_str()) {
+        Some(
+            "locals"
+            | "builtins.locals"
+            | "eval"
+            | "builtins.eval"
+            | "exec"
+            | "builtins.exec"
+            | "inspect.currentframe"
+            | "sys._getframe",
+        ) => true,
+        Some("vars" | "builtins.vars") => node
+            .child_by_field_name("arguments")
+            .is_some_and(|args| children(args).all(|arg| arg.is_extra())),
+        _ => false,
+    }
 }
 
 fn is_django_file_response(target: &str) -> bool {

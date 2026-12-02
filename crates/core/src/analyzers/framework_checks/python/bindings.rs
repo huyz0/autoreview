@@ -314,6 +314,16 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
         }
     }
 
+    pub(super) fn lexical_function(&self, site: Node<'tree>) -> Result<Option<Node<'tree>>, ()> {
+        match self.lookup(site) {
+            Lookup::Bound(Binding::Function(function) | Binding::RouteCandidate(function)) => {
+                Ok(Some(*function))
+            }
+            Lookup::Ambiguous | Lookup::Bound(Binding::Ambiguous) => Err(()),
+            _ => Ok(None),
+        }
+    }
+
     pub(super) fn route_function(&self, use_site: Node<'tree>) -> Option<Node<'tree>> {
         if use_site.kind() != "identifier" {
             return None;

@@ -491,7 +491,7 @@ def local_import():
 async def deferred():
     def worker():
         nap(0.1)
-    return lambda: clock.sleep(0.1)
+    return worker, lambda: clock.sleep(0.1)
 
 def used(args):
     if run(args) != 0:
@@ -587,6 +587,7 @@ def shadow():
         delay = choose()
     async def blocks():
         delay(1)
+    return change_delay, blocks
 def reserve():
     return local.mktemp()
 "#;

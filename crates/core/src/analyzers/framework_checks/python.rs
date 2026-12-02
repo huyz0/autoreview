@@ -3,6 +3,7 @@ mod attrs_defaults;
 mod bindings;
 mod boto3;
 mod cache;
+mod callable_usage;
 mod calls;
 mod conditions;
 mod credentials;
@@ -545,6 +546,8 @@ pub(super) const RULES: &[&Rule] = &[
     &transport::RESPONSE_JSON,
     &iteration::LIST_MUTATION,
     &iteration::DICT_DELETION,
+    &callable_usage::UNCALLED_METHOD,
+    &callable_usage::UNREFERENCED_INNER,
     &conditions::SELF_COMPARISON,
     &conditions::STRING_CONDITION,
     &conditions::TRUTHINESS_REJECTS_ZERO,
@@ -624,9 +627,13 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
             }
             "if_statement" | "elif_clause" if executable => {
                 findings.extend(conditions::branch(path, source, node));
+                findings.extend(callable_usage::method_condition(&file, node));
                 if node.kind() == "if_statement" {
                     findings.extend(duplicates::branches(&file, node));
                 }
+            }
+            "while_statement" if executable => {
+                findings.extend(callable_usage::method_condition(&file, node));
             }
             "dictionary" if executable => findings.extend(duplicates::dictionary(&file, node)),
             "boolean_operator" if executable => {
@@ -677,6 +684,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
             }
             "function_definition" if executable => {
                 defaults::inspect(path, source, node, bindings, &mut findings);
+                findings.extend(callable_usage::inner_function(&file, node));
                 credentials::inspect_password_defaults(&file, node, &mut findings);
             }
             "decorated_definition" => {
