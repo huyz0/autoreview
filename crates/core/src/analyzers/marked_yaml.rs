@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, str::Chars};
+use std::{
+    collections::{BTreeMap, HashSet},
+    str::Chars,
+};
 
 use yaml_rust2::{
     parser::{Event, Parser},
@@ -34,6 +37,19 @@ impl Node {
 
     pub(super) fn is_tagged(&self) -> bool {
         self.tagged
+    }
+
+    pub(super) fn is_plain_scalar(&self) -> bool {
+        self.plain_scalar
+    }
+
+    pub(super) fn has_unique_direct_fields(&self) -> bool {
+        let mut seen = HashSet::new();
+        self.is_mapping()
+            && !self.is_tagged()
+            && self.fields().iter().all(|(key, _)| {
+                !key.is_merge_key() && key.text().is_some_and(|key| seen.insert(key))
+            })
     }
 
     pub(super) fn is_quoted_scalar(&self) -> bool {

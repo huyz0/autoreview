@@ -1287,3 +1287,9 @@ semgrep-config-duplicate-pattern: >-
   Keep one copy of the repeated pattern in the group.
 semgrep-config-single-child-group: >-
   Use the group's single plain pattern directly at the same formula level.
+pnpm-exotic-subdependencies-allowed: >-
+  Set blockExoticSubdeps to true in the workspace configuration.
+pnpm-release-age-gate-disabled: >-
+  Set minimumReleaseAge to a positive delay in minutes suited to the workspace.
+pnpm-trust-policy-disabled: >-
+  Set trustPolicy to no-downgrade where dependency publishing trust must be preserved.

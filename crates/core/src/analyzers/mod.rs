@@ -27,6 +27,7 @@ pub mod npm_audit;
 pub mod npm_package;
 pub mod ocaml;
 pub mod openapi_contract;
+pub mod pnpm_workspace;
 pub mod postgres_migrations;
 pub mod practices;
 mod process;

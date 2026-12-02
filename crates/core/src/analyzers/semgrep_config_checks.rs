@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
-};
+use std::{collections::HashMap, path::Path};
 
 use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
 
@@ -60,7 +57,7 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         let Some(config) = document(&source) else {
             continue;
         };
-        if !unique_direct_fields(&config)
+        if !config.has_unique_direct_fields()
             || config
                 .fields()
                 .iter()
@@ -84,7 +81,7 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
 }
 
 fn search_formula(rule: &Node) -> Option<Clause<'_>> {
-    if !unique_direct_fields(rule)
+    if !rule.has_unique_direct_fields()
         || rule.fields().iter().any(|(key, _)| {
             matches!(
                 key.text(),
@@ -287,16 +284,6 @@ fn inspect_group(path: &str, clause: &Clause<'_>, findings: &mut Vec<AgentFindin
             "This exclusion removes every match from the group's only positive pattern.",
         ));
     }
-}
-
-fn unique_direct_fields(node: &Node) -> bool {
-    let mut seen = HashSet::new();
-    node.is_mapping()
-        && !node.is_tagged()
-        && node
-            .fields()
-            .iter()
-            .all(|(key, _)| !key.is_merge_key() && key.text().is_some_and(|key| seen.insert(key)))
 }
 
 fn yaml_string(node: &Node) -> Option<&str> {
