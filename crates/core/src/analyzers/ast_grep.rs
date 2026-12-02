@@ -191,9 +191,24 @@ pub fn run_ast_grep_with_coverage(
     let categories = rule_categories(&roots);
     let metadata = rule_metadata(&roots);
     let pack_provenance = pack_rule_provenance(registered_packs);
+    let mut trust_callbacks = super::framework_checks::TrustCallbacks::new(repo_root);
     let mut findings: Vec<_> = matches
         .iter()
-        .filter_map(|m| match_to_finding(m, &categories, &metadata, &pack_provenance))
+        .filter_map(|m| {
+            let mut finding = match_to_finding(m, &categories, &metadata, &pack_provenance)?;
+            if finding.source.rule_id.as_deref() == Some("java-tls-verification-disabled")
+                && !pack_provenance.contains_key("java-tls-verification-disabled")
+                && m.pointer("/metaVariables/single/TRUST_CALLBACK").is_some()
+            {
+                let start = m.pointer("/range/byteOffset/start")?.as_u64()?;
+                let end = m.pointer("/range/byteOffset/end")?.as_u64()?;
+                finding.related_locations = Some(trust_callbacks.evidence(
+                    &finding.location.path,
+                    usize::try_from(start).ok()?..usize::try_from(end).ok()?,
+                )?);
+            }
+            Some(finding)
+        })
         .collect();
     go_shutdown::filter(repo_root, &mut findings);
     let coverage = callback_coverage::annotate(repo_root, &mut findings);

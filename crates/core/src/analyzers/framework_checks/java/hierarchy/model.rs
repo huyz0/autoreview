@@ -134,7 +134,9 @@ impl Hierarchy {
                         "java.lang.Object"
                         | "java.lang.Runnable"
                         | "java.lang.Cloneable"
-                        | "java.io.Serializable",
+                        | "java.io.Serializable"
+                        | "javax.net.ssl.X509TrustManager"
+                        | "javax.net.ssl.X509ExtendedTrustManager",
                     ) => {}
                     _ if unqualified_core => {}
                     _ => return true,

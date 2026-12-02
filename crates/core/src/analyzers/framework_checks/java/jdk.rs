@@ -72,19 +72,25 @@ pub(super) fn type_name_is<'t>(
     }
     let mut owners = std::iter::successors(node.parent(), Node::parent);
     if owners.any(|scope| {
+        let declares_qualifier = |declaration: Node<'_>| {
+            matches!(
+                declaration.kind(),
+                "class_declaration"
+                    | "interface_declaration"
+                    | "enum_declaration"
+                    | "record_declaration"
+                    | "annotation_type_declaration"
+            ) && java.field(declaration, "name") == Some(qualifier)
+        };
         let local_type = scope.kind() == "block"
             && children(scope).any(|declaration| {
-                declaration.start_byte() < node.start_byte()
-                    && matches!(
-                        declaration.kind(),
-                        "class_declaration"
-                            | "interface_declaration"
-                            | "enum_declaration"
-                            | "record_declaration"
-                            | "annotation_type_declaration"
-                    )
-                    && java.field(declaration, "name") == Some(qualifier)
+                declaration.start_byte() < node.start_byte() && declares_qualifier(declaration)
             });
+        let anonymous_member = scope.kind() == "class_body"
+            && scope
+                .parent()
+                .is_some_and(|owner| owner.kind() == "object_creation_expression")
+            && children(scope).any(declares_qualifier);
         let generic = scope
             .child_by_field_name("type_parameters")
             .is_some_and(|parameters| {
@@ -95,6 +101,7 @@ pub(super) fn type_name_is<'t>(
                 })
             });
         local_type
+            || anonymous_member
             || generic
             || types.owner(java, scope).is_some_and(|owner| {
                 types

@@ -24,7 +24,9 @@ rule:
         - kind: method_declaration
         - has:
             field: name
-            regex: '^check(Server|Client)Trusted$'
+            all:
+              - pattern: $TRUST_CALLBACK
+              - regex: '^check(Server|Client)Trusted$'
         - has:
             field: type
             kind: void_type

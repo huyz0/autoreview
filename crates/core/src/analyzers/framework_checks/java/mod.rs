@@ -23,6 +23,7 @@ mod spel;
 mod spring;
 mod sql;
 mod transport;
+mod trust_callbacks;
 mod xml_factory;
 
 use std::{collections::HashMap, path::Path};
@@ -70,6 +71,7 @@ pub(super) use servlet_cookie::{
 pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
 pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
+pub(in crate::analyzers) use trust_callbacks::TrustCallbacks;
 pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
 
 #[cfg(test)]

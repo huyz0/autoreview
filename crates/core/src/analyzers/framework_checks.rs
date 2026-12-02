@@ -35,6 +35,7 @@ mod web_syntax;
 pub use go_cancel::run_go_tls_minimum_policy;
 pub(super) use go_cancel::GO_TLS_MINIMUM_POLICY;
 pub use java::run_nullability_regressions;
+pub(in crate::analyzers) use java::TrustCallbacks;
 pub use outbox::run_outbox_policy;
 pub use route_policy::run_express_route_policy;
 
