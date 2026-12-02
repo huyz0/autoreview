@@ -72,6 +72,8 @@ require separate evidence.
 SQLAlchemy checks report discarded DELETE statement builders and a
 `len(query.all())` count on a proven ORM query. SQL row counts can differ
 from the number of distinct ORM entities materialized by a query.
+The filter check uses declared SQL columns to distinguish Python operators
+from SQLAlchemy comparison and Boolean expression builders.
 
 Go condition checks flag unshadowed boolean constants in if conditions,
 stable predicates repeated in immediate else-if branches, and identical

@@ -1,3 +1,7 @@
+mod predicate;
+
+pub(super) use predicate::PYTHON_OPERATOR_IN_FILTER;
+
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
@@ -35,6 +39,12 @@ pub(super) fn inspect<'tree>(
         );
         finding.severity = Severity::Low;
         findings.push(finding);
+    }
+    if let Some(operator) = predicate::python_filter_operator(file, call) {
+        findings.push(PYTHON_OPERATOR_IN_FILTER.finding(
+            location(file.path, call, file.source),
+            vec![location(file.path, operator, file.source)],
+        ));
     }
     if let Some(builder) = discarded_delete(file, call) {
         findings.push(DISCARDS_DELETE_STATEMENT.finding(
@@ -168,6 +178,13 @@ fn discarded_delete<'tree>(
     if method != "delete" || !no_arguments(builder) {
         return None;
     }
+    table_origin(file, table).map(|_| builder)
+}
+
+fn table_origin<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    table: Node<'tree>,
+) -> Option<Node<'tree>> {
     let constructor = stable_call(file, table)?;
     imported_call(
         file,
@@ -178,7 +195,7 @@ fn discarded_delete<'tree>(
             "sqlalchemy.sql.schema.Table",
         ],
     )
-    .then_some(builder)
+    .then_some(constructor)
 }
 
 fn member<'file, 'tree>(

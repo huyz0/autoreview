@@ -3403,6 +3403,52 @@ func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 }
 
 #[test]
+fn sqlalchemy_filter_uses_proven_column_operators_without_guessing_custom_filters() {
+    let python = r#"from sqlalchemy import Column, Integer, Table, column
+from sqlalchemy.orm import Session
+items = Table("items", metadata, Column("id", Integer), Column("tier", Integer))
+records = Session(engine).query(items)
+records.filter(items.c.id is None)
+records.filter(items.c.id is not 3)
+records.filter(items.c.id in [1, 2, 3])
+records.filter(items.c.id not in (1, 2, 3))
+records.filter(items.c.id == 1 and items.c.tier == 2)
+records.filter(items.c.id == 1 or not items.c.tier.is_(None))
+records.filter(not column("id").in_([1, 2]))
+records.filter(items.c.id.is_(None))
+records.filter(items.c.id.in_([1, 2]))
+records.filter((items.c.id == 1) & (items.c.tier == 2))
+records.filter(~items.c.id.in_([1, 2]))
+records.filter(feature_flag and items.c.id == 1)
+records.filter(items.c.unknown is None)
+records.filter(items.c.keys is None)
+custom.filter(items.c.id is None)
+Session(engine, query_cls=CustomQuery).query(items).filter(items.c.id is None)
+flag = items.c.id is None
+collisions = Table(
+    "collisions", metadata,
+    Column("label1", Integer, key="clear"), Column("label2", Integer, key="as_readonly"),
+    Column("label3", Integer, key="compare"), Column("label4", Integer, key="update"),
+)
+collision_query = Session(engine).query(collisions)
+collision_query.filter(collisions.c.clear is None)
+collision_query.filter(collisions.c.as_readonly is None)
+collision_query.filter(collisions.c.compare is None)
+collision_query.filter(collisions.c.update is None)
+"#;
+    let findings = scan(&[("filters.py", python)], &["filters.py"]);
+    let mut lines: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-sqlalchemy-python-operator-in-filter")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [5, 6, 7, 8, 9, 10, 11]);
+}
+
+#[test]
 fn sqlalchemy_counts_proven_queries_and_reports_only_discarded_delete_builders() {
     let python = r#"from sqlalchemy import Table as SQLTable, delete as drop_rows
 from sqlalchemy.orm import Query, Session as DatabaseSession

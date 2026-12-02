@@ -446,6 +446,9 @@ node-tls-server-allows-legacy-minimum-version: >-
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.
+python-sqlalchemy-python-operator-in-filter: >-
+  Use SQLAlchemy comparison and Boolean expression builders so the database
+  evaluates the predicate.
 python-sqlalchemy-discards-delete-statement: >-
   Execute the DELETE statement through the intended connection or session
   when the operation should remove rows.
