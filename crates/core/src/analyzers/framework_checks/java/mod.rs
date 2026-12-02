@@ -1,4 +1,5 @@
 mod apache;
+mod auth0_jwt;
 mod bindings;
 mod conditions;
 mod constructor;
@@ -29,6 +30,8 @@ use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::AgentFinding;
 use tree_sitter::{Node, Tree};
 
+use crate::analyzers::sensitive_excerpts::SensitiveExcerpts;
+
 use super::{children, descendants, location, parse_source, text};
 use hierarchy::Hierarchy;
 
@@ -36,6 +39,7 @@ pub(super) use apache::{
     CLEARTEXT as APACHE_CLEARTEXT, DEPRECATED as APACHE_DEPRECATED,
     OLD_PROTOCOL as APACHE_OLD_PROTOCOL,
 };
+pub(super) use auth0_jwt::RULES as AUTH0_JWT_RULES;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use digest::RULE as WEAK_HASH_RULE;
@@ -66,13 +70,17 @@ pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
 
 #[cfg(test)]
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
-    run_with_cookie_names(root, paths, &[])
+    let mut sensitive = SensitiveExcerpts::default();
+    let mut findings = run_with_cookie_names(root, paths, &[], &mut sensitive);
+    sensitive.redact(&mut findings);
+    findings
 }
 
 pub(super) fn run_with_cookie_names(
     root: &Path,
     paths: &[String],
     session_cookie_names: &[String],
+    sensitive: &mut SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
     let Some(mut parser) = parser_for(Language::Java) else {
@@ -89,6 +97,9 @@ pub(super) fn run_with_cookie_names(
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
         if source.contains("org.apache.http") {
             findings.extend(apache::findings(&java, types));
+        }
+        if source.contains("com.auth0.jwt") && source.contains("sign") {
+            findings.extend(auth0_jwt::findings(&java, types, sensitive));
         }
         if (source.contains("HttpClient") && source.contains("send"))
             || source.contains("openConnection")

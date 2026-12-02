@@ -603,7 +603,7 @@ fn detect_duplicate_string_literals(path: &str, content: &str) -> Vec<AgentFindi
             .map(|l| l.to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        findings.push(make_finding(
+        let mut finding = make_finding(
             "duplicate-string-literal",
             path,
             first_line,
@@ -611,7 +611,26 @@ fn detect_duplicate_string_literals(path: &str, content: &str) -> Vec<AgentFindi
             format!("Duplicated string literal ({} occurrences)", lines.len()),
             format!("The string literal \"{literal}\" appears {} times in this file (also at line(s) {other_lines}) — a typo in one copy silently diverges from the others. Extract it to a named constant.", lines.len()),
             format!("\"{literal}\""),
-        ));
+        );
+        let related: Vec<_> = lines[1..]
+            .iter()
+            .copied()
+            .filter(|line| *line != first_line)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(|line| Location {
+                path: path.into(),
+                range: LocationRange {
+                    start_line: line,
+                    end_line: Some(line),
+                    ..Default::default()
+                },
+                snippet: "Repeated string literal".into(),
+                side: Side::New,
+            })
+            .collect();
+        finding.related_locations = (!related.is_empty()).then_some(related);
+        findings.push(finding);
     }
     findings
 }
@@ -1287,6 +1306,13 @@ mod tests {
             Some("duplicate-string-literal")
         );
         assert_eq!(findings[0].location.range.start_line, 2);
+        let related_lines: Vec<_> = findings[0]
+            .related_locations
+            .iter()
+            .flatten()
+            .map(|location| location.range.start_line)
+            .collect();
+        assert_eq!(related_lines, [3, 4]);
     }
 
     #[test]

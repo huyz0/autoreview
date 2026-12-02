@@ -937,6 +937,12 @@ java-jdk-httpclient-cleartext-request: >-
 java-jdk-httpurlconnection-cleartext-request: >-
   Open an HTTPS URL and preserve the default certificate and hostname
   verification.
+java-auth0-jwt-none-signing: >-
+  Sign the token with an approved algorithm. Configure the verifier to require
+  that same algorithm.
+java-auth0-jwt-hardcoded-hmac-key: >-
+  Load the JWT signing key from a managed secret. Rotate any key committed
+  to source control.
 java-sql-string-concat: >-
   Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
   or clauses when the caller can choose them.

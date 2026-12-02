@@ -161,6 +161,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
     .chain(java::JDK_TRANSPORT_RULES)
+    .chain(java::AUTH0_JWT_RULES)
     .chain(rails_config::SESSION_RULES)
     .chain(std::iter::once(&rails_config::LEGACY_SECRETS_RULE))
     .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))
@@ -249,6 +250,7 @@ pub fn review_framework_checks(
         root,
         changed,
         java_servlet_session_cookie_names,
+        &mut sensitive,
     ));
     findings.extend(run_sources(
         root,

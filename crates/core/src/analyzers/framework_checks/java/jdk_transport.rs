@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     descendants, jdk,
-    transport::{arguments, constructor_of, http_destination, local_origin},
+    transport::{arguments, constructor_of, http_destination, local_origin, one_argument},
     Hierarchy, Java,
 };
 use crate::analyzers::framework_checks::Rule;
@@ -230,12 +230,6 @@ fn is_static_call<'tree>(
     method(java, call).is_some_and(|(owner, name)| {
         expected == name && jdk::standard_receiver(java, types, owner, qualified)
     })
-}
-
-fn one_argument(node: Node<'_>) -> Option<Node<'_>> {
-    let mut args = arguments(node)?;
-    let first = args.next()?;
-    args.next().is_none().then_some(first)
 }
 
 fn no_arguments(node: Node<'_>) -> bool {

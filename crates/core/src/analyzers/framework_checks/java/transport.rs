@@ -89,6 +89,12 @@ pub(super) fn arguments(node: Node<'_>) -> Option<impl Iterator<Item = Node<'_>>
     Some(children(node.child_by_field_name("arguments")?).filter(|part| !part.is_extra()))
 }
 
+pub(super) fn one_argument(node: Node<'_>) -> Option<Node<'_>> {
+    let mut args = arguments(node)?;
+    let first = args.next()?;
+    args.next().is_none().then_some(first)
+}
+
 pub(super) fn http_destination(value: &str) -> bool {
     let Some((scheme, rest)) = value.split_once("://") else {
         return false;
