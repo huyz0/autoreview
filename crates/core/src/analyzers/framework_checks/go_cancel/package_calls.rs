@@ -113,7 +113,7 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     findings
 }
 
-fn selector<'s>(node: Node<'_>, source: &'s str) -> Option<(&'s str, &'s str)> {
+pub(super) fn selector<'s>(node: Node<'_>, source: &'s str) -> Option<(&'s str, &'s str)> {
     if node.kind() != "selector_expression" {
         return None;
     }
@@ -122,7 +122,7 @@ fn selector<'s>(node: Node<'_>, source: &'s str) -> Option<(&'s str, &'s str)> {
     (operand.kind() == "identifier").then(|| (text(operand, source), text(field, source)))
 }
 
-fn string(node: Node<'_>, source: &str) -> Option<String> {
+pub(super) fn string(node: Node<'_>, source: &str) -> Option<String> {
     match node.kind() {
         "interpreted_string_literal" => serde_json::from_str(text(node, source)).ok(),
         "raw_string_literal" => Some(text(node, source).trim_matches('`').to_owned()),

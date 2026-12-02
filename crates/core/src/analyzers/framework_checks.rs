@@ -56,6 +56,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::TLS_RULE,
         &go_cancel::CIPHER_RULE,
         &go_cancel::PROTOCOL_RULE,
+        &go_cancel::GRPC_TRANSPORT_RULE,
         &go_cancel::DES_RULE,
         &go_cancel::HASH_RULE,
         &go_cancel::RC4_RULE,

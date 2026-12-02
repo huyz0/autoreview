@@ -313,6 +313,10 @@ go-testify-range-element-self-comparison: >-
   For a parser test iterating over results, compare each element against expected[i]
   from an independently defined fixture. Verify lengths first so a missing result also
   fails the test.
+go-grpc-client-insecure-transport: >-
+  Configure gRPC transport credentials with TLS for the remote client.
+  Use a trust store and server identity appropriate to the service, and
+  verify that the final connection options preserve those credentials.
 go-tls-verification-disabled-by-assignment: >-
   For an outbound Go client connecting to a private service, configure RootCAs with the
   trusted CA and retain normal certificate verification. Use the hostname covered by the

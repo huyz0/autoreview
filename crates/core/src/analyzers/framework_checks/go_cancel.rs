@@ -3,6 +3,7 @@ mod conditions;
 mod cookie;
 mod crypto;
 mod flow;
+mod grpc;
 mod http;
 mod jwt;
 mod loop_closure;
@@ -27,6 +28,7 @@ pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE
 pub(super) use cookie::GORILLA_RULE;
 pub(super) use cookie::RULE as COOKIE_RULE;
 pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
+pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
 pub(super) use http::RULE as HTTP_RULE;
 pub(super) use jwt::RULE as JWT_RULE;
 pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
@@ -90,6 +92,7 @@ fn package_findings(
         if paths.contains(&file.path) {
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
+            findings.extend(grpc::findings(file, peers));
             findings.extend(template::findings(file));
             findings.extend(conditions::findings(file, peers));
             findings.extend(narrowing::findings(file, peers));
