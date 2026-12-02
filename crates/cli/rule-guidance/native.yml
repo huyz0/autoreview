@@ -1367,6 +1367,10 @@ python-flask-get-mutates-session: >-
 python-flask-duplicate-route-endpoint: >-
   Give the views distinct endpoint names or register the same callable for both
   paths.
+python-flask-cache-key-ignores-query: >-
+  Include the query parameter that changes the response in the cache key.
+  Preserve the view's ordering and repeated-value semantics, or remove caching
+  from the view.
 python-flask-json-text-response: >-
   Return Flask JSON or an explicit application/json response. Preserve deliberate
   serialization behavior when changing the response.

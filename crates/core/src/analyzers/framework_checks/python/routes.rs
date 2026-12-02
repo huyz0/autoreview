@@ -6,10 +6,12 @@ use tree_sitter::Node;
 use super::arguments::{argument_at, plain_string, static_value, Argument};
 use super::{children, flask, parameter_name, text, unparenthesized, PythonBindings};
 
+mod cache;
 mod checks;
 mod methodview;
 mod response;
 
+pub(super) use cache::{inspect_query_cache, CACHE_IGNORES_QUERY};
 pub(super) use checks::{inspect, DUPLICATE_ENDPOINT, JSON_TEXT};
 pub(super) use methodview::GET_MUTATES_SESSION;
 

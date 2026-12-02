@@ -540,6 +540,7 @@ pub(super) const RULES: &[&Rule] = &[
     &flask::WILDCARD_CORS,
     &routes::DUPLICATE_ENDPOINT,
     &routes::JSON_TEXT,
+    &routes::CACHE_IGNORES_QUERY,
     &routes::GET_MUTATES_SESSION,
     &boto3::HARDCODED_CREDENTIAL,
     &crypto::RSA_SIZE,
@@ -646,6 +647,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         findings.extend(django_settings::inspect_templates(&file, root));
         if inspect_flask {
             routes::inspect(&file, root, &mut findings);
+            if source.contains("flask_caching") {
+                findings.extend(routes::inspect_query_cache(&file, root));
+            }
         }
     }
     for node in descendants(root) {
