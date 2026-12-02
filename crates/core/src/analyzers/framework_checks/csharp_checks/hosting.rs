@@ -9,6 +9,8 @@ use super::{
     strip_parens, text, Rule,
 };
 
+mod developer_exceptions;
+
 const DIRECTORY: Rule = Rule {
     id: "csharp-aspnet-directory-browsing-enabled",
     category: "security",
@@ -35,8 +37,8 @@ const LISTENER: Rule = Rule {
     ..DIRECTORY
 };
 
-pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 3] =
-    [&DIRECTORY, &LOCKOUT, &LISTENER];
+pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 4] =
+    [&DIRECTORY, &LOCKOUT, &LISTENER, &developer_exceptions::RULE];
 
 pub(super) fn inspect(
     workspace: &Path,
@@ -65,35 +67,39 @@ pub(super) fn inspect(
         });
     let listener = (source.contains("HttpListener") && source.contains("Prefixes"))
         .then(|| Names::in_directory("System.Net", workspace, Path::new(path), tree, source));
-    if directory.is_none() && lockout.is_none() && listener.is_none() {
-        return Vec::new();
+    let mut findings: Vec<_> = developer_exceptions::inspect(workspace, path, source, tree)
+        .into_iter()
+        .collect();
+    if directory.is_some() || lockout.is_some() || listener.is_some() {
+        findings.extend(
+            descendants(tree)
+                .filter(|node| node.kind() == "invocation_expression")
+                .filter_map(|call| {
+                    let function = call.child_by_field_name("function")?;
+                    let name = function.child_by_field_name("name")?;
+                    let (rule, evidence) = match text(name, source) {
+                        "UseDirectoryBrowser" => (
+                            &DIRECTORY,
+                            directory_evidence(call, function, source, directory.as_ref()?)?,
+                        ),
+                        "PasswordSignInAsync" => (
+                            &LOCKOUT,
+                            lockout_evidence(call, function, source, lockout.as_ref()?)?,
+                        ),
+                        "Add" => (
+                            &LISTENER,
+                            listener_evidence(call, function, source, listener.as_ref()?)?,
+                        ),
+                        _ => return None,
+                    };
+                    Some(rule.finding(
+                        location(path, call, source),
+                        vec![location(path, evidence, source)],
+                    ))
+                }),
+        );
     }
-    descendants(tree)
-        .filter(|node| node.kind() == "invocation_expression")
-        .filter_map(|call| {
-            let function = call.child_by_field_name("function")?;
-            let name = function.child_by_field_name("name")?;
-            let (rule, evidence) = match text(name, source) {
-                "UseDirectoryBrowser" => (
-                    &DIRECTORY,
-                    directory_evidence(call, function, source, directory.as_ref()?)?,
-                ),
-                "PasswordSignInAsync" => (
-                    &LOCKOUT,
-                    lockout_evidence(call, function, source, lockout.as_ref()?)?,
-                ),
-                "Add" => (
-                    &LISTENER,
-                    listener_evidence(call, function, source, listener.as_ref()?)?,
-                ),
-                _ => return None,
-            };
-            Some(rule.finding(
-                location(path, call, source),
-                vec![location(path, evidence, source)],
-            ))
-        })
-        .collect()
+    findings
 }
 
 fn directory_evidence<'tree>(

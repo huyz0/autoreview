@@ -841,6 +841,9 @@ csharp-identitymodel-token-expiration-check-disabled: >-
 csharp-identitymodel-signed-token-requirement-disabled: >-
   Require signed tokens and use the trusted issuer's signing keys when these
   validation parameters are used for authentication.
+csharp-aspnet-unguarded-developer-exception-page: >-
+  Use the Developer Exception Page only in the Development environment. Configure
+  a production exception handler for other environments.
 csharp-aspnet-directory-browsing-enabled: >-
   Remove directory browsing from production startup or limit it to the intended
   environment and protect the route that exposes files.
