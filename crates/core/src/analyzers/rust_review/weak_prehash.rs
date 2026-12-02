@@ -161,6 +161,21 @@ fn is_signer_parameter<'tree>(
     }) else {
         return false;
     };
+    let signer_trait = |bound: Node<'tree>| {
+        let owner = if bound.kind() == "generic_type" {
+            bound.child_by_field_name("type")
+        } else {
+            Some(bound)
+        };
+        owner
+            .and_then(|owner| source.external_path_with(owner, known_crate))
+            .is_some_and(|resolved| {
+                resolved.split_once("::") == Some((signature, "hazmat::PrehashSigner"))
+            })
+    };
+    if ty.kind() == "abstract_type" {
+        return ty.child_by_field_name("trait").is_some_and(signer_trait);
+    }
     let Some(generics) = definition.child_by_field_name("type_parameters") else {
         return false;
     };
@@ -171,20 +186,7 @@ fn is_signer_parameter<'tree>(
                 .is_some_and(|name| source.text(name) == source.text(ty))
         })
         .and_then(|node| node.child_by_field_name("bounds"))
-        .is_some_and(|bounds| {
-            children(bounds).any(|bound| {
-                let owner = if bound.kind() == "generic_type" {
-                    bound.child_by_field_name("type")
-                } else {
-                    Some(bound)
-                };
-                owner
-                    .and_then(|owner| source.external_path_with(owner, known_crate))
-                    .is_some_and(|resolved| {
-                        resolved.split_once("::") == Some((signature, "hazmat::PrehashSigner"))
-                    })
-            })
-        })
+        .is_some_and(|bounds| children(bounds).any(signer_trait))
 }
 
 #[cfg(test)]
@@ -208,6 +210,10 @@ pub fn sign<S: Sign<Vec<u8>>>(signer: &S, message: &[u8]) -> Result<Vec<u8>, sig
     Sign::sign_prehash(signer, &<Sha1 as Digest>::digest(message))
 }
 
+pub fn sign_opaque<S>(signer: &impl Sign<S>, message: &[u8]) -> Result<S, signature::Error> {
+    Sign::sign_prehash(signer, &<Sha1 as Digest>::digest(message))
+}
+
 pub fn checksum(message: &[u8]) {
     let digest = <Sha1 as Digest>::digest(message);
     let _ = digest;
@@ -218,8 +224,14 @@ pub fn checksum(message: &[u8]) {
             .into_iter()
             .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
             .collect();
-        assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].location.range.start_line, 5);
-        assert_eq!(hits[0].related_locations.as_ref().unwrap().len(), 3);
+        assert_eq!(
+            hits.iter()
+                .map(|hit| hit.location.range.start_line)
+                .collect::<Vec<_>>(),
+            [5, 9],
+        );
+        assert!(hits
+            .iter()
+            .all(|hit| hit.related_locations.as_ref().unwrap().len() == 3));
     }
 }
