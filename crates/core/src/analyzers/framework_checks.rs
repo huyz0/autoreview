@@ -142,6 +142,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::PPROF_RULE,
         &go_cancel::LIBXML2_ENTITY_SUBSTITUTION,
         &go_cancel::TELNET_CLEARTEXT,
+        &go_cancel::FTP_CLEARTEXT,
         &go_cancel::SSH_RULE,
         &go_cancel::TEMP_RULE,
         &go_cancel::COOKIE_RULE,

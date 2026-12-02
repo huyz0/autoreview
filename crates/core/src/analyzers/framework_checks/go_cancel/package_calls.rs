@@ -9,6 +9,7 @@ use crate::analyzers::framework_checks::grpc_target::remote_tcp_endpoint;
 
 const LIBXML2: &str = "github.com/lestrrat-go/libxml2/parser";
 const TELNET: &str = "github.com/reiver/go-telnet";
+const FTP: &str = "github.com/jlaffaye/ftp";
 
 pub(in crate::analyzers::framework_checks) const PPROF_RULE: Rule = Rule {
     id: "go-pprof-non-loopback-default-mux",
@@ -55,6 +56,15 @@ pub(in crate::analyzers::framework_checks) const TELNET_CLEARTEXT: Rule = Rule {
     reference: "https://pkg.go.dev/github.com/reiver/go-telnet#DialToAndCallTLS",
 };
 
+pub(in crate::analyzers::framework_checks) const FTP_CLEARTEXT: Rule = Rule {
+    id: "go-ftp-cleartext-connection",
+    category: "security",
+    subcategories: &["transport.cleartext"],
+    title: "Go FTP opens a cleartext connection to a remote endpoint",
+    message: "Use SFTP or configure FTPS with server identity verification.",
+    reference: "https://pkg.go.dev/github.com/jlaffaye/ftp#Dial",
+};
+
 pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     let source = &file.source;
     let ssh = package_alias(file, "golang.org/x/crypto/ssh", "ssh");
@@ -67,12 +77,13 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     let telnet = parsed
         .then(|| package_alias(file, TELNET, "telnet"))
         .flatten();
+    let ftp = parsed.then(|| package_alias(file, FTP, "ftp")).flatten();
     let pprof = descendants(file.root())
         .filter(|node| node.kind() == "import_spec")
         .filter_map(|node| node.child_by_field_name("path"))
         .find(|path| text(*path, source).trim_matches(['"', '`']) == "net/http/pprof");
     let http = pprof.and_then(|_| package_alias(file, "net/http", "http"));
-    if [ssh, http, os, ioutil, xml, telnet]
+    if [ssh, http, os, ioutil, xml, telnet, ftp]
         .into_iter()
         .all(|alias| alias.is_none())
     {
@@ -145,6 +156,38 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
                         ));
                     }
                 }
+                "Connect" | "Dial" | "DialTimeout" if ftp == Some(package) => {
+                    let Some(address) = arguments.next().filter(|node| {
+                        string(*node, source).is_some_and(|address| {
+                            address.rsplit_once(':').is_some_and(|(host, _)| {
+                                !host.contains(':') || host.starts_with('[')
+                            }) && remote_tcp_endpoint(&address)
+                        })
+                    }) else {
+                        continue;
+                    };
+                    let plain = match member {
+                        "Connect" => arguments.next().is_none(),
+                        "Dial" => {
+                            arguments.all(|option| ftp_timeout_option(option, package, source))
+                        }
+                        _ => {
+                            arguments.next().is_some_and(duration_expression)
+                                && arguments.next().is_none()
+                        }
+                    };
+                    if plain {
+                        findings.push(bound_finding(
+                            file,
+                            call,
+                            address,
+                            FTP,
+                            &FTP_CLEARTEXT,
+                            "Remote FTP address",
+                            "CWE-319",
+                        ));
+                    }
+                }
                 "InsecureIgnoreHostKey" if ssh == Some(package) && arguments.next().is_none() => {
                     findings.push(SSH_RULE.finding(at_call(), Vec::new()));
                 }
@@ -181,6 +224,33 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         }
     }
     findings
+}
+
+fn ftp_timeout_option(option: Node<'_>, package: &str, source: &str) -> bool {
+    if option.kind() != "call_expression"
+        || option
+            .child_by_field_name("function")
+            .and_then(|callee| selector(callee, source))
+            != Some((package, "DialWithTimeout"))
+    {
+        return false;
+    }
+    let Some(list) = option.child_by_field_name("arguments") else {
+        return false;
+    };
+    let mut args = children(list).filter(|node| !node.is_extra());
+    args.next().is_some_and(duration_expression) && args.next().is_none()
+}
+
+fn duration_expression(node: Node<'_>) -> bool {
+    matches!(
+        node.kind(),
+        "int_literal"
+            | "identifier"
+            | "selector_expression"
+            | "binary_expression"
+            | "call_expression"
+    )
 }
 
 fn bound_finding(
@@ -321,5 +391,39 @@ func scoped(clients <-chan localDialer) {
                 (11, TELNET_CLEARTEXT.id)
             ]
         );
+    }
+
+    #[test]
+    fn checks_the_stock_ftp_transport_with_a_valid_remote_endpoint() {
+        let workspace = tempfile::tempdir().unwrap();
+        let path = "transfer.go";
+        let source = r#"package transfer
+import (
+    remote "github.com/jlaffaye/ftp"
+    "time"
+)
+func transfer(site string, options []remote.DialOption) {
+    remote.Dial("files.example.invalid:21")
+    remote.Dial("files.example.invalid:21", remote.DialWithTimeout(time.Second))
+    remote.DialTimeout("files.example.invalid:21", time.Second)
+    remote.Connect("[2001:db8::7]:21")
+    remote.Dial("ftp://files.example.invalid:21")
+    remote.Dial("2001:db8::7:21")
+    remote.Dial("127.0.0.1:21")
+    remote.Dial("files.example.invalid:21", remote.DialWithExplicitTLS(nil))
+    remote.Dial("files.example.invalid:21", options...)
+    remote.Dial(site)
+}
+"#;
+        std::fs::write(workspace.path().join(path), source).unwrap();
+        let hits = run_framework_checks(workspace.path(), &[path.into()]);
+        let lines = hits
+            .iter()
+            .filter_map(|hit| {
+                (hit.source.rule_id.as_deref() == Some(FTP_CLEARTEXT.id))
+                    .then_some(hit.location.range.start_line)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(lines, [7, 8, 9, 10]);
     }
 }

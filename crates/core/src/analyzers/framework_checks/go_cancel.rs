@@ -43,7 +43,7 @@ pub(super) use jwt::UNVERIFIED as JWT_PARSE_UNVERIFIED_RULE;
 pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
 pub(super) use package_calls::{
-    LIBXML2_ENTITY_SUBSTITUTION, PPROF_RULE, SSH_RULE, TELNET_CLEARTEXT, TEMP_RULE,
+    FTP_CLEARTEXT, LIBXML2_ENTITY_SUBSTITUTION, PPROF_RULE, SSH_RULE, TELNET_CLEARTEXT, TEMP_RULE,
 };
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;

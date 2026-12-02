@@ -935,6 +935,8 @@ node-got-cleartext-request: >-
   Use an HTTPS destination that protects the request and response in transit.
 node-rest-client-cleartext-request: >-
   Use an HTTPS destination that protects the request and response in transit.
+go-ftp-cleartext-connection: >-
+  Use SFTP or configure FTPS with server identity verification.
 node-ftp-cleartext-connection: >-
   Use SFTP or an FTPS client that verifies the server identity for remote
   transfers.
