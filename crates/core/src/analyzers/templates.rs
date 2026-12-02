@@ -2,6 +2,7 @@ mod attributes;
 mod django;
 mod document;
 mod erb;
+mod flask;
 mod html;
 mod jsf;
 mod jsp;
@@ -20,6 +21,7 @@ pub(super) use django::RULES as DJANGO_RULES;
 pub use document::{is_html_document, run_html};
 pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
+pub(super) use flask::AUTOESCAPE_DISABLED as FLASK_AUTOESCAPE_DISABLED;
 
 const TOOL: &str = "autoreview-templates";
 
@@ -118,12 +120,12 @@ pub struct Review {
 }
 
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
-    let mut files = paths
+    let mut files: Vec<_> = paths
         .iter()
-        .filter_map(|path| Format::for_path(Path::new(path)).map(|format| (path, format)))
-        .peekable();
+        .filter_map(|path| Format::for_path(Path::new(path)).map(|format| (path.clone(), format)))
+        .collect();
     let mut review = Review::default();
-    if files.peek().is_none() {
+    if files.is_empty() && !paths.iter().any(|path| flask::is_app_path(Path::new(path))) {
         return Ok(review);
     }
     let root = root.canonicalize()?;
@@ -134,10 +136,22 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         .ok_or_else(|| anyhow!("could not load the JavaScript grammar"))?;
     let mut ruby = None;
     let mut django_projects = std::collections::BTreeMap::new();
+    let mut flask_projects = flask::Projects::default();
+    let mut seen: std::collections::BTreeSet<_> =
+        files.iter().map(|(path, _)| path.clone()).collect();
+    for path in flask_projects.changed_templates(&root, paths) {
+        if seen.insert(path.clone()) {
+            files.push((path, Format::Django));
+        }
+    }
     for (path, format) in files {
-        if matches!(format, Format::Django)
-            && !django::is_template(&root, Path::new(path), &mut django_projects)
-        {
+        let path = path.as_str();
+        let django = matches!(format, Format::Django)
+            && django::is_template(&root, Path::new(path), &mut django_projects);
+        let flask = (matches!(format, Format::Django) && !django)
+            .then(|| flask_projects.evidence(&root, Path::new(path)))
+            .flatten();
+        if matches!(format, Format::Django) && !django && flask.is_none() {
             continue;
         }
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
@@ -150,9 +164,16 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         };
         match format {
             Format::Vue => inspect_vue(path, &source, &mut html, &mut javascript, &mut review),
-            Format::Django => review
+            Format::Django if django => review
                 .findings
                 .extend(django::inspect(path, &source, &mut html)),
+            Format::Django => {
+                if let Some(evidence) = flask {
+                    review
+                        .findings
+                        .extend(flask::inspect(path, &source, evidence));
+                }
+            }
             Format::Jsf => review.findings.extend(jsf::inspect(path, &source)),
             Format::Jsp => review
                 .findings

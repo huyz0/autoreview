@@ -215,6 +215,15 @@ pub(super) fn requesting_apps<'tree>(
     apps
 }
 
+pub(super) fn requesting_registration<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    function: Node<'tree>,
+    factory: Node<'tree>,
+) -> Option<Node<'tree>> {
+    application_dispatches(file, function)
+        .find_map(|(owner, call)| (owner.factory == factory).then_some(call))
+}
+
 pub(super) fn generated_origin_apps<'tree>(
     file: &PythonBindings<'_, 'tree>,
     function: Node<'tree>,

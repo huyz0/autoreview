@@ -275,6 +275,14 @@ impl<'file, 'tree> PythonBindings<'file, 'tree> {
         routes::requesting_apps(self, function)
     }
 
+    pub(in crate::analyzers) fn flask_requesting_registration(
+        &self,
+        function: Node<'tree>,
+        factory: Node<'tree>,
+    ) -> Option<Node<'tree>> {
+        routes::requesting_registration(self, function, factory)
+    }
+
     pub(in crate::analyzers) fn flask_mail_sinks(
         &self,
         call: Node<'tree>,
