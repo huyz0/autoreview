@@ -15,6 +15,7 @@ mod prisma;
 mod promise_value;
 pub(super) mod python;
 mod rabbitmq;
+mod rails_config;
 mod react;
 mod request_sinks;
 pub(super) mod route_policy;
@@ -149,6 +150,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
+    .chain(rails_config::RULES)
     .chain(request_sinks::rules())
     .chain(python::RULES.iter().copied())
     .chain(c_checks::RULES)
@@ -236,6 +238,8 @@ pub fn review_framework_checks(
             let mut findings = discarded_strings::inspect(path, source, syntax, language);
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+            } else if language == Language::Ruby {
+                findings.extend(rails_config::inspect(path, source, syntax));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
             } else if language == Language::CSharp {

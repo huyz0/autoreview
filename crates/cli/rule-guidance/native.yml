@@ -446,6 +446,16 @@ node-child-process-spawn-with-shell: >-
   Use a fixed executable and pass data in an argument array with shell disabled.
   For a task that genuinely requires a shell, keep the shell source fixed and
   pass validated data through a separate input channel.
+rails-force-ssl-disabled: >-
+  Enable Rails force_ssl where the application owns HTTPS redirects and secure-cookie
+  configuration. Verify how trusted proxies convey the incoming protocol.
+rails-json-html-escaping-disabled: >-
+  Keep HTML entity escaping enabled for JSON written into HTML or script elements.
+rails-cookie-marshal-serialization: >-
+  Migrate existing cookies before selecting a serializer that rejects Marshal.
+rails-detailed-exceptions-enabled: >-
+  Disable detailed responses in production and send debugging information to
+  restricted logs.
 node-hmac-hardcoded-key: >-
   Read a signing key from a configured secret store and rotate a key that appeared
   in source control. Keep key values out of logs and review findings.
