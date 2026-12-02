@@ -782,6 +782,12 @@ ocaml-comparison-equivalent-to-boolean: >-
 ocaml-comparison-equivalent-to-negation: >-
   Use the negation of the Boolean expression where the comparison uses the
   standard operator.
+ocaml-integer-self-equality: >-
+  Check which integers the equality should compare. With identical pure operands
+  the result is always true.
+ocaml-integer-self-compare: >-
+  Check which integers the comparison should use. With identical pure operands
+  the result is always zero.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

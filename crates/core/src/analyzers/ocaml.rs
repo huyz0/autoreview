@@ -23,6 +23,16 @@ const NEGATION: Rule = Rule {
     title: "Comparison is equivalent to negating its Boolean operand",
     ..BOOLEAN
 };
+const SELF_EQUALITY: Rule = Rule {
+    id: "ocaml-integer-self-equality",
+    title: "Identical integer operands make this equality always true",
+    ..BOOLEAN
+};
+const SELF_COMPARE: Rule = Rule {
+    id: "ocaml-integer-self-compare",
+    title: "Comparing an integer expression with itself always returns zero",
+    ..BOOLEAN
+};
 const UNIT_ELSE: Rule = Rule {
     id: "ocaml-useless-unit-else",
     title: "Explicit unit else branch is redundant",
@@ -56,9 +66,11 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 8] = [
+pub(super) const RULES: [&Rule; 10] = [
     &BOOLEAN,
     &NEGATION,
+    &SELF_EQUALITY,
+    &SELF_COMPARE,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -143,11 +155,40 @@ fn issue(path: &str, reason: &str, line: Option<u32>, detail: &str) -> AnalysisC
 fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFinding>) {
     let mut reopened = false;
     let mut rebound = HashSet::new();
+    let mut compare_rebound = false;
+    let mut modules_rebound = HashSet::new();
     for node in descendants(root) {
         match node.kind() {
             "open_module" | "include_module" | "local_open_expression" => reopened = true,
             "parenthesized_operator" => {
                 rebound.extend(parts(node).map(|operator| text(operator, source)))
+            }
+            "value_name" | "value_pattern"
+                if text(node, source) == "compare"
+                    && node
+                        .parent()
+                        .is_some_and(|parent| parent.kind() != "value_path") =>
+            {
+                compare_rebound = true;
+            }
+            "field_name"
+                if text(node, source) == "compare"
+                    && node
+                        .parent()
+                        .and_then(|path| path.parent())
+                        .is_some_and(|parent| {
+                            parent.kind() == "field_pattern"
+                                && parent.child_by_field_name("pattern").is_none()
+                        }) =>
+            {
+                compare_rebound = true;
+            }
+            "module_name"
+                if node
+                    .parent()
+                    .is_some_and(|parent| parent.kind() != "module_path") =>
+            {
+                modules_rebound.insert(text(node, source));
             }
             _ => {}
         }
@@ -155,18 +196,30 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let standard =
         |operators: &[&str]| !reopened && operators.iter().all(|op| !rebound.contains(op));
     let compare = standard(&["=", "==", "!=", "<>"]);
+    let structural_equality = standard(&["="]);
     let update = standard(&[":=", "!", "+", "-"]);
+    let integer_operators = ["+", "-", "*"].map(|operator| (operator, standard(&[operator])));
     for node in descendants(root) {
         let hit = match node.kind() {
             "if_expression" => conditional(node, source),
             "let_expression" => identity_let(node, source),
+            "application_expression" if !reopened => integer_compare(
+                node,
+                source,
+                compare_rebound,
+                &modules_rebound,
+                &integer_operators,
+            ),
             "infix_expression" => {
+                let self_equality = structural_equality
+                    .then(|| integer_equality(node, source, &integer_operators))
+                    .flatten();
                 let comparison = if compare {
                     boolean_comparison(node, source)
                 } else {
                     None
                 };
-                comparison.or_else(|| {
+                self_equality.or(comparison).or_else(|| {
                     if update {
                         reference_update(node, source)
                     } else {
@@ -192,6 +245,102 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
 }
 
 type Hit = (&'static Rule, &'static str);
+
+type IntegerOperators = [(&'static str, bool); 3];
+
+fn integer_compare(
+    node: Node<'_>,
+    source: &str,
+    compare_rebound: bool,
+    modules_rebound: &HashSet<&str>,
+    operators: &IntegerOperators,
+) -> Option<Hit> {
+    let function = strip_parentheses(node.child_by_field_name("function")?);
+    if function.kind() != "value_path" {
+        return None;
+    }
+    let statically_integer = match text(function, source) {
+        "compare" if !compare_rebound => false,
+        "Stdlib.compare" if !modules_rebound.contains("Stdlib") => false,
+        "Int.compare" if !modules_rebound.contains("Int") => true,
+        "Stdlib.Int.compare" if !modules_rebound.contains("Stdlib") => true,
+        _ => return None,
+    };
+    let mut cursor = node.walk();
+    let mut args = node.children_by_field_name("argument", &mut cursor);
+    let (left, right) = (args.next()?, args.next()?);
+    (args.next().is_none()
+        && same_pure_integer(left, right, source, operators, statically_integer, 12))
+    .then_some((
+        &SELF_COMPARE,
+        "Verify which integers this comparison should compare.",
+    ))
+}
+
+fn integer_equality(node: Node<'_>, source: &str, operators: &IntegerOperators) -> Option<Hit> {
+    if field(node, "operator", source)? != "=" {
+        return None;
+    }
+    let left = node.child_by_field_name("left")?;
+    let right = node.child_by_field_name("right")?;
+    same_pure_integer(left, right, source, operators, false, 12).then_some((
+        &SELF_EQUALITY,
+        "Verify which integers this equality should compare.",
+    ))
+}
+
+fn same_pure_integer(
+    left: Node<'_>,
+    right: Node<'_>,
+    source: &str,
+    operators: &IntegerOperators,
+    statically_integer: bool,
+    remaining: u8,
+) -> bool {
+    let (left, right) = (strip_parentheses(left), strip_parentheses(right));
+    if remaining == 0 || left.kind() != right.kind() {
+        return false;
+    }
+    let same_text = || text(left, source) == text(right, source);
+    match left.kind() {
+        "number" => {
+            same_text()
+                && text(left, source)
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'_')
+        }
+        "value_path" if statically_integer => {
+            simple_value(left).is_some_and(|name| !text(name, source).starts_with("__"))
+                && simple_value(right).is_some()
+                && same_text()
+        }
+        "infix_expression" => {
+            let operator = field(left, "operator", source);
+            operator == field(right, "operator", source)
+                && operators
+                    .iter()
+                    .any(|(known, enabled)| *enabled && Some(*known) == operator)
+                && ["left", "right"].into_iter().all(|side| {
+                    left.child_by_field_name(side)
+                        .zip(right.child_by_field_name(side))
+                        .is_some_and(|(a, b)| {
+                            same_pure_integer(a, b, source, operators, true, remaining - 1)
+                        })
+                })
+        }
+        _ => false,
+    }
+}
+
+fn strip_parentheses(mut node: Node<'_>) -> Node<'_> {
+    while node.kind() == "parenthesized_expression" {
+        let Some(inner) = node.child_by_field_name("expression") else {
+            break;
+        };
+        node = inner;
+    }
+    node
+}
 
 fn boolean_comparison(node: Node<'_>, source: &str) -> Option<Hit> {
     let right = node.child_by_field_name("right")?;
@@ -330,4 +479,106 @@ fn within_extension(node: Node<'_>) -> bool {
 fn field<'source>(node: Node<'_>, name: &str, source: &'source str) -> Option<&'source str> {
     node.child_by_field_name(name)
         .map(|child| text(child, source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_only_the_same_pure_integer_with_standard_operators() {
+        let supported = r#"let eq a b = a+b = a + b (* equality *)
+let cmp a b = compare (a+b) ((a + b)) (* compare *)
+let typed a = Int.compare a (a) (* compare *)
+let literals = Stdlib.compare 12_345 12_345 (* compare *)
+let qualify a = Stdlib.Int.compare a a (* compare *)
+let constant = 19 = 19 (* equality *)
+let deeper a = (a * 2 - 1) = a * 2 - 1 (* equality *)
+let swaps a b = Int.compare (a + b) (b + a)
+let floats (x : float) = x = x
+let nan = Stdlib.nan = Stdlib.nan
+let unknown x = x = x
+let effects next = compare (next ()) (next ())
+let deref cell = Int.compare !cell !cell
+let failures a = compare (1 / a) (1 / a)
+let not_three = compare 7 7 7
+let location a = Int.compare (__LINE__ + a) (__LINE__ + a)
+"#;
+        let shadow = r#"let compare a b = if a > b then -1 else 1
+module Int = struct let compare _ _ = 1 end
+module Stdlib = struct let compare _ _ = 2 end
+let ( = ) _ _ = false
+let ( + ) _ _ = 7
+let bare = compare 1 1
+let typed = Int.compare 2 2
+let qualified = Stdlib.compare 3 3
+let eq a = a + 1 = a + 1
+"#;
+        let reopened = r#"open Alternate
+let bare = compare 1 1
+let eq a = a + 1 = a + 1
+"#;
+        let custom_arithmetic = r#"let ( + ) _ _ = Random.int 100
+let maybe_clear a = Int.compare (a + 1) (a + 1)
+let maybe_equal a = a + 1 = a + 1
+let safe a = Int.compare (a * 2) (a * 2) (* compare *)
+"#;
+        let parameter_shadow = r#"let check compare = compare 1 1
+let still_standard = Int.compare 1 1 (* compare *)
+"#;
+        let record_shadow = r#"type checker = { compare : int -> int -> int }
+let check { compare } = compare 1 1
+let still_standard = Int.compare 1 1 (* compare *)
+"#;
+        let directory = tempfile::tempdir().unwrap();
+        let fixtures = [
+            ("supported.ml", supported),
+            ("shadow.ml", shadow),
+            ("reopened.ml", reopened),
+            ("custom_arithmetic.ml", custom_arithmetic),
+            ("parameter_shadow.ml", parameter_shadow),
+            ("record_shadow.ml", record_shadow),
+        ];
+        for (path, source) in fixtures {
+            std::fs::write(directory.path().join(path), source).unwrap();
+        }
+        let paths: Vec<_> = fixtures
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        let result = run(directory.path(), &paths).unwrap();
+        assert!(result.coverage.is_empty(), "{:?}", result.coverage);
+        let mut actual: Vec<_> = result
+            .findings
+            .into_iter()
+            .filter_map(|finding| {
+                let rule = finding.source.rule_id?;
+                [SELF_EQUALITY.id, SELF_COMPARE.id]
+                    .contains(&rule.as_str())
+                    .then_some((
+                        finding.location.path,
+                        finding.location.range.start_line,
+                        rule,
+                    ))
+            })
+            .collect();
+        let mut expected: Vec<_> = fixtures
+            .into_iter()
+            .flat_map(|(path, source)| {
+                source.lines().enumerate().filter_map(move |(index, line)| {
+                    let rule = if line.ends_with("(* equality *)") {
+                        SELF_EQUALITY.id
+                    } else if line.ends_with("(* compare *)") {
+                        SELF_COMPARE.id
+                    } else {
+                        return None;
+                    };
+                    Some((path.to_owned(), index as u32 + 1, rule.to_owned()))
+                })
+            })
+            .collect();
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(actual, expected);
+    }
 }
