@@ -1136,6 +1136,14 @@ terraform-azure-cosmosdb-account-key-metadata-writes: >-
 terraform-azure-redis-allows-cleartext: >-
   Disable the non-SSL port on Cache for Redis or choose the Encrypted
   client protocol on the Redis database. Verify that clients use TLS.
+terraform-gcp-compute-ssl-policy-legacy-tls: >-
+  Set the Compute SSL policy minimum to TLS_1_2 or choose a profile that
+  excludes cipher suites compatible with older TLS versions. Check
+  client compatibility and roll out the policy to the intended proxies.
+terraform-gcp-compute-ssl-policy-static-rsa: >-
+  Remove static TLS_RSA_WITH cipher suites from the custom profile.
+  Keep supported ECDHE suites for TLS 1.2 clients or use a compatible
+  TLS 1.3 policy and confirm the expected clients can connect.
 terraform-gcp-cloud-sql-allows-cleartext: >-
   Set ssl_mode to ENCRYPTED_ONLY, or use TRUSTED_CLIENT_CERTIFICATE_REQUIRED
   on an engine that supports client certificates when they are required.

@@ -12,6 +12,7 @@ mod gcp_exposure;
 mod gcp_hardening;
 mod gcp_iam;
 mod gcp_network;
+mod gcp_ssl_policy;
 mod lambda;
 mod syntax;
 
@@ -82,6 +83,7 @@ pub(super) use gcp_iam::{
 pub(super) use gcp_network::{
     GCP_FIREWALL_WORLD_SENSITIVE_PORTS, GCP_GKE_UNRESTRICTED_IP_CONTROL_PLANE,
 };
+pub(super) use gcp_ssl_policy::{GCP_COMPUTE_SSL_LEGACY_TLS, GCP_COMPUTE_SSL_STATIC_RSA};
 pub(super) use lambda::{LAMBDA_IMAGE_FIELDS, LAMBDA_RESERVED_ENV};
 
 const TOOL: &str = "autoreview-terraform";
@@ -249,6 +251,11 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                     }
                     "google_sql_database_instance" if security => {
                         gcp_exposure::cloud_sql(path, &syntax, &resource, &mut review);
+                    }
+                    "google_compute_ssl_policy" | "google_compute_region_ssl_policy"
+                        if security =>
+                    {
+                        gcp_ssl_policy::inspect(path, &syntax, &resource, &mut review.findings);
                     }
                     "google_dns_managed_zone" if security => {
                         gcp_hardening::inspect_dns_zone(

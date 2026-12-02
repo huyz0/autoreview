@@ -194,6 +194,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AZURE_VMSS_PASSWORD_AUTH,
         &super::terraform::AZURE_IOT_HUB_OPEN_FIREWALL,
         &super::terraform::GCP_CLOUD_SQL_CLEARTEXT,
+        &super::terraform::GCP_COMPUTE_SSL_LEGACY_TLS,
+        &super::terraform::GCP_COMPUTE_SSL_STATIC_RSA,
         &super::terraform::GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
         &super::terraform::GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED,
         &super::terraform::RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
