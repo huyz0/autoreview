@@ -15,7 +15,7 @@ use super::{
 };
 
 pub(super) use peer::{LOGGING_LISTENER, SSH_HOST_KEY};
-pub(super) use requests::{REQUEST_TIMEOUT, RESPONSE_JSON};
+pub(super) use requests::{REQUEST_TIMEOUT, RESPONSE_JSON, RESPONSE_STATUS};
 pub(super) use tls_version::OLD_TLS;
 
 pub(super) const TLS_VERIFICATION: Rule = Rule {
@@ -124,6 +124,9 @@ pub(super) fn inspect_call<'tree>(
                 );
                 inspect_verify(file, call, target.import, findings);
                 findings.extend(requests::timeout(file, call, usize::MAX, target.import));
+                if method != "head" {
+                    findings.extend(requests::unchecked_status(file, call, target.import));
+                }
             } else if method == "Request" {
                 inspect_url(
                     file,

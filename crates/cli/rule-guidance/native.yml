@@ -702,6 +702,9 @@ java-jsse-unsafe-renegotiation-enabled: >-
 python-requests-missing-timeout: >-
   Pass a timeout suited to the service. Use a connect/read timeout pair when
   the two stages need different limits.
+python-requests-response-status-unchecked: >-
+  Check for the status codes your caller expects before returning the response body. Use
+  raise_for_status() for HTTP errors or handle the relevant status cases explicitly.
 python-requests-response-json-shortcut: >-
   Consider calling the Requests response's json method. Preserve explicit
   decoder settings, encoding choices, and exception handling if they matter.

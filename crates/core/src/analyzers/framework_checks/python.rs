@@ -544,6 +544,7 @@ pub(super) const RULES: &[&Rule] = &[
     &transport::OLD_TLS,
     &transport::REQUEST_TIMEOUT,
     &transport::RESPONSE_JSON,
+    &transport::RESPONSE_STATUS,
     &iteration::LIST_MUTATION,
     &iteration::DICT_DELETION,
     &callable_usage::UNCALLED_METHOD,
