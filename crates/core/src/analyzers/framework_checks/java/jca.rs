@@ -6,6 +6,7 @@ use crate::analyzers::framework_checks::Rule;
 
 mod kotlin;
 pub(in crate::analyzers::framework_checks) use kotlin::inspect as inspect_kotlin;
+pub(in crate::analyzers::framework_checks) use kotlin::{KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER};
 
 const CIPHER: &str = "javax.crypto.Cipher";
 const KEY_GENERATOR: &str = "javax.crypto.KeyGenerator";

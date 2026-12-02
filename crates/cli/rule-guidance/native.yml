@@ -772,6 +772,12 @@ java-null-cipher-encryption: >-
   Initialize a supported authenticated cipher for the bytes that require
   encryption and make its output part of the intended data format.
   Account for any data already stored without encryption.
+kotlin-digest-hex-missing-byte-padding: >-
+  Encode each byte as two hex digits. On Kotlin 2.2 or later, use ByteArray.toHexString
+  and check any required casing or persisted digest compatibility.
+kotlin-null-cipher-encryption: >-
+  Use an authenticated cipher for data that requires encryption.
+  Account for any data already stored without encryption.
 java-cipher-ecb-mode: >-
   Select an authenticated mode suitable for the data format. Preserve the
   required compatibility when reading ciphertext produced by the old mode.

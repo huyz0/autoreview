@@ -7,12 +7,18 @@ use super::{
 };
 use crate::analyzers::framework_checks::{children, descendants, location, text};
 
+mod data;
+pub(in crate::analyzers::framework_checks) use data::{KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER};
+
 pub(in crate::analyzers::framework_checks) fn inspect(
     path: &str,
     source: &str,
     root: Node<'_>,
 ) -> Vec<AgentFinding> {
-    if !source.contains("getInstance") || !source.contains("javax.crypto") {
+    let crypto_factory = source.contains("getInstance") && source.contains("javax.crypto");
+    let data_flow = source.contains("NullCipher") && source.contains("doFinal")
+        || source.contains("MessageDigest") && source.contains("toHexString");
+    if !crypto_factory && !data_flow {
         return Vec::new();
     }
     let mut wildcards = Vec::new();
@@ -34,7 +40,7 @@ pub(in crate::analyzers::framework_checks) fn inspect(
                 || qualified.rsplit('.').next().unwrap_or(qualified),
                 |alias| text(alias, source),
             );
-            Some((short, qualified))
+            Some((short.trim_matches('`'), qualified))
         })
         .collect();
     let crypto_wildcard =
@@ -42,23 +48,32 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     // Abstain when an in-file declaration can hide an imported name.
     let declarations: HashSet<_> = descendants(root)
         .filter_map(declared_name)
-        .map(|name| text(name, source))
+        .map(|name| text(name, source).trim_matches('`'))
         .collect();
-    descendants(root)
-        .filter(|call| call.kind() == "call_expression" && !call.has_error())
-        .filter_map(|call| {
-            let (rules, snippet) =
-                call_rules(source, call, &imports, &declarations, crypto_wildcard)?;
-            Some((call, rules, snippet))
-        })
-        .flat_map(|(call, rules, snippet)| {
-            rules.into_iter().flatten().map(move |rule| {
-                let mut anchor = location(path, call, source);
-                anchor.snippet = snippet.into();
-                finding(rule, anchor)
-            })
-        })
-        .collect()
+    let resolve = |receiver| resolve_owner(receiver, &imports, &declarations, crypto_wildcard);
+    let mut findings = Vec::new();
+    if crypto_factory {
+        findings.extend(
+            descendants(root)
+                .filter(|call| call.kind() == "call_expression" && !call.has_error())
+                .filter_map(|call| {
+                    let (rules, snippet) = call_rules(source, call, &resolve)?;
+                    Some((call, rules, snippet))
+                })
+                .flat_map(|(call, rules, snippet)| {
+                    rules.into_iter().flatten().map(move |rule| {
+                        let mut anchor = location(path, call, source);
+                        anchor.snippet = snippet.into();
+                        finding(rule, anchor)
+                    })
+                }),
+        );
+    }
+    if data_flow {
+        let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
+        findings.extend(data::inspect(path, source, root, &resolve_explicit));
+    }
+    findings
 }
 
 fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
@@ -76,12 +91,37 @@ fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
     }
 }
 
-fn call_rules(
-    source: &str,
-    call: Node<'_>,
-    imports: &[(&str, &str)],
+fn resolve_owner<'a>(
+    receiver: &'a str,
+    imports: &[(&str, &'a str)],
     declarations: &HashSet<&str>,
     crypto_wildcard: bool,
+) -> Option<&'a str> {
+    match receiver.split_once('.') {
+        Some((prefix, _)) => {
+            if declarations.contains(prefix) || imports.iter().any(|(name, _)| *name == prefix) {
+                return None;
+            }
+            Some(receiver)
+        }
+        None if !declarations.contains(receiver.trim_matches('`')) => {
+            let alias = receiver.trim_matches('`');
+            let mut candidates = imports.iter().filter(|(name, _)| *name == alias);
+            match (candidates.next(), candidates.next()) {
+                (Some((_, owner)), None) => Some(owner),
+                (None, None) if crypto_wildcard && alias == "Cipher" => Some(CIPHER),
+                (None, None) if crypto_wildcard && alias == "KeyGenerator" => Some(KEY_GENERATOR),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn call_rules<'a>(
+    source: &'a str,
+    call: Node<'_>,
+    resolve: &impl Fn(&'a str) -> Option<&'a str>,
 ) -> Option<([Option<&'static Rule>; 2], &'static str)> {
     let callee = call
         .named_child(0)
@@ -89,25 +129,7 @@ fn call_rules(
     if callee.child(1)?.kind() != "." || text(callee.named_child(1)?, source) != "getInstance" {
         return None;
     }
-    let receiver = text(callee.named_child(0)?, source);
-    let owner = match receiver {
-        CIPHER | KEY_GENERATOR => {
-            if declarations.contains("javax") || imports.iter().any(|(name, _)| *name == "javax") {
-                return None;
-            }
-            receiver
-        }
-        alias if !declarations.contains(alias) => {
-            let mut candidates = imports.iter().filter(|(name, _)| *name == alias);
-            match (candidates.next(), candidates.next()) {
-                (Some((_, owner)), None) => owner,
-                (None, None) if crypto_wildcard && alias == "Cipher" => CIPHER,
-                (None, None) if crypto_wildcard && alias == "KeyGenerator" => KEY_GENERATOR,
-                _ => return None,
-            }
-        }
-        _ => return None,
-    };
+    let owner = resolve(text(callee.named_child(0)?, source))?;
     let arguments = children(call).find(|node| node.kind() == "value_arguments")?;
     let mut arguments = children(arguments).filter(|node| node.kind() == "value_argument");
     let argument = arguments.next()?;
