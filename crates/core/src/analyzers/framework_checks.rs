@@ -2,6 +2,7 @@ mod c_checks;
 mod discarded_strings;
 mod fetch;
 mod go_cancel;
+mod grpc_target;
 mod java;
 mod jest;
 mod node_security;
@@ -96,6 +97,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &testing_library::USER_EVENT_RULE,
         &testing_library::WAIT_FOR_RULE,
         &node_tls::RULE,
+        &web::grpc::RULE,
         &node_tls::JAVASCRIPT_RULE,
         &node_tls::TYPESCRIPT_RULE,
         &react::INTERVAL_RULE,
@@ -199,6 +201,7 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
         web_findings.extend(testing_library::inspect(root, path, source, file));
         web_findings.extend(node_security::inspect(path, source, file));
         web_findings.extend(node_tls::inspect(path, source, file));
+        web_findings.extend(web::grpc::inspect(path, source, file));
         web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));

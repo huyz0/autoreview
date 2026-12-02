@@ -1,9 +1,7 @@
-use std::net::IpAddr;
-
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{children, descendants, location, Rule};
+use super::super::{children, descendants, grpc_target, location, Rule};
 use super::package::{local_names, package_alias, File};
 use super::package_calls::{selector, string};
 
@@ -47,7 +45,12 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
                 }
                 let mut args = call_arguments(call)?;
                 let destination = args.nth(usize::from(name == "DialContext"))?;
-                if !remote_target(&string(destination, source)?) {
+                let target = string(destination, source)?;
+                let address = target
+                    .strip_prefix("dns:///")
+                    .or_else(|| target.strip_prefix("passthrough:///"))
+                    .unwrap_or(&target);
+                if !grpc_target::remote_tcp_endpoint(address) {
                     return None;
                 }
                 let option = transport_option(source, args, grpc, insecure)?;
@@ -143,51 +146,6 @@ fn harmless_default_call_option(call: Node<'_>, source: &str, grpc: &str) -> boo
                 | "UseCompressor"
         )
         && call_arguments(call).is_some_and(|arguments| arguments.count() == 1)
-}
-
-fn remote_target(target: &str) -> bool {
-    let address = target
-        .strip_prefix("dns:///")
-        .or_else(|| target.strip_prefix("passthrough:///"))
-        .unwrap_or(target);
-    let Some((host, port)) = address.rsplit_once(':') else {
-        return false;
-    };
-    if !port.bytes().all(|digit| digit.is_ascii_digit())
-        || !port.parse::<u16>().is_ok_and(|port| port > 0)
-    {
-        return false;
-    }
-    if let Some(ipv6) = host
-        .strip_prefix('[')
-        .and_then(|value| value.strip_suffix(']'))
-    {
-        return ipv6.parse::<std::net::Ipv6Addr>().is_ok_and(|addr| {
-            remote_ip(addr.to_ipv4_mapped().map_or(IpAddr::V6(addr), IpAddr::V4))
-        });
-    }
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return remote_ip(ip);
-    }
-    let name = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
-    !name.is_empty()
-        && name != "localhost"
-        && !name.ends_with(".localhost")
-        && !name
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || byte == b'.')
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-}
-
-fn remote_ip(addr: IpAddr) -> bool {
-    !addr.is_loopback() && !addr.is_unspecified() && !addr.is_multicast()
 }
 
 #[cfg(test)]

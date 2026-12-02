@@ -313,6 +313,10 @@ go-testify-range-element-self-comparison: >-
   For a parser test iterating over results, compare each element against expected[i]
   from an independently defined fixture. Verify lengths first so a missing result also
   fails the test.
+node-grpc-client-insecure-transport: >-
+  Use verified TLS channel credentials for the remote gRPC client. Configure
+  the service's trusted CA and expected identity, and test that the client
+  rejects an untrusted certificate.
 go-grpc-client-insecure-transport: >-
   Configure gRPC transport credentials with TLS for the remote client.
   Use a trust store and server identity appropriate to the service, and

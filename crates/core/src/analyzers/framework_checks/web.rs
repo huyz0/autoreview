@@ -3,6 +3,7 @@ mod bindings;
 pub(super) mod browser_url;
 pub(super) mod evaluation;
 pub(super) mod express;
+pub(super) mod grpc;
 pub(super) mod imported_operations;
 pub(super) mod node_calls;
 pub(super) mod node_vm;

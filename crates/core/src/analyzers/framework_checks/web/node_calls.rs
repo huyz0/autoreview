@@ -47,7 +47,7 @@ impl<'t, 's> NodeCalls<'t, 's> {
         self.stable_api_reference(call.child_by_field_name(field)?, modules, writes)
     }
 
-    fn stable_api_reference<'m>(
+    pub(super) fn stable_api_reference<'m>(
         &self,
         mut callee: Node<'t>,
         modules: &[&'m str],
@@ -81,6 +81,25 @@ impl<'t, 's> NodeCalls<'t, 's> {
             callee = self.stable_initializer(callee, writes)?;
         }
         None
+    }
+
+    pub(super) fn stable_api_export_method<'m>(
+        &self,
+        call: Node<'t>,
+        modules: &[&'m str],
+        writes: &BindingWrites<'_>,
+    ) -> Option<(&'m str, &'s str, &'s str)> {
+        let callee = unparenthesized(call.child_by_field_name("function")?)?;
+        let (receiver, method) = self.member(callee)?;
+        if self
+            .unique_reference_binding(receiver)
+            .is_some_and(|binding| writes.member_changed(binding, |name| name == method))
+        {
+            return None;
+        }
+        let (module, export) = self.stable_api_reference(receiver, modules, writes)?;
+        (!writes.export_member_changed(&[module], export, |name| name == method))
+            .then_some((module, export, method))
     }
 
     pub fn stable_namespace<'m>(
