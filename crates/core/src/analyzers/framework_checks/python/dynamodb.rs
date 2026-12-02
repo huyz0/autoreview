@@ -144,6 +144,7 @@ pub(super) fn model_call<'tree>(
     CallModel {
         bound_arguments,
         result_from_receiver_and_unbound: predicate,
+        ..CallModel::default()
     }
 }
 

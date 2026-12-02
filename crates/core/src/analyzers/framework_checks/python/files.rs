@@ -364,6 +364,7 @@ pub(super) fn path_model<'t>(
     Some(autoreview_dataflow::lower::python::CallModel {
         bound_arguments,
         result_from_receiver_and_unbound: project_return,
+        ..Default::default()
     })
 }
 

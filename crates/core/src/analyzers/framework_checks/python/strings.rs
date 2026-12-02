@@ -234,6 +234,7 @@ pub(super) fn format_model<'t>(
     Some(CallModel {
         bound_arguments: unused_format_arguments(file, call)?,
         result_from_receiver_and_unbound: true,
+        ..CallModel::default()
     })
 }
 

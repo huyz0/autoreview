@@ -3,7 +3,7 @@ language: Python
 kind: taint
 category: security
 severity: error
-message: A Flask request value reaches the filename in {sink_call}. Map the request to a server-approved file before opening it.
+message: A Flask request value reaches the file operand in {sink_call}. Map the request to a server-approved file before opening it.
 note: Choose files by an approved identifier. If the view accepts a path under a trusted base, resolve it and verify containment before opening it.
 metadata:
   cwe: ["CWE-22"]

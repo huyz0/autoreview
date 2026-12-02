@@ -161,6 +161,13 @@ impl<'file, 'tree> PythonBindings<'file, 'tree> {
                     .map(|(index, _)| index)
                     .collect(),
                 result_from_receiver_and_unbound: true,
+                ..CallModel::default()
+            };
+        }
+        if let Some(index) = self.subprocess_literal_head(call, target) {
+            return CallModel {
+                literal_first_sequence_arguments: vec![index],
+                ..CallModel::default()
             };
         }
         responses::django_response_model(self, call, target)
@@ -169,6 +176,45 @@ impl<'file, 'tree> PythonBindings<'file, 'tree> {
             .or_else(|| strings::format_model(self, call, target))
             .or_else(|| database::query_model(self, call, target))
             .unwrap_or_else(|| dynamodb::model_call(self, call, target, event_name))
+    }
+
+    fn subprocess_literal_head(&self, call: Node<'tree>, target: &str) -> Option<usize> {
+        if !matches!(
+            target,
+            "subprocess.Popen"
+                | "subprocess.run"
+                | "subprocess.call"
+                | "subprocess.check_call"
+                | "subprocess.check_output"
+        ) {
+            return None;
+        }
+        let (positionals, keywords) = arguments::call_arguments(self.source, call)?;
+        if unparenthesized(*keywords.get("shell")?).kind() != "true" {
+            return None;
+        }
+        let argument = match positionals.as_slice() {
+            [argument] if keywords.len() == 1 => *argument,
+            [] if keywords.len() == 2 => *keywords.get("args")?,
+            _ => return None,
+        };
+        if unparenthesized(argument).kind() != "identifier" {
+            return None;
+        }
+        // A private local sequence keeps the same first item until this call.
+        let sequence = self
+            .bindings
+            .private_expression(argument, call.start_byte())?;
+        if !matches!(sequence.kind(), "list" | "tuple") {
+            return None;
+        }
+        let first = children(sequence).find(|node| !node.is_extra())?;
+        arguments::plain_string(first, self.source)?;
+        children(call.child_by_field_name("arguments")?)
+            .filter(|node| !node.is_extra())
+            .position(|node| {
+                node == argument || node.child_by_field_name("value") == Some(argument)
+            })
     }
 
     fn asyncio_loop_call(&self, callee: Node<'tree>) -> Option<String> {

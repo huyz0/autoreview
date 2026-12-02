@@ -21,6 +21,7 @@ pub struct LoweredFunction {
 pub struct CallModel {
     pub bound_arguments: Vec<usize>,
     pub result_from_receiver_and_unbound: bool,
+    pub literal_first_sequence_arguments: Vec<usize>,
 }
 
 pub struct StatementEffect<'tree> {
@@ -711,6 +712,12 @@ where
             ));
         };
         let model = (self.model)(node, &name);
+        first_elements.extend(
+            model
+                .literal_first_sequence_arguments
+                .iter()
+                .map(|index| (*index, None)),
+        );
         let projected_return = model.result_from_receiver_and_unbound.then(|| {
             receiver
                 .into_iter()
