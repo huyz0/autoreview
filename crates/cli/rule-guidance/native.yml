@@ -803,6 +803,9 @@ ocaml-find-without-not-found-handler: >-
 ocaml-mutex-unlock-can-be-skipped: >-
   Guarantee release of the same mutex around work that can raise. Use
   Mutex.protect on OCaml 5.1 or later, or arrange equivalent exception cleanup.
+ocaml-deprecated-pervasives: >-
+  Replace references to the standard Pervasives module with the corresponding
+  Stdlib member when the package requires OCaml 4.08 or later.
 bash-unquoted-variable-in-command: >-
   Quote the parameter expansion if the value should stay one argument. Use a
   quoted array expansion when the value represents multiple arguments.

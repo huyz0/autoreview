@@ -1,4 +1,7 @@
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use anyhow::{Context, Result};
 use autoreview_langsupport::{language_for_path, parser_for, Language};
@@ -9,6 +12,7 @@ use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
 use super::framework_checks::{children, descendants, text};
 
 mod mutex;
+mod pervasives;
 
 const TOOL: &str = "autoreview-ocaml";
 const BOOLEAN: Rule = Rule {
@@ -100,7 +104,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 15] = [
+pub(super) const RULES: [&Rule; 16] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -110,6 +114,7 @@ pub(super) const RULES: [&Rule; 15] = [
     &NAMED_STR_SLICE,
     &FIND_WITHOUT_HANDLER,
     &mutex::EXCEPTION_UNSAFE,
+    &pervasives::DEPRECATED,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -145,6 +150,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
     let root = root.canonicalize()?;
     let mut implementation = None;
     let mut interface = None;
+    let mut compiler_targets = HashMap::new();
     for (path, language) in files {
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             result.coverage.push(issue(
@@ -166,7 +172,22 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         let parser = cache.as_mut().context("could not load the OCaml grammar")?;
         let tree = parser.parse(&source, None);
         if let Some(tree) = tree.filter(|tree| !tree.root_node().has_error()) {
-            inspect(path, &source, tree.root_node(), &mut result.findings);
+            let source_path = Path::new(path);
+            let target = source_path.parent().is_some_and(|directory| {
+                !source_path
+                    .file_stem()
+                    .is_some_and(pervasives::is_module_name)
+                    && *compiler_targets
+                        .entry(directory)
+                        .or_insert_with(|| pervasives::has_modern_compiler(&root, directory))
+            });
+            inspect(
+                path,
+                &source,
+                tree.root_node(),
+                &mut result.findings,
+                target,
+            );
         } else {
             result.coverage.push(issue(
                 path,
@@ -191,7 +212,13 @@ fn issue(path: &str, reason: &str, line: Option<u32>, detail: &str) -> AnalysisC
     }
 }
 
-fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFinding>) {
+fn inspect(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    findings: &mut Vec<AgentFinding>,
+    pervasives_deprecated: bool,
+) {
     let mut reopened = false;
     let mut rebound = HashSet::new();
     let mut compare_rebound = false;
@@ -266,10 +293,15 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let standard_subtraction = standard(&["-"]);
     let update = standard(&[":=", "!", "+", "-"]);
     let integer_operators = ["+", "-", "*"].map(|operator| (operator, standard(&[operator])));
+    let standard_pervasives = pervasives_deprecated
+        && !reopened
+        && !modules_rebound.contains("Pervasives")
+        && !modules_rebound.contains("Stdlib");
     for node in descendants(root) {
         let hit = match node.kind() {
             "if_expression" => conditional(node, source),
             "let_expression" => identity_let(node, source),
+            "value_path" if standard_pervasives => pervasives::deprecated_reference(node, source),
             "application_expression" if !reopened => integer_compare(
                 node,
                 source,
@@ -964,7 +996,7 @@ let standard p xs = Stdlib.List.find p xs (* expected *)
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("lookup.ml", input, tree.root_node(), &mut findings);
+            inspect("lookup.ml", input, tree.root_node(), &mut findings, false);
             let actual: Vec<_> = findings
                 .iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(FIND_WITHOUT_HANDLER.id))
@@ -1018,7 +1050,7 @@ let prefix s n = String.sub s 0 n (* expected *)
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("slice.ml", input, tree.root_node(), &mut findings);
+            inspect("slice.ml", input, tree.root_node(), &mut findings, false);
             let actual: Vec<_> = findings
                 .into_iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(NAMED_STR_SLICE.id))
@@ -1061,7 +1093,7 @@ let local = Printf.sprintf "hello"
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("format.ml", input, tree.root_node(), &mut findings);
+            inspect("format.ml", input, tree.root_node(), &mut findings, false);
             let actual: Vec<_> = findings
                 .into_iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(REDUNDANT_SPRINTF.id))

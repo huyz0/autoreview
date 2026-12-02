@@ -264,7 +264,7 @@ let custom mutex work = Mutex.lock mutex; work (); Mutex.unlock mutex
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("mutex.ml", input, tree.root_node(), &mut findings);
+            inspect("mutex.ml", input, tree.root_node(), &mut findings, false);
             let actual: Vec<_> = findings
                 .iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(EXCEPTION_UNSAFE.id))
