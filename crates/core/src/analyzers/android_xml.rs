@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Severity};
@@ -26,6 +26,19 @@ pub(super) const NSC_CLEARTEXT: Rule = Rule {
     enabled_by: "Android Network Security Config",
     reference: "https://developer.android.com/privacy-and-security/security-config",
     ..MANIFEST_CLEARTEXT
+};
+
+pub(super) const NSC_BASE_USER_CA: Rule = Rule {
+    id: "android-nsc-base-user-ca",
+    subcategory: "crypto.tls",
+    title: "Android Network Security Config adds user-installed CAs to base trust",
+    ..NSC_CLEARTEXT
+};
+
+pub(super) const NSC_DOMAIN_USER_CA: Rule = Rule {
+    id: "android-nsc-domain-user-ca",
+    title: "Android Network Security Config adds user-installed CAs for a domain",
+    ..NSC_BASE_USER_CA
 };
 
 #[derive(Default)]
@@ -78,11 +91,12 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                 } else if named(root, "network-security-config") {
                     if let Some((_, attribute)) =
                         explicit_cleartext(root, "base-config", None, "cleartextTrafficPermitted")
-                            .filter(|(node, _)| !ignored(*node))
+                            .filter(|(node, _)| !ignored(*node, "InsecureBaseConfiguration"))
                     {
                         review.findings.push(finding(&NSC_CLEARTEXT, path, &source, attribute,
                             "Keep cleartext disabled by default. If an exception is still necessary, scope it to the required domain."));
                     }
+                    inspect_user_cas(path, &source, root, &mut review.findings);
                 }
             }
             Err(error) if manifest || looks_like_nsc(&source) => {
@@ -138,14 +152,92 @@ fn explicit_cleartext<'a, 'source>(
     Some((node, attribute))
 }
 
-fn ignored(node: Node<'_, '_>) -> bool {
+fn ignored(node: Node<'_, '_>, lint: &str) -> bool {
     node.ancestors().any(|ancestor| {
         ancestor.attribute((TOOLS, "ignore")).is_some_and(|value| {
             value
                 .split(',')
-                .any(|item| matches!(item.trim(), "InsecureBaseConfiguration" | "all"))
+                .any(|item| matches!(item.trim(), "all") || item.trim() == lint)
         })
     })
+}
+
+fn inspect_user_cas(
+    path: &str,
+    source: &str,
+    root: Node<'_, '_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let mut base = root.children().filter(|node| named(*node, "base-config"));
+    let base_config = base.next();
+    if base.next().is_some() {
+        return;
+    }
+    let mut domains = HashSet::new();
+    let mut pending: Vec<_> = root
+        .children()
+        .filter(|node| named(*node, "domain-config"))
+        .rev()
+        .collect();
+    let mut configurations = Vec::new();
+    if let Some(base) = base_config {
+        configurations.push((base, &NSC_BASE_USER_CA));
+    }
+    while let Some(config) = pending.pop() {
+        let mut domain = config
+            .children()
+            .filter(|node| named(*node, "domain"))
+            .peekable();
+        if domain.peek().is_none() {
+            return;
+        }
+        for node in domain {
+            let Some(value) = node.text().map(str::trim).filter(|value| !value.is_empty()) else {
+                return;
+            };
+            if !domains.insert(value.to_ascii_lowercase()) {
+                return;
+            }
+        }
+        configurations.push((config, &NSC_DOMAIN_USER_CA));
+        pending.extend(
+            config
+                .children()
+                .filter(|node| named(*node, "domain-config"))
+                .rev(),
+        );
+    }
+    let mut declarations = Vec::new();
+    for (config, rule) in configurations {
+        let mut anchors = config
+            .children()
+            .filter(|node| named(*node, "trust-anchors"));
+        let Some(trust) = anchors.next() else {
+            continue;
+        };
+        if anchors.next().is_some() {
+            return;
+        }
+        for certificate in trust.children().filter(|node| named(*node, "certificates")) {
+            if let Some(attribute) = certificate
+                .attributes()
+                .find(|value| {
+                    value.name() == "src" && value.namespace().is_none() && value.value() == "user"
+                })
+                .filter(|_| !ignored(certificate, "AcceptsUserCertificates"))
+            {
+                declarations.push((rule, attribute));
+            }
+        }
+    }
+    for (rule, attribute) in declarations {
+        findings.push(rule.finding(
+            path,
+            source_lines(source, &attribute.range()),
+            "certificates src=user",
+            "Use system or explicitly required trust anchors. Put testing-only trust anchors under debug-overrides.".into(),
+        ));
+    }
 }
 
 fn finding(
@@ -181,6 +273,58 @@ fn issue(path: &str, reason: &str, line: Option<u32>) -> AnalysisCoverageIssue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_explicit_release_trust_without_inherited_or_debug_findings() {
+        let source = r#"<network-security-config xmlns:t="http://schemas.android.com/tools">
+  <base-config>
+    <trust-anchors>
+      <certificates overridePins="false" src="user" />
+    </trust-anchors>
+  </base-config>
+  <domain-config>
+    <domain>example.org</domain>
+    <trust-anchors><certificates src="user" /></trust-anchors>
+    <domain-config><domain>child.example.org</domain></domain-config>
+    <domain-config>
+      <domain>quiet.example.org</domain>
+      <trust-anchors><certificates src="system" /></trust-anchors>
+    </domain-config>
+  </domain-config>
+  <domain-config t:ignore="AcceptsUserCertificates">
+    <domain>ignored.example.org</domain>
+    <trust-anchors><certificates src="user" /></trust-anchors>
+  </domain-config>
+  <debug-overrides>
+    <trust-anchors><certificates src="user" /></trust-anchors>
+  </debug-overrides>
+</network-security-config>"#;
+        let doc = Document::parse(source).unwrap();
+        let mut findings = Vec::new();
+        inspect_user_cas("rules.xml", source, doc.root_element(), &mut findings);
+        let anchors: Vec<_> = findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.source.rule_id.as_deref(),
+                    finding.location.range.start_line,
+                )
+            })
+            .collect();
+        assert_eq!(
+            anchors,
+            [
+                (Some(NSC_BASE_USER_CA.id), 4),
+                (Some(NSC_DOMAIN_USER_CA.id), 9)
+            ]
+        );
+
+        let duplicate = source.replace("child.example.org", "EXAMPLE.org");
+        let doc = Document::parse(&duplicate).unwrap();
+        findings.clear();
+        inspect_user_cas("rules.xml", &duplicate, doc.root_element(), &mut findings);
+        assert!(findings.is_empty());
+    }
 
     #[test]
     fn checks_real_android_settings_and_honors_the_tools_namespace() {

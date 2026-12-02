@@ -685,6 +685,12 @@ android-manifest-explicit-cleartext: >-
 android-nsc-base-explicit-cleartext: >-
   Disable cleartext by default and scope any necessary exception to the
   specific domain.
+android-nsc-base-user-ca: >-
+  Limit base trust to system or explicitly required CAs. Keep testing-only
+  trust anchors in debug-overrides.
+android-nsc-domain-user-ca: >-
+  Limit the domain to its required trust anchors and keep testing-only CAs
+  in debug-overrides.
 aspnet-web-config-cookie-ssl-disabled: >-
   Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
   in the section identified by the finding.
