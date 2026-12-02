@@ -9,6 +9,7 @@ use super::{
 
 const GOREQUEST: &str = "github.com/parnurzeal/gorequest";
 const GREQUESTS: &str = "github.com/levigross/grequests";
+const SLING: &str = "github.com/dghubble/sling";
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "go-third-party-http-client-cleartext-request",
@@ -29,9 +30,13 @@ pub(in crate::analyzers::framework_checks::go_cancel) fn findings(
     }
     let gorequest = package_alias(file, GOREQUEST, "gorequest")
         .filter(|_| !peers.iter().any(|peer| uses_transport_swap(peer)));
-    let grequests = package_alias(file, GREQUESTS, "grequests")
-        .filter(|_| !peers.iter().any(|peer| has_opaque_http_defaults(peer)));
-    if gorequest.is_none() && grequests.is_none() {
+    let grequests = package_alias(file, GREQUESTS, "grequests");
+    let sling = package_alias(file, SLING, "sling");
+    let opaque_http_defaults = (grequests.is_some() || sling.is_some())
+        && peers.iter().any(|peer| has_opaque_http_defaults(peer));
+    let grequests = grequests.filter(|_| !opaque_http_defaults);
+    let sling = sling.filter(|_| !opaque_http_defaults);
+    if gorequest.is_none() && grequests.is_none() && sling.is_none() {
         return Vec::new();
     }
     let package_shadows_nil =
@@ -48,6 +53,7 @@ pub(in crate::analyzers::framework_checks::go_cancel) fn findings(
             };
             let gorequest = gorequest.filter(unshadowed);
             let grequests = grequests.filter(unshadowed);
+            let sling = sling.filter(unshadowed);
             let builtin_nil =
                 grequests.is_some() && !package_shadows_nil && !item_declares_nil(function, source);
             descendants(function).filter_map(move |call| {
@@ -58,7 +64,8 @@ pub(in crate::analyzers::framework_checks::go_cancel) fn findings(
                     .and_then(|alias| gorequest_send(call, alias, source))
                     .or_else(|| {
                         grequests.and_then(|alias| grequests_send(call, alias, source, builtin_nil))
-                    })?;
+                    })
+                    .or_else(|| sling.and_then(|alias| sling_send(call, alias, source)))?;
                 if !remote_cleartext_url(&string(target, source)?) {
                     return None;
                 }
@@ -84,7 +91,7 @@ fn uses_transport_swap(file: &File) -> bool {
 }
 
 fn gorequest_send<'t>(call: Node<'t>, alias: &str, source: &str) -> Option<(Node<'t>, Node<'t>)> {
-    let (mut receiver, terminal, arguments) = method_call(call)?;
+    let (receiver, terminal, arguments) = method_call(call)?;
     let count = match text(terminal, source) {
         "End" | "EndBytes" => 0,
         "EndStruct" => 1,
@@ -93,31 +100,86 @@ fn gorequest_send<'t>(call: Node<'t>, alias: &str, source: &str) -> Option<(Node
     if !exact_arguments(arguments, count) {
         return None;
     }
+    let (before_verb, target) = builder_verb(receiver, source, |step| match step {
+        "Set" => Some(2),
+        "Timeout" => Some(1),
+        _ => None,
+    })?;
+    fresh_builder(before_verb, alias, source).then_some((terminal, target))
+}
+
+fn sling_send<'t>(call: Node<'t>, alias: &str, source: &str) -> Option<(Node<'t>, Node<'t>)> {
+    let (receiver, terminal, arguments) = method_call(call)?;
+    let count = match text(terminal, source) {
+        "ReceiveSuccess" => 1,
+        "Receive" => 2,
+        _ => return None,
+    };
+    if !exact_arguments(arguments, count) {
+        return None;
+    }
+    let (before_verb, target) = builder_verb(receiver, source, |step| match step {
+        "Set" | "Add" => Some(2),
+        _ => None,
+    })?;
+    let address = string(target, source)?;
+    if fresh_builder(before_verb, alias, source) {
+        return sling_query_supported(&address).then_some((terminal, target));
+    }
+    let (base_receiver, method, arguments) = method_call(before_verb)?;
+    if text(method, source) != "Base"
+        || !fresh_builder(base_receiver, alias, source)
+        || !exact_arguments(arguments, 1)
+    {
+        return None;
+    }
+    if address.is_empty()
+        || address.starts_with("//")
+        || !address
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte))
+    {
+        return None;
+    }
+    let base = unparenthesized(parts(arguments).next()?)?;
+    sling_query_supported(&string(base, source)?).then_some((terminal, base))
+}
+
+fn sling_query_supported(value: &str) -> bool {
+    let before_fragment = value.split('#').next().unwrap_or_default();
+    before_fragment
+        .split_once('?')
+        .is_none_or(|(_, query)| !query.contains(';'))
+}
+
+fn builder_verb<'t>(
+    mut receiver: Node<'t>,
+    source: &str,
+    arity: impl Fn(&str) -> Option<usize>,
+) -> Option<(Node<'t>, Node<'t>)> {
     loop {
         let (previous, step, arguments) = method_call(receiver)?;
         let step = text(step, source);
         if request_verb(step) {
-            let (package, constructor, constructor_args) = method_call(previous)?;
-            if package.kind() != "identifier"
-                || text(package, source) != alias
-                || text(constructor, source) != "New"
-                || !exact_arguments(constructor_args, 0)
-                || !exact_arguments(arguments, 1)
-            {
+            if !exact_arguments(arguments, 1) {
                 return None;
             }
-            return Some((terminal, unparenthesized(parts(arguments).next()?)?));
+            return Some((previous, unparenthesized(parts(arguments).next()?)?));
         }
-        let count = match step {
-            "Set" => 2,
-            "Timeout" => 1,
-            _ => return None,
-        };
-        if !exact_arguments(arguments, count) {
+        if !exact_arguments(arguments, arity(step)?) {
             return None;
         }
         receiver = previous;
     }
+}
+
+fn fresh_builder(call: Node<'_>, alias: &str, source: &str) -> bool {
+    method_call(call).is_some_and(|(package, constructor, arguments)| {
+        package.kind() == "identifier"
+            && text(package, source) == alias
+            && text(constructor, source) == "New"
+            && exact_arguments(arguments, 0)
+    })
 }
 
 fn grequests_send<'t>(
@@ -344,5 +406,61 @@ func configure() { request.DisableTransportSwap = true }
         }
         expected.sort_unstable();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn go_sling_http_links_send_to_the_direct_or_resolved_base_url() {
+        let source = r#"
+package slingreview
+import fluent "github.com/dghubble/sling"
+func sends() {
+    _, _ = fluent.New().
+        Get("http://service.example.invalid/private?key=fixture-only-marker"). // absolute url
+        ReceiveSuccess(nil) // absolute send
+    _, _ = fluent.New().
+        Base("http://service.example.invalid/base/"). // base url
+        Post("../records").
+        Add("Accept", "application/json").
+        Receive(nil, nil) // base send
+}
+func controls(hook fluent.Doer, base string) {
+    _, _ = fluent.New().Base("http://service.example.invalid").
+        Get("//other.example.invalid/records").ReceiveSuccess(nil)
+    _, _ = fluent.New().Base("http://service.example.invalid").
+        Get("https://other.example.invalid/records").ReceiveSuccess(nil)
+    _, _ = fluent.New().Base(base).Get("/records").ReceiveSuccess(nil)
+    _, _ = fluent.New().Get("/records").ReceiveSuccess(nil)
+    _, _ = fluent.New().Get("http://service.example.invalid?first=1;second=2").ReceiveSuccess(nil)
+    _, _ = fluent.New().Get("http://service.example.invalid").Doer(hook).ReceiveSuccess(nil)
+    _, _ = fluent.New().Get("http://service.example.invalid").Request()
+}
+"#;
+        let directory = tempfile::tempdir().unwrap();
+        let path = "sling.go";
+        std::fs::write(directory.path().join(path), source).unwrap();
+        let findings: Vec<_> = run_framework_checks(directory.path(), &[path.into()])
+            .into_iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
+            .collect();
+        let line = |marker| {
+            source
+                .lines()
+                .position(|line| line.ends_with(marker))
+                .unwrap() as u32
+                + 1
+        };
+        let expected = [
+            (line("// absolute send"), line("// absolute url")),
+            (line("// base send"), line("// base url")),
+        ];
+        assert_eq!(findings.len(), expected.len());
+        for (finding, (primary, origin)) in findings.iter().zip(expected) {
+            assert_eq!(finding.location.range.start_line, primary);
+            let related = finding.related_locations.as_deref().unwrap();
+            assert_eq!(related.len(), 1);
+            assert_eq!(related[0].range.start_line, origin);
+            assert!(!finding.location.snippet.contains("fixture-only-marker"));
+            assert!(!related[0].snippet.contains("fixture-only-marker"));
+        }
     }
 }
