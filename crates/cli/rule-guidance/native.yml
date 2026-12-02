@@ -1097,6 +1097,10 @@ java-blowfish-key-size-below-128: >-
 java-ssl-context-obsolete-protocol: >-
   Use a modern negotiated TLS context and disable obsolete versions in the
   applicable provider or connection settings.
+ocaml-temporary-file-reopened-by-name: >-
+  Use Filename.open_temp_file and write through the output channel it returns.
+ocaml-hashtbl-randomization-disabled: >-
+  Enable hash-table randomization when keys can come from untrusted input.
 ocaml-comparison-equivalent-to-boolean: >-
   Use the Boolean expression directly where the comparison uses the standard
   operator.

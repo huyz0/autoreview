@@ -453,7 +453,11 @@ fn artifact_findings(
         }
         findings.extend(autoreview_core::run_workflow_security(root, paths, checks));
     }
-    if input.wants("correctness") || input.wants("performance") || input.wants("maintainability") {
+    if input.wants("correctness")
+        || input.wants("performance")
+        || input.wants("maintainability")
+        || input.wants("security")
+    {
         let ocaml_paths = paths
             .iter()
             .filter(|path| {

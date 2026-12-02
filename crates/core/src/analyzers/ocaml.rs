@@ -13,6 +13,7 @@ use super::framework_checks::{children, descendants, text};
 
 mod mutex;
 mod pervasives;
+mod stdlib_security;
 
 const TOOL: &str = "autoreview-ocaml";
 const BOOLEAN: Rule = Rule {
@@ -104,7 +105,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 16] = [
+pub(super) const RULES: [&Rule; 18] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -121,6 +122,8 @@ pub(super) const RULES: [&Rule; 16] = [
     &IDENTITY_LET,
     &INCREMENT,
     &DECREMENT,
+    &stdlib_security::TEMP_FILE_REOPEN,
+    &stdlib_security::UNRANDOMIZED_HASHTABLE,
 ];
 
 #[derive(Default)]
@@ -178,12 +181,20 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                         .entry(directory)
                         .or_insert_with(|| pervasives::has_modern_compiler(&root, directory))
                 });
+            let stdlib_available = (source.contains("Stdlib.Filename.temp_file")
+                || source.contains("Stdlib.Hashtbl.create"))
+                && Path::new(path).parent().is_some_and(|dir| {
+                    !["stdlib.ml", "stdlib.mli", "Stdlib.ml", "Stdlib.mli"]
+                        .iter()
+                        .any(|name| root.join(dir).join(name).is_file())
+                });
             inspect(
                 path,
                 &source,
                 tree.root_node(),
                 &mut result.findings,
                 target,
+                stdlib_available,
             );
         } else {
             result.coverage.push(issue(
@@ -215,6 +226,7 @@ fn inspect(
     root: Node<'_>,
     findings: &mut Vec<AgentFinding>,
     pervasives_deprecated: bool,
+    stdlib_available: bool,
 ) {
     let mut reopened = false;
     let mut rebound = HashSet::new();
@@ -281,6 +293,9 @@ fn inspect(
             }
             _ => {}
         }
+    }
+    if stdlib_available && !reopened && !modules_rebound.contains("Stdlib") {
+        stdlib_security::inspect(path, source, root, findings);
     }
     let standard =
         |operators: &[&str]| !reopened && operators.iter().all(|op| !rebound.contains(op));
@@ -993,7 +1008,14 @@ let standard p xs = Stdlib.List.find p xs (* expected *)
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("lookup.ml", input, tree.root_node(), &mut findings, false);
+            inspect(
+                "lookup.ml",
+                input,
+                tree.root_node(),
+                &mut findings,
+                false,
+                false,
+            );
             let actual: Vec<_> = findings
                 .iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(FIND_WITHOUT_HANDLER.id))
@@ -1047,7 +1069,14 @@ let prefix s n = String.sub s 0 n (* expected *)
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("slice.ml", input, tree.root_node(), &mut findings, false);
+            inspect(
+                "slice.ml",
+                input,
+                tree.root_node(),
+                &mut findings,
+                false,
+                false,
+            );
             let actual: Vec<_> = findings
                 .into_iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(NAMED_STR_SLICE.id))
@@ -1090,7 +1119,14 @@ let local = Printf.sprintf "hello"
             let tree = parser.parse(input, None).unwrap();
             assert!(!tree.root_node().has_error(), "{name}");
             let mut findings = Vec::new();
-            inspect("format.ml", input, tree.root_node(), &mut findings, false);
+            inspect(
+                "format.ml",
+                input,
+                tree.root_node(),
+                &mut findings,
+                false,
+                false,
+            );
             let actual: Vec<_> = findings
                 .into_iter()
                 .filter(|hit| hit.source.rule_id.as_deref() == Some(REDUNDANT_SPRINTF.id))
