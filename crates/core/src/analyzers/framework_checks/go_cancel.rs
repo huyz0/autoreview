@@ -25,6 +25,7 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
+use super::super::sensitive_excerpts::SensitiveExcerpts;
 use super::{location, Rule};
 pub(super) use archive::RULE as ARCHIVE_RULE;
 pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE_IF};
@@ -37,6 +38,7 @@ pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
 pub(super) use http::RULE as HTTP_RULE;
 pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND, THIRD_PARTY_SEND};
 pub(super) use jwt::RULE as JWT_RULE;
+pub(super) use jwt::SIGNING_RULES as JWT_SIGNING_RULES;
 pub(super) use jwt::UNVERIFIED as JWT_PARSE_UNVERIFIED_RULE;
 pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
@@ -61,7 +63,19 @@ pub(super) const RULE: Rule = Rule {
     reference: "https://go.dev/doc/database/cancel-operations",
 };
 
-pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+#[cfg(test)]
+fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    let mut sensitive = SensitiveExcerpts::default();
+    let mut findings = run_with_sensitive_excerpts(root, paths, &mut sensitive);
+    sensitive.redact(&mut findings);
+    findings
+}
+
+pub(super) fn run_with_sensitive_excerpts(
+    root: &Path,
+    paths: &[String],
+    sensitive: &mut SensitiveExcerpts,
+) -> Vec<AgentFinding> {
     let directories: BTreeSet<_> = paths
         .iter()
         .filter(|path| path.ends_with(".go"))
@@ -82,7 +96,7 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             let mut findings = Vec::new();
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
-                findings.extend(package_findings(&peers, paths, go_version));
+                findings.extend(package_findings(&peers, paths, go_version, sensitive));
             }
             findings
         })
@@ -93,6 +107,7 @@ fn package_findings(
     peers: &[&package::File],
     paths: &[String],
     go_version: Option<(u32, u32)>,
+    sensitive: &mut SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
     let pre_1_22 = go_version.is_some_and(|version| version < (1, 22));
     let supports_rewrite = go_version.is_none_or(|version| version >= (1, 20));
@@ -120,6 +135,7 @@ fn package_findings(
             findings.extend(crypto::findings(file));
             findings.extend(jwt::findings(file));
             findings.extend(jwt::unverified_findings(file, peers));
+            findings.extend(jwt::signing_findings(file, peers, sensitive));
             findings.extend(package_calls::findings(file));
             findings.extend(tls::findings(file, peers));
             findings.extend(tls::hardening_findings(file));

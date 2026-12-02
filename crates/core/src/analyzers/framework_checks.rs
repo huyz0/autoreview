@@ -164,6 +164,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(java::JDK_TRANSPORT_RULES)
     .chain(java::AUTH0_JWT_RULES)
     .chain(java::FIXED_PARAMETER_RULES)
+    .chain(go_cancel::JWT_SIGNING_RULES)
     .chain(rails_config::SESSION_RULES)
     .chain(std::iter::once(&rails_config::LEGACY_SECRETS_RULE))
     .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))
@@ -242,7 +243,7 @@ pub fn review_framework_checks(
     java_servlet_session_cookie_names: &[String],
 ) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
-    let mut findings = go_cancel::run(root, changed);
+    let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive);
     findings.extend(rails_config::inspect_legacy_secrets(
         root,
         changed,

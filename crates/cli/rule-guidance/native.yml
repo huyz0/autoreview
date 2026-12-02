@@ -302,6 +302,12 @@ go-jwt-parse-unverified: >-
   Verify the token signature and required claims before using the parsed
   identity. Use Parse or ParseWithClaims with a trusted key when verification
   belongs at this call site.
+go-jwt-none-signing: >-
+  Sign the token with an approved algorithm and require that same algorithm
+  when verifying it.
+go-jwt-hardcoded-hmac-key: >-
+  Read the signing key from a managed secret. Rotate any key committed to
+  source control.
 go-jwt-v5-claims-validation-disabled: >-
   When a middleware accepts signed tokens for authentication, leave parser claim
   validation enabled and enforce the expected issuer, audience, and expiration policy

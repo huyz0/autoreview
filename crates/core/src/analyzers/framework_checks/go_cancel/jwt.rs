@@ -4,6 +4,10 @@ use tree_sitter::Node;
 use super::super::{children, descendants, location, text, Rule};
 use super::package::{declaration_names, local_names, package_alias, package_declares, File};
 
+mod signing;
+pub(super) use signing::findings as signing_findings;
+pub(in crate::analyzers::framework_checks) use signing::RULES as SIGNING_RULES;
+
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "go-jwt-v5-claims-validation-disabled",
     category: "security",
@@ -147,7 +151,7 @@ impl ParserBinding<'_> {
         for prior in std::iter::successors(statement.prev_named_sibling(), |node| {
             node.prev_named_sibling()
         }) {
-            let Some((explicit, value)) = self.local_declaration(prior, sought) else {
+            let Some((explicit, value)) = local_declaration(prior, sought, self.source) else {
                 continue;
             };
             if let Some(ty) = explicit {
@@ -182,48 +186,6 @@ impl ParserBinding<'_> {
                     .any(|name| text(name, self.source) == sought);
                 (binds_name && self.parser_type(ty, true)).then_some(ty)
             })
-    }
-
-    fn local_declaration<'tree>(
-        &self,
-        statement: Node<'tree>,
-        target: &str,
-    ) -> Option<(Option<Node<'tree>>, Option<Node<'tree>>)> {
-        match statement.kind() {
-            "short_var_declaration" => {
-                let left = statement.child_by_field_name("left")?;
-                if !children(left)
-                    .any(|name| name.kind() == "identifier" && text(name, self.source) == target)
-                {
-                    return None;
-                }
-                let value = single_child(left)
-                    .and_then(|_| single_child(statement.child_by_field_name("right")?));
-                Some((None, value))
-            }
-            "var_declaration" => descendants(statement)
-                .filter(|node| {
-                    node.kind() == "var_spec" && nearest_var_declaration(*node) == Some(statement)
-                })
-                .find_map(|spec| {
-                    let mut cursor = spec.walk();
-                    let names = spec
-                        .children_by_field_name("name", &mut cursor)
-                        .collect::<Vec<_>>();
-                    if !names.iter().any(|name| text(*name, self.source) == target) {
-                        return None;
-                    }
-                    let value = (names.len() == 1)
-                        .then(|| spec.child_by_field_name("value").and_then(single_child))
-                        .flatten();
-                    Some((spec.child_by_field_name("type"), value))
-                }),
-            "const_declaration" | "type_declaration" => declaration_names(statement)
-                .into_iter()
-                .any(|name| text(name, self.source) == target)
-                .then_some((None, None)),
-            _ => None,
-        }
     }
 
     fn constructor(&self, receiver: Node<'_>, allow_value_literal: bool) -> bool {
@@ -281,6 +243,48 @@ impl ParserBinding<'_> {
                     .or_else(|| ty.child_by_field_name("field"))
                     .is_some_and(|name| text(name, self.source) == "Parser")
         })
+    }
+}
+
+fn local_declaration<'tree>(
+    statement: Node<'tree>,
+    target: &str,
+    source: &str,
+) -> Option<(Option<Node<'tree>>, Option<Node<'tree>>)> {
+    match statement.kind() {
+        "short_var_declaration" => {
+            let left = statement.child_by_field_name("left")?;
+            if !children(left)
+                .any(|name| name.kind() == "identifier" && text(name, source) == target)
+            {
+                return None;
+            }
+            let value = single_child(left)
+                .and_then(|_| single_child(statement.child_by_field_name("right")?));
+            Some((None, value))
+        }
+        "var_declaration" => descendants(statement)
+            .filter(|node| {
+                node.kind() == "var_spec" && nearest_var_declaration(*node) == Some(statement)
+            })
+            .find_map(|spec| {
+                let mut cursor = spec.walk();
+                let names = spec
+                    .children_by_field_name("name", &mut cursor)
+                    .collect::<Vec<_>>();
+                if !names.iter().any(|name| text(*name, source) == target) {
+                    return None;
+                }
+                let value = (names.len() == 1)
+                    .then(|| spec.child_by_field_name("value").and_then(single_child))
+                    .flatten();
+                Some((spec.child_by_field_name("type"), value))
+            }),
+        "const_declaration" | "type_declaration" => declaration_names(statement)
+            .into_iter()
+            .any(|name| text(name, source) == target)
+            .then_some((None, None)),
+        _ => None,
     }
 }
 
