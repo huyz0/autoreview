@@ -5,6 +5,7 @@ pub mod architecture;
 mod artifact_policy;
 pub mod aspnet_web_config;
 pub mod ast_grep;
+pub mod bash;
 pub mod bidi_check;
 pub mod call_order_rules;
 pub mod cargo_audit;

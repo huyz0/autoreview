@@ -243,6 +243,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .into_iter()
     .chain(super::kubernetes::RULES.iter().copied())
     .chain(super::ocaml::RULES)
+    .chain(super::bash::RULES)
     .chain(super::semgrep_config_checks::RULES)
     .chain(super::pnpm_workspace::RULES)
 }

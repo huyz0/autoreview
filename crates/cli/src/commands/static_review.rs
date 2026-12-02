@@ -414,6 +414,29 @@ fn artifact_findings(
     if !input.wants("correctness") {
         return findings;
     }
+    let bash_paths = paths
+        .iter()
+        .filter(|path| {
+            autoreview_core::analyzers::bash::is_target(path) && !deleted_in_snapshot(root, path)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    match autoreview_core::analyzers::bash::run(root, &bash_paths) {
+        Ok((results, issues)) => {
+            findings.extend(results);
+            for issue in issues {
+                record_warning(warnings, issue.detail.clone());
+                coverage.push(issue);
+            }
+        }
+        Err(error) => record_tool_issue(
+            warnings,
+            coverage,
+            "autoreview-bash",
+            "parser_unavailable",
+            format!("Bash syntax checks failed: {error:#}"),
+        ),
+    }
     if checks.github_actions_workflow_contracts {
         match autoreview_core::run_workflow_contracts(root, input.workflow_paths.unwrap_or(paths)) {
             Ok(result) => {

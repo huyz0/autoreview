@@ -803,6 +803,12 @@ ocaml-find-without-not-found-handler: >-
 ocaml-mutex-unlock-can-be-skipped: >-
   Guarantee release of the same mutex around work that can raise. Use
   Mutex.protect on OCaml 5.1 or later, or arrange equivalent exception cleanup.
+bash-unquoted-variable-in-command: >-
+  Quote the parameter expansion if the value should stay one argument. Use a
+  quoted array expansion when the value represents multiple arguments.
+bash-unquoted-command-substitution: >-
+  Quote the command substitution if its output should stay one argument. Read
+  multiple values into an array or read the output one line at a time.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-
