@@ -809,6 +809,9 @@ bash-unquoted-variable-in-command: >-
 bash-unquoted-command-substitution: >-
   Quote the command substitution if its output should stay one argument. Read
   multiple values into an array or read the output one line at a time.
+bash-for-loop-over-ls-output: >-
+  Iterate over a pathname glob or read a null-delimited filename stream to
+  preserve each pathname, including names containing spaces or newlines.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

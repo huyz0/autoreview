@@ -7,6 +7,11 @@ use super::artifact_policy::{read_snapshot_file, Rule};
 use super::framework_checks::{descendants, text};
 
 const TOOL: &str = "autoreview-bash";
+const VARIABLE_CHECK: u8 = 1;
+const SUBSTITUTION_CHECK: u8 = 2;
+const LS_LOOP_CHECK: u8 = 4;
+const EXPANSION_CHECKS: u8 = VARIABLE_CHECK | SUBSTITUTION_CHECK;
+const ALL_CHECKS: u8 = EXPANSION_CHECKS | LS_LOOP_CHECK;
 const VARIABLE: Rule = Rule {
     id: "bash-unquoted-variable-in-command",
     category: "correctness",
@@ -22,8 +27,14 @@ const SUBSTITUTION: Rule = Rule {
     reference: "https://www.shellcheck.net/wiki/SC2046",
     ..VARIABLE
 };
+const LS_LOOP: Rule = Rule {
+    id: "bash-for-loop-over-ls-output",
+    title: "A for loop splits filenames from ls output",
+    reference: "https://www.shellcheck.net/wiki/SC2045",
+    ..VARIABLE
+};
 
-pub(super) const RULES: [&Rule; 2] = [&VARIABLE, &SUBSTITUTION];
+pub(super) const RULES: [&Rule; 3] = [&VARIABLE, &SUBSTITUTION, &LS_LOOP];
 
 pub fn is_target(path: &str) -> bool {
     matches!(
@@ -109,30 +120,89 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     {
         global |= disabled_checks(text(comment, source));
     }
-    for command in descendants(root).filter(|node| node.kind() == "command") {
-        let mut disabled = global;
-        let mut ancestor = Some(command);
-        while let Some(node) = ancestor.filter(|node| *node != root) {
-            let mut preceding = node.prev_named_sibling();
-            while let Some(comment) = preceding.filter(|node| node.kind() == "comment") {
-                let offset = comment.start_byte();
-                let prefix = source[..offset].rsplit('\n').next().unwrap_or("");
-                if prefix.trim().is_empty() {
-                    disabled |= disabled_checks(text(comment, source));
+    let ls_shadowed = descendants(root).any(|node| shadows_ls(node, source));
+    for node in descendants(root) {
+        let mut cursor = node.walk();
+        match node.kind() {
+            "command" if global & EXPANSION_CHECKS != EXPANSION_CHECKS => {
+                let disabled = global | statement_checks(node, root, source);
+                for word in node.children_by_field_name("argument", &mut cursor) {
+                    inspect_word(path, source, word, disabled, findings);
                 }
-                preceding = comment.prev_named_sibling();
             }
-            ancestor = node.parent();
-        }
-        if disabled == 3 {
-            continue;
-        }
-        let mut cursor = command.walk();
-        let words = command.children_by_field_name("argument", &mut cursor);
-        for word in words {
-            inspect_word(path, source, word, disabled, findings);
+            "for_statement"
+                if !ls_shadowed
+                    && node.child(0).is_some_and(|keyword| keyword.kind() == "for")
+                    && (global | statement_checks(node, root, source)) & LS_LOOP_CHECK == 0 =>
+            {
+                for value in node.children_by_field_name("value", &mut cursor) {
+                    if is_direct_ls(value, source) {
+                        findings.push(
+                            LS_LOOP.finding(
+                                path,
+                                location(value),
+                                text(value, source),
+                                "Use a pathname glob, or consume a null-delimited filename stream."
+                                    .into(),
+                            ),
+                        );
+                    }
+                }
+            }
+            _ => {}
         }
     }
+}
+
+fn statement_checks(statement: Node<'_>, root: Node<'_>, source: &str) -> u8 {
+    let mut disabled = 0;
+    let mut ancestor = Some(statement);
+    while let Some(node) = ancestor.filter(|node| *node != root) {
+        let mut preceding = node.prev_named_sibling();
+        while let Some(comment) = preceding.filter(|node| node.kind() == "comment") {
+            let offset = comment.start_byte();
+            let prefix = source[..offset].rsplit('\n').next().unwrap_or("");
+            if prefix.trim().is_empty() {
+                disabled |= disabled_checks(text(comment, source));
+            }
+            preceding = comment.prev_named_sibling();
+        }
+        ancestor = node.parent();
+    }
+    disabled
+}
+
+fn shadows_ls(node: Node<'_>, source: &str) -> bool {
+    let name = node
+        .child_by_field_name("name")
+        .map(|name| text(name, source));
+    match (node.kind(), name) {
+        ("function_definition", Some("ls")) => true,
+        ("command", Some("alias")) => {
+            let mut cursor = node.walk();
+            let mut arguments = node.children_by_field_name("argument", &mut cursor);
+            arguments.any(|arg| {
+                text(arg, source)
+                    .trim_start_matches(['\'', '"'])
+                    .starts_with("ls=")
+            })
+        }
+        _ => false,
+    }
+}
+
+fn is_direct_ls(node: Node<'_>, source: &str) -> bool {
+    if node.kind() != "command_substitution" {
+        return false;
+    }
+    let mut statements =
+        super::framework_checks::children(node).filter(|child| child.kind() != "comment");
+    statements.next().is_some_and(|command| {
+        command.kind() == "command"
+            && command
+                .child_by_field_name("name")
+                .is_some_and(|name| text(name, source) == "ls")
+    }) && statements.next().is_none()
 }
 
 fn disabled_checks(comment: &str) -> u8 {
@@ -160,15 +230,23 @@ fn disabled_checks(comment: &str) -> u8 {
                     let start = start.parse::<u16>();
                     let end = end.strip_prefix("SC").unwrap_or(end).parse::<u16>();
                     if let (Ok(start), Ok(end)) = (start, end) {
-                        disabled |= u8::from((start..=end).contains(&2086));
-                        disabled |= u8::from((start..=end).contains(&2046)) << 1;
+                        for (id, check) in [
+                            (2086, VARIABLE_CHECK),
+                            (2046, SUBSTITUTION_CHECK),
+                            (2045, LS_LOOP_CHECK),
+                        ] {
+                            if (start..=end).contains(&id) {
+                                disabled |= check;
+                            }
+                        }
                     }
                     continue;
                 }
                 match code {
-                    "2086" => disabled |= 1,
-                    "2046" => disabled |= 2,
-                    "all" => disabled |= 3,
+                    "2086" => disabled |= VARIABLE_CHECK,
+                    "2046" => disabled |= SUBSTITUTION_CHECK,
+                    "2045" => disabled |= LS_LOOP_CHECK,
+                    "all" => disabled |= ALL_CHECKS,
                     _ => {}
                 }
             }
@@ -193,32 +271,31 @@ fn inspect_word(
                 continue;
             }
             "simple_expansion" | "expansion"
-                if disabled & 1 == 0 && parameter_can_split(node, source) =>
+                if disabled & VARIABLE_CHECK == 0 && parameter_can_split(node, source) =>
             {
                 (
                     &VARIABLE,
                     "Quote this expansion if the value should remain one argument.",
                 )
             }
-            "command_substitution" if disabled & 2 == 0 => (
+            "command_substitution" if disabled & SUBSTITUTION_CHECK == 0 => (
                 &SUBSTITUTION,
                 "Quote this substitution if its output should remain one argument.",
             ),
             _ => continue,
         };
-        let mut finding = rule.finding(
-            path,
-            LocationRange {
-                start_line: node.start_position().row as u32 + 1,
-                end_line: Some(node.end_position().row as u32 + 1),
-                start_col: Some(node.start_position().column as u32 + 1),
-                end_col: Some(node.end_position().column as u32 + 1),
-            },
-            text(node, source),
-            message.into(),
-        );
+        let mut finding = rule.finding(path, location(node), text(node, source), message.into());
         finding.severity = Severity::Info;
         findings.push(finding);
+    }
+}
+
+fn location(node: Node<'_>) -> LocationRange {
+    LocationRange {
+        start_line: node.start_position().row as u32 + 1,
+        end_line: Some(node.end_position().row as u32 + 1),
+        start_col: Some(node.start_position().column as u32 + 1),
+        end_col: Some(node.end_position().column as u32 + 1),
     }
 }
 
@@ -306,5 +383,52 @@ printf '%s' $name # variable
             })
             .collect();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn checks_for_values_from_one_direct_ls_command() {
+        let cases = [
+            (
+                r#"for file in $(ls dir); do :; done
+for file in `ls dir`
+do
+    :
+done
+for file in "$(ls dir)"; do :; done
+for file in dir/*; do :; done
+for file in $(ls dir | wc -l); do :; done
+for file in $(ls dir; printf '%s' end); do :; done
+for file in item; do printf '%s' "$(ls dir)"; done
+select file in $(ls dir); do :; done
+# shellcheck disable=SC2045
+for file in $(ls dir); do :; done
+"#,
+                vec![1, 2],
+            ),
+            (
+                "ls() { printf '%s' example; }\nfor file in $(ls dir); do :; done",
+                vec![],
+            ),
+            (
+                "alias ls='printf example'\nfor file in $(ls dir); do :; done",
+                vec![],
+            ),
+        ];
+        let mut parser = Parser::new();
+        parser
+            .set_language(&tree_sitter_bash::LANGUAGE.into())
+            .unwrap();
+        for (source, expected) in cases {
+            let tree = parser.parse(source, None).unwrap();
+            assert!(!tree.root_node().has_error(), "{source}");
+            let mut actual = Vec::new();
+            inspect("source.bash", source, tree.root_node(), &mut actual);
+            let lines: Vec<_> = actual
+                .into_iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(LS_LOOP.id))
+                .map(|hit| hit.location.range.start_line)
+                .collect();
+            assert_eq!(lines, expected, "{source}");
+        }
     }
 }
