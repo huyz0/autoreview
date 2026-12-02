@@ -1,0 +1,21 @@
+id: python-flask-request-to-open-path
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Flask request value reaches the filename in {sink_call}. Map the request to a server-approved file before opening it.
+note: Choose files by an approved identifier. If the view accepts a path under a trusted base, resolve it and verify containment before opening it.
+metadata:
+  cwe: ["CWE-22"]
+  subcategory: ["injection.path"]
+  references:
+    - https://docs.python.org/3/library/functions.html#open
+    - https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.(globals\.)?request\.(args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get|get_json)$'
+  - readRegex: '^flask\.(globals\.)?request\.(args|form|values|cookies|headers|view_args|json|path|full_path)$'
+sinks:
+  - callRegex: '^(builtins\.|io\.|_io\.)?open$'
+    argPositions: [0]
+    argKeywords: [file]
