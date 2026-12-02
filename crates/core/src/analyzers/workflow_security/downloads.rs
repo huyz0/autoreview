@@ -100,19 +100,23 @@ fn step_shell<'a>(
     job: &'a Node,
     inherited: Option<&'a Node>,
 ) -> Option<(&'a Node, bool)> {
+    let windows = job.field("runs-on").is_some_and(|(_, runner)| {
+        let labels = runner.field("labels").map_or(runner, |(_, labels)| labels);
+        labels.string_text().is_some_and(windows_label)
+            || labels
+                .sequence()
+                .iter()
+                .any(|label| label.string_text().is_some_and(windows_label))
+    });
     if let Some(shell) = step.field("shell").map(|(_, value)| value).or(inherited) {
         return match shell.string_text() {
             Some("bash") => Some((shell, true)),
-            Some("sh") => Some((shell, false)),
+            Some("sh") if !windows => Some((shell, false)),
             _ => None,
         };
     }
     if let Some((_, container)) = job.field("container") {
-        if job
-            .field("runs-on")
-            .and_then(|(_, value)| value.string_text())
-            .is_some_and(|label| label.starts_with("windows-"))
-        {
+        if windows {
             return None;
         }
         let image = if container.has_unique_direct_fields() {
@@ -140,6 +144,10 @@ fn hosted_unix(label: &str) -> bool {
                 .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())))
 }
 
+fn windows_label(label: &str) -> bool {
+    label.eq_ignore_ascii_case("windows") || label.starts_with("windows-")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +173,8 @@ mod tests {
       - run: curl https://example.invalid/artifact | bash
       - shell: bash
         run: curl https://example.invalid/artifact | bash # finding
+      - shell: sh
+        run: curl https://example.invalid/artifact | bash
   container:
     runs-on: ubuntu-latest
     container:

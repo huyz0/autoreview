@@ -101,6 +101,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::workflow_security::WRITE_ALL,
         &super::workflow_security::INSECURE_COMMANDS,
         &super::workflow_security::DOWNLOAD_EXECUTION,
+        &super::workflow_security::PR_TARGET,
+        &super::workflow_security::WORKFLOW_RUN,
         &super::openapi_security::QUERY_API_KEY,
         &super::spring_session_policy::SECURE,
         &super::spring_session_policy::HTTP_ONLY,

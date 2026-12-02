@@ -11,6 +11,12 @@ github-actions-script-input: >-
 github-actions-download-output-executed: >-
   Download the artifact in a separate step, verify its pinned checksum or signature,
   and execute the verified local file.
+github-actions-pull-request-target-checkout: >-
+  Keep privileged pull_request_target jobs on trusted base code. Build and test
+  pull request code in a pull_request workflow with restricted permissions.
+github-actions-workflow-run-pr-checkout: >-
+  Keep the downstream privileged job on trusted code. Build and test pull
+  request code in the upstream workflow with restricted permissions.
 github-actions-write-all: >-
   Set contents: read on a job that only checks out source and runs tests. Give a release
   job its required write scope on that job alone, so other jobs run with narrower

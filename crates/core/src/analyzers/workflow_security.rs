@@ -7,11 +7,13 @@ use super::workflow_policy::review_workflows;
 
 mod downloads;
 mod expression;
+mod head_checkout;
 mod inputs;
 mod unsecure_commands;
 
 use super::marked_yaml::{document, Node};
 pub(super) use downloads::RULE as DOWNLOAD_EXECUTION;
+pub(super) use head_checkout::{PR_TARGET, WORKFLOW_RUN};
 use inputs::Sources;
 pub(super) use unsecure_commands::RULE as INSECURE_COMMANDS;
 
@@ -165,8 +167,11 @@ impl WorkflowSource<'_> {
 fn check_workflow(path: &str, source: &str, checks: &ArtifactChecksConfig) -> Vec<AgentFinding> {
     let inspect_legacy = source.contains(unsecure_commands::FLAG);
     let inspect_downloads = source.contains("curl") || source.contains("wget");
+    let inspect_checkout =
+        source.contains("pull_request_target") || source.contains("workflow_run");
     if !inspect_legacy
         && !inspect_downloads
+        && !inspect_checkout
         && !checks.github_actions_script_inputs
         && !checks.github_actions_least_privilege
     {
@@ -188,6 +193,9 @@ fn check_workflow(path: &str, source: &str, checks: &ArtifactChecksConfig) -> Ve
     }
     if inspect_downloads {
         findings.extend(downloads::findings(&source, &workflow, jobs));
+    }
+    if inspect_checkout {
+        findings.extend(head_checkout::findings(&source, &workflow, jobs));
     }
     if checks.github_actions_script_inputs {
         findings.extend(source.script_findings(&workflow, jobs));
