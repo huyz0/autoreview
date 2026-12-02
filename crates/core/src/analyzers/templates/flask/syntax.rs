@@ -17,6 +17,7 @@ pub(super) struct Template<'source> {
     pub blocks: Vec<Rendering>,
     pub tags: lex::Tags<'source>,
     pub request_outputs: Vec<usize>,
+    pub has_autoescape: bool,
 }
 
 pub(super) fn inspect(source: &str) -> Option<Template<'_>> {
@@ -25,6 +26,7 @@ pub(super) fn inspect(source: &str) -> Option<Template<'_>> {
         blocks: Vec::new(),
         tags: lex::Tags::default(),
         request_outputs: Vec::new(),
+        has_autoescape: false,
     };
     let mut cursor = 0;
     let mut raw = false;
@@ -75,6 +77,7 @@ pub(super) fn inspect(source: &str) -> Option<Template<'_>> {
         }
         let mut words = body.split_whitespace();
         let tag = words.next()?;
+        template.has_autoescape |= tag == "autoescape";
         request_scope &= request_context_unchanged(tag, body);
         match tag {
             "raw" if words.next().is_none() => raw = true,

@@ -21,7 +21,9 @@ pub(super) use django::RULES as DJANGO_RULES;
 pub use document::{is_html_document, run_html};
 pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
-pub(super) use flask::AUTOESCAPE_DISABLED as FLASK_AUTOESCAPE_DISABLED;
+pub(super) use flask::{
+    AUTOESCAPE_DISABLED as FLASK_AUTOESCAPE_DISABLED, UNESCAPED_SUFFIX as FLASK_UNESCAPED_SUFFIX,
+};
 pub(super) use flask::{
     REQUEST_SAFE as FLASK_REQUEST_SAFE, REQUEST_UNQUOTED as FLASK_REQUEST_UNQUOTED,
 };
@@ -81,6 +83,7 @@ enum Format {
     Vue,
     Erb,
     Django,
+    FlaskUnescaped,
     Jsf,
     Jsp,
 }
@@ -94,6 +97,9 @@ impl Format {
             "xhtml" => Some(Self::Jsf),
             "jsp" => Some(Self::Jsp),
             "django" | "djhtml" => Some(Self::Django),
+            "j2" | "jinja" | "jinja2" if flask::is_unescaped_template_path(path) => {
+                Some(Self::FlaskUnescaped)
+            }
             "html" | "htm"
                 if path
                     .components()
@@ -144,17 +150,19 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         files.iter().map(|(path, _)| path.clone()).collect();
     for path in flask_projects.changed_templates(&root, paths) {
         if seen.insert(path.clone()) {
-            files.push((path, Format::Django));
+            if let Some(format) = Format::for_path(Path::new(&path)) {
+                files.push((path, format));
+            }
         }
     }
     for (path, format) in files {
         let path = path.as_str();
         let django = matches!(format, Format::Django)
             && django::is_template(&root, Path::new(path), &mut django_projects);
-        let flask = (matches!(format, Format::Django) && !django)
+        let flask = (matches!(format, Format::Django | Format::FlaskUnescaped) && !django)
             .then(|| flask_projects.evidence(&root, Path::new(path)))
             .flatten();
-        if matches!(format, Format::Django) && !django && flask.is_none() {
+        if matches!(format, Format::Django | Format::FlaskUnescaped) && !django && flask.is_none() {
             continue;
         }
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
@@ -170,7 +178,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
             Format::Django if django => review
                 .findings
                 .extend(django::inspect(path, &source, &mut html)),
-            Format::Django => {
+            Format::Django | Format::FlaskUnescaped => {
                 if let Some(evidence) = flask {
                     review
                         .findings
@@ -219,7 +227,12 @@ fn inspect_server(
             &MUSTACHE_UNESCAPED,
             &MUSTACHE_SCRIPT_OUTPUT,
         ),
-        Format::Vue | Format::Erb | Format::Django | Format::Jsf | Format::Jsp => return,
+        Format::Vue
+        | Format::Erb
+        | Format::Django
+        | Format::FlaskUnescaped
+        | Format::Jsf
+        | Format::Jsp => return,
     };
     if let Some(offset) = tags.error {
         review.coverage.push(issue(

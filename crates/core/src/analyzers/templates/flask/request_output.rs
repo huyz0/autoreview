@@ -2,7 +2,7 @@ use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Parser;
 
 use super::super::attributes;
-use super::{source_lines, syntax::Template, Rule, TOOL};
+use super::{source_lines, syntax::Template, Rule, TOOL, UNESCAPED_SUFFIX};
 
 pub(in crate::analyzers) const SAFE: Rule = Rule {
     id: "flask-jinja-request-output-marked-safe",
@@ -27,8 +27,12 @@ pub(super) fn findings(
     template: &Template<'_>,
     parser: &mut Parser,
     ownership: &[Location; 3],
+    default_unescaped: bool,
 ) -> Vec<AgentFinding> {
-    if template.request_outputs.is_empty() || !source.contains("request.args") {
+    if template.request_outputs.is_empty()
+        || !source.contains("request.args")
+        || (default_unescaped && template.has_autoescape)
+    {
         return Vec::new();
     }
     let masked = attributes::masked_outputs(source, &template.tags);
@@ -54,8 +58,23 @@ pub(super) fn findings(
                 return None;
             }
             let (rule, excerpt, message) = match filter {
+                None if default_unescaped
+                    && attributes::ordinary_text_output(root, source, &masked, &output.span) =>
+                {
+                    (
+                        &UNESCAPED_SUFFIX,
+                        "Request parameter rendered without default HTML autoescaping",
+                        "Use an .html template filename or explicitly HTML-escape this output.",
+                    )
+                }
                 Some("safe")
-                    if attributes::ordinary_text_output(root, source, &masked, &output.span) =>
+                    if !default_unescaped
+                        && attributes::ordinary_text_output(
+                            root,
+                            source,
+                            &masked,
+                            &output.span,
+                        ) =>
                 {
                     (
                         &SAFE,
@@ -63,13 +82,14 @@ pub(super) fn findings(
                         "Remove the safe filter so Jinja HTML-escapes the request parameter.",
                     )
                 }
-                None if attributes::whole_unquoted_output(
-                    root,
-                    source,
-                    &masked,
-                    &template.tags,
-                    &output.span,
-                ) =>
+                None if !default_unescaped
+                    && attributes::whole_unquoted_output(
+                        root,
+                        source,
+                        &masked,
+                        &template.tags,
+                        &output.span,
+                    ) =>
                 {
                     (
                         &UNQUOTED,

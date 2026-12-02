@@ -25,6 +25,14 @@ pub(in crate::analyzers) const AUTOESCAPE_DISABLED: Rule = Rule {
     enabled_by: "Conventional Flask template with a bound literal render target",
 };
 
+pub(in crate::analyzers) const UNESCAPED_SUFFIX: Rule = Rule {
+    id: "flask-jinja-request-output-unescaped-template-suffix",
+    title: "Flask renders a request parameter in an HTML response without default autoescaping",
+    reference: "https://flask.palletsprojects.com/en/stable/templating/#jinja-setup",
+    enabled_by: "Conventional Flask route returning a bound .j2, .jinja, or .jinja2 template",
+    ..AUTOESCAPE_DISABLED
+};
+
 #[derive(Default)]
 pub(super) struct Projects(BTreeMap<PathBuf, Option<App>>);
 
@@ -36,11 +44,13 @@ struct App {
 struct Render {
     proof: [Location; 2],
     standard_request: Option<[Location; 2]>,
+    default_unescaped: bool,
 }
 
 pub(super) struct Ownership {
     proof: [Location; 3],
     standard_request: Option<[Location; 3]>,
+    default_unescaped: bool,
 }
 
 pub(super) fn has_template_syntax(path: &Path, source: &str) -> bool {
@@ -56,6 +66,17 @@ pub(super) fn masked_document(source: &str) -> Option<Vec<u8>> {
 
 pub(super) fn is_app_path(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name == "app.py")
+}
+
+pub(super) fn is_unescaped_template_path(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|ext| ext.to_str()),
+        Some("j2" | "jinja" | "jinja2")
+    ) && path.ancestors().skip(1).any(|directory| {
+        directory
+            .file_name()
+            .is_some_and(|name| name == "templates")
+    })
 }
 
 impl Projects {
@@ -91,7 +112,9 @@ impl Projects {
     }
 
     pub(super) fn evidence(&mut self, root: &Path, template: &Path) -> Option<Ownership> {
-        if !matches!(template.extension()?.to_str()?, "html" | "htm") {
+        if !matches!(template.extension()?.to_str()?, "html" | "htm")
+            && !is_unescaped_template_path(template)
+        {
             return None;
         }
         let templates = template.ancestors().skip(1).find(|directory| {
@@ -117,6 +140,7 @@ impl Projects {
         Some(Ownership {
             proof: with_app(&render.proof),
             standard_request: render.standard_request.as_ref().map(with_app),
+            default_unescaped: render.default_unescaped,
         })
     }
 }
@@ -178,6 +202,24 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
     ]
     .iter()
     .any(|hook| source.contains(hook));
+    let standard_html_response = ![
+        "select_jinja_autoescape",
+        "create_jinja_environment",
+        "create_global_jinja_loader",
+        "response_class",
+        "before_request",
+        "after_request",
+        "after_this_request",
+        "wsgi_app",
+        "app_context",
+    ]
+    .iter()
+    .any(|hook| source.contains(hook))
+        && descendants(syntax)
+            .filter(|node| {
+                node.kind() == "identifier" && *node != owner && text(*node, &source) == name
+            })
+            .all(|node| is_route_receiver(node, &source));
     for call in descendants(syntax).filter(|node| node.kind() == "call") {
         let Some(target) = call
             .child_by_field_name("function")
@@ -208,10 +250,7 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
             continue;
         };
         let name = Path::new(template);
-        if !matches!(
-            name.extension().and_then(|ext| ext.to_str()),
-            Some("html" | "htm")
-        ) || !name
+        if !name
             .components()
             .all(|part| matches!(part, Component::Normal(_)))
         {
@@ -225,6 +264,19 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
                         name.is_ascii() && name != "request"
                     })
             });
+        let default_unescaped = match name.extension().and_then(|ext| ext.to_str()) {
+            Some("html" | "htm") => false,
+            Some("j2" | "jinja" | "jinja2")
+                if standard_request
+                    && standard_html_response
+                    && call
+                        .parent()
+                        .is_some_and(|node| node.kind() == "return_statement") =>
+            {
+                true
+            }
+            _ => continue,
+        };
         let proof = [
             evidence(
                 &path,
@@ -244,6 +296,7 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
             .or_insert_with(|| Render {
                 proof: proof.clone(),
                 standard_request: None,
+                default_unescaped,
             });
         if standard_request && render.standard_request.is_none() {
             render.standard_request = Some(proof);
@@ -257,6 +310,23 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
             "Flask application uses its default template root",
         ),
         renders,
+    })
+}
+
+fn is_route_receiver(node: Node<'_>, source: &str) -> bool {
+    let Some(attribute) = node.parent().filter(|parent| {
+        parent.kind() == "attribute" && parent.child_by_field_name("object") == Some(node)
+    }) else {
+        return false;
+    };
+    let Some(member) = attribute.child_by_field_name("attribute") else {
+        return false;
+    };
+    matches!(
+        text(member, source),
+        "route" | "get" | "post" | "put" | "delete" | "patch" | "add_url_rule"
+    ) && attribute.parent().is_some_and(|parent| {
+        parent.kind() == "call" && parent.child_by_field_name("function") == Some(attribute)
     })
 }
 
@@ -313,6 +383,11 @@ pub(super) fn inspect(
     let Some(template) = syntax::inspect(source) else {
         return Vec::new();
     };
+    if ownership.default_unescaped {
+        return ownership.standard_request.map_or_else(Vec::new, |proof| {
+            request_output::findings(path, source, &template, html, &proof, true)
+        });
+    }
     let mut findings: Vec<_> = template.blocks
         .iter()
         .cloned()
@@ -336,6 +411,7 @@ pub(super) fn inspect(
             &template,
             html,
             &standard_request,
+            false,
         ));
     }
     findings
@@ -344,6 +420,61 @@ pub(super) fn inspect(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_default_unescaped_suffix_only_for_direct_stock_html_responses() {
+        let workspace = tempfile::tempdir().unwrap();
+        let root = workspace.path();
+        std::fs::create_dir(root.join("templates")).unwrap();
+        let app = r#"from flask import Flask, render_template
+app = Flask(__name__)
+@app.get("/")
+def html():
+    return render_template("view.html.j2")
+@app.get("/plain")
+def plain():
+    return render_template("plain.jinja"), {"Content-Type": "text/plain"}
+@app.get("/escaped")
+def escaped():
+    return render_template("escaped.jinja2")
+@app.get("/normal")
+def normal():
+    return render_template("normal.html")
+"#;
+        let display = "<p>{{ request.args.get('display') }}</p>";
+        for name in ["view.html.j2", "plain.jinja", "normal.html"] {
+            std::fs::write(root.join("templates").join(name), display).unwrap();
+        }
+        std::fs::write(
+            root.join("templates/escaped.jinja2"),
+            format!("{{% autoescape true %}}{display}{{% endautoescape %}}"),
+        )
+        .unwrap();
+        let run = |paths: &[String]| {
+            super::super::run(root, paths)
+                .unwrap()
+                .findings
+                .into_iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(UNESCAPED_SUFFIX.id))
+                .collect::<Vec<_>>()
+        };
+        std::fs::write(root.join("app.py"), app).unwrap();
+        for paths in [vec!["app.py".into()], vec!["templates/view.html.j2".into()]] {
+            let hits = run(&paths);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].location.path, "templates/view.html.j2");
+            let related = hits[0].related_locations.as_ref().unwrap();
+            assert_eq!(
+                related
+                    .iter()
+                    .map(|site| site.range.start_line)
+                    .collect::<Vec<_>>(),
+                [2, 5, 3]
+            );
+        }
+        std::fs::write(root.join("app.py"), format!("{app}\ncustomize(app)\n")).unwrap();
+        assert!(run(&["app.py".into()]).is_empty());
+    }
 
     #[test]
     fn checks_a_bound_flask_template_and_honors_escape_scopes() {
