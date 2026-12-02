@@ -157,6 +157,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::server::RULE,
         &php_laravel::SESSION_HTTP_ONLY,
         &csharp_checks::DOUBLE_EPSILON,
+        &csharp_checks::INTERPOLATED_MESSAGE,
+        &csharp_checks::INFINITE_TIMEOUT,
     ]
     .into_iter()
     .chain(fetch::RULES)

@@ -11,12 +11,16 @@ use super::{children, descendants, location, text, Rule};
 mod crypto;
 mod hosting;
 mod identity_model;
+mod logging;
 mod names;
+mod regex;
 mod xml;
 pub(super) use crypto::RULES as CRYPTO_RULES;
 pub(super) use hosting::RULES as HOSTING_RULES;
 pub(super) use identity_model::RULES as IDENTITY_MODEL_RULES;
+pub(super) use logging::INTERPOLATED_MESSAGE;
 use names::identifier;
+pub(super) use regex::INFINITE_TIMEOUT;
 pub(super) use xml::RULES as XML_RULES;
 
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
@@ -41,6 +45,8 @@ pub(super) fn inspect(
     findings.extend(identity_model::inspect(root, path, source, syntax));
     findings.extend(hosting::inspect(root, path, source, syntax));
     findings.extend(xml::inspect(root, path, source, syntax));
+    findings.extend(logging::inspect(root, path, source, syntax));
+    findings.extend(regex::inspect(root, path, source, syntax));
     if !source.contains("Epsilon") {
         return findings;
     }
