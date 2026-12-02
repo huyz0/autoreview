@@ -973,6 +973,9 @@ ruby-net-ftp-cleartext-login: >-
   Use SFTP or enable verified TLS for FTP before sending login information.
 ruby-net-telnet-cleartext-connection: >-
   Use an SSH client that verifies the server identity for the remote connection.
+csharp-x509certificate2-obsolete-private-key: >-
+  Read the key with the accessor for its algorithm. Use CopyWithPrivateKey
+  when associating a key with a new certificate.
 csharp-regex-infinite-match-timeout: >-
   Pass a finite timeout that fits the pattern and expected input size so an
   unexpectedly expensive match cannot run without a time budget.

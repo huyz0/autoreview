@@ -15,6 +15,7 @@ mod identity_model;
 mod logging;
 mod names;
 mod regex;
+mod x509;
 mod xml;
 pub(super) use crypto::RULES as CRYPTO_RULES;
 pub(super) use deserialization::RULES as DESERIALIZATION_RULES;
@@ -23,6 +24,7 @@ pub(super) use identity_model::RULES as IDENTITY_MODEL_RULES;
 pub(super) use logging::INTERPOLATED_MESSAGE;
 use names::identifier;
 pub(super) use regex::INFINITE_TIMEOUT;
+pub(super) use x509::PRIVATE_KEY as OBSOLETE_X509_PRIVATE_KEY;
 pub(super) use xml::RULES as XML_RULES;
 
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
@@ -50,6 +52,7 @@ pub(super) fn inspect(
     findings.extend(xml::inspect(root, path, source, syntax));
     findings.extend(logging::inspect(root, path, source, syntax));
     findings.extend(regex::inspect(root, path, source, syntax));
+    findings.extend(x509::inspect(root, path, source, syntax));
     if !source.contains("Epsilon") {
         return findings;
     }
