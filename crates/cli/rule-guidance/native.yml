@@ -926,6 +926,9 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+rust-weak-digest-for-prehash-signature: >-
+  Use a collision-resistant prehash such as SHA-256 for new signatures and
+  update verifiers to use the same digest.
 java-plain-socket-cleartext-write: >-
   Use a TLS-enabled client that verifies the server identity, and write only
   after the secure connection is established.

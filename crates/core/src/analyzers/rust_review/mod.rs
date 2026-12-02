@@ -11,6 +11,7 @@ pub(super) mod syntax;
 mod tasks;
 mod test_state;
 mod tls;
+mod weak_prehash;
 mod weak_rsa;
 
 use std::collections::HashMap;
@@ -49,7 +50,9 @@ impl RustReviewRule {
             "rust-tokio-select-restarts-read-exact" => &["concurrency.cancellation-safety"],
             "rust-tls-invalid-certificates" | "rust-tls-invalid-hostnames" => &["transport.tls"],
             "rust-reqwest-authorization-header-not-sensitive" => &["secrets.redaction"],
-            "rust-rsa-signing-weak-digest" => &["cryptography.weak-algorithm"],
+            "rust-rsa-signing-weak-digest" | "rust-weak-digest-for-prehash-signature" => {
+                &["cryptography.weak-algorithm"]
+            }
             _ => &[],
         }
     }
@@ -75,7 +78,12 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
         .chain(test_state::RULES)
         .chain(tls::RULES)
         .copied()
-        .chain([&select_io::RULE, &reqwest_headers::RULE, &weak_rsa::RULE])
+        .chain([
+            &select_io::RULE,
+            &reqwest_headers::RULE,
+            &weak_rsa::RULE,
+            &weak_prehash::RULE,
+        ])
 }
 
 struct Review<'tree, 'text> {
@@ -204,6 +212,7 @@ fn analyze_with_manifest(
         }
         if let Some(manifest) = manifest {
             weak_rsa::check(&mut review, node, manifest);
+            weak_prehash::check(&mut review, node, manifest);
         }
     }
     review.findings
@@ -250,7 +259,9 @@ pub fn run_rust_review(repo_root: &Path, changed_files: &[String]) -> Vec<AgentF
             let Ok(text) = std::fs::read_to_string(&source) else {
                 continue;
             };
-            let package = if text.contains("SigningKey") && source == root.join(&path) {
+            let package = if (text.contains("SigningKey") || text.contains("sign_prehash"))
+                && source == root.join(&path)
+            {
                 manifest::conventional_package(&source)
             } else {
                 None

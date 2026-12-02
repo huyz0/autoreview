@@ -33,6 +33,20 @@ pub(super) fn has_unresolved_item_expansion(root: Node<'_>) -> bool {
     })
 }
 
+pub(super) fn excluded_from_signing(review: &Review<'_, '_>, call: Node<'_>) -> bool {
+    std::iter::once(call).chain(ancestors(call)).any(|item| {
+        review.source.is_test_item(item)
+            || attributes(item).any(|attribute| {
+                review
+                    .source
+                    .text(attribute)
+                    .split_whitespace()
+                    .collect::<String>()
+                    == "cfg(any())"
+            })
+    })
+}
+
 pub(super) fn check<'tree>(review: &mut Review<'tree, '_>, call: Node<'tree>, manifest: &Manifest) {
     let matches = || {
         if call.kind() != "call_expression" {
@@ -47,17 +61,7 @@ pub(super) fn check<'tree>(review: &mut Review<'tree, '_>, call: Node<'tree>, ma
         if review.source.text(name) != "new"
             || signing_type.kind() != "generic_type"
             || arguments(call).count() != 1
-            || std::iter::once(call).chain(ancestors(call)).any(|item| {
-                review.source.is_test_item(item)
-                    || attributes(item).any(|attribute| {
-                        review
-                            .source
-                            .text(attribute)
-                            .split_whitespace()
-                            .collect::<String>()
-                            == "cfg(any())"
-                    })
-            })
+            || excluded_from_signing(review, call)
         {
             return None;
         }
