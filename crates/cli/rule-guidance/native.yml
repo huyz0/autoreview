@@ -1310,3 +1310,6 @@ go-http-request-decompression-unbounded: >-
   body as a request error, using a bounded read that distinguishes the limit from end of input.
 go-reverse-proxy-director-configured: >-
   Prefer Rewrite on Go 1.20 or later and configure the outbound URL and forwarding headers explicitly.
+go-filesystem-path-join-windows-semantics: >-
+  Use filepath.Join to build the native path passed to the OS so Windows drive roots and UNC shares
+  survive path cleaning.
