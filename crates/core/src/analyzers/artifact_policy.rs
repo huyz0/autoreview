@@ -274,6 +274,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain([&super::hugo::BASE_URL])
     .chain(super::pnpm_workspace::RULES)
     .chain(std::iter::once(&super::renovate::RELEASE_AGE))
+    .chain(std::iter::once(&super::yarn::RELEASE_AGE))
 }
 
 pub(super) fn read_snapshot_file(root: &Path, path: &Path) -> Option<String> {

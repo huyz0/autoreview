@@ -3,13 +3,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
-use semver::Version;
-use serde::Deserialize;
-use serde_json::value::RawValue;
+use autoreview_schema::{AgentFinding, LocationRange};
 
-use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
+use super::artifact_policy::{read_snapshot_file, Rule};
 use super::marked_yaml::document;
+use super::package_manager_pin::manifest_pin;
 
 const WORKSPACE: &str = "pnpm-workspace.yaml";
 const MANIFEST: &str = "package.json";
@@ -47,26 +45,6 @@ const TRUST_POLICY: Rule = Rule {
 
 pub(super) const RULES: [&Rule; 3] = [&EXOTIC_SUBDEPS, &RELEASE_AGE, &TRUST_POLICY];
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Manifest<'s> {
-    #[serde(borrow)]
-    package_manager: &'s RawValue,
-    dev_engines: Option<DevEngines>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DevEngines {
-    package_manager: Option<EnginePin>,
-}
-
-#[derive(Deserialize)]
-struct EnginePin {
-    name: String,
-    version: String,
-}
-
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let Ok(root) = root.canonicalize() else {
         return Vec::new();
@@ -97,9 +75,13 @@ fn inspect(root: &Path, workspace: &Path) -> Vec<AgentFinding> {
     if !config.has_unique_direct_fields() || config.field("include").is_some() {
         return Vec::new();
     }
-    let Some((version, pin)) = manifest_pin(root, &workspace.with_file_name(MANIFEST)) else {
+    let Some((version, pin)) = manifest_pin(root, &workspace.with_file_name(MANIFEST), "pnpm")
+    else {
         return Vec::new();
     };
+    if !(10..=12).contains(&version.major) {
+        return Vec::new();
+    }
     let path = git_path(workspace);
     [
         ("blockExoticSubdeps", 26, &EXOTIC_SUBDEPS, "blockExoticSubdeps: false",
@@ -147,55 +129,6 @@ fn inspect(root: &Path, workspace: &Path) -> Vec<AgentFinding> {
         Some(finding)
     })
     .collect()
-}
-
-fn manifest_pin(root: &Path, path: &Path) -> Option<(Version, Location)> {
-    let source = read_snapshot_file(root, path)?;
-    let manifest: Manifest<'_> = serde_json::from_str(&source).ok()?;
-    let raw = manifest.package_manager.get();
-    let package_manager: String = serde_json::from_str(raw).ok()?;
-    let version = exact_version(package_manager.strip_prefix("pnpm@")?)?;
-    if let Some(engine) = manifest
-        .dev_engines
-        .and_then(|engines| engines.package_manager)
-    {
-        let expected = exact_version(&engine.version)?;
-        if engine.name != "pnpm"
-            || (expected.major, expected.minor, expected.patch)
-                != (version.major, version.minor, version.patch)
-        {
-            return None;
-        }
-    }
-    let value_offset = raw.as_ptr() as usize - source.as_ptr() as usize;
-    let location = Location {
-        path: git_path(path),
-        range: source_lines(&source, &(value_offset..value_offset + raw.len())),
-        snippet: format!("pnpm@{}.{}.{}", version.major, version.minor, version.patch),
-        side: Side::New,
-    };
-    Some((version, location))
-}
-
-fn exact_version(value: &str) -> Option<Version> {
-    let version = Version::parse(value).ok()?;
-    if !version.pre.is_empty() || !(10..=12).contains(&version.major) {
-        return None;
-    }
-    if !version.build.is_empty() {
-        let (algorithm, hash) = version.build.as_str().split_once('.')?;
-        let length = match algorithm {
-            "sha224" => 56,
-            "sha256" => 64,
-            "sha384" => 96,
-            "sha512" => 128,
-            _ => return None,
-        };
-        if hash.len() != length || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return None;
-        }
-    }
-    Some(version)
 }
 
 fn git_path(path: &Path) -> String {
