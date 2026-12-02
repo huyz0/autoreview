@@ -4,8 +4,8 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    binding_type, children, descendants, enclosing_method, expression_field, local_receiver,
-    location, member_owner, strip_parens, Rule,
+    binding_initializer, binding_type, children, descendants, enclosing_method, expression_field,
+    local_receiver, location, member_owner, strip_parens, Rule,
 };
 
 use super::names::{identifier, Names};
@@ -98,7 +98,7 @@ fn evidence<'tree>(
             if !stable_receiver(binding, receiver, source) {
                 return None;
             }
-            initializer(binding)?
+            binding_initializer(binding)?
         };
         if arg_count(creation)? != 1 {
             return None;
@@ -119,7 +119,7 @@ fn evidence<'tree>(
     if names.resolves(ty, source, SYMMETRIC, false) {
         Some((&ECB, ty))
     } else if ty.kind() == "implicit_type" {
-        factory(initializer(binding)?, source, names, SYMMETRIC).map(|owner| (&ECB, owner))
+        factory(binding_initializer(binding)?, source, names, SYMMETRIC).map(|owner| (&ECB, owner))
     } else {
         None
     }
@@ -146,20 +146,6 @@ fn factory<'tree>(
     names
         .resolves(owner, source, allowed, true)
         .then_some(owner)
-}
-
-fn initializer(binding: Node<'_>) -> Option<Node<'_>> {
-    if binding.kind() != "variable_declarator" {
-        return None;
-    }
-    let mut cursor = binding.walk();
-    let mut values = binding
-        .children(&mut cursor)
-        .skip_while(|node| node.kind() != "=");
-    values.next()?;
-    values
-        .find(|node| node.is_named() && !node.is_extra())
-        .map(strip_parens)
 }
 
 fn stable_receiver(binding: Node<'_>, receiver: Node<'_>, source: &str) -> bool {

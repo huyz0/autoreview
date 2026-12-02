@@ -12,10 +12,12 @@ mod crypto;
 mod hosting;
 mod identity_model;
 mod names;
+mod xml;
 pub(super) use crypto::RULES as CRYPTO_RULES;
 pub(super) use hosting::RULES as HOSTING_RULES;
 pub(super) use identity_model::RULES as IDENTITY_MODEL_RULES;
 use names::identifier;
+pub(super) use xml::RULES as XML_RULES;
 
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
     id: "csharp-double-epsilon-as-tolerance",
@@ -38,6 +40,7 @@ pub(super) fn inspect(
     let mut findings = crypto::inspect(root, path, source, syntax);
     findings.extend(identity_model::inspect(root, path, source, syntax));
     findings.extend(hosting::inspect(root, path, source, syntax));
+    findings.extend(xml::inspect(root, path, source, syntax));
     if !source.contains("Epsilon") {
         return findings;
     }
@@ -361,6 +364,20 @@ fn local_receiver<'tree>(receiver: Node<'tree>, source: &str) -> Option<Node<'tr
     });
     let binding = bindings.next()?;
     bindings.next().is_none().then_some(binding)
+}
+
+fn binding_initializer(binding: Node<'_>) -> Option<Node<'_>> {
+    if binding.kind() != "variable_declarator" {
+        return None;
+    }
+    let mut cursor = binding.walk();
+    let mut values = binding
+        .children(&mut cursor)
+        .skip_while(|node| node.kind() != "=");
+    values.next()?;
+    values
+        .find(|node| node.is_named() && !node.is_extra())
+        .map(strip_parens)
 }
 
 fn binding_type(binding: Node<'_>) -> Option<Node<'_>> {

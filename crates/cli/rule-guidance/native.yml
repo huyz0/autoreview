@@ -816,6 +816,15 @@ csharp-identity-password-failure-lockout-disabled: >-
 csharp-httplistener-top-level-wildcard-binding: >-
   Register explicit hostnames for this HttpListener prefix so it handles only
   requests addressed to the intended hosts.
+csharp-xml-document-external-resolver: >-
+  Leave XmlResolver unset or set it to null when the document does not
+  require external XML resources.
+csharp-xml-reader-external-dtd-resolution: >-
+  Keep DTD processing prohibited when the reader does not need DTDs. Use
+  a null resolver when external resources are unnecessary.
+csharp-xml-text-reader-external-dtd-resolution: >-
+  Use XmlReader with explicit settings. Prohibit DTD processing or use a null
+  resolver unless external XML resources are required.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.
