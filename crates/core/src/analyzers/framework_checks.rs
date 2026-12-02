@@ -73,6 +73,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::SQL_CONSTRUCTED,
         &java::SQL_RUNTIME,
         &java::WEAK_HASH_RULE,
+        &java::DIGEST_HEX_RULE,
+        &java::NULL_CIPHER_RULE,
         &java::CIPHER_ECB_RULE,
         &java::CIPHER_DEFAULT_AES_RULE,
         &java::CIPHER_WEAK_RULE,

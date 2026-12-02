@@ -706,6 +706,14 @@ java-sql-runtime-text: >-
 java-weak-hash: >-
   Use SHA-256 or stronger when a fingerprint needs collision resistance. Use a keyed MAC
   or signature to verify authenticity and a dedicated password hash for credentials.
+java-digest-hex-missing-byte-padding: >-
+  Encode the full digest with HexFormat.formatHex on Java 17 and later.
+  On older Java releases, format each byte as two hexadecimal digits.
+  Keep the expected casing and account for any persisted legacy digests.
+java-null-cipher-encryption: >-
+  Initialize a supported authenticated cipher for the bytes that require
+  encryption and make its output part of the intended data format.
+  Account for any data already stored without encryption.
 java-cipher-ecb-mode: >-
   Select an authenticated mode suitable for the data format. Preserve the
   required compatibility when reading ciphertext produced by the old mode.

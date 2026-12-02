@@ -7,6 +7,7 @@ mod executor_shutdown;
 mod hibernate;
 mod hierarchy;
 mod jca;
+mod jca_data;
 mod jdk;
 mod jsse;
 mod nullability;
@@ -42,6 +43,7 @@ pub(super) use jca::{
     CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, DESEDE_RULE, DES_RULE,
     RSA_NO_PADDING_RULE, SSL_CONTEXT_OBSOLETE_RULE,
 };
+pub(super) use jca_data::{DIGEST_HEX_RULE, NULL_CIPHER_RULE};
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
@@ -78,6 +80,11 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             .any(|owner| source.contains(owner))
         {
             findings.extend(digest::findings(&java, types));
+        }
+        if source.contains("NullCipher")
+            || (source.contains("MessageDigest") && source.contains("toHexString"))
+        {
+            findings.extend(jca_data::findings(&java, types));
         }
         if sql::candidate_source(&source) {
             findings.extend(sql::findings(&java, types));
