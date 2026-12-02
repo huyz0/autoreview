@@ -107,7 +107,7 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         if source.contains("parseExpression") {
             findings.extend(spel::findings(&java));
         }
-        findings.extend(xml_factory::findings(&java));
+        findings.extend(xml_factory::findings(&java, types));
         if source.contains("getResultList") {
             let entities = entity_index.get_or_insert_with(|| hibernate::index(root));
             findings.extend(hibernate::findings(&java, entities));

@@ -15,6 +15,17 @@ pub(super) struct State<'t> {
 }
 
 impl<'t> State<'t> {
+    pub(super) fn retain_seed_fields(&mut self, field_keys: impl Iterator<Item = usize>) {
+        let fields: std::collections::BTreeSet<_> = field_keys.collect();
+        self.bindings.retain(|binding, _| fields.contains(binding));
+        let identities: std::collections::BTreeSet<_> = self.bindings.values().copied().collect();
+        self.factories.retain(|identity, factory| {
+            // A method that never reads the field must not report its initializer settings.
+            factory.processor_created = true;
+            identities.contains(identity)
+        });
+    }
+
     fn join(mut self, other: &Self) -> Self {
         self.bindings
             .retain(|binding, factory| other.bindings.get(binding) == Some(factory));
@@ -46,6 +57,10 @@ pub(super) struct Analyzer<'a, 't> {
 }
 
 impl<'t> Analyzer<'_, 't> {
+    pub(super) fn seed_field(&mut self, binding: Node<'t>, state: &mut State<'t>) {
+        self.expression(binding, state);
+    }
+
     pub(super) fn statement(&mut self, node: Node<'t>, state: &mut State<'t>) -> bool {
         match node.kind() {
             "block" | "constructor_body" => {

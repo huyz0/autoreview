@@ -1,11 +1,12 @@
 mod flow;
+mod static_fields;
 
 use std::collections::BTreeMap;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::{children, descendants, Java};
+use super::{children, containing, descendants, Hierarchy, Java};
 use crate::analyzers::framework_checks::Rule;
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
@@ -140,7 +141,7 @@ impl<'t> Factory<'t> {
     }
 }
 
-pub(super) fn findings(java: &Java<'_>) -> Vec<AgentFinding> {
+pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
     if ![
         "DocumentBuilderFactory",
         "SAXParserFactory",
@@ -153,6 +154,7 @@ pub(super) fn findings(java: &Java<'_>) -> Vec<AgentFinding> {
         return Vec::new();
     }
     let mut findings = BTreeMap::new();
+    let field_states = static_fields::summaries(java, types, &mut findings);
     for node in descendants(java.root).filter(|node| {
         matches!(
             node.kind(),
@@ -167,7 +169,12 @@ pub(super) fn findings(java: &Java<'_>) -> Vec<AgentFinding> {
                 java,
                 findings: &mut findings,
             };
-            let mut state = flow::State::default();
+            let mut state = (node.kind() != "static_initializer")
+                .then(|| containing(node, "class_declaration"))
+                .flatten()
+                .and_then(|class| field_states.get(&class.start_byte()))
+                .cloned()
+                .unwrap_or_default();
             if analyzer.statement(body, &mut state) {
                 analyzer.finish(&state);
             }
