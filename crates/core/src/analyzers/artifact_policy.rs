@@ -157,6 +157,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::aspnet_web_config::TRACE,
         &super::aspnet_web_config::COOKIE_SSL,
         &super::android_xml::MANIFEST_CLEARTEXT,
+        &super::android_xml::MANIFEST_CLEARTEXT_IGNORED,
         &super::android_xml::NSC_CLEARTEXT,
         &super::android_xml::NSC_BASE_USER_CA,
         &super::android_xml::NSC_DOMAIN_USER_CA,

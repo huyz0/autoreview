@@ -767,6 +767,9 @@ android-manifest-explicit-cleartext: >-
   Use encrypted endpoints and remove the manifest opt-in when it is no longer
   needed. Check the effective Network Security Config for the Android versions
   the app supports.
+android-manifest-cleartext-ignored-by-network-security-config: >-
+  Set the cleartext policy in the linked Network Security Config and remove the
+  redundant manifest attribute once Android versions below API 24 are unsupported.
 android-nsc-base-explicit-cleartext: >-
   Disable cleartext by default and scope any necessary exception to the
   specific domain.

@@ -6,6 +6,9 @@ use roxmltree::{Attribute, Document, Node};
 
 use super::artifact_policy::{read_xml_snapshot, source_lines, Rule};
 
+mod precedence;
+pub(super) use precedence::MANIFEST_CLEARTEXT_IGNORED;
+
 const TOOL: &str = "autoreview-android-config";
 const ANDROID: &str = "http://schemas.android.com/apk/res/android";
 const TOOLS: &str = "http://schemas.android.com/tools";
@@ -54,6 +57,7 @@ pub struct Review {
 }
 
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
+    let precedence_candidates = precedence::candidate_manifests(paths);
     let mut xml = paths
         .iter()
         .filter(|path| {
@@ -62,11 +66,16 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("xml"))
         })
         .peekable();
-    if xml.peek().is_none() {
+    if xml.peek().is_none() && precedence_candidates.is_empty() {
         return Ok(Review::default());
     }
     let root = root.canonicalize()?;
     let mut review = Review::default();
+    let precedence_findings = precedence::inspect(&root, &precedence_candidates);
+    let precedence_manifests: HashSet<_> = precedence_findings
+        .iter()
+        .map(|finding| Path::new(&finding.location.path))
+        .collect();
     for path in xml {
         let file = Path::new(path);
         let manifest = file
@@ -90,7 +99,9 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                         "application",
                         Some(ANDROID),
                         "usesCleartextTraffic",
-                    ) {
+                    )
+                    .filter(|_| !precedence_manifests.contains(file))
+                    {
                         review.findings.push(finding(&MANIFEST_CLEARTEXT, path, &source, attribute,
                             "Use encrypted endpoints and turn off the manifest opt-in when the app no longer needs it. Check the selected Network Security Config and Android version for effective behavior."));
                     }
@@ -116,6 +127,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
             Err(_) => {}
         }
     }
+    review.findings.extend(precedence_findings);
     Ok(review)
 }
 
