@@ -446,6 +446,11 @@ node-tls-server-allows-legacy-minimum-version: >-
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.
+python-attrs-field-shares-mutable-default: >-
+  Use a per-instance factory for mutable attrs field defaults.
+django-model-save-override-does-not-persist: >-
+  Call the parent save method with the caller's arguments after preparing
+  the model fields when the override should persist those fields.
 python-sqlalchemy-python-operator-in-filter: >-
   Use SQLAlchemy comparison and Boolean expression builders so the database
   evaluates the predicate.

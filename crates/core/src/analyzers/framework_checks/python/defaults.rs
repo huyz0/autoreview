@@ -74,6 +74,13 @@ pub(super) fn inspect<'tree>(
     }
 }
 
+pub(super) fn is_mutable_container<'tree>(
+    value: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
+) -> bool {
+    container(value, bindings).is_some()
+}
+
 fn container<'tree>(value: Node<'tree>, bindings: &Bindings<'_, 'tree>) -> Option<Container> {
     let value = unparenthesized(value);
     match value.kind() {

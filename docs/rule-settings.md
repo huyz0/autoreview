@@ -69,6 +69,11 @@ conversions to trusted `html/template` types and links the request read.
 Closures, indirect writes, and request aliases through other functions
 require separate evidence.
 
+The attrs check reports mutable defaults on proven generated fields.
+Class variables, per-instance factories, and unresolved constructors stay
+outside the check. The Django save check reports overrides that only
+prepare declared model fields before returning implicitly.
+
 SQLAlchemy checks report discarded DELETE statement builders and a
 `len(query.all())` count on a proven ORM query. SQL row counts can differ
 from the number of distinct ORM entities materialized by a query.

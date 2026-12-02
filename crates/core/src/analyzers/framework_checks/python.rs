@@ -1,4 +1,5 @@
 mod arguments;
+mod attrs_defaults;
 mod bindings;
 mod boto3;
 mod cache;
@@ -9,6 +10,7 @@ mod crypto;
 mod database;
 mod defaults;
 mod django;
+mod django_model_save;
 mod django_orm;
 mod django_urls;
 mod duplicates;
@@ -512,6 +514,7 @@ pub(super) const RULES: &[&Rule] = &[
     &sqlalchemy_query::PYTHON_OPERATOR_IN_FILTER,
     &files::READ_UNFLUSHED_TEMPFILE,
     &defaults::MUTATED_DEFAULT,
+    &attrs_defaults::RULE,
     &jinja::AUTOESCAPE_DISABLED,
     &flask::IMPORT_TIME_SERVER,
     &flask::DEBUG_ENABLED,
@@ -553,6 +556,7 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt::UNSIGNED_TOKEN,
     &jwt::HARDCODED_KEY,
     &jwt::PASSWORD_CLAIM,
+    &django_model_save::RULE,
     &django_urls::DUPLICATE_PATH,
     &django_urls::CONFLICTING_PATH,
     &django_urls::PATH_ALIASES,
@@ -582,6 +586,8 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         .into_iter()
         .any(|module| source.contains(module));
     let inspect_flask = source.contains("flask");
+    let inspect_django_model_save = source.contains("django") && source.contains("save");
+    let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
     let inspect_sqlalchemy = source.contains("sqlalchemy");
@@ -661,6 +667,14 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 findings.extend(socket_close::inspect(&file, node));
             }
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
+            "class_definition" if executable => {
+                if inspect_django_model_save {
+                    findings.extend(django_model_save::inspect(&file, node));
+                }
+                if inspect_attrs_defaults {
+                    findings.extend(attrs_defaults::inspect(&file, node).into_iter().flatten());
+                }
+            }
             "function_definition" if executable => {
                 defaults::inspect(path, source, node, bindings, &mut findings);
                 credentials::inspect_password_defaults(&file, node, &mut findings);
@@ -830,6 +844,12 @@ fn inspect_identity(path: &str, source: &str, node: Node<'_>, findings: &mut Vec
         primary.snippet = source[left_operand.start_byte()..right_operand.end_byte()].into();
         findings.push(rule.finding(primary, Vec::new()));
     }
+}
+
+fn single_statement_expression(statement: Node<'_>) -> Option<Node<'_>> {
+    let mut expressions = children(statement).filter(|node| !node.is_extra());
+    let expression = expressions.next()?;
+    expressions.next().is_none().then_some(expression)
 }
 
 fn unparenthesized(mut node: Node<'_>) -> Node<'_> {

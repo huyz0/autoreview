@@ -137,7 +137,10 @@ fn imported_model(file: &PythonBindings<'_, '_>, target: &str) -> Option<Locatio
     None
 }
 
-fn model_definition<'t>(file: &PythonBindings<'_, 't>, class: Node<'t>) -> Option<Location> {
+pub(super) fn direct_model_base<'t>(
+    file: &PythonBindings<'_, 't>,
+    class: Node<'t>,
+) -> Option<Node<'t>> {
     let mut bases =
         children(class.child_by_field_name("superclasses")?).filter(|part| !part.is_extra());
     let base = bases.next()?;
@@ -151,6 +154,11 @@ fn model_definition<'t>(file: &PythonBindings<'_, 't>, class: Node<'t>) -> Optio
     {
         return None;
     }
+    Some(base)
+}
+
+fn model_definition<'t>(file: &PythonBindings<'_, 't>, class: Node<'t>) -> Option<Location> {
+    direct_model_base(file, class)?;
     if file
         .bindings
         .has_alias_member_write(class.child_by_field_name("name")?)

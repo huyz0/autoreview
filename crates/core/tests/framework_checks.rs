@@ -3403,6 +3403,114 @@ func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 }
 
 #[test]
+fn attrs_defaults_require_bound_decorators_and_generated_fields() {
+    let python = r#"from attrs import define, field
+from attr import s, ib
+from typing import ClassVar as Shared
+@define
+class Labels:
+    plain: list = []
+    explicit: dict = field(default=dict())
+    independent: set = field(factory=set)
+    class_settings: Shared[dict] = {}
+    unannotated = []
+@s(auto_attribs=True)
+class Legacy:
+    plain: dict = {}
+    explicit: set = ib(set())
+@define
+class Mixed:
+    annotated: list = []
+    explicit = field(default={})
+    ignored = []
+@define
+class UnknownCopy:
+    options = field(default=[], converter=copy)
+@define
+class CustomInit:
+    options = field(default=[])
+    def __attrs_post_init__(self):
+        self.options = list(self.options)
+def shadow(define, list):
+    @define
+    class Local:
+        names: list = list()
+@define
+class UnknownConstructor:
+    names: list = local_list()
+"#;
+    let findings = scan(&[("attrs_models.py", python)], &["attrs_models.py"]);
+    let mut lines: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-attrs-field-shares-mutable-default")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [6, 7, 13, 14, 18]);
+}
+
+#[test]
+fn django_save_only_reports_proven_preparation_without_persistence() {
+    let python = r#"from django.db import models
+from django.template.defaultfilters import slugify
+class Edit(models.Model):
+    title = models.CharField(max_length=30)
+    slug = models.SlugField()
+    def save(self, *args, **kw):
+        if not self.slug:
+            self.slug = slugify(self.title)
+class Explicit(models.Model):
+    label = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.label = "prepared"
+class Delegates(models.Model):
+    title = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.title = "prepared"
+        super().save(*args, **kw)
+class Returns(models.Model):
+    title = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.title = "prepared"
+        return
+class DynamicMethod(models.Model):
+    title = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.title = "prepared"
+    if use_default:
+        save = models.Model.save
+class Chain(models.Model):
+    title = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.title = "prepared"
+    alias = save = models.Model.save
+class Tuple(models.Model):
+    title = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.title = "prepared"
+        "note", super().save(*args, **kw)
+class CustomDispatch(models.Model):
+    title = models.CharField(max_length=30)
+    def save(self, *args, **kw):
+        self.title = "prepared"
+    def __setattr__(self, key, value):
+        persist(self, key, value)
+"#;
+    let findings = scan(&[("models.py", python)], &["models.py"]);
+    let mut lines: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("django-model-save-override-does-not-persist")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [6, 11]);
+}
+
+#[test]
 fn sqlalchemy_filter_uses_proven_column_operators_without_guessing_custom_filters() {
     let python = r#"from sqlalchemy import Column, Integer, Table, column
 from sqlalchemy.orm import Session
