@@ -2,6 +2,7 @@ use tree_sitter::Node;
 
 use super::arguments::{argument_at, plain_string, static_value, Argument};
 use super::bindings::{scopes, Scope};
+use super::calls::local_module;
 use super::{
     children, location, single_statement_expression, text, unparenthesized, AgentFinding,
     PythonBindings, Rule,
@@ -115,11 +116,19 @@ fn api<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tree>) -> Option<Str
     if call.kind() != "call" {
         return None;
     }
-    let callee = call.child_by_field_name("function")?;
-    if file.bindings.has_alias_member_write(callee) {
+    imported_api_name(file, call.child_by_field_name("function")?)
+}
+
+fn imported_api_name<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    expression: Node<'tree>,
+) -> Option<String> {
+    if file.bindings.has_alias_member_write(expression) {
         return None;
     }
-    Some(file.bindings.resolve_aliases(callee)?.name)
+    let target = file.bindings.resolve_aliases(expression)?;
+    target.import?;
+    (!local_module(file.project, file.path, &target.name)).then_some(target.name)
 }
 
 fn patches_path<'tree>(
@@ -133,11 +142,7 @@ fn patches_path<'tree>(
     let Some(Argument::Value(name)) = argument_at(call, 1, method_keyword, file.source) else {
         return false;
     };
-    !file.bindings.has_alias_member_write(target)
-        && file
-            .bindings
-            .resolve_aliases(target)
-            .is_some_and(|target| target.name == "pathlib.Path")
+    imported_api_name(file, target).as_deref() == Some("pathlib.Path")
         && matches!(
             plain_string(static_value(&file.bindings, name).0, file.source),
             Some("open" | "read_bytes" | "exists" | "is_file")
@@ -217,5 +222,39 @@ def test_deferred():
             .map(|(index, _)| index as u32 + 1)
             .collect();
         assert_eq!(lines, expected);
+    }
+
+    #[test]
+    fn leaves_repository_local_lookalike_modules_quiet() {
+        let source = r#"from pathlib import Path
+from unittest.mock import patch
+from pytest import MonkeyPatch
+from pytest_snapshot.plugin import Snapshot
+
+def test_matches():
+    comparison = Snapshot(False, False, Path("snapshots"))
+    with patch.object(Path, "open"):
+        comparison.assert_match("value", "saved.txt")
+    with MonkeyPatch.context() as scoped:
+        scoped.setattr(Path, "is_file", lambda self: False)
+        comparison.assert_match("value", "saved.txt")
+"#;
+        for (shadow, remaining) in [
+            ("pytest_snapshot/__init__.py", 0),
+            ("unittest/__init__.py", 1),
+            ("pytest.py", 1),
+            ("pathlib.py", 0),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            let module = directory.path().join(shadow);
+            std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+            std::fs::write(module, "# Repository-local module").unwrap();
+            std::fs::write(directory.path().join("test_snapshot.py"), source).unwrap();
+            let actual = run_framework_checks(directory.path(), &["test_snapshot.py".to_owned()])
+                .into_iter()
+                .filter(|finding| finding.source.rule_id.as_deref() == Some(PATCHED_PATH.id))
+                .count();
+            assert_eq!(actual, remaining, "{shadow}");
+        }
     }
 }
