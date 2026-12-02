@@ -294,7 +294,7 @@ fn decimal(node: Node<'_>, source: &str) -> Option<u32> {
     })
 }
 
-fn literal_string<'source>(node: Node<'_>, source: &'source str) -> Option<&'source str> {
+pub(super) fn literal_string<'source>(node: Node<'_>, source: &'source str) -> Option<&'source str> {
     if node.kind() != "string"
         || children(node).any(|child| !matches!(child.kind(), "string_content" | "escape_sequence"))
     {

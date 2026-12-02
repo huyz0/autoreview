@@ -3,6 +3,9 @@ use tree_sitter::Node;
 
 use super::{children, descendants, location, text, Rule};
 
+mod session;
+pub(super) use session::{inspect as inspect_session, RULES as SESSION_RULES};
+
 const FORCE_SSL: Rule = Rule {
     id: "rails-force-ssl-disabled",
     category: "security",
@@ -117,13 +120,7 @@ fn setting(
         }
         owner = parent;
     }
-    let config = if in_configure {
-        owner.kind() == "identifier" && text(owner, source) == "config"
-    } else {
-        member(owner, source)
-            .is_some_and(|(app, name)| name == "config" && rails_application(app, source))
-    };
-    if !rails || !config {
+    if !rails || !config_owner(owner, source, in_configure) {
         return None;
     }
     match (property, value.kind()) {
@@ -139,6 +136,15 @@ fn setting(
             Some(&COOKIE_SERIALIZER)
         }
         _ => None,
+    }
+}
+
+fn config_owner(owner: Node<'_>, source: &str, in_configure: bool) -> bool {
+    if in_configure {
+        owner.kind() == "identifier" && text(owner, source) == "config"
+    } else {
+        member(owner, source)
+            .is_some_and(|(app, name)| name == "config" && rails_application(app, source))
     }
 }
 

@@ -846,6 +846,15 @@ ruby-openssl-rsa-weak-key-size: >-
 ruby-openssl-rsa-literal-passphrase: >-
   Fetch the private key passphrase from managed secrets or a protected runtime
   input. Rotate any passphrase that was committed.
+rails-cookie-store-httponly-disabled: >-
+  Keep HttpOnly enabled on the Rails session cookie so it is unavailable to
+  JavaScript in the browser.
+rails-cookie-store-secure-disabled: >-
+  Enable Secure on the Rails session cookie where the application serves HTTPS.
+  Check the final Set-Cookie header in the deployed environment.
+rails-secret-key-base-literal: >-
+  Read secret_key_base from Rails credentials or a protected environment
+  variable. Rotate the committed value and plan for affected sessions.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

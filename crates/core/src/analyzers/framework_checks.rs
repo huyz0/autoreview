@@ -160,6 +160,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
+    .chain(rails_config::SESSION_RULES)
     .chain(ruby_openssl::RULES)
     .chain(request_sinks::rules())
     .chain(python::RULES.iter().copied())
@@ -250,6 +251,7 @@ pub fn review_framework_checks(
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
             } else if language == Language::Ruby {
                 findings.extend(rails_config::inspect(path, source, syntax));
+                findings.extend(rails_config::inspect_session(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
