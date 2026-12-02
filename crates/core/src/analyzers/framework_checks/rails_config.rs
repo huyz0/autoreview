@@ -192,7 +192,7 @@ fn constant(node: Node<'_>, source: &str, name: &str) -> bool {
     }
 }
 
-fn defines_constant(root: Node<'_>, source: &str, name: &str) -> bool {
+pub(super) fn defines_constant(root: Node<'_>, source: &str, name: &str) -> bool {
     descendants(root).any(|node| {
         let target = match node.kind() {
             "class" | "module" => node.child_by_field_name("name"),

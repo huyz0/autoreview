@@ -840,6 +840,12 @@ aws-json-s3-policy-unrestricted-principal: >-
 aws-json-role-trust-unrestricted-principal: >-
   Specify the principals that can assume the role and add appropriate
   conditions when delegation crosses an account boundary.
+ruby-openssl-rsa-weak-key-size: >-
+  Generate RSA keys with at least 2,048 bits and rotate keys generated at a
+  smaller size when the application still relies on them.
+ruby-openssl-rsa-literal-passphrase: >-
+  Fetch the private key passphrase from managed secrets or a protected runtime
+  input. Rotate any passphrase that was committed.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.
