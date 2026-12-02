@@ -135,6 +135,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::JWT_PARSE_UNVERIFIED_RULE,
         &go_cancel::ARCHIVE_RULE,
         &go_cancel::PPROF_RULE,
+        &go_cancel::LIBXML2_ENTITY_SUBSTITUTION,
+        &go_cancel::TELNET_CLEARTEXT,
         &go_cancel::SSH_RULE,
         &go_cancel::TEMP_RULE,
         &go_cancel::COOKIE_RULE,

@@ -410,6 +410,13 @@ pub(super) fn local_names<'src>(function: Node<'_>, source: &'src str) -> HashSe
         .flat_map(|node| {
             match node.kind() {
                 "short_var_declaration" | "range_clause" => node.child_by_field_name("left"),
+                "receive_statement"
+                    if node
+                        .children(&mut node.walk())
+                        .any(|token| token.kind() == ":=") =>
+                {
+                    node.child_by_field_name("left")
+                }
                 "type_switch_statement" => node.child_by_field_name("alias"),
                 "parameter_declaration"
                 | "variadic_parameter_declaration"

@@ -4,7 +4,11 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::{children, descendants, location, text, Rule};
-use super::package::{local_names, package_alias, File};
+use super::package::{declaration_names, local_names, package_alias, File};
+use crate::analyzers::framework_checks::grpc_target::remote_tcp_endpoint;
+
+const LIBXML2: &str = "github.com/lestrrat-go/libxml2/parser";
+const TELNET: &str = "github.com/reiver/go-telnet";
 
 pub(in crate::analyzers::framework_checks) const PPROF_RULE: Rule = Rule {
     id: "go-pprof-non-loopback-default-mux",
@@ -33,17 +37,42 @@ pub(in crate::analyzers::framework_checks) const TEMP_RULE: Rule = Rule {
     reference: "https://pkg.go.dev/os#CreateTemp",
 };
 
+pub(in crate::analyzers::framework_checks) const LIBXML2_ENTITY_SUBSTITUTION: Rule = Rule {
+    id: "go-libxml2-explicit-entity-substitution",
+    category: "security",
+    subcategories: &["xml.external-entities"],
+    title: "Go libxml2 parser explicitly enables XML entity substitution",
+    message: "Leave entity substitution disabled when parsing untrusted XML. Use a separate parser with explicit resource restrictions if trusted documents require it.",
+    reference: "https://pkg.go.dev/github.com/lestrrat-go/libxml2/parser#Option",
+};
+
+pub(in crate::analyzers::framework_checks) const TELNET_CLEARTEXT: Rule = Rule {
+    id: "go-telnet-cleartext-request",
+    category: "security",
+    subcategories: &["transport.cleartext"],
+    title: "Go Telnet opens a cleartext connection to a remote endpoint",
+    message: "Use an encrypted protocol. If the service requires Telnet, use TLS with server certificate and hostname verification.",
+    reference: "https://pkg.go.dev/github.com/reiver/go-telnet#DialToAndCallTLS",
+};
+
 pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     let source = &file.source;
     let ssh = package_alias(file, "golang.org/x/crypto/ssh", "ssh");
     let os = package_alias(file, "os", "os");
     let ioutil = package_alias(file, "io/ioutil", "ioutil");
+    let parsed = !file.root().has_error();
+    let xml = parsed
+        .then(|| package_alias(file, LIBXML2, "parser"))
+        .flatten();
+    let telnet = parsed
+        .then(|| package_alias(file, TELNET, "telnet"))
+        .flatten();
     let pprof = descendants(file.root())
         .filter(|node| node.kind() == "import_spec")
         .filter_map(|node| node.child_by_field_name("path"))
         .find(|path| text(*path, source).trim_matches(['"', '`']) == "net/http/pprof");
     let http = pprof.and_then(|_| package_alias(file, "net/http", "http"));
-    if [ssh, http, os, ioutil]
+    if [ssh, http, os, ioutil, xml, telnet]
         .into_iter()
         .all(|alias| alias.is_none())
     {
@@ -57,7 +86,12 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
             "function_declaration" | "method_declaration" | "var_declaration"
         )
     }) {
-        let locals = local_names(item, source);
+        let mut locals = local_names(item, source);
+        locals.extend(
+            declaration_names(item)
+                .into_iter()
+                .map(|name| text(name, source)),
+        );
         for call in descendants(item).filter(|node| node.kind() == "call_expression") {
             let Some((package, member)) = call
                 .child_by_field_name("function")
@@ -75,6 +109,42 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
                 .filter(|node| node.kind() != "comment");
             let at_call = || location(&file.path, call, source);
             match member {
+                "New" if xml == Some(package) => {
+                    let Some(option) = arguments.next() else {
+                        continue;
+                    };
+                    if selector(option, source) == Some((package, "XMLParseNoEnt"))
+                        && arguments.next().is_none()
+                    {
+                        findings.push(bound_finding(
+                            file,
+                            call,
+                            option,
+                            LIBXML2,
+                            &LIBXML2_ENTITY_SUBSTITUTION,
+                            "XML entity substitution option",
+                            "CWE-611",
+                        ));
+                    }
+                }
+                "DialToAndCall" if telnet == Some(package) => {
+                    let Some(address) = arguments.next().filter(|node| {
+                        string(*node, source).is_some_and(|address| remote_tcp_endpoint(&address))
+                    }) else {
+                        continue;
+                    };
+                    if arguments.next().is_some() && arguments.next().is_none() {
+                        findings.push(bound_finding(
+                            file,
+                            call,
+                            address,
+                            TELNET,
+                            &TELNET_CLEARTEXT,
+                            "Remote Telnet address",
+                            "CWE-319",
+                        ));
+                    }
+                }
                 "InsecureIgnoreHostKey" if ssh == Some(package) && arguments.next().is_none() => {
                     findings.push(SSH_RULE.finding(at_call(), Vec::new()));
                 }
@@ -111,6 +181,36 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         }
     }
     findings
+}
+
+fn bound_finding(
+    file: &File,
+    call: Node<'_>,
+    argument: Node<'_>,
+    package: &str,
+    rule: &Rule,
+    argument_label: &str,
+    cwe: &str,
+) -> AgentFinding {
+    let source = &file.source;
+    let mut site = location(&file.path, call, source);
+    site.snippet = rule.title.into();
+    let mut evidence = location(&file.path, argument, source);
+    evidence.snippet = argument_label.into();
+    let mut related = vec![evidence];
+    if let Some(import) = descendants(file.root()).find(|node| {
+        node.kind() == "import_spec"
+            && node
+                .child_by_field_name("path")
+                .is_some_and(|path| text(path, source).trim_matches(['"', '`']) == package)
+    }) {
+        related.push(location(&file.path, import, source));
+    }
+    let mut finding = rule.finding(site, related);
+    if let Some(meta) = &mut finding.meta {
+        meta.insert("cwe".into(), serde_json::json!([cwe]));
+    }
+    finding
 }
 
 pub(super) fn selector<'s>(node: Node<'_>, source: &'s str) -> Option<(&'s str, &'s str)> {
@@ -166,4 +266,60 @@ fn shared_temp_child(path: &str) -> bool {
             !name.is_empty() && !matches!(name, "." | "..") && !name.contains(['/', '\0'])
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analyzers::framework_checks::run_framework_checks;
+
+    #[test]
+    fn checks_bound_libxml2_options_and_remote_telnet_calls() {
+        let workspace = tempfile::tempdir().unwrap();
+        let path = "calls.go";
+        let source = r#"package calls
+import (
+    configxml "github.com/lestrrat-go/libxml2/parser"
+    tel "github.com/reiver/go-telnet"
+)
+func configure(site string, option configxml.Option, runner tel.Caller) {
+    _ = configxml.New(configxml.XMLParseNoEnt)
+    _ = configxml.New()
+    _ = configxml.New(option)
+    _ = configxml.New(configxml.XMLParseNoNet)
+    _ = tel.DialToAndCall("device.example:23", runner)
+    _ = tel.DialToAndCall("127.0.0.1:23", runner)
+    _ = tel.DialToAndCall("255.255.255.255:23", runner)
+    _ = tel.DialToAndCall(site, runner)
+    _ = tel.DialToAndCallTLS("device.example:992", runner, nil)
+}
+type localDialer struct{}
+func (localDialer) DialToAndCall(string, any) error { return nil }
+func scoped(clients <-chan localDialer) {
+    select {
+    case tel := <-clients:
+        _ = tel.DialToAndCall("device.example:23", nil)
+    default:
+    }
+}
+"#;
+        std::fs::write(workspace.path().join(path), source).unwrap();
+        let findings = run_framework_checks(workspace.path(), &[path.into()]);
+        let actual: Vec<_> = findings
+            .iter()
+            .filter_map(|finding| {
+                let id = finding.source.rule_id.as_deref()?;
+                [LIBXML2_ENTITY_SUBSTITUTION.id, TELNET_CLEARTEXT.id]
+                    .contains(&id)
+                    .then_some((finding.location.range.start_line, id))
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                (7, LIBXML2_ENTITY_SUBSTITUTION.id),
+                (11, TELNET_CLEARTEXT.id)
+            ]
+        );
+    }
 }

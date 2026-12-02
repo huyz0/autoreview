@@ -22,6 +22,7 @@ pub(super) fn remote_tcp_endpoint(address: &str) -> bool {
     }
     let name = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
     !name.is_empty()
+        && name.len() <= 253
         && name != "localhost"
         && !name.ends_with(".localhost")
         && !name
@@ -29,6 +30,7 @@ pub(super) fn remote_tcp_endpoint(address: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || byte == b'.')
         && name.split('.').all(|label| {
             !label.is_empty()
+                && label.len() <= 63
                 && !label.starts_with('-')
                 && !label.ends_with('-')
                 && label
@@ -38,5 +40,8 @@ pub(super) fn remote_tcp_endpoint(address: &str) -> bool {
 }
 
 fn remote_ip(addr: IpAddr) -> bool {
-    !addr.is_loopback() && !addr.is_unspecified() && !addr.is_multicast()
+    !addr.is_loopback()
+        && !addr.is_unspecified()
+        && !addr.is_multicast()
+        && !matches!(addr, IpAddr::V4(address) if address.is_broadcast())
 }

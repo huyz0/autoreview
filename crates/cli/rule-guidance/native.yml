@@ -334,6 +334,12 @@ go-sql-db-write-during-transaction: >-
 go-ssh-host-key-verification-disabled: >-
   Use knownhosts.New with the deployment's trusted known-hosts file, or use
   ssh.FixedHostKey when provisioning a single server's host key.
+go-libxml2-explicit-entity-substitution: >-
+  Leave XML entity substitution disabled for untrusted documents. If trusted
+  input requires it, use a separate parser with resource restrictions.
+go-telnet-cleartext-request: >-
+  Choose an encrypted protocol. If the service requires Telnet, use TLS and
+  verify the server certificate and hostname.
 go-testify-range-element-self-comparison: >-
   For a parser test iterating over results, compare each element against expected[i]
   from an independently defined fixture. Verify lengths first so a missing result also
