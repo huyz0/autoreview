@@ -1159,6 +1159,9 @@ terraform-aws-iam-unrestricted-allow: >-
   changing a shared policy.
 terraform-aws-iam-wildcard-action: >-
   List the required actions explicitly within the existing resource scope.
+terraform-aws-iam-passrole-wildcard-resource: >-
+  Limit iam:PassRole to the roles this identity needs to pass.
+  When appropriate, restrict the destination service with iam:PassedToService.
 django-blank-unique-charfield-needs-null: >-
   Use null=True when multiple blank entries are valid for a unique CharField
   and the database stores NULL separately from empty strings. Otherwise,

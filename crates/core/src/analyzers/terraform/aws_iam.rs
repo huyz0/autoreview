@@ -24,6 +24,13 @@ pub(in crate::analyzers) const AWS_IAM_WILDCARD_ACTION: Rule = Rule {
     ..AWS_IAM_UNRESTRICTED_ALLOW
 };
 
+pub(in crate::analyzers) const AWS_IAM_PASSROLE_WILDCARD_RESOURCE: Rule = Rule {
+    id: "terraform-aws-iam-passrole-wildcard-resource",
+    title: "IAM statement allows PassRole on all roles",
+    reference: "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-reference-policy-checks.html#access-analyzer-reference-policy-checks-security-warning-pass-role-with-star-in-resource",
+    ..AWS_IAM_UNRESTRICTED_ALLOW
+};
+
 pub(in crate::analyzers) const AWS_SQS_WILDCARD_ACTION: Rule = Rule {
     id: "terraform-aws-sqs-policy-wildcard-action",
     title: "SQS queue policy Allow uses a wildcard action",
@@ -76,10 +83,34 @@ pub(super) fn policy_document(
     resource: &Resource<'_>,
     findings: &mut Vec<AgentFinding>,
 ) {
+    let identity_document = [
+        "source_policy_documents",
+        "override_policy_documents",
+        "source_json",
+        "override_json",
+    ]
+    .iter()
+    .all(|key| !source.has_field(resource.body, key))
+        && source
+            .complete_blocks(resource.body, "statement")
+            .is_some_and(|blocks| {
+                blocks.iter().all(|block| {
+                    ["principals", "not_principals"].iter().all(|key| {
+                        source
+                            .complete_blocks(*block, key)
+                            .is_some_and(|members| members.is_empty())
+                    })
+                })
+            });
     for block in source.blocks(resource.body, "statement") {
         let fields = source.fields(block).collect::<Vec<_>>();
         if let Some(statement) = statement(source, &fields, block, Shape::Data) {
             findings.push(statement.finding(path, resource));
+        }
+        if identity_document {
+            if let Some((action, scope)) = passrole_fields(source, &fields, block, Shape::Data) {
+                findings.push(passrole_finding(path, resource, action, scope));
+            }
         }
     }
 }
@@ -117,13 +148,30 @@ fn inspect_policy(
     findings: &mut Vec<AgentFinding>,
 ) {
     if let Some(document) = source.call_argument(policy.value, "jsonencode") {
-        for entry in encoded_statements(source, &source.map_fields(document)) {
+        let document = source.map_fields(document);
+        let unique = has_direct_unique_fields(source, &document);
+        for entry in encoded_statements(source, &document) {
             let fields = source.map_fields(entry);
             if let Some(statement) = statement(source, &fields, entry, Shape::Json) {
                 findings.push(statement.finding(path, resource));
             }
+            if unique {
+                if let Some((action, scope)) = passrole_fields(source, &fields, entry, Shape::Json)
+                {
+                    findings.push(passrole_finding(path, resource, action, scope));
+                }
+            }
         }
     } else if let Some(text) = source.static_document_text(policy.value) {
+        if serde_json::from_str::<LiteralPolicy<LiteralPassRole>>(&text).is_ok_and(|document| {
+            document
+                .statement
+                .into_vec()
+                .iter()
+                .any(LiteralPassRole::matches)
+        }) {
+            findings.push(passrole_finding(path, resource, policy.site, policy.site));
+        }
         let Ok(document) = serde_json::from_str::<LiteralPolicy<LiteralStatement>>(&text) else {
             return;
         };
@@ -164,6 +212,96 @@ fn encoded_statements<'tree>(source: &Source<'_>, fields: &[Field<'tree>]) -> Ve
     } else {
         source.sequence(value.value).unwrap_or_default()
     }
+}
+
+fn passrole_fields<'t>(
+    source: &Source<'_>,
+    fields: &[Field<'t>],
+    block: Node<'t>,
+    shape: Shape,
+) -> Option<(Node<'t>, Node<'t>)> {
+    if !has_direct_unique_fields(source, fields) {
+        return None;
+    }
+    let field = |name| unique_field(source, fields, name);
+    let (effect, actions, resources) = match shape {
+        Shape::Data => {
+            for key in ["condition", "principals", "not_principals"] {
+                if !source.complete_blocks(block, key)?.is_empty() {
+                    return None;
+                }
+            }
+            if ["not_actions", "not_resources"]
+                .iter()
+                .any(|key| field(key).is_some())
+            {
+                return None;
+            }
+            ("effect", "actions", "resources")
+        }
+        Shape::Json => {
+            if [
+                "Condition",
+                "Principal",
+                "NotPrincipal",
+                "NotAction",
+                "NotResource",
+            ]
+            .iter()
+            .any(|key| field(key).is_some())
+            {
+                return None;
+            }
+            ("Effect", "Action", "Resource")
+        }
+    };
+    let allow = match shape {
+        Shape::Data => field(effect).is_none_or(|setting| {
+            source.is_null(setting.value)
+                || source.string(setting.value).as_deref() == Some("Allow")
+        }),
+        Shape::Json => {
+            field(effect)
+                .and_then(|setting| source.string(setting.value))
+                .as_deref()
+                == Some("Allow")
+        }
+    };
+    if !allow {
+        return None;
+    }
+    let action = field(actions)?;
+    let resource = field(resources)?;
+    let action_values = literal_hcl_values(source, action.value)?;
+    let resource_values = literal_hcl_values(source, resource.value)?;
+    explicit_passrole(&action_values, &resource_values).then_some((action.site, resource.site))
+}
+
+fn explicit_passrole(actions: &Values, resources: &Values) -> bool {
+    actions.valid_literals()
+        && resources.valid_literals()
+        && !actions.contains_wildcard()
+        && actions.contains(|value| value.eq_ignore_ascii_case("iam:PassRole"))
+        && resources.contains_wildcard()
+}
+
+fn passrole_finding(
+    path: &str,
+    resource: &Resource<'_>,
+    action: Node<'_>,
+    scope: Node<'_>,
+) -> AgentFinding {
+    let mut finding = resource_finding(
+        &AWS_IAM_PASSROLE_WILDCARD_RESOURCE, path, resource, action, "iam:PassRole",
+        "Limit iam:PassRole to the roles this identity needs to pass. Where appropriate, restrict the destination service with iam:PassedToService.",
+    );
+    if action != scope {
+        finding
+            .related_locations
+            .get_or_insert_default()
+            .push(location(path, scope, "Resource = *"));
+    }
+    finding
 }
 
 pub(super) fn sqs_policy(
@@ -832,6 +970,40 @@ struct LiteralStatement {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct LiteralPassRole {
+    effect: Option<String>,
+    action: Option<Values>,
+    resource: Option<Values>,
+    #[serde(default, deserialize_with = "present")]
+    condition: bool,
+    #[serde(default, deserialize_with = "present")]
+    principal: bool,
+    #[serde(default, deserialize_with = "present")]
+    not_principal: bool,
+    #[serde(default, deserialize_with = "present")]
+    not_action: bool,
+    #[serde(default, deserialize_with = "present")]
+    not_resource: bool,
+}
+
+impl LiteralPassRole {
+    fn matches(&self) -> bool {
+        self.effect.as_deref() == Some("Allow")
+            && !self.condition
+            && !self.principal
+            && !self.not_principal
+            && !self.not_action
+            && !self.not_resource
+            && self
+                .action
+                .as_ref()
+                .zip(self.resource.as_ref())
+                .is_some_and(|(action, resources)| explicit_passrole(action, resources))
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(untagged)]
 enum ResourcePolicyStatement {
     Valid(LiteralResourcePolicyFields),
@@ -1000,6 +1172,65 @@ mod tests {
             .iter()
             .map(|item| item.source.rule_id.as_deref().unwrap())
             .collect()
+    }
+
+    #[test]
+    fn reports_explicit_passrole_only_with_global_identity_scope() {
+        let report = review(
+            "passrole.tf",
+            r#"data "aws_iam_policy_document" "broad" {
+  statement {
+    actions = ["iam:PassRole"]
+    resources = ["*"]
+  }
+  statement {
+    effect = "Deny"
+    actions = ["iam:PassRole"]
+    resources = ["*"]
+  }
+}
+data "aws_iam_policy_document" "overrides" {
+  override_policy_documents = [var.overrides]
+  statement {
+    sid = "Replaceable"
+    actions = ["iam:PassRole"]
+    resources = ["*"]
+  }
+}
+data "aws_iam_policy_document" "mixed" {
+  statement {
+    actions = ["iam:PassRole"]
+    resources = ["*"]
+  }
+  statement {
+    actions = ["s3:GetObject"]
+    resources = ["*"]
+    principals {
+      type = "AWS"
+      identifiers = ["arn:aws:iam::123456789012:role/reader"]
+    }
+  }
+}
+resource "aws_iam_role_policy" "bound" {
+  role = aws_iam_role.example.id
+  policy = jsonencode({Statement = [
+    {Effect = "Allow", Action = "iam:PassRole", Resource = "*"},
+    {Effect = "Allow", Action = "iam:PassRole", Resource = "arn:aws:iam::123456789012:role/selected"},
+    {Effect = "Allow", Action = "iam:PassRole", Resource = "*", Condition = {StringEquals = {"iam:PassedToService" = "ec2.amazonaws.com"}}}
+  ]})
+}
+resource "aws_iam_policy" "literal" {
+  policy = <<POLICY
+{"Statement":[
+  {"Effect":"Allow","Action":"iam:PassRole","Resource":"*"},
+  {"Effect":"Allow","Action":"iam:PassRole","Resource":"*","Principal":"*"},
+  {"Effect":"Allow","Action":"iam:PassRole","Resource":"*","NotResource":null}
+]}
+POLICY
+}
+"#,
+        );
+        assert_eq!(ids(&report), [AWS_IAM_PASSROLE_WILDCARD_RESOURCE.id; 3]);
     }
 
     #[test]
