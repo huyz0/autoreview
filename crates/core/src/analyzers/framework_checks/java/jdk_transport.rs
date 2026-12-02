@@ -236,7 +236,7 @@ fn no_arguments(node: Node<'_>) -> bool {
     arguments(node).is_some_and(|mut args| args.next().is_none())
 }
 
-fn remote_http_literal(java: &Java<'_>, literal: Node<'_>) -> bool {
+pub(super) fn remote_http_literal(java: &Java<'_>, literal: Node<'_>) -> bool {
     let Some(value) = jdk::literal(java, literal).filter(|value| http_destination(value)) else {
         return false;
     };

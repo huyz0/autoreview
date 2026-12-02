@@ -182,6 +182,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(java::JDK_TRANSPORT_RULES)
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
+    .chain([&java::SPRING_RESTTEMPLATE_RULE])
     .chain(java::AUTH0_JWT_RULES)
     .chain(java::FIXED_PARAMETER_RULES)
     .chain(go_cancel::JWT_SIGNING_RULES)

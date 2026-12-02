@@ -23,6 +23,7 @@ mod raw_socket;
 mod servlet_cookie;
 mod spel;
 mod spring;
+mod spring_transport;
 mod sql;
 mod transport;
 mod trust_callbacks;
@@ -69,6 +70,7 @@ pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
 pub(super) use raw_socket::RULES as JVM_PLAIN_SOCKET_RULES;
+pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
 pub(super) use servlet_cookie::{
     HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
 };
@@ -124,6 +126,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("org.apache.commons.net") && source.contains("connect") {
             findings.extend(commons_net::findings(&java, types));
+        }
+        if source.contains("RestTemplate") {
+            findings.extend(spring_transport::findings(&java, types));
         }
         if source.contains("setProperty") {
             findings.extend(jsse::findings(&java, types));
