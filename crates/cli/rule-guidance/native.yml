@@ -935,6 +935,9 @@ node-got-cleartext-request: >-
   Use an HTTPS destination that protects the request and response in transit.
 node-rest-client-cleartext-request: >-
   Use an HTTPS destination that protects the request and response in transit.
+go-sql-formatted-query: >-
+  Pass values as bound SQL arguments and choose dynamic SQL identifiers
+  from a fixed allowlist.
 go-ftp-cleartext-connection: >-
   Use SFTP or configure FTPS with server identity verification.
 node-ftp-cleartext-connection: >-

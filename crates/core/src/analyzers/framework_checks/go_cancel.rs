@@ -12,6 +12,7 @@ mod loop_closure;
 mod narrowing;
 mod package;
 mod package_calls;
+mod sql_format;
 mod range_assert;
 mod reverse_proxy;
 mod span;
@@ -47,6 +48,7 @@ pub(super) use package_calls::{
 };
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
+pub(super) use sql_format::RULE as SQL_FORMAT_RULE;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
 pub(super) use template::RULE as TEMPLATE_RULE;
@@ -139,6 +141,7 @@ fn package_findings(
             findings.extend(jwt::unverified_findings(file, peers));
             findings.extend(jwt::signing_findings(file, peers, sensitive));
             findings.extend(package_calls::findings(file));
+            findings.extend(sql_format::findings(file));
             findings.extend(tls::findings(file, peers));
             findings.extend(tls::hardening_findings(file));
             findings.extend(transactions::findings(file));
