@@ -275,10 +275,14 @@ fn artifact_findings(
     let checks = input.artifact_checks;
     let root = input.source_root;
     let mut findings = Vec::new();
+    if input.wants("correctness") || input.wants("performance") {
+        findings.extend(
+            autoreview_core::analyzers::semgrep_config_checks::run(root, paths)
+                .into_iter()
+                .filter(|finding| input.wants(&finding.category)),
+        );
+    }
     if input.wants("correctness") {
-        findings.extend(autoreview_core::analyzers::semgrep_config_checks::run(
-            root, paths,
-        ));
         findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
     }
     if input.wants("security") || input.wants("correctness") {
@@ -904,7 +908,65 @@ fn deleted_in_snapshot(root: &Path, path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::deleted_in_snapshot;
+    use super::{artifact_findings, deleted_in_snapshot, ArtifactChecksConfig, ReviewInput};
+
+    #[test]
+    fn routes_semgrep_authoring_checks_by_their_category() {
+        let repo = autoreview_test_support::init_repo(&[(
+            "rules.yaml",
+            r#"rules:
+  - id: broad
+    languages: [javascript]
+    message: Check
+    severity: INFO
+    pattern: $EXPR
+  - id: duplicated
+    languages: [javascript]
+    message: Check
+    severity: INFO
+    pattern-either:
+      - pattern: run($ITEM)
+      - pattern: run($ITEM)
+  - id: scalar-proof
+    languages: [javascript]
+    message: Check
+    severity: INFO
+    patterns:
+      - pattern: |-
+          1
+      - pattern-not: '1'
+"#,
+        )]);
+        let checks = ArtifactChecksConfig::default();
+        let path = "rules.yaml".to_owned();
+        for (category, rule) in [
+            ("performance", "semgrep-config-bare-metavariable"),
+            ("correctness", "semgrep-config-duplicate-pattern"),
+        ] {
+            let aspects = [category.to_owned()];
+            let input = ReviewInput {
+                repo_root: repo.path(),
+                source_root: repo.path(),
+                aspects: Some(&aspects),
+                audit_rust_deps: false,
+                tier4_go: false,
+                artifact_checks: &checks,
+                semgrep: None,
+                workflow_paths: None,
+            };
+            let hits = artifact_findings(
+                &input,
+                std::slice::from_ref(&path),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            );
+            let rules: Vec<_> = hits
+                .iter()
+                .filter_map(|hit| hit.source.rule_id.as_deref())
+                .collect();
+            assert_eq!(rules, [rule]);
+        }
+    }
 
     #[test]
     fn deleted_snapshot_paths_are_distinguished_from_missing_tracked_sources() {

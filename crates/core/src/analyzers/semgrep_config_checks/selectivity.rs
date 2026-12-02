@@ -232,7 +232,7 @@ mod tests {
         let parsed = document(source).unwrap();
         let mut hits = Vec::new();
         for rule in parsed.field("rules").unwrap().1.sequence() {
-            let clause = super::super::search_formula(rule).unwrap();
+            let clause = super::super::search_formula(rule, super::super::pattern_text).unwrap();
             inspect(
                 "config.yml",
                 &clause,

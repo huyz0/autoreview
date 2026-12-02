@@ -96,10 +96,15 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             if let Some(hit) = misplaced_interfile(path, rule, id_key) {
                 findings.push(hit);
             }
-            if let Some(formula) = search_formula(rule) {
-                inspect_group(path, &formula, &mut findings);
-                if let Some((_, languages)) = rule.field("languages") {
-                    selectivity::inspect(path, &formula, languages, &mut findings);
+            let formula = search_formula(rule, yaml_string);
+            if let Some(formula) = formula.as_ref() {
+                inspect_group(path, formula, &mut findings);
+            }
+            if let Some((_, languages)) = rule.field("languages") {
+                // Selectivity reads the block text without extending equality checks.
+                let formula = formula.or_else(|| search_formula(rule, pattern_text));
+                if let Some(formula) = formula.as_ref() {
+                    selectivity::inspect(path, formula, languages, &mut findings);
                 }
             }
         }
@@ -217,7 +222,7 @@ fn has_matching_formula(rule: &Node) -> bool {
         && matches!(mode, None | Some(Some("search")))
         && search_root.is_some_and(|(key, value)| match key.text() {
             Some("match") => yaml_string(value).is_some() || formula_mapping(value, true),
-            Some("pattern" | "pattern-regex") => pattern_text(value).is_some(),
+            Some("pattern" | "pattern-regex") => yaml_string(value).is_some(),
             Some("patterns" | "pattern-either") => formula_list(value, false),
             _ => false,
         })
@@ -263,7 +268,7 @@ fn formula_mapping(node: &Node, modern: bool) -> bool {
         })
 }
 
-fn search_formula(rule: &Node) -> Option<Clause<'_>> {
+fn search_formula(rule: &Node, scalar: fn(&Node) -> Option<&str>) -> Option<Clause<'_>> {
     if rule.fields().iter().any(|(key, _)| {
         matches!(
             key.text(),
@@ -285,7 +290,7 @@ fn search_formula(rule: &Node) -> Option<Clause<'_>> {
     if roots.next().is_some() {
         return None;
     }
-    Clause::parse(key, value)
+    Clause::parse(key, value, scalar)
 }
 
 struct Clause<'a> {
@@ -304,19 +309,19 @@ enum Formula<'a> {
 }
 
 impl<'a> Clause<'a> {
-    fn parse(key: &'a Node, value: &'a Node) -> Option<Self> {
+    fn parse(key: &'a Node, value: &'a Node, scalar: fn(&Node) -> Option<&str>) -> Option<Self> {
         if value.is_tagged() {
             return None;
         }
         let formula = match key.text()? {
-            "pattern" => Formula::Pattern(pattern_text(value)?),
-            "pattern-not" => Formula::Negative(pattern_text(value)?),
+            "pattern" => Formula::Pattern(scalar(value)?),
+            "pattern-not" => Formula::Negative(scalar(value)?),
             "pattern-inside" | "pattern-regex" => {
-                pattern_text(value)?;
+                scalar(value)?;
                 Formula::RangeFilter
             }
             "pattern-not-inside" | "pattern-not-regex" => {
-                pattern_text(value)?;
+                scalar(value)?;
                 Formula::RangeExclusion
             }
             "focus-metavariable" => {
@@ -343,7 +348,7 @@ impl<'a> Clause<'a> {
                         if clause.is_tagged() || key.is_merge_key() {
                             return None;
                         }
-                        Self::parse(key, value)
+                        Self::parse(key, value, scalar)
                     })
                     .collect::<Option<Vec<_>>>()?;
                 if !clauses.iter().any(Clause::is_positive)
