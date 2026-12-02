@@ -6,7 +6,7 @@ use std::{
 use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
 
-use super::{html, issue, read_snapshot_file, source_lines, Review, Rule, TOOL};
+use super::{flask, html, issue, read_snapshot_file, source_lines, Review, Rule, TOOL};
 
 pub(in crate::analyzers) const META_HTTP_EQUIV: Rule = Rule {
     id: "html-meta-http-equiv-typo",
@@ -54,6 +54,7 @@ pub fn run_html(
     parser
         .set_language(&tree_sitter_html::LANGUAGE.into())
         .context("could not load the HTML grammar")?;
+    let mut flask_projects = flask::Projects::default();
     for path in targets {
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             review.coverage.push(issue(
@@ -64,7 +65,25 @@ pub fn run_html(
             ));
             continue;
         };
-        let Some(tree) = parser.parse(&source, None) else {
+        let path_in_root = Path::new(path);
+        let has_template_syntax = flask::has_template_syntax(path_in_root, &source);
+        let masked = has_template_syntax
+            .then(|| flask::masked_document(&source))
+            .flatten();
+        if has_template_syntax
+            && masked.is_none()
+            && flask_projects.evidence(&root, path_in_root).is_some()
+        {
+            review.coverage.push(issue(
+                path,
+                "parse_failed",
+                None,
+                "Could not establish HTML structure for the Flask template",
+            ));
+            continue;
+        }
+        let markup = masked.as_deref().unwrap_or(source.as_bytes());
+        let Some(tree) = parser.parse(markup, None) else {
             review.coverage.push(issue(
                 path,
                 "parse_failed",
@@ -84,6 +103,7 @@ pub fn run_html(
         inspect(
             path,
             &source,
+            markup,
             tree.root_node(),
             correctness,
             security,
@@ -96,11 +116,14 @@ pub fn run_html(
 fn inspect(
     path: &str,
     source: &str,
+    markup: &[u8],
     root: Node<'_>,
     correctness: bool,
     security: bool,
     review: &mut Review,
 ) {
+    let unchanged =
+        |node: Node<'_>| markup[node.byte_range()] == source.as_bytes()[node.byte_range()];
     let mut cursor = root.walk();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
@@ -111,14 +134,16 @@ fn inspect(
         if node.has_error() {
             continue;
         }
-        let Some(tag) =
-            html::child(node, "tag_name").and_then(|tag| tag.utf8_text(source.as_bytes()).ok())
+        let Some(tag) = html::child(node, "tag_name")
+            .filter(|tag| unchanged(*tag))
+            .and_then(|tag| tag.utf8_text(source.as_bytes()).ok())
         else {
             continue;
         };
         if correctness && tag.eq_ignore_ascii_case("meta") {
             if let Some(name) = html::attribute_node(node, source, "https-equiv")
                 .and_then(|attribute| html::child(attribute, "attribute_name"))
+                .filter(|name| unchanged(*name))
             {
                 review.findings.push(META_HTTP_EQUIV.finding(
                     path,
@@ -131,7 +156,8 @@ fn inspect(
         if security && tag.eq_ignore_ascii_case("a") {
             if let Some(attribute) =
                 html::attribute_node(node, source, "href").filter(|attribute| {
-                    html::attribute_value(*attribute, source).is_some_and(external_http)
+                    unchanged(*attribute)
+                        && html::attribute_value(*attribute, source).is_some_and(external_http)
                 })
             {
                 review.findings.push(PLAINTEXT_LINK.finding(
@@ -191,6 +217,75 @@ fn external_http(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masks_template_syntax_without_losing_literal_html_checks() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        std::fs::create_dir(root.join("templates")).unwrap();
+        let mixed = "templates/mixed.html";
+        let broken = "templates/broken.html";
+        let unsupported = "templates/unsupported.html";
+        std::fs::write(
+            root.join("app.py"),
+            r#"from flask import Flask, render_template
+app = Flask(__name__)
+@app.get("/")
+def view():
+    return render_template("unsupported.html")
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(unsupported),
+            r#"{% trans %}<a href="http://literal.example.invalid/docs">Text</a>{% endtrans %}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(mixed),
+            r#" <meta https-equiv="refresh">
+<a href="http://literal.example.invalid/docs">Literal</a>
+<a href="http://{{host}}/docs">Dynamic</a>
+<meta https-{{ field }}="refresh">
+<input value={{ request.args.get('display') }}>
+"#,
+        )
+        .unwrap();
+        std::fs::write(root.join(broken), "<p>{{ title }}</p>\n<a href=\"unclosed").unwrap();
+        let review = run_html(
+            root,
+            &[mixed.into(), broken.into(), unsupported.into()],
+            true,
+            true,
+        )
+        .unwrap();
+        let mut findings: Vec<_> = review
+            .findings
+            .iter()
+            .map(|item| {
+                (
+                    item.location.range.start_line,
+                    item.source.rule_id.as_deref(),
+                )
+            })
+            .collect();
+        findings.sort_unstable();
+        assert_eq!(
+            findings,
+            [(1, Some(META_HTTP_EQUIV.id)), (2, Some(PLAINTEXT_LINK.id))]
+        );
+        assert_eq!(
+            review
+                .coverage
+                .iter()
+                .map(|issue| (issue.reason.as_str(), issue.path.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                ("parse_failed", Some(broken)),
+                ("parse_failed", Some(unsupported))
+            ],
+        );
+    }
 
     #[test]
     fn incomplete_html_stays_unverified_while_well_formed_tags_are_checked() {

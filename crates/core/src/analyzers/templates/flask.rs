@@ -43,6 +43,17 @@ pub(super) struct Ownership {
     standard_request: Option<[Location; 3]>,
 }
 
+pub(super) fn has_template_syntax(path: &Path, source: &str) -> bool {
+    path.components()
+        .any(|part| part.as_os_str() == "templates")
+        && ["{{", "{%", "{#"].iter().any(|tag| source.contains(tag))
+}
+
+pub(super) fn masked_document(source: &str) -> Option<Vec<u8>> {
+    let template = syntax::inspect(source)?;
+    Some(super::attributes::masked_outputs(source, &template.tags))
+}
+
 pub(super) fn is_app_path(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name == "app.py")
 }
