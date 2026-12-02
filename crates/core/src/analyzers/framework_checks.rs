@@ -148,6 +148,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::GORILLA_RULE,
         &web_cleartext::RULE,
         &web_cleartext::NODE_HTTP_RULE,
+        &web_cleartext::GOT_RULE,
+        &web_cleartext::NODE_REST_CLIENT_RULE,
         &web_cleartext::NODE_FTP_RULE,
         &web_cleartext::NODE_TELNET_RULE,
         &web_cleartext::WEBSOCKET_RULE,
@@ -337,6 +339,8 @@ pub fn review_framework_checks(
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_http(path, source, file));
+        web_findings.extend(web_cleartext::inspect_got(path, source, file));
+        web_findings.extend(web_cleartext::inspect_node_rest_client(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_transfer(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));

@@ -9,9 +9,15 @@ use super::web::node_calls::{
 };
 use super::{children, descendants, location, Rule};
 
+mod got;
 mod node_http;
+mod node_rest_client;
 mod node_transfer;
+pub(super) use got::{inspect as inspect_got, RULE as GOT_RULE};
 pub(super) use node_http::{inspect as inspect_node_http, RULE as NODE_HTTP_RULE};
+pub(super) use node_rest_client::{
+    inspect as inspect_node_rest_client, RULE as NODE_REST_CLIENT_RULE,
+};
 pub(super) use node_transfer::{
     inspect as inspect_node_transfer, FTP_RULE as NODE_FTP_RULE, TELNET_RULE as NODE_TELNET_RULE,
 };

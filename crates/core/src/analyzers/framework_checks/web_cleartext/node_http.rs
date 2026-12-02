@@ -260,7 +260,7 @@ fn destination<'tree>(
     remote_option_host(host?, port).then_some(options)
 }
 
-fn standard_authority(url: &str) -> bool {
+pub(super) fn standard_authority(url: &str) -> bool {
     let Some((_, rest)) = url.trim().split_once("://") else {
         return false;
     };

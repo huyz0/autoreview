@@ -63,8 +63,20 @@ pub(in crate::analyzers::framework_checks) fn inspect(
                 return None;
             }
             let binding = calls.unique_reference_binding(receiver)?;
+            if writes.member_changed(binding, |name| name == "connect") {
+                return None;
+            }
+            let parent = call.parent()?;
+            let statement = if parent.kind() == "await_expression" {
+                parent.parent()?
+            } else {
+                parent
+            };
+            if statement.kind() != "expression_statement" {
+                return None;
+            }
             let constructor =
-                adjacent_constructor(call, binding, receiver, options, &calls, &writes)?;
+                adjacent_constructor(statement, receiver, Some(options), &calls, &writes)?;
             let (rule, is_ftp) = match calls.stable_api_method(constructor, MODULES, &writes)? {
                 ("ftp", "default") if ftp => (&FTP_RULE, true),
                 ("telnet-client", "Telnet") if telnet => (&TELNET_RULE, false),
@@ -86,7 +98,7 @@ pub(in crate::analyzers::framework_checks) fn inspect(
         .collect()
 }
 
-fn transport_unmodified<'tree>(
+pub(super) fn transport_unmodified<'tree>(
     root: Node<'tree>,
     calls: &NodeCalls<'tree, '_>,
     writes: &BindingWrites<'_>,
@@ -102,17 +114,14 @@ fn transport_unmodified<'tree>(
         .any(|call| reflective_export_write(call, calls, writes, source, modules))
 }
 
-fn adjacent_constructor<'tree>(
-    call: Node<'tree>,
-    binding: Node<'tree>,
+pub(super) fn adjacent_constructor<'tree>(
+    statement: Node<'tree>,
     receiver: Node<'tree>,
-    options: Node<'tree>,
+    options: Option<Node<'tree>>,
     calls: &NodeCalls<'tree, '_>,
     writes: &BindingWrites<'_>,
 ) -> Option<Node<'tree>> {
-    if writes.member_changed(binding, |name| name == "connect") {
-        return None;
-    }
+    let binding = calls.unique_reference_binding(receiver)?;
     let constructor = unparenthesized(calls.stable_initializer(receiver, writes)?)?;
     if constructor.kind() != "new_expression"
         || children(constructor.child_by_field_name("arguments")?).any(|arg| !arg.is_extra())
@@ -127,21 +136,12 @@ fn adjacent_constructor<'tree>(
     {
         return None;
     }
-    let parent = call.parent()?;
-    let statement = if parent.kind() == "await_expression" {
-        parent.parent()?
-    } else {
-        parent
-    };
-    if statement.kind() != "expression_statement" {
-        return None;
-    }
     let previous = std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
         .find(|node| !node.is_extra())?;
     if declaration == previous {
         return Some(constructor);
     }
-    let options_binding = options.parent()?;
+    let options_binding = options?.parent()?;
     if options_binding.kind() != "variable_declarator"
         || options_binding.parent()? != previous
         || children(previous)

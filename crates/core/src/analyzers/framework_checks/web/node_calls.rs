@@ -346,6 +346,21 @@ impl<'t, 's> NodeCalls<'t, 's> {
         imports_from(self.root, self.source, specifier).filter(|import| !has_type_modifier(*import))
     }
 
+    pub fn esm_default_import(&self, reference: Node<'t>, module: &str) -> Option<Node<'t>> {
+        let binding = self.unique_reference_binding(reference)?;
+        let imported = binding
+            .parent()
+            .filter(|parent| parent.kind() == "import_specifier")
+            .unwrap_or(binding);
+        if imported_name(imported, self.source) != Some(("default", text(binding, self.source))) {
+            return None;
+        }
+        let declaration = std::iter::successors(binding.parent(), Node::parent)
+            .find(|node| node.kind() == "import_statement")?;
+        self.runtime_imports(module)
+            .find(|statement| *statement == declaration)
+    }
+
     pub fn unshadowed(&self, identifier: Node<'t>) -> bool {
         let name = text(identifier, self.source);
         matches!(
