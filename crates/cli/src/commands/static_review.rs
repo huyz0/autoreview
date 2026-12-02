@@ -254,6 +254,7 @@ fn artifact_findings(
         findings.extend(autoreview_core::analyzers::semgrep_config_checks::run(
             root, paths,
         ));
+        findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
     }
     if input.wants("security") || input.wants("correctness") {
         use autoreview_core::analyzers::templates;

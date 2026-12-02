@@ -1385,6 +1385,9 @@ semgrep-config-duplicate-pattern: >-
 semgrep-config-interfile-under-metadata: >-
   For a rule that needs cross-file analysis, set options.interfile to true and
   select a Semgrep engine that supports cross-file analysis.
+hugo-base-url-missing-scheme-or-host: >-
+  Set the site's baseURL to an absolute address with a scheme and host.
+  Check which environment or command-line settings apply to the build.
 semgrep-config-single-child-group: >-
   Use the group's single plain pattern directly at the same formula level.
 pnpm-exotic-subdependencies-allowed: >-

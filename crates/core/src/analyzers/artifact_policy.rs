@@ -245,6 +245,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(super::ocaml::RULES)
     .chain(super::bash::RULES)
     .chain(super::semgrep_config_checks::RULES)
+    .chain([&super::hugo::BASE_URL])
     .chain(super::pnpm_workspace::RULES)
 }
 

@@ -21,6 +21,7 @@ pub mod duplication;
 pub mod framework_checks;
 pub mod gitleaks;
 pub mod golangci_lint;
+pub mod hugo;
 pub mod kubernetes;
 pub mod locale_catalogs;
 mod marked_yaml;
