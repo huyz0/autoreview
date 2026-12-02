@@ -11,6 +11,7 @@ use autoreview_schema::{
 };
 
 use super::super::history::{history_dir_for, hostname};
+use super::super::static_review::CredentialRedaction;
 use super::{model::ModelReview, ReviewRun, StaticFindings};
 
 struct RunIdentity {
@@ -36,7 +37,7 @@ pub(super) fn finish(
         &history,
         &identity,
         &mut findings,
-        static_results.credential_redaction.as_ref(),
+        &static_results.credential_redaction,
     ) {
         Ok(issues) => {
             for issue in issues {
@@ -168,7 +169,7 @@ fn collect_shadow_rules(
     history: &Path,
     identity: &RunIdentity,
     result: &mut DedupeResult,
-    credential_redaction: Option<&autoreview_core::analyzers::gitleaks::Review>,
+    credential_redaction: &CredentialRedaction,
 ) -> anyhow::Result<Vec<AnalysisCoverageIssue>> {
     let shadow =
         autoreview_core::analyzers::shadow_rules::run_shadow_rules_for_snapshot_with_coverage(
@@ -206,7 +207,7 @@ fn record_shadow_matches(
     identity: &RunIdentity,
     shadow: Vec<ShadowFinding>,
     result: &mut DedupeResult,
-    credential_redaction: Option<&autoreview_core::analyzers::gitleaks::Review>,
+    credential_redaction: &CredentialRedaction,
 ) -> HashSet<String> {
     let originals = result
         .findings
@@ -234,9 +235,7 @@ fn record_shadow_matches(
         .filter(|match_| run.in_scope(&match_.finding))
         .map(|mut match_| {
             statuses.insert(match_.rule_id, match_.status);
-            if let Some(scan) = credential_redaction {
-                scan.redact_excerpts(std::slice::from_mut(&mut match_.finding));
-            }
+            credential_redaction.redact_excerpts(std::slice::from_mut(&mut match_.finding));
             match_.finding
         })
         .collect();

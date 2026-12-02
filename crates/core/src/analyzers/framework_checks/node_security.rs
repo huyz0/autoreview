@@ -1,8 +1,11 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::web::node_calls::{property, string_literal, NodeCalls};
-use super::{children, descendants, location, Rule};
+use super::super::sensitive_excerpts::SensitiveExcerpts;
+use super::web::node_calls::{
+    literal_property, property, string_literal, BindingWrites, NodeCalls,
+};
+use super::{children, descendants, location, text, Rule};
 
 const VERIFY_EXPIRATION: Rule = Rule {
     id: "node-jwt-ignores-expiration",
@@ -32,6 +35,21 @@ const COOKIE_HTTP_ONLY: Rule = Rule {
     message: "This Express session middleware explicitly disables the HttpOnly flag. Keep HttpOnly enabled so browser scripts cannot directly read the session cookie.",
     reference: "https://expressjs.com/en/resources/middleware/session/#cookiehttponly",
     ..COOKIE_SECURE
+};
+const SESSION_SECRET: Rule = Rule {
+    id: "express-session-hardcoded-secret",
+    category: "security",
+    subcategories: &["auth.credentials"],
+    title: "Express session uses a hardcoded signing secret",
+    message: "Load the session signing secret from a configured secret source and rotate the secret committed to source.",
+    reference: "https://expressjs.com/en/resources/middleware/session/#secret",
+};
+const JWT_SECRET: Rule = Rule {
+    id: "express-jwt-hardcoded-secret",
+    title: "Express JWT uses a hardcoded symmetric verification secret",
+    message: "Load the shared JWT verification secret from a configured secret source and rotate it with the issuer.",
+    reference: "https://github.com/auth0/express-jwt#required-parameters",
+    ..SESSION_SECRET
 };
 const ECB: Rule = Rule {
     id: "node-aes-ecb-encryption",
@@ -71,11 +89,14 @@ pub(super) const RULES: &[&Rule] = &[
     &VERIFY_NOT_BEFORE,
     &COOKIE_SECURE,
     &COOKIE_HTTP_ONLY,
+    &SESSION_SECRET,
+    &JWT_SECRET,
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
     &SPAWN_SHELL,
 ];
+const SECRET_MODULES: &[&str] = &["express-session", "express-jwt"];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
     "express-session",
@@ -86,17 +107,29 @@ const MODULES: &[&str] = &[
     "child_process",
 ];
 
-pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if !MODULES.iter().any(|module| source.contains(module)) {
+pub(super) fn inspect(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    sensitive: &mut SensitiveExcerpts,
+) -> Vec<AgentFinding> {
+    let inspect_secrets = SECRET_MODULES.iter().any(|module| source.contains(module));
+    if !inspect_secrets && !MODULES.iter().any(|module| source.contains(module)) {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
+    let writes = inspect_secrets.then(|| BindingWrites::new(root, &calls, SECRET_MODULES));
     let mut findings = Vec::new();
     for call in descendants(root).filter(|node| node.kind() == "call_expression") {
+        let site = CallSite { path, source, call };
+        if let Some(writes) = &writes {
+            if let Some(finding) = site.express_secret(&calls, writes, sensitive) {
+                findings.push(finding);
+            }
+        }
         let Some(api) = calls.resolve(call, MODULES) else {
             continue;
         };
-        let site = CallSite { path, source, call };
         match api {
             ("jsonwebtoken", "verify") => {
                 let Some(options) =
@@ -179,6 +212,69 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     findings
 }
 
+fn secret_options<'t>(
+    calls: &NodeCalls<'t, '_>,
+    writes: &BindingWrites<'_>,
+    argument: Node<'t>,
+    source: &str,
+) -> Option<Node<'t>> {
+    if argument.kind() == "object" {
+        return Some(argument);
+    }
+    let binding = calls.unique_binding(argument)?;
+    let object = calls.stable_initializer(argument, writes)?;
+    if object.kind() != "object" || writes.member_changed(binding, |_| true) {
+        return None;
+    }
+    let scope = calls.binding_scope(argument)?;
+    let name = text(argument, source);
+    let escapes = descendants(scope).any(|reference| {
+        if matches!(
+            reference.kind(),
+            "identifier" | "shorthand_property_identifier"
+        ) && text(reference, source) == name
+            && reference != argument
+            && reference != binding
+        {
+            return !reference.parent().is_some_and(|parent| {
+                parent.kind() == "member_expression"
+                    && parent.child_by_field_name("object") == Some(reference)
+                    && parent
+                        .child_by_field_name("property")
+                        .is_some_and(|property| text(property, source) == "secret")
+            });
+        }
+        false
+    });
+    (!escapes).then_some(object)
+}
+
+fn uses_symmetric_jwt_algorithms(value: Node<'_>, source: &str) -> bool {
+    if value.kind() != "array" {
+        return false;
+    }
+    let mut expect_item = true;
+    let mut found = false;
+    let mut cursor = value.walk();
+    for part in value.children(&mut cursor) {
+        match part.kind() {
+            "[" | "]" | "comment" => {}
+            "," if !expect_item => expect_item = true,
+            _ if expect_item
+                && matches!(
+                    string_literal(part, source),
+                    Some("HS256" | "HS384" | "HS512")
+                ) =>
+            {
+                expect_item = false;
+                found = true;
+            }
+            _ => return false,
+        }
+    }
+    found
+}
+
 fn session_options<'t>(
     calls: &NodeCalls<'t, '_>,
     call: Node<'t>,
@@ -200,13 +296,20 @@ fn argument(call: Node<'_>, index: usize) -> Option<Node<'_>> {
         .nth(index)
 }
 
-fn constant_literal<'t>(calls: &NodeCalls<'t, '_>, mut value: Node<'t>) -> Option<Node<'t>> {
+fn constant_literal<'t>(calls: &NodeCalls<'t, '_>, value: Node<'t>) -> Option<Node<'t>> {
+    resolve_scalar(value, |binding| calls.const_initializer(binding))
+}
+
+fn resolve_scalar<'t>(
+    mut value: Node<'t>,
+    initializer: impl Fn(Node<'t>) -> Option<Node<'t>>,
+) -> Option<Node<'t>> {
     for _ in 0..16 {
         value = match value.kind() {
             "parenthesized_expression" | "as_expression" | "satisfies_expression" => {
                 children(value).find(|node| node.kind() != "comment")?
             }
-            "identifier" => calls.const_initializer(value)?,
+            "identifier" | "shorthand_property_identifier" => initializer(value)?,
             _ => return Some(value),
         };
     }
@@ -227,7 +330,64 @@ struct CallSite<'tree, 'source> {
     call: Node<'tree>,
 }
 
-impl CallSite<'_, '_> {
+impl<'t> CallSite<'t, '_> {
+    fn express_secret(
+        &self,
+        calls: &NodeCalls<'t, '_>,
+        writes: &BindingWrites<'_>,
+        sensitive: &mut SensitiveExcerpts,
+    ) -> Option<AgentFinding> {
+        let (module, export) = calls.stable_api_method(self.call, SECRET_MODULES, writes)?;
+        let options = secret_options(calls, writes, argument(self.call, 0)?, self.source)?;
+        if children(options).any(|member| member.kind() == "method_definition") {
+            return None;
+        }
+        let rule = match (module, export) {
+            ("express-session", "default") => &SESSION_SECRET,
+            ("express-jwt", "default" | "expressjwt") => {
+                if literal_property(options, "getToken", self.source)?.is_some() {
+                    return None;
+                }
+                match literal_property(options, "algorithms", self.source)? {
+                    None if export == "default" => {}
+                    Some(value) if uses_symmetric_jwt_algorithms(value, self.source) => {}
+                    _ => return None,
+                }
+                &JWT_SECRET
+            }
+            _ => return None,
+        };
+        let secret = literal_property(options, "secret", self.source)??;
+        let literal = resolve_scalar(secret, |binding| calls.stable_initializer(binding, writes))?;
+        let value = string_literal(literal, self.source)?;
+        let value = value.trim();
+        if value.is_empty()
+            || module == "express-jwt"
+                && (value.contains("-----BEGIN ")
+                    || value.starts_with("ssh-")
+                    || value.starts_with("ecdsa-sha2-")
+                    || value.starts_with("sk-ssh-")
+                    || value.starts_with("sk-ecdsa-"))
+        {
+            return None;
+        }
+        let origin = location(self.path, literal, self.source);
+        sensitive.add(self.path, origin.range);
+        let anchor = if module == "express-session" {
+            property(options, "secret", self.source)?.0
+        } else {
+            self.call
+        };
+        let mut finding = self.finding(rule, anchor, "CWE-798");
+        if let Some(related) = &mut finding.related_locations {
+            related.push(origin);
+            if module == "express-jwt" && !self.call.byte_range().contains(&options.start_byte()) {
+                related.push(location(self.path, options, self.source));
+            }
+        }
+        Some(finding)
+    }
+
     fn hardcoded_hmac(&self, key: Node<'_>, literal: Node<'_>) -> AgentFinding {
         let mut finding = self.finding(&HARDCODED_HMAC, key, "CWE-798");
         finding.location.snippet = "[HMAC key redacted]".into();

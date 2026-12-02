@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
+use autoreview_core::analyzers::framework_checks::{review_framework_checks, FrameworkReview};
 use autoreview_core::analyzers::gitleaks;
 use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
 use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, ResolvedRulePack};
@@ -30,7 +31,21 @@ pub(super) struct Collected {
     pub findings: Vec<AgentFinding>,
     pub warnings: Vec<String>,
     pub coverage: Vec<AnalysisCoverageIssue>,
-    pub credential_redaction: Option<gitleaks::Review>,
+    pub credential_redaction: CredentialRedaction,
+}
+
+pub(super) struct CredentialRedaction {
+    framework: FrameworkReview,
+    gitleaks: Option<gitleaks::Review>,
+}
+
+impl CredentialRedaction {
+    pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
+        self.framework.redact_excerpts(findings);
+        if let Some(scan) = &self.gitleaks {
+            scan.redact_excerpts(findings);
+        }
+    }
 }
 
 pub(super) fn collect(
@@ -177,7 +192,14 @@ pub(super) fn collect(
             format!("Kubernetes checks failed: {error:#}"),
         ),
     }
-    let mut credential_redaction = None;
+    let mut framework = review_framework_checks(
+        input.source_root,
+        changed_files,
+        &input.artifact_checks.java_servlet_session_cookie_names,
+    );
+    framework.redact_excerpts(&mut findings);
+    findings.append(&mut framework.findings);
+    let mut gitleaks_redaction = None;
     if input.artifact_checks.gitleaks && input.wants("security") {
         match gitleaks::run(input.repo_root, input.source_root, changed_files) {
             Ok(mut scan) => {
@@ -187,7 +209,7 @@ pub(super) fn collect(
                     record_warning(&mut warnings, issue.detail.clone());
                     coverage.push(issue);
                 }
-                credential_redaction = Some(scan);
+                gitleaks_redaction = Some(scan);
             }
             Err(error) => record_tool_issue(
                 &mut warnings,
@@ -202,7 +224,10 @@ pub(super) fn collect(
         findings,
         warnings,
         coverage,
-        credential_redaction,
+        credential_redaction: CredentialRedaction {
+            framework,
+            gitleaks: gitleaks_redaction,
+        },
     }
 }
 
@@ -832,13 +857,6 @@ fn cross_file(
         record_warning(warnings, format!("{location}{rule}: {}", issue.detail));
         coverage.push(issue);
     }
-    findings.extend(
-        autoreview_core::analyzers::framework_checks::run_framework_checks_with_cookie_names(
-            source_root,
-            changed_files,
-            &input.artifact_checks.java_servlet_session_cookie_names,
-        ),
-    );
     findings.extend(autoreview_core::run_divergent_change_check(
         source_root,
         changed_files,

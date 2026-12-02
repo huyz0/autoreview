@@ -54,7 +54,7 @@ pub(super) fn named_imports<'t, 's>(
 pub(super) fn run(
     root: &Path,
     paths: &[String],
-    check: impl Fn(&str, &str, Node<'_>) -> Vec<AgentFinding>,
+    mut check: impl FnMut(&str, &str, Node<'_>) -> Vec<AgentFinding>,
 ) -> Vec<AgentFinding> {
     super::run_sources(
         root,

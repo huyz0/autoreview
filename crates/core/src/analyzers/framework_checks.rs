@@ -201,6 +201,27 @@ pub fn run_framework_checks_with_cookie_names(
     changed: &[String],
     java_servlet_session_cookie_names: &[String],
 ) -> Vec<AgentFinding> {
+    review_framework_checks(root, changed, java_servlet_session_cookie_names).findings
+}
+
+#[derive(Default)]
+pub struct FrameworkReview {
+    pub findings: Vec<AgentFinding>,
+    sensitive: super::sensitive_excerpts::SensitiveExcerpts,
+}
+
+impl FrameworkReview {
+    pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
+        self.sensitive.redact_details(findings);
+    }
+}
+
+pub fn review_framework_checks(
+    root: &Path,
+    changed: &[String],
+    java_servlet_session_cookie_names: &[String],
+) -> FrameworkReview {
+    let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut findings = go_cancel::run(root, changed);
     findings.extend(java::run_with_cookie_names(
         root,
@@ -231,7 +252,7 @@ pub fn run_framework_checks_with_cookie_names(
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
         web_findings.extend(testing_library::inspect(root, path, source, file));
-        web_findings.extend(node_security::inspect(path, source, file));
+        web_findings.extend(node_security::inspect(path, source, file, &mut sensitive));
         web_findings.extend(node_tls::inspect(path, source, file));
         web_findings.extend(web::grpc::inspect(path, source, file));
         web_findings.extend(node_zlib::inspect(path, source, file));
@@ -246,7 +267,11 @@ pub fn run_framework_checks_with_cookie_names(
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));
-    findings
+    sensitive.redact(&mut findings);
+    FrameworkReview {
+        findings,
+        sensitive,
+    }
 }
 
 struct Rule {
@@ -308,7 +333,7 @@ fn run_sources(
     root: &Path,
     paths: &[String],
     accepts: impl Fn(autoreview_langsupport::Language) -> bool,
-    check: impl Fn(&str, &str, Node<'_>, autoreview_langsupport::Language) -> Vec<AgentFinding>,
+    mut check: impl FnMut(&str, &str, Node<'_>, autoreview_langsupport::Language) -> Vec<AgentFinding>,
 ) -> Vec<AgentFinding> {
     let Ok(root) = root.canonicalize() else {
         return Vec::new();

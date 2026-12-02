@@ -4004,6 +4004,74 @@ func shadowed(reader *archives.Reader, other similar, root string) {
 }
 
 #[test]
+fn express_signing_secrets_resolve_stable_bindings_and_redact_related_findings() {
+    let source = r#"
+import session from "express-session";
+import { expressjwt } from "express-jwt";
+const legacy = require("express-jwt");
+let options = { secret: "fixture-session-object-never-echo" }; // session
+const exposed = options.secret;
+session(options);
+let key = "fixture-session-binding-never-echo";
+session({ secret: key, cookie: { secure: false } }); // session
+session({ secret: "fixture-overlapping-never-echo", cookie: { httpOnly: false } }); // session
+legacy({ secret: "fixture-jwt-legacy-never-echo" }); // jwt
+const verifyKey = ("fixture-jwt-modern-never-echo" as const);
+expressjwt({ secret: verifyKey, algorithms: ["HS256", "HS512"] }); // jwt
+expressjwt({ secret: process.env.JWT_KEY, algorithms: ["HS256"] });
+expressjwt({ secret: "ordinary-string", algorithms: ["RS256"] });
+expressjwt({ secret: "ordinary-string", algorithms: ["HS256", "RS256"] });
+expressjwt({ secret: "ordinary-string", algorithms: [, "HS256"] });
+expressjwt({ secret: "ordinary-string", algorithms: configuredAlgorithms });
+expressjwt({ secret: "ordinary-string" });
+legacy({ secret: "-----BEGIN PUBLIC KEY-----" });
+legacy({ secret: "ordinary-string", ...config });
+legacy({ secret: "ordinary-string", secret: config.secret });
+expressjwt({ secret: "ordinary-string", algorithms: ["HS256"], getToken: tokenProvider });
+session({ secret: "ordinary-string", get cookie() { return configuredCookie(); } });
+let changed = "ordinary-string";
+changed = config.secret;
+session({ secret: changed });
+const escaped = { secret: "ordinary-string" };
+configure(escaped);
+session(escaped);
+const late = { secret: "ordinary-string", algorithms: ["HS256"] };
+expressjwt(late);
+late.secret = process.env.JWT_KEY;
+function unrelated(session) { session({ secret: "ordinary-string" }); }
+"#;
+    let found = scan(&[("auth.ts", source)], &["auth.ts"]);
+    for (id, marker) in [
+        ("express-session-hardcoded-secret", "// session"),
+        ("express-jwt-hardcoded-secret", "// jwt"),
+    ] {
+        let mut actual: Vec<_> = found
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+            .map(|finding| finding.location.range.start_line)
+            .collect();
+        actual.sort_unstable();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| line.ends_with(marker).then_some(index as u32 + 1))
+            .collect();
+        assert_eq!(actual, expected, "{id}");
+    }
+    for id in [
+        "express-session-cookie-without-secure",
+        "express-session-cookie-without-http-only",
+    ] {
+        assert!(found
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref() == Some(id)));
+    }
+    assert!(!serde_json::to_string(&found)
+        .unwrap()
+        .contains("never-echo"));
+}
+
+#[test]
 fn node_crypto_and_spawn_checks_resolve_aliases_and_keep_secrets_out_of_evidence() {
     let source = r#"
 import crypto from "node:crypto";

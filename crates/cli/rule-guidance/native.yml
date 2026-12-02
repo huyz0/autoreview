@@ -449,6 +449,12 @@ node-child-process-spawn-with-shell: >-
 node-hmac-hardcoded-key: >-
   Read a signing key from a configured secret store and rotate a key that appeared
   in source control. Keep key values out of logs and review findings.
+express-session-hardcoded-secret: >-
+  Load the session signing secret from a configured secret store. Rotate any secret
+  committed to source and review the impact on active sessions.
+express-jwt-hardcoded-secret: >-
+  Load the shared verification secret from a configured secret store. Coordinate
+  rotation with the token issuer.
 node-legacy-cipher-with-derived-iv: >-
   Derive the key independently from the IV. Use createCipheriv or createDecipheriv
   with an explicit nonce and review the format migration for existing encrypted data.

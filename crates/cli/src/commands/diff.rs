@@ -107,7 +107,7 @@ struct StaticFindings {
     suppressed: Vec<SuppressedFinding>,
     warnings: Vec<String>,
     coverage: Vec<autoreview_schema::AnalysisCoverageIssue>,
-    credential_redaction: Option<autoreview_core::analyzers::gitleaks::Review>,
+    credential_redaction: super::static_review::CredentialRedaction,
 }
 
 pub fn run_diff(options: DiffCommandOptions) -> anyhow::Result<()> {
@@ -275,9 +275,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     append_postgres_required_columns(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_openapi_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
-    if let Some(scan) = &credential_redaction {
-        scan.redact_excerpts(&mut diff_findings);
-    }
+    credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
         if baseline
             .as_ref()
