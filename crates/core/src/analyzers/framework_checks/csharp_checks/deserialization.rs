@@ -5,10 +5,12 @@ use tree_sitter::Node;
 
 use super::{
     binding_initializer, binding_type, children, descendants, expression_field, identifier,
-    local_receiver, location, member_owner, names::Names, sole_child, strip_parens, Rule,
+    local_receiver, location, member_owner, names::Names, sole_child, strip_parens, text, Rule,
 };
 
 mod fastjson;
+mod fspickler;
+mod newtonsoft;
 
 const WEB: &str = "System.Web.Script.Serialization";
 const SOAP: &str = "System.Runtime.Serialization.Formatters.Soap";
@@ -42,11 +44,13 @@ const FULL_TYPE_FILTER: Rule = Rule {
     ..SOAP_FORMATTER
 };
 
-pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 4] = [
+pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 6] = [
     &SOAP_FORMATTER,
     &SIMPLE_TYPE_RESOLVER,
     &FULL_TYPE_FILTER,
     &fastjson::RULE,
+    &fspickler::RULE,
+    &newtonsoft::RULE,
 ];
 
 pub(super) fn inspect(
@@ -56,6 +60,8 @@ pub(super) fn inspect(
     syntax: Node<'_>,
 ) -> Vec<AgentFinding> {
     let mut hits = fastjson::inspect(workspace, path, source, syntax);
+    hits.extend(fspickler::inspect(workspace, path, source, syntax));
+    hits.extend(newtonsoft::inspect(workspace, path, source, syntax));
     let context =
         |namespace| Names::in_directory(namespace, workspace, Path::new(path), syntax, source);
     if source.contains("SoapFormatter") {
@@ -185,10 +191,29 @@ fn argument_value<'tree>(
         .map(strip_parens)
 }
 
+fn string_input(value: Node<'_>, source: &str) -> bool {
+    value.kind() == "string_literal"
+        || local_receiver(value, source)
+            .and_then(binding_type)
+            .is_some_and(|ty| ty.kind() == "predefined_type" && text(ty, source) == "string")
+}
+
 fn no_arguments(creation: Node<'_>) -> bool {
     creation
         .child_by_field_name("arguments")
         .is_none_or(|arguments| !children(arguments).any(|node| node.kind() == "argument"))
+}
+
+fn generic_method(name: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+    if name.kind() != "generic_name" {
+        return None;
+    }
+    let mut parts = children(name).filter(|part| !part.is_extra());
+    let method = parts.next()?;
+    let arguments = parts
+        .next()
+        .filter(|part| part.kind() == "type_argument_list")?;
+    Some((method, sole_child(arguments)?))
 }
 
 fn adjacent_local_value<'tree>(

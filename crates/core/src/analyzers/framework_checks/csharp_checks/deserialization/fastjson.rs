@@ -3,10 +3,8 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{
-    binding_type, children, descendants, identifier, local_receiver, names::Names, text,
-};
-use super::{argument_value, hit, no_arguments, Rule};
+use super::super::{children, descendants, identifier, names::Names, text};
+use super::{argument_value, generic_method, hit, no_arguments, string_input, Rule};
 
 const NAMESPACE: &str = "fastJSON";
 
@@ -39,15 +37,7 @@ pub(super) fn inspect(
             }
             let name = callee.child_by_field_name("name")?;
             let method = if name.kind() == "generic_name" {
-                let mut parts = children(name).filter(|node| !node.is_extra());
-                let method = parts.next()?;
-                let types = parts
-                    .next()
-                    .filter(|node| node.kind() == "type_argument_list")?;
-                if children(types).filter(|node| !node.is_extra()).count() != 1 {
-                    return None;
-                }
-                method
+                generic_method(name)?.0
             } else {
                 name
             };
@@ -60,7 +50,7 @@ pub(super) fn inspect(
             let list = call.child_by_field_name("arguments")?;
             let mut args = children(list).filter(|arg| arg.kind() == "argument");
             let json = argument_value(args.next()?, "json", source)?;
-            if !is_string_value(json, source) {
+            if !string_input(json, source) {
                 return None;
             }
             let options = argument_value(args.next()?, "param", source)?;
@@ -87,11 +77,4 @@ pub(super) fn inspect(
             ))
         })
         .collect()
-}
-
-fn is_string_value(node: Node<'_>, source: &str) -> bool {
-    node.kind() == "string_literal"
-        || local_receiver(node, source)
-            .and_then(binding_type)
-            .is_some_and(|ty| ty.kind() == "predefined_type" && text(ty, source) == "string")
 }

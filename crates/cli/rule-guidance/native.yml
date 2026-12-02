@@ -1734,6 +1734,12 @@ csharp-remoting-full-type-filter: >-
   only expected data types.
 csharp-fastjson-disabled-type-checking: >-
   Keep list type checking enabled or migrate to an explicit-type serializer.
+csharp-fspickler-unrestricted-object-read: >-
+  Disable subtype resolution for fixed data types or move the read to a
+  serializer with an explicit set of data types.
+csharp-newtonsoft-type-names-without-binder: >-
+  Use TypeNameHandling.None for untrusted data or an explicit allowlist
+  for types used in deserialization.
 semgrep-config-interfile-under-metadata: >-
   For a rule that needs cross-file analysis, set options.interfile to true and
   select a Semgrep engine that supports cross-file analysis.
