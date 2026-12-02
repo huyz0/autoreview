@@ -380,31 +380,39 @@ fn artifact_findings(
         }
         findings.extend(autoreview_core::run_workflow_security(root, paths, checks));
     }
+    if input.wants("correctness") || input.wants("performance") {
+        let ocaml_paths = paths
+            .iter()
+            .filter(|path| {
+                autoreview_core::analyzers::ocaml::is_target(path)
+                    && !deleted_in_snapshot(root, path)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        match autoreview_core::analyzers::ocaml::run(root, &ocaml_paths) {
+            Ok(review) => {
+                findings.extend(
+                    review
+                        .findings
+                        .into_iter()
+                        .filter(|finding| input.wants(&finding.category)),
+                );
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-ocaml",
+                "parser_unavailable",
+                format!("OCaml syntax checks failed: {error:#}"),
+            ),
+        }
+    }
     if !input.wants("correctness") {
         return findings;
-    }
-    let ocaml_paths = paths
-        .iter()
-        .filter(|path| {
-            autoreview_core::analyzers::ocaml::is_target(path) && !deleted_in_snapshot(root, path)
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    match autoreview_core::analyzers::ocaml::run(root, &ocaml_paths) {
-        Ok(review) => {
-            findings.extend(review.findings);
-            for issue in review.coverage {
-                record_warning(warnings, issue.detail.clone());
-                coverage.push(issue);
-            }
-        }
-        Err(error) => record_tool_issue(
-            warnings,
-            coverage,
-            "autoreview-ocaml",
-            "parser_unavailable",
-            format!("OCaml syntax checks failed: {error:#}"),
-        ),
     }
     if checks.github_actions_workflow_contracts {
         match autoreview_core::run_workflow_contracts(root, input.workflow_paths.unwrap_or(paths)) {

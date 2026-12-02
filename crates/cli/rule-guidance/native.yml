@@ -788,6 +788,9 @@ ocaml-integer-self-equality: >-
 ocaml-integer-self-compare: >-
   Check which integers the comparison should use. With identical pure operands
   the result is always zero.
+ocaml-list-length-used-for-emptiness: >-
+  If the list is finite, use an emptiness test that evaluates the operand once.
+  A list can be cyclic, in which case traversing it has different termination behavior.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

@@ -33,6 +33,14 @@ const SELF_COMPARE: Rule = Rule {
     title: "Comparing an integer expression with itself always returns zero",
     ..BOOLEAN
 };
+const LIST_EMPTINESS: Rule = Rule {
+    id: "ocaml-list-length-used-for-emptiness",
+    category: "performance",
+    subcategory: "performance.collections",
+    title: "List length is computed only to test emptiness",
+    reference: "https://ocaml.org/manual/5.3/api/List.html",
+    ..BOOLEAN
+};
 const UNIT_ELSE: Rule = Rule {
     id: "ocaml-useless-unit-else",
     title: "Explicit unit else branch is redundant",
@@ -66,11 +74,12 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 10] = [
+pub(super) const RULES: [&Rule; 11] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
     &SELF_COMPARE,
+    &LIST_EMPTINESS,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -157,6 +166,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let mut rebound = HashSet::new();
     let mut compare_rebound = false;
     let mut modules_rebound = HashSet::new();
+    let mut recursive_values = HashSet::new();
     for node in descendants(root) {
         match node.kind() {
             "open_module" | "include_module" | "local_open_expression" => reopened = true,
@@ -190,6 +200,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
             {
                 modules_rebound.insert(text(node, source));
             }
+            "value_definition" => recursive_values.extend(recursive_bindings(node, source)),
             _ => {}
         }
     }
@@ -219,7 +230,9 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                 } else {
                     None
                 };
-                self_equality.or(comparison).or_else(|| {
+                let emptiness =
+                    list_emptiness(node, source, standard, &modules_rebound, &recursive_values);
+                self_equality.or(comparison).or(emptiness).or_else(|| {
                     if update {
                         reference_update(node, source)
                     } else {
@@ -245,6 +258,67 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
 }
 
 type Hit = (&'static Rule, &'static str);
+
+fn recursive_bindings<'a>(definition: Node<'_>, source: &'a str) -> Vec<&'a str> {
+    if !definition
+        .children(&mut definition.walk())
+        .any(|child| child.kind() == "rec")
+    {
+        return Vec::new();
+    }
+    parts(definition)
+        .filter(|binding| binding.kind() == "let_binding" && parts(*binding).count() == 2)
+        .filter_map(|binding| binding.child_by_field_name("pattern"))
+        .filter(|binding| binding.kind() == "value_name")
+        .map(|binding| text(binding, source))
+        .collect()
+}
+
+fn list_emptiness(
+    node: Node<'_>,
+    source: &str,
+    standard: impl Fn(&[&str]) -> bool,
+    modules_rebound: &HashSet<&str>,
+    recursive_values: &HashSet<&str>,
+) -> Option<Hit> {
+    let operator = field(node, "operator", source)?;
+    if !matches!(operator, "=" | "<>" | ">" | "<" | "<=" | ">=") || !standard(&[operator]) {
+        return None;
+    }
+    let left = strip_parentheses(node.child_by_field_name("left")?);
+    let right = strip_parentheses(node.child_by_field_name("right")?);
+    let zero = |value: Node<'_>| value.kind() == "number" && text(value, source) == "0";
+    let call = if zero(right) && matches!(operator, "=" | "<>" | ">" | "<=") {
+        left
+    } else if zero(left) && matches!(operator, "=" | "<>" | "<" | ">=") {
+        right
+    } else {
+        return None;
+    };
+    if call.kind() != "application_expression" {
+        return None;
+    }
+    let callee = strip_parentheses(call.child_by_field_name("function")?);
+    match text(callee, source) {
+        "List.length" if !modules_rebound.contains("List") => {}
+        "Stdlib.List.length" if !modules_rebound.contains("Stdlib") => {}
+        _ => return None,
+    }
+    let mut cursor = call.walk();
+    let mut arguments = call.children_by_field_name("argument", &mut cursor);
+    let input = arguments.next()?;
+    if arguments.next().is_some()
+        || descendants(input).any(|part| {
+            simple_value(part).is_some_and(|name| recursive_values.contains(text(name, source)))
+        })
+    {
+        return None;
+    }
+    Some((
+        &LIST_EMPTINESS,
+        "For finite lists, test emptiness directly to avoid traversing the list.",
+    ))
+}
 
 type IntegerOperators = [(&'static str, bool); 3];
 
@@ -457,10 +531,12 @@ fn reference_update(node: Node<'_>, source: &str) -> Option<Hit> {
 }
 
 fn simple_value(node: Node<'_>) -> Option<Node<'_>> {
+    if node.kind() != "value_path" {
+        return None;
+    }
     let mut segments = parts(node);
     let name = segments.next()?;
-    (node.kind() == "value_path" && name.kind() == "value_name" && segments.next().is_none())
-        .then_some(name)
+    (name.kind() == "value_name" && segments.next().is_none()).then_some(name)
 }
 
 fn parts(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
@@ -484,6 +560,69 @@ fn field<'source>(node: Node<'_>, name: &str, source: &'source str) -> Option<&'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_comparisons_that_only_test_whether_a_list_is_empty() {
+        let source = r#"let zero xs = List.length xs = 0 (* expected *)
+let nonzero xs = List.length xs > 0 (* expected *)
+let reversed xs = 0 < (List.length xs) (* expected *)
+let nonpositive xs = Stdlib.List.length xs <= 0 (* expected *)
+let different xs = 0 <> List.length xs (* expected *)
+let function_elements = List.length [fun x -> x] > 0 (* expected *)
+let eval_once make = List.length (make ()) = 0 (* expected *)
+let rec cyclic = 1 :: cyclic
+let cycle = List.length cyclic > 0
+let other_threshold xs = List.length xs > 1
+let always xs = List.length xs >= 0
+let different_type xs = Array.length xs = 0
+let already_bounded xs = List.compare_length_with xs 0 = 0
+"#;
+        let shadow_module = r#"module List = struct let length _ = 0 end
+let custom xs = List.length xs > 0
+let canonical xs = Stdlib.List.length xs > 0 (* expected *)
+"#;
+        let shadow_operator = r#"let ( > ) _ _ = false
+let custom xs = List.length xs > 0
+let canonical xs = List.length xs = 0 (* expected *)
+"#;
+        let open_module = r#"open Alternate
+let custom xs = List.length xs > 0
+"#;
+        let directory = tempfile::tempdir().unwrap();
+        let fixtures = [
+            ("source.ml", source),
+            ("shadow_module.ml", shadow_module),
+            ("shadow_operator.ml", shadow_operator),
+            ("open_module.ml", open_module),
+        ];
+        for (path, source) in fixtures {
+            std::fs::write(directory.path().join(path), source).unwrap();
+        }
+        let paths: Vec<_> = fixtures
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        let result = run(directory.path(), &paths).unwrap();
+        assert!(result.coverage.is_empty(), "{:?}", result.coverage);
+        let mut actual: Vec<_> = result
+            .findings
+            .into_iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(LIST_EMPTINESS.id))
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        let mut expected: Vec<_> = fixtures
+            .into_iter()
+            .flat_map(|(name, text)| {
+                text.lines()
+                    .enumerate()
+                    .filter(|(_, line)| line.ends_with("(* expected *)"))
+                    .map(move |(index, _)| (name.to_owned(), index as u32 + 1))
+            })
+            .collect();
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn compares_only_the_same_pure_integer_with_standard_operators() {
