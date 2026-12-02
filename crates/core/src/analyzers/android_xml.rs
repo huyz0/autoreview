@@ -1,7 +1,7 @@
 use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Severity};
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, Severity, Side};
 use roxmltree::{Attribute, Document, Node};
 
 use super::artifact_policy::{read_xml_snapshot, source_lines, Rule};
@@ -38,6 +38,12 @@ pub(super) const NSC_BASE_USER_CA: Rule = Rule {
 pub(super) const NSC_DOMAIN_USER_CA: Rule = Rule {
     id: "android-nsc-domain-user-ca",
     title: "Android Network Security Config adds user-installed CAs for a domain",
+    ..NSC_BASE_USER_CA
+};
+
+pub(super) const NSC_SINGLE_PIN: Rule = Rule {
+    id: "android-nsc-single-pin",
+    title: "Android domain pin set declares one distinct certificate pin",
     ..NSC_BASE_USER_CA
 };
 
@@ -96,7 +102,10 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                         review.findings.push(finding(&NSC_CLEARTEXT, path, &source, attribute,
                             "Keep cleartext disabled by default. If an exception is still necessary, scope it to the required domain."));
                     }
-                    inspect_user_cas(path, &source, root, &mut review.findings);
+                    if let Some(configurations) = trust_configurations(root) {
+                        inspect_user_cas(path, &source, &configurations, &mut review.findings);
+                        inspect_pins(path, &source, &configurations, &mut review.findings);
+                    }
                 }
             }
             Err(error) if manifest || looks_like_nsc(&source) => {
@@ -162,16 +171,13 @@ fn ignored(node: Node<'_, '_>, lint: &str) -> bool {
     })
 }
 
-fn inspect_user_cas(
-    path: &str,
-    source: &str,
-    root: Node<'_, '_>,
-    findings: &mut Vec<AgentFinding>,
-) {
+fn trust_configurations<'a, 'source>(
+    root: Node<'a, 'source>,
+) -> Option<Vec<(Node<'a, 'source>, &'static Rule)>> {
     let mut base = root.children().filter(|node| named(*node, "base-config"));
     let base_config = base.next();
     if base.next().is_some() {
-        return;
+        return None;
     }
     let mut domains = HashSet::new();
     let mut pending: Vec<_> = root
@@ -189,14 +195,12 @@ fn inspect_user_cas(
             .filter(|node| named(*node, "domain"))
             .peekable();
         if domain.peek().is_none() {
-            return;
+            return None;
         }
         for node in domain {
-            let Some(value) = node.text().map(str::trim).filter(|value| !value.is_empty()) else {
-                return;
-            };
+            let value = simple_text(node).filter(|value| !value.is_empty())?;
             if !domains.insert(value.to_ascii_lowercase()) {
-                return;
+                return None;
             }
         }
         configurations.push((config, &NSC_DOMAIN_USER_CA));
@@ -207,8 +211,17 @@ fn inspect_user_cas(
                 .rev(),
         );
     }
+    Some(configurations)
+}
+
+fn inspect_user_cas(
+    path: &str,
+    source: &str,
+    configurations: &[(Node<'_, '_>, &Rule)],
+    findings: &mut Vec<AgentFinding>,
+) {
     let mut declarations = Vec::new();
-    for (config, rule) in configurations {
+    for &(config, rule) in configurations {
         let mut anchors = config
             .children()
             .filter(|node| named(*node, "trust-anchors"));
@@ -238,6 +251,108 @@ fn inspect_user_cas(
             "Use system or explicitly required trust anchors. Put testing-only trust anchors under debug-overrides.".into(),
         ));
     }
+}
+
+fn inspect_pins(
+    path: &str,
+    source: &str,
+    configurations: &[(Node<'_, '_>, &Rule)],
+    findings: &mut Vec<AgentFinding>,
+) {
+    for &(config, _) in configurations {
+        if !named(config, "domain-config") {
+            continue;
+        }
+        let mut sets = config.children().filter(|node| named(*node, "pin-set"));
+        let Some(set) = sets.next() else {
+            continue;
+        };
+        if sets.next().is_some()
+            || set
+                .attribute("expiration")
+                .is_some_and(|date| !valid_pin_date(date))
+        {
+            continue;
+        }
+        let mut pins = set.children().filter(|node| named(*node, "pin"));
+        let Some(first) = pins.next() else {
+            continue;
+        };
+        let Some(digest) = canonical_pin(first) else {
+            continue;
+        };
+        if !pins.all(|pin| canonical_pin(pin) == Some(digest)) || ignored(first, "all") {
+            continue;
+        }
+        let mut finding = NSC_SINGLE_PIN.finding(
+            path,
+            source_lines(source, &first.range()),
+            "one distinct SHA-256 pin",
+            "If this pin set is still needed, add a separately managed backup pin so the service can rotate keys without breaking connectivity.".into(),
+        );
+        finding.severity = Severity::Info;
+        finding.related_locations = Some(vec![Location {
+            path: path.into(),
+            range: source_lines(source, &set.range()),
+            snippet: "domain pin set".into(),
+            side: Side::New,
+        }]);
+        findings.push(finding);
+    }
+}
+
+fn canonical_pin<'a>(pin: Node<'a, '_>) -> Option<&'a str> {
+    if pin.attribute("digest") != Some("SHA-256") {
+        return None;
+    }
+    let text = simple_text(pin)?;
+    let digest = text.strip_suffix('=').unwrap_or(text);
+    // A 32-byte digest uses 43 Base64 characters. Its final two bits are padding.
+    (digest.len() == 43
+        && digest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/'))
+        && b"AEIMQUYcgkosw048".contains(&digest.as_bytes()[42]))
+    .then_some(digest)
+}
+
+fn valid_pin_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let (Some(year), Some(month), Some(day)) = (
+        parse_pin_date_part(&bytes[..4]),
+        parse_pin_date_part(&bytes[5..7]),
+        parse_pin_date_part(&bytes[8..]),
+    ) else {
+        return false;
+    };
+    let days = match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => 0,
+    };
+    year > 0 && (1..=days).contains(&day)
+}
+
+fn parse_pin_date_part(part: &[u8]) -> Option<u32> {
+    part.iter().try_fold(0, |value, digit| {
+        digit
+            .is_ascii_digit()
+            .then(|| value * 10 + u32::from(digit - b'0'))
+    })
+}
+
+fn simple_text<'a>(element: Node<'a, '_>) -> Option<&'a str> {
+    let mut content = element.children().filter(|node| !node.is_comment());
+    let text = content.next().filter(Node::is_text)?.text()?;
+    content
+        .next()
+        .is_none()
+        .then(|| text.trim_matches([' ', '\t', '\r', '\n']))
 }
 
 fn finding(
@@ -275,6 +390,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compares_distinct_canonical_pins_in_valid_domain_declarations() {
+        let primary = "<pin digest=\"SHA-256\">7HIpactkIAq2Y49orFOOQKurWxmmSFZhBCoQYcRhJ3Y=</pin>";
+        let backup = "<pin digest=\"SHA-256\">fwza0LRMXouZHRC8Ei+4PyuldPDcf3UKgO/04cDM1oE=</pin>";
+        let comment = format!("<!-- {backup} -->");
+        let duplicate = primary.replace("Y=</pin>", "Y</pin>");
+        let malformed = primary.replace("Y=</pin>", "Z=</pin>");
+        let invalid_content = primary.replace("</pin>", "<!-- end --> junk</pin>");
+        let nested = primary
+            .replace("7HI", "<ignored>7HI")
+            .replace("</pin>", "</ignored></pin>");
+        for (expiration, pins, expected) in [
+            ("", String::new(), false),
+            ("", format!("{primary}{comment}{duplicate}"), true),
+            ("", format!("{primary}{backup}"), false),
+            ("", format!("{primary}{malformed}"), false),
+            ("", invalid_content, false),
+            ("", nested, false),
+            (" expiration=\"2025-02-29\"", primary.into(), false),
+            (" expiration=\"2000-02-29\"", primary.into(), true),
+            (" expiration=\"2018-01-01\"", primary.into(), true),
+        ] {
+            let source = format!(
+                "<network-security-config><domain-config><domain>example.org</domain>\n<pin-set{expiration}>\n{pins}\n</pin-set></domain-config></network-security-config>"
+            );
+            let doc = Document::parse(&source).unwrap();
+            let configurations = trust_configurations(doc.root_element()).unwrap();
+            let mut findings = Vec::new();
+            inspect_pins("rules.xml", &source, &configurations, &mut findings);
+            assert_eq!(findings.len(), usize::from(expected), "{source}");
+            if let Some(finding) = findings.first() {
+                assert_eq!(finding.source.rule_id.as_deref(), Some(NSC_SINGLE_PIN.id));
+                assert_eq!(finding.location.range.start_line, 3);
+                let set = &finding.related_locations.as_ref().unwrap()[0];
+                assert_eq!((set.range.start_line, set.range.end_line), (2, Some(4)));
+            }
+        }
+    }
+
+    #[test]
     fn reports_explicit_release_trust_without_inherited_or_debug_findings() {
         let source = r#"<network-security-config xmlns:t="http://schemas.android.com/tools">
   <base-config>
@@ -301,7 +455,8 @@ mod tests {
 </network-security-config>"#;
         let doc = Document::parse(source).unwrap();
         let mut findings = Vec::new();
-        inspect_user_cas("rules.xml", source, doc.root_element(), &mut findings);
+        let configurations = trust_configurations(doc.root_element()).unwrap();
+        inspect_user_cas("rules.xml", source, &configurations, &mut findings);
         let anchors: Vec<_> = findings
             .iter()
             .map(|finding| {
@@ -321,9 +476,7 @@ mod tests {
 
         let duplicate = source.replace("child.example.org", "EXAMPLE.org");
         let doc = Document::parse(&duplicate).unwrap();
-        findings.clear();
-        inspect_user_cas("rules.xml", &duplicate, doc.root_element(), &mut findings);
-        assert!(findings.is_empty());
+        assert!(trust_configurations(doc.root_element()).is_none());
     }
 
     #[test]
