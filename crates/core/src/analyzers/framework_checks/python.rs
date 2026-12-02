@@ -15,6 +15,7 @@ mod django_fields;
 mod django_foreign_key;
 mod django_model_save;
 mod django_orm;
+mod django_templates;
 mod django_urls;
 mod duplicates;
 mod dynamodb;
@@ -567,6 +568,9 @@ pub(super) const RULES: &[&Rule] = &[
     &django_model_save::RULE,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
     &django_foreign_key::DIRECT_ID,
+    &django_templates::GLOBALS_CONTEXT,
+    &django_templates::LOCALS_CONTEXT,
+    &django_templates::AUTOESCAPE_DISABLED,
     &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
     &django_urls::CONFLICTING_PATH,
@@ -601,6 +605,10 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_fields = source.contains("django") && source.contains("CharField");
     let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
+    let inspect_django_templates = source.contains("django")
+        && ["globals", "locals", "autoescape", "False"]
+            .iter()
+            .any(|term| source.contains(term));
     let inspect_snapshot = source.contains("pytest_snapshot") && source.contains("assert_match");
     let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
@@ -670,6 +678,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
                 if inspect_flask {
                     flask::inspect_call(&file, node, &mut findings);
+                }
+                if inspect_django_templates {
+                    findings.extend(django_templates::inspect(&file, node));
                 }
                 findings.extend(file_checks.write(node));
                 if inspect_tempfile {

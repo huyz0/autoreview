@@ -4184,6 +4184,90 @@ function locallyDefined(decode) { return decode(incoming, runtimeKey, true); }
 }
 
 #[test]
+fn django_template_context_requires_bound_calls_and_private_unmodified_namespaces() {
+    let source = r#"
+from builtins import globals as namespace
+from django.shortcuts import render as renderer
+from django.template import Context
+from django.template.loader import render_to_string
+
+def exposed(request):
+    return renderer(request, "page.html", context=namespace())  # globals
+
+def whole_function(title):
+    context = locals()
+    return render_to_string("page.html", context)  # locals
+
+def selected_globals(request):
+    context = namespace()
+    context.clear()
+    return renderer(request, "page.html", context)
+
+def escaped_context(request):
+    context = locals()
+    customize(context)
+    return renderer(request, "page.html", context)
+
+def valid_only(request):
+    renderer(request, context=globals())
+    renderer(request, "page.html", context=globals(), nonsense=True)
+    renderer(request, "page.html", {"title": globals()["title"]})
+    renderer(request, "page.html", context=make_context())
+
+def has_shadow(request, globals):
+    return renderer(request, "page.html", context=globals())
+
+Context({"title": name}, False)  # autoescape
+Context(autoescape=(False))  # autoescape
+Context({"key": "synthetic-context-canary-never-echo"}, autoescape=False)  # autoescape
+Context({"autoescape": False})
+Context()
+Context(autoescape=runtime_value())
+Context({}, True, autoescape=False)
+"#;
+    let overwritten = r#"
+import django.shortcuts as shortcuts
+import builtins
+from django.template.loader import render_to_string
+
+another = shortcuts
+another.render = alternative_renderer
+namespace = builtins
+namespace.globals = alternate_namespace
+shortcuts.render(request, "page.html", locals())
+render_to_string("page.html", builtins.globals())
+"#;
+    let found = scan(
+        &[("views.py", source), ("overwritten.py", overwritten)],
+        &["views.py", "overwritten.py"],
+    );
+    for (id, marker) in [
+        ("django-template-context-globals", "# globals"),
+        ("django-template-context-locals", "# locals"),
+        (
+            "django-template-context-autoescape-disabled",
+            "# autoescape",
+        ),
+    ] {
+        let mut actual: Vec<_> = found
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+            .map(|finding| finding.location.range.start_line)
+            .collect();
+        actual.sort_unstable();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| line.ends_with(marker).then_some(index as u32 + 1))
+            .collect();
+        assert_eq!(actual, expected, "{id}");
+    }
+    assert!(!serde_json::to_string(&found)
+        .unwrap()
+        .contains("never-echo"));
+}
+
+#[test]
 fn node_crypto_and_spawn_checks_resolve_aliases_and_keep_secrets_out_of_evidence() {
     let source = r#"
 import crypto from "node:crypto";

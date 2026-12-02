@@ -449,6 +449,15 @@ node-child-process-spawn-with-shell: >-
 rails-force-ssl-disabled: >-
   Enable Rails force_ssl where the application owns HTTPS redirects and secure-cookie
   configuration. Verify how trusted proxies convey the incoming protocol.
+django-template-context-globals: >-
+  Pass an explicit template context and include only the global values the
+  template needs.
+django-template-context-locals: >-
+  Pass an explicit template context and include only the local values the
+  template needs.
+django-template-context-autoescape-disabled: >-
+  Preserve Django HTML autoescaping when a context goes to an HTML template.
+  Disable it only for a deliberate non-HTML rendering path.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-
