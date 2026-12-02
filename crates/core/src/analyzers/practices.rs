@@ -990,17 +990,17 @@ fn detect_concurrent_modification_during_foreach(path: &str, content: &str) -> V
 /// unparseable, since a false "pre-1.22" assumption would misfire on
 /// current code — precision over recall.
 pub(crate) fn go_module_targets_pre_1_22(repo_root: &Path) -> bool {
-    let Ok(content) = std::fs::read_to_string(repo_root.join("go.mod")) else {
-        return false;
-    };
+    go_module_language_version(repo_root).is_some_and(|version| version < (1, 22))
+}
+
+pub(crate) fn go_module_language_version(repo_root: &Path) -> Option<(u32, u32)> {
+    let content = std::fs::read_to_string(repo_root.join("go.mod")).ok()?;
     for line in content.lines() {
         let Some(version) = line.trim().strip_prefix("go ") else {
             continue;
         };
         let mut parts = version.trim().split('.');
-        let Some(major) = parts.next().and_then(|p| p.parse::<u32>().ok()) else {
-            return false;
-        };
+        let major = parts.next()?.parse::<u32>().ok()?;
         let minor_digits: String = parts
             .next()
             .unwrap_or("")
@@ -1008,9 +1008,9 @@ pub(crate) fn go_module_targets_pre_1_22(repo_root: &Path) -> bool {
             .take_while(|c| c.is_ascii_digit())
             .collect();
         let minor = minor_digits.parse::<u32>().unwrap_or(0);
-        return major < 1 || (major == 1 && minor < 22);
+        return Some((major, minor));
     }
-    false
+    None
 }
 
 /// Runs all Track 4 checks against one changed file's current content.

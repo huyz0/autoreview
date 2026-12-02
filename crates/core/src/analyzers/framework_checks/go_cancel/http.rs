@@ -70,7 +70,7 @@ pub(super) fn request_parameter<'tree>(
     (qualified(named_type, source, http, "Request") && text(name, source) != "_").then_some(name)
 }
 
-fn qualified(node: Node<'_>, source: &str, package: &str, name: &str) -> bool {
+pub(super) fn qualified(node: Node<'_>, source: &str, package: &str, name: &str) -> bool {
     text(node, source).split_once('.') == Some((package, name))
 }
 

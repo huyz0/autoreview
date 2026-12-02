@@ -1302,3 +1302,5 @@ go-http-client-cleartext-request: >-
   Use an HTTPS destination so the Go HTTP client can protect the request in transit.
 go-http-request-constructed-with-cleartext-url: >-
   Build the request with an HTTPS URL if it will be sent to the remote service.
+go-reverse-proxy-director-configured: >-
+  Prefer Rewrite on Go 1.20 or later and configure the outbound URL and forwarding headers explicitly.

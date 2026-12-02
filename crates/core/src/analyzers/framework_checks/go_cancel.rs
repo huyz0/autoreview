@@ -11,6 +11,7 @@ mod narrowing;
 mod package;
 mod package_calls;
 mod range_assert;
+mod reverse_proxy;
 mod span;
 mod template;
 mod tls;
@@ -36,6 +37,7 @@ pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
 pub(super) use package_calls::{PPROF_RULE, SSH_RULE, TEMP_RULE};
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
+pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
 pub(super) use template::RULE as TEMPLATE_RULE;
@@ -64,18 +66,18 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         .into_iter()
         .flat_map(|directory| {
             let files = package::load(root, directory);
-            let pre_1_22 = directory
+            let go_version = directory
                 .ancestors()
                 .map(|ancestor| root.join(ancestor))
                 .find(|ancestor| ancestor.join("go.mod").is_file())
-                .is_some_and(|module| {
-                    crate::analyzers::practices::go_module_targets_pre_1_22(&module)
+                .and_then(|module| {
+                    crate::analyzers::practices::go_module_language_version(&module)
                 });
             let names: BTreeSet<_> = files.iter().map(|file| &file.package).collect();
             let mut findings = Vec::new();
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
-                findings.extend(package_findings(&peers, paths, pre_1_22));
+                findings.extend(package_findings(&peers, paths, go_version));
             }
             findings
         })
@@ -85,8 +87,10 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
 fn package_findings(
     peers: &[&package::File],
     paths: &[String],
-    pre_1_22: bool,
+    go_version: Option<(u32, u32)>,
 ) -> Vec<AgentFinding> {
+    let pre_1_22 = go_version.is_some_and(|version| version < (1, 22));
+    let supports_rewrite = go_version.is_none_or(|version| version >= (1, 20));
     let helpers = package::summaries(peers);
     let mut findings = Vec::new();
     for &file in peers {
@@ -94,6 +98,9 @@ fn package_findings(
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
             findings.extend(http::transport_findings(file, peers));
+            if supports_rewrite {
+                findings.extend(reverse_proxy::findings(file, peers));
+            }
             findings.extend(grpc::findings(file, peers));
             findings.extend(template::findings(file));
             findings.extend(conditions::findings(file, peers));
