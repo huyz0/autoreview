@@ -124,6 +124,12 @@ struct DiffArgs {
     /// Commit-bound CI evidence JSON for linked invariant checks
     #[arg(long)]
     invariant_ci_results: Option<std::path::PathBuf>,
+    /// Read curated Markdown and text evidence from a local directory for AI specialists
+    #[arg(long, conflicts_with = "static_only")]
+    context_dir: Option<std::path::PathBuf>,
+    /// Read an explicit UTF-8 evidence file before directory entries (repeatable)
+    #[arg(long, conflicts_with = "static_only")]
+    context_file: Vec<std::path::PathBuf>,
     /// Use the local RustSec database to audit changed Cargo.lock files
     #[arg(long)]
     audit_rust_deps: bool,
@@ -443,6 +449,7 @@ fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
         changed_lines: args.changed_lines, new_findings: args.new_findings, require_complete: args.require_complete,
         expected_head: args.expected_head, report_json: args.report_json, no_finding_details: args.no_finding_details,
         invariant_ci_results: args.invariant_ci_results,
+        context_dir: args.context_dir, context_files: args.context_file,
         audit_rust_deps: args.audit_rust_deps, backend,
     }, args.watch, args.watch_interval)
 }
