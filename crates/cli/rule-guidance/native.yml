@@ -1192,6 +1192,9 @@ terraform-aws-athena-result-encryption-can-be-overridden: >-
 terraform-aws-ebs-default-encryption-disabled: >-
   Set enabled to true on the regional EBS encryption-by-default resource.
   To encrypt existing volumes, plan a separate migration for their data.
+terraform-aws-ebs-explicitly-does-not-request-encryption: >-
+  Set encrypted to true to request encryption for this volume. AWS can encrypt it through
+  regional defaults or an encrypted source even when the declaration sets encrypted to false.
 terraform-aws-kinesis-stream-encryption-disabled: >-
   Set encryption_type to KMS and configure kms_key_id with a key permitted
   for the stream's producers and consumers.

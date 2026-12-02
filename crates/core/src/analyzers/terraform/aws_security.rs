@@ -87,6 +87,10 @@ pub(super) fn inspect(
         "aws_ebs_encryption_by_default" => {
             findings.extend(aws_encryption::ebs(path, source, resource))
         }
+        "aws_ebs_volume" => findings.extend(aws_encryption::ebs_volume(path, source, resource)),
+        "aws_launch_configuration" => {
+            aws_encryption::ebs_launch_devices(path, source, resource, findings)
+        }
         "aws_athena_workgroup" => findings.extend(aws_encryption::athena(path, source, resource)),
         "aws_kinesis_stream" => findings.extend(aws_encryption::kinesis(path, source, resource)),
         "aws_workspaces_workspace" => aws_encryption::workspaces(path, source, resource, findings),

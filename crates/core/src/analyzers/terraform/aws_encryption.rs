@@ -1,4 +1,7 @@
-use autoreview_schema::AgentFinding;
+use std::collections::HashMap;
+
+use autoreview_schema::{AgentFinding, Severity};
+use tree_sitter::Node;
 
 use super::syntax::{Resource, Source};
 use super::{location, resource_finding, TOOL};
@@ -33,6 +36,14 @@ pub(in crate::analyzers) const EBS_DEFAULT_ENCRYPTION_DISABLED: Rule = Rule {
     title: "Terraform disables regional EBS encryption by default",
     reference: "https://docs.aws.amazon.com/ebs/latest/userguide/encryption-by-default.html",
     enabled_by: "Terraform AWS EBS encryption-by-default resources",
+};
+
+pub(in crate::analyzers) const EBS_EXPLICIT_FALSE: Rule = Rule {
+    id: "terraform-aws-ebs-explicitly-does-not-request-encryption",
+    title: "Terraform sets EBS encryption to false",
+    reference: "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-creating-volume.html",
+    enabled_by: "Terraform EBS volumes and launch configuration block devices",
+    ..EBS_DEFAULT_ENCRYPTION_DISABLED
 };
 
 pub(in crate::analyzers) const DOCDB_STORAGE_ENCRYPTION_DISABLED: Rule = Rule {
@@ -303,6 +314,132 @@ pub(super) fn ebs(
     ))
 }
 
+pub(super) fn ebs_volume(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let body = resource.body;
+    if !declares_value(source, body, "availability_zone")
+        || !absent_or_null(source, body, "snapshot_id")
+        || !absent_or_null(source, body, "kms_key_id")
+        || !positive_size(source, body, "size")
+    {
+        return None;
+    }
+    ebs_false_setting(path, source, resource, body)
+}
+
+pub(super) fn ebs_launch_devices(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    if !declares_value(source, resource.body, "image_id")
+        || !declares_value(source, resource.body, "instance_type")
+    {
+        return;
+    }
+    if let Some(blocks) = source.complete_blocks(resource.body, "root_block_device") {
+        if let [root] = blocks.as_slice() {
+            findings.extend(ebs_false_setting(path, source, resource, *root));
+        }
+    }
+
+    let Some(devices) = source.complete_blocks(resource.body, "ebs_block_device") else {
+        return;
+    };
+    let Some(ephemeral) = source.complete_blocks(resource.body, "ephemeral_block_device") else {
+        return;
+    };
+    let devices: Option<Vec<_>> = devices
+        .into_iter()
+        .map(|body| (body, true))
+        .chain(ephemeral.into_iter().map(|body| (body, false)))
+        .map(|(body, is_ebs)| {
+            let field = source.field(body, "device_name")?;
+            let name = source.string(field.value).filter(|name| !name.is_empty())?;
+            Some((name, body, is_ebs))
+        })
+        .collect();
+    let Some(devices) = devices else {
+        return;
+    };
+    let mut counts = HashMap::new();
+    for (name, _, _) in &devices {
+        *counts.entry(name.as_str()).or_insert(0usize) += 1;
+    }
+    for (name, body, is_ebs) in &devices {
+        if *is_ebs
+            && counts[name.as_str()] == 1
+            && !source.has_field(*body, "no_device")
+            && absent_or_null(source, *body, "snapshot_id")
+            && !source.has_field(*body, "virtual_name")
+            && positive_size(source, *body, "volume_size")
+        {
+            findings.extend(ebs_false_setting(path, source, resource, *body));
+        }
+    }
+}
+
+fn declares_value(source: &Source<'_>, body: Node<'_>, key: &str) -> bool {
+    source
+        .field(body, key)
+        .is_some_and(|field| !source.is_null(field.value))
+}
+
+fn absent_or_null(source: &Source<'_>, body: Node<'_>, key: &str) -> bool {
+    match source.field(body, key) {
+        Some(field) => source.is_null(field.value),
+        None => !source.has_field(body, key),
+    }
+}
+
+fn positive_size(source: &Source<'_>, body: Node<'_>, key: &str) -> bool {
+    source
+        .field(body, key)
+        .and_then(|field| source.unsigned_integer(field.value))
+        .is_some_and(|size| size > 0)
+}
+
+fn ebs_false_setting(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    body: Node<'_>,
+) -> Option<AgentFinding> {
+    if source
+        .field(resource.body, "count")
+        .and_then(|field| source.unsigned_integer(field.value))
+        == Some(0)
+    {
+        return None;
+    }
+    let setting = source.field(body, "encrypted")?;
+    if source.boolean(setting.value) != Some(false) {
+        return None;
+    }
+    let mut finding = resource_finding(
+        &EBS_EXPLICIT_FALSE,
+        path,
+        resource,
+        setting.site,
+        "encrypted = false",
+        "This declaration does not request EBS encryption. Regional defaults and encrypted source images can still produce an encrypted volume. Set encrypted to true to request encryption explicitly.",
+    );
+    finding.severity = Severity::Info;
+    finding
+        .related_locations
+        .get_or_insert_default()
+        .push(location(
+            path,
+            resource.body,
+            "EBS volume or launch configuration",
+        ));
+    Some(finding)
+}
+
 pub(super) fn kinesis(
     path: &str,
     source: &Source<'_>,
@@ -333,6 +470,91 @@ pub(super) fn kinesis(
 mod tests {
     use super::*;
     use crate::analyzers::terraform::run;
+
+    #[test]
+    fn checks_explicit_ebs_encryption_without_inferring_effective_state() {
+        let source = r#"resource "aws_ebs_volume" "empty" {
+  availability_zone = "us-east-1a"
+  size = 8
+  encrypted = false # finding
+}
+resource "aws_ebs_volume" "snapshot" {
+  availability_zone = "us-east-1a"
+  snapshot_id = var.snapshot_id
+  encrypted = false
+}
+resource "aws_ebs_volume" "key" {
+  availability_zone = "us-east-1a"
+  size = 8
+  kms_key_id = var.key
+  encrypted = false
+}
+resource "aws_ebs_volume" "unknown" {
+  availability_zone = "us-east-1a"
+  size = 8
+  encrypted = var.encrypted
+}
+resource "aws_ebs_volume" "disabled" {
+  count = 0
+  availability_zone = "us-east-1a"
+  size = 8
+  encrypted = false
+}
+resource "aws_launch_configuration" "devices" {
+  image_id = "ami-0123456789abcdef0"
+  instance_type = "t2.micro"
+  root_block_device { encrypted = false } # finding
+  ebs_block_device {
+    device_name = "/dev/sda"
+    volume_size = 8
+    encrypted = false # finding
+  }
+  ebs_block_device {
+    device_name = "/dev/sdb"
+    volume_size = 8
+    encrypted = false
+  }
+  ebs_block_device {
+    device_name = "/dev/sdb"
+    volume_size = 8
+    encrypted = true
+  }
+  ebs_block_device {
+    device_name = "/dev/sdc"
+    volume_size = 8
+    no_device = true
+    encrypted = false
+  }
+  ebs_block_device {
+    device_name = "/dev/sdd"
+    volume_size = 8
+    encrypted = false
+  }
+  ephemeral_block_device {
+    device_name = "/dev/sdd"
+    virtual_name = "ephemeral0"
+  }
+}"#;
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("volume.tf"), source).unwrap();
+        let review = run(directory.path(), &["volume.tf".into()], |_| true).unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        assert!(review.findings.iter().all(|finding| {
+            finding.source.rule_id.as_deref() == Some(EBS_EXPLICIT_FALSE.id)
+                && finding.severity == Severity::Info
+        }));
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(line, text)| text.contains("# finding").then_some(line as u32 + 1))
+            .collect();
+        let found: Vec<_> = review
+            .findings
+            .iter()
+            .map(|finding| finding.location.range.start_line)
+            .collect();
+        assert_eq!(found, expected);
+    }
 
     #[test]
     fn detects_encryption_opt_outs_in_hcl_without_combining_blocks() {

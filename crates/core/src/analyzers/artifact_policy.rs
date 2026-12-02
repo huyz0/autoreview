@@ -181,6 +181,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::CODEBUILD_S3_ENCRYPTION_DISABLED,
         &super::terraform::ATHENA_RESULT_ENCRYPTION_OVERRIDE,
         &super::terraform::EBS_DEFAULT_ENCRYPTION_DISABLED,
+        &super::terraform::EBS_EXPLICIT_FALSE,
         &super::terraform::KINESIS_UNENCRYPTED_STREAM,
         &super::terraform::SQS_QUEUE_ENCRYPTION_DISABLED,
         &super::terraform::SNS_TOPIC_ENCRYPTION_OMITTED,
