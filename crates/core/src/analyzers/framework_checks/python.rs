@@ -15,6 +15,7 @@ mod django_fields;
 mod django_foreign_key;
 mod django_model_save;
 mod django_orm;
+mod django_settings;
 mod django_templates;
 mod django_urls;
 mod duplicates;
@@ -571,6 +572,8 @@ pub(super) const RULES: &[&Rule] = &[
     &django_templates::GLOBALS_CONTEXT,
     &django_templates::LOCALS_CONTEXT,
     &django_templates::AUTOESCAPE_DISABLED,
+    &django_settings::BACKEND_AUTOESCAPE_DISABLED,
+    &django_settings::HASHIDS_SECRET_KEY,
     &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
     &django_urls::CONFLICTING_PATH,
@@ -609,6 +612,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         && ["globals", "locals", "autoescape", "False"]
             .iter()
             .any(|term| source.contains(term));
+    let inspect_hashids = source.contains("hashids") && source.contains("SECRET_KEY");
     let inspect_snapshot = source.contains("pytest_snapshot") && source.contains("assert_match");
     let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
@@ -622,6 +626,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let mut findings = Vec::new();
     if executable {
         django_urls::inspect(&file, root, &mut findings);
+        findings.extend(django_settings::inspect_templates(&file, root));
         if inspect_flask {
             routes::inspect(&file, root, &mut findings);
         }
@@ -681,6 +686,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
                 if inspect_django_templates {
                     findings.extend(django_templates::inspect(&file, node));
+                }
+                if inspect_hashids {
+                    findings.extend(django_settings::inspect_hashids(&file, node));
                 }
                 findings.extend(file_checks.write(node));
                 if inspect_tempfile {

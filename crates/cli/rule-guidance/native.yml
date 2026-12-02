@@ -458,6 +458,12 @@ django-template-context-locals: >-
 django-template-context-autoescape-disabled: >-
   Preserve Django HTML autoescaping when a context goes to an HTML template.
   Disable it only for a deliberate non-HTML rendering path.
+django-template-backend-autoescape-disabled: >-
+  Keep autoescaping enabled for backends that render HTML. Use a dedicated
+  backend for templates that require unescaped non-HTML output.
+django-hashids-uses-secret-key: >-
+  Use a separate Hashids salt. Keep Django's SECRET_KEY dedicated to framework
+  signing and security features.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-

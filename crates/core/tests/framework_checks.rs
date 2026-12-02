@@ -4268,6 +4268,72 @@ render_to_string("page.html", builtins.globals())
 }
 
 #[test]
+fn django_settings_check_proven_backend_identity_and_direct_secret_reuse() {
+    let valid = r#"
+TEMPLATES = [
+    {"BACKEND": "django.template.backends.django.DjangoTemplates"},
+    {"BACKEND": "django.template.backends.django.DjangoTemplates",
+     "NAME": "text", "OPTIONS": {"autoescape": False}},
+    {"BACKEND": "django.template.backends.jinja2.Jinja2",
+     "OPTIONS": {"autoescape": False}},
+]
+"#;
+    let duplicate = r#"
+TEMPLATES = [
+    {"BACKEND": "django.template.backends.django.DjangoTemplates"},
+    {"BACKEND": "django.template.backends.django.DjangoTemplates",
+     "OPTIONS": {"autoescape": False}},
+]
+"#;
+    let hashids = r#"
+from django.conf import settings as django_settings
+from hashids import Hashids
+from hashlib import sha256
+Hashids(django_settings.SECRET_KEY)  # salt
+secret = django_settings.SECRET_KEY
+Hashids(salt=secret, min_length=8)  # salt
+Hashids(salt=sha256(django_settings.SECRET_KEY.encode()).hexdigest())
+Hashids(salt=independent_salt)
+Hashids(independent_salt, salt=django_settings.SECRET_KEY)
+def shadow(Hashids):
+    return Hashids(salt=django_settings.SECRET_KEY)
+"#;
+    let found = scan(
+        &[
+            ("app/settings/production.py", valid),
+            ("app/settings/duplicate.py", duplicate),
+            ("app/example.py", valid),
+            ("app/ids.py", hashids),
+        ],
+        &[
+            "app/settings/production.py",
+            "app/settings/duplicate.py",
+            "app/example.py",
+            "app/ids.py",
+        ],
+    );
+    for (id, path, expected) in [
+        (
+            "django-template-backend-autoescape-disabled",
+            "app/settings/production.py",
+            &[5][..],
+        ),
+        ("django-hashids-uses-secret-key", "app/ids.py", &[5, 7][..]),
+    ] {
+        let mut actual: Vec<_> = found
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+            .map(|finding| {
+                assert_eq!(finding.location.path, path);
+                finding.location.range.start_line
+            })
+            .collect();
+        actual.sort_unstable();
+        assert_eq!(actual, expected, "{id}");
+    }
+}
+
+#[test]
 fn node_crypto_and_spawn_checks_resolve_aliases_and_keep_secrets_out_of_evidence() {
     let source = r#"
 import crypto from "node:crypto";
