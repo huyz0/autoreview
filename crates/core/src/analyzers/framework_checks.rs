@@ -152,6 +152,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(fetch::RULES)
     .chain(aws_cdk::RULES)
     .chain(csharp_checks::CRYPTO_RULES)
+    .chain(csharp_checks::IDENTITY_MODEL_RULES)
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())

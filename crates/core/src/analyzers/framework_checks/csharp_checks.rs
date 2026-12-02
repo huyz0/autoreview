@@ -9,7 +9,10 @@ use crate::analyzers::artifact_policy::read_snapshot_file;
 use super::{children, descendants, location, text, Rule};
 
 mod crypto;
+mod identity_model;
+mod names;
 pub(super) use crypto::RULES as CRYPTO_RULES;
+pub(super) use identity_model::RULES as IDENTITY_MODEL_RULES;
 
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
     id: "csharp-double-epsilon-as-tolerance",
@@ -30,6 +33,7 @@ pub(super) fn inspect(
         return Vec::new();
     }
     let mut findings = crypto::inspect(root, path, source, syntax);
+    findings.extend(identity_model::inspect(root, path, source, syntax));
     if !source.contains("Epsilon") {
         return findings;
     }

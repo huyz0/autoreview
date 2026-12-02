@@ -1,13 +1,14 @@
-use std::collections::HashSet;
 use std::path::Path;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    binding_in_scope, children, compact, descendants, enclosing_method, expression_field, location,
-    member_owner, parser_for, read_snapshot_file, strip_parens, text, Language, Rule,
+    binding_in_scope, children, descendants, enclosing_method, expression_field, location,
+    member_owner, strip_parens, Rule,
 };
+
+use super::names::{identifier, Names};
 
 const CIPHER: Rule = Rule {
     id: "csharp-obsolete-symmetric-cipher",
@@ -63,9 +64,7 @@ pub(super) fn inspect(
     {
         return Vec::new();
     }
-    let mut names = Names::default();
-    names.observe(tree, source, true);
-    observe_siblings(workspace, Path::new(path), &mut names);
+    let names = Names::in_directory(CRYPTO_NAMESPACE, workspace, Path::new(path), tree, source);
     descendants(tree)
         .filter(|node| node.kind() == "invocation_expression")
         .filter_map(|call| {
@@ -219,167 +218,10 @@ fn stable_receiver(binding: Node<'_>, receiver: Node<'_>, source: &str) -> bool 
     })
 }
 
-#[derive(Default)]
-struct Names {
-    types: HashSet<String>,
-    values: HashSet<String>,
-    crypto_types: HashSet<String>,
-    imported: bool,
-    unknown_static_import: bool,
-}
-
-impl Names {
-    fn observe(&mut self, tree: Node<'_>, source: &str, current: bool) {
-        for node in descendants(tree) {
-            if node.kind() == "using_directive" {
-                let directive = compact(node, source);
-                if directive.starts_with("globalusing") || (current && node.parent() == Some(tree))
-                {
-                    self.imported |= matches!(
-                        directive.as_str(),
-                        "usingglobal::System.Security.Cryptography;"
-                            | "globalusingglobal::System.Security.Cryptography;"
-                            | "usingSystem.Security.Cryptography;"
-                            | "globalusingSystem.Security.Cryptography;"
-                    );
-                    self.unknown_static_import |= directive.starts_with("usingstatic")
-                        || directive.starts_with("globalusingstatic");
-                }
-                if current || directive.starts_with("globalusing") {
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.types.insert(identifier(name, source).into());
-                    }
-                }
-                continue;
-            }
-            let Some(name_node) = node.child_by_field_name("name") else {
-                continue;
-            };
-            let name = identifier(name_node, source);
-            match node.kind() {
-                "class_declaration"
-                | "struct_declaration"
-                | "interface_declaration"
-                | "record_declaration"
-                | "delegate_declaration"
-                | "enum_declaration" => {
-                    self.types.insert(name.into());
-                    if declared_namespace(node, tree, source) == CRYPTO_NAMESPACE {
-                        self.crypto_types.insert(name.into());
-                    }
-                }
-                "type_parameter" if current => {
-                    self.types.insert(name.into());
-                }
-                "namespace_declaration" | "file_scoped_namespace_declaration" => {
-                    let namespace = compact(name_node, source);
-                    let mut segments = namespace
-                        .split('.')
-                        .map(|part| part.trim_start_matches('@'));
-                    let first = segments.next();
-                    if (node.parent() != Some(tree) && first == Some("System"))
-                        || segments.any(|segment| segment == "System")
-                    {
-                        self.types.insert("System".into());
-                    }
-                }
-                "parameter"
-                | "variable_declarator"
-                | "property_declaration"
-                | "catch_declaration"
-                | "declaration_pattern"
-                    if current =>
-                {
-                    self.values.insert(name.into());
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn resolves(&self, node: Node<'_>, source: &str, allowed: &[&str], expression: bool) -> bool {
-        let spelling = compact(node, source);
-        let fully_qualified = spelling.strip_prefix("global::");
-        let qualified = fully_qualified.unwrap_or(&spelling);
-        if let Some(name) = qualified.strip_prefix("System.Security.Cryptography.") {
-            return allowed.contains(&name)
-                && !self.crypto_types.contains(name)
-                && (fully_qualified.is_some()
-                    || (!self.types.contains("System")
-                        && !(expression && self.values.contains("System"))));
-        }
-        self.imported
-            && !self.unknown_static_import
-            && !self.types.contains("System")
-            && allowed.contains(&spelling.as_str())
-            && !self.types.contains(&spelling)
-            && !(expression && self.values.contains(&spelling))
-    }
-
-    fn new_type<'tree>(
-        &self,
-        node: Node<'tree>,
-        source: &str,
-        allowed: &[&str],
-    ) -> Option<Node<'tree>> {
-        if node.kind() != "object_creation_expression" {
-            return None;
-        }
-        let ty = node.child_by_field_name("type")?;
-        self.resolves(ty, source, allowed, false).then_some(ty)
-    }
-}
-
-fn identifier<'source>(node: Node<'_>, source: &'source str) -> &'source str {
-    text(node, source).trim_start_matches('@')
-}
-
-fn declared_namespace(node: Node<'_>, tree: Node<'_>, source: &str) -> String {
-    let mut namespaces: Vec<_> = std::iter::successors(node.parent(), Node::parent)
-        .filter(|parent| parent.kind() == "namespace_declaration")
-        .filter_map(|parent| parent.child_by_field_name("name"))
-        .collect();
-    namespaces.extend(
-        children(tree)
-            .find(|node| node.kind() == "file_scoped_namespace_declaration")
-            .and_then(|node| node.child_by_field_name("name")),
-    );
-    namespaces
-        .into_iter()
-        .rev()
-        .map(|name| compact(name, source))
-        .collect::<Vec<_>>()
-        .join(".")
-}
-
-fn observe_siblings(root: &Path, path: &Path, names: &mut Names) {
-    let (Some(directory), Ok(root), Some(mut parser)) = (
-        path.parent(),
-        root.canonicalize(),
-        parser_for(Language::CSharp),
-    ) else {
-        return;
-    };
-    let Ok(entries) = root.join(directory).read_dir() else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let sibling = directory.join(entry.file_name());
-        if sibling == path || sibling.extension().is_none_or(|ext| ext != "cs") {
-            continue;
-        }
-        let Some(source) = read_snapshot_file(&root, &sibling) else {
-            continue;
-        };
-        if let Some(syntax) = parser.parse(&source, None) {
-            names.observe(syntax.root_node(), &source, false);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use autoreview_langsupport::{parser_for, Language};
 
     fn check(source: &str) -> Vec<String> {
         let workspace = tempfile::tempdir().unwrap();
