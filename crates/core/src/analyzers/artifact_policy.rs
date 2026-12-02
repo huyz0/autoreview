@@ -152,6 +152,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::aspnet_web_config::DEBUG,
         &super::aspnet_web_config::TRACE,
         &super::aspnet_web_config::COOKIE_SSL,
+        &super::android_xml::MANIFEST_CLEARTEXT,
+        &super::android_xml::NSC_CLEARTEXT,
         &super::docker_compose::HOST_DOCKER_SOCKET,
         &super::docker_compose::PRIVILEGED_SERVICE,
         &super::docker_compose::SECCOMP_UNCONFINED,
@@ -254,6 +256,20 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
 
 pub(super) fn read_snapshot_file(root: &Path, path: &Path) -> Option<String> {
     std::fs::read_to_string(snapshot_file_path(root, path)?).ok()
+}
+
+pub(super) fn read_xml_snapshot(root: &Path, path: &Path) -> Option<String> {
+    let bytes = std::fs::read(snapshot_file_path(root, path)?).ok()?;
+    let (body, decode_unit) = match bytes.as_slice() {
+        [0xff, 0xfe, body @ ..] => (body, u16::from_le_bytes as fn([u8; 2]) -> u16),
+        [0xfe, 0xff, body @ ..] => (body, u16::from_be_bytes as fn([u8; 2]) -> u16),
+        _ => return String::from_utf8(bytes).ok(),
+    };
+    let (pairs, remainder) = body.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    String::from_utf16(&pairs.iter().copied().map(decode_unit).collect::<Vec<_>>()).ok()
 }
 
 pub(super) fn snapshot_file_path(root: &Path, path: &Path) -> Option<std::path::PathBuf> {

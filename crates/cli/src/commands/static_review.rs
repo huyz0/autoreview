@@ -332,6 +332,22 @@ fn artifact_findings(
                 format!("ASP.NET Web.config checks failed: {error:#}"),
             ),
         }
+        match autoreview_core::analyzers::android_xml::run(root, paths) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-android-config",
+                "snapshot_unavailable",
+                format!("Android XML checks failed: {error:#}"),
+            ),
+        }
         match autoreview_core::analyzers::docker_compose::run(root, paths) {
             Ok(review) => {
                 findings.extend(review.findings);

@@ -678,6 +678,13 @@ aspnet-web-config-debug-enabled: >-
 aspnet-web-config-trace-enabled: >-
   Disable application tracing in production. Enable diagnostics temporarily
   in a controlled environment.
+android-manifest-explicit-cleartext: >-
+  Use encrypted endpoints and remove the manifest opt-in when it is no longer
+  needed. Check the effective Network Security Config for the Android versions
+  the app supports.
+android-nsc-base-explicit-cleartext: >-
+  Disable cleartext by default and scope any necessary exception to the
+  specific domain.
 aspnet-web-config-cookie-ssl-disabled: >-
   Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
   in the section identified by the finding.

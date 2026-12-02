@@ -4,7 +4,7 @@ use anyhow::Result;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, Side};
 use roxmltree::{Attribute, Document, Node};
 
-use super::artifact_policy::{snapshot_file_path, source_lines, Rule};
+use super::artifact_policy::{read_xml_snapshot, source_lines, Rule};
 
 const TOOL: &str = "autoreview-aspnet-web-config";
 const CONFIG_NAMESPACE: &str = "http://schemas.microsoft.com/.NetConfiguration/v2.0";
@@ -55,7 +55,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
     let root = root.canonicalize()?;
     let mut review = Review::default();
     for path in targets {
-        let Some(source) = read_config(&root, Path::new(path)) else {
+        let Some(source) = read_xml_snapshot(&root, Path::new(path)) else {
             review.coverage.push(AnalysisCoverageIssue {
                 analyzer: TOOL.into(),
                 reason: "read_failed".into(),
@@ -81,20 +81,6 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         }
     }
     Ok(review)
-}
-
-fn read_config(root: &Path, path: &Path) -> Option<String> {
-    let bytes = std::fs::read(snapshot_file_path(root, path)?).ok()?;
-    let (body, decode_unit) = match bytes.as_slice() {
-        [0xff, 0xfe, body @ ..] => (body, u16::from_le_bytes as fn([u8; 2]) -> u16),
-        [0xfe, 0xff, body @ ..] => (body, u16::from_be_bytes as fn([u8; 2]) -> u16),
-        _ => return String::from_utf8(bytes).ok(),
-    };
-    let (pairs, remainder) = body.as_chunks::<2>();
-    if !remainder.is_empty() {
-        return None;
-    }
-    String::from_utf16(&pairs.iter().copied().map(decode_unit).collect::<Vec<_>>()).ok()
 }
 
 fn inspect(path: &str, source: &str, document: &Document<'_>, findings: &mut Vec<AgentFinding>) {
