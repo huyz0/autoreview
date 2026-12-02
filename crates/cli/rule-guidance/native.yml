@@ -931,6 +931,11 @@ rust-weak-digest-for-prehash-signature: >-
   update verifiers to use the same digest.
 node-http-cleartext-request: >-
   Use node:https for the request and an HTTPS destination that supports TLS.
+node-ftp-cleartext-connection: >-
+  Use SFTP or an FTPS client that verifies the server identity for remote
+  transfers.
+node-telnet-client-cleartext-connection: >-
+  Use SSH with server identity verification for remote connections.
 java-commons-net-ftp-cleartext-connection: >-
   Use SFTP or an FTPS client that verifies the server identity for the remote
   transfer.

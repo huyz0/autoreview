@@ -10,7 +10,11 @@ use super::web::node_calls::{
 use super::{children, descendants, location, Rule};
 
 mod node_http;
+mod node_transfer;
 pub(super) use node_http::{inspect as inspect_node_http, RULE as NODE_HTTP_RULE};
+pub(super) use node_transfer::{
+    inspect as inspect_node_transfer, FTP_RULE as NODE_FTP_RULE, TELNET_RULE as NODE_TELNET_RULE,
+};
 
 const AXIOS: &[&str] = &["axios"];
 

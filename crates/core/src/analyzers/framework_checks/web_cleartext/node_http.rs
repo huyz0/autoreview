@@ -88,6 +88,19 @@ fn invalidates_transport<'tree>(
     ) {
         return true;
     }
+    reflective_export_write(call, calls, writes, source, MODULES)
+}
+
+pub(super) fn reflective_export_write<'tree>(
+    call: Node<'tree>,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    source: &str,
+    modules: &[&str],
+) -> bool {
+    if call.kind() != "call_expression" {
+        return false;
+    }
     let Some((owner, method)) = call
         .child_by_field_name("function")
         .and_then(|callee| calls.member(callee))
@@ -111,13 +124,13 @@ fn invalidates_transport<'tree>(
         .and_then(|args| children(args).find(|arg| !arg.is_extra()));
     std::iter::successors(target, |value| value.child_by_field_name("object")).any(|value| {
         calls
-            .stable_namespace(value, MODULES, method, writes)
+            .stable_namespace(value, modules, method, writes)
             .is_some()
-            || calls.stable_api_reference(value, MODULES, writes).is_some()
+            || calls.stable_api_reference(value, modules, writes).is_some()
     })
 }
 
-fn optional_call(call: Node<'_>) -> bool {
+pub(super) fn optional_call(call: Node<'_>) -> bool {
     children(call).any(|node| node.kind() == "optional_chain")
         || call
             .child_by_field_name("function")
@@ -279,7 +292,7 @@ fn standard_authority(url: &str) -> bool {
         }
 }
 
-fn remote_option_host(host: &str, port: Option<&str>) -> bool {
+pub(super) fn remote_option_host(host: &str, port: Option<&str>) -> bool {
     if host.trim() != host || host.contains(['/', '?', '#', '@', '\\', '[', ']']) {
         return false;
     }
@@ -295,7 +308,7 @@ fn remote_option_host(host: &str, port: Option<&str>) -> bool {
     remote_url(&url, "http").is_some() && standard_authority(&url)
 }
 
-fn positive_port(port: &str) -> bool {
+pub(super) fn positive_port(port: &str) -> bool {
     port.bytes().all(|byte| byte.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|port| port > 0)
 }
 
