@@ -800,6 +800,9 @@ ocaml-string-sub-has-str-helper: >-
 ocaml-find-without-not-found-handler: >-
   Handle Not_found locally if absence is expected and callers do not own that
   behavior. Consider find_opt on OCaml 4.05 and later and handle its option result.
+ocaml-mutex-unlock-can-be-skipped: >-
+  Guarantee release of the same mutex around work that can raise. Use
+  Mutex.protect on OCaml 5.1 or later, or arrange equivalent exception cleanup.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

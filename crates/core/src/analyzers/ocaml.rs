@@ -8,6 +8,8 @@ use tree_sitter::Node;
 use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
 use super::framework_checks::{children, descendants, text};
 
+mod mutex;
+
 const TOOL: &str = "autoreview-ocaml";
 const BOOLEAN: Rule = Rule {
     id: "ocaml-comparison-equivalent-to-boolean",
@@ -98,7 +100,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 14] = [
+pub(super) const RULES: [&Rule; 15] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -107,6 +109,7 @@ pub(super) const RULES: [&Rule; 14] = [
     &REDUNDANT_SPRINTF,
     &NAMED_STR_SLICE,
     &FIND_WITHOUT_HANDLER,
+    &mutex::EXCEPTION_UNSAFE,
     &UNIT_ELSE,
     &UNIT_THEN,
     &SAME_BRANCHES,
@@ -276,6 +279,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
             )
             .or_else(|| redundant_sprintf(node, source, &modules_rebound))
             .or_else(|| find_without_handler(node, source, &modules_rebound, not_found_rebound))
+            .or_else(|| mutex::unprotected_lock(node, source, root, &modules_rebound))
             .or_else(|| {
                 if str_available {
                     named_str_slice(node, source, &modules_rebound, standard_subtraction)
