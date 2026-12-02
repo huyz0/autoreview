@@ -8,6 +8,8 @@ use super::{
     package_manager_pin::manifest_pin,
 };
 
+mod bundler;
+
 const BUN_CONFIG: &str = "bunfig.toml";
 const BUN_MANIFEST: &str = "package.json";
 const POETRY_CONFIG: &str = "poetry.toml";
@@ -31,7 +33,7 @@ const POETRY: Rule = Rule {
     reference: "https://python-poetry.org/docs/configuration/#solvermin-release-age",
     enabled_by: "Project requires Poetry 2.4 or newer within major version 2",
 };
-pub(super) const RULES: [&Rule; 2] = [&BUN, &POETRY];
+pub(super) const RULES: [&Rule; 3] = [&BUN, &POETRY, &bundler::RULE];
 
 pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     let bun_touched = changed
@@ -40,7 +42,8 @@ pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     let poetry_touched = changed
         .iter()
         .any(|path| matches!(path.as_str(), POETRY_CONFIG | POETRY_MANIFEST));
-    if !bun_touched && !poetry_touched {
+    let bundler_targets = bundler::changed_manifests(changed);
+    if !bun_touched && !poetry_touched && bundler_targets.is_empty() {
         return Vec::new();
     }
     let Ok(root) = root.canonicalize() else {
@@ -53,6 +56,11 @@ pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     if poetry_touched {
         findings.extend(poetry(&root));
     }
+    findings.extend(
+        bundler_targets
+            .iter()
+            .filter_map(|path| bundler::inspect(&root, path)),
+    );
     findings
 }
 

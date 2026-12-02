@@ -926,6 +926,10 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+bundler-public-source-short-cooldown: >-
+  Set cooldown: 7 on the public RubyGems source if your project uses a
+  seven-day release-age policy. Verify the configured Bundler and RubyGems
+  overrides when checking the effective resolution policy.
 ruby-third-party-http-cleartext-request: >-
   Use an HTTPS destination for the HTTParty or RestClient request. Confirm that
   the service supports TLS before changing the URL.
