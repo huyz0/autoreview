@@ -435,7 +435,7 @@ fn artifact_findings(
             ),
         }
     }
-    if !input.wants("correctness") {
+    if !input.wants("correctness") && !input.wants("security") {
         return findings;
     }
     let bash_paths = paths
@@ -447,7 +447,7 @@ fn artifact_findings(
         .collect::<Vec<_>>();
     match autoreview_core::analyzers::bash::run(root, &bash_paths) {
         Ok((results, issues)) => {
-            findings.extend(results);
+            findings.extend(results.into_iter().filter(|finding| input.wants(&finding.category)));
             for issue in issues {
                 record_warning(warnings, issue.detail.clone());
                 coverage.push(issue);
@@ -460,6 +460,9 @@ fn artifact_findings(
             "parser_unavailable",
             format!("Bash syntax checks failed: {error:#}"),
         ),
+    }
+    if !input.wants("correctness") {
+        return findings;
     }
     if checks.github_actions_workflow_contracts {
         match autoreview_core::run_workflow_contracts(root, input.workflow_paths.unwrap_or(paths)) {

@@ -846,6 +846,9 @@ bash-unquoted-command-substitution: >-
 bash-for-loop-over-ls-output: >-
   Iterate over a pathname glob or read a null-delimited filename stream to
   preserve each pathname, including names containing spaces or newlines.
+bash-download-output-executed: >-
+  Download the artifact separately, verify its pinned checksum or signature,
+  and then run the verified local file.
 ocaml-useless-unit-else: >-
   Omit the explicit else () branch. An unmatched condition already yields unit.
 ocaml-if-with-unit-then: >-

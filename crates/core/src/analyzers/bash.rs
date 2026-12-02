@@ -6,6 +6,8 @@ use tree_sitter::{Node, Parser};
 use super::artifact_policy::{read_snapshot_file, Rule};
 use super::framework_checks::{descendants, text};
 
+mod download;
+
 const TOOL: &str = "autoreview-bash";
 const VARIABLE_CHECK: u8 = 1;
 const SUBSTITUTION_CHECK: u8 = 2;
@@ -34,7 +36,12 @@ const LS_LOOP: Rule = Rule {
     ..VARIABLE
 };
 
-pub(super) const RULES: [&Rule; 3] = [&VARIABLE, &SUBSTITUTION, &LS_LOOP];
+pub(super) const RULES: [&Rule; 4] = [
+    &VARIABLE,
+    &SUBSTITUTION,
+    &LS_LOOP,
+    &download::DOWNLOAD_EXECUTION,
+];
 
 pub fn is_target(path: &str) -> bool {
     matches!(
@@ -114,6 +121,7 @@ fn other_interpreter(source: &str) -> bool {
 }
 
 fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFinding>) {
+    download::inspect(path, source, root, findings);
     let mut global = 0;
     for comment in
         super::framework_checks::children(root).take_while(|node| node.kind() == "comment")
