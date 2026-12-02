@@ -147,6 +147,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::COOKIE_RULE,
         &go_cancel::GORILLA_RULE,
         &web_cleartext::RULE,
+        &web_cleartext::NODE_HTTP_RULE,
         &web_cleartext::WEBSOCKET_RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
@@ -332,6 +333,7 @@ pub fn review_framework_checks(
         web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
+        web_findings.extend(web_cleartext::inspect_node_http(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
         web_findings.extend(web_postmessage::inspect(path, source, file));

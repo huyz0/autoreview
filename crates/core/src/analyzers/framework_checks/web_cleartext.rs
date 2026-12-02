@@ -9,6 +9,9 @@ use super::web::node_calls::{
 };
 use super::{children, descendants, location, Rule};
 
+mod node_http;
+pub(super) use node_http::{inspect as inspect_node_http, RULE as NODE_HTTP_RULE};
+
 const AXIOS: &[&str] = &["axios"];
 
 pub(super) const RULE: Rule = Rule {

@@ -929,6 +929,8 @@ c-numeric-sscanf-without-range-reporting: >-
 rust-weak-digest-for-prehash-signature: >-
   Use a collision-resistant prehash such as SHA-256 for new signatures and
   update verifiers to use the same digest.
+node-http-cleartext-request: >-
+  Use node:https for the request and an HTTPS destination that supports TLS.
 java-commons-net-ftp-cleartext-connection: >-
   Use SFTP or an FTPS client that verifies the server identity for the remote
   transfer.
