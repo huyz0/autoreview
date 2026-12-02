@@ -7,8 +7,11 @@ use super::workflow_policy::review_workflows;
 
 mod expression;
 mod inputs;
+mod unsecure_commands;
+
 use super::marked_yaml::{document, Node};
 use inputs::Sources;
+pub(super) use unsecure_commands::RULE as INSECURE_COMMANDS;
 
 pub(super) const SCRIPT_INPUT: Rule = Rule {
     id: "github-actions-script-input",
@@ -158,6 +161,13 @@ impl WorkflowSource<'_> {
 }
 
 fn check_workflow(path: &str, source: &str, checks: &ArtifactChecksConfig) -> Vec<AgentFinding> {
+    let inspect_legacy = source.contains(unsecure_commands::FLAG);
+    if !inspect_legacy
+        && !checks.github_actions_script_inputs
+        && !checks.github_actions_least_privilege
+    {
+        return Vec::new();
+    }
     let Some(workflow) = document(source) else {
         return Vec::new();
     };
@@ -169,6 +179,9 @@ fn check_workflow(path: &str, source: &str, checks: &ArtifactChecksConfig) -> Ve
         lines: source.lines().collect(),
     };
     let mut findings = Vec::new();
+    if inspect_legacy {
+        findings.extend(unsecure_commands::findings(path, &workflow, jobs));
+    }
     if checks.github_actions_script_inputs {
         findings.extend(source.script_findings(&workflow, jobs));
     }
@@ -183,9 +196,6 @@ pub fn run_workflow_security(
     files: &[String],
     checks: &ArtifactChecksConfig,
 ) -> Vec<AgentFinding> {
-    if !checks.github_actions_script_inputs && !checks.github_actions_least_privilege {
-        return Vec::new();
-    }
     review_workflows(root, files, |path, source| {
         check_workflow(path, source, checks)
     })

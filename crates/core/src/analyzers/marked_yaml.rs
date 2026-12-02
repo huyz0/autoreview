@@ -6,6 +6,7 @@ use std::{
 use yaml_rust2::{
     parser::{Event, Parser},
     scanner::TScalarStyle,
+    Yaml,
 };
 
 enum Value {
@@ -33,6 +34,17 @@ impl Node {
             Value::Text(text) => Some(text),
             _ => None,
         }
+    }
+
+    pub(super) fn string_text(&self) -> Option<&str> {
+        let text = self.text()?;
+        if self.plain_scalar
+            && (text.eq_ignore_ascii_case("null")
+                || !matches!(Yaml::from_str(text), Yaml::String(_)))
+        {
+            return None;
+        }
+        Some(text)
     }
 
     pub(super) fn is_tagged(&self) -> bool {

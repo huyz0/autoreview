@@ -1293,3 +1293,8 @@ pnpm-release-age-gate-disabled: >-
   Set minimumReleaseAge to a positive delay in minutes suited to the workspace.
 pnpm-trust-policy-disabled: >-
   Set trustPolicy to no-downgrade where dependency publishing trust must be preserved.
+github-actions-insecure-commands-enabled: >-
+  Remove ACTIONS_ALLOW_UNSECURE_COMMANDS and use the supported environment files
+  to update variables or PATH.
+openapi-query-api-key: >-
+  Define a header-based security scheme and migrate clients away from the query parameter.

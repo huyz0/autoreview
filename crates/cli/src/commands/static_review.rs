@@ -290,6 +290,9 @@ fn artifact_findings(
     }
     if input.wants("security") {
         findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
+        findings.extend(autoreview_core::analyzers::openapi_security::run(
+            root, paths,
+        ));
         use autoreview_core::analyzers::aspnet_web_config;
         let web_configs = paths
             .iter()
