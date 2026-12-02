@@ -142,6 +142,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::COOKIE_RULE,
         &go_cancel::GORILLA_RULE,
         &web_cleartext::RULE,
+        &web_cleartext::WEBSOCKET_RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
         &web_markup::REACT_MARKDOWN_RULE,

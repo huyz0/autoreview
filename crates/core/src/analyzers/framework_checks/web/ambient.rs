@@ -58,6 +58,65 @@ impl<'a, 'tree, 'source> Ambient<'a, 'tree, 'source> {
         .then_some(property)
     }
 
+    pub fn reflected_property_changed(&self, root: Node<'tree>, property: &str) -> bool {
+        descendants(root).any(|call| {
+            if call.kind() != "call_expression" {
+                return false;
+            }
+            let Some((owner, method)) = call
+                .child_by_field_name("function")
+                .and_then(|callee| self.reflective_member(callee))
+            else {
+                return false;
+            };
+            let Some(arguments) = call.child_by_field_name("arguments") else {
+                return false;
+            };
+            let mut args = meaningful_children(arguments);
+            if args
+                .next()
+                .and_then(|target| self.global_object(target))
+                .is_none()
+            {
+                return false;
+            }
+            match (owner, method) {
+                ("Object", "defineProperty")
+                | ("Reflect", "set" | "defineProperty" | "deleteProperty") => args
+                    .next()
+                    .and_then(|key| string_literal(key, self.source))
+                    .is_none_or(|key| key == property),
+                ("Object", "assign" | "defineProperties") => args.any(|properties| {
+                    !matches!(
+                        literal_property(properties, property, self.source),
+                        Some(None)
+                    )
+                }),
+                _ => false,
+            }
+        })
+    }
+
+    fn reflective_member(&self, callee: Node<'tree>) -> Option<(&'source str, &'source str)> {
+        let callee = unparenthesized(callee)?;
+        let mut owner = callee.child_by_field_name("object")?;
+        let method = match callee.kind() {
+            "member_expression" => text(callee.child_by_field_name("property")?, self.source),
+            "subscript_expression" => {
+                string_literal(callee.child_by_field_name("index")?, self.source)?
+            }
+            _ => return None,
+        };
+        for _ in 0..12 {
+            let binding = self.name(owner);
+            if let Some(name @ ("Object" | "Reflect")) = binding {
+                return Some((name, method));
+            }
+            owner = self.calls.stable_initializer(owner, self.writes)?;
+        }
+        None
+    }
+
     fn reference(
         &self,
         value: Node<'tree>,

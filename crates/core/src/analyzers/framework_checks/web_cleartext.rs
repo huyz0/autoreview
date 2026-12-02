@@ -4,7 +4,9 @@ use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
 use super::web::ambient::{Ambient, Environment};
-use super::web::node_calls::{literal_property, string_literal, BindingWrites, NodeCalls};
+use super::web::node_calls::{
+    literal_property, string_literal, unparenthesized, BindingWrites, NodeCalls,
+};
 use super::{children, descendants, location, Rule};
 
 const AXIOS: &[&str] = &["axios"];
@@ -18,28 +20,51 @@ pub(super) const RULE: Rule = Rule {
     reference: "https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content",
 };
 
+pub(super) const WEBSOCKET_RULE: Rule = Rule {
+    id: "web-websocket-cleartext-url",
+    category: "security",
+    subcategories: &["transport.tls"],
+    title: "WebSocket uses a remote cleartext URL",
+    message:
+        "Use a wss:// URL for remote WebSocket traffic that requires confidentiality or integrity.",
+    reference: "https://websockets.spec.whatwg.org/#dom-websocket",
+};
+
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if !(source.contains("fetch") || source.contains("axios"))
-        || !source
+    let has_prefix = |prefix: &[u8]| {
+        source
             .as_bytes()
-            .windows(b"http://".len())
-            .any(|prefix| prefix.eq_ignore_ascii_case(b"http://"))
-    {
+            .windows(prefix.len())
+            .any(|part| part.eq_ignore_ascii_case(prefix))
+    };
+    let http = (source.contains("fetch") || source.contains("axios")) && has_prefix(b"http://");
+    let socket = source.contains("WebSocket") && has_prefix(b"ws://") && !root.has_error();
+    if !http && !socket {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
     let writes = BindingWrites::new(root, &calls, AXIOS);
     let ambient = Ambient::new(root, &calls, source, &writes, Environment::Browser);
+    let socket = socket && !ambient.reflected_property_changed(root, "WebSocket");
     descendants(root)
-        .filter(|call| call.kind() == "call_expression" && !call.has_error())
+        .filter(|call| !call.has_error())
         .filter_map(|call| {
+            if socket && call.kind() == "new_expression" {
+                let constructor = call.child_by_field_name("constructor")?;
+                return (ambient.name(constructor) == Some("WebSocket"))
+                    .then(|| websocket_finding(path, source, call, constructor, &calls, &writes))
+                    .flatten();
+            }
+            if !http || call.kind() != "call_expression" {
+                return None;
+            }
             let callee = call.child_by_field_name("function")?;
             let url = if ambient.name(callee) == Some("fetch") {
                 fetch_url(call)?
             } else {
                 axios_url(call, &calls, &writes, source)?
             };
-            let literal = constant_http_url(url, &calls, &writes, source)?;
+            let literal = constant_url(url, &calls, &writes, source, "http")?;
             let mut site = location(path, call, source);
             site.snippet = "Request uses an HTTP URL".into();
             let mut evidence = location(path, literal, source);
@@ -49,6 +74,78 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
             Some(finding)
         })
         .collect()
+}
+
+fn websocket_finding<'tree>(
+    path: &str,
+    source: &str,
+    call: Node<'tree>,
+    constructor: Node<'tree>,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+) -> Option<AgentFinding> {
+    if std::iter::successors(call.parent(), Node::parent)
+        .any(|node| node.kind() == "with_statement")
+    {
+        return None;
+    }
+    let url = socket_url(call, source)?;
+    let mut aliases = Vec::new();
+    let literal =
+        std::iter::successors(Some(url), |value| calls.stable_initializer(*value, writes))
+            .take(8)
+            .find(|value| {
+                if string_literal(*value, source).is_some() {
+                    return true;
+                }
+                aliases.push(*value);
+                false
+            })?;
+    remote_url(string_literal(literal, source)?, "ws")?;
+    let mut site = location(path, call, source);
+    site.snippet = "WebSocket uses a cleartext URL".into();
+    let mut evidence = location(path, literal, source);
+    evidence.snippet = "Remote WebSocket destination".into();
+    let mut related = vec![evidence];
+    let owner = unparenthesized(constructor).and_then(|value| value.child_by_field_name("object"));
+    let owner_aliases =
+        std::iter::successors(owner, |value| calls.stable_initializer(*value, writes))
+            .skip(1)
+            .take(11);
+    for (node, label) in aliases
+        .into_iter()
+        .skip(1)
+        .map(|node| (node, "Stable WebSocket destination alias"))
+        .chain(owner_aliases.map(|node| (node, "Standard WebSocket owner selected here")))
+    {
+        let mut evidence = location(path, node, source);
+        evidence.snippet = label.into();
+        if !related.iter().any(|prior| prior.range == evidence.range) {
+            related.push(evidence);
+        }
+    }
+    let mut finding = WEBSOCKET_RULE.finding(site, related);
+    finding.severity = Severity::Low;
+    Some(finding)
+}
+
+fn socket_url<'tree>(call: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    let mut args = children(call.child_by_field_name("arguments")?).filter(|arg| !arg.is_extra());
+    let url = args.next()?;
+    if url.kind() == "spread_element"
+        || args.next().is_some_and(|protocol| {
+            !string_literal(protocol, source).is_some_and(|value| {
+                !value.is_empty()
+                    && value
+                        .bytes()
+                        .all(|ch| ch.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&ch))
+            })
+        })
+        || args.next().is_some()
+    {
+        return None;
+    }
+    Some(url)
 }
 
 fn fetch_url(call: Node<'_>) -> Option<Node<'_>> {
@@ -117,25 +214,26 @@ fn uses_absolute_url(config: Node<'_>, source: &str) -> Option<bool> {
     Some(allow_absolute.is_none_or(|value| value.kind() == "true") && custom_adapter.is_none())
 }
 
-fn constant_http_url<'tree>(
+fn constant_url<'tree>(
     value: Node<'tree>,
     calls: &NodeCalls<'tree, '_>,
     writes: &BindingWrites<'_>,
     source: &str,
+    scheme: &str,
 ) -> Option<Node<'tree>> {
     for node in
         std::iter::successors(Some(value), |node| calls.stable_initializer(*node, writes)).take(8)
     {
         if let Some(url) = string_literal(node, source) {
-            return remote_http_url(url).map(|()| node);
+            return remote_url(url, scheme).map(|()| node);
         }
     }
     None
 }
 
-fn remote_http_url(url: &str) -> Option<()> {
+fn remote_url(url: &str, expected: &str) -> Option<()> {
     let (scheme, rest) = url.trim().split_once("://")?;
-    if !scheme.eq_ignore_ascii_case("http") {
+    if !scheme.eq_ignore_ascii_case(expected) || (expected == "ws" && rest.contains('#')) {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next()?;
@@ -181,11 +279,90 @@ fn remote_http_url(url: &str) -> Option<()> {
         if !digits.bytes().all(|digit| digit.is_ascii_digit()) {
             return None;
         }
-        digits.parse::<u16>().ok()?;
+        let port = digits.parse::<u16>().ok()?;
+        if expected == "ws" && port == 0 {
+            return None;
+        }
     }
     (!host.is_empty()).then_some(())
 }
 
 fn local_ipv4(ip: Ipv4Addr) -> bool {
     ip.is_loopback() || ip.is_unspecified()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use autoreview_langsupport::{parser_for, Language};
+
+    #[test]
+    fn websocket_requires_an_ambient_constructor_and_a_stable_remote_ws_url() {
+        let mut parser = parser_for(Language::JavaScript).unwrap();
+        let source = r#"const endpoint = "ws://service.example.invalid/stream";
+new WebSocket("ws://service.example.invalid/stream"); // expected
+new window.WebSocket(endpoint, "sample"); // expected
+new WebSocket("wss://service.example.invalid/stream");
+new WebSocket("ws://localhost:8080/");
+new WebSocket("ws://[::1]:8080/");
+new WebSocket("ws://service.example.invalid/stream#hint");
+new WebSocket("ws://service.example.invalid:0/");
+new WebSocket("ws://service.example.invalid/stream", "invalid protocol");
+WebSocket(endpoint);
+new WebSocket("ws://" + window.location.host);
+function local(WebSocket) { return new WebSocket(endpoint); }
+let changed = "ws://service.example.invalid/stream";
+changed = "wss://service.example.invalid/stream";
+new WebSocket(changed);
+"#;
+        let tree = parser.parse(source, None).unwrap();
+        assert!(!tree.root_node().has_error());
+        let hits = inspect("client.js", source, tree.root_node());
+        let lines: Vec<_> = hits
+            .iter()
+            .map(|hit| hit.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [2, 3]);
+        assert_eq!(
+            hits[1].related_locations.as_ref().unwrap()[0]
+                .range
+                .start_line,
+            1
+        );
+        for shadowed in [
+            r#"Object.assign(window, { WebSocket: Synthetic }); new WebSocket("ws://service.example.invalid/");"#,
+            r#"globalThis.WebSocket = Synthetic; new globalThis.WebSocket("ws://service.example.invalid/");"#,
+            r#"Object["defineProperty"](window, "WebSocket", {value: Synthetic}); new WebSocket("ws://service.example.invalid/");"#,
+            r#"const api = Reflect; api["set"](window, "WebSocket", Synthetic); new WebSocket("ws://service.example.invalid/");"#,
+            r#"with (bindings) { new WebSocket("ws://service.example.invalid/"); }"#,
+        ] {
+            let tree = parser.parse(shadowed, None).unwrap();
+            assert!(inspect("client.js", shadowed, tree.root_node()).is_empty());
+        }
+        let mixed = r#"Object.assign(window, { WebSocket() {} });
+new WebSocket("ws://service.example.invalid/");
+fetch("http://service.example.invalid/");
+"#;
+        let tree = parser.parse(mixed, None).unwrap();
+        let hits = inspect("client.js", mixed, tree.root_node());
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source.rule_id.as_deref(), Some(RULE.id));
+
+        let aliases = r#"const direct = "ws://service.example.invalid/";
+const selected = direct;
+const appWindow = window;
+new appWindow.WebSocket(selected);
+"#;
+        let tree = parser.parse(aliases, None).unwrap();
+        let hits = inspect("client.js", aliases, tree.root_node());
+        assert_eq!(hits.len(), 1);
+        let lines: Vec<_> = hits[0]
+            .related_locations
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|location| location.range.start_line)
+            .collect();
+        assert_eq!(lines, [1, 2, 3]);
+    }
 }

@@ -578,6 +578,9 @@ python-sqlalchemy-discards-delete-statement: >-
   when the operation should remove rows.
 web-fetch-axios-cleartext-url: >-
   Use HTTPS for remote requests that require confidentiality or integrity.
+web-websocket-cleartext-url: >-
+  Use a wss:// URL when remote WebSocket traffic requires confidentiality
+  or integrity.
 web-postmessage-wildcard-target-origin: >-
   Use the receiving window's exact origin for messages containing
   nonpublic data.
