@@ -3403,6 +3403,63 @@ func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 }
 
 #[test]
+fn sqlalchemy_counts_proven_queries_and_reports_only_discarded_delete_builders() {
+    let python = r#"from sqlalchemy import Table as SQLTable, delete as drop_rows
+from sqlalchemy.orm import Query, Session as DatabaseSession
+rows = SQLTable("events", metadata)
+session = DatabaseSession(engine)
+len(session.query(Event).all())
+q = Query([Event], session=session).filter(Event.enabled)
+len(q.all())
+with DatabaseSession(engine) as scoped:
+    len(scoped.query(Event).all())
+len(Query([Event]).all())
+len(scalars.all())
+def shadow(len):
+    return len(session.query(Event).all())
+def fake(DatabaseSession):
+    return len(DatabaseSession(engine).query(Event).all())
+drop_rows(Event).where(Event.inactive)
+rows.delete().where(rows.c.inactive)
+stmt = drop_rows(Event).where(Event.inactive)
+session.execute(stmt)
+session.execute(drop_rows(Event).where(Event.inactive))
+def build():
+    return drop_rows(Event).where(Event.inactive)
+def custom(rows):
+    rows.delete().where(rows.c.inactive)
+len(DatabaseSession(engine, query_cls=CustomQuery).query(Event).all())
+len(DatabaseSession(engine, **options).query(Event).all())
+len(DatabaseSession(engine, query_cls=None).query(Event).all())
+"#;
+    let findings = scan(&[("queries.py", python)], &["queries.py"]);
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "python-sqlalchemy-count-materializes-query"
+                    | "python-sqlalchemy-discards-delete-statement"
+            )
+            .then_some((finding.location.range.start_line, id))
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            (5, "python-sqlalchemy-count-materializes-query"),
+            (7, "python-sqlalchemy-count-materializes-query"),
+            (9, "python-sqlalchemy-count-materializes-query"),
+            (16, "python-sqlalchemy-discards-delete-statement"),
+            (17, "python-sqlalchemy-discards-delete-statement"),
+            (27, "python-sqlalchemy-count-materializes-query"),
+        ]
+    );
+}
+
+#[test]
 fn javascript_transport_reports_bound_requests_and_explicit_legacy_server_minimums() {
     let browser = r#"import request from "axios";
 const endpoint = "HTTP://api.example.test:8080/value?key=example-secret";

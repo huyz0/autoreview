@@ -26,6 +26,7 @@ mod redirects;
 mod responses;
 mod routes;
 mod socket_close;
+mod sqlalchemy_query;
 mod strings;
 mod transport;
 
@@ -506,6 +507,8 @@ pub(super) const RULES: &[&Rule] = &[
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
     &socket_close::RULE,
+    &sqlalchemy_query::COUNT_MATERIALIZES_QUERY,
+    &sqlalchemy_query::DISCARDS_DELETE_STATEMENT,
     &files::READ_UNFLUSHED_TEMPFILE,
     &defaults::MUTATED_DEFAULT,
     &jinja::AUTOESCAPE_DISABLED,
@@ -580,6 +583,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let inspect_flask = source.contains("flask");
     let inspect_tempfile = source.contains("tempfile");
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
+    let inspect_sqlalchemy = source.contains("sqlalchemy");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
@@ -625,6 +629,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 findings.extend(duplicates::dict_constructor(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
                 findings.extend(boto3::inspect(project, path, source, node, bindings));
+                if inspect_sqlalchemy {
+                    sqlalchemy_query::inspect(&file, node, &mut findings);
+                }
                 if inspect_security_sdks {
                     inspect_security_sdk_call(&file, node, &mut findings);
                     crypto::inspect_encryption(&file, node, &mut findings);

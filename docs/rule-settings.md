@@ -69,6 +69,10 @@ conversions to trusted `html/template` types and links the request read.
 Closures, indirect writes, and request aliases through other functions
 require separate evidence.
 
+SQLAlchemy checks report discarded DELETE statement builders and a
+`len(query.all())` count on a proven ORM query. SQL row counts can differ
+from the number of distinct ORM entities materialized by a query.
+
 Go condition checks flag unshadowed boolean constants in if conditions,
 stable predicates repeated in immediate else-if branches, and identical
 single statements in both branches. The identical-branch diagnostic

@@ -298,7 +298,7 @@ fn value_origin<'t>(
     }
 }
 
-fn active_context_binding<'t>(
+pub(super) fn active_context_binding<'t>(
     file: &PythonBindings<'_, 't>,
     reference: Node<'t>,
 ) -> Option<(Node<'t>, bool)> {

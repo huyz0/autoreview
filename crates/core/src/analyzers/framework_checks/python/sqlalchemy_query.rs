@@ -1,0 +1,227 @@
+use autoreview_schema::{AgentFinding, Severity};
+use tree_sitter::Node;
+
+use super::arguments::{argument_at, Argument};
+use super::database::active_context_binding;
+use super::{calls, children, location, text, unparenthesized, PythonBindings, Rule};
+
+pub(super) const COUNT_MATERIALIZES_QUERY: Rule = Rule {
+    id: "python-sqlalchemy-count-materializes-query",
+    category: "performance",
+    subcategories: &["performance.database"],
+    title: "SQLAlchemy query loads its results into Python just to count them",
+    message: "Compute the count in SQL when only cardinality is needed. Preserve whether the intent is to count SQL rows or distinct ORM entities.",
+    reference: "https://docs.sqlalchemy.org/en/20/orm/queryguide/query.html#sqlalchemy.orm.Query.count",
+};
+
+pub(super) const DISCARDS_DELETE_STATEMENT: Rule = Rule {
+    id: "python-sqlalchemy-discards-delete-statement",
+    category: "correctness",
+    subcategories: &["correctness.database"],
+    title: "SQLAlchemy DELETE builder result is discarded",
+    message: "If this function should delete rows, send the completed statement to the intended SQLAlchemy connection or session.",
+    reference: "https://docs.sqlalchemy.org/en/20/core/dml.html#sqlalchemy.sql.expression.delete",
+};
+
+pub(super) fn inspect<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    if let Some(all) = materialized_count(file, call) {
+        let mut finding = COUNT_MATERIALIZES_QUERY.finding(
+            location(file.path, call, file.source),
+            vec![location(file.path, all, file.source)],
+        );
+        finding.severity = Severity::Low;
+        findings.push(finding);
+    }
+    if let Some(builder) = discarded_delete(file, call) {
+        findings.push(DISCARDS_DELETE_STATEMENT.finding(
+            location(file.path, call, file.source),
+            vec![location(file.path, builder, file.source)],
+        ));
+    }
+}
+
+fn materialized_count<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let mut arguments =
+        children(call.child_by_field_name("arguments")?).filter(|arg| !arg.is_extra());
+    let all = unparenthesized(arguments.next()?);
+    if arguments.next().is_some() || all.kind() != "call" || !no_arguments(all) {
+        return None;
+    }
+    let (receiver, method) = member(file, all)?;
+    let callee = call.child_by_field_name("function")?;
+    (method == "all"
+        && matches!(file.resolve(callee)?.as_str(), "len" | "builtins.len")
+        && is_query(file, receiver))
+    .then_some(all)
+}
+
+fn is_query<'tree>(file: &PythonBindings<'_, 'tree>, mut receiver: Node<'tree>) -> bool {
+    for _ in 0..8 {
+        let Some(call) = stable_call(file, receiver) else {
+            return false;
+        };
+        if imported_call(
+            file,
+            call,
+            &["sqlalchemy.orm.Query", "sqlalchemy.orm.query.Query"],
+        ) {
+            return matches!(
+                argument_at(call, 1, "session", file.source),
+                Some(Argument::Value(session)) if session_origin(file, session).is_some()
+            );
+        }
+        let Some((object, method)) = member(file, call) else {
+            return false;
+        };
+        match method {
+            "query" => {
+                return session_origin(file, object)
+                    .is_some_and(|session| uses_default_query(file, session));
+            }
+            "filter" | "filter_by" | "order_by" | "limit" | "offset" | "distinct" => {
+                receiver = object;
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn session_origin<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    value: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let value = unparenthesized(value);
+    let constructor = match value.kind() {
+        "identifier" => match active_context_binding(file, value) {
+            Some((manager, false)) => manager,
+            Some((_, true)) => return None,
+            None => value,
+        },
+        _ => value,
+    };
+    let call = stable_call(file, constructor)?;
+    imported_call(
+        file,
+        call,
+        &["sqlalchemy.orm.Session", "sqlalchemy.orm.session.Session"],
+    )
+    .then_some(call)
+}
+
+fn uses_default_query(file: &PythonBindings<'_, '_>, session: Node<'_>) -> bool {
+    let Some(arguments) = session.child_by_field_name("arguments") else {
+        return false;
+    };
+    if children(arguments)
+        .filter(|argument| !argument.is_extra() && argument.kind() != "keyword_argument")
+        .nth(1)
+        .is_some()
+    {
+        return false;
+    }
+    match argument_at(session, 1, "query_cls", file.source) {
+        Some(Argument::Omitted) => true,
+        Some(Argument::Value(value)) => unparenthesized(value).kind() == "none",
+        None => false,
+    }
+}
+
+fn discarded_delete<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let (builder, method) = member(file, call)?;
+    if method != "where" || builder.kind() != "call" {
+        return None;
+    }
+    let mut expression = call;
+    while let Some(parent) = expression
+        .parent()
+        .filter(|node| node.kind() == "parenthesized_expression")
+    {
+        expression = parent;
+    }
+    if expression.parent()?.kind() != "expression_statement" {
+        return None;
+    }
+
+    if imported_call(
+        file,
+        builder,
+        &[
+            "sqlalchemy.delete",
+            "sqlalchemy.sql.delete",
+            "sqlalchemy.sql.expression.delete",
+        ],
+    ) {
+        return Some(builder);
+    }
+    let (table, method) = member(file, builder)?;
+    if method != "delete" || !no_arguments(builder) {
+        return None;
+    }
+    let constructor = stable_call(file, table)?;
+    imported_call(
+        file,
+        constructor,
+        &[
+            "sqlalchemy.Table",
+            "sqlalchemy.schema.Table",
+            "sqlalchemy.sql.schema.Table",
+        ],
+    )
+    .then_some(builder)
+}
+
+fn member<'file, 'tree>(
+    file: &PythonBindings<'file, 'tree>,
+    call: Node<'tree>,
+) -> Option<(Node<'tree>, &'file str)> {
+    let callee = call.child_by_field_name("function")?;
+    let method = callee.child_by_field_name("attribute")?;
+    Some((
+        unparenthesized(callee.child_by_field_name("object")?),
+        text(method, file.source),
+    ))
+}
+
+fn imported_call<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+    names: &[&str],
+) -> bool {
+    call.child_by_field_name("function")
+        .and_then(|callee| {
+            file.bindings
+                .resolve_aliases_with_member_writes(callee, |_| false)
+        })
+        .is_some_and(|target| {
+            names.contains(&target.name.as_str())
+                && target.import.is_some()
+                && !calls::local_module(file.project, file.path, &target.name)
+        })
+}
+
+fn stable_call<'tree>(file: &PythonBindings<'_, 'tree>, value: Node<'tree>) -> Option<Node<'tree>> {
+    std::iter::successors(Some(unparenthesized(value)), |node| {
+        let (initializer, declaration) = file
+            .bindings
+            .module_value_with_member_writes(*node, |_| false)?;
+        (declaration.kind() != "as_pattern").then_some(unparenthesized(initializer))
+    })
+    .take(8)
+    .find(|node| node.kind() == "call")
+}
+
+fn no_arguments(call: Node<'_>) -> bool {
+    call.child_by_field_name("arguments")
+        .is_some_and(|arguments| children(arguments).all(|arg| arg.is_extra()))
+}
