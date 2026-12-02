@@ -1382,6 +1382,9 @@ semgrep-config-contradictory-patterns: >-
   Remove or narrow the exclusion so the intended positive matches can survive.
 semgrep-config-duplicate-pattern: >-
   Keep one copy of the repeated pattern in the group.
+semgrep-config-interfile-under-metadata: >-
+  For a rule that needs cross-file analysis, set options.interfile to true and
+  select a Semgrep engine that supports cross-file analysis.
 semgrep-config-single-child-group: >-
   Use the group's single plain pattern directly at the same formula level.
 pnpm-exotic-subdependencies-allowed: >-

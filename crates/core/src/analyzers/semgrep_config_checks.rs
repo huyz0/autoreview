@@ -37,7 +37,19 @@ const SINGLE_CHILD: Rule = Rule {
     enabled_by: "Semgrep search configuration",
 };
 
-pub(super) const RULES: [&Rule; 3] = [&DUPLICATE, &CONTRADICTION, &SINGLE_CHILD];
+const INTERFILE_METADATA: Rule = Rule {
+    id: "semgrep-config-interfile-under-metadata",
+    title: "Semgrep rule metadata does not enable cross-file matching",
+    enabled_by: "Semgrep rule configuration",
+    ..SINGLE_CHILD
+};
+
+pub(super) const RULES: [&Rule; 4] = [
+    &DUPLICATE,
+    &CONTRADICTION,
+    &SINGLE_CHILD,
+    &INTERFILE_METADATA,
+];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let Ok(root) = root.canonicalize() else {
@@ -72,6 +84,12 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             continue;
         }
         for rule in rules.sequence() {
+            let Some(id_key) = rule_header(rule) else {
+                continue;
+            };
+            if let Some(hit) = misplaced_interfile(path, rule, id_key) {
+                findings.push(hit);
+            }
             if let Some(formula) = search_formula(rule) {
                 inspect_group(path, &formula, &mut findings);
             }
@@ -80,18 +98,11 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     findings
 }
 
-fn search_formula(rule: &Node) -> Option<Clause<'_>> {
-    if !rule.has_unique_direct_fields()
-        || rule.fields().iter().any(|(key, _)| {
-            matches!(
-                key.text(),
-                Some("match" | "taint" | "pattern-sources" | "r2c-internal-project-depends-on")
-            )
-        })
-    {
+fn rule_header(rule: &Node) -> Option<&Node> {
+    if !rule.has_unique_direct_fields() {
         return None;
     }
-    let (_, id) = rule.field("id")?;
+    let (id_key, id) = rule.field("id")?;
     if !yaml_string(id)?
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
@@ -121,7 +132,135 @@ fn search_formula(rule: &Node) -> Option<Clause<'_>> {
             | "CRITICAL"
             | "INVENTORY"
             | "EXPERIMENT"
-    ) || rule
+    ) {
+        return None;
+    }
+    Some(id_key)
+}
+
+fn misplaced_interfile(path: &str, rule: &Node, id_key: &Node) -> Option<AgentFinding> {
+    let metadata = rule.field("metadata")?.1;
+    if !metadata.has_unique_direct_fields() {
+        return None;
+    }
+    let (key, value) = metadata.field("interfile")?;
+    if key.is_tagged()
+        || value.is_tagged()
+        || value.boolean() != Some(true)
+        || !value.text()?.eq_ignore_ascii_case("true")
+        || !has_matching_formula(rule)
+    {
+        return None;
+    }
+    let related = if let Some((options_key, options)) = rule.field("options") {
+        if !options.has_unique_direct_fields() || options.field("interfile").is_some() {
+            return None;
+        }
+        options_key
+    } else {
+        id_key
+    };
+    Some(finding(
+        &INTERFILE_METADATA,
+        path,
+        key,
+        related,
+        "If this rule should use cross-file analysis, set interfile: true under options and run it with a compatible Semgrep engine.",
+    ))
+}
+
+fn has_matching_formula(rule: &Node) -> bool {
+    let mode = rule.field("mode").map(|(_, mode)| yaml_string(mode));
+    let legacy_taint =
+        rule.field("pattern-sources").is_some() || rule.field("pattern-sinks").is_some();
+    let mut search = rule.fields().iter().filter(|(key, _)| {
+        matches!(
+            key.text(),
+            Some("match" | "pattern" | "patterns" | "pattern-either" | "pattern-regex")
+        )
+    });
+    let search_root = search.next();
+    if search.next().is_some() {
+        return false;
+    }
+    if let Some((_, taint)) = rule.field("taint") {
+        return matches!(mode, None | Some(Some("taint")))
+            && !legacy_taint
+            && search_root.is_none()
+            && taint.has_unique_direct_fields()
+            && taint
+                .field("sources")
+                .is_some_and(|(_, values)| formula_list(values, true))
+            && taint
+                .field("sinks")
+                .is_some_and(|(_, values)| formula_list(values, true));
+    }
+    if mode == Some(Some("taint")) {
+        return search_root.is_none()
+            && rule
+                .field("pattern-sources")
+                .is_some_and(|(_, values)| formula_list(values, false))
+            && rule
+                .field("pattern-sinks")
+                .is_some_and(|(_, values)| formula_list(values, false));
+    }
+    !legacy_taint
+        && matches!(mode, None | Some(Some("search")))
+        && search_root.is_some_and(|(key, value)| match key.text() {
+            Some("match") => yaml_string(value).is_some() || formula_mapping(value, true),
+            Some("pattern" | "pattern-regex") => yaml_string(value).is_some(),
+            Some("patterns" | "pattern-either") => formula_list(value, false),
+            _ => false,
+        })
+}
+
+fn formula_list(node: &Node, modern: bool) -> bool {
+    !node.is_tagged()
+        && !node.sequence().is_empty()
+        && node
+            .sequence()
+            .iter()
+            .all(|entry| formula_mapping(entry, modern) || modern && yaml_string(entry).is_some())
+}
+
+fn formula_mapping(node: &Node, modern: bool) -> bool {
+    node.has_unique_direct_fields()
+        && node.fields().iter().any(|(key, value)| {
+            if value.is_tagged() || value.is_null() {
+                return false;
+            }
+            if modern {
+                matches!(
+                    key.text(),
+                    Some(
+                        "pattern"
+                            | "regex"
+                            | "all"
+                            | "any"
+                            | "inside"
+                            | "anywhere"
+                            | "not"
+                            | "taint"
+                    )
+                )
+            } else {
+                key.text().is_some_and(|key| {
+                    key == "patterns"
+                        || key.starts_with("pattern")
+                        || key.starts_with("metavariable-")
+                        || key == "focus-metavariable"
+                })
+            }
+        })
+}
+
+fn search_formula(rule: &Node) -> Option<Clause<'_>> {
+    if rule.fields().iter().any(|(key, _)| {
+        matches!(
+            key.text(),
+            Some("match" | "taint" | "pattern-sources" | "r2c-internal-project-depends-on")
+        )
+    }) || rule
         .field("mode")
         .is_some_and(|(_, mode)| yaml_string(mode) != Some("search"))
     {
@@ -354,7 +493,74 @@ fn finding(rule: &Rule, path: &str, primary: &Node, related: &Node, message: &st
 
 #[cfg(test)]
 mod tests {
-    use super::{run, CONTRADICTION, DUPLICATE, SINGLE_CHILD};
+    use super::{run, CONTRADICTION, DUPLICATE, INTERFILE_METADATA, SINGLE_CHILD};
+
+    #[test]
+    fn interfile_metadata_reports_only_rules_without_an_explicit_option() {
+        let source = r#"rules:
+  - id: search
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    match: check($ITEM)
+    metadata:
+      interfile: true
+  - id: analysis
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    mode: taint
+    pattern-sources: [{pattern: source()}]
+    pattern-sinks: [{pattern: sink($ITEM)}]
+    options: {symbolic_propagation: true}
+    metadata:
+      interfile: true
+  - id: disabled
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    pattern: check($ITEM)
+    options: {interfile: false}
+    metadata: {interfile: true}
+  - id: quoted
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    pattern: check($ITEM)
+    metadata: {interfile: "true"}
+  - id: lookalike
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    metadata: {interfile: true}
+  - id: malformed-legacy
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    patterns: [42]
+    metadata: {interfile: true}
+  - id: malformed-modern
+    languages: [python]
+    message: Inspect
+    severity: WARNING
+    match: {typo: true}
+    metadata: {interfile: true}
+"#;
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("rules.yml"), source).unwrap();
+        let hits = run(directory.path(), &["rules.yml".into()]);
+        let anchors: Vec<_> = hits
+            .iter()
+            .map(|hit| (hit.source.rule_id.as_deref(), hit.location.range.start_line))
+            .collect();
+        assert_eq!(
+            anchors,
+            [
+                (Some(INTERFILE_METADATA.id), 8),
+                (Some(INTERFILE_METADATA.id), 18)
+            ]
+        );
+    }
 
     #[test]
     fn semgrep_authoring_checks_respect_range_drivers_and_direct_groups() {
