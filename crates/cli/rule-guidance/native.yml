@@ -571,6 +571,12 @@ python-sqlalchemy-count-materializes-query: >-
   between SQL rows and distinct ORM entities.
 python-attrs-field-shares-mutable-default: >-
   Use a per-instance factory for mutable attrs field defaults.
+django-user-empty-password: >-
+  Validate the intended password before saving the account. Use
+  set_unusable_password() when the account should have no password.
+django-user-empty-password-default: >-
+  Validate a supplied password before saving it. Handle a missing password
+  explicitly instead of treating an omitted value as an empty password.
 django-model-save-override-does-not-persist: >-
   Call the parent save method with the caller's arguments after preparing
   the model fields when the override should persist those fields.

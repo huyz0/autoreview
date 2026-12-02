@@ -15,6 +15,7 @@ mod django_fields;
 mod django_foreign_key;
 mod django_model_save;
 mod django_orm;
+mod django_passwords;
 mod django_settings;
 mod django_templates;
 mod django_urls;
@@ -575,6 +576,8 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt::HARDCODED_KEY,
     &jwt::PASSWORD_CLAIM,
     &django_model_save::RULE,
+    &django_passwords::EMPTY_PASSWORD,
+    &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
     &django_foreign_key::DIRECT_ID,
     &django_templates::GLOBALS_CONTEXT,
@@ -614,6 +617,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         .any(|module| source.contains(module));
     let inspect_flask = source.contains("flask");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
+    let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
     let inspect_django_fields = source.contains("django") && source.contains("CharField");
     let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
     let inspect_django_templates = source.contains("django")
@@ -691,6 +695,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
                 if inspect_flask {
                     flask::inspect_call(&file, node, &mut findings);
+                }
+                if inspect_django_passwords {
+                    findings.extend(django_passwords::inspect(&file, node));
                 }
                 if inspect_django_templates {
                     findings.extend(django_templates::inspect(&file, node));
