@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use autoreview_schema::AgentFinding;
 use serde::Deserialize;
 use tree_sitter::Node;
@@ -20,6 +22,20 @@ pub(in crate::analyzers) const AWS_IAM_WILDCARD_ACTION: Rule = Rule {
     id: "terraform-aws-iam-wildcard-action",
     title: "IAM Allow statement grants all actions",
     ..AWS_IAM_UNRESTRICTED_ALLOW
+};
+
+pub(in crate::analyzers) const AWS_SQS_WILDCARD_ACTION: Rule = Rule {
+    id: "terraform-aws-sqs-policy-wildcard-action",
+    title: "SQS queue policy Allow uses a wildcard action",
+    reference: "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-security-best-practices.html",
+    enabled_by: "Terraform AWS SQS queue resource policies",
+    ..AWS_IAM_WILDCARD_ACTION
+};
+
+pub(in crate::analyzers) const AWS_SQS_WILDCARD_PRINCIPAL: Rule = Rule {
+    id: "terraform-aws-sqs-policy-wildcard-principal",
+    title: "SQS queue policy Allow uses a wildcard principal",
+    ..AWS_SQS_WILDCARD_ACTION
 };
 
 pub(super) fn policy_document(
@@ -69,30 +85,17 @@ fn inspect_policy(
     findings: &mut Vec<AgentFinding>,
 ) {
     if let Some(document) = source.call_argument(policy.value, "jsonencode") {
-        let fields = source.map_fields(document);
-        let Some(value) = unique_field(source, &fields, "Statement") else {
-            return;
-        };
-        let statements = if source.is_object(value.value) {
-            vec![value.value]
-        } else {
-            source.sequence(value.value).unwrap_or_default()
-        };
-        for entry in statements {
+        for entry in encoded_statements(source, &source.map_fields(document)) {
             let fields = source.map_fields(entry);
             if let Some(statement) = statement(source, &fields, entry, Shape::Json) {
                 findings.push(statement.finding(path, resource));
             }
         }
     } else if let Some(text) = source.static_document_text(policy.value) {
-        let Ok(document) = serde_json::from_str::<LiteralPolicy>(&text) else {
+        let Ok(document) = serde_json::from_str::<LiteralPolicy<LiteralStatement>>(&text) else {
             return;
         };
-        let statements = match document.statement {
-            Statements::One(statement) => vec![statement],
-            Statements::Many(statements) => statements,
-        };
-        for entry in statements {
+        for entry in document.statement.into_vec() {
             if entry.effect.as_deref() == Some("Allow")
                 && entry.action.as_ref().is_some_and(Values::contains_wildcard)
                 && entry.not_action.is_none()
@@ -118,6 +121,186 @@ fn inspect_policy(
             }
         }
     }
+}
+
+fn encoded_statements<'tree>(source: &Source<'_>, fields: &[Field<'tree>]) -> Vec<Node<'tree>> {
+    let Some(value) = unique_field(source, fields, "Statement") else {
+        return Vec::new();
+    };
+    if source.is_object(value.value) {
+        vec![value.value]
+    } else {
+        source.sequence(value.value).unwrap_or_default()
+    }
+}
+
+pub(super) fn sqs_policy(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let Some(policy) = source.field(resource.body, "policy") else {
+        return;
+    };
+    if let Some(document) = source.call_argument(policy.value, "jsonencode") {
+        let fields = source.map_fields(document);
+        if !has_direct_unique_fields(source, &fields) {
+            return;
+        }
+        for entry in encoded_statements(source, &fields) {
+            let fields = source.map_fields(entry);
+            if !has_direct_unique_fields(source, &fields) {
+                continue;
+            }
+            let field = |name| unique_field(source, &fields, name);
+            if field("Effect")
+                .and_then(|effect| source.string(effect.value))
+                .as_deref()
+                != Some("Allow")
+                || ["Condition", "NotAction", "NotPrincipal"]
+                    .iter()
+                    .any(|name| field(name).is_some())
+            {
+                continue;
+            }
+            let (Some(action), Some(principal)) = (field("Action"), field("Principal")) else {
+                continue;
+            };
+            let (Some(actions), Some(principal_wildcard)) = (
+                literal_hcl_values(source, action.value),
+                literal_hcl_principal(source, principal.value),
+            ) else {
+                continue;
+            };
+            if actions.contains(is_sqs_wildcard_action) {
+                findings.push(sqs_finding(
+                    path,
+                    resource,
+                    action.site,
+                    &AWS_SQS_WILDCARD_ACTION,
+                ));
+            }
+            if principal_wildcard && actions.contains(is_sqs_action) {
+                findings.push(sqs_finding(
+                    path,
+                    resource,
+                    principal.site,
+                    &AWS_SQS_WILDCARD_PRINCIPAL,
+                ));
+            }
+        }
+    } else if let Some(text) = source.static_document_text(policy.value) {
+        let Ok(document) = serde_json::from_str::<LiteralPolicy<SqsStatement>>(&text) else {
+            return;
+        };
+        let mut action = false;
+        let mut principal = false;
+        for entry in document.statement.into_vec() {
+            let SqsStatement::Valid(entry) = entry else {
+                continue;
+            };
+            if entry.effect.as_deref() != Some("Allow")
+                || entry.condition
+                || entry.not_action
+                || entry.not_principal
+            {
+                continue;
+            }
+            let (Some(actions), Some(principals)) = (entry.action, entry.principal) else {
+                continue;
+            };
+            let Some(principal_wildcard) = principals.wildcard() else {
+                continue;
+            };
+            if !actions.valid_literals() {
+                continue;
+            }
+            action |= actions.contains(is_sqs_wildcard_action);
+            principal |= principal_wildcard && actions.contains(is_sqs_action);
+        }
+        for (hit, rule) in [
+            (action, &AWS_SQS_WILDCARD_ACTION),
+            (principal, &AWS_SQS_WILDCARD_PRINCIPAL),
+        ] {
+            if hit {
+                findings.push(sqs_finding(path, resource, policy.site, rule));
+            }
+        }
+    }
+}
+
+fn literal_hcl_values(source: &Source<'_>, node: Node<'_>) -> Option<Values> {
+    let values = if let Some(value) = source.string(node) {
+        Values::One(value)
+    } else {
+        Values::Many(
+            source
+                .sequence(node)?
+                .into_iter()
+                .map(|item| source.string(item))
+                .collect::<Option<_>>()?,
+        )
+    };
+    values.valid_literals().then_some(values)
+}
+
+fn literal_hcl_principal(source: &Source<'_>, node: Node<'_>) -> Option<bool> {
+    if let Some(value) = source.string(node) {
+        return (!value.is_empty()).then_some(value == "*");
+    }
+    let fields = source.map_fields(node);
+    if fields.is_empty() || !has_direct_unique_fields(source, &fields) {
+        return None;
+    }
+    let mut wildcard = false;
+    for field in fields {
+        let name = source.key_name(field.key)?;
+        if !matches!(
+            name.as_str(),
+            "AWS" | "Service" | "Federated" | "CanonicalUser"
+        ) {
+            return None;
+        }
+        let values = literal_hcl_values(source, field.value)?;
+        wildcard |= name == "AWS" && values.contains_wildcard();
+    }
+    Some(wildcard)
+}
+
+fn has_direct_unique_fields(source: &Source<'_>, fields: &[Field<'_>]) -> bool {
+    let mut keys = HashSet::new();
+    fields.iter().all(|field| {
+        source
+            .key_name(field.key)
+            .is_some_and(|key| keys.insert(key))
+    })
+}
+
+fn is_sqs_wildcard_action(action: &str) -> bool {
+    action == "*" || action.eq_ignore_ascii_case("sqs:*")
+}
+
+fn is_sqs_action(action: &str) -> bool {
+    action == "*"
+        || action.split_once(':').is_some_and(|(service, operation)| {
+            service.eq_ignore_ascii_case("sqs") && !operation.is_empty()
+        })
+}
+
+fn sqs_finding(path: &str, resource: &Resource<'_>, site: Node<'_>, rule: &Rule) -> AgentFinding {
+    let (snippet, message) = if rule.id == AWS_SQS_WILDCARD_ACTION.id {
+        (
+            "SQS statement action",
+            "List the SQS actions required by this queue policy.",
+        )
+    } else {
+        (
+            "SQS statement principal",
+            "Name the AWS accounts, roles, or services that need this queue access.",
+        )
+    };
+    resource_finding(rule, path, resource, site, snippet, message)
 }
 
 #[derive(Clone, Copy)]
@@ -202,11 +385,19 @@ fn unique_field<'tree>(
 }
 
 fn wildcard(source: &Source<'_>, value: Node<'_>) -> bool {
-    source.string(value).as_deref() == Some("*")
+    contains_literal(source, value, |value| value == "*")
+}
+
+fn contains_literal(
+    source: &Source<'_>,
+    value: Node<'_>,
+    predicate: impl Fn(&str) -> bool,
+) -> bool {
+    source.string(value).as_deref().is_some_and(&predicate)
         || source.sequence(value).is_some_and(|values| {
             values
                 .iter()
-                .any(|node| source.string(*node).as_deref() == Some("*"))
+                .any(|node| source.string(*node).as_deref().is_some_and(&predicate))
         })
 }
 
@@ -250,15 +441,24 @@ impl Statement<'_> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct LiteralPolicy {
-    statement: Statements,
+struct LiteralPolicy<T> {
+    statement: Statements<T>,
 }
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum Statements {
-    One(LiteralStatement),
-    Many(Vec<LiteralStatement>),
+enum Statements<T> {
+    Many(Vec<T>),
+    One(T),
+}
+
+impl<T> Statements<T> {
+    fn into_vec(self) -> Vec<T> {
+        match self {
+            Self::One(statement) => vec![statement],
+            Self::Many(statements) => statements,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -273,16 +473,105 @@ struct LiteralStatement {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
+enum SqsStatement {
+    Valid(LiteralSqsStatement),
+    Invalid(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct LiteralSqsStatement {
+    effect: Option<String>,
+    action: Option<Values>,
+    principal: Option<LiteralPrincipal>,
+    #[serde(default, deserialize_with = "present")]
+    condition: bool,
+    #[serde(default, deserialize_with = "present")]
+    not_action: bool,
+    #[serde(default, deserialize_with = "present")]
+    not_principal: bool,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(value)?;
+    Ok(true)
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum LiteralPrincipal {
+    Named(String),
+    Scoped(PrincipalMembers),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrincipalMembers {
+    #[serde(rename = "AWS", default, deserialize_with = "literal_members")]
+    aws: Option<Values>,
+    #[serde(rename = "Service", default, deserialize_with = "literal_members")]
+    service: Option<Values>,
+    #[serde(rename = "Federated", default, deserialize_with = "literal_members")]
+    federated: Option<Values>,
+    #[serde(
+        rename = "CanonicalUser",
+        default,
+        deserialize_with = "literal_members"
+    )]
+    canonical_user: Option<Values>,
+}
+
+fn literal_members<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<Values>, D::Error> {
+    Values::deserialize(value).map(Some)
+}
+
+impl LiteralPrincipal {
+    fn wildcard(&self) -> Option<bool> {
+        match self {
+            Self::Named(value) => (!value.is_empty()).then_some(value == "*"),
+            Self::Scoped(members) => {
+                let mut values = [
+                    &members.aws,
+                    &members.service,
+                    &members.federated,
+                    &members.canonical_user,
+                ]
+                .into_iter()
+                .filter_map(Option::as_ref)
+                .peekable();
+                if values.peek().is_none() || !values.all(Values::valid_literals) {
+                    return None;
+                }
+                Some(members.aws.as_ref().is_some_and(Values::contains_wildcard))
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
 enum Values {
     One(String),
     Many(Vec<String>),
 }
 
 impl Values {
-    fn contains_wildcard(&self) -> bool {
+    fn valid_literals(&self) -> bool {
         match self {
-            Self::One(value) => value == "*",
-            Self::Many(values) => values.iter().any(|value| value == "*"),
+            Self::One(value) => !value.is_empty(),
+            Self::Many(values) => {
+                !values.is_empty() && values.iter().all(|value| !value.is_empty())
+            }
+        }
+    }
+    fn contains_wildcard(&self) -> bool {
+        self.contains(|value| value == "*")
+    }
+
+    fn contains(&self, predicate: impl Fn(&str) -> bool) -> bool {
+        match self {
+            Self::One(value) => predicate(value),
+            Self::Many(values) => values.iter().any(|value| predicate(value)),
         }
     }
 }
@@ -434,6 +723,71 @@ resource "aws_iam_group_policy" "literal" {
         assert_eq!(
             ids(&report),
             [AWS_IAM_UNRESTRICTED_ALLOW.id, AWS_IAM_WILDCARD_ACTION.id]
+        );
+    }
+
+    #[test]
+    fn checks_only_unconditional_sqs_queue_policy_grants() {
+        let report = review(
+            "queues.tf",
+            r#"resource "aws_sqs_queue_policy" "inline" {
+  queue_url = aws_sqs_queue.jobs.id
+  policy = jsonencode({Statement = [
+    {Effect = "Allow", Action = ["sqs:SendMessage", "SQS:*"], Principal = {Service = "sns.amazonaws.com"}},
+    {Effect = "Allow", Action = "sqs:ReceiveMessage", Principal = {AWS = ["111122223333", "*"]}},
+    {Effect = "Allow", Action = "*", Principal = "*", Condition = var.restrictions},
+    {Effect = "Allow", Action = "sqs:SendMessage", Principal = {AWS = "111122223333"}},
+    {Effect = "Deny", Action = "*", Principal = "*"},
+    {Effect = "Allow", Action = "*", Principal = "*", NotPrincipal = {AWS = "111122223333"}},
+    {Effect = "Allow", Action = "sqs:Get*", Principal = {Service = "sns.amazonaws.com"}},
+    {Effect = "Allow", Action = "sns:Publish", Principal = "*"},
+    {Effect = "Allow", Action = "*", Principal = []},
+    {Effect = "Allow", Action = null, Principal = "*"},
+    {Effect = "Allow", Action = [42, "*"], Principal = "*"},
+  ]})
+}
+resource "aws_sqs_queue" "literal" {
+  policy = <<-POLICY
+    {"Statement":[
+      {"Effect":"Allow","Action":"*","Principal":[]},
+      {"Effect":"Allow","Action":[42,"*"],"Principal":"*"},
+      {"Effect":"Allow","Action":"sqs:SendMessage","Principal":{"AWS":"*","Service":null}},
+      {"Effect":"Allow","Action":"sns:Publish","Principal":"*"},
+      {"Effect":"Allow","Action":["*"],"Principal":"*"},
+      {"Effect":"Allow","Action":"*","Principal":"*","Condition":null}
+    ]}
+  POLICY
+}
+resource "aws_sqs_queue_policy" "restricted" {
+  policy = <<-POLICY
+    {"Statement":{"Effect":"Allow","Action":"sqs:*","Principal":{"AWS":"*"},
+      "Condition":{"StringEquals":{"aws:SourceAccount":"111122223333"}}}}
+  POLICY
+}
+resource "aws_sqs_queue_policy" "ambiguous" {
+  policy = jsonencode({Statement = {Effect = "Allow", Action = "*", Principal = "*", (var.key) = var.value}})
+}
+"#,
+        );
+        assert!(report.coverage.is_empty(), "{:?}", report.coverage);
+        let anchors: Vec<_> = report
+            .findings
+            .iter()
+            .map(|hit| {
+                (
+                    hit.source.rule_id.as_deref().unwrap(),
+                    hit.location.range.start_line,
+                )
+            })
+            .collect();
+        assert_eq!(
+            anchors,
+            [
+                (AWS_SQS_WILDCARD_ACTION.id, 4),
+                (AWS_SQS_WILDCARD_PRINCIPAL.id, 5),
+                (AWS_SQS_WILDCARD_ACTION.id, 18),
+                (AWS_SQS_WILDCARD_PRINCIPAL.id, 18),
+            ]
         );
     }
 }

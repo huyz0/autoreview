@@ -1385,6 +1385,10 @@ semgrep-config-duplicate-pattern: >-
 semgrep-config-interfile-under-metadata: >-
   For a rule that needs cross-file analysis, set options.interfile to true and
   select a Semgrep engine that supports cross-file analysis.
+terraform-aws-sqs-policy-wildcard-action: >-
+  List the specific SQS actions the queue policy must allow.
+terraform-aws-sqs-policy-wildcard-principal: >-
+  Name the AWS accounts, roles, or services that require access to this queue.
 hugo-base-url-missing-scheme-or-host: >-
   Set the site's baseURL to an absolute address with a scheme and host.
   Check which environment or command-line settings apply to the build.

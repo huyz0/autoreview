@@ -46,7 +46,10 @@ pub(super) use aws_encryption::{
     SNS_TOPIC_ENCRYPTION_OMITTED, SQS_QUEUE_ENCRYPTION_DISABLED,
     WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
-pub(super) use aws_iam::{AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION};
+pub(super) use aws_iam::{
+    AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION, AWS_SQS_WILDCARD_ACTION,
+    AWS_SQS_WILDCARD_PRINCIPAL,
+};
 pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TLS};
 pub(super) use aws_s3_versioning::S3_VERSIONING_NOT_ENABLED;
 pub(super) use aws_security::{
@@ -269,6 +272,7 @@ pub fn run_with_s3_versioning(
                         review
                             .findings
                             .extend(aws_encryption::sqs_queue(path, &syntax, &resource));
+                        aws_iam::sqs_policy(path, &syntax, &resource, &mut review.findings);
                     }
                     "aws_lambda_function" if correctness => {
                         lambda::inspect(path, &syntax, &resource, &mut review.findings);

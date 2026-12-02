@@ -75,6 +75,9 @@ pub(super) fn inspect(
         | "aws_ssoadmin_permission_set_inline_policy" => {
             aws_iam::resource_policy(path, source, kind, resource, findings);
         }
+        "aws_sqs_queue_policy" => {
+            aws_iam::sqs_policy(path, source, resource, findings);
+        }
         "aws_api_gateway_domain_name" => findings.extend(api_gateway_tls(path, source, resource)),
         "aws_cloudfront_distribution" => findings.extend(cloudfront_tls(path, source, resource)),
         "aws_s3_bucket" | "aws_s3_bucket_acl" => {
