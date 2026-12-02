@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -184,13 +185,14 @@ pub fn collect_external_context(directory: Option<&Path>, files: &[PathBuf]) -> 
 
     let mut items = Vec::new();
     let mut remaining = MAX_EXTERNAL_CHARS;
+    let mut seen = HashSet::new();
     for path in paths {
         if remaining < TRUNCATED.len() + 1 {
             break;
         }
-        let item = read_external_context(&path, remaining.min(MAX_ITEM_CHARS))
+        let item = read_external_context(&path, remaining.min(MAX_ITEM_CHARS), &mut seen)
             .with_context(|| format!("read context file {}", path.display()))?;
-        if !item.content.is_empty() {
+        if let Some(item) = item.filter(|item| !item.content.is_empty()) {
             remaining -= item.content.chars().count();
             items.push(item);
         }
@@ -198,8 +200,11 @@ pub fn collect_external_context(directory: Option<&Path>, files: &[PathBuf]) -> 
     Ok(items)
 }
 
-fn read_external_context(path: &Path, limit: usize) -> anyhow::Result<ContextItem> {
+fn read_external_context(path: &Path, limit: usize, seen: &mut HashSet<PathBuf>) -> anyhow::Result<Option<ContextItem>> {
     anyhow::ensure!(path.symlink_metadata()?.is_file(), "expected a regular file");
+    if !seen.insert(path.canonicalize()?) {
+        return Ok(None);
+    }
     // A UTF-8 character occupies up to four bytes. One extra byte tells
     // truncate whether there is more material even for all four-byte input.
     let byte_limit = limit * 4 + 1;
@@ -218,10 +223,10 @@ fn read_external_context(path: &Path, limit: usize) -> anyhow::Result<ContextIte
         truncate(text.trim(), limit)
     };
     let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-    Ok(ContextItem {
+    Ok(Some(ContextItem {
         label: format!("External evidence / {}", name.escape_debug()),
         content,
-    })
+    }))
 }
 
 pub fn merge_context(external: &[ContextItem], project: Vec<ContextItem>) -> Vec<ContextItem> {
@@ -306,7 +311,8 @@ mod tests {
         assert_eq!(combined.iter().map(|item| item.content.chars().count()).sum::<usize>(), MAX_TOTAL_CHARS);
 
         std::fs::remove_file(briefs.join("01-current.txt")).unwrap();
-        let items = collect_external_context(Some(&briefs), &[]).unwrap();
+        let explicit = briefs.join("02-history.md");
+        let items = collect_external_context(Some(&briefs), &[explicit]).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].content, "past decisions");
     }
