@@ -9,11 +9,16 @@ use crate::analyzers::framework_checks::{children, descendants, location, text, 
 
 const SQL: &str = "database/sql";
 const FMT: &str = "fmt";
-const PGX: [(&str, &str, &str); 4] = [
+const GO_PG: &str = "github.com/go-pg/pg/v10";
+const GO_PG_ORM: &str = "github.com/go-pg/pg/v10/orm";
+const THIRD_PARTY: [(&str, &str, &str); 7] = [
     ("github.com/jackc/pgx/v4", "pgx", "Conn"),
     ("github.com/jackc/pgx/v5", "pgx", "Conn"),
     ("github.com/jackc/pgx/v4/pgxpool", "pgxpool", "Pool"),
     ("github.com/jackc/pgx/v5/pgxpool", "pgxpool", "Pool"),
+    (GO_PG, "pg", "DB"),
+    (GO_PG, "pg", "Tx"),
+    (GO_PG_ORM, "orm", "Query"),
 ];
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
@@ -37,7 +42,7 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     if let Some(alias) = package_alias(file, SQL, "sql") {
         receivers.extend(["DB", "Tx", "Conn"].into_iter().map(|ty| (alias, ty, SQL)));
     }
-    for (path, default, ty) in PGX {
+    for (path, default, ty) in THIRD_PARTY {
         if let Some(alias) = package_alias(file, path, default) {
             receivers.push((alias, ty, path));
         }
@@ -132,7 +137,10 @@ impl QueryScope<'_, '_> {
         let literal = format_args.next()?;
         let sql = string(literal, source)?;
         let value = format_args.next()?;
-        if format_args.next().is_some() || value.kind() != "identifier" || !literal_template(&sql) {
+        if format_args.next().is_some()
+            || value.kind() != "identifier"
+            || !literal_template(&sql, path == &GO_PG_ORM)
+        {
             return None;
         }
         let name = text(value, source);
@@ -203,6 +211,17 @@ fn parameters<'s, 'tree>(function: Node<'tree>, source: &'s str) -> HashMap<&'s 
 }
 
 fn query_position(path: &str, ty: &str, method: &str) -> Option<usize> {
+    if path == GO_PG {
+        return match method {
+            "Exec" | "ExecOne" => Some(0),
+            "ExecContext" | "ExecOneContext" | "Query" | "QueryOne" => Some(1),
+            "QueryContext" | "QueryOneContext" => Some(2),
+            _ => None,
+        };
+    }
+    if path == GO_PG_ORM {
+        return matches!(method, "Where" | "WhereOr").then_some(0);
+    }
     match (path == SQL, ty, method) {
         (true, "DB" | "Tx", "Exec" | "Query" | "QueryRow") => Some(0),
         (true, _, "ExecContext" | "QueryContext" | "QueryRowContext")
@@ -215,7 +234,10 @@ fn args(call: Node<'_>) -> Option<impl Iterator<Item = Node<'_>>> {
     Some(children(call.child_by_field_name("arguments")?).filter(|argument| !argument.is_extra()))
 }
 
-fn literal_template(sql: &str) -> bool {
+fn literal_template(sql: &str, predicate: bool) -> bool {
+    if predicate {
+        return simple_predicate(sql);
+    }
     let Some(keyword) = sql.split_ascii_whitespace().next() else {
         return false;
     };
@@ -238,6 +260,29 @@ fn literal_template(sql: &str) -> bool {
         }
     }
     marker
+}
+
+fn simple_predicate(sql: &str) -> bool {
+    let mut parts = sql.split_ascii_whitespace();
+    let Some(column) = parts.next() else {
+        return false;
+    };
+    let plain_column = column.split('.').all(|part| {
+        let mut bytes = part.bytes();
+        bytes
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+            && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    });
+    plain_column
+        && parts.next().is_some_and(|operator| {
+            matches!(operator, "=" | "<>")
+                || ["LIKE", "ILIKE"]
+                    .iter()
+                    .any(|name| operator.eq_ignore_ascii_case(name))
+        })
+        && parts.next() == Some("'%s'")
+        && parts.next().is_none()
 }
 
 #[cfg(test)]
@@ -275,6 +320,37 @@ func changed(db *database.DB, label string) {
                 .map(|hit| hit.location.range.start_line)
                 .collect::<Vec<_>>(),
             [9, 10, 11],
+        );
+    }
+
+    #[test]
+    fn uses_go_pg_model_slots_and_keeps_orm_predicates_separate() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = r#"package reader
+import (
+    "context"
+    "fmt"
+    "github.com/go-pg/pg/v10"
+    "github.com/go-pg/pg/v10/orm"
+)
+func read(ctx context.Context, db *pg.DB, tx *pg.Tx, query *orm.Query, label string) {
+    db.QueryContext(ctx, nil, fmt.Sprintf("SELECT label FROM catalog WHERE label='%s'", label))
+    tx.ExecOne(fmt.Sprintf("UPDATE catalog SET label='%s'", label))
+    query.Where(fmt.Sprintf("item.label = '%s'", label))
+    query.WhereOr(fmt.Sprintf("item.label ILIKE '%s'", label))
+    db.QueryContext(ctx, fmt.Sprintf("SELECT label FROM catalog WHERE label='%s'", label), "SELECT label FROM catalog")
+    query.Where("label = ?", fmt.Sprintf("%s", label))
+    query.Where(fmt.Sprintf("SELECT label FROM catalog WHERE label='%s'", label))
+}
+"#;
+        std::fs::write(dir.path().join("reader.go"), source).unwrap();
+        let hits = run_framework_checks(dir.path(), &["reader.go".to_owned()]);
+        assert_eq!(
+            hits.iter()
+                .filter(|hit| hit.source.rule_id.as_deref() == Some(RULE.id))
+                .map(|hit| hit.location.range.start_line)
+                .collect::<Vec<_>>(),
+            [9, 10, 11, 12],
         );
     }
 }
