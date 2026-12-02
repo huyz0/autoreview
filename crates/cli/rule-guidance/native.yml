@@ -674,6 +674,10 @@ aspnet-web-config-trace-enabled: >-
 aspnet-web-config-cookie-ssl-disabled: >-
   Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
   in the section identified by the finding.
+c-local-pointer-double-free: >-
+  Release the allocation once. Reset the owning pointer if later cleanup can run again.
+c-local-pointer-use-after-free: >-
+  Finish all accesses before releasing the allocation or keep ownership until its final use.
 c-unbounded-gets: >-
   Use fgets with the destination buffer size. Check the return value and detect
   a truncated line before continuing.

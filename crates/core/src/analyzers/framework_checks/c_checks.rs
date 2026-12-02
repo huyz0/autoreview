@@ -1,3 +1,5 @@
+mod lifetime;
+
 use std::{collections::HashSet, path::Path};
 
 use autoreview_langsupport::{language_for_path, parser_for, Language};
@@ -34,7 +36,13 @@ const GOTO: Rule = Rule {
     reference: "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/recommendations/expressions/exp19-c/",
 };
 
-pub(super) const RULES: [&Rule; 3] = [&GETS, &ATO, &GOTO];
+pub(super) const RULES: [&Rule; 5] = [
+    &GETS,
+    &ATO,
+    &GOTO,
+    &lifetime::DOUBLE_FREE,
+    &lifetime::USE_AFTER_FREE,
+];
 
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut files = paths
@@ -77,6 +85,8 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
         .map(|node| text(node, source))
         .collect::<HashSet<_>>();
     let mut shadows = HashSet::new();
+    let mut macros = HashSet::new();
+    let mut functions = HashSet::new();
     let mut calls = Vec::new();
     let mut nodes = vec![root];
     while let Some(node) = nodes.pop() {
@@ -95,7 +105,9 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
         match node.kind() {
             "preproc_def" | "preproc_function_def" => {
                 if let Some(name) = node.child_by_field_name("name") {
-                    shadows.insert(text(name, source));
+                    let name = text(name, source);
+                    shadows.insert(name);
+                    macros.insert(name);
                 }
             }
             "function_definition" | "parameter_declaration" | "declaration" => {
@@ -103,9 +115,13 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                     let Some((name, function)) = declared_name(declarator) else {
                         continue;
                     };
+                    let name = text(name, source);
                     // A plain function prototype can repeat the standard library declaration.
                     if node.kind() != "declaration" || !function {
-                        shadows.insert(text(name, source));
+                        shadows.insert(name);
+                    }
+                    if function && node.kind() != "parameter_declaration" {
+                        functions.insert(name);
                     }
                 }
             }
@@ -135,6 +151,9 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
         if !shadows.contains(text(name, source)) {
             findings.push(rule.finding(location(path, name, source), Vec::new()));
         }
+    }
+    if includes.contains("<stdlib.h>") && source.contains("free") {
+        lifetime::inspect(path, source, root, &shadows, &macros, &functions, findings);
     }
 }
 
