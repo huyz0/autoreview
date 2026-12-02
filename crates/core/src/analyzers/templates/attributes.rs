@@ -37,12 +37,7 @@ pub(super) fn inspect(
     if tags.error.is_some() || tags.output.is_empty() || !source.contains('=') {
         return Vec::new();
     }
-    let mut masked = mask_spans(source, &tags.mask);
-    for output in &tags.output {
-        // A whole tag represents one interpolation even when its code spans lines.
-        // Keep the original byte offsets for both the HTML tree and the finding.
-        masked[output.span.clone()].fill(b'x');
-    }
+    let masked = masked_outputs(source, tags);
     let Some(tree) = parser.parse(&masked, None) else {
         return Vec::new();
     };
@@ -78,6 +73,76 @@ pub(super) fn inspect(
         }
     }
     scan.findings
+}
+
+pub(super) fn masked_outputs(source: &str, tags: &lex::Tags<'_>) -> Vec<u8> {
+    let mut masked = mask_spans(source, &tags.mask);
+    for output in &tags.output {
+        // Keep the original byte offsets while presenting each interpolation as one value.
+        masked[output.span.clone()].fill(b'x');
+    }
+    masked
+}
+
+pub(super) fn whole_unquoted_output(
+    root: Node<'_>,
+    source: &str,
+    masked: &[u8],
+    tags: &lex::Tags<'_>,
+    span: &Range<usize>,
+) -> bool {
+    let Some((attribute, value)) = attribute_at(root, span) else {
+        return false;
+    };
+    let Some(tag) = attribute.parent() else {
+        return false;
+    };
+    let (Some(key), Some(tag_name)) = (
+        literal_name(attribute, "attribute_name", source, masked),
+        literal_name(tag, "tag_name", source, masked),
+    ) else {
+        return false;
+    };
+    let tag_source = &source[tag.byte_range()];
+    value.kind() == "attribute_value"
+        && value.byte_range() == *span
+        && !tag.has_error()
+        && !matches!(tag_name.to_ascii_lowercase().as_str(), "script" | "style")
+        && !tag_has_multiple_attributes(tag, key, source, masked)
+        && !tag_source.contains("{%")
+        && !tag_source.contains("{#")
+        && !tag_source.contains("-}}")
+        && !has_output_outside_values(root, tag, &tags.output, 0)
+        && !opaque_html_scope(tag, source, masked)
+}
+
+pub(super) fn ordinary_text_output(
+    root: Node<'_>,
+    source: &str,
+    masked: &[u8],
+    span: &Range<usize>,
+) -> bool {
+    let Some(leaf) = root.named_descendant_for_byte_range(span.start, span.end) else {
+        return false;
+    };
+    leaf.kind() == "text" && !opaque_html_scope(leaf, source, masked)
+}
+
+fn opaque_html_scope(node: Node<'_>, source: &str, masked: &[u8]) -> bool {
+    raw_text_ancestor(node, source, masked)
+        || std::iter::successors(node.parent(), Node::parent).any(|node| {
+            if matches!(node.kind(), "script_element" | "style_element" | "comment") {
+                return true;
+            }
+            html::start_tag(node).is_some_and(|tag| {
+                literal_name(tag, "tag_name", source, masked).is_none_or(|name| {
+                    matches!(
+                        name.to_ascii_lowercase().as_str(),
+                        "template" | "svg" | "math"
+                    )
+                })
+            })
+        })
 }
 
 struct Scan<'a> {

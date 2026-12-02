@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use super::super::lex;
+
 enum Block<'source> {
     Autoescape {
         disabled: bool,
@@ -11,11 +13,22 @@ enum Block<'source> {
 
 type Rendering = (Range<usize>, Range<usize>);
 
-pub(super) fn unescaped_blocks(source: &str) -> Option<Vec<Rendering>> {
+pub(super) struct Template<'source> {
+    pub blocks: Vec<Rendering>,
+    pub tags: lex::Tags<'source>,
+    pub request_outputs: Vec<usize>,
+}
+
+pub(super) fn inspect(source: &str) -> Option<Template<'_>> {
     let mut scopes = Vec::new();
-    let mut blocks = Vec::new();
+    let mut template = Template {
+        blocks: Vec::new(),
+        tags: lex::Tags::default(),
+        request_outputs: Vec::new(),
+    };
     let mut cursor = 0;
     let mut raw = false;
+    let mut request_scope = true;
     while let Some(start) = source[cursor..].find('{').map(|offset| cursor + offset) {
         cursor = start + 1;
         let (kind, ending) = match source.as_bytes().get(cursor) {
@@ -30,6 +43,7 @@ pub(super) fn unescaped_blocks(source: &str) -> Option<Vec<Rendering>> {
                 if tag_body(&source[content..end]) == "endraw" {
                     raw = false;
                     cursor = end + 2;
+                    template.tags.mask.push(start..cursor);
                 }
             }
             continue;
@@ -43,15 +57,26 @@ pub(super) fn unescaped_blocks(source: &str) -> Option<Vec<Rendering>> {
             };
         cursor = end + 2;
         let body = tag_body(&source[content..end]);
+        template.tags.mask.push(start..cursor);
         if kind == b'#' {
             continue;
         }
         if kind == b'{' {
             record_output(body, start..cursor, &mut scopes);
+            if !opaque_output(&scopes) {
+                template.request_outputs.push(template.tags.output.len());
+            }
+            template.tags.output.push(lex::Output {
+                span: start..cursor,
+                expression: body,
+                raw: false,
+            });
             continue;
         }
         let mut words = body.split_whitespace();
-        match words.next()? {
+        let tag = words.next()?;
+        request_scope &= request_context_unchanged(tag, body);
+        match tag {
             "raw" if words.next().is_none() => raw = true,
             "autoescape" => scopes.push(Block::Autoescape {
                 disabled: matches!(words.next(), Some("false" | "False")) && words.next().is_none(),
@@ -63,7 +88,7 @@ pub(super) fn unescaped_blocks(source: &str) -> Option<Vec<Rendering>> {
                     return None;
                 };
                 if let Some(output) = output {
-                    blocks.push((start, output));
+                    template.blocks.push((start, output));
                 }
             }
             "set" if body.contains('=') => {}
@@ -80,7 +105,30 @@ pub(super) fn unescaped_blocks(source: &str) -> Option<Vec<Rendering>> {
             _ => return None,
         }
     }
-    (!raw && scopes.is_empty()).then_some(blocks)
+    if !request_scope {
+        template.request_outputs.clear();
+    }
+    (!raw && scopes.is_empty()).then_some(template)
+}
+
+fn request_context_unchanged(tag: &str, body: &str) -> bool {
+    // A branch can change the HTML context of output elsewhere in the template.
+    if matches!(
+        tag,
+        "if" | "for" | "include" | "extends" | "import" | "from"
+    ) {
+        return false;
+    }
+    !matches!(tag, "set" | "with" | "macro" | "call")
+        || !body
+            .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+            .any(|name| name == "request")
+}
+
+fn opaque_output(scopes: &[Block<'_>]) -> bool {
+    scopes
+        .iter()
+        .any(|block| matches!(block, Block::Other("macro" | "filter" | "call" | "set")))
 }
 
 fn tag_body(body: &str) -> &str {
@@ -130,9 +178,7 @@ fn record_output(body: &str, span: Range<usize>, scopes: &mut [Block<'_>]) {
     };
     if !pieces.next().is_some_and(is_variable)
         || !pieces.all(|filter| filter == "safe")
-        || scopes
-            .iter()
-            .any(|block| matches!(block, Block::Other("macro" | "filter" | "call" | "set")))
+        || opaque_output(scopes)
     {
         return;
     }

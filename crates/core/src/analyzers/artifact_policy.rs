@@ -270,6 +270,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(super::bash::RULES)
     .chain(super::templates::DJANGO_RULES)
     .chain([&super::templates::FLASK_AUTOESCAPE_DISABLED])
+    .chain([&super::templates::FLASK_REQUEST_SAFE, &super::templates::FLASK_REQUEST_UNQUOTED])
     .chain(super::templates::JVM_TEMPLATE_RULES)
     .chain(super::templates::ATTRIBUTE_RULES)
     .chain(super::aws_json::RULES)

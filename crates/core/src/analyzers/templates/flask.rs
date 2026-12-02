@@ -6,12 +6,14 @@ use std::{
 
 use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::{AgentFinding, Location, Side};
-use tree_sitter::Node;
+use tree_sitter::{Node, Parser};
 
 use super::{read_snapshot_file, source_lines, Rule, TOOL};
 use crate::analyzers::framework_checks::{children, descendants, python::PythonBindings, text};
 
+mod request_output;
 mod syntax;
+pub(in crate::analyzers) use request_output::{SAFE as REQUEST_SAFE, UNQUOTED as REQUEST_UNQUOTED};
 
 pub(in crate::analyzers) const AUTOESCAPE_DISABLED: Rule = Rule {
     id: "flask-jinja-template-autoescape-block-disabled",
@@ -28,7 +30,17 @@ pub(super) struct Projects(BTreeMap<PathBuf, Option<App>>);
 
 struct App {
     constructor: Location,
-    renders: BTreeMap<String, [Location; 2]>,
+    renders: BTreeMap<String, Render>,
+}
+
+struct Render {
+    proof: [Location; 2],
+    standard_request: Option<[Location; 2]>,
+}
+
+pub(super) struct Ownership {
+    proof: [Location; 3],
+    standard_request: Option<[Location; 3]>,
 }
 
 pub(super) fn is_app_path(path: &Path) -> bool {
@@ -67,7 +79,7 @@ impl Projects {
         candidates
     }
 
-    pub(super) fn evidence(&mut self, root: &Path, template: &Path) -> Option<[Location; 3]> {
+    pub(super) fn evidence(&mut self, root: &Path, template: &Path) -> Option<Ownership> {
         if !matches!(template.extension()?.to_str()?, "html" | "htm") {
             return None;
         }
@@ -83,12 +95,18 @@ impl Projects {
             .replace('\\', "/");
         let app_path = templates.parent()?.join("app.py");
         let app = self.app(root, &app_path)?;
-        let [render, registration] = app.renders.get(&relative)?;
-        Some([
-            app.constructor.clone(),
-            render.clone(),
-            registration.clone(),
-        ])
+        let render = app.renders.get(&relative)?;
+        let with_app = |[render, registration]: &[Location; 2]| {
+            [
+                app.constructor.clone(),
+                render.clone(),
+                registration.clone(),
+            ]
+        };
+        Some(Ownership {
+            proof: with_app(&render.proof),
+            standard_request: render.standard_request.as_ref().map(with_app),
+        })
     }
 }
 
@@ -138,6 +156,17 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
         return None;
     }
     let mut renders = BTreeMap::new();
+    let standard_context = ![
+        "before_render_template",
+        "context_processor",
+        "request_class",
+        "update_template_context",
+        "template_global",
+        "template_filter",
+        "register_blueprint",
+    ]
+    .iter()
+    .any(|hook| source.contains(hook));
     for call in descendants(syntax).filter(|node| node.kind() == "call") {
         let Some(target) = call
             .child_by_field_name("function")
@@ -157,11 +186,11 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
         else {
             continue;
         };
-        let Some(arg) = call.child_by_field_name("arguments").and_then(|args| {
-            children(args)
-                .find(|arg| !arg.is_extra())
-                .filter(|arg| arg.kind() == "string")
-        }) else {
+        let Some(args) = call.child_by_field_name("arguments") else {
+            continue;
+        };
+        let mut args = children(args).filter(|arg| !arg.is_extra());
+        let Some(arg) = args.next().filter(|arg| arg.kind() == "string") else {
             continue;
         };
         let Some(template) = plain_template_name(text(arg, &source)) else {
@@ -177,22 +206,37 @@ fn inspect_app(root: &Path, path: &Path) -> Option<App> {
         {
             continue;
         }
-        renders.entry(template.to_owned()).or_insert_with(|| {
-            [
-                evidence(
-                    &path,
-                    &source,
-                    call.byte_range(),
-                    "Flask renders this template",
-                ),
-                evidence(
-                    &path,
-                    &source,
-                    registration.byte_range(),
-                    "Flask route registration",
-                ),
-            ]
-        });
+        let standard_request = standard_context
+            && args.all(|arg| {
+                arg.kind() == "keyword_argument"
+                    && arg.child_by_field_name("name").is_some_and(|name| {
+                        let name = text(name, &source);
+                        name.is_ascii() && name != "request"
+                    })
+            });
+        let proof = [
+            evidence(
+                &path,
+                &source,
+                call.byte_range(),
+                "Flask renders this template",
+            ),
+            evidence(
+                &path,
+                &source,
+                registration.byte_range(),
+                "Flask route registration",
+            ),
+        ];
+        let render = renders
+            .entry(template.to_owned())
+            .or_insert_with(|| Render {
+                proof: proof.clone(),
+                standard_request: None,
+            });
+        if standard_request && render.standard_request.is_none() {
+            render.standard_request = Some(proof);
+        }
     }
     (!renders.is_empty()).then(|| App {
         constructor: evidence(
@@ -249,11 +293,18 @@ fn evidence(path: &str, source: &str, range: Range<usize>, snippet: &str) -> Loc
     }
 }
 
-pub(super) fn inspect(path: &str, source: &str, ownership: [Location; 3]) -> Vec<AgentFinding> {
-    let Some(blocks) = syntax::unescaped_blocks(source) else {
+pub(super) fn inspect(
+    path: &str,
+    source: &str,
+    ownership: Ownership,
+    html: &mut Parser,
+) -> Vec<AgentFinding> {
+    let Some(template) = syntax::inspect(source) else {
         return Vec::new();
     };
-    blocks
+    let mut findings: Vec<_> = template.blocks
+        .iter()
+        .cloned()
         .into_iter()
         .map(|(start, output)| {
             let mut finding = AUTOESCAPE_DISABLED.finding(
@@ -263,11 +314,21 @@ pub(super) fn inspect(path: &str, source: &str, ownership: [Location; 3]) -> Vec
                 "Keep Jinja HTML autoescaping enabled around variable output or escape the value explicitly.".into(),
             );
             let mut related = vec![evidence(path, source, output, "Variable rendered with autoescaping disabled")];
-            related.extend(ownership.iter().cloned());
+            related.extend(ownership.proof.iter().cloned());
             finding.related_locations = Some(related);
             finding
         })
-        .collect()
+        .collect();
+    if let Some(standard_request) = ownership.standard_request {
+        findings.extend(request_output::findings(
+            path,
+            source,
+            &template,
+            html,
+            &standard_request,
+        ));
+    }
+    findings
 }
 
 #[cfg(test)]

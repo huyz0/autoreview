@@ -22,6 +22,9 @@ pub use document::{is_html_document, run_html};
 pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
 pub(super) use flask::AUTOESCAPE_DISABLED as FLASK_AUTOESCAPE_DISABLED;
+pub(super) use flask::{
+    REQUEST_SAFE as FLASK_REQUEST_SAFE, REQUEST_UNQUOTED as FLASK_REQUEST_UNQUOTED,
+};
 
 const TOOL: &str = "autoreview-templates";
 
@@ -171,7 +174,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                 if let Some(evidence) = flask {
                     review
                         .findings
-                        .extend(flask::inspect(path, &source, evidence));
+                        .extend(flask::inspect(path, &source, evidence, &mut html));
                 }
             }
             Format::Jsf => review.findings.extend(jsf::inspect(path, &source)),
