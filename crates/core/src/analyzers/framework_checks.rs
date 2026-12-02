@@ -171,6 +171,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &csharp_checks::INTERPOLATED_MESSAGE,
         &csharp_checks::INFINITE_TIMEOUT,
         &csharp_checks::OBSOLETE_X509_PRIVATE_KEY,
+        &csharp_checks::X509_SUBJECT_ONLY,
         &elixir_checks::REQUEST_ATOM,
     ]
     .into_iter()

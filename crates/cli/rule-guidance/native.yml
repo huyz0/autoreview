@@ -987,6 +987,10 @@ ruby-net-ftp-cleartext-login: >-
   Use SFTP or enable verified TLS for FTP before sending login information.
 ruby-net-telnet-cleartext-connection: >-
   Use an SSH client that verifies the server identity for the remote connection.
+csharp-httpclient-certificate-subject-only-validation: >-
+  Keep the platform's certificate chain and endpoint identity checks. If a
+  custom callback is needed, require SslPolicyErrors.None before applying any
+  additional checks.
 csharp-x509certificate2-obsolete-private-key: >-
   Read the key with the accessor for its algorithm. Use CopyWithPrivateKey
   when associating a key with a new certificate.

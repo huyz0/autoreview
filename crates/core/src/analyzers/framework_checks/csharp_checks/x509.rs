@@ -11,6 +11,10 @@ use super::{
 const NAMESPACE: &str = "System.Security.Cryptography.X509Certificates";
 const CERTIFICATE: &[&str] = &["X509Certificate2"];
 
+mod callbacks;
+pub(super) use callbacks::inspect as inspect_callbacks;
+pub(in crate::analyzers::framework_checks) use callbacks::SUBJECT_ONLY;
+
 pub(in crate::analyzers::framework_checks) const PRIVATE_KEY: Rule = Rule {
     id: "csharp-x509certificate2-obsolete-private-key",
     category: "maintainability",

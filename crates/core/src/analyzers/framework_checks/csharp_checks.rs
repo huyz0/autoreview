@@ -25,6 +25,7 @@ pub(super) use logging::INTERPOLATED_MESSAGE;
 use names::identifier;
 pub(super) use regex::INFINITE_TIMEOUT;
 pub(super) use x509::PRIVATE_KEY as OBSOLETE_X509_PRIVATE_KEY;
+pub(super) use x509::SUBJECT_ONLY as X509_SUBJECT_ONLY;
 pub(super) use xml::RULES as XML_RULES;
 
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
@@ -53,6 +54,7 @@ pub(super) fn inspect(
     findings.extend(logging::inspect(root, path, source, syntax));
     findings.extend(regex::inspect(root, path, source, syntax));
     findings.extend(x509::inspect(root, path, source, syntax));
+    findings.extend(x509::inspect_callbacks(root, path, source, syntax));
     if !source.contains("Epsilon") {
         return findings;
     }
