@@ -1107,6 +1107,9 @@ terraform-aws-lambda-logs-source-missing-stream-wildcard: >-
   :* suffix documented for Lambda subscriptions. Keep the ARN restricted
   to the intended log group and verify that its subscription delivers logs.
   The AWS provider's modern log-group ARN attributes omit this suffix.
+terraform-aws-logs-subscription-missing-permission-dependency: >-
+  Order the CloudWatch Logs subscription after the Lambda permission that
+  allows this log group to invoke its destination function.
 terraform-aws-lambda-reserved-environment-variable: >-
   Rename the application variable and update the code that reads it. Read
   Lambda's built-in variable directly when the application needs that

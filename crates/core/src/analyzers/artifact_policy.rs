@@ -159,6 +159,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::LAMBDA_IMAGE_FIELDS,
         &super::terraform::LAMBDA_RESERVED_ENV,
         &super::terraform::LAMBDA_LOGS_SOURCE_MISSING_STREAM_WILDCARD,
+        &super::terraform::LOG_SUBSCRIPTION_PERMISSION_ORDER,
         &super::terraform::LAMBDA_SERVICE_INVOKE_SOURCE_UNRESTRICTED,
         &super::terraform::EC2_OPTIONAL_IMDS_TOKEN,
         &super::terraform::EKS_UNRESTRICTED_PUBLIC_ENDPOINT,

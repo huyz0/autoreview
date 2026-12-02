@@ -298,12 +298,26 @@ impl Source<'_> {
     }
 
     pub(super) fn string(&self, expression: Node<'_>) -> Option<String> {
+        self.template_text(expression)
+            .filter(|value| !value.contains("${") && !value.contains("%{"))
+    }
+
+    pub(super) fn template_text(&self, expression: Node<'_>) -> Option<String> {
         let node = unwrap(expression);
         if !matches!(node.kind(), "string_lit" | "quoted_template" | "string") {
             return None;
         }
-        let value: String = serde_json::from_str(self.spelling(node)).ok()?;
-        (!value.contains("${") && !value.contains("%{")).then_some(value)
+        serde_json::from_str(self.spelling(node)).ok()
+    }
+
+    pub(super) fn nested_hcl_bodies<'tree>(
+        &self,
+        body: Node<'tree>,
+    ) -> impl Iterator<Item = Node<'tree>> {
+        let hcl = matches!(self.format, Format::Hcl);
+        named(body)
+            .filter(move |node| hcl && node.kind() == "block")
+            .filter_map(|node| named(node).find(|part| part.kind() == "body"))
     }
 
     pub(super) fn nonempty_literal_string(&self, expression: Node<'_>) -> bool {
@@ -412,6 +426,30 @@ impl Source<'_> {
         args.next().is_none().then_some(first)
     }
 
+    pub(super) fn call_arguments<'tree>(
+        &self,
+        expression: Node<'tree>,
+    ) -> Option<Vec<Node<'tree>>> {
+        let node = unwrap(expression);
+        if node.kind() != "function_call" {
+            return None;
+        }
+        let mut parts = named(node);
+        let name = self.spelling(parts.next()?);
+        if !name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return None;
+        }
+        Some(
+            parts
+                .next()
+                .map(|args| named(args).collect())
+                .unwrap_or_default(),
+        )
+    }
+
     pub(super) fn unsigned_integer(&self, expression: Node<'_>) -> Option<u64> {
         self.spelling(unwrap(expression)).parse().ok()
     }
@@ -436,6 +474,11 @@ impl Source<'_> {
 
     pub(super) fn is_null(&self, expression: Node<'_>) -> bool {
         matches!(unwrap(expression).kind(), "null_lit" | "null")
+    }
+
+    pub(super) fn is_numeric_literal(&self, expression: Node<'_>) -> bool {
+        let raw = self.spelling(unwrap(expression));
+        raw.starts_with(|ch: char| ch.is_ascii_digit() || ch == '-') && raw.parse::<f64>().is_ok()
     }
 
     pub(super) fn reference_text(&self, expression: Node<'_>) -> Option<String> {

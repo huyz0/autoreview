@@ -160,7 +160,7 @@ fn absent_or_null(source: &Source<'_>, body: Node<'_>, key: &str) -> bool {
     }
 }
 
-fn logs_principal(service: &str) -> bool {
+pub(super) fn logs_principal(service: &str) -> bool {
     if service == "logs.amazonaws.com" {
         return true;
     }

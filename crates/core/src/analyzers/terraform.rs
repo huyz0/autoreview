@@ -18,7 +18,9 @@ mod gcp_network;
 mod gcp_ssl_policy;
 mod lambda;
 mod lambda_permissions;
+mod log_subscriptions;
 mod module_context;
+mod resource_dependencies;
 mod syntax;
 
 use std::{
@@ -98,6 +100,7 @@ pub(super) use lambda::{LAMBDA_IMAGE_FIELDS, LAMBDA_RESERVED_ENV};
 pub(super) use lambda_permissions::{
     LAMBDA_LOGS_SOURCE_MISSING_STREAM_WILDCARD, LAMBDA_SERVICE_INVOKE_SOURCE_UNRESTRICTED,
 };
+pub(super) use log_subscriptions::LOG_SUBSCRIPTION_PERMISSION_ORDER;
 
 const TOOL: &str = "autoreview-terraform";
 
@@ -118,6 +121,7 @@ impl Review {
 struct AwsModule {
     listeners: aws_listener_rules::Module,
     s3_versioning: aws_s3_versioning::Module,
+    log_subscriptions: log_subscriptions::Module,
 }
 
 pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Result<Review> {
@@ -196,6 +200,14 @@ pub fn run_with_s3_versioning(
                 let Some(kind) = syntax.key_name(resource.kind) else {
                     continue;
                 };
+                if correctness && primary_module_source {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    aws_modules
+                        .entry(directory.to_path_buf())
+                        .or_default()
+                        .log_subscriptions
+                        .inspect(path, &syntax, &kind, &resource, true);
+                }
                 if s3_versioning && primary_module_source && aws_s3_versioning::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
                     aws_modules
@@ -449,7 +461,8 @@ pub fn run_with_s3_versioning(
         for (directory, mut module) in aws_modules {
             let listeners_needed = module.listeners.needs_siblings();
             let versioning_needed = module.s3_versioning.needs_siblings();
-            if !listeners_needed && !versioning_needed {
+            let subscription_order_needed = module.log_subscriptions.needs_siblings();
+            if !listeners_needed && !versioning_needed && !subscription_order_needed {
                 continue;
             }
             if siblings.visit(
@@ -466,10 +479,16 @@ pub fn run_with_s3_versioning(
                             .s3_versioning
                             .inspect(path, source, kind, resource, false);
                     }
+                    if subscription_order_needed {
+                        module
+                            .log_subscriptions
+                            .inspect(path, source, kind, resource, false);
+                    }
                 },
             )? {
                 review.findings.extend(module.listeners.findings());
                 review.findings.extend(module.s3_versioning.findings());
+                review.findings.extend(module.log_subscriptions.findings());
             }
         }
     }
