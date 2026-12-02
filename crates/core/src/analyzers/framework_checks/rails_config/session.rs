@@ -1,11 +1,9 @@
-use std::collections::BTreeMap;
-
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    binds_config, children, config_owner, configure_body, defines_constant, descendants, location,
-    member, text, Rule,
+    binds_config, children, config_owner, configure_body, defines_constant, descendants,
+    keyword_arguments, location, member, text, KeywordArguments, Rule,
 };
 use crate::analyzers::framework_checks::ruby_openssl::literal_string;
 use crate::analyzers::sensitive_excerpts::SensitiveExcerpts;
@@ -172,36 +170,18 @@ fn session_setter<'tree>(
     (first.kind() != "nil").then_some(arguments)
 }
 
-type Options<'tree, 'source> = BTreeMap<&'source str, (Node<'tree>, Node<'tree>)>;
-
 fn cookie_options<'tree, 'source>(
     statement: Node<'tree>,
     source: &'source str,
     in_configure: bool,
-) -> Option<(Node<'tree>, Options<'tree, 'source>)> {
+) -> Option<(Node<'tree>, KeywordArguments<'tree, 'source>)> {
     let arguments = session_setter(statement, source, in_configure)?;
     let mut args = children(arguments).filter(|node| !node.is_extra());
     let store = args.next()?;
     if store.kind() != "simple_symbol" || text(store, source) != ":cookie_store" {
         return None;
     }
-    let mut options = BTreeMap::new();
-    for pair in args {
-        if pair.kind() != "pair" {
-            return None;
-        }
-        let key = pair.child_by_field_name("key")?;
-        let name = match key.kind() {
-            "hash_key_symbol" => text(key, source),
-            "simple_symbol" => text(key, source).strip_prefix(':')?,
-            _ => return None,
-        };
-        let value = pair.child_by_field_name("value")?;
-        if options.insert(name, (pair, value)).is_some() {
-            return None;
-        }
-    }
-    Some((store, options))
+    Some((store, keyword_arguments(args, source)?))
 }
 
 #[cfg(test)]

@@ -162,6 +162,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(rails_config::RULES)
     .chain(rails_config::SESSION_RULES)
     .chain(std::iter::once(&rails_config::LEGACY_SECRETS_RULE))
+    .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))
     .chain(ruby_openssl::RULES)
     .chain(request_sinks::rules())
     .chain(python::RULES.iter().copied())
@@ -254,6 +255,7 @@ pub fn review_framework_checks(
             } else if language == Language::Ruby {
                 findings.extend(rails_config::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_session(path, source, syntax, &mut sensitive));
+                findings.extend(rails_config::inspect_http_basic(root, path, source, syntax, &mut sensitive));
                 findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax));

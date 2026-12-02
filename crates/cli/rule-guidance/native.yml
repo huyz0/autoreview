@@ -858,6 +858,9 @@ rails-secret-key-base-literal: >-
 rails-legacy-secrets-yaml-literal: >-
   Remove the plaintext production secret from config/secrets.yml. If it was
   used, rotate it and migrate to Rails credentials or protected runtime secrets.
+rails-http-basic-literal-password: >-
+  Read the HTTP Basic password from Rails credentials or protected runtime
+  input, and rotate the committed value.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

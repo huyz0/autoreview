@@ -1,10 +1,14 @@
+use std::collections::BTreeMap;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{children, descendants, location, text, Rule};
 
+mod http_basic;
 mod legacy_secrets;
 mod session;
+pub(super) use http_basic::{inspect as inspect_http_basic, RULE as HTTP_BASIC_RULE};
 pub(super) use legacy_secrets::{run as inspect_legacy_secrets, RULE as LEGACY_SECRETS_RULE};
 pub(super) use session::{inspect as inspect_session, RULES as SESSION_RULES};
 
@@ -148,6 +152,31 @@ fn config_owner(owner: Node<'_>, source: &str, in_configure: bool) -> bool {
         member(owner, source)
             .is_some_and(|(app, name)| name == "config" && rails_application(app, source))
     }
+}
+
+type KeywordArguments<'tree, 'source> = BTreeMap<&'source str, (Node<'tree>, Node<'tree>)>;
+
+fn keyword_arguments<'tree, 'source>(
+    nodes: impl Iterator<Item = Node<'tree>>,
+    source: &'source str,
+) -> Option<KeywordArguments<'tree, 'source>> {
+    let mut options = BTreeMap::new();
+    for pair in nodes {
+        if pair.kind() != "pair" {
+            return None;
+        }
+        let key = pair.child_by_field_name("key")?;
+        let name = match key.kind() {
+            "hash_key_symbol" => text(key, source),
+            "simple_symbol" => text(key, source).strip_prefix(':')?,
+            _ => return None,
+        };
+        let value = pair.child_by_field_name("value")?;
+        if options.insert(name, (pair, value)).is_some() {
+            return None;
+        }
+    }
+    Some(options)
 }
 
 fn member<'t, 's>(node: Node<'t>, source: &'s str) -> Option<(Node<'t>, &'s str)> {
