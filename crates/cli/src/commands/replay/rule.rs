@@ -82,7 +82,18 @@ impl Tool {
                 completed_findings(result.findings, result.coverage, rules, packs)?
             }
             Self::AutoreviewDuplication => autoreview_core::run_duplication_check(source, paths),
-            Self::AutoreviewFrameworks => autoreview_core::run_framework_checks(source, paths),
+            Self::AutoreviewFrameworks => {
+                let names = if rules.contains("java-servlet-session-cookie-missing-http-only")
+                    || rules.contains("java-servlet-session-cookie-missing-secure")
+                {
+                    servlet_cookie_names(source)?
+                } else {
+                    Vec::new()
+                };
+                autoreview_core::analyzers::framework_checks::run_framework_checks_with_cookie_names(
+                    source, paths, &names,
+                )
+            }
             Self::AutoreviewMybatis => {
                 autoreview_core::run_mybatis_mapper_policy(source, paths, &["**/*.xml".into()])?
             }
@@ -98,6 +109,21 @@ impl Tool {
         };
         Ok(findings)
     }
+}
+
+fn servlet_cookie_names(source: &Path) -> anyhow::Result<Vec<String>> {
+    let config = source.join(".autoreview/config.yaml");
+    match config.symlink_metadata() {
+        Ok(metadata) => ensure!(
+            metadata.is_file() && config.canonicalize()?.starts_with(source.canonicalize()?),
+            "Servlet cookie policy must be a regular file in the replay snapshot"
+        ),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    }
+    Ok(autoreview_core::load_config(&config)?
+        .artifact_checks
+        .java_servlet_session_cookie_names)
 }
 
 fn completed_findings(
@@ -250,6 +276,43 @@ impl Rule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn servlet_cookie_replay_applies_the_snapshot_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = "CookieIssuer.java";
+        std::fs::write(
+            dir.path().join(path),
+            r#"import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletResponse;
+class CookieIssuer {
+    void issue(HttpServletResponse response, String value) {
+        response.addCookie(new Cookie("APP_SESSION", value));
+    }
+}
+"#,
+        )
+        .unwrap();
+        let id = "java-servlet-session-cookie-missing-http-only";
+        let rules = BTreeSet::from([id.to_owned()]);
+        let scan = || {
+            Tool::AutoreviewFrameworks
+                .scan(dir.path(), &[path.to_owned()], &rules)
+                .unwrap()
+                .into_iter()
+                .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+                .count()
+        };
+        assert_eq!(scan(), 0);
+        let settings = dir.path().join(".autoreview");
+        std::fs::create_dir(&settings).unwrap();
+        std::fs::write(
+            settings.join("config.yaml"),
+            "artifactChecks:\n  javaServletSessionCookieNames: [APP_SESSION]\n",
+        )
+        .unwrap();
+        assert_eq!(scan(), 1);
+    }
 
     #[test]
     fn incomplete_analysis_formats_optional_locations() {

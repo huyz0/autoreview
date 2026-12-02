@@ -158,6 +158,9 @@ rust-timeout-consumes-join-handle: >-
   When a spawned request worker has a fixed time budget, pass the remaining duration
   and &mut handle to timeout. If it expires, request cancellation and await the
   handle when cleanup must finish before returning.
+rust-rsa-signing-weak-digest: >-
+  Use a collision-resistant digest such as SHA-256 for newly generated signatures and coordinate
+  the change with the components that verify them.
 rust-reqwest-authorization-header-not-sensitive: >-
   Mark the Authorization HeaderValue sensitive with set_sensitive(true)
   before inserting or appending it to the header map. Keep the raw value
@@ -283,6 +286,10 @@ go-atoi-narrowing-out-of-range: >-
 go-stored-loop-closure-captures-reused-variable: >-
   Copy the range value into a new local inside the loop before creating
   the callback. Take the address of the copy inside the callback.
+go-jwt-parse-unverified: >-
+  Verify the token signature and required claims before using the parsed
+  identity. Use Parse or ParseWithClaims with a trusted key when verification
+  belongs at this call site.
 go-jwt-v5-claims-validation-disabled: >-
   When a middleware accepts signed tokens for authentication, leave parser claim
   validation enabled and enforce the expected issuer, audience, and expiration policy
@@ -857,6 +864,9 @@ python-truthiness-rejects-zero: >-
 python-duplicate-literal-dict-key: >-
   Give each intended mapping entry a distinct key. Preserve any value
   evaluation with side effects when changing the earlier entry.
+python-overwritten-local-dict-key: >-
+  Check whether the assignments should use different keys. If both intend
+  to set the same entry, remove the earlier assignment.
 python-identical-if-branches: >-
   Check whether the two branches should differ. Preserve condition
   evaluation if it can have effects.
@@ -997,6 +1007,9 @@ python-flask-wtf-csrf-disabled: >-
 python-flask-cors-wildcard-credentials: >-
   Configure a finite set of trusted origins for each credentialed policy or
   disable credentialed requests.
+php-laravel-session-cookie-disables-http-only: >-
+  Set http_only to true in the Laravel session configuration unless browser
+  scripts need access to the session cookie.
 python-flask-cookie-security-flags: >-
   Mark session and authentication cookies Secure and HttpOnly. Set a SameSite
   policy consistent with where the cookie must be sent.
@@ -1076,6 +1089,23 @@ terraform-aws-iam-unrestricted-allow: >-
   changing a shared policy.
 terraform-aws-iam-wildcard-action: >-
   List the required actions explicitly within the existing resource scope.
+django-blank-unique-charfield-needs-null: >-
+  Use null=True when multiple blank entries are valid for a unique CharField
+  and the database stores NULL separately from empty strings. Otherwise,
+  require a non-blank value.
+django-read-foreign-key-id-directly: >-
+  Read the stored foreign-key identifier on the freshly fetched model when only the related
+  row's primary key is needed. Verify that the relation targets id and check for intentional
+  related-row validation before changing the read.
+java-servlet-session-cookie-missing-http-only: >-
+  Set HttpOnly on the session cookie before adding it to the response.
+  Verify any response policy that sets this attribute centrally.
+java-servlet-session-cookie-missing-secure: >-
+  Set Secure on the session cookie before adding it to an HTTPS response.
+  Verify any response policy that sets this attribute centrally.
+agent-instructions-invisible-unicode: >-
+  Inspect the reported code point in the instruction file and remove it if
+  it is unnecessary. Use a visible notation for code point examples.
 terraform-aws-api-gateway-legacy-tls: >-
   Select a custom domain security policy with a minimum TLS version of 1.2.
   Verify that clients can negotiate the chosen policy before deployment.
@@ -1222,9 +1252,25 @@ terraform-aws-alb-retains-invalid-http-headers: >-
 terraform-aws-redshift-parameter-group-disables-required-tls: >-
   Set require_ssl to true and check that clients can use TLS before
   applying the associated parameter group.
+terraform-aws-s3-bucket-declares-public-acl: >-
+  Review the intended readers and writers, S3 Block Public Access, and Object
+  Ownership. Keep the bucket private where possible and grant access to
+  explicitly authorized principals.
 terraform-aws-sns-topic-omits-server-side-encryption: >-
   Configure a supported KMS key and verify publishers have the
   permissions required to use it.
+terraform-aws-documentdb-storage-unencrypted: >-
+  Enable storage_encrypted before creating the cluster. Use an encrypted
+  migration path for an existing cluster.
+terraform-aws-s3-bucket-versioning-not-enabled: >-
+  Set status to Enabled in the bucket's aws_s3_bucket_versioning resource.
+  Migrate legacy inline versioning before managing it separately.
+terraform-aws-load-balancer-legacy-tls-policy: >-
+  Set an explicit listener security policy with a minimum of TLS 1.2.
+  Check client compatibility before changing an existing listener.
+terraform-aws-load-balancer-http-plaintext-forward: >-
+  Route application traffic through an HTTPS listener. Configure the
+  HTTP listener to redirect clients to HTTPS.
 terraform-aws-documentdb-audit-logs-not-exported: >-
   Include audit in enabled_cloudwatch_logs_exports and verify auditing
   in the DocumentDB cluster parameter group.

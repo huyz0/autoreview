@@ -49,6 +49,12 @@ pub(super) fn collect(
         &mut warnings,
         &mut coverage,
     );
+    if input.wants("security") {
+        findings.extend(autoreview_core::analyzers::agent_instruction_unicode::run(
+            input.source_root,
+            changed_files,
+        ));
+    }
     match input.semgrep {
         Some(Ok(config)) => match config.scan(input.source_root, changed_files) {
             Ok(scan) => {
@@ -123,9 +129,12 @@ pub(super) fn collect(
         &mut warnings,
         &mut coverage,
     ));
-    match autoreview_core::analyzers::terraform::run(input.source_root, changed_files, |category| {
-        input.wants(category)
-    }) {
+    match autoreview_core::analyzers::terraform::run_with_s3_versioning(
+        input.source_root,
+        changed_files,
+        |category| input.wants(category),
+        input.artifact_checks.terraform_s3_versioning_required,
+    ) {
         Ok(review) => {
             review.redact_excerpts(&mut findings);
             findings.extend(review.findings);
@@ -765,10 +774,13 @@ fn cross_file(
         record_warning(warnings, format!("{location}{rule}: {}", issue.detail));
         coverage.push(issue);
     }
-    findings.extend(autoreview_core::run_framework_checks(
-        source_root,
-        changed_files,
-    ));
+    findings.extend(
+        autoreview_core::analyzers::framework_checks::run_framework_checks_with_cookie_names(
+            source_root,
+            changed_files,
+            &input.artifact_checks.java_servlet_session_cookie_names,
+        ),
+    );
     findings.extend(autoreview_core::run_divergent_change_check(
         source_root,
         changed_files,

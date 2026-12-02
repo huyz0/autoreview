@@ -94,6 +94,7 @@ pub(super) fn rule_metadata(
 
 pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     [
+        &super::agent_instruction_unicode::RULE,
         &super::workflow_policy::RULE,
         &super::workflow_contracts::RULE,
         &super::workflow_security::SCRIPT_INPUT,
@@ -168,6 +169,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AWS_IAM_WILDCARD_ACTION,
         &super::terraform::API_GATEWAY_LEGACY_TLS,
         &super::terraform::CLOUDFRONT_LEGACY_TLS,
+        &super::terraform::S3_BUCKET_PUBLIC_ACL,
         &super::terraform::CODEBUILD_S3_ENCRYPTION_DISABLED,
         &super::terraform::ATHENA_RESULT_ENCRYPTION_OVERRIDE,
         &super::terraform::EBS_DEFAULT_ENCRYPTION_DISABLED,
@@ -204,7 +206,11 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED,
         &super::terraform::RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
         &super::terraform::DOCDB_AUDIT_LOGS_NOT_EXPORTED,
+        &super::terraform::DOCDB_STORAGE_ENCRYPTION_DISABLED,
+        &super::terraform::S3_VERSIONING_NOT_ENABLED,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
+        &super::terraform::LB_LISTENER_LEGACY_TLS,
+        &super::terraform::LB_LISTENER_HTTP_FORWARD,
         &super::terraform::REDSHIFT_REQUIRES_TLS_DISABLED,
         &super::terraform::GCP_STORAGE_PUBLIC_IAM,
         &super::terraform::GCP_RESOURCE_PUBLIC_IAM,

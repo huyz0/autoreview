@@ -379,13 +379,17 @@ pub(super) fn declaration_names(node: Node<'_>) -> Vec<Node<'_>> {
 }
 
 pub(super) fn package_declares_nil(file: &File) -> bool {
+    package_declares(file, "nil")
+}
+
+pub(super) fn package_declares(file: &File, target: &str) -> bool {
     children(file.root()).any(|item| match item.kind() {
         "var_declaration" | "const_declaration" | "type_declaration" => declaration_names(item)
             .iter()
-            .any(|name| text(*name, &file.source) == "nil"),
+            .any(|name| text(*name, &file.source) == target),
         "function_declaration" => item
             .child_by_field_name("name")
-            .is_some_and(|name| text(name, &file.source) == "nil"),
+            .is_some_and(|name| text(name, &file.source) == target),
         _ => false,
     })
 }

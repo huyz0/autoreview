@@ -421,7 +421,10 @@ fn read_manifest(path: &Path, label: &str, review: &mut CargoReview) -> Option<D
     }
 }
 
-fn dependency_entry<'a>(section: &'a Item, alias: &str) -> Option<(&'a Item, Range<usize>)> {
+pub(super) fn dependency_entry<'a>(
+    section: &'a Item,
+    alias: &str,
+) -> Option<(&'a Item, Range<usize>)> {
     let table = section.get("dependencies")?.as_table_like()?;
     let entry = table.get(alias)?;
     let key_range = table.key(alias)?.span()?;
@@ -469,7 +472,7 @@ fn target_tokens(target: &str) -> impl Iterator<Item = char> + '_ {
     })
 }
 
-fn source_location(path: &str, source: &str, span: Range<usize>) -> Location {
+pub(super) fn source_location(path: &str, source: &str, span: Range<usize>) -> Location {
     let line = |offset| {
         source.as_bytes()[..offset]
             .iter()

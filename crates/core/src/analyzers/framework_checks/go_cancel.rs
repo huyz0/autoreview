@@ -37,6 +37,7 @@ pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
 pub(super) use http::RULE as HTTP_RULE;
 pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND, THIRD_PARTY_SEND};
 pub(super) use jwt::RULE as JWT_RULE;
+pub(super) use jwt::UNVERIFIED as JWT_PARSE_UNVERIFIED_RULE;
 pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
 pub(super) use package_calls::{PPROF_RULE, SSH_RULE, TEMP_RULE};
@@ -118,6 +119,7 @@ fn package_findings(
             findings.extend(cookie::gorilla_findings(file, peers));
             findings.extend(crypto::findings(file));
             findings.extend(jwt::findings(file));
+            findings.extend(jwt::unverified_findings(file, peers));
             findings.extend(package_calls::findings(file));
             findings.extend(tls::findings(file, peers));
             findings.extend(tls::hardening_findings(file));

@@ -15,6 +15,10 @@ pub struct ArtifactChecksConfig {
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default)]
+    pub terraform_s3_versioning_required: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub java_servlet_session_cookie_names: Vec<String>,
+    #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semgrep_config: Option<String>,

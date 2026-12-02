@@ -217,6 +217,9 @@ fun security(runtimeMode: String) {
     Crypto.getInstance("RSA/ECB/OAEPPadding")
     Crypto.getInstance("DES/${runtimeMode}/PKCS5Padding")
     Cipher.getInstance("DES")
+    Crypto.getInstance("AES/ECB/NoPadding")
+    javax.crypto.Cipher.getInstance("DES/ECB/PKCS5Padding")
+    Cipher.getInstance("AES/ECB/NoPadding")
 }
 "#;
         let shadow = r#"import javax.crypto.Cipher as Crypto
@@ -267,13 +270,18 @@ fun kotlinProviders() {
             .iter()
             .filter_map(|finding| {
                 let id = finding.source.rule_id.as_deref()?;
-                [DES_RULE.id, DESEDE_RULE.id, RSA_NO_PADDING_RULE.id]
-                    .contains(&id)
-                    .then_some((
-                        finding.location.path.as_str(),
-                        finding.location.range.start_line,
-                        id,
-                    ))
+                [
+                    DES_RULE.id,
+                    DESEDE_RULE.id,
+                    RSA_NO_PADDING_RULE.id,
+                    CIPHER_ECB_RULE.id,
+                ]
+                .contains(&id)
+                .then_some((
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    id,
+                ))
             })
             .collect::<Vec<_>>();
         assert_eq!(
@@ -289,6 +297,9 @@ fun kotlinProviders() {
                 ("Security.kt", 6, DESEDE_RULE.id),
                 ("Security.kt", 7, DESEDE_RULE.id),
                 ("Security.kt", 8, RSA_NO_PADDING_RULE.id),
+                ("Security.kt", 13, CIPHER_ECB_RULE.id),
+                ("Security.kt", 14, CIPHER_ECB_RULE.id),
+                ("Security.kt", 14, DES_RULE.id),
                 ("Wildcard.kt", 3, DESEDE_RULE.id),
                 ("Wildcard.kt", 4, DES_RULE.id),
             ]

@@ -9,6 +9,7 @@ mod node_security;
 mod node_tls;
 mod node_zlib;
 pub(super) mod outbox;
+mod php_laravel;
 mod prisma;
 mod promise_value;
 pub(super) mod python;
@@ -96,6 +97,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::CONSTRUCTOR_RULE,
         &java::EXECUTOR_SHUTDOWN_RULE,
         &java::PAGINATION_RULE,
+        &java::SERVLET_COOKIE_HTTP_ONLY,
+        &java::SERVLET_COOKIE_SECURE,
         &java::NULLABILITY_REGRESSION_RULE,
         &java::ASSIGNED_CONDITION_RULE,
         &java::CONSTANT_CONDITION_RULE,
@@ -116,6 +119,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &prisma::RULE,
         &rabbitmq::RULE,
         &go_cancel::JWT_RULE,
+        &go_cancel::JWT_PARSE_UNVERIFIED_RULE,
         &go_cancel::ARCHIVE_RULE,
         &go_cancel::PPROF_RULE,
         &go_cancel::SSH_RULE,
@@ -134,6 +138,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_syntax::WRITES_UNDEFINED,
         &node_zlib::RULE,
         &node_tls::server::RULE,
+        &php_laravel::SESSION_HTTP_ONLY,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -184,8 +189,20 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
 }
 
 pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
+    run_framework_checks_with_cookie_names(root, changed, &[])
+}
+
+pub fn run_framework_checks_with_cookie_names(
+    root: &Path,
+    changed: &[String],
+    java_servlet_session_cookie_names: &[String],
+) -> Vec<AgentFinding> {
     let mut findings = go_cancel::run(root, changed);
-    findings.extend(java::run(root, changed));
+    findings.extend(java::run_with_cookie_names(
+        root,
+        changed,
+        java_servlet_session_cookie_names,
+    ));
     findings.extend(run_sources(
         root,
         changed,
@@ -194,6 +211,8 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
             let mut findings = discarded_strings::inspect(path, source, syntax, language);
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+            } else if language == Language::Php {
+                findings.extend(php_laravel::inspect(root, path, source, syntax));
             }
             findings
         },

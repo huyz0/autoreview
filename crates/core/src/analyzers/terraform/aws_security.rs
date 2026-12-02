@@ -36,6 +36,16 @@ pub(in crate::analyzers) const CLOUDFRONT_LEGACY_TLS: Rule = Rule {
     enabled_by: "Terraform AWS CloudFront distribution resources",
 };
 
+pub(in crate::analyzers) const S3_BUCKET_PUBLIC_ACL: Rule = Rule {
+    id: "terraform-aws-s3-bucket-declares-public-acl",
+    category: "security",
+    subcategory: "access-control.authorization",
+    tool: TOOL,
+    title: "S3 bucket configuration declares a public canned ACL",
+    reference: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#canned-acl",
+    enabled_by: "Terraform AWS S3 bucket and bucket ACL resources",
+};
+
 pub(super) fn inspect(
     path: &str,
     source: &Source<'_>,
@@ -67,6 +77,9 @@ pub(super) fn inspect(
         }
         "aws_api_gateway_domain_name" => findings.extend(api_gateway_tls(path, source, resource)),
         "aws_cloudfront_distribution" => findings.extend(cloudfront_tls(path, source, resource)),
+        "aws_s3_bucket" | "aws_s3_bucket_acl" => {
+            findings.extend(s3_bucket_acl(path, source, kind, resource));
+        }
         "aws_codebuild_project" => aws_encryption::codebuild(path, source, resource, findings),
         "aws_ebs_encryption_by_default" => {
             findings.extend(aws_encryption::ebs(path, source, resource))
@@ -76,6 +89,40 @@ pub(super) fn inspect(
         "aws_workspaces_workspace" => aws_encryption::workspaces(path, source, resource, findings),
         _ => {}
     }
+}
+
+fn s3_bucket_acl(
+    path: &str,
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let field = source.field(resource.body, "acl")?;
+    let acl = source.string(field.value)?;
+    let grant = match acl.as_str() {
+        "public-read" => "anyone can list objects in the bucket",
+        "public-read-write" => "anyone can list or create objects in the bucket",
+        "authenticated-read" => "any AWS account can list objects in the bucket",
+        _ => return None,
+    };
+    let conflicting_block = if kind == "aws_s3_bucket" {
+        "grant"
+    } else {
+        "access_control_policy"
+    };
+    if !source.blocks(resource.body, conflicting_block).is_empty() {
+        return None;
+    }
+    Some(resource_finding(
+        &S3_BUCKET_PUBLIC_ACL,
+        path,
+        resource,
+        field.site,
+        &format!("acl = \"{acl}\""),
+        &format!(
+            "When this ACL is effective, {grant}. Review S3 Block Public Access and Object Ownership, and scope access to the intended principals."
+        ),
+    ))
 }
 
 fn api_gateway_tls(

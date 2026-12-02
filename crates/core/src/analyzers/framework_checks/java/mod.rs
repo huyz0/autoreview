@@ -15,6 +15,7 @@ mod otel;
 pub use nullability::run as run_nullability_regressions;
 pub(super) use nullability::RULE as NULLABILITY_REGRESSION_RULE;
 mod pagination;
+mod servlet_cookie;
 mod spel;
 mod spring;
 mod sql;
@@ -49,12 +50,24 @@ pub(super) use jca_data::{
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
+pub(super) use servlet_cookie::{
+    HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
+};
 pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
 pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
 pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
 
+#[cfg(test)]
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    run_with_cookie_names(root, paths, &[])
+}
+
+pub(super) fn run_with_cookie_names(
+    root: &Path,
+    paths: &[String],
+    session_cookie_names: &[String],
+) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
     let Some(mut parser) = parser_for(Language::Java) else {
         return findings;
@@ -92,6 +105,9 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         }
         if sql::candidate_source(&source) {
             findings.extend(sql::findings(&java, types));
+        }
+        if source.contains("addCookie") {
+            findings.extend(servlet_cookie::findings(&java, types, session_cookie_names));
         }
         findings.extend(constructor::findings(&java, types));
         findings.extend(spring::findings(&java, types));

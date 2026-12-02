@@ -11,6 +11,8 @@ mod crypto;
 mod database;
 mod defaults;
 mod django;
+mod django_fields;
+mod django_foreign_key;
 mod django_model_save;
 mod django_orm;
 mod django_urls;
@@ -553,6 +555,7 @@ pub(super) const RULES: &[&Rule] = &[
     &conditions::STRING_CONDITION,
     &conditions::TRUTHINESS_REJECTS_ZERO,
     &duplicates::DICT_KEY,
+    &duplicates::OVERWRITTEN_DICT_KEY,
     &duplicates::IDENTICAL_BRANCHES,
     &duplicates::REPEATED_ELIF,
     &credentials::PASSWORD_DEFAULT,
@@ -561,6 +564,8 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt::HARDCODED_KEY,
     &jwt::PASSWORD_CLAIM,
     &django_model_save::RULE,
+    &django_fields::BLANK_UNIQUE_CHAR_FIELD,
+    &django_foreign_key::DIRECT_ID,
     &django_urls::DUPLICATE_PATH,
     &django_urls::CONFLICTING_PATH,
     &django_urls::PATH_ALIASES,
@@ -586,11 +591,14 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         bindings,
     };
     let executable = !path.ends_with(".pyi");
+    let mut local_dict_writes = duplicates::LocalDictWrites::default();
     let inspect_security_sdks = ["jwt", "cryptography", "Crypto", "hashlib", "pyramid"]
         .into_iter()
         .any(|module| source.contains(module));
     let inspect_flask = source.contains("flask");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
+    let inspect_django_fields = source.contains("django") && source.contains("CharField");
+    let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
     let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
@@ -663,6 +671,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
             }
             "assignment" if executable => {
+                findings.extend(local_dict_writes.overwritten_key(&file, node));
                 if inspect_transport {
                     transport::inspect_assignment(&file, node, &mut findings);
                 }
@@ -670,12 +679,18 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                     flask::inspect_assignment(&file, node, &mut findings);
                 }
             }
+            "attribute" if executable && inspect_django_foreign_keys => {
+                findings.extend(django_foreign_key::inspect(&file, node));
+            }
             "for_statement" if executable => findings.extend(iteration::inspect(&file, node)),
             "try_statement" if executable && inspect_socket_close => {
                 findings.extend(socket_close::inspect(&file, node));
             }
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
             "class_definition" if executable => {
+                if inspect_django_fields {
+                    findings.extend(django_fields::inspect(&file, node));
+                }
                 if inspect_django_model_save {
                     findings.extend(django_model_save::inspect(&file, node));
                 }

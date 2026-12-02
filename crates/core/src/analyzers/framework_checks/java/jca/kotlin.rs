@@ -2,7 +2,9 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
-use super::{cipher_rules, finding, key_rule, AgentFinding, Rule, CIPHER, KEY_GENERATOR};
+use super::{
+    cipher_rules, finding, key_rule, AgentFinding, Rule, CIPHER, CIPHER_ECB_RULE, KEY_GENERATOR,
+};
 use crate::analyzers::framework_checks::{children, descendants, location, text};
 
 pub(in crate::analyzers::framework_checks) fn inspect(
@@ -45,11 +47,16 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     descendants(root)
         .filter(|call| call.kind() == "call_expression" && !call.has_error())
         .filter_map(|call| {
-            let (rule, snippet) =
-                call_rule(source, call, &imports, &declarations, crypto_wildcard)?;
-            let mut anchor = location(path, call, source);
-            anchor.snippet = snippet.into();
-            Some(finding(rule, anchor))
+            let (rules, snippet) =
+                call_rules(source, call, &imports, &declarations, crypto_wildcard)?;
+            Some((call, rules, snippet))
+        })
+        .flat_map(|(call, rules, snippet)| {
+            rules.into_iter().flatten().map(move |rule| {
+                let mut anchor = location(path, call, source);
+                anchor.snippet = snippet.into();
+                finding(rule, anchor)
+            })
         })
         .collect()
 }
@@ -69,13 +76,13 @@ fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
     }
 }
 
-fn call_rule(
+fn call_rules(
     source: &str,
     call: Node<'_>,
     imports: &[(&str, &str)],
     declarations: &HashSet<&str>,
     crypto_wildcard: bool,
-) -> Option<(&'static Rule, &'static str)> {
+) -> Option<([Option<&'static Rule>; 2], &'static str)> {
     let callee = call
         .named_child(0)
         .filter(|node| node.kind() == "navigation_expression")?;
@@ -116,8 +123,12 @@ fn call_rule(
         return None;
     }
     match owner {
-        CIPHER => cipher_rules(value)[1].map(|rule| (rule, "Cipher.getInstance(…)")),
-        KEY_GENERATOR => key_rule(value).map(|rule| (rule, "KeyGenerator.getInstance(…)")),
+        CIPHER => {
+            let [mode, algorithm] = cipher_rules(value);
+            let ecb = mode.filter(|rule| rule.id == CIPHER_ECB_RULE.id);
+            Some(([ecb, algorithm], "Cipher.getInstance(…)"))
+        }
+        KEY_GENERATOR => Some(([key_rule(value), None], "KeyGenerator.getInstance(…)")),
         _ => None,
     }
 }

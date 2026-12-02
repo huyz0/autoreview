@@ -144,17 +144,16 @@ pub(super) fn direct_model_base<'t>(
     let mut bases =
         children(class.child_by_field_name("superclasses")?).filter(|part| !part.is_extra());
     let base = bases.next()?;
-    if bases.next().is_some()
-        || !file.resolve(base).is_some_and(|base| {
-            matches!(
-                base.as_str(),
-                "django.db.models.Model" | "django.db.models.base.Model"
-            )
-        })
-    {
-        return None;
-    }
-    Some(base)
+    (bases.next().is_none() && django_model_type(file, base)).then_some(base)
+}
+
+pub(super) fn django_model_type<'t>(file: &PythonBindings<'_, 't>, base: Node<'t>) -> bool {
+    file.resolve(base).is_some_and(|base| {
+        matches!(
+            base.as_str(),
+            "django.db.models.Model" | "django.db.models.base.Model"
+        )
+    })
 }
 
 fn model_definition<'t>(file: &PythonBindings<'_, 't>, class: Node<'t>) -> Option<Location> {

@@ -1,6 +1,9 @@
 mod aws_configuration;
 mod aws_encryption;
 mod aws_iam;
+mod aws_lb_listener;
+mod aws_listener_rules;
+mod aws_s3_versioning;
 mod aws_security;
 mod azure_access;
 mod azure_app_service;
@@ -15,6 +18,7 @@ mod gcp_network;
 mod gcp_ssl_policy;
 mod lambda;
 mod lambda_permissions;
+mod module_context;
 mod syntax;
 
 use std::{
@@ -38,13 +42,15 @@ pub(super) use aws_configuration::{
 };
 pub(super) use aws_encryption::{
     ATHENA_RESULT_ENCRYPTION_OVERRIDE, CODEBUILD_S3_ENCRYPTION_DISABLED,
-    EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM, SNS_TOPIC_ENCRYPTION_OMITTED,
-    SQS_QUEUE_ENCRYPTION_DISABLED, WORKSPACES_UNENCRYPTED_ROOT_VOLUME,
-    WORKSPACES_UNENCRYPTED_USER_VOLUME,
+    DOCDB_STORAGE_ENCRYPTION_DISABLED, EBS_DEFAULT_ENCRYPTION_DISABLED, KINESIS_UNENCRYPTED_STREAM,
+    SNS_TOPIC_ENCRYPTION_OMITTED, SQS_QUEUE_ENCRYPTION_DISABLED,
+    WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
 pub(super) use aws_iam::{AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION};
+pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TLS};
+pub(super) use aws_s3_versioning::S3_VERSIONING_NOT_ENABLED;
 pub(super) use aws_security::{
-    API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN,
+    API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN, S3_BUCKET_PUBLIC_ACL,
 };
 pub(super) use azure_access::{
     AZURE_AKS_UNRESTRICTED_API, AZURE_ROLE_ALL_MANAGEMENT_ACTIONS, AZURE_VMSS_PASSWORD_AUTH,
@@ -105,9 +111,25 @@ impl Review {
     }
 }
 
+#[derive(Default)]
+struct AwsModule {
+    listeners: aws_listener_rules::Module,
+    s3_versioning: aws_s3_versioning::Module,
+}
+
 pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Result<Review> {
+    run_with_s3_versioning(root, paths, enabled, false)
+}
+
+pub fn run_with_s3_versioning(
+    root: &Path,
+    paths: &[String],
+    enabled: impl Fn(&str) -> bool,
+    s3_versioning_required: bool,
+) -> Result<Review> {
     let correctness = enabled("correctness");
     let security = enabled("security");
+    let s3_versioning = security && s3_versioning_required;
     let mut review = Review::default();
     let enabled = correctness || security;
     let files = paths
@@ -121,8 +143,13 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
     let mut hcl = None;
     let mut json = None;
     let mut azure_modules = BTreeMap::new();
+    let mut aws_modules = BTreeMap::<_, AwsModule>::new();
     let mut aws_provider_locks = BTreeMap::new();
     for (path, format) in files {
+        let primary_module_source = Path::new(path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(module_context::is_primary_name);
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             if enabled && root.join(path).symlink_metadata().is_ok() {
                 review
@@ -166,6 +193,14 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                 let Some(kind) = syntax.key_name(resource.kind) else {
                     continue;
                 };
+                if s3_versioning && primary_module_source && aws_s3_versioning::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    aws_modules
+                        .entry(directory.to_path_buf())
+                        .or_default()
+                        .s3_versioning
+                        .inspect(path, &syntax, &kind, &resource, true);
+                }
                 aws_configuration::rds_passwords(
                     path,
                     &syntax,
@@ -187,6 +222,27 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                             path, &syntax, &resource,
                         ));
                     }
+                    listener @ ("aws_lb_listener"
+                    | "aws_alb_listener"
+                    | "aws_lb_listener_rule"
+                    | "aws_alb_listener_rule")
+                        if security =>
+                    {
+                        if matches!(listener, "aws_lb_listener" | "aws_alb_listener") {
+                            review
+                                .findings
+                                .extend(aws_lb_listener::inspect(path, &syntax, &resource));
+                        }
+                        if primary_module_source {
+                            let directory =
+                                Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                            aws_modules
+                                .entry(directory.to_path_buf())
+                                .or_default()
+                                .listeners
+                                .inspect(path, &syntax, listener, &resource, true);
+                        }
+                    }
                     "aws_redshift_parameter_group" if security => {
                         review
                             .findings
@@ -205,6 +261,9 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                             .extend(aws_configuration::docdb_audit_export(
                                 path, &syntax, &resource,
                             ));
+                        review
+                            .findings
+                            .extend(aws_encryption::docdb_storage(path, &syntax, &resource));
                     }
                     "aws_sqs_queue" if security => {
                         review
@@ -374,9 +433,41 @@ pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Res
                 .push(incomplete(path, "parse_failed", line, "Could not parse"));
         }
     }
-    if !azure_modules.is_empty() {
+    if !azure_modules.is_empty() || !aws_modules.is_empty() {
         let selected = paths.iter().map(String::as_str).collect::<BTreeSet<_>>();
         azure_exposure::complete_modules(&root, &selected, azure_modules, &mut review.findings)?;
+        let mut siblings = module_context::Siblings {
+            root: &root,
+            selected: &selected,
+            hcl: &mut hcl,
+            json: &mut json,
+        };
+        for (directory, mut module) in aws_modules {
+            let listeners_needed = module.listeners.needs_siblings();
+            let versioning_needed = module.s3_versioning.needs_siblings();
+            if !listeners_needed && !versioning_needed {
+                continue;
+            }
+            if siblings.visit(
+                &directory,
+                &mut review.coverage,
+                |path, source, kind, resource| {
+                    if listeners_needed {
+                        module
+                            .listeners
+                            .inspect(path, source, kind, resource, false);
+                    }
+                    if versioning_needed {
+                        module
+                            .s3_versioning
+                            .inspect(path, source, kind, resource, false);
+                    }
+                },
+            )? {
+                review.findings.extend(module.listeners.findings());
+                review.findings.extend(module.s3_versioning.findings());
+            }
+        }
     }
     Ok(review)
 }
@@ -439,6 +530,102 @@ fn resource_finding(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_declared_public_s3_bucket_acls_in_hcl_and_json() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "aws_s3_bucket" "site" {
+  bucket = "example-static-site"
+  acl = "public-read"
+  website {
+    index_document = "index.html"
+  }
+}
+resource "aws_s3_bucket_acl" "configured" {
+  bucket = aws_s3_bucket.site.id
+  acl = "authenticated-read"
+}
+resource "aws_s3_bucket_public_access_block" "site" {
+  bucket = aws_s3_bucket.site.id
+  block_public_acls = true
+  ignore_public_acls = true
+}
+resource "aws_s3_bucket_acl" "private" {
+  bucket = "example-private"
+  acl = "private"
+}
+resource "aws_s3_bucket_acl" "unknown" {
+  bucket = "example-unknown"
+  acl = var.acl
+}
+module "custom" {
+  source = "./buckets"
+  acl = "public-read-write"
+}
+resource "aws_s3_bucket" "conflicting" {
+  bucket = "example-conflicting"
+  acl = "public-read"
+  grant {
+    type = "CanonicalUser"
+    id = var.owner_id
+    permissions = ["READ"]
+  }
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "aws_s3_bucket_acl": {
+      "public": {"bucket": "example-public", "acl": "public-read-write"},
+      "private": {"bucket": "example-private", "acl": "private"},
+      "dynamic": {"bucket": "example-dynamic", "acl": "${var.acl}"},
+      "ambiguous": {"bucket": "example-ambiguous", "acl": "public-read", "acl": "private"},
+      "conflicting": {
+        "bucket": "example-conflicting",
+        "acl": "public-read",
+        "access_control_policy": {"owner": {"id": "${var.owner_id}"}}
+      }
+    }
+  }
+}"#;
+        let paths = ["s3.tf".to_owned(), "s3.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual: Vec<_> = review
+            .findings
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(S3_BUCKET_PUBLIC_ACL.id))
+            .map(|finding| {
+                assert_eq!(finding.related_locations.as_ref().unwrap().len(), 1);
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                    finding.message.split('.').next().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            actual,
+            [
+                (
+                    "s3.tf",
+                    3,
+                    "When this ACL is effective, anyone can list objects in the bucket"
+                ),
+                (
+                    "s3.tf",
+                    10,
+                    "When this ACL is effective, any AWS account can list objects in the bucket"
+                ),
+                (
+                    "s3.tf.json",
+                    4,
+                    "When this ACL is effective, anyone can list or create objects in the bucket"
+                ),
+            ]
+        );
+    }
 
     #[test]
     fn aws_alb_redshift_and_sns_respect_known_types_and_explicit_alternatives() {
@@ -528,19 +715,23 @@ resource "aws_lb" "unknown_filter" {
     #[test]
     fn aws_docdb_exports_and_sqs_encryption_preserve_service_defaults() {
         let directory = tempfile::tempdir().unwrap();
-        let hcl = r#"resource "aws_docdb_cluster" "missing" {}
+        let hcl = r#"resource "aws_docdb_cluster" "missing" { storage_encrypted = true }
 resource "aws_docdb_cluster" "profiler" {
   enabled_cloudwatch_logs_exports = ["profiler"]
+  storage_encrypted = true
 }
 resource "aws_docdb_cluster" "audit" {
   enabled_cloudwatch_logs_exports = ["profiler", "audit"]
+  storage_encrypted = true
 }
 resource "aws_docdb_cluster" "dynamic" {
   enabled_cloudwatch_logs_exports = ["profiler", var.extra]
+  storage_encrypted = true
 }
 resource "aws_docdb_cluster" "duplicate" {
   enabled_cloudwatch_logs_exports = []
   enabled_cloudwatch_logs_exports = ["audit"]
+  storage_encrypted = true
 }
 resource "aws_sqs_queue" "disabled" {
   sqs_managed_sse_enabled = false
@@ -561,9 +752,9 @@ resource "aws_sqs_queue" "conflicting_kms" {
         let json = r#"{
   "resource": {
     "aws_docdb_cluster": {
-      "null_export": {"enabled_cloudwatch_logs_exports": null},
-      "empty_export": {"enabled_cloudwatch_logs_exports": []},
-      "computed": {"enabled_cloudwatch_logs_exports": "${var.logs}"}
+      "null_export": {"enabled_cloudwatch_logs_exports": null, "storage_encrypted": true},
+      "empty_export": {"enabled_cloudwatch_logs_exports": [], "storage_encrypted": true},
+      "computed": {"enabled_cloudwatch_logs_exports": "${var.logs}", "storage_encrypted": true}
     },
     "aws_sqs_queue": {
       "null_kms": {"sqs_managed_sse_enabled": false, "kms_master_key_id": null},
@@ -594,12 +785,100 @@ resource "aws_sqs_queue" "conflicting_kms" {
             [
                 ("aws.tf", 1, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
                 ("aws.tf", 3, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
-                ("aws.tf", 16, SQS_QUEUE_ENCRYPTION_DISABLED.id),
+                ("aws.tf", 20, SQS_QUEUE_ENCRYPTION_DISABLED.id),
                 ("aws.tf.json", 4, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
                 ("aws.tf.json", 5, DOCDB_AUDIT_LOGS_NOT_EXPORTED.id),
                 ("aws.tf.json", 9, SQS_QUEUE_ENCRYPTION_DISABLED.id),
             ]
         );
+    }
+
+    #[test]
+    fn docdb_storage_encryption_distinguishes_new_clusters_from_restores() {
+        let directory = tempfile::tempdir().unwrap();
+        let hcl = r#"resource "aws_docdb_cluster" "omitted" {} # expected
+resource "aws_docdb_cluster" "disabled" {
+  storage_encrypted = (false) # expected
+}
+resource "aws_docdb_cluster" "null_setting" {
+  storage_encrypted = null # expected
+}
+resource "aws_docdb_cluster" "encrypted" {
+  storage_encrypted = true
+}
+resource "aws_docdb_cluster" "unknown" {
+  storage_encrypted = var.encrypted
+}
+resource "aws_docdb_cluster" "snapshot" {
+  snapshot_identifier = var.snapshot
+  storage_encrypted = false
+}
+resource "aws_docdb_cluster" "global" {
+  global_cluster_identifier = var.global_cluster
+  storage_encrypted = false
+}
+resource "aws_docdb_cluster" "point_in_time" {
+  restore_to_point_in_time {
+    source_cluster_identifier = "original"
+    use_latest_restorable_time = true
+  }
+}
+resource "aws_docdb_cluster" "dynamic_restore" {
+  dynamic "restore_to_point_in_time" {
+    for_each = var.restore
+    content {
+      source_cluster_identifier = restore_to_point_in_time.value
+      use_latest_restorable_time = true
+    }
+  }
+}
+resource "aws_docdb_cluster" "ambiguous" {
+  storage_encrypted = false
+  storage_encrypted = true
+}
+resource "aws_rds_cluster" "unrelated" {
+  storage_encrypted = false
+}
+"#;
+        let json = r#"{
+  "resource": {
+    "aws_docdb_cluster": {
+      "omitted": {"snapshot_identifier": null},
+      "disabled": {"storage_encrypted": false},
+      "snapshot": {"snapshot_identifier": "${var.snapshot}", "storage_encrypted": false},
+      "global": {"global_cluster_identifier": "reader", "storage_encrypted": false},
+      "unknown": {"storage_encrypted": "${var.encrypted}"},
+      "restore": {"restore_to_point_in_time": [{"source_cluster_identifier": "original"}]}
+    }
+  }
+}
+"#;
+        let paths = ["docdb.tf".to_owned(), "docdb.tf.json".to_owned()];
+        std::fs::write(directory.path().join(&paths[0]), hcl).unwrap();
+        std::fs::write(directory.path().join(&paths[1]), json).unwrap();
+        let review = run(directory.path(), &paths, |aspect| aspect == "security").unwrap();
+        assert!(review.coverage.is_empty(), "{:?}", review.coverage);
+        let actual = review
+            .findings
+            .iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref() == Some(DOCDB_STORAGE_ENCRYPTION_DISABLED.id)
+            })
+            .map(|finding| {
+                (
+                    finding.location.path.as_str(),
+                    finding.location.range.start_line,
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut expected = hcl
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.ends_with("# expected"))
+            .map(|(index, _)| ("docdb.tf", index as u32 + 1))
+            .collect::<Vec<_>>();
+        expected.extend([("docdb.tf.json", 4), ("docdb.tf.json", 5)]);
+        assert_eq!(actual, expected);
     }
 
     #[test]

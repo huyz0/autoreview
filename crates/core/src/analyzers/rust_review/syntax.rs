@@ -184,14 +184,24 @@ impl<'tree, 'text> Source<'tree, 'text> {
     }
 
     pub(super) fn external_path(&self, node: Node<'tree>) -> Option<String> {
+        self.external_path_with(node, known_crate)
+    }
+
+    pub(super) fn external_path_with(
+        &self,
+        node: Node<'tree>,
+        is_external: impl Fn(&str) -> bool + Copy,
+    ) -> Option<String> {
         let reference = self.path(node)?;
         let head = reference.parts.first()?;
         if reference.absolute {
-            return known_crate(head).then(|| reference.parts.join("::"));
+            return is_external(head).then(|| reference.parts.join("::"));
         }
         let mut locals_visible = true;
         for scope_node in ancestors(node) {
-            if let Some(result) = self.scope_path(scope_node, node, &reference, locals_visible) {
+            if let Some(result) =
+                self.scope_path(scope_node, node, &reference, locals_visible, is_external)
+            {
                 return result;
             }
             if scope_node.kind() == "function_item" {
@@ -201,7 +211,7 @@ impl<'tree, 'text> Source<'tree, 'text> {
                 break;
             }
         }
-        (reference.parts.len() > 1 && known_crate(head)).then(|| reference.parts.join("::"))
+        (reference.parts.len() > 1 && is_external(head)).then(|| reference.parts.join("::"))
     }
 
     fn scope_path(
@@ -210,6 +220,7 @@ impl<'tree, 'text> Source<'tree, 'text> {
         node: Node<'tree>,
         reference: &Path,
         locals: bool,
+        is_external: impl Fn(&str) -> bool + Copy,
     ) -> Option<Option<String>> {
         let head = reference.parts.first()?;
         if self.binds_type_parameter(scope_node, head)
@@ -222,11 +233,9 @@ impl<'tree, 'text> Source<'tree, 'text> {
             return Some(None);
         }
         if let Some(imported) = scope.imports.get(head) {
-            return Some(
-                imported
-                    .as_ref()
-                    .and_then(|imported| self.imported_path(scope_node, reference, imported)),
-            );
+            return Some(imported.as_ref().and_then(|imported| {
+                self.imported_path(scope_node, reference, imported, is_external)
+            }));
         }
         self.glob_may_shadow(scope_node, head).then_some(None)
     }
@@ -236,9 +245,10 @@ impl<'tree, 'text> Source<'tree, 'text> {
         scope_node: Node<'tree>,
         reference: &Path,
         imported: &Path,
+        is_external: impl Fn(&str) -> bool + Copy,
     ) -> Option<String> {
         let root = imported.parts.first()?;
-        if !known_crate(root)
+        if !is_external(root)
             || !imported.absolute && self.crate_root_is_ambiguous(scope_node, root, imported)
         {
             return None;

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use tree_sitter::Node;
 
 use super::bindings::Bindings;
@@ -6,6 +8,40 @@ use super::{children, text, unparenthesized};
 pub(super) enum Argument<'tree> {
     Omitted,
     Value(Node<'tree>),
+}
+
+pub(super) type Keywords<'source, 'tree> = BTreeMap<&'source str, Node<'tree>>;
+
+pub(super) fn call_arguments<'source, 'tree>(
+    source: &'source str,
+    call: Node<'tree>,
+) -> Option<(Vec<Node<'tree>>, Keywords<'source, 'tree>)> {
+    if call.kind() != "call" {
+        return None;
+    }
+    let arguments = call.child_by_field_name("arguments")?;
+    if arguments.kind() != "argument_list" || arguments.has_error() {
+        return None;
+    }
+    let mut positionals = Vec::new();
+    let mut options = BTreeMap::new();
+    for argument in children(arguments).filter(|node| !node.is_extra()) {
+        match argument.kind() {
+            "list_splat" | "dictionary_splat" => return None,
+            "keyword_argument" => {
+                let name = text(argument.child_by_field_name("name")?, source);
+                if options
+                    .insert(name, argument.child_by_field_name("value")?)
+                    .is_some()
+                {
+                    return None;
+                }
+            }
+            _ if options.is_empty() => positionals.push(argument),
+            _ => return None,
+        }
+    }
+    Some((positionals, options))
 }
 
 pub(super) fn plain_string<'file>(node: Node<'_>, source: &'file str) -> Option<&'file str> {

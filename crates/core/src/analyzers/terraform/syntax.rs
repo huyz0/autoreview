@@ -183,6 +183,53 @@ impl Source<'_> {
         }
     }
 
+    pub(super) fn complete_blocks<'tree>(
+        &self,
+        body: Node<'tree>,
+        name: &str,
+    ) -> Option<Vec<Node<'tree>>> {
+        match self.format {
+            Format::Hcl => {
+                if self.has_field(body, name)
+                    || named(body).any(|block| {
+                        hcl_block_parts(block, self, "dynamic")
+                            .and_then(|mut parts| self.key_name(parts.next()?))
+                            .as_deref()
+                            == Some(name)
+                    })
+                {
+                    return None;
+                }
+                named(body)
+                    .filter_map(|block| {
+                        let mut parts = hcl_block_parts(block, self, name)?
+                            .filter(|node| !matches!(node.kind(), "block_start" | "block_end"));
+                        Some(match parts.next() {
+                            Some(body) if body.kind() == "body" && parts.next().is_none() => {
+                                Some(body)
+                            }
+                            None => Some(block),
+                            _ => None,
+                        })
+                    })
+                    .collect()
+            }
+            Format::Json => {
+                if self.has_field(body, "dynamic") {
+                    return None;
+                }
+                match self.field(body, name) {
+                    Some(field) if field.value.kind() == "object" => Some(vec![field.value]),
+                    Some(field) if field.value.kind() == "array" => named(field.value)
+                        .map(|item| (item.kind() == "object").then_some(item))
+                        .collect(),
+                    None if !self.has_field(body, name) => Some(Vec::new()),
+                    _ => None,
+                }
+            }
+        }
+    }
+
     pub(super) fn has_block(&self, body: Node<'_>, name: &str) -> bool {
         match self.format {
             Format::Hcl => named(body).any(|block| hcl_block_parts(block, self, name).is_some()),
@@ -273,6 +320,29 @@ impl Source<'_> {
             nonempty
         } else {
             self.string(node).is_some_and(|value| !value.is_empty())
+        }
+    }
+
+    pub(super) fn could_be_nonempty_string(&self, expression: Node<'_>) -> bool {
+        if let Some(value) = self.string(expression) {
+            return !value.trim().is_empty();
+        }
+        let expression = unwrap(expression);
+        match self.format {
+            Format::Json => expression.kind() == "string",
+            Format::Hcl => {
+                matches!(
+                    expression.kind(),
+                    "quoted_template"
+                        | "heredoc_template"
+                        | "variable_expr"
+                        | "function_call"
+                        | "conditional"
+                ) || (expression.kind() == "expression"
+                    && named(expression)
+                        .next()
+                        .is_some_and(|part| part.kind() == "variable_expr"))
+            }
         }
     }
 

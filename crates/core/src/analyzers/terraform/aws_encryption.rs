@@ -35,6 +35,16 @@ pub(in crate::analyzers) const EBS_DEFAULT_ENCRYPTION_DISABLED: Rule = Rule {
     enabled_by: "Terraform AWS EBS encryption-by-default resources",
 };
 
+pub(in crate::analyzers) const DOCDB_STORAGE_ENCRYPTION_DISABLED: Rule = Rule {
+    id: "terraform-aws-documentdb-storage-unencrypted",
+    category: "security",
+    subcategory: "data.encryption",
+    tool: TOOL,
+    title: "DocumentDB cluster configuration leaves storage encryption disabled",
+    reference: "https://docs.aws.amazon.com/documentdb/latest/devguide/encryption-at-rest.html",
+    enabled_by: "Terraform AWS DocumentDB clusters without a restore or global cluster source",
+};
+
 pub(in crate::analyzers) const KINESIS_UNENCRYPTED_STREAM: Rule = Rule {
     id: "terraform-aws-kinesis-stream-encryption-disabled",
     category: "security",
@@ -78,6 +88,49 @@ pub(in crate::analyzers) const SNS_TOPIC_ENCRYPTION_OMITTED: Rule = Rule {
     enabled_by: "Terraform AWS SNS topics",
     ..SQS_QUEUE_ENCRYPTION_DISABLED
 };
+
+pub(super) fn docdb_storage(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let body = resource.body;
+    if ["snapshot_identifier", "global_cluster_identifier"]
+        .into_iter()
+        .any(|key| {
+            source.has_field(body, key)
+                && !source
+                    .field(body, key)
+                    .is_some_and(|field| source.is_null(field.value))
+        })
+        || source.has_block(body, "restore_to_point_in_time")
+        || !source
+            .dynamic_blocks(body, "restore_to_point_in_time")
+            .is_empty()
+    {
+        return None;
+    }
+
+    let key = "storage_encrypted";
+    let site = match source.field(body, key) {
+        Some(field)
+            if source.coerced_boolean(field.value) == Some(false)
+                || source.is_null(field.value) =>
+        {
+            field.site
+        }
+        None if !source.has_field(body, key) => resource.site,
+        _ => return None,
+    };
+    Some(resource_finding(
+        &DOCDB_STORAGE_ENCRYPTION_DISABLED,
+        path,
+        resource,
+        site,
+        key,
+        "Set storage_encrypted to true before creating the cluster. Existing DocumentDB clusters require migration to enable encryption at rest.",
+    ))
+}
 
 pub(super) fn sns_topic(
     path: &str,

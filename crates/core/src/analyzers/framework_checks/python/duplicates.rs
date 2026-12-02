@@ -1,10 +1,16 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::same_syntax;
-use super::{arguments, children, location, text, unparenthesized, PythonBindings, Rule};
+use super::{
+    arguments,
+    bindings::{scopes, Scope},
+    children, descendants,
+    files::call_may_access_locals,
+    location, text, unparenthesized, PythonBindings, Rule,
+};
 
 pub(super) const DICT_KEY: Rule = Rule {
     id: "python-duplicate-literal-dict-key",
@@ -13,6 +19,13 @@ pub(super) const DICT_KEY: Rule = Rule {
     title: "Python dictionary specifies an equal key twice",
     message: "The later value replaces the earlier entry. Check the intended key and preserve any value evaluation with side effects.",
     reference: "https://docs.python.org/3/reference/expressions.html#dictionary-displays",
+};
+pub(super) const OVERWRITTEN_DICT_KEY: Rule = Rule {
+    id: "python-overwritten-local-dict-key",
+    title: "Python dictionary item is overwritten by the next statement",
+    message: "The next assignment replaces this value before it is used. Check whether the two writes should target different keys.",
+    reference: "https://docs.python.org/3/reference/simple_stmts.html#assignment-statements",
+    ..DICT_KEY
 };
 pub(super) const IDENTICAL_BRANCHES: Rule = Rule {
     id: "python-identical-if-branches",
@@ -89,6 +102,140 @@ pub(super) fn dictionary(file: &PythonBindings<'_, '_>, dictionary: Node<'_>) ->
         })
         .collect();
     entries.map_or_else(Vec::new, |keys| duplicate_keys(file, keys))
+}
+
+#[derive(Default)]
+pub(super) struct LocalDictWrites<'source> {
+    captures: HashMap<usize, Option<HashSet<&'source str>>>,
+}
+
+impl<'source> LocalDictWrites<'source> {
+    pub(super) fn overwritten_key<'tree>(
+        &mut self,
+        file: &PythonBindings<'source, 'tree>,
+        assignment: Node<'tree>,
+    ) -> Option<AgentFinding> {
+        let statement = assignment
+            .parent()
+            .filter(|node| node.kind() == "expression_statement")?;
+        let (first, receiver, key) = literal_item_write(assignment, file.source)?;
+        let (body, Scope::Function(_)) = scopes(receiver).next()? else {
+            return None;
+        };
+        let name = text(receiver, file.source);
+
+        let previous =
+            std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
+                .find(|node| !node.is_extra())?;
+        let initializer = assignment_statement(previous)?;
+        let binding = initializer.child_by_field_name("left")?;
+        let dict = unparenthesized(initializer.child_by_field_name("right")?);
+        if binding.kind() != "identifier"
+            || text(binding, file.source) != name
+            || !inert_dictionary(dict, file.source)
+        {
+            return None;
+        }
+
+        let next = std::iter::successors(statement.next_named_sibling(), Node::next_named_sibling)
+            .find(|node| !node.is_extra())?;
+        let (second, next_receiver, next_key) =
+            literal_item_write(assignment_statement(next)?, file.source)?;
+        if key != next_key || name != text(next_receiver, file.source) {
+            return None;
+        }
+
+        let (_, declaration) = file.bindings.value_with_member_writes(receiver, |target| {
+            target.start_byte() >= first.start_byte()
+        })?;
+        if declaration != initializer {
+            return None;
+        }
+        // A closure or a live frame can expose even a newly assigned local dictionary.
+        let captures = self
+            .captures
+            .entry(body.id())
+            .or_insert_with(|| captured_names(file, body))
+            .as_ref()?;
+        (!captures.contains(name)).then(|| {
+            OVERWRITTEN_DICT_KEY.finding(
+                location(file.path, first, file.source),
+                vec![location(file.path, second, file.source)],
+            )
+        })
+    }
+}
+
+fn captured_names<'source, 'tree>(
+    file: &PythonBindings<'source, 'tree>,
+    body: Node<'tree>,
+) -> Option<HashSet<&'source str>> {
+    let mut captures = HashSet::new();
+    for site in descendants(body) {
+        match site.kind() {
+            "call" if call_may_access_locals(site, &file.bindings) => return None,
+            "identifier" if scopes(site).next().is_some_and(|(scope, _)| scope != body) => {
+                captures.insert(text(site, file.source));
+            }
+            _ => {}
+        }
+    }
+    Some(captures)
+}
+
+fn assignment_statement(statement: Node<'_>) -> Option<Node<'_>> {
+    if statement.kind() != "expression_statement" || statement.has_error() {
+        return None;
+    }
+    let assignment = children(statement).find(|child| !child.is_extra())?;
+    (assignment.kind() == "assignment" && assignment.child_by_field_name("type").is_none())
+        .then_some(assignment)
+}
+
+fn literal_item_write<'tree>(
+    assignment: Node<'tree>,
+    source: &str,
+) -> Option<(Node<'tree>, Node<'tree>, String)> {
+    if assignment.kind() != "assignment"
+        || assignment.has_error()
+        || assignment.child_by_field_name("type").is_some()
+    {
+        return None;
+    }
+    let target = assignment.child_by_field_name("left")?;
+    if target.kind() != "subscript" || target.has_error() {
+        return None;
+    }
+    let receiver = target.child_by_field_name("value")?;
+    if receiver.kind() != "identifier" {
+        return None;
+    }
+    // A comma, including a trailing comma, makes the subscription key a tuple.
+    let mut cursor = target.walk();
+    if target.children(&mut cursor).any(|node| node.kind() == ",") {
+        return None;
+    }
+    let Key::Text(key) = literal_key(target.child_by_field_name("subscript")?, source, 0)? else {
+        return None;
+    };
+    literal_key(assignment.child_by_field_name("right")?, source, 0)?;
+    Some((target, receiver, key))
+}
+
+fn inert_dictionary(node: Node<'_>, source: &str) -> bool {
+    node.kind() == "dictionary"
+        && !node.has_error()
+        && children(node)
+            .filter(|entry| !entry.is_extra())
+            .all(|entry| {
+                entry.kind() == "pair"
+                    && entry.child_by_field_name("key").is_some_and(|key| {
+                        matches!(literal_key(key, source, 0), Some(Key::Text(_)))
+                    })
+                    && entry
+                        .child_by_field_name("value")
+                        .is_some_and(|value| literal_key(value, source, 0).is_some())
+            })
 }
 
 pub(super) fn dict_constructor<'tree>(
@@ -254,6 +401,116 @@ fn number(node: Node<'_>, source: &str) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_adjacent_overwrite_of_a_fresh_local_dict_item() {
+        let source = r#"
+def empty():
+    data = {}
+    data["name"] = 1  # expected
+    # Comments do not separate the writes.
+    data['name'] = 2
+    data["other"] = True
+    return data
+
+def initial_entries():
+    settings = {"name": None, "other": (1, False)}
+    settings["name"] = False  # expected
+    settings["name"] = "updated"
+    return settings
+
+def different_or_tuple_keys():
+    data = {}
+    data["name"] = 1
+    data["other"] = 2
+    other = {}
+    other["name",] = 1
+    other["name"] = 2
+
+def unknown_keys_or_values(key):
+    data = {key: None}
+    data["name"] = 1
+    data["name"] = 2
+    other = {"name": make_object()}
+    other["name"] = 1
+    other["name"] = 2
+    more = {}
+    more["name"] = make_object()
+    more["name"] = 2
+    dynamic = {}
+    dynamic[key] = 1
+    dynamic[key] = 2
+
+def escaped_or_observed():
+    data = {}
+    observe(data)
+    data["name"] = 1
+    data["name"] = 2
+    other = {}
+    other["name"] = 1
+    observe(other)
+    other["name"] = 2
+
+def redirected():
+    global shared
+    shared = {}
+    shared["name"] = 1
+    shared["name"] = 2
+
+def conditional(flag):
+    data = {}
+    if flag:
+        data["name"] = 1
+    data["name"] = 2
+
+def escaped_closure(start_worker):
+    def read():
+        return data.get("name")
+    start_worker(read)
+    data = {}
+    data["name"] = 1
+    data["name"] = 2
+
+def closure_other_name(start_worker):
+    def read():
+        return "name"
+    start_worker(read)
+    data = {}
+    data["name"] = 1  # expected
+    data["name"] = 2
+
+def observable_frame(start_worker):
+    import sys
+    start_worker(sys._getframe())
+    data = {}
+    data["name"] = 1
+    data["name"] = 2
+
+shared = {}
+shared["name"] = 1
+shared["name"] = 2
+"#;
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("writes.py"), source).unwrap();
+        let expected = source
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.ends_with("# expected"))
+            .map(|(index, _)| index as u32 + 1)
+            .collect::<Vec<_>>();
+        let findings = super::super::run(temp.path(), &["writes.py".into()]);
+        let actual = findings
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(OVERWRITTEN_DICT_KEY.id))
+            .map(|finding| {
+                let related = finding.related_locations.as_ref().unwrap();
+                assert_eq!(related.len(), 1);
+                assert!(related[0].range.start_line > finding.location.range.start_line);
+                finding.location.range.start_line
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn compares_python_keys_by_value_and_preserves_branch_effects() {

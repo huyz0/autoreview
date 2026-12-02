@@ -1,3 +1,4 @@
+pub mod agent_instruction_unicode;
 pub mod apply_condition;
 pub mod archgraph_check;
 pub mod architecture;
