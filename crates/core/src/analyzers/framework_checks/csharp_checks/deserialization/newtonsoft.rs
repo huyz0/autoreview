@@ -32,7 +32,14 @@ pub(super) fn inspect(
     {
         return Vec::new();
     }
-    let names = Names::in_directory(JSON, workspace, Path::new(path), root, source);
+    let mut sibling_sets_defaults = false;
+    let names =
+        Names::in_directory_observing(JSON, workspace, Path::new(path), root, source, |sibling| {
+            sibling_sets_defaults |= sibling.contains("DefaultSettings")
+        });
+    if sibling_sets_defaults {
+        return Vec::new();
+    }
     descendants(root)
         .filter(|call| call.kind() == "invocation_expression")
         .filter_map(|read| {
@@ -138,5 +145,11 @@ class Reader {
                 .collect::<Vec<_>>(),
             [4, 7],
         );
+        std::fs::write(
+            dir.path().join("Defaults.cs"),
+            "using Newtonsoft.Json; class Defaults { void Configure() { JsonConvert.DefaultSettings = BuildSettings; } }",
+        )
+        .unwrap();
+        assert!(inspect(dir.path(), "Reader.cs", source, tree.root_node()).is_empty());
     }
 }

@@ -24,6 +24,17 @@ impl Names {
         tree: Node<'_>,
         source: &str,
     ) -> Self {
+        Self::in_directory_observing(namespace, workspace, path, tree, source, |_| {})
+    }
+
+    pub(super) fn in_directory_observing(
+        namespace: &'static str,
+        workspace: &Path,
+        path: &Path,
+        tree: Node<'_>,
+        source: &str,
+        observe_source: impl FnMut(&str),
+    ) -> Self {
         let root_namespace = namespace
             .split_once('.')
             .map_or(namespace, |(root, _)| root);
@@ -39,7 +50,7 @@ impl Names {
             unknown_static_import: false,
         };
         names.observe(tree, source, true);
-        observe_siblings(workspace, path, &mut names);
+        observe_siblings(workspace, path, &mut names, observe_source);
         names
     }
 
@@ -231,7 +242,12 @@ fn declared_namespace(node: Node<'_>, tree: Node<'_>, source: &str) -> String {
         .join(".")
 }
 
-fn observe_siblings(root: &Path, path: &Path, names: &mut Names) {
+fn observe_siblings(
+    root: &Path,
+    path: &Path,
+    names: &mut Names,
+    mut observe_source: impl FnMut(&str),
+) {
     let (Some(directory), Ok(root), Some(mut parser)) = (
         path.parent(),
         root.canonicalize(),
@@ -250,6 +266,7 @@ fn observe_siblings(root: &Path, path: &Path, names: &mut Names) {
         let Some(source) = read_snapshot_file(&root, &sibling) else {
             continue;
         };
+        observe_source(&source);
         if let Some(syntax) = parser.parse(&source, None) {
             names.observe(syntax.root_node(), &source, false);
         }
