@@ -807,6 +807,9 @@ csharp-identitymodel-token-expiration-check-disabled: >-
 csharp-identitymodel-signed-token-requirement-disabled: >-
   Require signed tokens and use the trusted issuer's signing keys when these
   validation parameters are used for authentication.
+renovate-explicit-minimum-release-age-disabled: >-
+  Set a positive minimumReleaseAge to delay newly released versions, or remove
+  the package override to retain the repository's existing delay.
 aspnet-web-config-cookie-ssl-disabled: >-
   Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
   in the section identified by the finding.

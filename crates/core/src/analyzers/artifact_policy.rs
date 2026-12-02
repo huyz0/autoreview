@@ -273,6 +273,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(super::semgrep_config_checks::RULES)
     .chain([&super::hugo::BASE_URL])
     .chain(super::pnpm_workspace::RULES)
+    .chain(std::iter::once(&super::renovate::RELEASE_AGE))
 }
 
 pub(super) fn read_snapshot_file(root: &Path, path: &Path) -> Option<String> {

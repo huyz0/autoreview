@@ -33,6 +33,7 @@ pub mod ocaml;
 pub mod openapi_contract;
 pub mod openapi_security;
 pub mod pnpm_workspace;
+pub mod renovate;
 pub mod postgres_migrations;
 pub mod practices;
 mod process;
