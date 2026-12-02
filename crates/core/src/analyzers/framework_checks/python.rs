@@ -574,6 +574,7 @@ pub(super) const RULES: &[&Rule] = &[
     &socket_close::RULE,
     &sqlalchemy_query::COUNT_MATERIALIZES_QUERY,
     &sqlalchemy_query::DISCARDS_DELETE_STATEMENT,
+    &sqlalchemy_query::DYNAMIC_TEXT_IN_FILTER,
     &sqlalchemy_query::PYTHON_OPERATOR_IN_FILTER,
     &files::READ_UNFLUSHED_TEMPFILE,
     &defaults::MUTATED_DEFAULT,

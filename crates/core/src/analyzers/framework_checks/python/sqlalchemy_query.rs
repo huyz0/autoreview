@@ -27,6 +27,15 @@ pub(super) const DISCARDS_DELETE_STATEMENT: Rule = Rule {
     reference: "https://docs.sqlalchemy.org/en/20/core/dml.html#sqlalchemy.sql.expression.delete",
 };
 
+pub(super) const DYNAMIC_TEXT_IN_FILTER: Rule = Rule {
+    id: "python-sqlalchemy-dynamic-text-in-filter",
+    category: "security",
+    subcategories: &["injection.sql"],
+    title: "SQLAlchemy filter builds SQL text from a dynamic string",
+    message: "Pass SQLAlchemy column expressions to filter, or use a fixed text clause with bound parameters instead of formatting values into SQL text.",
+    reference: "https://docs.sqlalchemy.org/en/20/orm/queryguide/query.html#sqlalchemy.orm.Query.filter",
+};
+
 pub(super) fn inspect<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
@@ -46,12 +55,36 @@ pub(super) fn inspect<'tree>(
             vec![location(file.path, operator, file.source)],
         ));
     }
+    if let Some(argument) = dynamic_text_filter(file, call) {
+        findings.push(
+            DYNAMIC_TEXT_IN_FILTER.finding(location(file.path, argument, file.source), vec![]),
+        );
+    }
     if let Some(builder) = discarded_delete(file, call) {
         findings.push(DISCARDS_DELETE_STATEMENT.finding(
             location(file.path, call, file.source),
             vec![location(file.path, builder, file.source)],
         ));
     }
+}
+
+fn dynamic_text_filter<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let (receiver, method) = member(file, call)?;
+    if method != "filter" || !is_query(file, receiver) {
+        return None;
+    }
+    children(call.child_by_field_name("arguments")?)
+        .filter(|argument| !argument.is_extra())
+        .filter(|argument| {
+            !matches!(
+                argument.kind(),
+                "keyword_argument" | "list_splat" | "dictionary_splat"
+            )
+        })
+        .find(|argument| super::strings::dynamic(file, *argument))
 }
 
 fn materialized_count<'tree>(

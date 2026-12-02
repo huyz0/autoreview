@@ -3586,6 +3586,33 @@ collision_query.filter(collisions.c.update is None)
 }
 
 #[test]
+fn sqlalchemy_filter_reports_only_dynamic_text_on_proven_queries() {
+    let python = r#"from sqlalchemy import text
+from sqlalchemy.orm import Session
+session = Session(engine)
+query = session.query(User)
+query.filter("name = '{}'".format(user_input))
+query.filter(f"age = {minimum_age}")
+query.filter("tier = %s" % tier)
+query.filter(User.name == user_input)
+query.filter(text("name = :name").bindparams(name=user_input))
+query.filter("name = :name").params(name=user_input)
+ordinary.filter(f"name = {user_input}")
+Session(engine, query_cls=CustomQuery).query(User).filter(f"name = {user_input}")
+"#;
+    let findings = scan(&[("queries.py", python)], &["queries.py"]);
+    let mut lines: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-sqlalchemy-dynamic-text-in-filter")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [5, 6, 7]);
+}
+
+#[test]
 fn sqlalchemy_counts_proven_queries_and_reports_only_discarded_delete_builders() {
     let python = r#"from sqlalchemy import Table as SQLTable, delete as drop_rows
 from sqlalchemy.orm import Query, Session as DatabaseSession

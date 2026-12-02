@@ -592,6 +592,9 @@ python-sqlalchemy-python-operator-in-filter: >-
 python-sqlalchemy-discards-delete-statement: >-
   Execute the DELETE statement through the intended connection or session
   when the operation should remove rows.
+python-sqlalchemy-dynamic-text-in-filter: >-
+  Pass SQLAlchemy column expressions to filter, or keep textual SQL fixed and
+  supply values through bound parameters.
 web-fetch-axios-cleartext-url: >-
   Use HTTPS for remote requests that require confidentiality or integrity.
 web-websocket-cleartext-url: >-
