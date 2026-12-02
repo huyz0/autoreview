@@ -316,7 +316,6 @@ pub(super) fn inspect(
     let mut findings: Vec<_> = template.blocks
         .iter()
         .cloned()
-        .into_iter()
         .map(|(start, output)| {
             let mut finding = AUTOESCAPE_DISABLED.finding(
                 path,

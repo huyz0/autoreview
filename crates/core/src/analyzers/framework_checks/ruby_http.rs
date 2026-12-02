@@ -181,8 +181,8 @@ fn remote_cleartext_uri(value: &str, allow_ftp: bool) -> bool {
     if ftp && (!path.starts_with('/') || path.len() <= 1) {
         return false;
     }
-    if authority.starts_with('[') {
-        let Some((address, rest)) = authority[1..].split_once(']') else {
+    if let Some(bracketed) = authority.strip_prefix('[') {
+        let Some((address, rest)) = bracketed.split_once(']') else {
             return false;
         };
         return address.parse::<std::net::Ipv6Addr>().is_ok()

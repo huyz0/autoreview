@@ -93,8 +93,8 @@ impl<'tree> Review<'_, 'tree> {
             let mut anchor = location(self.path, statement, self.source);
             let mut related = location(self.path, secret, self.source);
             // Both the credential rule and neighboring rules can use full-line excerpts.
-            self.sensitive.add(self.path, anchor.range.clone());
-            self.sensitive.add(self.path, related.range.clone());
+            self.sensitive.add(self.path, anchor.range);
+            self.sensitive.add(self.path, related.range);
             anchor.snippet = "secret_key_base is assigned a literal".into();
             related.snippet = "Literal value omitted".into();
             self.findings

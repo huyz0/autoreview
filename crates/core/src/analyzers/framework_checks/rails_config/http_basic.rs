@@ -66,8 +66,8 @@ pub(in crate::analyzers::framework_checks) fn inspect(
             };
             let mut anchor = location(path, statement, source);
             let mut related = location(path, credential, source);
-            sensitive.add(path, anchor.range.clone());
-            sensitive.add(path, related.range.clone());
+            sensitive.add(path, anchor.range);
+            sensitive.add(path, related.range);
             anchor.snippet = "HTTP Basic password supplied from source".into();
             related.snippet = "Literal password omitted".into();
             findings.push(RULE.finding(anchor, vec![related]));

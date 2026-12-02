@@ -67,7 +67,7 @@ pub(super) fn inspect(
                         continue;
                     };
                     let mut anchor = location(path, statement, source);
-                    sensitive.add(path, anchor.range.clone());
+                    sensitive.add(path, anchor.range);
                     sensitive.add(path, location(path, literal, source).range);
                     anchor.snippet = "Maven repository password supplied from source".into();
                     let mut related = Vec::new();

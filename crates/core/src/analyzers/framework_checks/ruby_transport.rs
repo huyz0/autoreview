@@ -71,7 +71,7 @@ pub(super) fn inspect(
                 }
                 let login = ftp_login(call, name, source)?;
                 let mut login_point = location(path, login, source);
-                sensitive.add(path, login_point.range.clone());
+                sensitive.add(path, login_point.range);
                 login_point.snippet = "Login on the same cleartext FTP connection".into();
                 let mut options = location(path, call.child_by_field_name("arguments")?, source);
                 options.snippet = "FTP destination and TLS settings".into();

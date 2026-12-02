@@ -83,7 +83,7 @@ fn inspect(path: &str, source: &str, sensitive: &mut SensitiveExcerpts) -> Optio
         end_line: Some(key.line),
         ..LocationRange::default()
     };
-    sensitive.add(path, range.clone());
+    sensitive.add(path, range);
     Some(RULE.finding(
         Location {
             path: path.into(),

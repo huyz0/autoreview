@@ -96,8 +96,8 @@ pub(super) fn inspect(
         let mut anchor = location(path, site, source);
         let mut evidence = location(path, passphrase, source);
         // Redact other rules' excerpts on the same source lines as well.
-        sensitive.add(path, anchor.range.clone());
-        sensitive.add(path, evidence.range.clone());
+        sensitive.add(path, anchor.range);
+        sensitive.add(path, evidence.range);
         anchor.snippet = "RSA key call with a literal passphrase".into();
         evidence.snippet = "Passphrase declaration".into();
         findings.push(PASSPHRASE.finding(anchor, vec![evidence]));
