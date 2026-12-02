@@ -470,6 +470,9 @@ django-template-context-locals: >-
 django-template-context-autoescape-disabled: >-
   Preserve Django HTML autoescaping when a context goes to an HTML template.
   Disable it only for a deliberate non-HTML rendering path.
+python-django-mark-safe-dynamic-html: >-
+  Keep HTML escaping enabled for dynamic content. Use format_html for values
+  embedded in markup or render the value through an autoescaping template.
 django-template-backend-autoescape-disabled: >-
   Keep autoescaping enabled for backends that render HTML. Use a dedicated
   backend for templates that require unescaped non-HTML output.

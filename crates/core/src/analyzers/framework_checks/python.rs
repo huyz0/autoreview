@@ -11,6 +11,7 @@ mod crypto;
 mod database;
 mod defaults;
 mod django;
+mod django_mark_safe;
 mod django_fields;
 mod django_foreign_key;
 mod django_model_save;
@@ -634,6 +635,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_templates::GLOBALS_CONTEXT,
     &django_templates::LOCALS_CONTEXT,
     &django_templates::AUTOESCAPE_DISABLED,
+    &django_mark_safe::DYNAMIC_MARK_SAFE,
     &django_settings::BACKEND_AUTOESCAPE_DISABLED,
     &django_settings::HASHIDS_SECRET_KEY,
     &flask::HASHIDS_SECRET_KEY,
@@ -676,6 +678,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         && ["globals", "locals", "autoescape", "False"]
             .iter()
             .any(|term| source.contains(term));
+    let inspect_django_mark_safe = source.contains("django") && source.contains("mark_safe");
     let inspect_hashids = source.contains("hashids") && source.contains("SECRET_KEY");
     let inspect_flask_hashids = inspect_flask
         && source.contains("hashids")
@@ -763,6 +766,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
                 if inspect_django_templates {
                     findings.extend(django_templates::inspect(&file, node));
+                }
+                if inspect_django_mark_safe {
+                    findings.extend(django_mark_safe::inspect(&file, node));
                 }
                 if inspect_hashids {
                     findings.extend(django_settings::inspect_hashids(&file, node));

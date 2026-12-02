@@ -4239,6 +4239,30 @@ function locallyDefined(decode) { return decode(incoming, runtimeKey, true); }
 }
 
 #[test]
+fn django_mark_safe_reports_only_dynamic_arguments_to_the_bound_api() {
+    let positive = include_str!("fixtures/rules/python-django-mark-safe-dynamic-html/positive.py");
+    let negative = include_str!("fixtures/rules/python-django-mark-safe-dynamic-html/negative.py");
+    let findings = scan(
+        &[("positive.py", positive), ("negative.py", negative)],
+        &["positive.py", "negative.py"],
+    );
+    let matching: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-django-mark-safe-dynamic-html")
+        })
+        .collect();
+    assert_eq!(matching.len(), 1, "{matching:#?}");
+    assert!(matching.iter().all(|finding| {
+        finding.location.path == "positive.py"
+            && finding
+                .related_locations
+                .as_ref()
+                .is_some_and(|locations| !locations.is_empty())
+    }), "{matching:#?}");
+}
+
+#[test]
 fn django_template_context_requires_bound_calls_and_private_unmodified_namespaces() {
     let source = r#"
 from builtins import globals as namespace
