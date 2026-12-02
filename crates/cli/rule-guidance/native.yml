@@ -486,6 +486,9 @@ flask-jinja-request-output-marked-safe: >-
   Remove the safe filter so Jinja HTML-escapes the request parameter.
 flask-jinja-request-output-in-unquoted-attribute: >-
   Quote the entire attribute value and keep Jinja escaping enabled.
+flask-jinja-request-output-unescaped-template-suffix: >-
+  Use a template name ending in .html for Flask's default HTML autoescaping,
+  or explicitly escape the request value in the template.
 django-template-debug-tag: >-
   Remove the debug tag from deployed templates. Inspect template context in a
   local development environment.
