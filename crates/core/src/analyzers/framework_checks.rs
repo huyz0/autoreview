@@ -4,9 +4,11 @@ mod csharp_checks;
 mod discarded_strings;
 mod fetch;
 mod go_cancel;
+mod gradle_kotlin;
 mod grpc_target;
 mod java;
 mod jest;
+pub(super) mod kotlin_syntax;
 mod node_security;
 mod node_tls;
 mod node_zlib;
@@ -82,6 +84,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::UNSAFE_RENEGOTIATION_RULE,
         &java::APACHE_CLEARTEXT,
         &java::APACHE_DEPRECATED,
+        &java::KOTLIN_APACHE_DEPRECATED,
+        &gradle_kotlin::RULE,
         &java::APACHE_OLD_PROTOCOL,
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
@@ -263,6 +267,7 @@ pub fn review_framework_checks(
             let mut findings = discarded_strings::inspect(path, source, syntax, language);
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+                findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(rails_config::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_session(

@@ -4,7 +4,7 @@ use std::ops::Range;
 use autoreview_langsupport::{parser_for, Language};
 use tree_sitter::Node;
 
-use crate::analyzers::framework_checks::children;
+use crate::analyzers::framework_checks::kotlin_syntax::{assignment, block, statements};
 
 pub(super) fn literal_min_sdk(source: &str) -> Option<(u32, Range<usize>)> {
     let tree = parser_for(Language::Kotlin)?.parse(source, None)?;
@@ -57,32 +57,6 @@ pub(super) fn literal_min_sdk(source: &str) -> Option<(u32, Range<usize>)> {
     min_sdk
 }
 
-fn statements(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    children(node).filter(|child| !child.is_extra())
-}
-
-fn block<'tree>(node: Node<'tree>, name: &str, source: &str) -> Option<Node<'tree>> {
-    if node.kind() != "call_expression" {
-        return None;
-    }
-    let mut call = statements(node);
-    let callee = call.next()?;
-    let body = call.next()?;
-    if call.next().is_some()
-        || callee.kind() != "identifier"
-        || &source[callee.byte_range()] != name
-        || body.kind() != "annotated_lambda"
-    {
-        return None;
-    }
-    let mut lambda = statements(body);
-    let body = lambda.next()?;
-    let has_parameters = body
-        .children(&mut body.walk())
-        .any(|child| child.kind() == "->");
-    (lambda.next().is_none() && body.kind() == "lambda_literal" && !has_parameters).then_some(body)
-}
-
 fn is_application_plugin(plugins: Node<'_>, source: &str) -> bool {
     let mut declarations = statements(plugins);
     let Some(mut plugin) = declarations.next() else {
@@ -125,21 +99,6 @@ fn is_application_plugin(plugins: Node<'_>, source: &str) -> bool {
         return false;
     };
     arguments.next().is_none() && &source[argument.byte_range()] == "\"com.android.application\""
-}
-
-fn assignment<'source, 'tree>(
-    node: Node<'tree>,
-    source: &'source str,
-) -> Option<(&'source str, Node<'tree>)> {
-    if node.kind() != "assignment" || node.child_by_field_name("operator")?.kind() != "=" {
-        return None;
-    }
-    let setting = node.child_by_field_name("left")?;
-    (setting.kind() == "identifier").then_some(())?;
-    Some((
-        &source[setting.byte_range()],
-        node.child_by_field_name("right")?,
-    ))
 }
 
 fn android_literal(name: &str, value: Node<'_>, source: &str) -> bool {

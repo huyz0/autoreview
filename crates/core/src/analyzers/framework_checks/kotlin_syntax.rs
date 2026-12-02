@@ -1,0 +1,63 @@
+use tree_sitter::Node;
+
+use super::children;
+
+pub(in crate::analyzers) fn statements(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    children(node).filter(|child| !child.is_extra())
+}
+
+pub(in crate::analyzers) fn block<'tree>(
+    node: Node<'tree>,
+    name: &str,
+    source: &str,
+) -> Option<Node<'tree>> {
+    if node.kind() != "call_expression" {
+        return None;
+    }
+    let mut call = statements(node);
+    let callee = call.next()?;
+    let body = call.next()?;
+    if call.next().is_some()
+        || callee.kind() != "identifier"
+        || &source[callee.byte_range()] != name
+        || body.kind() != "annotated_lambda"
+    {
+        return None;
+    }
+    let mut lambda = statements(body);
+    let body = lambda.next()?;
+    let has_parameters = body
+        .children(&mut body.walk())
+        .any(|child| child.kind() == "->");
+    (lambda.next().is_none() && body.kind() == "lambda_literal" && !has_parameters).then_some(body)
+}
+
+pub(in crate::analyzers) fn assignment<'source, 'tree>(
+    node: Node<'tree>,
+    source: &'source str,
+) -> Option<(&'source str, Node<'tree>)> {
+    if node.kind() != "assignment" || node.child_by_field_name("operator")?.kind() != "=" {
+        return None;
+    }
+    let setting = node.child_by_field_name("left")?;
+    (setting.kind() == "identifier").then_some(())?;
+    Some((
+        &source[setting.byte_range()],
+        node.child_by_field_name("right")?,
+    ))
+}
+
+pub(in crate::analyzers) fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
+    match node.kind() {
+        "class_declaration" | "object_declaration" | "function_declaration" => {
+            node.child_by_field_name("name")
+        }
+        "variable_declaration"
+        | "parameter"
+        | "class_parameter"
+        | "type_parameter"
+        | "type_alias"
+        | "catch_block" => children(node).find(|child| child.kind() == "identifier"),
+        _ => None,
+    }
+}

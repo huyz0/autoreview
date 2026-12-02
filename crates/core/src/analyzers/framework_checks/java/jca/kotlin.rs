@@ -5,9 +5,13 @@ use tree_sitter::Node;
 use super::{
     cipher_rules, finding, key_rule, AgentFinding, Rule, CIPHER, CIPHER_ECB_RULE, KEY_GENERATOR,
 };
-use crate::analyzers::framework_checks::{children, descendants, location, text};
+use crate::analyzers::framework_checks::{
+    children, descendants, kotlin_syntax::declared_name, location, text,
+};
 
+mod apache;
 mod data;
+pub(in crate::analyzers::framework_checks) use apache::RULE as KOTLIN_APACHE_DEPRECATED;
 pub(in crate::analyzers::framework_checks) use data::{
     KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE,
 };
@@ -18,12 +22,13 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     root: Node<'_>,
 ) -> Vec<AgentFinding> {
     let crypto_factory = source.contains("getInstance") && source.contains("javax.crypto");
+    let apache_client = source.contains(apache::DEFAULT_CLIENT);
     let data_flow = source.contains("NullCipher") && source.contains("doFinal")
         || source.contains("MessageDigest") && source.contains("toHexString")
         || source.contains("KeyPairGenerator") && source.contains("initialize")
         || source.contains("org.apache.commons.codec.digest.DigestUtils")
             && (source.contains("getMd5Digest") || source.contains("getSha1Digest"));
-    if !crypto_factory && !data_flow {
+    if !crypto_factory && !data_flow && !apache_client {
         return Vec::new();
     }
     let mut wildcards = Vec::new();
@@ -78,22 +83,11 @@ pub(in crate::analyzers::framework_checks) fn inspect(
         let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
         findings.extend(data::inspect(path, source, root, &resolve_explicit));
     }
-    findings
-}
-
-fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
-    match node.kind() {
-        "class_declaration" | "object_declaration" | "function_declaration" => {
-            node.child_by_field_name("name")
-        }
-        "variable_declaration"
-        | "parameter"
-        | "class_parameter"
-        | "type_parameter"
-        | "type_alias"
-        | "catch_block" => children(node).find(|child| child.kind() == "identifier"),
-        _ => None,
+    if apache_client {
+        let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
+        findings.extend(apache::inspect(path, source, root, &resolve_explicit));
     }
+    findings
 }
 
 fn resolve_owner<'a>(
@@ -150,9 +144,9 @@ fn call_rules<'a>(
         CIPHER => {
             let [mode, algorithm] = cipher_rules(value);
             let ecb = mode.filter(|rule| rule.id == CIPHER_ECB_RULE.id);
-            Some(([ecb, algorithm], "Cipher.getInstance(…)"))
+            Some(([ecb, algorithm], "Cipher.getInstance(â€¦)"))
         }
-        KEY_GENERATOR => Some(([key_rule(value), None], "KeyGenerator.getInstance(…)")),
+        KEY_GENERATOR => Some(([key_rule(value), None], "KeyGenerator.getInstance(â€¦)")),
         _ => None,
     }
 }

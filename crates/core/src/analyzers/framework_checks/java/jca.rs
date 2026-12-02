@@ -8,7 +8,8 @@ mod kotlin;
 mod parameters;
 pub(in crate::analyzers::framework_checks) use kotlin::inspect as inspect_kotlin;
 pub(in crate::analyzers::framework_checks) use kotlin::{
-    KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE,
+    KOTLIN_APACHE_DEPRECATED, KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER,
+    KOTLIN_RSA_KEY_SIZE,
 };
 pub(super) use parameters::findings as fixed_parameter_findings;
 pub(in crate::analyzers::framework_checks) use parameters::RULES as FIXED_PARAMETER_RULES;

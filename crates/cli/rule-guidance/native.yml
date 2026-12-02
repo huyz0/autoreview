@@ -937,6 +937,12 @@ java-apache-httpclient-obsolete-protocol: >-
 java-apache-httpclient-cleartext-request: >-
   Configure an HTTPS origin and preserve certificate and hostname verification.
   Confirm every request construction path uses the secure destination.
+kotlin-apache-default-httpclient-deprecated: >-
+  Use the HttpClient factory or builder for your Apache HttpClient version.
+  Preserve the client configuration and close lifecycle.
+gradle-kotlin-maven-literal-password: >-
+  Load the Maven repository password from a protected Gradle property or
+  runtime secret, including on fallback paths. Rotate the committed password.
 java-jdk-httpclient-cleartext-request: >-
   Build the JDK HttpRequest with an HTTPS URI and preserve the default TLS
   certificate and hostname verification.
