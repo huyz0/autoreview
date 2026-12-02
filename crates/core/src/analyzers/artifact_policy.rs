@@ -261,6 +261,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::templates::VUE_HTML,
         &super::templates::ERB_UNESCAPED,
         &super::templates::ERB_SCRIPT_OUTPUT,
+        &super::servlet_descriptor::UNCOVERED_METHODS,
     ]
     .into_iter()
     .chain(super::kubernetes::RULES.iter().copied())

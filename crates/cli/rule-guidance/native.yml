@@ -491,6 +491,9 @@ jsp-spring-eval-request-parameter: >-
 jsf-output-text-escape-disabled: >-
   Retain the default Faces escaping for dynamic text. Use escaped or
   deliberately sanitized markup when HTML output is required.
+java-servlet-uncovered-http-methods: >-
+  Review constraints for the same URL pattern together. Cover the remaining methods
+  or deny uncovered HTTP methods at the descriptor level.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-
