@@ -8,6 +8,9 @@ use crate::analyzers::artifact_policy::read_snapshot_file;
 
 use super::{children, descendants, location, text, Rule};
 
+mod crypto;
+pub(super) use crypto::RULES as CRYPTO_RULES;
+
 pub(super) const DOUBLE_EPSILON: Rule = Rule {
     id: "csharp-double-epsilon-as-tolerance",
     category: "correctness",
@@ -23,16 +26,22 @@ pub(super) fn inspect(
     source: &str,
     syntax: Node<'_>,
 ) -> Vec<AgentFinding> {
-    if !source.contains("Epsilon") || syntax.has_error() {
+    if syntax.has_error() {
         return Vec::new();
+    }
+    let mut findings = crypto::inspect(root, path, source, syntax);
+    if !source.contains("Epsilon") {
+        return findings;
     }
     let mut names = StandardNames::default();
     names.observe(syntax, source, true);
     observe_siblings(root, Path::new(path), &mut names);
-    descendants(syntax)
-        .filter(|node| tolerance_comparison(*node, source, &names).is_some())
-        .map(|node| DOUBLE_EPSILON.finding(location(path, node, source), Vec::new()))
-        .collect()
+    findings.extend(
+        descendants(syntax)
+            .filter(|node| tolerance_comparison(*node, source, &names).is_some())
+            .map(|node| DOUBLE_EPSILON.finding(location(path, node, source), Vec::new())),
+    );
+    findings
 }
 
 #[derive(Default)]
