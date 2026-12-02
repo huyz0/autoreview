@@ -36,6 +36,8 @@ pub struct DiffCommandOptions {
     pub report_json: Option<PathBuf>,
     pub no_finding_details: bool,
     pub invariant_ci_results: Option<PathBuf>,
+    pub context_dir: Option<PathBuf>,
+    pub context_files: Vec<PathBuf>,
     pub audit_rust_deps: bool,
     pub backend: Option<AgentBackendKind>,
 }
@@ -45,6 +47,7 @@ struct ReviewRun<'a> {
     config: &'a AutoreviewConfig,
     facts: &'a DiffFacts,
     source_root: &'a Path,
+    external_context: &'a [autoreview_core::ContextItem],
     packs: &'a [ResolvedRulePack],
     changed_files: &'a [String],
     changed_lines: Option<&'a ChangedLines>,
@@ -102,6 +105,7 @@ fn run_diff_at_revisions(
     head: &str,
 ) -> anyhow::Result<()> {
     let config = load_config(&options.repo_root.join(".autoreview/config.yaml"))?;
+    let external_context = autoreview_core::collect_external_context(options.context_dir.as_deref(), &options.context_files)?;
     let repo = options.repo_root.to_string_lossy();
     let facts = collect_diff_facts(&repo, base, head, Some(&config.triage.sensitive_paths))?;
     let changed_lines = (options.changed_lines || options.new_findings)
@@ -117,6 +121,7 @@ fn run_diff_at_revisions(
         config: &config,
         facts: &facts,
         source_root: snapshot.path(),
+        external_context: &external_context,
         packs: &packs,
         changed_files: &changed_files,
         changed_lines: changed_lines.as_ref(),
@@ -516,6 +521,8 @@ mod watch_tests {
             report_json: None,
             no_finding_details: false,
             invariant_ci_results: None,
+            context_dir: None,
+            context_files: Vec::new(),
             audit_rust_deps: false,
             backend: None,
         };
