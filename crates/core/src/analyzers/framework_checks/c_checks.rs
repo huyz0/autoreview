@@ -1,4 +1,5 @@
 mod lifetime;
+mod strings;
 
 use std::{collections::HashSet, path::Path};
 
@@ -36,12 +37,14 @@ const GOTO: Rule = Rule {
     reference: "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/recommendations/expressions/exp19-c/",
 };
 
-pub(super) const RULES: [&Rule; 5] = [
+pub(super) const RULES: [&Rule; 7] = [
     &GETS,
     &ATO,
     &GOTO,
     &lifetime::DOUBLE_FREE,
     &lifetime::USE_AFTER_FREE,
+    &strings::ADDRESS_EQUALITY,
+    &strings::NUMERIC_SCAN,
 ];
 
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -88,15 +91,28 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let mut macros = HashSet::new();
     let mut functions = HashSet::new();
     let mut calls = Vec::new();
+    let mut strings = strings::Checks::new(includes.contains("<stdio.h>"));
     let mut nodes = vec![root];
     while let Some(node) = nodes.pop() {
-        if matches!(node.kind(), "preproc_if" | "preproc_elif")
-            && node
+        if matches!(node.kind(), "preproc_if" | "preproc_elif") {
+            let alternative = node.child_by_field_name("alternative");
+            match node
                 .child_by_field_name("condition")
-                .is_some_and(|condition| text(condition, source) == "0")
-        {
-            nodes.extend(node.child_by_field_name("alternative"));
-            continue;
+                .map(|value| text(value, source))
+            {
+                Some("0") => {
+                    nodes.extend(alternative);
+                    continue;
+                }
+                Some("1") => {
+                    nodes.extend(
+                        node.named_children(&mut cursor)
+                            .filter(|child| Some(*child) != alternative),
+                    );
+                    continue;
+                }
+                _ => {}
+            }
         }
         if node.kind() == "sizeof_expression" {
             nodes.extend(node.child_by_field_name("type"));
@@ -123,16 +139,26 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                     if function && node.kind() != "parameter_declaration" {
                         functions.insert(name);
                     }
+                    strings.bind(node, declarator, name, source);
                 }
             }
-            "call_expression" if !node.has_error() => calls.extend(
-                node.child_by_field_name("function")
+            "call_expression" if !node.has_error() => {
+                if let Some(callee) = node
+                    .child_by_field_name("function")
                     .filter(|callee| callee.kind() == "identifier")
-                    .and_then(|callee| {
-                        let (rule, header) = standard_library(text(callee, source))?;
-                        includes.contains(header).then_some((callee, rule))
-                    }),
-            ),
+                {
+                    let name = text(callee, source);
+                    if let Some((rule, header)) = standard_library(name) {
+                        if includes.contains(header) {
+                            calls.push((callee, rule));
+                        }
+                    }
+                    if name == "sscanf" {
+                        strings.record_scan(node);
+                    }
+                }
+            }
+            "binary_expression" if !node.has_error() => strings.record_comparison(node),
             "if_statement" if !node.has_error() => {
                 if let Some(repeated) = repeated_goto(node, source) {
                     findings.push(GOTO.finding(
@@ -152,6 +178,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
             findings.push(rule.finding(location(path, name, source), Vec::new()));
         }
     }
+    strings.report(path, source, &shadows, &macros, findings);
     if includes.contains("<stdlib.h>") && source.contains("free") {
         lifetime::inspect(path, source, root, &shadows, &macros, &functions, findings);
     }
@@ -202,6 +229,84 @@ fn declared_name(mut declarator: Node<'_>) -> Option<(Node<'_>, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c_string_checks_resolve_operands_and_numeric_formats() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = r#"#include <stdio.h>
+int parse(const char *input, double *output, const double *read_only) {
+    const char *word = "start";
+    char bytes[] = "item";
+    char *other = "word";
+    (void)(word == "stop");
+    (void)("tail" != (bytes));
+    (void)(input == "stop");
+    (void)(word == other);
+    (void)(word == 0);
+    double number;
+    int signed_value;
+    unsigned long long unsigned_value;
+    const int constant = 0;
+    sscanf(input, "%lf", &number);
+    sscanf(input, "%d", &signed_value);
+    sscanf(input, "%llx", &unsigned_value);
+    sscanf(input, "%llf", &number);
+    sscanf(input, "%1d", &signed_value);
+    sscanf(input, "%d", &unsigned_value);
+    sscanf(input, "%d", &constant);
+    sscanf(input, "%lf %d", &number, &signed_value);
+    {
+        const char *nested = "start";
+        (void)(nested == "stop");
+    }
+    (void)(nested == "stop");
+    {
+        int other = 0;
+        (void)(other == 0);
+    }
+    (void)(other == "stop");
+    sscanf("1", "%d", &signed_value);
+    sscanf("0x20", "%i", &signed_value);
+    sscanf("9999999999999999999999999", "%d", &signed_value);
+#if 1
+    (void)signed_value;
+#else
+    sscanf(input, "%d", &signed_value);
+    (void)(word == "stop");
+#endif
+    sscanf(input, "%lf", output);
+    sscanf(input, "%lf", read_only);
+    return 0;
+}
+"#;
+        std::fs::write(directory.path().join("input.c"), source).unwrap();
+        let findings = run(directory.path(), &["input.c".into()]);
+        let sites: HashSet<_> = findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.source.rule_id.as_deref().unwrap(),
+                    finding.location.range.start_line,
+                )
+            })
+            .collect();
+        let address = strings::ADDRESS_EQUALITY.id;
+        let scan = strings::NUMERIC_SCAN.id;
+        assert_eq!(
+            sites,
+            HashSet::from([
+                (address, 6),
+                (address, 7),
+                (address, 8),
+                (address, 25),
+                (scan, 15),
+                (scan, 16),
+                (scan, 17),
+                (scan, 35),
+                (scan, 42),
+            ])
+        );
+    }
 
     #[test]
     fn c_checks_ignore_inactive_and_unevaluated_calls_and_anchor_both_jumps() {

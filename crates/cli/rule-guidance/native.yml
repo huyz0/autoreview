@@ -694,6 +694,12 @@ c-integer-conversion-without-error-reporting: >-
 c-duplicate-goto-after-unbraced-if: >-
   Remove the unconditional duplicate if the jump should depend on the condition.
   Use braces to make the intended body explicit.
+c-string-literal-address-comparison: >-
+  When the comparison is meant to test text, check that the pointer is non-null
+  and refers to a terminated string before comparing it with strcmp.
+c-numeric-sscanf-without-range-reporting: >-
+  Choose a strto conversion for the destination type and check the end
+  pointer, errno, and the destination's range before using its result.
 html-meta-http-equiv-typo: >-
   Change the meta attribute spelling to http-equiv so the browser recognizes
   the directive.
