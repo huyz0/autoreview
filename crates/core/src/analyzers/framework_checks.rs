@@ -1,3 +1,4 @@
+mod aws_cdk;
 mod c_checks;
 mod csharp_checks;
 mod discarded_strings;
@@ -149,6 +150,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     ]
     .into_iter()
     .chain(fetch::RULES)
+    .chain(aws_cdk::RULES)
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
@@ -256,6 +258,7 @@ pub fn review_framework_checks(
         let mut web_findings = react::inspect(path, source, file);
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
+        web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
         web_findings.extend(testing_library::inspect(root, path, source, file));
         web_findings.extend(node_security::inspect(path, source, file, &mut sensitive));

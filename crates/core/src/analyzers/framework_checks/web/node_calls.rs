@@ -47,7 +47,7 @@ impl<'t, 's> NodeCalls<'t, 's> {
         self.stable_api_reference(call.child_by_field_name(field)?, modules, writes)
     }
 
-    pub(super) fn stable_api_reference<'m>(
+    pub(in crate::analyzers::framework_checks) fn stable_api_reference<'m>(
         &self,
         mut callee: Node<'t>,
         modules: &[&'m str],

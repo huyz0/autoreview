@@ -782,6 +782,17 @@ android-nsc-domain-user-ca: >-
 android-nsc-single-pin: >-
   If you still need certificate pinning for this domain, add a separately managed backup pin and
   check that the deployment can rotate keys without breaking connectivity.
+aws-cdk-sqs-explicit-unencrypted: >-
+  Use SQS-managed encryption or set a KMS encryption mode for the queue.
+aws-cdk-codebuild-public-builds: >-
+  Set private project visibility if build logs and results should be restricted
+  to users with project access.
+aws-cdk-s3-public-grant-request: >-
+  Remove the public grant when the bucket should be private. Grant the necessary
+  operations to the intended principals.
+aws-cdk-s3-explicit-ssl-enforcement-disabled: >-
+  Enable enforceSSL to have this construct add a deny for requests that do
+  not use secure transport. Check the bucket policy for equivalent enforcement.
 aspnet-web-config-cookie-ssl-disabled: >-
   Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
   in the section identified by the finding.
