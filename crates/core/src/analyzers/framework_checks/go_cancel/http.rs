@@ -49,7 +49,11 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         .collect()
 }
 
-fn handler_request<'tree>(function: Node<'tree>, source: &str, http: &str) -> Option<Node<'tree>> {
+pub(super) fn handler_request<'tree>(
+    function: Node<'tree>,
+    source: &str,
+    http: &str,
+) -> Option<Node<'tree>> {
     let mut params = children(function.child_by_field_name("parameters")?);
     let writer = params.next()?.child_by_field_name("type")?;
     let request = params.next()?;

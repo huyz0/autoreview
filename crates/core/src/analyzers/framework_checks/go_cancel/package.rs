@@ -366,6 +366,29 @@ pub(super) fn declaration_names(node: Node<'_>) -> Vec<Node<'_>> {
         .collect()
 }
 
+pub(super) fn package_declares_nil(file: &File) -> bool {
+    children(file.root()).any(|item| match item.kind() {
+        "var_declaration" | "const_declaration" | "type_declaration" => declaration_names(item)
+            .iter()
+            .any(|name| text(*name, &file.source) == "nil"),
+        "function_declaration" => item
+            .child_by_field_name("name")
+            .is_some_and(|name| text(name, &file.source) == "nil"),
+        _ => false,
+    })
+}
+
+pub(super) fn item_declares_nil(item: Node<'_>, source: &str) -> bool {
+    local_names(item, source).contains("nil")
+        || declaration_names(item)
+            .iter()
+            .any(|name| text(*name, source) == "nil")
+        || descendants(item)
+            .filter(|node| matches!(node.kind(), "short_var_declaration" | "range_clause"))
+            .filter_map(|node| node.child_by_field_name("left"))
+            .any(|left| children(left).any(|binding| text(binding, source) == "nil"))
+}
+
 pub(super) fn local_names<'src>(function: Node<'_>, source: &'src str) -> HashSet<&'src str> {
     descendants(function)
         .flat_map(|node| {

@@ -3,7 +3,9 @@ use tree_sitter::Node;
 
 use super::super::{children, descendants, location, text, Rule};
 use super::http::qualified;
-use super::package::{declaration_names, local_names, package_alias, File};
+use super::package::{
+    declaration_names, item_declares_nil, local_names, package_alias, package_declares_nil, File,
+};
 use super::package_calls::selector;
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
@@ -52,29 +54,6 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
             })
         })
         .collect()
-}
-
-fn package_declares_nil(file: &File) -> bool {
-    children(file.root()).any(|item| match item.kind() {
-        "var_declaration" | "const_declaration" | "type_declaration" => declaration_names(item)
-            .iter()
-            .any(|name| text(*name, &file.source) == "nil"),
-        "function_declaration" => item
-            .child_by_field_name("name")
-            .is_some_and(|name| text(name, &file.source) == "nil"),
-        _ => false,
-    })
-}
-
-fn item_declares_nil(item: Node<'_>, source: &str) -> bool {
-    local_names(item, source).contains("nil")
-        || declaration_names(item)
-            .iter()
-            .any(|name| text(*name, source) == "nil")
-        || descendants(item)
-            .filter(|node| matches!(node.kind(), "short_var_declaration" | "range_clause"))
-            .filter_map(|node| node.child_by_field_name("left"))
-            .any(|left| parts(left).any(|binding| text(binding, source) == "nil"))
 }
 
 fn literal_director<'t>(

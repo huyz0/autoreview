@@ -2,6 +2,7 @@ mod archive;
 mod conditions;
 mod cookie;
 mod crypto;
+mod decompression;
 mod flow;
 mod grpc;
 mod http;
@@ -29,6 +30,7 @@ pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE
 pub(super) use cookie::GORILLA_RULE;
 pub(super) use cookie::RULE as COOKIE_RULE;
 pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
+pub(super) use decompression::RULE as HTTP_REQUEST_DECOMPRESSION_RULE;
 pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
 pub(super) use http::RULE as HTTP_RULE;
 pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND};
@@ -98,6 +100,7 @@ fn package_findings(
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
             findings.extend(http::transport_findings(file, peers));
+            findings.extend(decompression::findings(file, peers));
             if supports_rewrite {
                 findings.extend(reverse_proxy::findings(file, peers));
             }
