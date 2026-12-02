@@ -2,6 +2,7 @@ mod aws_cdk;
 mod c_checks;
 mod csharp_checks;
 mod discarded_strings;
+mod elixir_checks;
 mod fetch;
 mod go_cancel;
 mod gradle_kotlin;
@@ -162,6 +163,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
         &csharp_checks::INFINITE_TIMEOUT,
+        &elixir_checks::REQUEST_ATOM,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -307,6 +309,8 @@ pub fn review_framework_checks(
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
             } else if language == Language::CSharp {
                 findings.extend(csharp_checks::inspect(root, path, source, syntax));
+            } else if language == Language::Elixir {
+                findings.extend(elixir_checks::inspect(path, source, syntax));
             }
             findings
         },

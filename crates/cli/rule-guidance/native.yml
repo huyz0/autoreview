@@ -926,6 +926,9 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+elixir-request-input-to-atom-creation: >-
+  Keep request paths as strings or map a finite set of supported paths to
+  predeclared atoms.
 bundler-public-source-short-cooldown: >-
   Set cooldown: 7 on the public RubyGems source if your project uses a
   seven-day release-age policy. Verify the configured Bundler and RubyGems
