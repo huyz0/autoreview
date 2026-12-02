@@ -2105,6 +2105,58 @@ func invoked(input []string, use func(*string)) {
 }
 
 #[test]
+fn javascript_undefined_only_reports_direct_writes_and_initializers() {
+    let javascript = r#"const values = { undefined: 1 };
+values.undefined = 2;
+var undefined = "written";
+undefined = "reassigned";
+const result = undefined;
+function read() { var undefined; return undefined; }
+function dispose() {
+    using undefined = resource;
+}
+"#;
+    let typescript = r#"export function update() {
+    let undefined: string = "shadow";
+    undefined = "local";
+    return undefined;
+}
+export function dispose() {
+    using undefined = resource;
+}
+"#;
+    let findings = scan(
+        &[("values.js", javascript), ("update.ts", typescript)],
+        &["values.js", "update.ts"],
+    );
+    let mut actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("javascript-writes-undefined-binding")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                finding.location.snippet.as_str(),
+            )
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(
+        actual,
+        [
+            ("update.ts", 2, "undefined"),
+            ("update.ts", 3, "undefined"),
+            ("update.ts", 7, "undefined"),
+            ("values.js", 3, "undefined"),
+            ("values.js", 4, "undefined"),
+            ("values.js", 8, "undefined"),
+        ]
+    );
+}
+
+#[test]
 fn javascript_debugger_and_identical_ternaries_use_executable_syntax() {
     let javascript = r#"// debugger;
 const details = { debugger: "debugger;" };

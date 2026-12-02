@@ -1,7 +1,7 @@
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::{descendants, location, same_syntax, Rule};
+use super::{descendants, location, same_syntax, text, Rule};
 
 pub(super) const DEBUGGER: Rule = Rule {
     id: "javascript-debugger-statement",
@@ -21,8 +21,20 @@ pub(super) const IDENTICAL_TERNARY: Rule = Rule {
     reference: "https://tc39.es/ecma262/#sec-conditional-operator",
 };
 
+pub(super) const WRITES_UNDEFINED: Rule = Rule {
+    id: "javascript-writes-undefined-binding",
+    category: "maintainability",
+    subcategories: &["maintainability.naming"],
+    title: "JavaScript writes to a binding named undefined",
+    message: "Use a different name for mutable data. Global undefined is read-only, and a local binding with the same name can hide it.",
+    reference: "https://tc39.es/ecma262/#sec-undefined",
+};
+
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if !source.contains("debugger") && !(source.contains('?') && source.contains(':')) {
+    if !source.contains("debugger")
+        && !source.contains("undefined")
+        && !(source.contains('?') && source.contains(':'))
+    {
         return Vec::new();
     }
 
@@ -45,6 +57,20 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                             location(path, second, source),
                         ],
                     )
+                }
+                "assignment_expression" | "variable_declarator" if !node.has_error() => {
+                    let target = if node.kind() == "assignment_expression" {
+                        node.child_by_field_name("left")?
+                    } else {
+                        node.child_by_field_name("value")?;
+                        node.child_by_field_name("name")?
+                    };
+                    if !matches!(target.kind(), "identifier" | "undefined")
+                        || text(target, source) != "undefined"
+                    {
+                        return None;
+                    }
+                    WRITES_UNDEFINED.finding(location(path, target, source), Vec::new())
                 }
                 _ => return None,
             };

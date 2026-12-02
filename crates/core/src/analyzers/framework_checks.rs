@@ -112,6 +112,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_local_writes::RULE,
         &web_syntax::DEBUGGER,
         &web_syntax::IDENTICAL_TERNARY,
+        &web_syntax::WRITES_UNDEFINED,
         &node_zlib::RULE,
     ]
     .into_iter()
