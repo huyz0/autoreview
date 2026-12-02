@@ -3403,6 +3403,78 @@ func parseOld() { tokens.NewParser(tokens.WithoutClaimsValidation()) }
 }
 
 #[test]
+fn browser_postmessage_distinguishes_cross_window_wildcards_and_other_receivers() {
+    let javascript = r#"const popup = window.open("/editor");
+popup.postMessage(payload, "*");
+window.top?.postMessage(payload, "*", [channel]);
+const parentWindow = window.parent;
+parentWindow.postMessage(payload, {targetOrigin: "*", transfer: [channel]});
+window.postMessage(payload, "*");
+popup.postMessage(payload, "https://example.com");
+popup.postMessage(payload);
+popup.postMessage(payload, {targetOrigin: "*", ...options});
+popup.postMessage(payload, {targetOrigin: "*"}, ...args);
+const file = window.open("file:///path/example.html");
+file.postMessage(payload, "*");
+const canvasWorker = new Worker("canvas.js");
+canvasWorker.postMessage(payload, "*");
+function mock(window) {
+    window.top.postMessage(payload, "*");
+}
+function change() {
+    let result = window.open("/editor");
+    result = custom;
+    result.postMessage(payload, "*");
+}
+popup.postMessage(payload, "*", ...args);
+"#;
+    let typescript = r#"const child = window.open("/child");
+const opts = {targetOrigin: "*"};
+child?.postMessage(payload, opts);
+opener.postMessage(payload, {targetOrigin: "https://example.com"});
+"#;
+    let custom = r#"window.parent.postMessage = replacement;
+window.parent.postMessage(payload, "*");
+Object.assign(window, {open: replacement});
+const popup = window.open("/editor");
+popup.postMessage(payload, "*");
+"#;
+    let findings = scan(
+        &[
+            ("message.js", javascript),
+            ("options.ts", typescript),
+            ("replacement.js", custom),
+        ],
+        &["message.js", "options.ts", "replacement.js"],
+    );
+    let mut sites: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("web-postmessage-wildcard-target-origin")
+        })
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                finding.related_locations.as_ref().unwrap()[0]
+                    .snippet
+                    .as_str(),
+            )
+        })
+        .collect();
+    sites.sort_unstable();
+    assert_eq!(
+        sites,
+        [
+            ("message.js", 2, "\"*\""),
+            ("message.js", 3, "\"*\""),
+            ("message.js", 5, "\"*\""),
+            ("options.ts", 3, "\"*\""),
+        ]
+    );
+}
+
+#[test]
 fn react_markdown_requires_url_flow_to_a_bound_raw_html_pipeline() {
     let tsx = r#"import PageMarkup from "react-markdown";
 import parseHtml from "rehype-raw";

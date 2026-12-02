@@ -165,6 +165,10 @@ impl<'a, 'tree, 'source> Ambient<'a, 'tree, 'source> {
                         "URL",
                         "decodeURI",
                         "decodeURIComponent",
+                        "open",
+                        "top",
+                        "parent",
+                        "opener",
                         "String",
                         "window",
                         "self",
@@ -188,7 +192,7 @@ impl<'a, 'tree, 'source> Ambient<'a, 'tree, 'source> {
     }
 }
 
-fn write_target(node: Node<'_>) -> Option<Node<'_>> {
+pub(in crate::analyzers::framework_checks) fn write_target(node: Node<'_>) -> Option<Node<'_>> {
     match node.kind() {
         "assignment_expression" | "augmented_assignment_expression" => {
             node.child_by_field_name("left")

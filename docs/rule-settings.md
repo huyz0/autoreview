@@ -395,6 +395,10 @@ setter in a synchronous inline JSX event handler. The analyzer requires
 direct writes that preserve primitive state and checks for earlier setter
 calls in the same handler.
 
+The browser messaging check reports explicit wildcard origins in
+`postMessage` calls to proven parent, top, opener, or popup windows. It
+covers the target-origin string and options-object forms.
+
 The React Markdown check tracks browser URL input into a Markdown component
 that enables raw HTML parsing with `rehype-raw`. It covers a direct plugin
 list and a single JSX child or `children` property. Custom filters, spread

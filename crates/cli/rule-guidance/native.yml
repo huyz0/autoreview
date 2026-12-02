@@ -441,6 +441,9 @@ rabbitmq-ack-in-finally: >-
   After processing and persisting a message, acknowledge it on success. On failure,
   choose reject, dead-lettering, or a bounded retry according to the consumer policy. An
   unconditional finally acknowledgement loses the broker's retry opportunity.
+web-postmessage-wildcard-target-origin: >-
+  Use the receiving window's exact origin for messages containing
+  nonpublic data.
 react-markdown-url-input-to-raw-html: >-
   Remove rehype-raw for URL-derived Markdown, or add rehype-sanitize after
   raw HTML parsing.

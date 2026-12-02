@@ -20,6 +20,7 @@ pub(super) mod web;
 mod web_evaluation;
 mod web_local_writes;
 mod web_markup;
+mod web_postmessage;
 mod web_syntax;
 
 pub use go_cancel::run_go_tls_minimum_policy;
@@ -109,6 +110,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
         &web_markup::REACT_MARKDOWN_RULE,
+        &web_postmessage::RULE,
         &web_evaluation::RULE,
         &web_local_writes::RULE,
         &web_syntax::DEBUGGER,
@@ -193,6 +195,7 @@ pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
+        web_findings.extend(web_postmessage::inspect(path, source, file));
         web_findings.extend(web_evaluation::inspect(path, source, file));
         web_findings.extend(web_local_writes::inspect(path, source, file));
         web_findings.extend(web_syntax::inspect(path, source, file));
