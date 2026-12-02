@@ -10,6 +10,7 @@ use tree_sitter::{Node, Tree};
 use super::{dsl::taint_finding, sam::Handler, taint_rules::TaintRuleDef};
 
 mod rails;
+pub(in crate::analyzers) use rails::RequestSources;
 
 pub(super) fn run(
     path: &str,

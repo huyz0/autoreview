@@ -49,6 +49,7 @@ mod jvm_index;
 mod keyed_imports;
 mod python;
 mod ruby;
+pub(super) use ruby::RequestSources as RailsRequestSources;
 mod sam;
 mod source;
 

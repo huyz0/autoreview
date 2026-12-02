@@ -12,7 +12,7 @@ const PARAMS: &str = "rails.params";
 const COOKIES: &str = "rails.cookies";
 const REQUEST_ENV: &str = "rails.request.env";
 
-pub(super) struct RequestSources<'a> {
+pub(in crate::analyzers) struct RequestSources<'a> {
     source: &'a str,
     cookies: bool,
     shadowed: BTreeSet<&'a str>,
@@ -20,7 +20,11 @@ pub(super) struct RequestSources<'a> {
 }
 
 impl<'a> RequestSources<'a> {
-    pub(super) fn for_method(path: &str, method: Node<'_>, source: &'a str) -> Option<Self> {
+    pub(in crate::analyzers) fn for_method(
+        path: &str,
+        method: Node<'_>,
+        source: &'a str,
+    ) -> Option<Self> {
         if method.kind() != "method" {
             return None;
         }
@@ -54,7 +58,7 @@ impl<'a> RequestSources<'a> {
     }
 
     pub(super) fn marker(&self, node: Node<'_>) -> Option<&'static str> {
-        if self.accessor(node, "params") {
+        if self.is_params(node) {
             return Some(PARAMS);
         }
         if self.cookies
@@ -72,6 +76,10 @@ impl<'a> RequestSources<'a> {
             }
         }
         None
+    }
+
+    pub(in crate::analyzers) fn is_params(&self, node: Node<'_>) -> bool {
+        self.accessor(node, "params")
     }
 
     pub(super) fn controller_call(

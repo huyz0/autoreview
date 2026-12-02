@@ -861,6 +861,9 @@ rails-legacy-secrets-yaml-literal: >-
 rails-http-basic-literal-password: >-
   Read the HTTP Basic password from Rails credentials or protected runtime
   input, and rotate the committed value.
+rails-logs-unfiltered-request-parameters: >-
+  Log only the request fields needed for diagnosis. When logging a full
+  parameter collection is necessary, use request.filtered_parameters.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

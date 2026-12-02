@@ -5,11 +5,14 @@ use tree_sitter::Node;
 
 use super::{children, descendants, location, text, Rule};
 
+mod controller;
 mod http_basic;
 mod legacy_secrets;
+mod logging;
 mod session;
 pub(super) use http_basic::{inspect as inspect_http_basic, RULE as HTTP_BASIC_RULE};
 pub(super) use legacy_secrets::{run as inspect_legacy_secrets, RULE as LEGACY_SECRETS_RULE};
+pub(super) use logging::{inspect as inspect_logging, RULE as LOGGING_RULE};
 pub(super) use session::{inspect as inspect_session, RULES as SESSION_RULES};
 
 const FORCE_SSL: Rule = Rule {

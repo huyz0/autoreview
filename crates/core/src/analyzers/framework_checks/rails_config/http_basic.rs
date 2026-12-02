@@ -5,7 +5,9 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    children, constant, defines_constant, descendants, keyword_arguments, location, text, Rule,
+    children, constant,
+    controller::{controller_directory, framework_base, framework_base_shadowed, superclass},
+    defines_constant, descendants, keyword_arguments, location, text, Rule,
 };
 use crate::analyzers::{
     artifact_policy::read_snapshot_file, framework_checks::ruby_openssl::literal_string,
@@ -72,44 +74,6 @@ pub(in crate::analyzers::framework_checks) fn inspect(
         }
     }
     findings
-}
-
-fn controller_directory(file: &Path) -> Option<&Path> {
-    if !file.file_name()?.to_str()?.ends_with("_controller.rb") {
-        return None;
-    }
-    file.ancestors()
-        .skip(1)
-        .find(|parent| parent.ends_with("app/controllers"))
-}
-
-fn superclass(class: Node<'_>) -> Option<Node<'_>> {
-    let clause = class.child_by_field_name("superclass")?;
-    let mut children = children(clause).filter(|child| !child.is_extra());
-    let parent = children.next()?;
-    children.next().is_none().then_some(parent)
-}
-
-fn framework_base(parent: Node<'_>, source: &str) -> bool {
-    if parent.kind() != "scope_resolution" {
-        return false;
-    }
-    parent
-        .child_by_field_name("scope")
-        .is_some_and(|scope| constant(scope, source, "ActionController"))
-        && parent
-            .child_by_field_name("name")
-            .is_some_and(|name| constant(name, source, "Base"))
-}
-
-fn framework_base_shadowed(root: Node<'_>, source: &str) -> bool {
-    defines_constant(root, source, "ActionController")
-        || descendants(root).any(|node| {
-            matches!(node.kind(), "assignment" | "operator_assignment")
-                && node
-                    .child_by_field_name("left")
-                    .is_some_and(|left| framework_base(left, source))
-        })
 }
 
 fn framework_parent(workspace: &Path, controllers: &Path) -> bool {
