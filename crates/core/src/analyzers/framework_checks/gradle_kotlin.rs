@@ -94,6 +94,12 @@ fn shadows_dsl(node: Node<'_>, source: &str) -> bool {
     if node.kind() != "import" {
         return false;
     }
+    if node
+        .children(&mut node.walk())
+        .any(|child| child.kind() == "*")
+    {
+        return true;
+    }
     let mut names = statements(node);
     let Some(qualified) = names.next().map(|name| text(name, source)) else {
         return true;
@@ -218,6 +224,7 @@ mod tests {
     fn checks_bound_kotlin_maven_passwords_and_apache_constructors() {
         let workspace = tempfile::tempdir().unwrap();
         let build = "build.gradle.kts";
+        let shadowed_build = "shadowed/build.gradle.kts";
         let apache = "Client.kt";
         std::fs::write(
             workspace.path().join(build),
@@ -234,6 +241,20 @@ mod tests {
 "#,
         )
         .unwrap();
+        std::fs::create_dir(workspace.path().join("shadowed")).unwrap();
+        std::fs::write(
+            workspace.path().join(shadowed_build),
+            r#"import fixture.dsl.*
+repositories {
+    maven {
+        credentials {
+            password = "fixture-canary-gradle-shadow"
+        }
+    }
+}
+"#,
+        )
+        .unwrap();
         std::fs::write(
             workspace.path().join(apache),
             r#"import org.apache.http.impl.client.DefaultHttpClient as LegacyClient
@@ -242,7 +263,10 @@ fun qualified() = org.apache.http.impl.client.DefaultHttpClient()
 "#,
         )
         .unwrap();
-        let hits = run_framework_checks(workspace.path(), &[build.into(), apache.into()]);
+        let hits = run_framework_checks(
+            workspace.path(),
+            &[build.into(), apache.into(), shadowed_build.into()],
+        );
         let gradle: Vec<_> = hits
             .iter()
             .filter(|hit| hit.source.rule_id.as_deref() == Some(RULE.id))
