@@ -27,6 +27,7 @@ mod mail;
 mod objects;
 mod outbound;
 mod pyramid;
+mod pytest_snapshot;
 mod redirects;
 mod responses;
 mod routes;
@@ -566,6 +567,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_model_save::RULE,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
     &django_foreign_key::DIRECT_ID,
+    &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
     &django_urls::CONFLICTING_PATH,
     &django_urls::PATH_ALIASES,
@@ -599,6 +601,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_fields = source.contains("django") && source.contains("CharField");
     let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
+    let inspect_snapshot = source.contains("pytest_snapshot") && source.contains("assert_match");
     let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
@@ -649,6 +652,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                if inspect_snapshot {
+                    findings.extend(pytest_snapshot::inspect(&file, node));
+                }
                 findings.extend(duplicates::dict_constructor(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
                 findings.extend(boto3::inspect(project, path, source, node, bindings));

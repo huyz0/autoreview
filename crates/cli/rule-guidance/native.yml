@@ -1097,6 +1097,9 @@ django-read-foreign-key-id-directly: >-
   Read the stored foreign-key identifier on the freshly fetched model when only the related
   row's primary key is needed. Verify that the relation targets id and check for intentional
   related-row validation before changing the read.
+pytest-snapshot-filesystem-patched: >-
+  Restore the shared pathlib method before comparing the snapshot, or patch only the
+  filesystem dependency used by the code under test.
 java-servlet-session-cookie-missing-http-only: >-
   Set HttpOnly on the session cookie before adding it to the response.
   Verify any response policy that sets this attribute centrally.
