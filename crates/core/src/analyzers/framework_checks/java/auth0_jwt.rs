@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    children, descendants, jdk,
+    descendants, jdk,
     transport::{arguments, local_origin, one_argument},
     Hierarchy, Java,
 };
@@ -95,11 +95,16 @@ pub(super) fn findings(
                 "Signing algorithm bound here",
             ),
             (
-                binding_import(java, signing.builder_root, JWT),
+                signing
+                    .builder_root
+                    .child_by_field_name("object")
+                    .and_then(|owner| jdk::binding_import(java, owner, JWT)),
                 "Auth0 JWT import",
             ),
             (
-                binding_import(java, algorithm, ALGORITHM),
+                algorithm
+                    .child_by_field_name("object")
+                    .and_then(|owner| jdk::binding_import(java, owner, ALGORITHM)),
                 "Auth0 Algorithm import",
             ),
             (definition, "Signing key defined here"),
@@ -151,29 +156,6 @@ fn signed_algorithm<'tree>(
         builder_root,
         builder_definition,
         algorithm_definition,
-    })
-}
-
-fn binding_import<'tree>(
-    java: &Java<'tree>,
-    call: Node<'tree>,
-    qualified: &str,
-) -> Option<Node<'tree>> {
-    let (package, short) = qualified.rsplit_once('.')?;
-    if java.field(call, "object")? != short {
-        return None;
-    }
-    let explicit = java.imports.contains_key(short);
-    children(java.root).find(|node| {
-        if node.kind() != "import_declaration" {
-            return false;
-        }
-        let imported = java.import_name(*node);
-        if explicit {
-            imported == qualified
-        } else {
-            imported.strip_suffix(".*") == Some(package)
-        }
     })
 }
 

@@ -46,6 +46,7 @@ pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
+pub(super) use jca::FIXED_PARAMETER_RULES;
 pub(super) use jca::{
     CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, DESEDE_RULE, DES_RULE,
     RSA_NO_PADDING_RULE, SSL_CONTEXT_OBSOLETE_RULE,
@@ -111,6 +112,11 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("getInstance") {
             findings.extend(jca::findings(&java, types));
+            if source.contains("ENCRYPT_MODE")
+                && (source.contains("IvParameterSpec") || source.contains("GCMParameterSpec"))
+            {
+                findings.extend(jca::fixed_parameter_findings(&java, types));
+            }
         }
         if ["MessageDigest", "DigestUtils", "Hashing"]
             .iter()

@@ -943,6 +943,12 @@ java-auth0-jwt-none-signing: >-
 java-auth0-jwt-hardcoded-hmac-key: >-
   Load the JWT signing key from a managed secret. Rotate any key committed
   to source control.
+java-aes-cbc-fixed-encryption-iv: >-
+  Generate a fresh, unpredictable 16-byte IV for every AES-CBC encryption.
+  Store the IV alongside its ciphertext for decryption.
+java-aes-gcm-fixed-encryption-nonce: >-
+  Use a fresh nonce for every AES-GCM encryption with the same key.
+  Store the nonce alongside its ciphertext for decryption.
 java-sql-string-concat: >-
   Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
   or clauses when the caller can choose them.

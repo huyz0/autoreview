@@ -162,6 +162,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(rails_config::RULES)
     .chain(java::JDK_TRANSPORT_RULES)
     .chain(java::AUTH0_JWT_RULES)
+    .chain(java::FIXED_PARAMETER_RULES)
     .chain(rails_config::SESSION_RULES)
     .chain(std::iter::once(&rails_config::LEGACY_SECRETS_RULE))
     .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))

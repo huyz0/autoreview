@@ -19,6 +19,29 @@ pub(super) fn obsolete_tls_protocol(value: &str) -> bool {
         .any(|protocol| value.eq_ignore_ascii_case(protocol))
 }
 
+pub(super) fn binding_import<'tree>(
+    java: &Java<'tree>,
+    reference: Node<'tree>,
+    qualified: &str,
+) -> Option<Node<'tree>> {
+    let (package, short) = qualified.rsplit_once('.')?;
+    if java.text(reference) != short {
+        return None;
+    }
+    let explicit = java.imports.contains_key(short);
+    children(java.root).find(|node| {
+        if node.kind() != "import_declaration" {
+            return false;
+        }
+        let imported = java.import_name(*node);
+        if explicit {
+            imported == qualified
+        } else {
+            imported.strip_suffix(".*") == Some(package)
+        }
+    })
+}
+
 pub(super) fn type_name_is<'t>(
     java: &Java<'t>,
     types: &Hierarchy,
