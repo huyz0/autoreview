@@ -21,6 +21,7 @@ pub(super) struct Node {
     tagged: bool,
     merge_key: bool,
     plain_scalar: bool,
+    quoted_scalar: bool,
 }
 
 impl Node {
@@ -29,6 +30,14 @@ impl Node {
             Value::Text(text) => Some(text),
             _ => None,
         }
+    }
+
+    pub(super) fn is_tagged(&self) -> bool {
+        self.tagged
+    }
+
+    pub(super) fn is_quoted_scalar(&self) -> bool {
+        self.quoted_scalar
     }
 
     pub(super) fn boolean(&self) -> Option<bool> {
@@ -88,6 +97,15 @@ fn parse_node(parser: &mut Parser<Chars<'_>>, depth: usize) -> Option<Node> {
     }
     let (event, marker) = parser.next_token().ok()?;
     let plain_scalar = matches!(&event, Event::Scalar(_, TScalarStyle::Plain, _, None));
+    let quoted_scalar = matches!(
+        &event,
+        Event::Scalar(
+            _,
+            TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted,
+            _,
+            None
+        )
+    );
     let merge_key =
         matches!(&event, Event::Scalar(text, TScalarStyle::Plain, _, None) if text == "<<");
     let (value, anchor, tagged) = match event {
@@ -127,6 +145,7 @@ fn parse_node(parser: &mut Parser<Chars<'_>>, depth: usize) -> Option<Node> {
         tagged,
         merge_key,
         plain_scalar,
+        quoted_scalar,
     })
 }
 

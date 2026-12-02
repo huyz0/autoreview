@@ -234,6 +234,11 @@ fn artifact_findings(
     let checks = input.artifact_checks;
     let root = input.source_root;
     let mut findings = Vec::new();
+    if input.wants("correctness") {
+        findings.extend(autoreview_core::analyzers::semgrep_config_checks::run(
+            root, paths,
+        ));
+    }
     if input.wants("security") || input.wants("correctness") {
         use autoreview_core::analyzers::templates;
         let documents = paths

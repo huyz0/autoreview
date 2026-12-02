@@ -35,6 +35,7 @@ pub mod rule_pack;
 pub mod rust_review;
 pub mod sarif;
 pub mod semgrep;
+pub mod semgrep_config_checks;
 mod sensitive_excerpts;
 pub mod shadow_rules;
 pub mod spring_actuator;

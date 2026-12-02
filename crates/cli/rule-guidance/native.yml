@@ -1281,3 +1281,9 @@ mustache-template-output-in-inline-script: >-
 vue-template-dynamic-v-html: >-
   Use text interpolation when displaying plain text. Before rendering
   dynamic markup with v-html, sanitize it using an HTML sanitizer.
+semgrep-config-contradictory-patterns: >-
+  Remove or narrow the exclusion so the intended positive matches can survive.
+semgrep-config-duplicate-pattern: >-
+  Keep one copy of the repeated pattern in the group.
+semgrep-config-single-child-group: >-
+  Use the group's single plain pattern directly at the same formula level.

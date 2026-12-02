@@ -235,6 +235,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .into_iter()
     .chain(super::kubernetes::RULES.iter().copied())
     .chain(super::ocaml::RULES)
+    .chain(super::semgrep_config_checks::RULES)
 }
 
 pub(super) fn read_snapshot_file(root: &Path, path: &Path) -> Option<String> {
