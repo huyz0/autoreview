@@ -651,6 +651,7 @@ verify the configuration. Other artifact settings take these values.
 
 | Setting under `artifactChecks` | Value |
 | --- | --- |
+| `immutableGithubActionRefs` | Set to `true` to require a full commit SHA for repository actions and reusable workflows, and a digest for Docker images used in workflow steps. |
 | `githubActionsScriptInputs` | Check GitHub Actions expressions directly substituted into `run` or `actions/github-script` code. Tracks selected event fields and input values, including aliases in workflow, job, and step environment mappings. |
 | `githubActionsLeastPrivilege` | Check for effective `write-all` permissions in workflow jobs. |
 | `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |

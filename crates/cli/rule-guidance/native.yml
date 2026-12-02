@@ -4,6 +4,9 @@ github-actions-mutable-reference: >-
   Pin a workflow action used for checkout or deployment to the full commit SHA from the
   intended release. Leave the readable release tag in a comment and update the pin when
   you review a new release. A branch or tag can move after the workflow is reviewed.
+github-actions-docker-image-mutable-reference: >-
+  Pin the Docker image to the digest of the intended release.
+  Update the digest when you review a newer image.
 github-actions-script-input: >-
   A workflow that records a pull request title should pass the title through the step's
   env block and read the quoted environment variable as data through a fixed output

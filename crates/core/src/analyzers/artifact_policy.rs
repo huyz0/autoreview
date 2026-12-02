@@ -96,6 +96,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &super::agent_instruction_unicode::RULE,
         &super::workflow_policy::RULE,
+        &super::workflow_policy::DOCKER_IMAGE,
         &super::workflow_contracts::RULE,
         &super::workflow_security::SCRIPT_INPUT,
         &super::workflow_security::WRITE_ALL,
