@@ -1,3 +1,4 @@
+mod attributes;
 mod django;
 mod document;
 mod erb;
@@ -14,8 +15,9 @@ use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
 use tree_sitter::{Node, Parser};
 
 use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
-pub use document::{is_html_document, run_html};
+pub(super) use attributes::RULES as ATTRIBUTE_RULES;
 pub(super) use django::RULES as DJANGO_RULES;
+pub use document::{is_html_document, run_html};
 pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
 
@@ -87,7 +89,11 @@ impl Format {
             "xhtml" => Some(Self::Jsf),
             "jsp" => Some(Self::Jsp),
             "django" | "djhtml" => Some(Self::Django),
-            "html" | "htm" if path.components().any(|part| part.as_os_str() == "templates") => {
+            "html" | "htm"
+                if path
+                    .components()
+                    .any(|part| part.as_os_str() == "templates") =>
+            {
                 Some(Self::Django)
             }
             "erb"
@@ -144,7 +150,9 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         };
         match format {
             Format::Vue => inspect_vue(path, &source, &mut html, &mut javascript, &mut review),
-            Format::Django => review.findings.extend(django::inspect(path, &source, &mut html)),
+            Format::Django => review
+                .findings
+                .extend(django::inspect(path, &source, &mut html)),
             Format::Jsf => review.findings.extend(jsf::inspect(path, &source)),
             Format::Jsp => review
                 .findings
@@ -200,6 +208,17 @@ fn inspect_server(
     if tags.output.is_empty() {
         return;
     }
+    review.findings.extend(attributes::inspect(
+        path,
+        source,
+        format,
+        &tags,
+        html_parser,
+        |expression| {
+            !matches!(format, Format::Ejs)
+                || matches!(classify(javascript, expression), Some(Expression::Dynamic))
+        },
+    ));
     let scripts = script_ranges(path, source, &tags.mask, html_parser, review);
     let mut script = 0;
     for output in tags.output {
@@ -474,6 +493,50 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn checks_literal_attribute_context_and_inert_mustache_blocks() {
+        let review = scan(
+            "links.mustache",
+            r#"<input value=prefix-{{display_name}}>
+<a href='{{link}}'>Profile</a>
+<a href='/people/{{name}}'>Static prefix</a>
+<a href="{{link}}" HREF="/another/">Duplicate</a>
+<input {{dynamic_name}}={{display_name}}>
+<textarea><a href="{{link}}">Text</a></textarea>
+<title><a href="{{link}}">Text</a></title>
+<script type="application/json"><a href="{{link}}">Data</a></script>
+<script type="x-tmpl-mustache">
+<a href="{{link}}">Template</a>
+</script>
+<script type="x-tmpl-mustache" src="/static.js"><a href="{{link}}">External</a></script>
+<noscript><a href="{{link}}">Depends on scripting</a></noscript>
+"#,
+        );
+        assert_eq!(
+            hits(&review),
+            [
+                (1, "html-template-unquoted-dynamic-attribute"),
+                (2, "html-template-direct-dynamic-href"),
+                (10, "html-template-direct-dynamic-href"),
+            ]
+        );
+    }
+
+    #[test]
+    fn handles_multiline_ejs_output_and_keeps_literal_links_quiet() {
+        let review = scan(
+            "links.ejs",
+            "<input value=<%=\n  displayName\n%>>\n<a href=\"<%= '/people/' %>\">List</a>\n<a href=\"<%= target.url %>\">Profile</a>\n<a <%- 'href=\"/people/\"' %> href=\"<%= target.url %>\">Generated header</a>",
+        );
+        assert_eq!(
+            hits(&review),
+            [
+                (1, "html-template-unquoted-dynamic-attribute"),
+                (5, "html-template-direct-dynamic-href"),
+            ]
+        );
     }
 
     #[test]

@@ -825,6 +825,12 @@ csharp-xml-reader-external-dtd-resolution: >-
 csharp-xml-text-reader-external-dtd-resolution: >-
   Use XmlReader with explicit settings. Prohibit DTD processing or use a null
   resolver unless external XML resources are required.
+html-template-unquoted-dynamic-attribute: >-
+  Quote the complete HTML attribute value and keep attribute escaping enabled
+  for interpolated data.
+html-template-direct-dynamic-href: >-
+  Build the link from a trusted route or validate the complete URL against the
+  allowed schemes and destinations before rendering it.
 renovate-explicit-minimum-release-age-disabled: >-
   Set a positive minimumReleaseAge to delay newly released versions, or remove
   the package override to retain the repository's existing delay.

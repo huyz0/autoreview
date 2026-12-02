@@ -3,7 +3,7 @@ use std::ops::Range;
 use autoreview_langsupport::{parser_for, Language};
 use tree_sitter::{Node, Parser};
 
-use super::{html, issue, lex, line_at, script_ranges, Review};
+use super::{attributes, html, issue, lex, line_at, script_ranges, Format, Review};
 use crate::analyzers::artifact_policy::{source_lines, Rule};
 
 pub(in crate::analyzers) const UNESCAPED: Rule = Rule {
@@ -55,6 +55,14 @@ pub(super) fn inspect(
         ));
         return;
     };
+    review.findings.extend(attributes::inspect(
+        path,
+        source,
+        Format::Erb,
+        &tags,
+        html_parser,
+        |expression| classify(ruby, expression).is_some_and(|kind| kind != OutputKind::Literal),
+    ));
     let scripts = script_ranges(path, source, &tags.mask, html_parser, review);
     let mut script_index = 0;
     for output in &tags.output {
