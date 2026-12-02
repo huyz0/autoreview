@@ -1,3 +1,4 @@
+mod django;
 mod document;
 mod erb;
 mod html;
@@ -12,6 +13,7 @@ use tree_sitter::{Node, Parser};
 
 use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
 pub use document::{is_html_document, run_html};
+pub(super) use django::RULES as DJANGO_RULES;
 pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
 
@@ -63,6 +65,7 @@ enum Format {
     Mustache,
     Vue,
     Erb,
+    Django,
 }
 
 impl Format {
@@ -71,6 +74,10 @@ impl Format {
             "ejs" => Some(Self::Ejs),
             "mustache" | "mst" => Some(Self::Mustache),
             "vue" => Some(Self::Vue),
+            "django" | "djhtml" => Some(Self::Django),
+            "html" | "htm" if path.components().any(|part| part.as_os_str() == "templates") => {
+                Some(Self::Django)
+            }
             "erb"
                 if matches!(
                     Path::new(path.file_stem()?)
@@ -108,7 +115,13 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
     let mut javascript = parser_for(Language::JavaScript)
         .ok_or_else(|| anyhow!("could not load the JavaScript grammar"))?;
     let mut ruby = None;
+    let mut django_projects = std::collections::BTreeMap::new();
     for (path, format) in files {
+        if matches!(format, Format::Django)
+            && !django::is_template(&root, Path::new(path), &mut django_projects)
+        {
+            continue;
+        }
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             if root.join(path).symlink_metadata().is_ok() {
                 review
@@ -119,6 +132,7 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         };
         match format {
             Format::Vue => inspect_vue(path, &source, &mut html, &mut javascript, &mut review),
+            Format::Django => review.findings.extend(django::inspect(path, &source)),
             Format::Erb => erb::inspect(
                 path,
                 &source,
@@ -157,7 +171,7 @@ fn inspect_server(
             &MUSTACHE_UNESCAPED,
             &MUSTACHE_SCRIPT_OUTPUT,
         ),
-        Format::Vue | Format::Erb => return,
+        Format::Vue | Format::Erb | Format::Django => return,
     };
     if let Some(offset) = tags.error {
         review.coverage.push(issue(

@@ -464,6 +464,15 @@ django-template-backend-autoescape-disabled: >-
 django-hashids-uses-secret-key: >-
   Use a separate Hashids salt. Keep Django's SECRET_KEY dedicated to framework
   signing and security features.
+django-template-autoescape-block-disabled: >-
+  Keep autoescaping enabled where the template renders HTML variables.
+  Explicitly escape any dynamic value in a block that must keep autoescape off.
+django-template-debug-tag: >-
+  Remove the debug tag from deployed templates. Inspect template context in a
+  local development environment.
+django-template-safeseq-join: >-
+  Join template values without marking each element safe unless the elements
+  have been sanitized for the output context.
 rails-json-html-escaping-disabled: >-
   Keep HTML entity escaping enabled for JSON written into HTML or script elements.
 rails-cookie-marshal-serialization: >-
