@@ -9,6 +9,7 @@ mod hierarchy;
 mod jca;
 mod jca_data;
 mod jdk;
+mod jdk_transport;
 mod jsse;
 mod nullability;
 mod otel;
@@ -19,6 +20,7 @@ mod servlet_cookie;
 mod spel;
 mod spring;
 mod sql;
+mod transport;
 mod xml_factory;
 
 use std::{collections::HashMap, path::Path};
@@ -40,14 +42,17 @@ pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
-pub(super) use jca::{KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE};
 pub(super) use jca::{
     CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, DESEDE_RULE, DES_RULE,
     RSA_NO_PADDING_RULE, SSL_CONTEXT_OBSOLETE_RULE,
 };
+pub(super) use jca::{
+    KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE,
+};
 pub(super) use jca_data::{
     BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
 };
+pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
@@ -84,6 +89,11 @@ pub(super) fn run_with_cookie_names(
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
         if source.contains("org.apache.http") {
             findings.extend(apache::findings(&java, types));
+        }
+        if (source.contains("HttpClient") && source.contains("send"))
+            || source.contains("openConnection")
+        {
+            findings.extend(jdk_transport::findings(&java, types));
         }
         if source.contains("setProperty") {
             findings.extend(jsse::findings(&java, types));

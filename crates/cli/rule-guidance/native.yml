@@ -931,6 +931,12 @@ java-apache-httpclient-obsolete-protocol: >-
 java-apache-httpclient-cleartext-request: >-
   Configure an HTTPS origin and preserve certificate and hostname verification.
   Confirm every request construction path uses the secure destination.
+java-jdk-httpclient-cleartext-request: >-
+  Build the JDK HttpRequest with an HTTPS URI and preserve the default TLS
+  certificate and hostname verification.
+java-jdk-httpurlconnection-cleartext-request: >-
+  Open an HTTPS URL and preserve the default certificate and hostname
+  verification.
 java-sql-string-concat: >-
   Use a fixed SQL, JPQL, or HQL statement with bound values. Use allowlisted identifiers
   or clauses when the caller can choose them.
