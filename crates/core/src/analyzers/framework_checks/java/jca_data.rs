@@ -4,6 +4,11 @@ use tree_sitter::Node;
 use super::{bindings, children, descendants, jdk, Hierarchy, Java};
 use crate::analyzers::framework_checks::Rule;
 
+mod key_sizes;
+pub(in crate::analyzers::framework_checks) use key_sizes::{
+    BLOWFISH_KEY_SIZE_RULE, RSA_KEY_SIZE_RULE,
+};
+
 const CIPHER: &str = "javax.crypto.Cipher";
 const NULL_CIPHER: &str = "javax.crypto.NullCipher";
 const MESSAGE_DIGEST: &str = "java.security.MessageDigest";
@@ -34,6 +39,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
             "method_invocation" if java.field(node, "name") == Some("doFinal") => {
                 null_cipher(java, types, node)
             }
+            "method_invocation" => key_sizes::inspect(java, types, node),
             "enhanced_for_statement" => digest_hex(java, types, node),
             _ => None,
         })

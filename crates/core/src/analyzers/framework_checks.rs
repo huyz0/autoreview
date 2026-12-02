@@ -75,6 +75,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::WEAK_HASH_RULE,
         &java::DIGEST_HEX_RULE,
         &java::NULL_CIPHER_RULE,
+        &java::RSA_KEY_SIZE_RULE,
+        &java::BLOWFISH_KEY_SIZE_RULE,
         &java::CIPHER_ECB_RULE,
         &java::CIPHER_DEFAULT_AES_RULE,
         &java::CIPHER_WEAK_RULE,

@@ -732,6 +732,14 @@ java-cipher-desede: >-
 java-cipher-rsa-no-padding: >-
   Use an RSA-OAEP transformation and compatible OAEP parameters at both
   ends of the protocol.
+java-rsa-key-size-below-2048: >-
+  Generate RSA keys with a modulus of at least 2048 bits, or use a higher
+  minimum required by your deployment. Rotate existing weaker keys and
+  update any certificates or peers that depend on them.
+java-blowfish-key-size-below-128: >-
+  Prefer an authenticated cipher such as AES-GCM for new encryption.
+  When a legacy format requires Blowfish, use a key of at least 128 bits
+  and plan how to migrate ciphertext produced with the shorter key.
 java-ssl-context-obsolete-protocol: >-
   Use a modern negotiated TLS context and disable obsolete versions in the
   applicable provider or connection settings.

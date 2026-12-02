@@ -43,7 +43,9 @@ pub(super) use jca::{
     CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, DESEDE_RULE, DES_RULE,
     RSA_NO_PADDING_RULE, SSL_CONTEXT_OBSOLETE_RULE,
 };
-pub(super) use jca_data::{DIGEST_HEX_RULE, NULL_CIPHER_RULE};
+pub(super) use jca_data::{
+    BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
+};
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
@@ -83,6 +85,8 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         }
         if source.contains("NullCipher")
             || (source.contains("MessageDigest") && source.contains("toHexString"))
+            || (source.contains("init")
+                && (source.contains("KeyPairGenerator") || source.contains("KeyGenerator")))
         {
             findings.extend(jca_data::findings(&java, types));
         }
