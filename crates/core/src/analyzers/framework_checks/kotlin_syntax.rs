@@ -49,9 +49,10 @@ pub(in crate::analyzers) fn assignment<'source, 'tree>(
 
 pub(in crate::analyzers) fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
     match node.kind() {
-        "class_declaration" | "object_declaration" | "function_declaration" => {
-            node.child_by_field_name("name")
-        }
+        "class_declaration"
+        | "object_declaration"
+        | "companion_object"
+        | "function_declaration" => node.child_by_field_name("name"),
         "variable_declaration"
         | "parameter"
         | "class_parameter"

@@ -11,6 +11,7 @@ use crate::analyzers::framework_checks::{
 
 mod apache;
 mod data;
+mod socket;
 pub(in crate::analyzers::framework_checks) use apache::RULE as KOTLIN_APACHE_DEPRECATED;
 pub(in crate::analyzers::framework_checks) use data::{
     KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE,
@@ -28,7 +29,10 @@ pub(in crate::analyzers::framework_checks) fn inspect(
         || source.contains("KeyPairGenerator") && source.contains("initialize")
         || source.contains("org.apache.commons.codec.digest.DigestUtils")
             && (source.contains("getMd5Digest") || source.contains("getSha1Digest"));
-    if !crypto_factory && !data_flow && !apache_client {
+    let raw_socket = source.contains("Socket")
+        && source.contains("getOutputStream")
+        && !source.contains("setSocketImplFactory");
+    if !crypto_factory && !data_flow && !apache_client && !raw_socket {
         return Vec::new();
     }
     let mut wildcards = Vec::new();
@@ -86,6 +90,10 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     if apache_client {
         let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
         findings.extend(apache::inspect(path, source, root, &resolve_explicit));
+    }
+    if raw_socket {
+        let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
+        findings.extend(socket::inspect(path, source, root, &resolve_explicit));
     }
     findings
 }

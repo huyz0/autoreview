@@ -18,6 +18,7 @@ pub use nullability::run as run_nullability_regressions;
 pub(super) use nullability::RULE as NULLABILITY_REGRESSION_RULE;
 mod pagination;
 mod posix_permissions;
+mod raw_socket;
 mod servlet_cookie;
 mod spel;
 mod spring;
@@ -65,6 +66,7 @@ pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
+pub(super) use raw_socket::RULES as JVM_PLAIN_SOCKET_RULES;
 pub(super) use servlet_cookie::{
     HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
 };
@@ -111,6 +113,12 @@ pub(super) fn run_with_cookie_names(
             || source.contains("openConnection")
         {
             findings.extend(jdk_transport::findings(&java, types));
+        }
+        if source.contains("Socket")
+            && source.contains("getOutputStream")
+            && !source.contains("setSocketImplFactory")
+        {
+            findings.extend(raw_socket::java_findings(&java, types));
         }
         if source.contains("setProperty") {
             findings.extend(jsse::findings(&java, types));

@@ -926,6 +926,12 @@ c-string-literal-address-comparison: >-
 c-numeric-sscanf-without-range-reporting: >-
   Choose a strto conversion for the destination type and check the end
   pointer, errno, and the destination's range before using its result.
+java-plain-socket-cleartext-write: >-
+  Use a TLS-enabled client that verifies the server identity, and write only
+  after the secure connection is established.
+kotlin-plain-socket-cleartext-write: >-
+  Use a TLS-enabled client that verifies the server identity, and write only
+  after the secure connection is established.
 elixir-request-input-to-atom-creation: >-
   Keep request paths as strings or map a finite set of supported paths to
   predeclared atoms.

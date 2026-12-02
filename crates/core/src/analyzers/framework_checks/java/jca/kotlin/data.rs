@@ -363,7 +363,7 @@ fn only_child(node: Node<'_>) -> Option<Node<'_>> {
     children.next().is_none().then_some(child)
 }
 
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
+pub(super) fn previous(node: Node<'_>) -> Option<Node<'_>> {
     adjacent(node, Node::prev_named_sibling)
 }
 
@@ -405,7 +405,7 @@ fn binding(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     ty.is_none().then_some((name, value))
 }
 
-fn local_binding(node: Node<'_>) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
+pub(super) fn local_binding(node: Node<'_>) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
     if node.kind() != "property_declaration" || node.child(0)?.kind() != "val" {
         return None;
     }
