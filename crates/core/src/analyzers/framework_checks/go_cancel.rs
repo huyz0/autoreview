@@ -30,6 +30,7 @@ pub(super) use cookie::RULE as COOKIE_RULE;
 pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
 pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
 pub(super) use http::RULE as HTTP_RULE;
+pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND};
 pub(super) use jwt::RULE as JWT_RULE;
 pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
 pub(super) use narrowing::RULE as NARROWING_RULE;
@@ -92,6 +93,7 @@ fn package_findings(
         if paths.contains(&file.path) {
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
+            findings.extend(http::transport_findings(file, peers));
             findings.extend(grpc::findings(file, peers));
             findings.extend(template::findings(file));
             findings.extend(conditions::findings(file, peers));

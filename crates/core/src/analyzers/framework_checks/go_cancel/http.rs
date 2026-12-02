@@ -1,3 +1,9 @@
+mod transport;
+pub(super) use transport::findings as transport_findings;
+pub(in crate::analyzers::framework_checks) use transport::{
+    CONSTRUCT as CLEARTEXT_CONSTRUCTOR, SEND as CLEARTEXT_SEND,
+};
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 

@@ -1298,3 +1298,7 @@ github-actions-insecure-commands-enabled: >-
   to update variables or PATH.
 openapi-query-api-key: >-
   Define a header-based security scheme and migrate clients away from the query parameter.
+go-http-client-cleartext-request: >-
+  Use an HTTPS destination so the Go HTTP client can protect the request in transit.
+go-http-request-constructed-with-cleartext-url: >-
+  Build the request with an HTTPS URL if it will be sent to the remote service.
