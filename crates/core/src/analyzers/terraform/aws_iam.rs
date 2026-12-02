@@ -371,6 +371,7 @@ pub(super) fn sqs_policy(
             let ResourcePolicyStatement::Valid(entry) = entry else {
                 continue;
             };
+            let entry = *entry;
             if entry.effect.as_deref() != Some("Allow")
                 || entry.condition != Condition::Absent
                 || entry.not_action
@@ -1006,7 +1007,7 @@ impl LiteralPassRole {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum ResourcePolicyStatement {
-    Valid(LiteralResourcePolicyFields),
+    Valid(Box<LiteralResourcePolicyFields>),
     Invalid(serde::de::IgnoredAny),
 }
 

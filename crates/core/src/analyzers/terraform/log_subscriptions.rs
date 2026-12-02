@@ -418,7 +418,7 @@ resource "terraform_data" "opaque" {
             "opaque": json_filter(Some("terraform_data.opaque")),
         }}});
         let path = directory.path();
-        std::fs::write(path.join("dependencies.tf"), &endpoints).unwrap();
+        std::fs::write(path.join("dependencies.tf"), endpoints).unwrap();
         std::fs::write(
             path.join("filters.tf.json"),
             serde_json::to_string_pretty(&filters).unwrap(),

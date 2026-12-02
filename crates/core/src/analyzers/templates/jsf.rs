@@ -67,7 +67,8 @@ fn mask_standard_doctype(source: &str) -> Option<String> {
     }
     let start = source.len() - prefix.len();
     // Keep the XML parser's DTD and entity-resolution defaults for all inputs.
-    String::from_utf8(mask_spans(source, &[start..start + DOCTYPE.len()])).ok()
+    let range = start..start + DOCTYPE.len();
+    String::from_utf8(mask_spans(source, std::slice::from_ref(&range))).ok()
 }
 
 fn has_dynamic_expression(value: &str) -> bool {

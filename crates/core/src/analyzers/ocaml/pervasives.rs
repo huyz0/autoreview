@@ -51,11 +51,8 @@ fn sole_package_manifest(root: &Path, directory: &Path) -> Option<std::path::Pat
             Some("ml" | "mli") if path.file_stem().is_some_and(shadows_standard_module) => {
                 return None
             }
-            Some("opam") => {
-                if manifest.replace(path).is_some() {
-                    return None;
-                }
-            }
+            Some("opam") if manifest.is_some() => return None,
+            Some("opam") => manifest = Some(path),
             _ => {}
         }
     }

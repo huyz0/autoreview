@@ -206,9 +206,7 @@ fn trust_configurations<'a, 'source>(
             .children()
             .filter(|node| named(*node, "domain"))
             .peekable();
-        if domain.peek().is_none() {
-            return None;
-        }
+        domain.peek()?;
         for node in domain {
             let value = simple_text(node).filter(|value| !value.is_empty())?;
             if !domains.insert(value.to_ascii_lowercase()) {

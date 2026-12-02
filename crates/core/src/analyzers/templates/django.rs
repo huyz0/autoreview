@@ -200,9 +200,7 @@ fn inspect_tags(path: &str, source: &str, active: &[Token<'_>]) -> Option<Vec<Ag
                 "When Django's DEBUG setting is enabled, this tag can put template context and module information into the response. Remove it from deployed templates.".into(),
             )),
             Some("filter") => {
-                let Some(filters) = quoted_segments(&body["filter".len()..]) else {
-                    return None;
-                };
+                let filters = quoted_segments(&body["filter".len()..])?;
                 if !filters.iter().all(|part| {
                     let name = part.split(':').next().unwrap().trim();
                     is_variable(name) && !name.contains('.') && !matches!(name, "escape" | "safe")
@@ -250,7 +248,10 @@ fn inspect_tags(path: &str, source: &str, active: &[Token<'_>]) -> Option<Vec<Ag
             }
             Some(tag) if is_common_block(tag) => scopes.push(Frame::Other(tag)),
             Some(tag) if tag.strip_prefix("end").is_some_and(is_common_block) => {
-                if !matches!(scopes.pop(), Some(Frame::Other(open)) if tag.strip_prefix("end") == Some(open)) {
+                let Frame::Other(open) = scopes.pop()? else {
+                    return None;
+                };
+                if tag.strip_prefix("end") != Some(open) {
                     return None;
                 }
             }
