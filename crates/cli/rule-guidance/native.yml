@@ -1724,6 +1724,16 @@ semgrep-config-unanchored-function-pattern: >-
   Anchor the pattern on a concrete call, function name, or body statement.
 semgrep-config-unanchored-property-pattern: >-
   Anchor the pattern on a known property, method, or receiver.
+csharp-soap-formatter-construction: >-
+  Migrate to a serializer that processes an explicit set of data types.
+csharp-javascript-serializer-simple-type-resolver: >-
+  Use an explicit-type serializer or restrict legacy type resolution to an
+  allowlist of expected data types.
+csharp-remoting-full-type-filter: >-
+  Migrate the endpoint away from .NET Remoting and use a format that permits
+  only expected data types.
+csharp-fastjson-disabled-type-checking: >-
+  Keep list type checking enabled or migrate to an explicit-type serializer.
 semgrep-config-interfile-under-metadata: >-
   For a rule that needs cross-file analysis, set options.interfile to true and
   select a Semgrep engine that supports cross-file analysis.

@@ -9,6 +9,7 @@ use crate::analyzers::artifact_policy::read_snapshot_file;
 use super::{children, descendants, location, text, Rule};
 
 mod crypto;
+mod deserialization;
 mod hosting;
 mod identity_model;
 mod logging;
@@ -16,6 +17,7 @@ mod names;
 mod regex;
 mod xml;
 pub(super) use crypto::RULES as CRYPTO_RULES;
+pub(super) use deserialization::RULES as DESERIALIZATION_RULES;
 pub(super) use hosting::RULES as HOSTING_RULES;
 pub(super) use identity_model::RULES as IDENTITY_MODEL_RULES;
 pub(super) use logging::INTERPOLATED_MESSAGE;
@@ -42,6 +44,7 @@ pub(super) fn inspect(
         return Vec::new();
     }
     let mut findings = crypto::inspect(root, path, source, syntax);
+    findings.extend(deserialization::inspect(root, path, source, syntax));
     findings.extend(identity_model::inspect(root, path, source, syntax));
     findings.extend(hosting::inspect(root, path, source, syntax));
     findings.extend(xml::inspect(root, path, source, syntax));

@@ -92,7 +92,7 @@ pub(super) fn inspect(
     findings
 }
 
-fn initializer_properties<'tree, 'source>(
+pub(super) fn initializer_properties<'tree, 'source>(
     init: Node<'tree>,
     source: &'source str,
 ) -> Option<HashMap<&'source str, (Node<'tree>, Node<'tree>)>> {

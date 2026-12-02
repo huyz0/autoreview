@@ -10,6 +10,7 @@ pub(super) struct Names {
     types: HashSet<String>,
     values: HashSet<String>,
     namespace_types: HashSet<String>,
+    global_root_type: bool,
     extension_methods: HashSet<String>,
     imported: bool,
     unknown_static_import: bool,
@@ -23,15 +24,16 @@ impl Names {
         tree: Node<'_>,
         source: &str,
     ) -> Self {
-        let (root_namespace, _) = namespace
+        let root_namespace = namespace
             .split_once('.')
-            .expect("qualified framework namespace");
+            .map_or(namespace, |(root, _)| root);
         let mut names = Self {
             namespace,
             root_namespace,
             types: HashSet::new(),
             values: HashSet::new(),
             namespace_types: HashSet::new(),
+            global_root_type: false,
             extension_methods: HashSet::new(),
             imported: false,
             unknown_static_import: false,
@@ -76,7 +78,14 @@ impl Names {
                 | "delegate_declaration"
                 | "enum_declaration" => {
                     self.types.insert(name.into());
-                    if declared_namespace(node, tree, source) == self.namespace {
+                    let namespace = declared_namespace(node, tree, source);
+                    if node.parent() == Some(tree)
+                        && name == self.root_namespace
+                        && namespace.is_empty()
+                    {
+                        self.global_root_type = true;
+                    }
+                    if namespace == self.namespace {
                         self.namespace_types.insert(name.into());
                     }
                 }
@@ -126,6 +135,30 @@ impl Names {
         self.extension_methods.contains(name)
     }
 
+    pub(super) fn binding_import<'tree>(
+        &self,
+        reference: Node<'tree>,
+        root: Node<'tree>,
+        source: &str,
+    ) -> Option<Node<'tree>> {
+        if reference.kind() != "identifier" {
+            return None;
+        }
+        children(root).find(|node| {
+            if node.kind() != "using_directive" {
+                return false;
+            }
+            let qualified = compact(*node, source);
+            let using = qualified.strip_prefix("global").unwrap_or(&qualified);
+            using
+                .strip_prefix("using")
+                .and_then(|directive| directive.strip_suffix(';'))
+                .is_some_and(|directive| {
+                    directive.strip_prefix("global::").unwrap_or(directive) == self.namespace
+                })
+        })
+    }
+
     pub(super) fn resolves_spelling(
         &self,
         spelling: &str,
@@ -139,6 +172,7 @@ impl Names {
             .and_then(|name| name.strip_prefix('.'))
         {
             return allowed.contains(&name)
+                && !self.global_root_type
                 && !self.namespace_types.contains(name)
                 && (fully_qualified.is_some()
                     || (!self.types.contains(self.root_namespace)

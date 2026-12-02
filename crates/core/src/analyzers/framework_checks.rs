@@ -174,6 +174,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(fetch::RULES)
     .chain(aws_cdk::RULES)
     .chain(csharp_checks::CRYPTO_RULES)
+    .chain(csharp_checks::DESERIALIZATION_RULES)
     .chain(csharp_checks::IDENTITY_MODEL_RULES)
     .chain(csharp_checks::HOSTING_RULES)
     .chain(csharp_checks::XML_RULES)
