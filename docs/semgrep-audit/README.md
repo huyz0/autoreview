@@ -712,3 +712,9 @@ artifactChecks:
     - paths: ["src/**/*.ml"]
       checks: [normalizeCrlfInput, explicitInputMode, explicitOutputMode, platformTempDir]
 ```
+
+The integrated Google Cloud and OCaml detector source
+`df106b9091773c902410ffef7629f27788957bca` passed 2,145 offline tests
+and strict workspace Clippy. The three live API cases and the pre-existing
+ignored historical Promise test were excluded. The test-built CLI verified
+both exact replays and repeated the thirteen pinned GKE policy definitions.
