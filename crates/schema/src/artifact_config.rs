@@ -329,6 +329,8 @@ pub enum AzureAppServiceCheck {
     ClientCertificate,
     ManagedIdentity,
     PlatformAuthentication,
+    SystemAssignedIdentity,
+    RestrictedCorsOrigins,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
