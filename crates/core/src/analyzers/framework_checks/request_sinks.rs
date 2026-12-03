@@ -80,6 +80,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &lambda::EVAL_RULE,
         &browser_automation::PLAYWRIGHT_RULE,
         &browser_automation::PUPPETEER_RULE,
+        &browser_automation::CONTENT_RULE,
     ]
     .into_iter()
     .chain(headers::POLICIES.iter().map(|(_, rule, _)| *rule))

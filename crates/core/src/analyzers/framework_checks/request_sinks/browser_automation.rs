@@ -30,9 +30,18 @@ pub(super) const PUPPETEER_RULE: Rule = Rule {
     ..PLAYWRIGHT_RULE
 };
 
+pub(super) const CONTENT_RULE: Rule = Rule {
+    id: "javascript-browser-automation-input-to-content",
+    subcategories: &["output.html"],
+    title: "External input becomes a browser automation document",
+    message: "Render a fixed document and insert untrusted values as text. Sanitize HTML before rendering when the feature needs to accept markup.",
+    reference: "https://playwright.dev/docs/api/class-page#page-set-content",
+    ..PLAYWRIGHT_RULE
+};
+
 pub(super) fn has_hint(source: &str) -> bool {
     MODULES.iter().any(|package| source.contains(package))
-        && ["evaluate", "addInitScript"]
+        && ["evaluate", "addInitScript", "setContent"]
             .into_iter()
             .any(|method| source.contains(method))
 }
@@ -72,7 +81,13 @@ pub(super) fn finding<'tree>(
     let callee = redirects::unparenthesized(site.child_by_field_name("function")?);
     let (
         object,
-        Some(method @ ("evaluate" | "evaluateHandle" | "evaluateOnNewDocument" | "addInitScript")),
+        Some(
+            method @ ("evaluate"
+            | "evaluateHandle"
+            | "evaluateOnNewDocument"
+            | "addInitScript"
+            | "setContent"),
+        ),
     ) = review.access(callee)?
     else {
         return None;
@@ -86,6 +101,45 @@ pub(super) fn finding<'tree>(
     if args.iter().any(|item| item.kind() == "spread_element") {
         return None;
     }
+    let (program, rule, cwe) = if method == "setContent" {
+        if !matches!(receiver.object, Object::Page | Object::Frame) || args.len() > 2 {
+            return None;
+        }
+        (program, &CONTENT_RULE, "CWE-79")
+    } else {
+        let program = evaluation_program(review, receiver, method, &args, program, site, writes)?;
+        let rule = match receiver.library {
+            Library::Playwright => &PLAYWRIGHT_RULE,
+            Library::Puppeteer => &PUPPETEER_RULE,
+        };
+        (program, rule, "CWE-94")
+    };
+    if !delivery::unlisted_value_reaches(review, site, program, writes) {
+        return None;
+    }
+    let origin = origin_of(program)?;
+    Some(
+        review.finding(
+            site,
+            rule,
+            cwe,
+            std::iter::once(origin)
+                .chain((program != origin).then_some(program))
+                .chain([receiver.acquisition])
+                .chain(registrations.iter().copied()),
+        ),
+    )
+}
+
+fn evaluation_program<'tree>(
+    review: &Review<'tree, '_>,
+    receiver: Proven<'tree>,
+    method: &str,
+    args: &[Node<'tree>],
+    program: Node<'tree>,
+    site: Node<'tree>,
+    writes: &BindingWrites<'_>,
+) -> Option<Node<'tree>> {
     let program = match (receiver.library, receiver.object, method) {
         (Library::Playwright, Object::Page | Object::Frame, "evaluate" | "evaluateHandle")
             if args.len() <= 3 =>
@@ -110,25 +164,7 @@ pub(super) fn finding<'tree>(
         }
         _ => return None,
     };
-    if !delivery::unlisted_value_reaches(review, site, program, writes) {
-        return None;
-    }
-    let origin = origin_of(program)?;
-    let rule = match receiver.library {
-        Library::Playwright => &PLAYWRIGHT_RULE,
-        Library::Puppeteer => &PUPPETEER_RULE,
-    };
-    Some(
-        review.finding(
-            site,
-            rule,
-            "CWE-94",
-            std::iter::once(origin)
-                .chain((program != origin).then_some(program))
-                .chain([receiver.acquisition])
-                .chain(registrations.iter().copied()),
-        ),
-    )
+    Some(program)
 }
 
 fn undefined_value<'tree>(review: &Review<'tree, '_>, token: Node<'tree>) -> bool {

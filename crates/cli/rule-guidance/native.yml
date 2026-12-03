@@ -254,6 +254,9 @@ javascript-playwright-input-to-browser-code: >-
 javascript-puppeteer-input-to-browser-code: >-
   Use a fixed browser callback and serialize request or event values as
   separate arguments. Keep initialization program text under application control.
+javascript-browser-automation-input-to-content: >-
+  Render a fixed document and add request or event values as text. Sanitize
+  user-authored markup before passing it to setContent.
 express-request-to-axios-destination: >-
   For a request that checks an integration, translate its integration ID to a
   server-maintained endpoint. Apply the same destination policy to redirects and
