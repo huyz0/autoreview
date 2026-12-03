@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
   "detector_commit": "52fa4e0f5149e9822f6448b21879ab6acca2bce7",
-  "cli_sha256": "4de42bfeccdb3163f37b61f72395e723b3120bf8bf1187364277ffef0487b5a2",
+  "cli_sha256": "2f800b9fde83090f994d35f0517e3232e42130348c825d0857ad2343cd578aa8",
   "pinned_fixtures": {
     "nontext_field.py": "python/django/correctness/nontext-field-must-set-null-true.py",
     "string_fields.py": "python/django/correctness/string-field-null-checks.py",
@@ -15,7 +15,7 @@
   "cases": [
     {
       "case": "All policies disabled",
-      "fixture_commit": "44fb3592572b4a6e1da14fdefd5080d49fc44672",
+      "fixture_commit": "f1897be8b805f2ef4eaf0ff0a3cefcae68d412a7",
       "active_policies": [],
       "exact_native_hits": {
         "django-blank-unique-charfield-needs-null": {
@@ -27,7 +27,7 @@
     },
     {
       "case": "djangoNullableNontextBlankFields",
-      "fixture_commit": "97efb87c583f43da6555313dbfa90db0271afdb5",
+      "fixture_commit": "512324788ceab409330dc6feb310b18ca88bd42e",
       "active_policies": [
         "djangoNullableNontextBlankFields"
       ],
@@ -46,7 +46,7 @@
     },
     {
       "case": "djangoStringFieldNullPolicy",
-      "fixture_commit": "9d5264164f1c1ac50fcdd0b48ff5424f1061a348",
+      "fixture_commit": "0af272f08d754f63052b12667f7ebddf05ef6ebe",
       "active_policies": [
         "djangoStringFieldNullPolicy"
       ],
@@ -65,7 +65,7 @@
     },
     {
       "case": "djangoNullableBlankUniqueTextFields",
-      "fixture_commit": "b41a485a08f52688385a866d616e980b238234d3",
+      "fixture_commit": "a1cb8fa4ea5876de5ab957e8796208471324b91b",
       "active_policies": [
         "djangoNullableBlankUniqueTextFields"
       ],
@@ -87,7 +87,7 @@
     },
     {
       "case": "All policies enabled",
-      "fixture_commit": "25286a4714b79c51c686f3400839b6cbe29e7f84",
+      "fixture_commit": "d20925925af7cc7e6077e8f3f2ee4cf4f1a07829",
       "active_policies": [
         "djangoNullableNontextBlankFields",
         "djangoStringFieldNullPolicy",
@@ -121,5 +121,5 @@
     }
   ],
   "verified_snapshot_pairs": 5,
-  "snapshot_policy_off_commit": "5c9f5c2ff6cad74b0163aaf46fd9ec9c678be6bb"
+  "snapshot_policy_off_commit": "2ea67f53d076738530a2ba71e6c3114da0562336"
 }

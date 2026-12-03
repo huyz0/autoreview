@@ -2,7 +2,7 @@
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
   "compared_source_base": "d6f56688f0749a4bf75d451e0c31078cba191b82",
   "detector_commit": "52fa4e0f5149e9822f6448b21879ab6acca2bce7",
-  "cli_sha256": "4de42bfeccdb3163f37b61f72395e723b3120bf8bf1187364277ffef0487b5a2",
+  "cli_sha256": "2f800b9fde83090f994d35f0517e3232e42130348c825d0857ad2343cd578aa8",
   "mappings": [
     {
       "upstream_path": "python/django/correctness/nontext-field-must-set-null-true.yaml",
@@ -153,7 +153,7 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "49af4c73671492ac4587ac30aad264b1addbadea",
+      "fixture_commit": "29c5587c1932625594806cfd2e04998c26b24e57",
       "scopes": {},
       "exact_native_hits": {
         "django-blank-unique-charfield-needs-null": {
@@ -206,7 +206,7 @@
     },
     {
       "case": "djangoNullableNontextBlankFields",
-      "fixture_commit": "3b40cf3cd548e2c9fc1cc686a86641ac573ef6a3",
+      "fixture_commit": "9a77aaee68c4de8fc65516bcd532242e3d6d49ea",
       "scopes": {
         "djangoNullableNontextBlankFields": true
       },
@@ -271,7 +271,7 @@
     },
     {
       "case": "djangoNullableBlankUniqueTextFields",
-      "fixture_commit": "abd62fdabd952510fa88078a2aecf4b79a236966",
+      "fixture_commit": "dbd9f37fff7a59f4239954d367cb70ee01cb4197",
       "scopes": {
         "djangoNullableBlankUniqueTextFields": true
       },
@@ -348,7 +348,7 @@
     },
     {
       "case": "djangoStringFieldNullPolicy",
-      "fixture_commit": "daca0c60c99c578c0251f53948a17a822207d1d1",
+      "fixture_commit": "793715c2a4267004f4b16aa4f05aa735b7e3c9de",
       "scopes": {
         "djangoStringFieldNullPolicy": true
       },
@@ -419,7 +419,7 @@
     },
     {
       "case": "selected money fields",
-      "fixture_commit": "466e58400506f3f9cd206ce98fe8fcecff045684",
+      "fixture_commit": "9fcad2516392d008445cf544bb284fa1c299f1ce",
       "scopes": {
         "djangoDecimalMoneyFields": [
           {
@@ -526,7 +526,7 @@
     },
     {
       "case": "nonmatching money scope",
-      "fixture_commit": "6816e4b70684c1d12b61e2c13f6de63dd63a4c34",
+      "fixture_commit": "965d26694b890d6bd0f58a01cf1abd61846c997d",
       "scopes": {
         "djangoDecimalMoneyFields": [
           {
@@ -592,7 +592,7 @@
     },
     {
       "case": "combined checks",
-      "fixture_commit": "dc17eb5dafc3b227f361cfa58c3e7eb2dd2ecff5",
+      "fixture_commit": "9626869eb81e08728e65ff16e4859ab7bec55375",
       "scopes": {
         "djangoNullableNontextBlankFields": true,
         "djangoNullableBlankUniqueTextFields": true,

@@ -780,6 +780,10 @@ rule can establish an imported model through the review snapshot. It links
 the query, related field definition, and ordinary ID declaration when
 recommending a direct stored-ID read.
 
+The integrated workspace run passed 2,157 offline tests and strict Clippy.
+Three live API tests were skipped and one existing historical replay stayed
+ignored. Both Django receipts use the test-built CLI from that run.
+
 ### AWS observability declarations
 
 The [AWS observability replay](aws-observability-receipt.json) covers four
