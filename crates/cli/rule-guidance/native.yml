@@ -2076,3 +2076,10 @@ terraform-azure-private-endpoint-policy: >-
 openai-chat-completion-output-budget-required: >-
   Set max_completion_tokens to the repository-approved output budget. Use
   max_tokens only when required by a legacy model that supports it.
+
+django-manual-json-response: >-
+  Use JsonResponse for a confirmed JSON response when it preserves the
+  endpoint's status, headers, expected payload types, and encoding behavior.
+django-queryset-nonexistent-len-method: >-
+  Use QuerySet.count() for a record count. If the rows are also needed, use
+  Python's len(queryset) on the materialized result instead.

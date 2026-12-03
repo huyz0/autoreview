@@ -1,18 +1,43 @@
 use std::path::Path;
 
 use autoreview_langsupport::{parser_for, Language};
-use autoreview_schema::Location;
+use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
 use crate::analyzers::artifact_policy::read_snapshot_file;
 
 use super::{
     arguments::{argument_at, static_value, Argument},
-    children, django, location, text, unparenthesized, PythonBindings,
+    children, django, location, text, unparenthesized, PythonBindings, Rule,
 };
 
 const RAW: &str = "django.db.models.query.QuerySet.raw";
 const EXTRA: &str = "django.db.models.query.QuerySet.extra";
+
+pub(super) const QUERYSET_LEN_METHOD: Rule = Rule {
+    id: "django-queryset-nonexistent-len-method",
+    category: "correctness",
+    subcategories: &["framework.api-usage"],
+    title: "Django QuerySet has no len method",
+    message:
+        "Use count() for a record count, or len(queryset) when you also need the loaded results.",
+    reference: "https://docs.djangoproject.com/en/stable/ref/models/querysets/#count",
+};
+
+pub(super) fn queryset_len_method<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<AgentFinding> {
+    let callee = unparenthesized(call.child_by_field_name("function")?);
+    if text(callee.child_by_field_name("attribute")?, file.source) != "len" {
+        return None;
+    }
+    let object = callee.child_by_field_name("object")?;
+    let model = queryset(file, object, 10)?;
+    let mut anchor = location(file.path, call, file.source);
+    anchor.snippet = "Django QuerySet len() method call".into();
+    Some(QUERYSET_LEN_METHOD.finding(anchor, model.into_iter().collect()))
+}
 
 pub(super) fn member_call<'t>(
     file: &PythonBindings<'_, 't>,

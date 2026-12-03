@@ -5428,3 +5428,50 @@ def shadow(client):
     locations.sort_unstable();
     assert_eq!(locations, [("client.js", 3), ("client.py", 3)]);
 }
+
+#[test]
+fn django_json_and_queryset_checks_require_bound_framework_receivers() {
+    let workspace = tempfile::tempdir().unwrap();
+    let source = r#"from django.http import HttpResponse, JsonResponse
+from django.db import models
+import json
+
+class Entry(models.Model):
+    pass
+
+def reply():
+    body = json.dumps({"status": "ready"})
+    return HttpResponse(body, content_type="application/json")
+
+def clean():
+    body = json.dumps({"status": "ready"})
+    return HttpResponse(body, content_type="text/plain")
+
+Entry.objects.filter(active=True).len()
+Entry.objects.filter(active=True).count()
+unknown.objects.filter().len()
+JsonResponse({"status": "ready"})
+"#;
+    let path = "views.py".to_owned();
+    std::fs::write(workspace.path().join(&path), source).unwrap();
+    let findings = autoreview_core::run_framework_checks(workspace.path(), &[path]);
+    let mut hits: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            matches!(
+                id,
+                "django-manual-json-response" | "django-queryset-nonexistent-len-method"
+            )
+            .then_some((finding.location.range.start_line, id))
+        })
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(
+        hits,
+        [
+            (9, "django-manual-json-response"),
+            (16, "django-queryset-nonexistent-len-method")
+        ]
+    );
+}

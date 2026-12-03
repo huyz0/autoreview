@@ -1,10 +1,67 @@
 use std::collections::HashMap;
 
 use autoreview_dataflow::lower::python::{CallModel, StatementEffect};
+use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::arguments::{argument_at, plain_string, Argument};
-use super::{children, text, unparenthesized, PythonBindings};
+use super::{calls, children, location, text, unparenthesized, PythonBindings, Rule};
+
+pub(super) const DJANGO_MANUAL_JSON_RESPONSE: Rule = Rule {
+    id: "django-manual-json-response",
+    category: "maintainability",
+    subcategories: &["framework.api-usage"],
+    title: "Django response manually serializes a JSON body",
+    message: "Consider JsonResponse for this JSON endpoint. Preserve the status, headers, and serialization behavior.",
+    reference: "https://docs.djangoproject.com/en/stable/ref/request-response/#jsonresponse-objects",
+};
+
+pub(super) fn django_manual_json<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<AgentFinding> {
+    let constructor = file
+        .bindings
+        .resolve_aliases(call.child_by_field_name("function")?)?;
+    if constructor.import.is_none()
+        || !matches!(
+            constructor.name.as_str(),
+            "django.http.HttpResponse" | "django.http.response.HttpResponse"
+        )
+        || calls::local_module(file.project, file.path, &constructor.name)
+    {
+        return None;
+    }
+    let Argument::Value(content_type) = argument_at(call, 1, "content_type", file.source)? else {
+        return None;
+    };
+    if !literal_value(file, content_type)?
+        .split(';')
+        .next()?
+        .trim()
+        .eq_ignore_ascii_case("application/json")
+    {
+        return None;
+    }
+    let Argument::Value(body) = argument_at(call, 0, "content", file.source)? else {
+        return None;
+    };
+    let (producer, _) = file.bindings.call_origin(body)?;
+    let serializer = file
+        .bindings
+        .resolve_aliases(producer.child_by_field_name("function")?)?;
+    if serializer.import.is_none()
+        || serializer.name != "json.dumps"
+        || calls::local_module(file.project, file.path, &serializer.name)
+    {
+        return None;
+    }
+    let mut anchor = location(file.path, producer, file.source);
+    anchor.snippet = "JSON body serialized for Django HttpResponse".into();
+    let mut response = location(file.path, call, file.source);
+    response.snippet = "Django HttpResponse with application/json".into();
+    Some(DJANGO_MANUAL_JSON_RESPONSE.finding(anchor, vec![response]))
+}
 
 pub(super) fn sinks<'tree>(
     file: &PythonBindings<'_, 'tree>,
