@@ -36,6 +36,7 @@ mod rabbitmq;
 mod rails_config;
 mod react;
 mod request_sinks;
+pub(super) mod react_localization;
 pub(super) mod route_policy;
 mod ruby_http;
 mod ruby_digest_security;
@@ -61,6 +62,7 @@ pub use java::run_nullability_regressions;
 pub(in crate::analyzers) use java::TrustCallbacks;
 pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
+pub use react_localization::run_react_localization;
 pub use route_policy::run_express_route_policy;
 
 use std::path::Path;

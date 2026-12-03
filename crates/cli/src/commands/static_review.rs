@@ -280,14 +280,41 @@ fn artifact_findings(
     let root = input.source_root;
     let mut findings = Vec::new();
     if input.wants("correctness") || input.wants("performance") {
+        let semgrep_policies = if input.wants("correctness") {
+            &checks.semgrep_authoring[..]
+        } else {
+            &[]
+        };
+        let review = autoreview_core::analyzers::semgrep_config_checks::run_with_policy(
+            root,
+            paths,
+            semgrep_policies,
+        );
         findings.extend(
-            autoreview_core::analyzers::semgrep_config_checks::run(root, paths)
+            review
+                .findings
                 .into_iter()
                 .filter(|finding| input.wants(&finding.category)),
         );
+        for issue in review.coverage {
+            record_warning(warnings, issue.detail.clone());
+            coverage.push(issue);
+        }
     }
     if input.wants("correctness") {
         findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
+        if !checks.react_localization.is_empty() {
+            match autoreview_core::run_react_localization(root, paths, &checks.react_localization) {
+                Ok(hits) => findings.extend(hits),
+                Err(error) => record_tool_issue(
+                    warnings,
+                    coverage,
+                    "autoreview-react-localization",
+                    "policy_invalid",
+                    format!("React localization policy could not run: {error:#}"),
+                ),
+            }
+        }
     }
     if input.wants("security") || input.wants("correctness") {
         use autoreview_core::analyzers::templates;

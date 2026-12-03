@@ -56,6 +56,10 @@ pub struct ArtifactChecksConfig {
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semgrep_config: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub semgrep_authoring: Vec<SemgrepAuthoringScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub react_localization: Vec<ReactLocalizationScope>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -83,6 +87,54 @@ pub struct DockerfilePackageUpgradePolicy {
     pub paths: Vec<String>,
     #[serde(default)]
     pub include_targeted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReactLocalizationScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<ReactLocalizationCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selection_label_hooks: Vec<ReactLocalizationImport>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReactLocalizationCheck {
+    I18nextKeyFormat,
+    UnlocalizedUserText,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReactLocalizationImport {
+    pub module: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SemgrepAuthoringScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<SemgrepAuthoringCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SemgrepAuthoringCheck {
+    CanonicalLanguages,
+    Category,
+    Technology,
+    CweFormat,
+    OwaspFormat,
+    References,
+    RegistryManagedLicense,
+    Confidence,
+    Impact,
+    Likelihood,
+    Subcategory,
+    MessageWhitespace,
+    SingleLineMessage,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

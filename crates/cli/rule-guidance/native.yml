@@ -1925,6 +1925,19 @@ mustache-template-output-in-inline-script: >-
 vue-template-dynamic-v-html: >-
   Use text interpolation when displaying plain text. Before rendering
   dynamic markup with v-html, sanitize it using an HTML sanitizer.
+react-i18next-key-format: >-
+  Use a module, feature, and key in literals and the static prefix of fallback
+  templates.
+react-unlocalized-user-text: >-
+  Pass user-facing React text and configured labels through the translation
+  function.
+semgrep-config-canonical-language: >-
+  Use the repository's configured canonical spelling for recognized Semgrep
+  language aliases.
+semgrep-config-registry-metadata: >-
+  Match the selected publishing registry's metadata requirements for this rule.
+semgrep-config-message-format: >-
+  Inspect the rendered rule message for newline or spacing requirements.
 semgrep-config-contradictory-patterns: >-
   Remove or narrow the exclusion so the intended positive matches can survive.
 semgrep-config-duplicate-pattern: >-
