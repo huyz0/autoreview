@@ -617,6 +617,18 @@ sequelize-tls-verification-disabled: >-
   trusted CA when the database uses a private issuer.
 sequelize-tls-legacy-minimum-version: >-
   Set the database connection's minimum TLS version to TLSv1.2 or later.
+angularjs-sce-disabled: >-
+  Leave Strict Contextual Escaping enabled and encode or validate data at the
+  boundary where AngularJS uses it.
+angularjs-resource-url-unbounded-trust: >-
+  Set explicit origins for trusted AngularJS resource URLs. Keep recursive
+  wildcards after the fixed origin.
+ruby-jwt-hardcoded-hmac-key: >-
+  Load signing and verification keys from managed secrets. Rotate any HMAC key
+  committed to source.
+java-pattern-from-string-parameter: >-
+  Use a fixed or allowlisted regular expression. If the caller supplies text
+  for literal matching, pass it through Pattern.quote or use Pattern.LITERAL.
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.

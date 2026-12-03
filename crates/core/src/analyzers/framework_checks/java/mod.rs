@@ -23,6 +23,7 @@ pub(super) use nullability::RULE as NULLABILITY_REGRESSION_RULE;
 mod pagination;
 mod posix_permissions;
 mod raw_socket;
+mod regex;
 mod servlet_cookie;
 mod spel;
 mod spring;
@@ -51,6 +52,7 @@ pub(super) use auth0_jwt::RULES as AUTH0_JWT_RULES;
 pub(super) use commons_net::RULES as COMMONS_NET_RULES;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
+pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
 pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
@@ -124,6 +126,7 @@ pub(super) fn run_with_cookie_names(
         {
             findings.extend(jjwt::findings(&java, types));
         }
+        findings.extend(regex::findings(&java, types));
         if (source.contains("HttpClient") && source.contains("send"))
             || source.contains("openConnection")
         {

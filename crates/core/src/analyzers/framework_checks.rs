@@ -1,4 +1,5 @@
 mod angular_sanitizer;
+mod angularjs_sce;
 mod react_jwt_route;
 mod react_href;
 mod nestjs_cors;
@@ -29,6 +30,7 @@ mod react;
 mod request_sinks;
 pub(super) mod route_policy;
 mod ruby_http;
+mod ruby_jwt;
 mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
@@ -180,6 +182,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
+        &angularjs_sce::DISABLED,
+        &angularjs_sce::RESOURCE,
         &php_laravel::SESSION_HTTP_ONLY,
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
@@ -211,6 +215,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain([&java::SPRING_RESTTEMPLATE_RULE])
     .chain(java::AUTH0_JWT_RULES)
     .chain(java::JJWT_RULES)
+    .chain([&java::REGEX_PARAMETER_RULE])
     .chain(java::FIXED_PARAMETER_RULES)
     .chain(go_cancel::JWT_SIGNING_RULES)
     .chain(rails_config::SESSION_RULES)
@@ -218,6 +223,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))
     .chain(std::iter::once(&rails_config::LOGGING_RULE))
     .chain(ruby_openssl::RULES)
+    .chain(ruby_jwt::RULES)
     .chain(ruby_transport::RULES)
     .chain(ruby_http::RULES)
     .chain(request_sinks::rules())
@@ -332,6 +338,7 @@ pub fn review_framework_checks(
                 findings.extend(rails_config::inspect_logging(path, source, syntax));
                 findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_http::inspect(path, source, syntax));
+                findings.extend(ruby_jwt::inspect(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_transport::inspect(
                     path,
                     source,
@@ -355,6 +362,7 @@ pub fn review_framework_checks(
         web_findings.extend(react_jwt_route::inspect(path, source, file));
         web_findings.extend(react_href::inspect(path, source, file));
         web_findings.extend(angular_sanitizer::inspect(path, source, file));
+        web_findings.extend(angularjs_sce::inspect(path, source, file));
         web_findings.extend(nestjs_cors::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
