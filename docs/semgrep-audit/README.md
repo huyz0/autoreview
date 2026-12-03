@@ -467,3 +467,13 @@ current synchronous and asynchronous Gemini clients. The
 pinned positive, supplemental Gemini positives, and reachable clean controls.
 The mapping remains partial for computed bounds, unresolved receivers, nested
 control flow, and helper-mediated cancellation.
+
+### Python constructor rules
+
+The shared Python resolver can prove an import used after its declaration in
+the same conditional suite. Dask's opt-in encryption rule uses that proof for
+the raw pinned False override. The AES rule detects an empty key on a bound
+PyCryptodome constructor. The original fixture misspells the import, and the
+[exact constructor policy replay](python-constructor-policy-receipt.json)
+records the separate import correction and the quiet original. Both rules
+also replay against policy, runtime configuration, and shadowing controls.
