@@ -1,6 +1,6 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "eef02b1b49b7447c20fd14014c133b666cc91018",
+  "detector_commit": "3d921d5ebc1ae95425ec9b5659d7d04d28739ca4",
   "cli_sha256": "aba887bae1ceec9be9a02353a22896848b242c9a41d39eb221139f4dca2afd47",
   "upstream_mappings": [
     {
@@ -248,12 +248,12 @@
   "cases": [
     {
       "case": "workflow policies off",
-      "fixture_commit": "0905bf60ddc4fa9cb608532b67a45c0f1a80b8b9",
+      "fixture_commit": "3d3c02f50965f7018e8a45b791e8a29bd76f384a",
       "exact_native_hits": {}
     },
     {
       "case": "github-actions-workflow-env-secret-policy",
-      "fixture_commit": "11855b8c19865e925ef3905e63b4cd2d804c69c6",
+      "fixture_commit": "bead2bfab8a478d4f56a190222cec71ebb195f8a",
       "exact_native_hits": {
         "github-actions-workflow-env-secret-policy": {
           ".github/workflows/pinned-workflow-env.yml": [
@@ -267,7 +267,7 @@
     },
     {
       "case": "github-actions-reusable-secrets-inherit-policy",
-      "fixture_commit": "acd22e04d18aadeeb9699c41d6d1eea5f7f0524e",
+      "fixture_commit": "99a4198350e4fa0258d8c5c31c3b567904a0faec",
       "exact_native_hits": {
         "github-actions-reusable-secrets-inherit-policy": {
           ".github/workflows/pinned-reusable.yml": [
@@ -280,7 +280,7 @@
     },
     {
       "case": "github-actions-push-branch-allowlist",
-      "fixture_commit": "3453576693182d99137b8653fd21930dc735db4c",
+      "fixture_commit": "0b30b436b1eb7ef3f4bb82cf935185485d6514e2",
       "exact_native_hits": {
         "github-actions-push-branch-allowlist": {
           ".github/workflows/semgrep-pinned-2.yml": [
@@ -294,7 +294,7 @@
     },
     {
       "case": "all workflow policies",
-      "fixture_commit": "73d5553e17eddb5ff94b08efa608e98f364f8c34",
+      "fixture_commit": "a1a011b00ae90b7ce04c82464b41b35fccbbdc6a",
       "exact_native_hits": {
         "github-actions-reusable-secrets-inherit-policy": {
           ".github/workflows/pinned-reusable.yml": [
@@ -323,22 +323,22 @@
     },
     {
       "case": "nonmatching workflow scopes",
-      "fixture_commit": "eece79b560c40ab20c636e3949aefa7bf8c4706c",
+      "fixture_commit": "7d9ff2a8ccbdebceb1bcbe746f8e0ff74048ea3f",
       "exact_native_hits": {}
     },
     {
       "case": "pinned document 1",
-      "fixture_commit": "f99658e8dc5d4972032b54685dcfe91812edd6ea",
+      "fixture_commit": "4a8fb1be350b6a0080676ad13a2b88c2242715e4",
       "exact_native_hits": {}
     },
     {
       "case": "pinned document 2",
-      "fixture_commit": "ea5e430986dc477cd8d5ee228429b2ad2e350c2c",
+      "fixture_commit": "07aceb19c9be79e69e2c1be9356dd318a3d5660a",
       "exact_native_hits": {}
     },
     {
       "case": "pinned document 3",
-      "fixture_commit": "6619fc86738b4456f0f930358a2e293cb657c8ab",
+      "fixture_commit": "c5094274c81c95695821da44fa343c0d3be4ccd9",
       "exact_native_hits": {
         "dependabot-version-update-cooldown": {
           ".github/dependabot.yml": [
@@ -349,7 +349,7 @@
     },
     {
       "case": "pinned document 4",
-      "fixture_commit": "5b25b256648a2de12067d12ac8372bb4d577c676",
+      "fixture_commit": "ce15cd33e89a677aba700224de8264cfed74035c",
       "exact_native_hits": {
         "dependabot-version-update-cooldown": {
           ".github/dependabot.yml": [
@@ -360,22 +360,22 @@
     },
     {
       "case": "pinned document 5",
-      "fixture_commit": "d3a9bd11185f740aab36a4bd24b9c4af3122e325",
+      "fixture_commit": "2d653861734c150985f488b35ae4386d704beb9e",
       "exact_native_hits": {}
     },
     {
       "case": "pinned document 6",
-      "fixture_commit": "2bf380179d5d1dfe2f20e4a581276e6c2baf5a21",
+      "fixture_commit": "605355d38fae317c1ae1741c62d7cf9f68db37ac",
       "exact_native_hits": {}
     },
     {
       "case": "pinned document 7",
-      "fixture_commit": "cba195b7cecc11b7876f5e3e2115f804db711efb",
+      "fixture_commit": "1d4cd9850adbf6f692d4a4e2abe42d697147d8b8",
       "exact_native_hits": {}
     },
     {
       "case": "pinned document 8",
-      "fixture_commit": "09afa056066072722a74e4a0400c0cc789a48bbf",
+      "fixture_commit": "ce757d9aa8796eb8bcbd0e1cf168c602ea7f6d05",
       "exact_native_hits": {
         "dependabot-version-update-cooldown": {
           ".github/dependabot.yml": [
@@ -386,7 +386,7 @@
     },
     {
       "case": "pinned document 9",
-      "fixture_commit": "c54a805c5f4e924d787994ff33fb2261879a28f5",
+      "fixture_commit": "78f93b7642595ac5c3803d83eee6f7740ca1703c",
       "exact_native_hits": {
         "dependabot-version-update-cooldown": {
           ".github/dependabot.yml": [
@@ -397,7 +397,7 @@
     },
     {
       "case": "pinned document 10",
-      "fixture_commit": "4517d72442da9b9558283385a8aef5a8282aa79f",
+      "fixture_commit": "250586fe3c1a4bccfa9e8e2dfbabf7f5f4dd3e4b",
       "exact_native_hits": {
         "dependabot-version-update-cooldown": {
           ".github/dependabot.yml": [
@@ -408,7 +408,7 @@
     },
     {
       "case": "independent controls",
-      "fixture_commit": "d49a7ac57ec0ad43342b7ea2962158ea3c8929ce",
+      "fixture_commit": "c3db9bcbcaf4fda7ff5208aeaf1169d1b39f7bcc",
       "exact_native_hits": {
         "dependabot-version-update-cooldown": {
           ".github/dependabot.yml": [
@@ -419,13 +419,40 @@
     },
     {
       "case": "missing cooldown with threshold three",
-      "fixture_commit": "02eefeaedcddb50ee1e060a3a7bf910839512247",
+      "fixture_commit": "f2f833f015310fecd2c3b44e3404e139ade4b335",
       "exact_native_hits": {}
     },
     {
       "case": "missing cooldown with policy off",
-      "fixture_commit": "7ca4bc75f6a7f173e14709a65e4f53fd4c74b194",
+      "fixture_commit": "e3aad7d267eac34c33faab643530089304e0cb83",
       "exact_native_hits": {}
+    },
+    {
+      "case": "document 8 with threshold three",
+      "fixture_commit": "4e3468ec99edfb69354812d56ab1cae38c8b3b53",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "document 9 with threshold three",
+      "fixture_commit": "dda76b4b62530be177acb2aecb28e8a7b06ba3ea",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "case": "document 10 with threshold three",
+      "fixture_commit": "233c73eed0847971d9cd0be025fb66b95b507a45",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            8
+          ]
+        }
+      }
     }
   ]
 }

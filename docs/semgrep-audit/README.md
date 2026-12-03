@@ -740,6 +740,11 @@ artifactChecks:
   dependabotMinimumCooldownDays: 7
 ```
 
+The integrated source `3d921d5ebc1ae95425ec9b5659d7d04d28739ca4` passed
+2,145 offline tests, strict workspace Clippy, and 22 exact static replay cases
+with the test-built CLI. The replay verifies thresholds three and seven,
+including policy-off, unmatched workflow scopes, and invalid values.
+
 ### Azure security notifications
 
 The [Azure notifications replay](azure-security-notifications-receipt.json)
