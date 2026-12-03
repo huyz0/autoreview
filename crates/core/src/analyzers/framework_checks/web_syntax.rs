@@ -225,9 +225,7 @@ fn known_record<'tree>(value: Node<'tree>, source: &str) -> Option<Node<'tree>> 
         return None;
     }
     let mut properties = children(value).filter(|entry| !entry.is_extra()).peekable();
-    if properties.peek().is_none() {
-        return None;
-    }
+    properties.peek()?;
     properties
         .all(|property| {
             property.kind() == "pair"
