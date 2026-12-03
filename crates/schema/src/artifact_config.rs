@@ -23,6 +23,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dockerfile_package_upgrades: Vec<DockerfilePackageUpgradePolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dockerfile_apt_retained_archives: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compose_no_new_privileges: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compose_read_only_root_filesystem: Vec<String>,
