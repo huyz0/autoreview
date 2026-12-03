@@ -1834,6 +1834,9 @@ terraform-aws-rds-multi-az-required: >-
 terraform-aws-load-balancer-deletion-protection-required: >-
   Enable enable_deletion_protection on application and network load balancers
   in the repository policy's selected infrastructure files.
+terraform-gcp-cloud-sql-postgres-flag-policy:
+  Set the PostgreSQL flag to a value permitted by the repository policy.
+  Verify the configuration and the effect of the flag before applying it.
 terraform-gcp-cloud-sql-postgres-log-min-messages-invalid: >-
   Set log_min_messages to a value accepted by PostgreSQL, such as warning,
   error, or debug5. Choose a valid level that meets the deployment's logging

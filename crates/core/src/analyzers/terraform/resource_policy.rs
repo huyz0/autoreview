@@ -3,6 +3,7 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use tree_sitter::Node;
 
 use super::{
+    cloud_sql_flag_policy::PostgresFlagPolicies,
     resource_finding,
     syntax::{Resource, Source},
     Rule, TOOL,
@@ -55,6 +56,7 @@ pub(super) struct Policies {
     load_balancer_deletion_protection: GlobSet,
     gcp_bucket_versioning: GlobSet,
     azure_defender_pricing: Vec<DefenderPricingScope>,
+    gcp_postgres_flags: PostgresFlagPolicies,
 }
 
 impl Policies {
@@ -82,6 +84,10 @@ impl Policies {
                     resource_types: scope.resource_types.clone(),
                 })
                 .collect(),
+            gcp_postgres_flags: PostgresFlagPolicies::compile(
+                &config.gcp_postgres_database_flags,
+                coverage,
+            ),
         }
     }
 
@@ -93,11 +99,16 @@ impl Policies {
                 .is_match(path),
             gcp_bucket_versioning: self.gcp_bucket_versioning.is_match(path),
             azure_defender_pricing: &self.azure_defender_pricing,
+            gcp_postgres_flags: &self.gcp_postgres_flags,
         }
     }
 }
 
-fn matcher(patterns: &[String], rule: &Rule, coverage: &mut Vec<AnalysisCoverageIssue>) -> GlobSet {
+pub(super) fn matcher(
+    patterns: &[String],
+    rule: &Rule,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> GlobSet {
     let build = || {
         let mut globs = GlobSetBuilder::new();
         for pattern in patterns {
@@ -127,9 +138,21 @@ pub(super) struct ActivePolicies<'policy> {
     load_balancer_deletion_protection: bool,
     gcp_bucket_versioning: bool,
     azure_defender_pricing: &'policy [DefenderPricingScope],
+    gcp_postgres_flags: &'policy PostgresFlagPolicies,
 }
 
 impl ActivePolicies<'_> {
+    pub(super) fn inspect_postgres_flags(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        resource: &Resource<'_>,
+        findings: &mut Vec<AgentFinding>,
+    ) {
+        self.gcp_postgres_flags
+            .inspect(path, source, resource, findings);
+    }
+
     pub(super) fn inspect(
         &self,
         path: &str,

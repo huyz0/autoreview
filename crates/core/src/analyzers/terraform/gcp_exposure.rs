@@ -1,4 +1,4 @@
-use std::net::Ipv4Addr;
+use std::{collections::BTreeMap, net::Ipv4Addr};
 
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
 use tree_sitter::Node;
@@ -39,16 +39,8 @@ pub(super) fn postgres_log_level(
     source: &Source<'_>,
     resource: &Resource<'_>,
 ) -> Option<AgentFinding> {
-    let version = source.string(source.field(resource.body, "database_version")?.value)?;
-    let major = version.strip_prefix("POSTGRES_")?;
-    if major.is_empty() || !major.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let blocks = source.complete_blocks(resource.body, "settings")?;
-    let [settings] = blocks.as_slice() else {
-        return None;
-    };
-    let value = database_flag(source, *settings, "log_min_messages")?;
+    let settings = postgres_settings(source, resource)?;
+    let value = DatabaseFlags::read(source, settings)?.value("log_min_messages")??;
     let level = source.string(value.value)?;
     if matches!(
         level.to_ascii_uppercase().as_str(),
@@ -65,6 +57,22 @@ pub(super) fn postgres_log_level(
         "log_min_messages sets an unknown level",
         "Choose a log_min_messages level supported by Cloud SQL PostgreSQL.",
     ))
+}
+
+pub(super) fn postgres_settings<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let version = source.string(source.field(resource.body, "database_version")?.value)?;
+    let major = version.strip_prefix("POSTGRES_")?;
+    if major.is_empty() || !major.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let blocks = source.complete_blocks(resource.body, "settings")?;
+    match blocks.as_slice() {
+        [settings] => Some(*settings),
+        _ => None,
+    }
 }
 
 pub(super) fn cloud_sql(
@@ -140,7 +148,7 @@ fn mysql_local_infile(
     {
         return None;
     }
-    let value = database_flag(source, settings, "local_infile")?;
+    let value = DatabaseFlags::read(source, settings)?.value("local_infile")??;
     if source.string(value.value).as_deref() != Some("on") {
         return None;
     }
@@ -154,19 +162,28 @@ fn mysql_local_infile(
     ))
 }
 
-fn database_flag<'tree>(
-    source: &Source<'_>,
-    settings: Node<'tree>,
-    flag: &str,
-) -> Option<Field<'tree>> {
-    let mut matched = None;
-    for block in source.complete_blocks(settings, "database_flags")? {
-        let name = source.string(source.field(block, "name")?.value)?;
-        if name == flag && matched.replace(block).is_some() {
-            return None;
+pub(super) struct DatabaseFlags<'tree>(BTreeMap<String, Option<Field<'tree>>>);
+
+impl<'tree> DatabaseFlags<'tree> {
+    pub(super) fn read(source: &Source<'_>, settings: Node<'tree>) -> Option<Self> {
+        let mut flags = BTreeMap::new();
+        for block in source.complete_blocks(settings, "database_flags")? {
+            let name = source.string(source.field(block, "name")?.value)?;
+            flags
+                .entry(name)
+                .and_modify(|value| *value = None)
+                .or_insert_with(|| source.field(block, "value"));
+        }
+        Some(Self(flags))
+    }
+
+    pub(super) fn value(&self, name: &str) -> Option<Option<Field<'tree>>> {
+        // A missing flag can be distinguished from a competing or incomplete declaration.
+        match self.0.get(name) {
+            Some(value) => value.map(Some),
+            None => Some(None),
         }
     }
-    source.field(matched?, "value")
 }
 
 fn unrestricted<'tree>(source: &Source<'_>, body: Node<'tree>) -> Option<Field<'tree>> {

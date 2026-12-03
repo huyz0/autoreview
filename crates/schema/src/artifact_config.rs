@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -56,6 +58,8 @@ pub struct TerraformPolicies {
     pub gcp_storage_versioning: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_defender_standard_pricing: Vec<TerraformDefenderPricingPolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_postgres_database_flags: Vec<TerraformPostgresFlagPolicy>,
 }
 
 impl TerraformPolicies {
@@ -64,6 +68,7 @@ impl TerraformPolicies {
             && self.aws_load_balancer_deletion_protection.is_empty()
             && self.gcp_storage_versioning.is_empty()
             && self.azure_defender_standard_pricing.is_empty()
+            && self.gcp_postgres_database_flags.is_empty()
     }
 }
 
@@ -73,6 +78,16 @@ pub struct TerraformDefenderPricingPolicy {
     pub paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resource_types: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformPostgresFlagPolicy {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub required_values: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub forbidden_values: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
