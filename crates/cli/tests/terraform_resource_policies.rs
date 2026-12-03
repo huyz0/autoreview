@@ -310,6 +310,60 @@ data "aws_cloudwatch_log_group" "existing" {}
     );
 }
 
+#[test]
+fn encryption_key_policy_traverses_only_complete_nested_provider_blocks() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    explicitEncryptionKeys:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+"#;
+    let hcl = r#"resource "google_dataproc_cluster" "no_encryption" {
+  cluster_config {}
+}
+resource "google_dataproc_cluster" "complete" {
+  cluster_config {
+    encryption_config { kms_key_name = var.key }
+  }
+}
+resource "google_dataproc_cluster" "unknown" {
+  dynamic "cluster_config" {
+    for_each = var.clusters
+    content {}
+  }
+}
+resource "google_bigtable_instance" "multiple" {
+  cluster { cluster_id = "one" }
+  cluster { cluster_id = "two" }
+}
+"#;
+    let json = r#"{"resource":{"aws_dynamodb_table":{
+  "missing":{"server_side_encryption":[{"enabled":true}]},
+  "clean":{"server_side_encryption":[{"kms_key_arn":"${var.key}"}]},
+  "invalid":{"server_side_encryption":[{"enabled":true},null]}
+}}}"#;
+    let report = review(
+        config,
+        &[("prod/data.tf", hcl), ("prod/tables.tf.json", json)],
+    );
+    assert!(report.analysis_coverage.is_empty());
+    let mut hits: Vec<_> = report
+        .findings
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("terraform-explicit-encryption-key-required")
+        })
+        .map(|finding| (finding.location.path, finding.location.range.start_line))
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(
+        hits,
+        [
+            ("prod/data.tf".into(), 1),
+            ("prod/tables.tf.json".into(), 2)
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

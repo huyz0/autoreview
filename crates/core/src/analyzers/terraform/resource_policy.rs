@@ -196,12 +196,8 @@ impl ActivePolicies<'_> {
         {
             return None;
         }
-        let argument = encryption_key_argument(kind)?;
-        let site = match source.field(resource.body, argument) {
-            Some(field) if source.is_null(field.value) => field.site,
-            None if !source.has_field(resource.body, argument) => resource.name,
-            _ => return None,
-        };
+        let (blocks, argument) = encryption_key_argument(kind)?;
+        let site = missing_encryption_key(source, resource, blocks, argument)?;
         Some(resource_finding(
             &EXPLICIT_ENCRYPTION_KEY,
             path,
@@ -297,10 +293,10 @@ fn defender_pricing_setting<'tree>(
     }
 }
 
-fn encryption_key_argument(resource_type: &str) -> Option<&'static str> {
-    match resource_type {
-        "aws_backup_vault" => Some("kms_key_arn"),
-        "aws_codebuild_project" => Some("encryption_key"),
+fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static str], &'static str)> {
+    let setting: (&[&str], &str) = match resource_type {
+        "aws_backup_vault" => (&[], "kms_key_arn"),
+        "aws_codebuild_project" => (&[], "encryption_key"),
         "aws_cloudtrail"
         | "aws_cloudwatch_log_group"
         | "aws_docdb_cluster"
@@ -309,10 +305,42 @@ fn encryption_key_argument(resource_type: &str) -> Option<&'static str> {
         | "aws_kinesis_video_stream"
         | "aws_sagemaker_domain"
         | "aws_secretsmanager_secret"
-        | "aws_timestreamwrite_database" => Some("kms_key_id"),
+        | "aws_timestreamwrite_database" => (&[], "kms_key_id"),
         "google_artifact_registry_repository" | "google_dataflow_job" | "google_pubsub_topic" => {
-            Some("kms_key_name")
+            (&[], "kms_key_name")
         }
+        "aws_dynamodb_table" => (&["server_side_encryption"], "kms_key_arn"),
+        "google_bigquery_dataset" => (&["default_encryption_configuration"], "kms_key_name"),
+        "google_bigquery_table" => (&["encryption_configuration"], "kms_key_name"),
+        "google_bigtable_instance" => (&["cluster"], "kms_key_name"),
+        "google_dataproc_cluster" => (&["cluster_config", "encryption_config"], "kms_key_name"),
+        "google_spanner_database" => (&["encryption_config"], "kms_key_name"),
+        "google_vertex_ai_dataset" | "google_vertex_ai_metadata_store" => {
+            (&["encryption_spec"], "kms_key_name")
+        }
+        _ => return None,
+    };
+    Some(setting)
+}
+
+fn missing_encryption_key<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    blocks: &[&str],
+    argument: &str,
+) -> Option<Node<'tree>> {
+    let mut body = resource.body;
+    for name in blocks {
+        let children = source.complete_blocks(body, name)?;
+        body = match children.as_slice() {
+            [child] => *child,
+            [] => return Some(resource.name),
+            _ => return None,
+        };
+    }
+    match source.field(body, argument) {
+        Some(field) if source.is_null(field.value) => Some(field.site),
+        None if !source.has_field(body, argument) => Some(resource.name),
         _ => None,
     }
 }
