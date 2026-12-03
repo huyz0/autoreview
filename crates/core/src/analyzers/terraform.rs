@@ -24,6 +24,7 @@ mod lambda_permissions;
 mod log_subscriptions;
 mod module_context;
 mod resource_dependencies;
+mod resource_policy;
 mod syntax;
 
 use std::{
@@ -33,6 +34,7 @@ use std::{
 };
 
 use anyhow::Result;
+use autoreview_schema::artifact_config::ArtifactChecksConfig;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 use tree_sitter::{Node, Tree};
 
@@ -111,6 +113,9 @@ pub(super) use lambda_permissions::{
     LAMBDA_LOGS_SOURCE_MISSING_STREAM_WILDCARD, LAMBDA_SERVICE_INVOKE_SOURCE_UNRESTRICTED,
 };
 pub(super) use log_subscriptions::LOG_SUBSCRIPTION_PERMISSION_ORDER;
+pub(super) use resource_policy::{
+    AWS_LOAD_BALANCER_DELETION_PROTECTION, AWS_RDS_MULTI_AZ, GCP_BUCKET_VERSIONING,
+};
 
 const TOOL: &str = "autoreview-terraform";
 
@@ -144,9 +149,26 @@ pub fn run_with_s3_versioning(
     enabled: impl Fn(&str) -> bool,
     s3_versioning_required: bool,
 ) -> Result<Review> {
+    run_with_config(
+        root,
+        paths,
+        enabled,
+        &ArtifactChecksConfig {
+            terraform_s3_versioning_required: s3_versioning_required,
+            ..Default::default()
+        },
+    )
+}
+
+pub fn run_with_config(
+    root: &Path,
+    paths: &[String],
+    enabled: impl Fn(&str) -> bool,
+    config: &ArtifactChecksConfig,
+) -> Result<Review> {
     let correctness = enabled("correctness");
     let security = enabled("security");
-    let s3_versioning = security && s3_versioning_required;
+    let s3_versioning = security && config.terraform_s3_versioning_required;
     let mut review = Review::default();
     let enabled = correctness || security;
     let files = paths
@@ -157,6 +179,11 @@ pub fn run_with_s3_versioning(
         return Ok(review);
     }
     let root = root.canonicalize()?;
+    let policies = if security {
+        resource_policy::Policies::compile(&config.terraform_policies, &mut review.coverage)
+    } else {
+        resource_policy::Policies::default()
+    };
     let mut hcl = None;
     let mut json = None;
     let mut azure_modules = BTreeMap::new();
@@ -167,6 +194,8 @@ pub fn run_with_s3_versioning(
             .file_name()
             .and_then(|name| name.to_str())
             .is_some_and(module_context::is_primary_name);
+        let active_policies = policies.for_path(path);
+
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             if enabled && root.join(path).symlink_metadata().is_ok() {
                 review
@@ -211,6 +240,9 @@ pub fn run_with_s3_versioning(
                 let Some(kind) = syntax.key_name(resource.kind) else {
                     continue;
                 };
+                if primary_module_source {
+                    review.findings.extend(active_policies.inspect(path, &syntax, &kind, &resource));
+                }
                 if correctness && primary_module_source {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
                     aws_modules

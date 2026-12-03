@@ -1825,6 +1825,15 @@ terraform-aws-sns-topic-omits-server-side-encryption: >-
 terraform-aws-documentdb-storage-unencrypted: >-
   Enable storage_encrypted before creating the cluster. Use an encrypted
   migration path for an existing cluster.
+terraform-aws-rds-multi-az-required: >-
+  Enable multi_az for RDS instances matched by the repository's availability
+  policy. Scope the policy to resources that need Multi-AZ deployment.
+terraform-aws-load-balancer-deletion-protection-required: >-
+  Enable enable_deletion_protection on application and network load balancers
+  in the repository policy's selected infrastructure files.
+terraform-gcp-storage-bucket-versioning-required: >-
+  Add a versioning block with enabled set to true for buckets matched by the
+  recovery policy. Plan object lifecycle rules for older versions.
 terraform-aws-s3-bucket-versioning-not-enabled: >-
   Set status to Enabled in the bucket's aws_s3_bucket_versioning resource.
   Migrate legacy inline versioning before managing it separately.
