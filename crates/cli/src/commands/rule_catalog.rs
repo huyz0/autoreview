@@ -117,7 +117,7 @@ fn builtin_guidance(rule_id: &str) -> anyhow::Result<RuleGuidance> {
         "threshold" => settings.push("To change this limit, register a threshold rule in a local pack using the same metric. Include the design aspect when filtering a review."),
         "taint" => settings.push("A local taint rule can define sources, sinks, and sanitizers. Verify its behavior on safe and unsafe flows before enabling a pack."),
         "call-sequence" => settings.push("A local call-sequence rule can define the initiating call and which later calls or guards satisfy the requirement."),
-        "artifact" if fields.enabled_by.as_deref().is_some_and(|value| value.starts_with("artifactChecks.")) =>
+        "artifact" | "framework" if fields.enabled_by.as_deref().is_some_and(|value| value.starts_with("artifactChecks.")) =>
             settings.push("Set the artifactChecks option in .autoreview/config.yaml. See docs/rule-settings.md for examples."),
         "framework" | "rust" => settings.push("This check runs as part of built-in analysis for supported files. Pack configuration has no parameter for this check."),
         _ => {}
@@ -206,6 +206,17 @@ mod tests {
                 entry.id
             );
         }
+    }
+
+    #[test]
+    fn policy_enabled_framework_guidance_names_repository_configuration() {
+        let rule = builtin_guidance("openai-chat-completion-output-budget-required").unwrap();
+        assert_eq!(
+            rule.fields.enabled_by.as_deref(),
+            Some("artifactChecks.openAiChatCompletionBudget")
+        );
+        assert!(rule.settings.iter().any(|setting| setting.contains(".autoreview/config.yaml")));
+        assert!(!rule.settings.iter().any(|setting| setting.contains("no parameter")));
     }
 
     #[test]
