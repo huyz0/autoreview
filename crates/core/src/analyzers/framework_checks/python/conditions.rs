@@ -101,7 +101,7 @@ pub(super) fn zero_guard(path: &str, source: &str, node: Node<'_>) -> Option<Age
     Some(TRUTHINESS_REJECTS_ZERO.finding(location(path, node, source), Vec::new()))
 }
 
-fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>)> {
+pub(super) fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>)> {
     if node.kind() != "comparison_operator" {
         return None;
     }
