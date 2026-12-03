@@ -454,3 +454,9 @@ throttling policy. The pinned file is replayed with its original bytes at
 a settings module path. The final assignment reports on line 16. The
 first, complete assignment is replayed separately as a clean control.
 [Exact DRF throttling replay](drf-default-throttling-receipt.json)
+
+The twenty-second checkpoint shares the Python SDK receiver model with
+the literal-loop check. It matches the pinned OpenAI request in a
+`while True` loop. The pinned break branch is also replayed as a separate
+reachable control. The ledger keeps Gemini and nested control flow partial.
+[Exact Python SDK loop replay](python-ai-loop-receipt.json)
