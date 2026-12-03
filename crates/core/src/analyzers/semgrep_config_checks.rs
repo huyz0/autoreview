@@ -5,6 +5,7 @@ use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
 use super::artifact_policy::{read_snapshot_file, Rule};
 use super::marked_yaml::{document, Node};
 
+mod declarations;
 mod selectivity;
 
 const REFERENCE: &str = "https://semgrep.dev/docs/writing-rules/rule-syntax";
@@ -46,11 +47,13 @@ const INTERFILE_METADATA: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) const RULES: [&Rule; 8] = [
+pub(super) const RULES: [&Rule; 10] = [
     &DUPLICATE,
     &CONTRADICTION,
     &SINGLE_CHILD,
     &INTERFILE_METADATA,
+    &declarations::EMPTY_MESSAGE,
+    &declarations::FUSED_LIST_ITEM,
     &selectivity::BARE_METAVARIABLE,
     &selectivity::TOP_ELLIPSIS,
     &selectivity::BROAD_FUNCTION,
@@ -69,7 +72,7 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
         };
-        if !source.contains("rules") || !source.contains("languages") {
+        if !source.contains("rules") {
             continue;
         }
         let Some(config) = document(&source) else {
@@ -90,9 +93,13 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             continue;
         }
         for rule in rules.sequence() {
-            let Some(id_key) = rule_header(rule) else {
+            let Some(id_key) = rule_identity(rule) else {
                 continue;
             };
+            declarations::inspect(path, rule, id_key, &mut findings);
+            if !has_complete_header(rule) {
+                continue;
+            }
             if let Some(hit) = misplaced_interfile(path, rule, id_key) {
                 findings.push(hit);
             }
@@ -112,7 +119,7 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     findings
 }
 
-fn rule_header(rule: &Node) -> Option<&Node> {
+fn rule_identity(rule: &Node) -> Option<&Node> {
     if !rule.has_unique_direct_fields() {
         return None;
     }
@@ -120,17 +127,6 @@ fn rule_header(rule: &Node) -> Option<&Node> {
     if !yaml_string(id)?
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-    {
-        return None;
-    }
-    yaml_string(rule.field("message")?.1)?;
-    let language_list = rule.field("languages")?.1;
-    if language_list.is_tagged()
-        || language_list.sequence().is_empty()
-        || !language_list
-            .sequence()
-            .iter()
-            .all(|language| yaml_string(language).is_some())
     {
         return None;
     }
@@ -150,6 +146,23 @@ fn rule_header(rule: &Node) -> Option<&Node> {
         return None;
     }
     Some(id_key)
+}
+
+fn has_complete_header(rule: &Node) -> bool {
+    rule.field("message")
+        .is_some_and(|(_, message)| yaml_string(message).is_some())
+        && rule
+            .field("languages")
+            .is_some_and(|(_, languages)| valid_languages(languages))
+}
+
+fn valid_languages(languages: &Node) -> bool {
+    !languages.is_tagged()
+        && !languages.sequence().is_empty()
+        && languages
+            .sequence()
+            .iter()
+            .all(|language| yaml_string(language).is_some())
 }
 
 fn misplaced_interfile(path: &str, rule: &Node, id_key: &Node) -> Option<AgentFinding> {
