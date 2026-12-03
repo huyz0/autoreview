@@ -1,0 +1,298 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "0ead52e92d528faa91169000105fbb16621b7835",
+  "cli_sha256": "5d2bb971f6797ecc0d7bd02277d9e14f9e33e204ab449f9d6e4b6acb937bab39",
+  "native_rule_id": "python-pyramid-csrf-policy",
+  "upstream_mappings": [
+    {
+      "path_at_pin": "python/pyramid/audit/csrf-check-disabled.yaml",
+      "upstream_rule_id": "pyramid-csrf-check-disabled",
+      "definition_sha256": "346fdb51a0f80d86de18972190e5f151db06a991e167743616c5e311bb66cf98",
+      "check": "viewRequireCsrf",
+      "native_rule_id": "python-pyramid-csrf-policy",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/csrf-check-disabled.py",
+          "replay_path": "production/pinned/csrf-check-disabled.py",
+          "sha256": "e46c973548c1f5376cbcd950cc77d29c6d740f08556c36943a948998b11b7cff",
+          "fixed_copy": false,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            22
+          ],
+          "expected_native_lines": [
+            7
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/csrf-check-disabled.fixed.py",
+          "replay_path": "production/pinned/csrf-check-disabled.fixed.py",
+          "sha256": "bf3c07283e23e824aa5f4a3bb0539cc837f052b3754a49723f0573520d0deb4e",
+          "fixed_copy": true,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            22
+          ],
+          "expected_native_lines": []
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/security/csrf-check-disabled-globally.yaml",
+      "upstream_rule_id": "pyramid-csrf-check-disabled-globally",
+      "definition_sha256": "478f587b1dbb650d20fa7d849644658708a05be8c5f9424b4f3ce0d119c8f705",
+      "check": "defaultRequireCsrf",
+      "native_rule_id": "python-pyramid-csrf-policy",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/security/csrf-check-disabled-globally.py",
+          "replay_path": "production/pinned/csrf-check-disabled-globally.py",
+          "sha256": "9404fb83cbd0649f1eb22c888fdd96f5de5da6017dd6acabac1e4ef2436fb912",
+          "fixed_copy": false,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            13
+          ],
+          "expected_native_lines": [
+            7
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/security/csrf-check-disabled-globally.fixed.py",
+          "replay_path": "production/pinned/csrf-check-disabled-globally.fixed.py",
+          "sha256": "02c270124b093226bc568eacdee1cd67729232a6ca22768bb0e34a0953ebec39",
+          "fixed_copy": true,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            13
+          ],
+          "expected_native_lines": []
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/csrf-origin-check-disabled-globally.yaml",
+      "upstream_rule_id": "pyramid-csrf-origin-check-disabled-globally",
+      "definition_sha256": "7c1652c986a8a84ddbe2c66722532dca81cea4ee3d2a1719b9e9206e7c5c507f",
+      "check": "defaultCheckOrigin",
+      "native_rule_id": "python-pyramid-csrf-policy",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/csrf-origin-check-disabled-globally.py",
+          "replay_path": "production/pinned/csrf-origin-check-disabled-globally.py",
+          "sha256": "3897f85c774a2195117fcc07101f0708aa74b77512aad93f1adb95d76e3fd64b",
+          "fixed_copy": false,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            13
+          ],
+          "expected_native_lines": [
+            7
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/csrf-origin-check-disabled-globally.fixed.py",
+          "replay_path": "production/pinned/csrf-origin-check-disabled-globally.fixed.py",
+          "sha256": "a454dd68c3312a165bc3be592be8bcc3399eeb544098710057b829b790555b2a",
+          "fixed_copy": true,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            13
+          ],
+          "expected_native_lines": []
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/csrf-origin-check-disabled.yaml",
+      "upstream_rule_id": "pyramid-csrf-origin-check-disabled",
+      "definition_sha256": "d385e2ec4ea2efdd03913658b9b61be379baeb751c8667db1e0462d645d30956",
+      "check": null,
+      "native_rule_id": null,
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/csrf-origin-check-disabled.py",
+          "replay_path": "production/pinned/csrf-origin-check-disabled.py",
+          "sha256": "9912502270b0bb04f4aac99dc7bd78bfd8d6d32018f32beae3b7db10d3731799",
+          "fixed_copy": false,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            22
+          ],
+          "expected_native_lines": []
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/csrf-origin-check-disabled.fixed.py",
+          "replay_path": "production/pinned/csrf-origin-check-disabled.fixed.py",
+          "sha256": "2028eac3c76d2c19f4b126fc30a7be79074c5b8306645c2bc8807719f92395c1",
+          "fixed_copy": true,
+          "upstream_marked_lines": [
+            7
+          ],
+          "upstream_clean_lines": [
+            22
+          ],
+          "expected_native_lines": []
+        }
+      ]
+    }
+  ],
+  "controls": [
+    "production/controls/csrf.py",
+    "development/local.py"
+  ],
+  "official_sources": [
+    "https://github.com/Pylons/pyramid/blob/1.7.6/pyramid/config/views.py#L190",
+    "https://github.com/Pylons/pyramid/blob/1.10.8/src/pyramid/config/views.py#L259",
+    "https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/view.py#L240-L246",
+    "https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/views.py#L241-L268",
+    "https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/views.py#L1159-L1163",
+    "https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/security.py#L258-L316"
+  ],
+  "semantic_notes": [
+    "Pyramid forwards view_config settings to add_view. Its built-in require_csrf option can override the global default. Pyramid has no built-in check_origin view option. A custom view predicate or deriver with that name has application-specific semantics.",
+    "set_default_csrf_options(check_origin=False) disables the automated Origin and Referer checks. It does not disable CSRF token checks.",
+    "The scoped policy checks explicit static False only. It does not infer changed state, browser credential use, runtime framework settings or a missing CSRF setup. The view option and default origin check use keywords because the positional layouts differ across Pyramid releases."
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "414012ca8e194ec52c3108469cb26e4cc215fe30",
+      "scopes": [],
+      "exact_native_hits": {}
+    },
+    {
+      "case": "viewRequireCsrf only",
+      "fixture_commit": "2223fac5e8eef5230f6f5b954761c661cf1491f1",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.py"
+          ],
+          "checks": [
+            "viewRequireCsrf"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/csrf.py": [
+          10,
+          30
+        ],
+        "production/pinned/csrf-check-disabled.py": [
+          7
+        ]
+      }
+    },
+    {
+      "case": "defaultRequireCsrf only",
+      "fixture_commit": "93d14db39521ebb2719367434988d21b7f0eceb7",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.py"
+          ],
+          "checks": [
+            "defaultRequireCsrf"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/csrf.py": [
+          37,
+          42
+        ],
+        "production/pinned/csrf-check-disabled-globally.py": [
+          7
+        ]
+      }
+    },
+    {
+      "case": "defaultCheckOrigin only",
+      "fixture_commit": "7b99ea696ee62030d04304bff1956899841e7261",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.py"
+          ],
+          "checks": [
+            "defaultCheckOrigin"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/csrf.py": [
+          38
+        ],
+        "production/pinned/csrf-origin-check-disabled-globally.py": [
+          7
+        ]
+      }
+    },
+    {
+      "case": "all checks",
+      "fixture_commit": "ffbf976360669b8418a47e0873834aa89494016b",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.py"
+          ],
+          "checks": [
+            "viewRequireCsrf",
+            "defaultRequireCsrf",
+            "defaultCheckOrigin"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/csrf.py": [
+          10,
+          30,
+          37,
+          38,
+          42
+        ],
+        "production/pinned/csrf-check-disabled-globally.py": [
+          7
+        ],
+        "production/pinned/csrf-check-disabled.py": [
+          7
+        ],
+        "production/pinned/csrf-origin-check-disabled-globally.py": [
+          7
+        ]
+      }
+    },
+    {
+      "case": "nonmatching scope",
+      "fixture_commit": "c0ae3ae4b1d3f708aa6b328070e1cb97b2add058",
+      "scopes": [
+        {
+          "paths": [
+            "other/**/*.py"
+          ],
+          "checks": [
+            "viewRequireCsrf",
+            "defaultRequireCsrf",
+            "defaultCheckOrigin"
+          ]
+        }
+      ],
+      "exact_native_hits": {}
+    }
+  ]
+}

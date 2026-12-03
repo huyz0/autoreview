@@ -665,3 +665,8 @@ The fourth pin uses `check_origin` as a view setting. Pyramid has no built-in
 per-view setting by that name. A custom view predicate or deriver can assign it
 application-specific behavior. Both corresponding fixtures stay quiet in the
 replay. [Pyramid view configuration](https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/views.py#L241-L268)
+
+Strict workspace Clippy and the exact fixture replay passed at detector source
+`0ead52e92d528faa91169000105fbb16621b7835`. The test-built static review
+reported medium design findings and incomplete coverage for Rust call-sequence
+and Python flow cases. The exact-ID replay had complete analysis coverage.
