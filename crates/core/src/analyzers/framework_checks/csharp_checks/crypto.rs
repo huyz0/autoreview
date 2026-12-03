@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     binding_initializer, binding_type, children, descendants, enclosing_method, expression_field,
-    local_receiver, location, member_owner, strip_parens, Rule,
+    local_receiver, location, member_owner, strip_parens, text, Rule,
 };
 
 use super::names::{identifier, Names};
@@ -38,9 +38,20 @@ const ECB: Rule = Rule {
     ..CIPHER
 };
 
-pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 3] = [&CIPHER, &KEY_EXCHANGE, &ECB];
+const WEAK_KEY_RANDOM: Rule = Rule {
+    id: "csharp-weak-randomness-for-cryptographic-key",
+    category: "security",
+    subcategories: &["crypto.weak"],
+    title: "System.Random supplies bytes for a cryptographic key",
+    message: "Generate cryptographic key material with RandomNumberGenerator instead of System.Random.",
+    reference: "https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.randomnumbergenerator",
+};
+
+pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 4] =
+    [&CIPHER, &KEY_EXCHANGE, &ECB, &WEAK_KEY_RANDOM];
 
 const CRYPTO_NAMESPACE: &str = "System.Security.Cryptography";
+const SYSTEM_NAMESPACE: &str = "System";
 const FORMATTER: &str = "RSAPKCS1KeyExchangeFormatter";
 const SYMMETRIC: &[&str] = &[
     "Aes",
@@ -61,11 +72,12 @@ pub(super) fn inspect(
         && !source.contains("RC2")
         && !source.contains("CreateKeyExchange")
         && !source.contains("EncryptEcb")
+        && !source.contains("NextBytes")
     {
         return Vec::new();
     }
     let names = Names::in_directory(CRYPTO_NAMESPACE, workspace, Path::new(path), tree, source);
-    descendants(tree)
+    let mut findings: Vec<_> = descendants(tree)
         .filter(|node| node.kind() == "invocation_expression")
         .filter_map(|call| {
             let (rule, evidence) = evidence(call, source, &names)?;
@@ -74,7 +86,145 @@ pub(super) fn inspect(
                 vec![location(path, evidence, source)],
             ))
         })
+        .collect();
+    if source.contains("NextBytes") {
+        let system =
+            Names::in_directory(SYSTEM_NAMESPACE, workspace, Path::new(path), tree, source);
+        findings.extend(weak_key_randomness(path, source, tree, &names, &system));
+    }
+    findings
+}
+
+fn weak_key_randomness(
+    path: &str,
+    source: &str,
+    tree: Node<'_>,
+    crypto: &Names,
+    system: &Names,
+) -> Vec<AgentFinding> {
+    descendants(tree)
+        .filter(|call| call.kind() == "invocation_expression")
+        .filter_map(|call| {
+            let function = call.child_by_field_name("function")?;
+            let receiver = member_owner(function, "NextBytes", source)?;
+            if arg_count(call)? != 1 {
+                return None;
+            }
+            let arguments = call.child_by_field_name("arguments")?;
+            let key = children(arguments)
+                .find(|node| node.kind() == "argument")
+                .and_then(|argument| children(argument).find(|node| !node.is_extra()))?;
+            if key.kind() != "identifier" {
+                return None;
+            }
+            let method = enclosing_method(call)?;
+            let rng = local_receiver(receiver, source)?;
+            if enclosing_method(receiver) != Some(method)
+                || !stable_receiver(rng, receiver, source)
+                || !is_system_random(rng, source, system)
+            {
+                return None;
+            }
+            let key_binding = local_receiver(key, source)?;
+            if enclosing_method(key) != Some(method)
+                || !is_byte_array(key_binding, source)
+                || key_is_changed(method, identifier(key, source), call, source)
+            {
+                return None;
+            }
+            let sink = descendants(method)
+                .filter(|node| node.start_byte() > call.start_byte())
+                .find(|node| is_key_sink(*node, identifier(key, source), source, crypto))?;
+            Some(WEAK_KEY_RANDOM.finding(
+                location(path, sink, source),
+                vec![location(path, call, source), location(path, key, source)],
+            ))
+        })
         .collect()
+}
+
+fn is_system_random(binding: Node<'_>, source: &str, system: &Names) -> bool {
+    if binding.kind() != "variable_declarator" {
+        return false;
+    }
+    let initializer = binding_initializer(binding);
+    let Some(initializer) = initializer else {
+        return false;
+    };
+    let Some(ty) = initializer.child_by_field_name("type") else {
+        return false;
+    };
+    system.resolves(ty, source, &["Random"], false)
+}
+
+fn is_byte_array(binding: Node<'_>, source: &str) -> bool {
+    binding_type(binding).is_some_and(|ty| {
+        ty.kind() == "array_type"
+            && children(ty)
+                .any(|part| part.kind() == "predefined_type" && text(part, source) == "byte")
+    })
+}
+
+fn key_is_changed(method: Node<'_>, name: &str, source_call: Node<'_>, source: &str) -> bool {
+    descendants(method).any(|node| {
+        node.start_byte() > source_call.start_byte()
+            && (node.kind() == "assignment_expression"
+                && node.child_by_field_name("left").is_some_and(|left| {
+                    (left.kind() == "identifier" && identifier(left, source) == name)
+                        || (left.kind() == "element_access_expression"
+                            && children(left).next().is_some_and(|base| {
+                                base.kind() == "identifier" && identifier(base, source) == name
+                            }))
+                })
+                || node.kind() == "invocation_expression"
+                    && member_owner(
+                        node.child_by_field_name("function").unwrap_or(node),
+                        "GetBytes",
+                        source,
+                    )
+                    .is_some_and(|_| {
+                        children(node.child_by_field_name("arguments").unwrap_or(node))
+                            .any(|argument| text(argument, source).trim() == name)
+                    }))
+    })
+}
+
+fn is_key_sink(node: Node<'_>, key: &str, source: &str, crypto: &Names) -> bool {
+    if node.kind() == "assignment_expression" {
+        let Some(left) = node.child_by_field_name("left") else {
+            return false;
+        };
+        let Some(owner) = member_owner(left, "Key", source) else {
+            return false;
+        };
+        let Some(value) = node.child_by_field_name("right") else {
+            return false;
+        };
+        if value.kind() != "identifier" || identifier(value, source) != key {
+            return false;
+        }
+        let Some(binding) = local_receiver(owner, source) else {
+            return false;
+        };
+        return binding_type(binding)
+            .is_some_and(|ty| crypto.resolves(ty, source, SYMMETRIC, false));
+    }
+    if node.kind() != "object_creation_expression" {
+        return false;
+    }
+    if crypto
+        .new_type(node, source, &["AesGcm", "AesCcm", "ChaCha20Poly1305"])
+        .is_none()
+    {
+        return false;
+    }
+    let Some(arguments) = node.child_by_field_name("arguments") else {
+        return false;
+    };
+    children(arguments)
+        .find(|argument| argument.kind() == "argument")
+        .and_then(|argument| children(argument).find(|child| !child.is_extra()))
+        .is_some_and(|value| value.kind() == "identifier" && identifier(value, source) == key)
 }
 
 fn evidence<'tree>(
@@ -256,5 +406,56 @@ class Example {
 }"#;
         assert!(check(reassignment).is_empty());
         assert!(check(shadow).is_empty());
+    }
+
+    #[test]
+    fn reports_random_bytes_only_when_the_same_buffer_reaches_crypto_key_sinks() {
+        let source = r#"using System;
+using System.Security.Cryptography;
+class Example {
+    void Generate() {
+        var rng = new System.Random();
+        byte[] key = new byte[16];
+        rng.NextBytes(key);
+        SymmetricAlgorithm cipher = Aes.Create();
+        cipher.Key = key;
+
+        var rng2 = new System.Random();
+        byte[] key2 = new byte[16];
+        rng2.NextBytes(key2);
+        var gcm = new AesGcm(key2);
+
+        var rng3 = new System.Random();
+        byte[] key3 = new byte[16];
+        rng3.NextBytes(key3);
+        var ccm = new AesCcm(key3);
+
+        var rng4 = new System.Random();
+        byte[] key4 = new byte[16];
+        rng4.NextBytes(key4);
+        var chacha = new ChaCha20Poly1305(key4);
+
+        var secure = RandomNumberGenerator.Create();
+        byte[] secureKey = new byte[16];
+        secure.GetBytes(secureKey);
+        var safe = new AesGcm(secureKey);
+
+        var unused = new System.Random();
+        byte[] nonKey = new byte[16];
+        unused.NextBytes(nonKey);
+        Console.WriteLine(nonKey.Length);
+
+        var unrelated = new Other();
+        unrelated.Key = key;
+    }
+}
+class Other { public byte[] Key { get; set; } }
+"#;
+        let findings = check(source);
+        let weak: Vec<_> = findings
+            .into_iter()
+            .filter(|finding| *finding == WEAK_KEY_RANDOM.id)
+            .collect();
+        assert_eq!(weak.len(), 4);
     }
 }
