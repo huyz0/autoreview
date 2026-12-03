@@ -168,6 +168,11 @@ pub fn run_with_config(
         .context("could not load the Bash grammar for Dockerfile RUN")?;
     let mut review = Review::default();
     let upgrade_policies = run_commands::upgrade::compile(&config.dockerfile_package_upgrades, &mut review.coverage);
+    let apt_archive_paths = super::artifact_policy::match_policy_paths(
+        &config.dockerfile_apt_retained_archives,
+        &run_commands::APT_ARCHIVES_RETAINED,
+        &mut review.coverage,
+    );
     for path in paths {
         let Some(mut source) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
@@ -209,7 +214,10 @@ pub fn run_with_config(
             &source,
             tree.root_node(),
             config.dockerfile_image_digests,
-            upgrade_mode,
+            run_commands::Policies {
+                upgrade: upgrade_mode,
+                apt_retains_archives: apt_archive_paths.is_match(path),
+            },
             &mut shell_parser,
         ));
     }
@@ -241,7 +249,7 @@ fn inspect(
     source: &str,
     root: Node<'_>,
     require_digest: bool,
-    upgrade_mode: run_commands::upgrade::Mode,
+    policies: run_commands::Policies,
     shell_parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let mut aliases = HashMap::<String, (Node<'_>, Runtime<'_>)>::new();
@@ -260,7 +268,7 @@ fn inspect(
                         instruction,
                         stage.runtime.effective_shell(),
                         stage.runtime.pip,
-                        upgrade_mode,
+                        policies,
                         shell_parser,
                     ));
                 }

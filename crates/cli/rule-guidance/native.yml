@@ -911,6 +911,9 @@ dockerfile-apt-install-recommends-implicit: >-
 dockerfile-apt-package-lists-retained: >-
   Delete the package lists after the final apt-get update in the same RUN,
   or use a build cache mount covering /var/lib/apt/lists.
+dockerfile-apt-package-archives-retained: >-
+  Clean downloaded APT archives after the last package operation in the same
+  RUN, or mount the archive directory outside the image layer.
 dockerfile-dnf-cache-retained: >-
   Run dnf clean all after the last cache-producing DNF operation in the same
   RUN, or use a build cache mount covering the DNF cache directory.
@@ -2058,6 +2061,9 @@ semgrep-config-missing-pattern-list-separator: >-
 dockerfile-zypper-metadata-cache-retained: >-
   Clear Zypper metadata with zypper clean --all after the final explicit
   refresh in the same RUN, or mount the metadata cache outside the layer.
+dockerfile-zypper-package-archives-retained: >-
+  Clean downloaded packages after the last Zypper download in the same RUN,
+  or mount the package archive directory outside the image layer.
 terraform-aws-cloudwatch-log-group-retention-unbounded: >-
   Set a finite retention_in_days when CloudWatch log events should expire
   after the period set by your retention policy.
