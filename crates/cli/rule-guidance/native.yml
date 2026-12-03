@@ -657,6 +657,9 @@ typescript-json-cast-without-validation: >-
   When fetching a Profile, treat response.json() as unknown and validate its required
   fields with a runtime schema or a type guard before returning it. A TypeScript
   assertion has no effect on the server payload.
+react-url-input-to-link-href: >-
+  Use a fixed URL scheme or parse the candidate URL and check its protocol
+  against an explicit list before binding it to href.
 react-jwt-decoded-route-guard: >-
   Base the browser route decision on verified session state from the server,
   and enforce authorization on the server for every protected operation.

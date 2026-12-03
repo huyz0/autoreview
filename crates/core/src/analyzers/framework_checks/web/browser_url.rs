@@ -66,6 +66,19 @@ impl<'a, 'tree, 'source> BrowserUrl<'a, 'tree, 'source> {
         )
     }
 
+    // Raw location.search, hash and href have browser-provided structure.
+    // A query lookup can instead yield an arbitrary complete string.
+    pub fn query_lookup(&self, node: Node<'tree>, fuel: usize) -> Option<Node<'tree>> {
+        let mut args = string_flow::meaningful_children(node.child_by_field_name("arguments")?);
+        if args.next()?.kind() == "spread_element" || args.next().is_some() {
+            return None;
+        }
+        let (receiver, "get") = self.member(node.child_by_field_name("function")?)? else {
+            return None;
+        };
+        self.query_source(receiver, fuel).map(|_| node)
+    }
+
     fn source_expression(&self, node: Node<'tree>, fuel: usize) -> Option<Node<'tree>> {
         if node.kind() == "ternary_expression" {
             return ["consequence", "alternative"]
