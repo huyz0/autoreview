@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use autoreview_langsupport::{language_for_path, parser_for};
 use autoreview_schema::artifact_config::ArtifactChecksConfig;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 use tree_sitter::{Node, Parser};
@@ -190,6 +191,14 @@ pub fn run_with_config(
             .parse(&source, None)
             .filter(|tree| !tree.root_node().has_error())
         else {
+            // A source module can share a Dockerfile-style basename, as in dockerfile.rs.
+            if language_for_path(Path::new(path))
+                .and_then(parser_for)
+                .and_then(|mut parser| parser.parse(&source, None))
+                .is_some_and(|tree| !tree.root_node().has_error())
+            {
+                continue;
+            }
             review.coverage.push(AnalysisCoverageIssue {
                 analyzer: TOOL.into(),
                 reason: "parse_failed".into(),
@@ -1152,7 +1161,9 @@ FROM --platform=$BUILDPLATFORM \
     fn unparseable_containerfile_reports_incomplete_coverage() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("app.Containerfile"), "FROM\n").unwrap();
-        let review = run(dir.path(), &["app.Containerfile".into()], false).unwrap();
+        std::fs::write(dir.path().join("dockerfile.rs"), "fn dockerfile() {}\n").unwrap();
+        let review = run(dir.path(), &["app.Containerfile".into(), "dockerfile.rs".into()], false)
+            .unwrap();
         assert!(review.findings.is_empty());
         assert_eq!(review.coverage.len(), 1);
         assert_eq!(review.coverage[0].reason, "parse_failed");
