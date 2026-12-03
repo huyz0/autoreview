@@ -9,6 +9,7 @@ const FAMILY_SOURCES: &[&str] = &[
     "rule-families/extended.yml",
     "rule-families/metrics.yml",
     "rule-families/contracts.yml",
+    "rule-families/smells.yml",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -91,6 +92,11 @@ fn write_variant(
         "Rust" => "rust",
         "Python" => "python",
         "Ruby" => "ruby",
+        "Php" => "php",
+        "C" => "c",
+        "CSharp" => "csharp",
+        "Elixir" => "elixir",
+        "Solidity" => "solidity",
         _ => return Err(format!("unsupported language {language} in {name}").into()),
     };
     // Migrated families keep the IDs shipped by their standalone rules.

@@ -1,0 +1,4 @@
+try:
+    work()
+finally:
+    pass

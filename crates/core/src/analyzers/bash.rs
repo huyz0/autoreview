@@ -124,7 +124,7 @@ pub fn run(
     Ok((findings, coverage))
 }
 
-fn other_interpreter(source: &str) -> bool {
+pub(super) fn other_interpreter(source: &str) -> bool {
     let Some(shebang) = source
         .lines()
         .next()

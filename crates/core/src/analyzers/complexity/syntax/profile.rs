@@ -1,0 +1,201 @@
+use super::{Language, SyntaxLanguage};
+
+pub(super) struct Profile {
+    pub(super) functions: &'static [&'static str],
+    pub(super) closures: &'static [&'static str],
+    pub(super) owners: &'static [&'static str],
+    pub(super) controls: &'static [&'static str],
+    pub(super) alternatives: &'static [&'static str],
+    pub(super) returns: &'static [&'static str],
+}
+
+impl Profile {
+    const EMPTY: Self = Self {
+        functions: &[],
+        closures: &[],
+        owners: &[],
+        controls: &[],
+        alternatives: &[],
+        returns: &[],
+    };
+}
+
+pub(super) fn profile(language: SyntaxLanguage) -> Profile {
+    use Language::*;
+    use SyntaxLanguage::*;
+    match language {
+        Source(Python) => Profile {
+            functions: &["function_definition"],
+            closures: &["lambda"],
+            owners: &["class_definition"],
+            controls: &[
+                "if_statement",
+                "conditional_expression",
+                "for_statement",
+                "while_statement",
+                "except_clause",
+                "match_statement",
+                "for_in_clause",
+                "if_clause",
+            ],
+            alternatives: &["elif_clause", "case_clause"],
+            returns: &["return_statement"],
+        },
+        Source(Ruby) => Profile {
+            functions: &["method", "singleton_method"],
+            closures: &["lambda", "block", "do_block"],
+            owners: &["class", "module", "singleton_class"],
+            controls: &[
+                "if",
+                "unless",
+                "if_modifier",
+                "unless_modifier",
+                "conditional",
+                "while",
+                "until",
+                "while_modifier",
+                "until_modifier",
+                "for",
+                "rescue",
+                "rescue_modifier",
+                "case",
+                "case_match",
+            ],
+            alternatives: &["elsif", "when", "in_clause"],
+            returns: &["return"],
+        },
+        Source(Php) => Profile {
+            functions: &["function_definition", "method_declaration"],
+            closures: &["anonymous_function", "arrow_function"],
+            owners: &[
+                "class_declaration",
+                "trait_declaration",
+                "enum_declaration",
+                "anonymous_class",
+                "interface_declaration",
+            ],
+            controls: &[
+                "if_statement",
+                "conditional_expression",
+                "for_statement",
+                "foreach_statement",
+                "while_statement",
+                "do_statement",
+                "catch_clause",
+                "switch_statement",
+                "match_expression",
+            ],
+            alternatives: &[
+                "else_if_clause",
+                "case_statement",
+                "match_conditional_expression",
+            ],
+            returns: &["return_statement"],
+        },
+        Source(CSharp) => Profile {
+            functions: &[
+                "method_declaration",
+                "constructor_declaration",
+                "local_function_statement",
+                "operator_declaration",
+                "conversion_operator_declaration",
+            ],
+            closures: &["lambda_expression", "anonymous_method_expression"],
+            owners: &[
+                "class_declaration",
+                "record_declaration",
+                "struct_declaration",
+                "interface_declaration",
+            ],
+            controls: &[
+                "if_statement",
+                "conditional_expression",
+                "for_statement",
+                "foreach_statement",
+                "while_statement",
+                "do_statement",
+                "catch_clause",
+                "switch_statement",
+                "switch_expression",
+            ],
+            alternatives: &["switch_section", "switch_expression_arm"],
+            returns: &["return_statement"],
+        },
+        Source(C) => Profile {
+            functions: &["function_definition"],
+            closures: &[],
+            owners: &[],
+            controls: &[
+                "if_statement",
+                "conditional_expression",
+                "for_statement",
+                "while_statement",
+                "do_statement",
+                "switch_statement",
+            ],
+            alternatives: &["case_statement"],
+            returns: &["return_statement"],
+        },
+        Source(Solidity) => Profile {
+            functions: &[
+                "function_definition",
+                "constructor_definition",
+                "modifier_definition",
+                "fallback_receive_definition",
+            ],
+            closures: &["yul_function_definition"],
+            owners: &[
+                "contract_declaration",
+                "library_declaration",
+                "interface_declaration",
+            ],
+            controls: &[
+                "if_statement",
+                "ternary_expression",
+                "for_statement",
+                "while_statement",
+                "do_while_statement",
+                "catch_clause",
+            ],
+            alternatives: &[],
+            returns: &["return_statement"],
+        },
+        Source(Ocaml) => Profile {
+            functions: &["let_binding", "method_definition"],
+            closures: &["fun_expression", "function_expression"],
+            owners: &["class_binding", "object_expression"],
+            controls: &[
+                "if_expression",
+                "for_expression",
+                "while_expression",
+                "match_expression",
+                "try_expression",
+            ],
+            alternatives: &["match_case"],
+            returns: &[],
+        },
+        Source(Elixir) => Profile {
+            functions: &[],
+            closures: &["anonymous_function"],
+            owners: &[],
+            controls: &[],
+            alternatives: &[],
+            returns: &[],
+        },
+        Bash => Profile {
+            functions: &["function_definition"],
+            closures: &["subshell", "command_substitution"],
+            owners: &[],
+            controls: &[
+                "if_statement",
+                "for_statement",
+                "c_style_for_statement",
+                "while_statement",
+                "case_statement",
+            ],
+            alternatives: &["elif_clause", "case_item"],
+            returns: &[],
+        },
+        Source(_) => Profile::EMPTY,
+    }
+}
