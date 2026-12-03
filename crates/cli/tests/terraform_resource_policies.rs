@@ -467,6 +467,61 @@ resource "aws_s3_object" "inherited" {}
     assert_eq!(matches, [1, 8]);
 }
 
+#[test]
+fn gcp_logging_policy_honors_supported_modes_and_coexists_with_bucket_versioning() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    gcpStorageVersioning: ["prod/**/*.tf"]
+    gcpLogging:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+"#;
+    let hcl = r#"resource "google_storage_bucket" "no_logs_or_versioning" {}
+resource "google_storage_bucket" "logging_with_reference" {
+  versioning { enabled = true }
+  logging { log_bucket = google_storage_bucket.logs.name }
+}
+resource "google_container_cluster" "managed_visibility" { enable_autopilot = true }
+resource "google_container_cluster" "unknown_mode" { enable_autopilot = var.mode }
+resource "google_container_cluster" "standard" { enable_autopilot = false }
+resource "google_compute_subnetwork" "proxy" { purpose = "REGIONAL_MANAGED_PROXY" }
+resource "google_compute_subnetwork" "default" {}
+"#;
+    let json = r#"{"resource":{"google_data_fusion_instance":{
+  "enabled":{"enable_stackdriver_logging":true},
+  "disabled":{"enable_stackdriver_logging":false}
+}}}"#;
+    let report = review(
+        config,
+        &[
+            ("prod/logging.tf", hcl),
+            ("dev/logging.tf", hcl),
+            ("prod/data.tf.json", json),
+        ],
+    );
+    assert!(report.analysis_coverage.is_empty());
+    let mut logging = Vec::new();
+    let mut versioning = Vec::new();
+    for finding in report.findings {
+        let location = (finding.location.path, finding.location.range.start_line);
+        match finding.source.rule_id.as_deref() {
+            Some("terraform-gcp-logging-policy") => logging.push(location),
+            Some("terraform-gcp-storage-bucket-versioning-required") => versioning.push(location),
+            _ => {}
+        }
+    }
+    logging.sort_unstable();
+    assert_eq!(
+        logging,
+        [
+            ("prod/data.tf.json".into(), 3),
+            ("prod/logging.tf".into(), 1),
+            ("prod/logging.tf".into(), 8),
+            ("prod/logging.tf".into(), 10),
+        ]
+    );
+    assert_eq!(versioning, [("prod/logging.tf".into(), 1)]);
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);
