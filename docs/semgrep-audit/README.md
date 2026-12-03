@@ -71,3 +71,22 @@ The ledger adds 226 decisions across AI best practices, package managers,
 WordPress, Semgrep authoring, and Rails. Most replay observations for existing
 rules are attributed to the published base `5fdd603`. No Semgrep engine or live
 model review was used.
+
+## Third checkpoint
+
+Detector source verified at `794162c2910c83228aa867e1f1a7e5e1282801b4`.
+The Semgrep authoring analyzer checks recognizable declarations before attempting
+formula analysis. The pinned blank message at line 14 and fused pattern-list
+separator at line 11 reported their exact native IDs. The valid sibling and both
+repaired fixtures stayed quiet. The first two checkpoints' six exact-ID rule
+replays also passed. Use
+`python3 docs/semgrep-audit/replay-semgrep-declarations.py <test-built-cli> <pinned-semgrep-checkout>`
+for the two declaration rules.
+
+Full offline conformance passed with 2,107 successful tests and the same
+exclusions as the preceding checkpoint. The test-built CLI SHA-256 was
+`64f7043aeff475e677a15d9c705ac303cef63affc6c59b97d2e0a5f901b02828`.
+The ledger records 172 further decisions across Dockerfiles, NGINX, PHP language
+rules, Ruby language and JWT rules, and Express. It also updates the two
+previous authoring gaps. Baseline fixture code was analyzed statically and
+upstream marker expectations came from the pin.
