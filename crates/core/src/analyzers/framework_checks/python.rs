@@ -7,6 +7,7 @@ mod cache;
 mod callable_usage;
 mod calls;
 mod conditions;
+mod compatibility;
 mod cors;
 mod credentials;
 mod crypto;
@@ -574,6 +575,7 @@ pub(super) const RULES: &[&Rule] = &[
     &cache::ONE_SHOT_CACHE,
     &files::WRITE_READ_ONLY,
     &files::EXPLICIT_TEXT_ENCODING,
+    &compatibility::RULE,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
     &socket_close::RULE,
@@ -666,6 +668,8 @@ pub(super) const DASK_ENCRYPTION_POLICY_ID: &str = dask::ENCRYPTION_DISABLED.id;
 pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecurityEncryption";
 pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.id;
 pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
+pub(super) const LIBRARY_VERSION_POLICY_ID: &str = compatibility::RULE.id;
+pub(super) const LIBRARY_VERSION_POLICY_SETTING: &str = "artifactChecks.pythonMinimumVersion";
 
 pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
     django_fields::policy_setting(id)
@@ -749,6 +753,9 @@ fn inspect_with_config(
     .into_iter()
     .any(|module| source.contains(module));
     let mut findings = Vec::new();
+    if let Some(minimum) = config.python_minimum_version.filter(|_| executable) {
+        compatibility::inspect(&file, root, minimum, &mut findings);
+    }
     if executable {
         django_urls::inspect(&file, root, &mut findings);
         findings.extend(django_settings::inspect_templates(&file, root));
