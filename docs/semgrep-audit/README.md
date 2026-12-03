@@ -960,3 +960,34 @@ Clippy. Three live API tests were skipped and the existing historical replay
 stayed ignored. The test-built CLI verified 14 scoped Google Cloud hits, 16
 scoped Azure access hits, independent clean and policy-off controls, the
 .NET exact lines, and the App Service and Dockerfile regression suites.
+
+### AWS network declarations
+
+Use `artifactChecks.terraformPolicies.awsNetworkRequirements` to select
+the deployment paths and applicable resource types for cross-zone load
+balancing, public IPv4 association, security group descriptions, subnet
+public IPv4 defaults, and Transfer Family public endpoints. The
+[exact replay](aws-network-requirements-receipt.json) records 35 scoped hits,
+including all 23 pinned declaration positives. Policy-off, path-excluded,
+and resource-excluded controls stay quiet. Network ACL policy still needs
+subnet association, protocol, address family, and rule-priority evidence.
+
+### Bun and Poetry dependency cooldowns
+
+Set `artifactChecks.dependencyReleaseAge.bunMinimumDays` or
+`poetryMinimumDays` to a positive number of days. The policy checks the
+root configuration of a supported project, converting the Bun threshold
+to seconds. The existing explicit-zero checks remain automatic. The
+[exact replay](package-release-age-receipt.json) records omissions, short
+values, wrong types, a valid threshold, older versions, and policy-off
+behavior. Audited results describe the local declarations. Global settings,
+environment overrides, and registry upload metadata require separate evidence.
+
+### Effective React localization values
+
+The [exact replay](react-ui-correctness-receipt.json) preserves the pinned
+localization hits and verifies stable aliases, fallback arrays, effective
+Material UI labels, and the supported Notistack message APIs. The check
+uses the last reliably resolved JSX label. A later spread with unknown
+contents prevents a finding on an earlier label. The separate React state
+and prop-forwarding cases document their remaining constraints.

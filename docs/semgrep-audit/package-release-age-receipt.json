@@ -1,6 +1,6 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "9ca717b294a2403151d85e1e00dfdbb577f8ee4c",
+  "detector_commit": "6beb372547ec09196ce104729fa81980c85f84a2",
   "baseline": false,
   "projects": {
     "bun": {
@@ -14,14 +14,14 @@
         {
           "case": "pinned document 1",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "fb41b4fd18b803a496a7a79f861b635ca7f8490c",
+          "fixture_commit": "b056c915c4a8ae37c326ffbfe9377f8a39fa9f06",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 1",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "f7316c4af44df6e88cde058337b77554054342cc",
+          "fixture_commit": "81c2722ea8fadb575fb9e262996b99ab0a879808",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -34,42 +34,42 @@
         {
           "case": "pinned document 2",
           "upstream_marker": "# ok: bun-missing-minimum-release-age",
-          "fixture_commit": "bd246d53236e8b5c7ed735a13b5e45ffa38a9571",
+          "fixture_commit": "ead435359a2daed09f810f930beef2b690038e4a",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 2",
           "upstream_marker": "# ok: bun-missing-minimum-release-age",
-          "fixture_commit": "e03b7f3a9c914e60312b7219d7b6411f0a6c7b8e",
+          "fixture_commit": "41e71b5e732fc8f23599b1305601a664232f1b07",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 3",
           "upstream_marker": "# ok: bun-missing-minimum-release-age",
-          "fixture_commit": "ad88989036622183816d662419c79d474373de86",
+          "fixture_commit": "7ff5fb60305a31fdddcacd84d9001be745342ccc",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 3",
           "upstream_marker": "# ok: bun-missing-minimum-release-age",
-          "fixture_commit": "ce5cdda41d8160adb77696777b9575529f623440",
+          "fixture_commit": "8ea57962d41cca888b6f35159c8bbd50684ec03b",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 4",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "50b8415058ccf1708740d9f198aa77ce6a581648",
+          "fixture_commit": "d2e80893e29306da300e16212fd265c31037f1ca",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 4",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "61817f87f19f812aaca9cf0c1aeb31c4fb956390",
+          "fixture_commit": "58fe3732562e4fc16a4a5b2e885ff2dedf4212c6",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -82,7 +82,7 @@
         {
           "case": "pinned document 5",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "78b3daf92f8551907ddfc779ad7b71342b606f86",
+          "fixture_commit": "069216643dfbed3766ba837cf402442d09d2eb12",
           "minimum_days": null,
           "exact_native_hits": [
             [
@@ -95,7 +95,7 @@
         {
           "case": "pinned document 5",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "8a0149eef27c3fd7cc19293545e4c21dbd2600a0",
+          "fixture_commit": "075de12ca84e785e88e31c7ed75f33e3f10ab840",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -108,14 +108,14 @@
         {
           "case": "pinned document 6",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "acbcbb711a22ba6ba08746a9c98ebc636a869abd",
+          "fixture_commit": "5d2f00c2f077b714815e07b766563541fc3e28af",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 6",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "c9b53f4e25365786b3a13c6f4706bbbe61de270b",
+          "fixture_commit": "ac0f4b2463eafc8ede21a9d97f7b0025cced1328",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -128,42 +128,42 @@
         {
           "case": "pinned document 7",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "cb74ef44574ab0bb51d08bef8ea4cf3c60c0d057",
+          "fixture_commit": "af45bf3c31fd4442be28cf8fe53a7e6df18f3421",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 7",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "bdc8a97c14a99ca4d199e5d1820699a6fe87f164",
+          "fixture_commit": "c66156a2b5085fe5211c733ebee2bce404f80884",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 8",
           "upstream_marker": "# ok: bun-missing-minimum-release-age",
-          "fixture_commit": "dca613e53e4f718870d29fe1d7e5763fa2f18114",
+          "fixture_commit": "c3c036467f43afb098677b795200e8ce66417a0c",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 8",
           "upstream_marker": "# ok: bun-missing-minimum-release-age",
-          "fixture_commit": "f9fbe12af173fe7e91f4252304cc1615f7ca8764",
+          "fixture_commit": "6985b3927d4d77022def190ff9de67553ce9e899",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 9",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "de5b21fd8a685a3428e6a6a3a5ef3ee01a704049",
+          "fixture_commit": "876f805f6005df972cddd21d660f6bc5a3a7d893",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 9",
           "upstream_marker": "# ruleid: bun-missing-minimum-release-age",
-          "fixture_commit": "456d04d91ba0c43b7ae53bdc4d82f1990be9ee7d",
+          "fixture_commit": "90f9bee8bcfd8cbfb3275bac97b1cf6dec89fa72",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -176,14 +176,14 @@
         {
           "case": "inline config",
           "upstream_marker": null,
-          "fixture_commit": "c7b3472f697410f97e78a03afdd57de67dd3153d",
+          "fixture_commit": "3da9626dbd6e75683322a384c285679a62fcb8d2",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "inline config",
           "upstream_marker": null,
-          "fixture_commit": "788c1d852ba4e8a76f1b560389429f9681f940ad",
+          "fixture_commit": "9b5abcadfa5d01c1b48c7227f8960c195f4e70e8",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -196,42 +196,42 @@
         {
           "case": "typed boundary",
           "upstream_marker": null,
-          "fixture_commit": "fa188969ff0080e7a7c001bc90c36ee130e96986",
+          "fixture_commit": "0e03e459220c39395f26ec7040676f2443e04dc3",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "typed boundary",
           "upstream_marker": null,
-          "fixture_commit": "c40821f08cf913f00054c9aaf216a602aae20cbf",
+          "fixture_commit": "c686b9e8390eb64e0d8fbac9438a58dbb1720474",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "older package manager",
           "upstream_marker": null,
-          "fixture_commit": "59ebbedbd199cbc052c8e678a110f90615adc406",
+          "fixture_commit": "3e81a1e7719cf89a0580c3b03d7a2cc1dccd201a",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "older package manager",
           "upstream_marker": null,
-          "fixture_commit": "20d40f25a93d491d3bd1e9c2160ee74adf35c626",
+          "fixture_commit": "99f5c06e8abe2108eb4189dc1c6d0582ac31dfb1",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "unrelated section",
           "upstream_marker": null,
-          "fixture_commit": "75664b57d4d04b949066b0a1a569c410873b1d19",
+          "fixture_commit": "d50cff857481007690c39480aa217f78cd96177c",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "unrelated section",
           "upstream_marker": null,
-          "fixture_commit": "7f85b8c570ca41ea44768c0e5778faba8988c901",
+          "fixture_commit": "faf5444a37db75ace13410f22cb233b250762baf",
           "minimum_days": 7,
           "exact_native_hits": []
         }
@@ -248,14 +248,14 @@
         {
           "case": "pinned document 1",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "7dc4e2046be6e7d3aed8f73771d63b1019d37c9f",
+          "fixture_commit": "37ccd07a923d5024405645faec40088ecbb2f15d",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 1",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "883b1541db2a72095f6ade7729e75b8ff194c24e",
+          "fixture_commit": "3ab7e1b3fdade040107c245d144f2febf945da4d",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -268,7 +268,7 @@
         {
           "case": "pinned document 2",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "12d0a65ef1ab4caef255f02918524895f43803bc",
+          "fixture_commit": "a39fd71f75b8b12db0792138c7b27344e0ff2c9a",
           "minimum_days": null,
           "exact_native_hits": [
             [
@@ -281,7 +281,7 @@
         {
           "case": "pinned document 2",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "291cc107ec3062f49ef64c8fd8ac2788f34c73b0",
+          "fixture_commit": "b0bf14d3a4977b8c4f0424b14ede27c29e5fe099",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -294,14 +294,14 @@
         {
           "case": "pinned document 3",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "3974c4984caca53b317a80fc33dd8fd3e8795a4a",
+          "fixture_commit": "55e32e2c951c5edc00ebdcca208ca44d406bc638",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 3",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "80935b64aad68b17368930c02cfb5eb24ce6bca5",
+          "fixture_commit": "ea214975c52eb4e20244bd53a4161b81b26d38cf",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -314,70 +314,70 @@
         {
           "case": "pinned document 4",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "733f108e3887381405caf695848a0041ea957af3",
+          "fixture_commit": "3bdecb88d714f243f185d7f654c460f83f38f869",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 4",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "7d72d05ab41fa717b8744d03e3214be2d31af682",
+          "fixture_commit": "87a5624ff29577de823dbadac3a656ef3205e983",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 5",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "cd2bef5846dd4ab2415650955e55ae3c0013f125",
+          "fixture_commit": "bd7cd2a53bb8c03cef294ef7759a4244cddfd77e",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 5",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "03cd9fd90cd63d2a01541a552884ac77a54e8c5e",
+          "fixture_commit": "f371739941a15b222099933100b9a63d12b70e60",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 6",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "333eed6f9135426d69484d92c83cbb317ea0d7cf",
+          "fixture_commit": "765aa22e1cbdf3bb19504b47004c529c5e463d8c",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 6",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "668a5f9b12fe2cd6079485492c6020cdc8960575",
+          "fixture_commit": "d3da853139de8204f9b52df1f8682b295a901482",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 7",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "a7c8b215d58fe3fca6a1cfe697f9491a130f42c7",
+          "fixture_commit": "e23ef04cf6b084a76b5f69755b17df6de4931744",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 7",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "c01cbc612768570a47cb92619eec34bfb429d48e",
+          "fixture_commit": "7197ecd1a303eed7bdfe95620f9951ffea30618f",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 8",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "dc32d95834003382867a76afe7155557bf3fd983",
+          "fixture_commit": "20222dd71a4db055321f2a59fd8af8f6cec8b383",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 8",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "84b848d94cc233333552ba8bca87626c1f068cf3",
+          "fixture_commit": "d2995617bc1e14c1311a9a1a4e550d92ca9085fa",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -390,14 +390,14 @@
         {
           "case": "pinned document 9",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "a91a5279c4a2ceab322696a44298814e2e3113a5",
+          "fixture_commit": "89d3c1549270f45a2a3ae45a1739e8d405f1bb03",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 9",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "9b619508be9dde1c048e73b5c4a0cdf9219d2e2c",
+          "fixture_commit": "89d76992b729887d456c58c1e58cdacc8ce3b85c",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -410,14 +410,14 @@
         {
           "case": "pinned document 10",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "b6adc361c80ff3421d05a17e8064cef972e7ffcc",
+          "fixture_commit": "72ac76cfaa24867e5f450a75fa38c40e0eedabe5",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 10",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "46a9dc0387e8c942a217f6bbd21beea5ccc2bb69",
+          "fixture_commit": "6812c20bc2e8dbd795f19d70fc921a0c36e2e2f3",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -430,28 +430,28 @@
         {
           "case": "pinned document 11",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "58dc133a6b105ef1410b3fe5fc8237a0738e9fc7",
+          "fixture_commit": "1d586032570b0df6763daf0c83f2fd8b0f7874ad",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 11",
           "upstream_marker": "# ok: poetry-missing-solver-min-release-age",
-          "fixture_commit": "ac9c30bae2351353b1dc8bed6b7f425cd581a536",
+          "fixture_commit": "79a955a9d8c3ad8d65166065943442766fa854fe",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 12",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "a4b153b4b6b4dce30926450e5302e6750bc56f8f",
+          "fixture_commit": "838a00c3597638ec93e6209f1ed37fe772b9f027",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 12",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "77fbe0cfd9dff96123359b4fc08ee60892f64b49",
+          "fixture_commit": "0b65c97a05510b971e82f71cfb7602ef628674aa",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -464,14 +464,14 @@
         {
           "case": "pinned document 13",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "7f5f6f7bde93dcdfdfc90d9c36ed7e7d81c4187a",
+          "fixture_commit": "b24f2cbc36628435d522e4d6a7592b11dd17303d",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "pinned document 13",
           "upstream_marker": "# ruleid: poetry-missing-solver-min-release-age",
-          "fixture_commit": "a931d9df7bf771c5d5b27e7d21493e9d344f7af3",
+          "fixture_commit": "0bb78378f5d4b207ac51b25672ec3526ae62de9a",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -484,14 +484,14 @@
         {
           "case": "inline config",
           "upstream_marker": null,
-          "fixture_commit": "edaf1e7dd836b8d9f0b2513a924e31856d39392e",
+          "fixture_commit": "c006acc389996253ba24b3a1fb8b1fbe6834110a",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "inline config",
           "upstream_marker": null,
-          "fixture_commit": "3709dbe9683de54125219b1d8cac357b3c698cab",
+          "fixture_commit": "3091a8b074dbca53efb5bc184d328e00e9b16721",
           "minimum_days": 7,
           "exact_native_hits": [
             [
@@ -504,47 +504,47 @@
         {
           "case": "typed boundary",
           "upstream_marker": null,
-          "fixture_commit": "ca4f1888746d9ad04cd98e771eecbd5595655db2",
+          "fixture_commit": "6a6c6e97a160f78095f993be22d0f56475fbb75b",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "typed boundary",
           "upstream_marker": null,
-          "fixture_commit": "90eb44889cd704dccee4f3852f6b71b4cb2c20f0",
+          "fixture_commit": "f0520c797ceb417a78cced1da7d8c74cbc3a767c",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "older package manager",
           "upstream_marker": null,
-          "fixture_commit": "a36917d5119e9faf1075984a9d5354171be8b0b6",
+          "fixture_commit": "35e81aaf92691bdebff88910547357aa0478af22",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "older package manager",
           "upstream_marker": null,
-          "fixture_commit": "61fb9400a1858a0b91c787c9985501928c850094",
+          "fixture_commit": "bb254a2fd7d01a08b25b2fe1fbda88ac9570ae84",
           "minimum_days": 7,
           "exact_native_hits": []
         },
         {
           "case": "unrelated section",
           "upstream_marker": null,
-          "fixture_commit": "cad6a76a22af7a99addeaeb0fe33b9d49eb04566",
+          "fixture_commit": "abf4bd3db53ddda57d96f0fcf70556d9e6dd8227",
           "minimum_days": null,
           "exact_native_hits": []
         },
         {
           "case": "unrelated section",
           "upstream_marker": null,
-          "fixture_commit": "5f3a98f5267e498cac194167307023234f267a3a",
+          "fixture_commit": "abf3db2d836a35ffa14c6883446c395b073ccd78",
           "minimum_days": 7,
           "exact_native_hits": []
         }
       ]
     }
   },
-  "cli_sha256": "e34dc499f0594107791f57b51a931ff4003b68a1be48a96c9363ef29f7ece64f"
+  "cli_sha256": "d321d59f193b0c0ba7f1c38dba9bf5d63b1364102affd8023373e9b59c23804c"
 }
