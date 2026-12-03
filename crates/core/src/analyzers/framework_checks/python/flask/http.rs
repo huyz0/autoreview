@@ -1,6 +1,7 @@
 use tree_sitter::Node;
 
 use super::super::arguments::{argument_at, plain_string, static_value, Argument};
+use super::super::cors::has_literal_origin_member;
 use super::super::{children, text, unparenthesized};
 use super::{
     app_origin, call_origin, imported, report, static_bool, AgentFinding, PythonBindings, Rule,
@@ -170,14 +171,8 @@ impl<'t> CorsOptions<'t> {
         };
         let (origin, mut declarations) = static_value(&file.bindings, origins);
         let wildcard = |site| matches!(plain_string(site, file.source), Some("*" | ".*"));
-        let has_wildcard = wildcard(origin)
-            || (matches!(origin.kind(), "list" | "tuple" | "set")
-                && (origin == unparenthesized(origins)
-                    || file
-                        .bindings
-                        .private_expression(origins, origins.end_byte())
-                        == Some(origin))
-                && children(origin).any(wildcard));
+        let has_wildcard =
+            wildcard(origin) || has_literal_origin_member(file, origins, origin, wildcard);
         if !has_wildcard {
             return None;
         }

@@ -5361,3 +5361,38 @@ func test(t interface{}) {
         );
     }
 }
+
+#[test]
+fn asgi_cors_requires_a_known_app_middleware_and_literal_wildcard_origin() {
+    let source = r#"from fastapi import FastAPI as API
+from fastapi.middleware.cors import CORSMiddleware as FastCORS
+from starlette.applications import Starlette
+from starlette.middleware.cors import CORSMiddleware
+app = API()
+starlette = Starlette()
+public = ["*"]
+app.add_middleware(FastCORS, allow_origins=public)
+starlette.add_middleware(middleware_class=CORSMiddleware, allow_origins=("https://example.org", "*"))
+app.add_middleware(FastCORS, allow_origins=["https://example.org"], allow_headers=["*"])
+app.add_middleware(FastCORS, allow_origin_regex=".*")
+app.add_middleware(FastCORS, allow_origins=configured_origins())
+app.add_middleware(FastCORS, allow_origins=["*"], **settings)
+other.add_middleware(FastCORS, allow_origins=["*"])
+app.add_middleware(OtherMiddleware, allow_origins=["*"])
+def setup(app, FastCORS):
+    app.add_middleware(FastCORS, allow_origins=["*"])
+def configure():
+    origins = ["*"]
+    origins.clear()
+    app.add_middleware(FastCORS, allow_origins=origins)
+"#;
+    let findings = scan(&[("application.py", source)], &["application.py"]);
+    let lines: Vec<_> = findings
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("python-asgi-cors-wildcard-origins")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(lines, [8, 9]);
+}
