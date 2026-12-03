@@ -177,10 +177,10 @@ def main():
         "cli_sha256": cli_digest,
         "pinned_fixtures": PINNED,
         "semantic_differences": [
-            "Both pinned set calls use an invalid number of positional arguments. "
-            "The adapted fixture passes one iterable and repeats an entire tuple.",
-            "Pinned equality class declarations are clean until a proven instance "
-            "is used in a builtin hash call.",
+            ("Both pinned set calls use an invalid number of positional arguments. "
+             "The adapted fixture passes one iterable and repeats an entire tuple."),
+            ("Pinned equality class declarations are clean until a proven instance "
+             "is used in a builtin hash call."),
             "The pinned direct base method collision is conditional on repository policy.",
         ],
         "clean_controls": {
