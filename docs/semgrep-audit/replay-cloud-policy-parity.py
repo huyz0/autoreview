@@ -102,6 +102,86 @@ APP_SERVICE_LOGGING_FIXTURES = {
 }
 
 
+APP_SERVICE_REQUIREMENT_FIXTURES = {
+    "azure/security/appservice/appservice-enable-http2": ("azurerm_app_service", "http2", [18, 23]),
+    "azure/security/functionapp/functionapp-enable-http2": ("azurerm_function_app", "http2", [19, 24]),
+    "azure/best-practice/azure-appservice-https-20-enabled": ("azurerm_app_service", "http2", [3]),
+    "azure/best-practice/azure-functionapp-http-version-latest": ("azurerm_function_app", "http2", [3, 24]),
+    "azure/security/appservice/appservice-require-client-cert": ("azurerm_app_service", "clientCertificate", [19, 23]),
+    "azure/security/appservice/azure-appservice-client-certificate": ("azurerm_app_service", "clientCertificate", [3]),
+    "azure/security/appservice/appservice-account-identity-registered": ("azurerm_app_service", "managedIdentity", [48]),
+    "azure/security/appservice/appservice-authentication-enabled": ("azurerm_app_service", "platformAuthentication", [13, 29]),
+    "azure/security/functionapp/functionapp-authentication-enabled": ("azurerm_function_app", "platformAuthentication", [13, 29]),
+}
+
+
+APP_SERVICE_REQUIREMENT_CHECKS = ["http2", "clientCertificate", "managedIdentity", "platformAuthentication"]
+
+
+def app_service_requirement_controls(repo):
+    web_app = "prod/requirements-clean-web.tf"
+    (repo / web_app).write_text('''resource "azurerm_windows_web_app" "private_portal" {
+  name                = "example-private-portal"
+  resource_group_name = "example-rg"
+  location            = "West Europe"
+  service_plan_id     = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/example-rg/providers/Microsoft.Web/serverFarms/example-web"
+  https_only          = true
+  client_certificate_enabled = true
+  client_certificate_mode    = "Required"
+
+  site_config { http2_enabled = true }
+
+  identity {
+    type = "UserAssigned"
+    identity_ids = [
+      "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/example-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/example-app"
+    ]
+  }
+
+  auth_settings_v2 {
+    auth_enabled           = true
+    require_authentication = true
+    unauthenticated_action = "Return401"
+
+    active_directory_v2 {
+      client_id            = "00000000-0000-0000-0000-000000000002"
+      tenant_auth_endpoint = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0/"
+    }
+
+    login {}
+  }
+}
+''')
+    function_app = "prod/requirements-clean-function.tf.json"
+    (repo / function_app).write_text(json.dumps({
+        "variable": {"storage_key": {"type": "string", "sensitive": True}},
+        "resource": {"azurerm_linux_function_app": {"private_worker": {
+            "name": "example-private-worker",
+            "resource_group_name": "example-rg",
+            "location": "West Europe",
+            "service_plan_id": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/example-rg/providers/Microsoft.Web/serverFarms/example-functions",
+            "storage_account_name": "examplefuncstore",
+            "storage_account_access_key": "${var.storage_key}",
+            "functions_extension_version": "~4",
+            "https_only": True,
+            "client_certificate_enabled": True,
+            "client_certificate_mode": "Required",
+            "site_config": {"http2_enabled": True},
+            "identity": {"type": "SystemAssigned"},
+            "auth_settings": {
+                "enabled": True,
+                "default_provider": "AzureActiveDirectory",
+                "unauthenticated_client_action": "RedirectToLoginPage",
+                "active_directory": {"client_id": "00000000-0000-0000-0000-000000000002"},
+            },
+        }}},
+    }, indent=2) + "\n")
+    return [
+        {"paths": [web_app], "resourceTypes": ["azurerm_windows_web_app"], "checks": APP_SERVICE_REQUIREMENT_CHECKS},
+        {"paths": [function_app], "resourceTypes": ["azurerm_linux_function_app"], "checks": APP_SERVICE_REQUIREMENT_CHECKS},
+    ]
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "-C", root, "-c", "user.name=Fixture replay",
@@ -120,6 +200,9 @@ def fixture_cases(family):
     elif family == "azure-app-service-logging":
         for upstream, (channel, lines) in APP_SERVICE_LOGGING_FIXTURES.items():
             yield upstream, {"resourceTypes": ["azurerm_app_service"], "channels": [channel]}, lines
+    elif family == "azure-app-service-requirements":
+        for upstream, (kind, check, lines) in APP_SERVICE_REQUIREMENT_FIXTURES.items():
+            yield upstream, {"resourceTypes": [kind], "checks": [check]}, lines
     else:
         fixtures = {
             "encryption-keys": KEY_REFERENCE_FIXTURES,
@@ -162,7 +245,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints", "azure-app-service-logging"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints", "azure-app-service-logging", "azure-app-service-requirements"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -184,6 +267,7 @@ def main():
         "gcp-logging": ("terraform-gcp-logging-policy", "gcpLogging"),
         "azure-private-endpoints": ("terraform-azure-private-endpoint-policy", "azurePrivateEndpoints"),
         "azure-app-service-logging": ("terraform-azure-app-service-logging-policy", "azureAppServiceLogging"),
+        "azure-app-service-requirements": ("terraform-azure-app-service-requirements", "azureAppServiceRequirements"),
         "aws-extra-encryption-keys": (
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),
@@ -210,6 +294,9 @@ def main():
             upstream_paths[selected] = upstream_path
             scopes.append({"paths": [selected], **policy})
 
+        if args.family == "azure-app-service-requirements":
+            scopes.extend(app_service_requirement_controls(repo))
+
         cases = [
             ("policy off", [], {}),
             ("matching policy", scopes, expected),
@@ -224,6 +311,11 @@ def main():
             cases.extend([
                 ("different resource", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["aws_lb"]}], {}),
                 ("all supported resources", [{"paths": ["prod/**/*.tf"]}], expected),
+            ])
+        if args.family == "azure-app-service-requirements":
+            cases.extend([
+                ("different resource", [{**scope, "resourceTypes": ["azurerm_resource_group"]} for scope in scopes], {}),
+                ("resource type omitted", [{"paths": scope["paths"], "checks": scope["checks"]} for scope in scopes], expected),
             ])
         receipts = []
         for label, entries, expected_hits in cases:
