@@ -70,9 +70,9 @@ fn find_in_file<'a>(
     findings
 }
 
-fn compare_occurrence(
-    entry: Entry<'_, (Language, Fingerprint), Occurrence<'_>>,
-    current: Occurrence<'_>,
+fn compare_occurrence<'a>(
+    entry: Entry<'_, (Language, Fingerprint), Occurrence<'a>>,
+    current: Occurrence<'a>,
 ) -> Option<AgentFinding> {
     match entry {
         Entry::Vacant(entry) => {
