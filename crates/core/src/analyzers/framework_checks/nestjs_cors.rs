@@ -11,6 +11,7 @@ use super::{children, descendants, location, text, Rule};
 
 const CORE: &str = "@nestjs/core";
 const COMMON: &str = "@nestjs/common";
+const CORS: &str = "cors";
 
 pub(super) const RULE: Rule = Rule {
     id: "typescript-nestjs-permissive-cors",
@@ -21,12 +22,20 @@ pub(super) const RULE: Rule = Rule {
     reference: "https://docs.nestjs.com/security/cors",
 };
 
+pub(super) const REGEX_RULE: Rule = Rule {
+    id: "typescript-cors-origin-regex-wildcard",
+    title: "A CORS origin regex uses a wildcard as a domain separator",
+    message: "Escape the domain separator or use exact allowed origin strings.",
+    reference: "https://fetch.spec.whatwg.org/#http-cors-protocol",
+    ..RULE
+};
+
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if !source.contains(CORE) && !source.contains(COMMON) {
+    if !source.contains(CORE) && !source.contains(COMMON) && !source.contains("cors") {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
-    let writes = BindingWrites::new(root, &calls, &[CORE, COMMON]);
+    let writes = BindingWrites::new(root, &calls, &[CORE, COMMON, CORS]);
     let reflected = reflected_app_initializers(root, source, &calls, &writes);
     let factory = |call| {
         calls.stable_api_export_method(call, &[CORE], &writes)
@@ -38,11 +47,22 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
             let callee = call.child_by_field_name("function")?;
             let args: Vec<_> =
                 meaningful_children(call.child_by_field_name("arguments")?).collect();
+            let mut origin = None;
             let permissive = if factory(call) {
                 // The two-argument overload takes either options or an adapter.
-                matches!(args.as_slice(), [_, options]
-                if object_value(*options, "cors", source).is_some_and(|cors|
-                    cors.kind() == "true" || wildcard_origin(cors, source)))
+                if let [_, options] = args.as_slice() {
+                    let cors = object_value(*options, "cors", source);
+                    origin = cors.and_then(|options| object_value(options, "origin", source));
+                    cors.is_some_and(|cors| cors.kind() == "true")
+                        || wildcard_origin(origin, source)
+                } else {
+                    false
+                }
+            } else if calls.stable_default_call(call, CORS, &writes) {
+                if let [options] = args.as_slice() {
+                    origin = object_value(*options, "origin", source);
+                }
+                false
             } else if call
                 .parent()
                 .is_some_and(|parent| parent.kind() == "decorator")
@@ -69,13 +89,42 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                 {
                     return None;
                 }
-                args.is_empty()
-                    || matches!(args.as_slice(), [options] if wildcard_origin(*options, source))
+                if let [options] = args.as_slice() {
+                    origin = object_value(*options, "origin", source);
+                }
+                args.is_empty() || wildcard_origin(origin, source)
             } else {
                 false
             };
-            permissive.then(|| RULE.finding(location(path, call, source), Vec::new()))
+            let mut findings = Vec::new();
+            if permissive {
+                findings.push(RULE.finding(location(path, call, source), Vec::new()));
+            }
+            if let Some(origin) = origin {
+                let candidates = if origin.kind() == "array" {
+                    children(origin).collect()
+                } else {
+                    vec![origin]
+                };
+                for regex in candidates {
+                    if regex.kind() == "regex"
+                        && regex
+                            .child_by_field_name("flags")
+                            .is_none_or(|flags| !text(flags, source).contains(['m', 'v']))
+                        && regex.child_by_field_name("pattern").is_some_and(|pattern| {
+                            has_wildcard_domain_separator(text(pattern, source))
+                        })
+                    {
+                        findings.push(REGEX_RULE.finding(
+                            location(path, regex, source),
+                            vec![location(path, call, source)],
+                        ));
+                    }
+                }
+            }
+            Some(findings)
         })
+        .flatten()
         .collect()
 }
 
@@ -115,9 +164,55 @@ fn reflected_app_initializers<'t>(
         .collect()
 }
 
-fn wildcard_origin(node: Node<'_>, source: &str) -> bool {
-    object_value(node, "origin", source).and_then(|value| string_literal(value, source))
-        == Some("*")
+fn wildcard_origin(origin: Option<Node<'_>>, source: &str) -> bool {
+    origin.and_then(|value| string_literal(value, source)) == Some("*")
+}
+
+fn has_wildcard_domain_separator(pattern: &str) -> bool {
+    let Some(pattern) = pattern.strip_suffix('$') else {
+        return false;
+    };
+    let Some(host) = [
+        r"^https:\/\/",
+        r"^http:\/\/",
+        r"^https?:\/\/",
+        r"^(http|https):\/\/",
+    ]
+    .into_iter()
+    .find_map(|prefix| pattern.strip_prefix(prefix)) else {
+        return false;
+    };
+    let mut in_class = false;
+    let mut escaped = false;
+    let mut previous_label = false;
+    let label = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+    let bytes = host.as_bytes();
+    for (index, &byte) in bytes.iter().enumerate() {
+        if escaped {
+            if !in_class && matches!(byte, b'/' | b':') {
+                break;
+            }
+            escaped = false;
+            previous_label = false;
+            continue;
+        }
+        match byte {
+            b'\\' => escaped = true,
+            b'[' => in_class = true,
+            b']' => in_class = false,
+            b':' if !in_class && index >= 2 && &bytes[index - 2..index] == b"(?" => {}
+            b'/' | b':' if !in_class => break,
+            b'.' if !in_class
+                && previous_label
+                && bytes.get(index + 1).copied().is_some_and(label) =>
+            {
+                return true
+            }
+            _ => {}
+        }
+        previous_label = !in_class && label(byte);
+    }
+    false
 }
 
 pub(super) fn object_value<'t>(node: Node<'t>, wanted: &str, source: &str) -> Option<Node<'t>> {

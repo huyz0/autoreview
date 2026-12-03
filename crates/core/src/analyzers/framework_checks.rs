@@ -182,6 +182,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(fetch::RULES)
     .chain([&angular_sanitizer::RULE])
     .chain([&nestjs_cors::RULE])
+    .chain([&nestjs_cors::REGEX_RULE])
     .chain(aws_cdk::RULES)
     .chain(csharp_checks::CRYPTO_RULES)
     .chain(csharp_checks::DESERIALIZATION_RULES)

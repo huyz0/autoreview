@@ -657,6 +657,9 @@ typescript-json-cast-without-validation: >-
   When fetching a Profile, treat response.json() as unknown and validate its required
   fields with a runtime schema or a type guard before returning it. A TypeScript
   assertion has no effect on the server payload.
+typescript-cors-origin-regex-wildcard: >-
+  Use exact origin strings when possible. In a regular expression, escape
+  each literal domain separator and keep the allowed hostname bounded.
 typescript-nestjs-permissive-cors: >-
   Set NestJS CORS to the frontend origins that need access. Remove wildcard
   response headers and check that requests from other origins receive no
