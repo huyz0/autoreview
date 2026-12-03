@@ -444,6 +444,10 @@ go-discarded-string-transformation: >-
 javascript-discarded-string-transformation: >-
   If reading a form field requires trimming, use const value = raw.trim() and pass value
   to validation. The original string does not change.
+typescript-angular-domsanitizer-bypass: >-
+  Bind text through Angular interpolation. For user-provided markup or URLs,
+  keep Angular's normal sanitization and validate values for the binding's
+  security context before creating a trusted value.
 typescript-discarded-string-transformation: >-
   If reading a form field requires trimming, use const value = raw.trim() and pass value
   to validation. The original string does not change.
