@@ -783,3 +783,23 @@ recommending a direct stored-ID read.
 The integrated workspace run passed 2,157 offline tests and strict Clippy.
 Three live API tests were skipped and one existing historical replay stayed
 ignored. Both Django receipts use the test-built CLI from that run.
+
+### AI SDK request attribution
+
+Select the files that originate end-user requests under
+`artifactChecks.aiSdkAttribution`. The [request replay](ai-sdk-attribution-receipt.json)
+checks OpenAI Responses `safety_identifier` and Anthropic Messages
+`metadata.user_id` with independent policy controls.
+
+```yaml
+artifactChecks:
+  aiSdkAttribution:
+    - paths: ["services/end_user/**/*.py", "services/end_user/**/*.ts"]
+      checks: [openAiResponsesSafetyIdentifier, anthropicMessagesUserId]
+```
+
+Native findings require a resolved SDK client and a missing, null, or blank
+attribution field. Unknown object spreads, custom endpoints and unrelated
+receivers stay quiet. Runtime identifier stability and privacy require
+separate evidence. OpenAI documents the optional legacy `user` field and
+the distinct roles of the safety identifier and cache key.

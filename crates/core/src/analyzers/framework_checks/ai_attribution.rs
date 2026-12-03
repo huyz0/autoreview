@@ -147,7 +147,8 @@ fn inspect_node(
             descendants(root)
                 .filter(|node| node.kind() == "call_expression")
                 .filter_map(|call| {
-                    let (initializer, options) = node_request(sdk, &calls, &writes, call)?;
+                    let (initializer, options) =
+                        node_request(sdk, &calls, &writes, call, |name| name == "baseURL")?;
                     if !uses_provider_constructor(check, &calls, initializer, source)? {
                         return None;
                     }

@@ -25,3 +25,9 @@ export async function budgetDetectorControl() {
     messages: [{ role: "user", content: "Explain the invoice." }],
   });
 }
+
+export async function configuredGateway() {
+  const privateClient = new Provider();
+  privateClient.baseURL = "https://example.invalid/v1";
+  return privateClient.responses.create({ input: "Gateway request." });
+}

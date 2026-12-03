@@ -2105,6 +2105,14 @@ openai-chat-completion-output-budget-required: >-
   Set max_completion_tokens to the repository-approved output budget. Use
   max_tokens only when required by a legacy model that supports it.
 
+openai-responses-safety-identifier-required: >-
+  Supply a stable, pseudonymous safety_identifier for the end user on this
+  scoped Responses request.
+
+anthropic-messages-user-id-required: >-
+  Supply an opaque user ID in metadata.user_id for this scoped Messages
+  request. Omit direct identifying information.
+
 django-manual-json-response: >-
   Use JsonResponse for a confirmed JSON response when it preserves the
   endpoint's status, headers, expected payload types, and encoding behavior.

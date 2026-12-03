@@ -93,7 +93,7 @@ fn missing_tokens<'tree>(
     writes: &BindingWrites<'_>,
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
-    let (_, options) = node_request(sdk, calls, writes, call)?;
+    let (_, options) = node_request(sdk, calls, writes, call, |_| false)?;
     let named = object_fields(options, source)?;
     if sdk.budget_keys.iter().any(|key| named.contains_key(key)) {
         return None;
@@ -106,6 +106,7 @@ pub(super) fn node_request<'tree>(
     calls: &NodeCalls<'tree, '_>,
     writes: &BindingWrites<'_>,
     call: Node<'tree>,
+    relevant_mutation: impl Fn(&str) -> bool,
 ) -> Option<(Node<'tree>, Node<'tree>)> {
     let mut client = call.child_by_field_name("function")?;
     for expected in sdk.members.iter().rev() {
@@ -118,7 +119,7 @@ pub(super) fn node_request<'tree>(
     let client = unparenthesized(client)?;
     let initializer = if client.kind() == "identifier" {
         let binding = calls.unique_reference_binding(client)?;
-        if writes.member_changed(binding, |name| sdk.members.contains(&name)) {
+        if writes.member_changed(binding, |name| sdk.members.contains(&name) || relevant_mutation(name)) {
             return None;
         }
         calls.stable_initializer(client, writes)?
