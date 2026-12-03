@@ -854,19 +854,25 @@ findings describe the declared grant. Secret findings cover literal values
 under credential-like keys. Static report excerpts and suggested patches
 that overlap Secret data are omitted.
 
-To require non-root containers or a read-only root filesystem in selected
-workloads, configure either of these path lists.
+Configure path lists to require non-root execution, explicit privilege
+escalation prevention, or a read-only root filesystem.
 
 ```yaml
 artifactChecks:
   kubernetesRunAsNonRoot: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
+  kubernetesDisallowPrivilegeEscalation: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
   kubernetesReadOnlyRootFilesystem: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
 ```
 
-The non-root check uses the container setting when present and the pod setting
-otherwise. A read-only root filesystem is set on each container. The policies
-check standard Linux containers, init containers and ephemeral containers.
-Use separate evidence for image user, admission policies, and overlays.
+The non-root check uses local container settings before pod defaults. It
+also checks a conflicting explicit UID 0 on Linux or ContainerAdministrator
+user on Windows when non-root enforcement is active. The other two policies
+apply to Linux workloads. The escalation policy reports omitted
+allowPrivilegeEscalation fields and the automatic check reports explicit
+true. Privileged containers and containers with SYS_ADMIN are excluded from
+the omission check because setting the flag alone cannot limit their access.
+These checks cover regular, init, and ephemeral containers. Use separate
+evidence for the image user, admission policies, and overlays.
 
 ### Run local Semgrep rules
 

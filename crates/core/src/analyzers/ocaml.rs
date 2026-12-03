@@ -5,7 +5,10 @@ use std::{
 
 use anyhow::{Context, Result};
 use autoreview_langsupport::{language_for_path, parser_for, Language};
-use autoreview_schema::{artifact_config::OcamlPortabilityScope, AgentFinding, AnalysisCoverageIssue};
+use autoreview_schema::{
+    artifact_config::{OcamlInputSecurityScope, OcamlPortabilityScope},
+    AgentFinding, AnalysisCoverageIssue,
+};
 use tree_sitter::Node;
 
 use super::artifact_policy::{match_policy_paths, read_snapshot_file, source_lines, Rule};
@@ -15,6 +18,8 @@ mod mutex;
 mod pervasives;
 mod portability;
 mod stdlib_security;
+mod stdlib_bindings;
+mod source_policy;
 
 const TOOL: &str = "autoreview-ocaml";
 const BOOLEAN: Rule = Rule {
@@ -106,7 +111,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 19] = [
+pub(super) const RULES: [&Rule; 21] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -126,6 +131,8 @@ pub(super) const RULES: [&Rule; 19] = [
     &stdlib_security::TEMP_FILE_REOPEN,
     &stdlib_security::UNRANDOMIZED_HASHTABLE,
     &portability::RULE,
+    &source_policy::INPUT_SECURITY,
+    &source_policy::STRUCTURAL_EQUALITY,
 ];
 
 #[derive(Default)]
@@ -152,6 +159,16 @@ pub fn run_with_config(
     paths: &[String],
     portability_scopes: &[OcamlPortabilityScope],
 ) -> Result<Review> {
+    run_with_policies(root, paths, portability_scopes, &[], &[])
+}
+
+pub fn run_with_policies(
+    root: &Path,
+    paths: &[String],
+    portability_scopes: &[OcamlPortabilityScope],
+    security_scopes: &[OcamlInputSecurityScope],
+    structural_equality_paths: &[String],
+) -> Result<Review> {
     let mut files = paths
         .iter()
         .filter_map(|path| grammar(path).map(|language| (path, language)))
@@ -171,6 +188,18 @@ pub fn run_with_config(
             &scope.checks,
         ))
         .collect();
+    let compiled_security: Vec<_> = security_scopes
+        .iter()
+        .map(|scope| (
+            match_policy_paths(&scope.paths, &source_policy::INPUT_SECURITY, &mut result.coverage),
+            &scope.checks,
+        ))
+        .collect();
+    let structural_equality = match_policy_paths(
+        structural_equality_paths,
+        &source_policy::STRUCTURAL_EQUALITY,
+        &mut result.coverage,
+    );
     for (path, language) in files {
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             result.coverage.push(issue(
@@ -220,6 +249,21 @@ pub fn run_with_config(
                     .collect();
                 if !checks.is_empty() {
                     result.findings.extend(portability::inspect(&root, path, &source, tree.root_node(), &checks));
+                }
+            }
+            if language == Language::Ocaml {
+                let checks = source_policy::Checks {
+                    input_security: compiled_security
+                        .iter()
+                        .filter(|(globs, _)| globs.is_match(path))
+                        .flat_map(|(_, checks)| checks.iter().copied())
+                        .collect(),
+                    structural_equality: structural_equality.is_match(path),
+                };
+                if checks.structural_equality || !checks.input_security.is_empty() {
+                    result.findings.extend(source_policy::inspect(
+                        &root, path, &source, tree.root_node(), &checks,
+                    ));
                 }
             }
         } else {

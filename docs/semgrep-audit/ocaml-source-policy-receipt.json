@@ -1,0 +1,295 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "52e499fb64a754cfca03b5698149c01d7e796b7b",
+  "cli_sha256": "c541573447320641efdcefe2f944bd3936692f27ba6aef4c4b8179997422d597",
+  "mappings": [
+    {
+      "upstream_path": "ocaml/lang/best-practice/exception.yaml",
+      "pinned_fixture": "ocaml/lang/best-practice/exception.ml",
+      "staged": "pinned/best-practice/fixture_exception.ml",
+      "pinned_positive_lines": {
+        "bad-reraise": [
+          5,
+          13,
+          25
+        ]
+      },
+      "sha256": "f1c1959984732fff114f6c3d52e23d0b4617f9206bbd652b4d7125b226258aa6"
+    },
+    {
+      "upstream_path": "ocaml/lang/security/digest.yaml",
+      "pinned_fixture": "ocaml/lang/security/digest.ml",
+      "staged": "pinned/security/fixture_digest.ml",
+      "pinned_positive_lines": {
+        "ocamllint-digest": [
+          2
+        ]
+      },
+      "sha256": "abcdcff8478b42c08c01345276c2c4721aba82641f5e45fa5a01eac0bd9820b1"
+    },
+    {
+      "upstream_path": "ocaml/lang/security/marshal.yaml",
+      "pinned_fixture": "ocaml/lang/security/marshal.ml",
+      "staged": "pinned/security/fixture_marshal.ml",
+      "pinned_positive_lines": {
+        "ocamllint-marshal": [
+          2
+        ]
+      },
+      "sha256": "fc0ceabfd8b8ef13bfe60019a88c6ed66d859fb919af6e202cb4cf68a216fbdb"
+    },
+    {
+      "upstream_path": "ocaml/lang/security/filenameconcat.yaml",
+      "pinned_fixture": "ocaml/lang/security/filenameconcat.ml",
+      "staged": "pinned/security/fixture_filenameconcat.ml",
+      "pinned_positive_lines": {
+        "ocamllint-filenameconcat": [
+          2
+        ]
+      },
+      "sha256": "fe1eb5cfbda5e23b842e4c62060a7281efbb0e5a906f8eb9da55de0a2cfafce4"
+    },
+    {
+      "upstream_path": "ocaml/lang/security/exec.yaml",
+      "pinned_fixture": "ocaml/lang/security/exec.ml",
+      "staged": "pinned/security/fixture_exec.ml",
+      "pinned_positive_lines": {
+        "ocamllint-exec": [
+          4,
+          6,
+          8,
+          10,
+          12
+        ]
+      },
+      "sha256": "803db012eeed32c39ca4ffa16e6dd255048e86bbb971b1b69b7900fe3cdb4ca1"
+    },
+    {
+      "upstream_path": "ocaml/lang/correctness/physical-vs-structural.yaml",
+      "pinned_fixture": "ocaml/lang/correctness/physical-vs-structural.ml",
+      "staged": "pinned/correctness/fixture_physical_vs_structural.ml",
+      "pinned_positive_lines": {
+        "physical-not-equal": [
+          3
+        ],
+        "physical-equal": [
+          9
+        ]
+      },
+      "sha256": "e0ae5127019fcff81e2b19a46c6c0cc6b983557570811a9e49aa7b2c67461d1e"
+    }
+  ],
+  "controls": [
+    "controls/security.ml",
+    "controls/rebound.ml",
+    "outside/equality.ml",
+    "outside/checksum.ml"
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "deccb32ca28a8a3583db604fde7ace1a294026dc",
+      "settings": {},
+      "exact_native_hits": {}
+    },
+    {
+      "case": "strongDigests",
+      "fixture_commit": "4fa43001075594bb3cf8e4e7d031aa6e8856b6e8",
+      "settings": {
+        "ocamlInputSecurity": [
+          {
+            "paths": [
+              "pinned/security/*.ml",
+              "controls/*.ml"
+            ],
+            "checks": [
+              "strongDigests"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "ocaml-standard-library-input-security-policy": {
+          "controls/security.ml": [
+            1
+          ],
+          "pinned/security/fixture_digest.ml": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case": "noMarshalInput",
+      "fixture_commit": "84d8194ee327d6f8443ea292de8f6c48289541aa",
+      "settings": {
+        "ocamlInputSecurity": [
+          {
+            "paths": [
+              "pinned/security/*.ml",
+              "controls/*.ml"
+            ],
+            "checks": [
+              "noMarshalInput"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "ocaml-standard-library-input-security-policy": {
+          "controls/security.ml": [
+            2
+          ],
+          "pinned/security/fixture_marshal.ml": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case": "containedPathSuffixes",
+      "fixture_commit": "1b86e8974a5e3db81584110b6d37eb4d528b3be5",
+      "settings": {
+        "ocamlInputSecurity": [
+          {
+            "paths": [
+              "pinned/security/*.ml",
+              "controls/*.ml"
+            ],
+            "checks": [
+              "containedPathSuffixes"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "ocaml-standard-library-input-security-policy": {
+          "pinned/security/fixture_filenameconcat.ml": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case": "literalShellCommands",
+      "fixture_commit": "c49899d6679107a8603f419437223b6ffb8b51a3",
+      "settings": {
+        "ocamlInputSecurity": [
+          {
+            "paths": [
+              "pinned/security/*.ml",
+              "controls/*.ml"
+            ],
+            "checks": [
+              "literalShellCommands"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "ocaml-standard-library-input-security-policy": {
+          "controls/security.ml": [
+            3
+          ],
+          "pinned/security/fixture_exec.ml": [
+            10,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "case": "structural equality",
+      "fixture_commit": "52fb2a385b039fbc26bdf25aa09920aa6a204af1",
+      "settings": {
+        "ocamlStructuralEquality": [
+          "pinned/correctness/*.ml",
+          "controls/*.ml"
+        ]
+      },
+      "exact_native_hits": {
+        "ocaml-structural-equality-required": {
+          "pinned/correctness/fixture_physical_vs_structural.ml": [
+            3,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching scopes",
+      "fixture_commit": "455ea143190579594463afa1632cc6ee68a7d3a0",
+      "settings": {
+        "ocamlInputSecurity": [
+          {
+            "paths": [
+              "lib/*.ml"
+            ],
+            "checks": [
+              "strongDigests",
+              "noMarshalInput",
+              "containedPathSuffixes",
+              "literalShellCommands"
+            ]
+          }
+        ],
+        "ocamlStructuralEquality": [
+          "lib/*.ml"
+        ]
+      },
+      "exact_native_hits": {}
+    },
+    {
+      "case": "combined",
+      "fixture_commit": "a42bcfc5450769a7d9d62211197ed7c508e894f0",
+      "settings": {
+        "ocamlInputSecurity": [
+          {
+            "paths": [
+              "pinned/security/*.ml",
+              "controls/*.ml"
+            ],
+            "checks": [
+              "strongDigests",
+              "noMarshalInput",
+              "containedPathSuffixes",
+              "literalShellCommands"
+            ]
+          }
+        ],
+        "ocamlStructuralEquality": [
+          "pinned/correctness/*.ml",
+          "controls/*.ml"
+        ]
+      },
+      "exact_native_hits": {
+        "ocaml-standard-library-input-security-policy": {
+          "controls/security.ml": [
+            1,
+            2,
+            3
+          ],
+          "pinned/security/fixture_digest.ml": [
+            2
+          ],
+          "pinned/security/fixture_exec.ml": [
+            10,
+            12
+          ],
+          "pinned/security/fixture_filenameconcat.ml": [
+            2
+          ],
+          "pinned/security/fixture_marshal.ml": [
+            2
+          ]
+        },
+        "ocaml-structural-equality-required": {
+          "pinned/correctness/fixture_physical_vs_structural.ml": [
+            3,
+            9
+          ]
+        }
+      }
+    }
+  ]
+}

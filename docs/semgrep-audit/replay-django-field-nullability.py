@@ -125,7 +125,7 @@ def main():
     }
     by_policy = {
         "djangoNullableNontextBlankFields": (
-            NON_TEXT, {"nontext_field.py": [33], "supported_integer.py": [4]}
+            NON_TEXT, {"supported_integer.py": [4]}
         ),
         "djangoStringFieldNullPolicy": (NULLABLE_STRING, {"string_fields.py": [6]}),
         "djangoNullableBlankUniqueTextFields": (
@@ -178,7 +178,7 @@ def main():
         "pinned_fixtures": PINNED_FIXTURES,
         "fixture_notes": [
             "Every pinned file is replayed without editing its source bytes.",
-            ("Pinned IntegerField passes an unsupported max_value keyword. "
+            ("The analyzer skips the pinned IntegerField's unsupported max_value keyword. "
              "The valid supported_integer.py case verifies the same missing null option."),
             ("Direct-import CharField assignment at line 10 is overwritten by the "
              "TextField at line 16. AutoReview checks the final field."),

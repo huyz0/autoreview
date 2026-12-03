@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      os:
+        name: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: inherited
+          image: example.invalid/api:1.0
+          securityContext:
+            allowPrivilegeEscalation: false
+        - name: override
+          image: example.invalid/adapter:1.0
+          securityContext:
+            allowPrivilegeEscalation: true # baseline escalation
+            runAsNonRoot: false # baseline nonroot
+            seccompProfile:
+              type: Unconfined # baseline seccomp
+      initContainers:
+        - name: initialize # candidate missing escalation
+          image: example.invalid/init:1.0
+          securityContext:
+            runAsNonRoot: null
+            seccompProfile: null

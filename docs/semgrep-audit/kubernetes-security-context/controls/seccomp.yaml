@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: profile-precedence
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: Unconfined # baseline seccomp (for exactly one inheritor)
+  containers:
+    - name: inherits
+      image: example.invalid/api:1.0
+      securityContext:
+        seccompProfile: null
+        allowPrivilegeEscalation: false
+    - name: custom-profile
+      image: example.invalid/helper:1.0
+      securityContext:
+        seccompProfile:
+          type: Localhost
+          localhostProfile: profiles/adapter.json
+        allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: without-profiles
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+    - name: default-source
+      image: example.invalid/api:1.0
+      securityContext:
+        allowPrivilegeEscalation: false

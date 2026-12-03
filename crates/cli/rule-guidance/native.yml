@@ -2070,7 +2070,9 @@ terraform-database-backup-policy: >-
   or an explicitly enabled backup configuration for primary Cloud SQL.
 kubernetes-run-as-non-root-policy: >-
   Set runAsNonRoot to true in the effective Pod or container security context.
-  Ensure that the image can run as a non-root user.
+  Ensure that the configured user and the image can run as a non-root user.
+kubernetes-require-no-privilege-escalation-policy: >-
+  Declare allowPrivilegeEscalation: false in the container security context.
 kubernetes-read-only-root-filesystem-policy: >-
   Set readOnlyRootFilesystem to true for this container and use explicit
   writable volume mounts for application data or temporary files.
@@ -2129,6 +2131,11 @@ django-nontext-blank-field-needs-null: >-
   When the project stores missing non-text values as NULL, add null=True to
   the field and migrate the database, or make the field mandatory.
 
+django-money-field-requires-decimal: >-
+  Store the selected money field in a DecimalField. Choose precision and
+  scale for the application's range, and verify the conversion of existing
+  values before applying a migration.
+
 django-string-field-redundant-null: >-
   If missing text uses an empty string, migrate existing NULL values before
   removing null=True. Keep nullable storage when needed for unique blanks.
@@ -2170,6 +2177,15 @@ ocaml-portability-policy: >-
   Select OCaml portability requirements for the relevant source paths under
   artifactChecks.ocamlPortability. Normalize accepted CRLF input, explicitly
   select a channel's mode, or use the platform temporary directory as required.
+
+ocaml-standard-library-input-security-policy: >-
+  Apply the selected OCaml source requirement. Use an approved digest,
+  validate external data against an explicit format, keep paths within their
+  expected directory, or pass arguments separately from shell syntax.
+
+ocaml-structural-equality-required: >-
+  Compare ordinary values structurally in the configured source scope.
+  Use = for equality and <> for inequality.
 python-django-removed-2-0-api: >-
   Use the replacement API available on the configured Django version.
 python-standard-library-api-requires-version: >-

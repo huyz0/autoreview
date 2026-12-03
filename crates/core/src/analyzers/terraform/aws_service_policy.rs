@@ -5,6 +5,8 @@ use super::resource_policy::{nested_body, omitted_or_false, AWS_RDS_MULTI_AZ};
 use super::syntax::{Resource, Source};
 use super::{resource_finding, Rule};
 
+mod observability;
+
 pub(in crate::analyzers) const RULE: Rule = Rule {
     id: "terraform-aws-service-requirements",
     subcategory: "configuration.cloud-policy",
@@ -24,7 +26,7 @@ pub(super) fn supports(kind: &str) -> bool {
             | "aws_alb"
             | "aws_config_configuration_aggregator"
             | "aws_kms_key"
-    )
+    ) || observability::supports(kind)
 }
 
 pub(super) fn inspect<'tree>(
@@ -70,7 +72,7 @@ pub(super) fn inspect<'tree>(
             "enable_key_rotation",
             "Enable automatic rotation for this eligible symmetric KMS key.",
         ),
-        _ => return None,
+        _ => observability::inspect(source, kind, resource, check)?,
     };
     Some(resource_finding(
         &RULE, path, resource, site, setting, message,

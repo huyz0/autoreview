@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
 
-use autoreview_schema::{artifact_config::ArtifactChecksConfig, AgentFinding};
+use autoreview_schema::{
+    artifact_config::{ArtifactChecksConfig, DjangoDecimalMoneyScope},
+    AgentFinding,
+};
+use globset::{GlobBuilder, GlobSetBuilder};
 use tree_sitter::Node;
 
 use super::arguments::{call_arguments, literal_has_content, plain_string, static_value, Keywords};
@@ -39,12 +43,21 @@ pub(super) const NON_TEXT_BLANK_NEEDS_NULL: Rule = Rule {
     ..BLANK_UNIQUE_CHAR_FIELD
 };
 
+pub(super) const DECIMAL_MONEY_FIELD: Rule = Rule {
+    id: "django-money-field-requires-decimal",
+    title: "Django money field is stored as a binary floating-point value",
+    message: "Use DecimalField with precision and scale chosen for the money values this model stores.",
+    reference: "https://docs.djangoproject.com/en/6.0/ref/models/fields/#decimalfield",
+    ..BLANK_UNIQUE_CHAR_FIELD
+};
+
 pub(super) fn policy_setting(id: &str) -> Option<&'static str> {
     match id {
         id if id == NON_TEXT_BLANK_NEEDS_NULL.id => {
             Some("artifactChecks.djangoNullableNontextBlankFields")
         }
         id if id == REDUNDANT_STRING_NULL.id => Some("artifactChecks.djangoStringFieldNullPolicy"),
+        id if id == DECIMAL_MONEY_FIELD.id => Some("artifactChecks.djangoDecimalMoneyFields"),
         id if id == BLANK_UNIQUE_TEXT_FIELD.id => {
             Some("artifactChecks.djangoNullableBlankUniqueTextFields")
         }
@@ -57,10 +70,27 @@ pub(super) struct Member<'tree> {
     pub(super) value: Option<Node<'tree>>,
 }
 
+pub(super) fn money_fields_for_path<'a>(
+    path: &str,
+    scopes: &'a [DjangoDecimalMoneyScope],
+) -> Vec<&'a BTreeMap<String, Vec<String>>> {
+    scopes
+        .iter()
+        .filter_map(|scope| {
+            let mut globs = GlobSetBuilder::new();
+            for pattern in &scope.paths {
+                globs.add(GlobBuilder::new(pattern).literal_separator(true).build().ok()?);
+            }
+            globs.build().ok()?.is_match(path).then_some(&scope.models)
+        })
+        .collect()
+}
+
 pub(super) fn inspect<'tree>(
     file: &PythonBindings<'_, 'tree>,
     class: Node<'tree>,
     config: &ArtifactChecksConfig,
+    money_fields: &[&BTreeMap<String, Vec<String>>],
 ) -> Vec<AgentFinding> {
     let Some((members, base, hooks)) = model_members(file, class) else {
         return Vec::new();
@@ -68,13 +98,35 @@ pub(super) fn inspect<'tree>(
     if !persisted_model(file, &members, false) {
         return Vec::new();
     }
-    members
-        .into_iter()
-        .filter_map(|(name, member)| {
-            let finding = field_policy(file, base, member, config)?;
-            (!hooks.iter().any(|hook| might_normalize(file, *hook, name))).then_some(finding)
-        })
-        .collect()
+    let class_name = class
+        .child_by_field_name("name")
+        .map(|name| text(name, file.source))
+        .unwrap_or_default();
+    let mut findings = Vec::new();
+    for (name, member) in members {
+        let Some((call, field)) = field_constructor(file, &member) else {
+            continue;
+        };
+        if field == "FloatField"
+            && money_fields.iter().any(|models| {
+                models
+                    .get(class_name)
+                    .is_some_and(|fields| fields.iter().any(|field| field == name))
+            })
+            && call_arguments(file.source, call).is_some()
+        {
+            findings.push(DECIMAL_MONEY_FIELD.finding(
+                location(file.path, member.definition, file.source),
+                vec![location(file.path, base, file.source)],
+            ));
+        }
+        if let Some(finding) = field_policy(file, base, &member, call, &field, config) {
+            if !hooks.iter().any(|hook| might_normalize(file, *hook, name)) {
+                findings.push(finding);
+            }
+        }
+    }
+    findings
 }
 
 fn model_members<'source, 'tree>(
@@ -315,12 +367,10 @@ fn module_mutation<'tree>(
         })
 }
 
-fn field_policy<'tree>(
+fn field_constructor<'tree>(
     file: &PythonBindings<'_, 'tree>,
-    base: Node<'tree>,
-    member: Member<'tree>,
-    config: &ArtifactChecksConfig,
-) -> Option<AgentFinding> {
+    member: &Member<'tree>,
+) -> Option<(Node<'tree>, String)> {
     let call = unparenthesized(member.value?);
     if call.kind() != "call" {
         return None;
@@ -336,6 +386,17 @@ fn field_policy<'tree>(
     let field = name
         .strip_prefix("django.db.models.fields.")
         .or_else(|| name.strip_prefix("django.db.models."))?;
+    Some((call, field.to_owned()))
+}
+
+fn field_policy<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    base: Node<'tree>,
+    member: &Member<'tree>,
+    call: Node<'tree>,
+    field: &str,
+    config: &ArtifactChecksConfig,
+) -> Option<AgentFinding> {
     let (positionals, options) = call_arguments(file.source, call)?;
     let positional = positionals.len();
     if positional > 2
@@ -396,9 +457,16 @@ fn field_policy<'tree>(
             if config.django_nullable_nontext_blank_fields
                 && option("blank") == Some(true)
                 && option("null") == Some(false)
-                && !["default", "db_default", "auto_now", "auto_now_add"]
-                    .into_iter()
-                    .any(|key| options.contains_key(key)) =>
+                && ![
+                    "default",
+                    "db_default",
+                    "auto_now",
+                    "auto_now_add",
+                    "min_value",
+                    "max_value",
+                ]
+                .into_iter()
+                .any(|key| options.contains_key(key)) =>
         {
             Some(NON_TEXT_BLANK_NEEDS_NULL.finding(
                 anchor,

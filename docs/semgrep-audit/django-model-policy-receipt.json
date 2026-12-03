@@ -1,0 +1,752 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "compared_source_base": "d6f56688f0749a4bf75d451e0c31078cba191b82",
+  "detector_commit": "52fa4e0f5149e9822f6448b21879ab6acca2bce7",
+  "cli_sha256": "2f800b9fde83090f994d35f0517e3232e42130348c825d0857ad2343cd578aa8",
+  "mappings": [
+    {
+      "upstream_path": "python/django/correctness/nontext-field-must-set-null-true.yaml",
+      "upstream_id": "nontext-field-must-set-null-true",
+      "native_ids": [
+        "django-nontext-blank-field-needs-null"
+      ],
+      "definition_sha256": "2ae4375672578da63713ba06f01367d118ad54121d9adbedc1c50da475345493",
+      "fixtures": [
+        {
+          "path_at_pin": "python/django/correctness/nontext-field-must-set-null-true.py",
+          "replay_path": "pinned/nontext-field-must-set-null-true.py",
+          "sha256": "8d724847b0b4504a76de77346c25a2cd79f365b35d79c1d14f9a37992ae92766",
+          "positives": [
+            33
+          ],
+          "clean": [
+            9,
+            13,
+            15,
+            17,
+            19,
+            21,
+            23,
+            25,
+            27,
+            29,
+            31,
+            38,
+            49,
+            56
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "python/django/correctness/string-field-null-checks.yaml",
+      "upstream_id": "string-field-must-set-null-true",
+      "native_ids": [
+        "django-blank-unique-charfield-needs-null",
+        "django-blank-unique-textfield-needs-null"
+      ],
+      "definition_sha256": "497ba8604a0b4f7d5e6d2f4a3e006f779228928ebaec8b8be976f5608f4b26c7",
+      "fixtures": [
+        {
+          "path_at_pin": "python/django/correctness/string-field-null-checks.py",
+          "replay_path": "pinned/string-field-null-checks.py",
+          "sha256": "d86814df0e92189370c64fa102404bf3bc2d5c454e6e6c81a6f3f8f473009bab",
+          "positives": [
+            10,
+            16
+          ],
+          "clean": [
+            22,
+            29,
+            38
+          ]
+        },
+        {
+          "path_at_pin": "python/django/correctness/string-field-null-checks-import.py",
+          "replay_path": "pinned/string-field-null-checks-import.py",
+          "sha256": "103153e3bc6c78575b1dc3b301575c47aa5cea13eddcf5c8c87397fa1f65ae1d",
+          "positives": [
+            10,
+            16
+          ],
+          "clean": [
+            6,
+            22,
+            29,
+            38
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "python/django/correctness/use-decimalfield-for-money.yaml",
+      "upstream_id": "use-decimalfield-for-money",
+      "native_ids": [
+        "django-money-field-requires-decimal"
+      ],
+      "definition_sha256": "75eddcb17b27e356e56f3d49cab5f85c1ccc346f247345beaab550b6fc9e3d59",
+      "fixtures": [
+        {
+          "path_at_pin": "python/django/correctness/use-decimalfield-for-money.py",
+          "replay_path": "pinned/use-decimalfield-for-money.py",
+          "sha256": "c8e486e46b80387777c6eff49e0b1b84ab59972a610005a50fe02a01f43f8d41",
+          "positives": [
+            12,
+            17
+          ],
+          "clean": [
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "python/django/performance/access-foreign-keys.yaml",
+      "upstream_id": "access-foreign-keys",
+      "native_ids": [
+        "django-read-foreign-key-id-directly"
+      ],
+      "definition_sha256": "6134f669ee64388cf583b1af0ddf8dd4a8a8018b0afcc5acc8b4ce8e8deb557e",
+      "fixtures": [
+        {
+          "path_at_pin": "python/django/performance/access-foreign-keys.py",
+          "replay_path": "pinned/access-foreign-keys.py",
+          "sha256": "9247417bd5d34ac23ce84aeeb558f4a3c6cf6fb3e3bb74ae9b70f51cab11680d",
+          "positives": [
+            12
+          ],
+          "clean": [
+            7,
+            18
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "python/django/correctness/string-field-null-checks.yaml",
+      "upstream_id": "no-null-string-field",
+      "native_ids": [
+        "django-string-field-redundant-null"
+      ],
+      "definition_sha256": "497ba8604a0b4f7d5e6d2f4a3e006f779228928ebaec8b8be976f5608f4b26c7",
+      "fixtures": [
+        {
+          "path_at_pin": "python/django/correctness/string-field-null-checks.py",
+          "replay_path": "pinned/string-field-null-checks.py",
+          "sha256": "d86814df0e92189370c64fa102404bf3bc2d5c454e6e6c81a6f3f8f473009bab",
+          "positives": [
+            6
+          ],
+          "clean": []
+        }
+      ]
+    }
+  ],
+  "controls": [
+    "controls/model_fields.py",
+    "outside/models.py",
+    "controls/model_relations.py",
+    "shop/__init__.py",
+    "shop/models.py",
+    "shop/views.py"
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "29c5587c1932625594806cfd2e04998c26b24e57",
+      "scopes": {},
+      "exact_native_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "case": "djangoNullableNontextBlankFields",
+      "fixture_commit": "9a77aaee68c4de8fc65516bcd532242e3d6d49ea",
+      "scopes": {
+        "djangoNullableNontextBlankFields": true
+      },
+      "exact_native_hits": {
+        "django-nontext-blank-field-needs-null": {
+          "controls/model_fields.py": [
+            5
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        },
+        "django-nontext-blank-field-needs-null": {
+          "controls/model_fields.py": [
+            5
+          ]
+        }
+      }
+    },
+    {
+      "case": "djangoNullableBlankUniqueTextFields",
+      "fixture_commit": "dbd9f37fff7a59f4239954d367cb70ee01cb4197",
+      "scopes": {
+        "djangoNullableBlankUniqueTextFields": true
+      },
+      "exact_native_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-blank-unique-textfield-needs-null": {
+          "controls/model_fields.py": [
+            15
+          ],
+          "pinned/string-field-null-checks-import.py": [
+            16
+          ],
+          "pinned/string-field-null-checks.py": [
+            16
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        },
+        "django-blank-unique-textfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            16
+          ],
+          "pinned/string-field-null-checks-import.py": [
+            16
+          ],
+          "controls/model_fields.py": [
+            15
+          ]
+        }
+      }
+    },
+    {
+      "case": "djangoStringFieldNullPolicy",
+      "fixture_commit": "793715c2a4267004f4b16aa4f05aa735b7e3c9de",
+      "scopes": {
+        "djangoStringFieldNullPolicy": true
+      },
+      "exact_native_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-string-field-redundant-null": {
+          "controls/model_fields.py": [
+            16
+          ],
+          "pinned/string-field-null-checks.py": [
+            6
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        },
+        "django-string-field-redundant-null": {
+          "pinned/string-field-null-checks.py": [
+            6
+          ],
+          "controls/model_fields.py": [
+            16
+          ]
+        }
+      }
+    },
+    {
+      "case": "selected money fields",
+      "fixture_commit": "9fcad2516392d008445cf544bb284fa1c299f1ce",
+      "scopes": {
+        "djangoDecimalMoneyFields": [
+          {
+            "paths": [
+              "pinned/use-decimalfield-for-money.py"
+            ],
+            "models": {
+              "Product": [
+                "price",
+                "old_price",
+                "orignalPrice"
+              ]
+            }
+          },
+          {
+            "paths": [
+              "controls/model_fields.py"
+            ],
+            "models": {
+              "Invoice": [
+                "bookkeeping_total",
+                "settled_total",
+                "superseded_total"
+              ],
+              "Draft": [
+                "bookkeeping_total"
+              ],
+              "Historical": [
+                "bookkeeping_total"
+              ],
+              "MockConverter": [
+                "bookkeeping_total"
+              ]
+            }
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "django-money-field-requires-decimal": {
+          "controls/model_fields.py": [
+            8
+          ],
+          "pinned/use-decimalfield-for-money.py": [
+            12,
+            17
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        },
+        "django-money-field-requires-decimal": {
+          "pinned/use-decimalfield-for-money.py": [
+            12,
+            17
+          ],
+          "controls/model_fields.py": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching money scope",
+      "fixture_commit": "965d26694b890d6bd0f58a01cf1abd61846c997d",
+      "scopes": {
+        "djangoDecimalMoneyFields": [
+          {
+            "paths": [
+              "unrelated/**/*.py"
+            ],
+            "models": {
+              "Invoice": [
+                "bookkeeping_total"
+              ]
+            }
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "case": "combined checks",
+      "fixture_commit": "9626869eb81e08728e65ff16e4859ab7bec55375",
+      "scopes": {
+        "djangoNullableNontextBlankFields": true,
+        "djangoNullableBlankUniqueTextFields": true,
+        "djangoStringFieldNullPolicy": true,
+        "djangoDecimalMoneyFields": [
+          {
+            "paths": [
+              "pinned/use-decimalfield-for-money.py"
+            ],
+            "models": {
+              "Product": [
+                "price",
+                "old_price",
+                "orignalPrice"
+              ]
+            }
+          },
+          {
+            "paths": [
+              "controls/model_fields.py"
+            ],
+            "models": {
+              "Invoice": [
+                "bookkeeping_total",
+                "settled_total",
+                "superseded_total"
+              ],
+              "Draft": [
+                "bookkeeping_total"
+              ],
+              "Historical": [
+                "bookkeeping_total"
+              ],
+              "MockConverter": [
+                "bookkeeping_total"
+              ]
+            }
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "django-nontext-blank-field-needs-null": {
+          "controls/model_fields.py": [
+            5
+          ]
+        },
+        "django-money-field-requires-decimal": {
+          "controls/model_fields.py": [
+            8
+          ],
+          "pinned/use-decimalfield-for-money.py": [
+            12,
+            17
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "controls/model_fields.py": [
+            13
+          ],
+          "pinned/string-field-null-checks.py": [
+            10
+          ]
+        },
+        "django-blank-unique-textfield-needs-null": {
+          "controls/model_fields.py": [
+            15
+          ],
+          "pinned/string-field-null-checks-import.py": [
+            16
+          ],
+          "pinned/string-field-null-checks.py": [
+            16
+          ]
+        },
+        "django-string-field-redundant-null": {
+          "controls/model_fields.py": [
+            16
+          ],
+          "pinned/string-field-null-checks.py": [
+            6
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        }
+      },
+      "cross_file_related": [
+        [
+          "shop/models.py",
+          3
+        ],
+        [
+          "shop/models.py",
+          7
+        ]
+      ],
+      "proposed_candidate_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            10
+          ],
+          "controls/model_fields.py": [
+            13
+          ]
+        },
+        "django-read-foreign-key-id-directly": {
+          "controls/model_relations.py": [
+            12,
+            16
+          ],
+          "shop/views.py": [
+            4
+          ]
+        },
+        "django-nontext-blank-field-needs-null": {
+          "controls/model_fields.py": [
+            5
+          ]
+        },
+        "django-blank-unique-textfield-needs-null": {
+          "pinned/string-field-null-checks.py": [
+            16
+          ],
+          "pinned/string-field-null-checks-import.py": [
+            16
+          ],
+          "controls/model_fields.py": [
+            15
+          ]
+        },
+        "django-string-field-redundant-null": {
+          "pinned/string-field-null-checks.py": [
+            6
+          ],
+          "controls/model_fields.py": [
+            16
+          ]
+        },
+        "django-money-field-requires-decimal": {
+          "pinned/use-decimalfield-for-money.py": [
+            12,
+            17
+          ],
+          "controls/model_fields.py": [
+            8
+          ]
+        }
+      }
+    }
+  ]
+}

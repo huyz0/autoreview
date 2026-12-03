@@ -1,0 +1,1222 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "52e499fb64a754cfca03b5698149c01d7e796b7b",
+  "cli_sha256": "c541573447320641efdcefe2f944bd3936692f27ba6aef4c4b8179997422d597",
+  "native_rule_ids": [
+    "kubernetes-run-as-non-root-policy",
+    "kubernetes-allow-privilege-escalation",
+    "kubernetes-privileged-container",
+    "kubernetes-unconfined-seccomp",
+    "kubernetes-require-no-privilege-escalation-policy"
+  ],
+  "mappings": [
+    {
+      "upstream_path": "yaml/kubernetes/security/run-as-non-root-container-level-missing-security-context.yaml",
+      "upstream_id": "run-as-non-root-container-level-missing-security-context",
+      "existing_native_id": "kubernetes-run-as-non-root-policy",
+      "replayed_native_id": "kubernetes-run-as-non-root-policy",
+      "definition_sha256": "9a8c6e7fb009acd8ff03cfe6f9797f3b2807b186673d81755fcbd7af3da9c767",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-container-level-missing-security-context.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-container-level-missing-security-context.yaml",
+          "fixed": false,
+          "sha256": "4457b94be1a16234329e407f4e276009c894ae77b49267c1b8bf986a7627e769",
+          "upstream_positive_anchors": [
+            25
+          ],
+          "upstream_clean_anchors": [
+            6,
+            30,
+            37,
+            45,
+            64
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-container-level-missing-security-context.fixed.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-container-level-missing-security-context.fixed.yaml",
+          "fixed": true,
+          "sha256": "c78c25cc9f8f8e8d2c83a6272f18aae9250fb734d8651828913b41c680b2b219",
+          "upstream_positive_anchors": [
+            25
+          ],
+          "upstream_clean_anchors": [
+            6,
+            32,
+            39,
+            47,
+            66
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/run-as-non-root-container-level.yaml",
+      "upstream_id": "run-as-non-root-container-level",
+      "existing_native_id": "kubernetes-run-as-non-root-policy",
+      "replayed_native_id": "kubernetes-run-as-non-root-policy",
+      "definition_sha256": "e57c2781d1d0376964fae097e804111e24ccf3c023d2f133c1463875c17da22b",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-container-level.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-container-level.yaml",
+          "fixed": false,
+          "sha256": "acc380a1ac55ae124604195dbcad58e6a65cad6159e9c22e994d530ea075f111",
+          "upstream_positive_anchors": [
+            30
+          ],
+          "upstream_clean_anchors": [
+            6,
+            25,
+            37,
+            45,
+            64
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-container-level.fixed.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-container-level.fixed.yaml",
+          "fixed": true,
+          "sha256": "d15c041fabca44adc91a1fea79f9a626c98bc78ce91b7c1c64f563bf50ffb73c",
+          "upstream_positive_anchors": [
+            30
+          ],
+          "upstream_clean_anchors": [
+            6,
+            25,
+            38,
+            46,
+            65
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/run-as-non-root-security-context-pod-level.yaml",
+      "upstream_id": "run-as-non-root-security-context-pod-level",
+      "existing_native_id": "kubernetes-run-as-non-root-policy",
+      "replayed_native_id": "kubernetes-run-as-non-root-policy",
+      "definition_sha256": "760646b30e4375a2e54f8e796daec6e70f71aaaf097fbdd9228c8f85e82cad01",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-security-context-pod-level.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-security-context-pod-level.yaml",
+          "fixed": false,
+          "sha256": "abfe87be0ccaffc162135807c723e82aa4544fc2973d8dfd72cd7c0d9b0ec31b",
+          "upstream_positive_anchors": [
+            42
+          ],
+          "upstream_clean_anchors": [
+            6,
+            23,
+            61
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-security-context-pod-level.fixed.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-security-context-pod-level.fixed.yaml",
+          "fixed": true,
+          "sha256": "a915dd16420c85cc4f0cac37a39b6c7499ce4f37c23dac354d960a52c23651b6",
+          "upstream_positive_anchors": [
+            42
+          ],
+          "upstream_clean_anchors": [
+            6,
+            23,
+            62
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/run-as-non-root-unsafe-value.yaml",
+      "upstream_id": "run-as-non-root-unsafe-value",
+      "existing_native_id": "kubernetes-run-as-non-root-policy",
+      "replayed_native_id": "kubernetes-run-as-non-root-policy",
+      "definition_sha256": "69c2a5f76ad8b273c9478a566d8308bc1b57b34cd83379e1598b4fb8b9c73a9f",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-unsafe-value.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-unsafe-value.yaml",
+          "fixed": false,
+          "sha256": "3907458904a02e25dfb18d6ebb9e84202c984da272e41460d72744d58fa8e02b",
+          "upstream_positive_anchors": [
+            10,
+            22,
+            45
+          ],
+          "upstream_clean_anchors": [
+            15,
+            30,
+            37
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root-unsafe-value.fixed.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root-unsafe-value.fixed.yaml",
+          "fixed": true,
+          "sha256": "a69ce080a71eb7d225b509e31969e78a5868d67f955b45a5d3c61b39157c62cc",
+          "upstream_positive_anchors": [
+            10,
+            22,
+            45
+          ],
+          "upstream_clean_anchors": [
+            15,
+            30,
+            37
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/run-as-non-root.yaml",
+      "upstream_id": "run-as-non-root",
+      "existing_native_id": "kubernetes-run-as-non-root-policy",
+      "replayed_native_id": "kubernetes-run-as-non-root-policy",
+      "definition_sha256": "5cbeac6e554ad434ee3255db21b46f4e60bedf4fbf2395bfcc24bbc709e8c768",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root.yaml",
+          "fixed": false,
+          "sha256": "ffbbccc54f34056cdbbd8afe97518ab50e518f3f19d1c3effc4bab29e3cb7c6f",
+          "upstream_positive_anchors": [
+            5
+          ],
+          "upstream_clean_anchors": [
+            22,
+            42,
+            61
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/run-as-non-root.fixed.test.yaml",
+          "replay_path": "prod/nonroot/run-as-non-root.fixed.yaml",
+          "fixed": true,
+          "sha256": "94682aff3cf51b98372a5baf6010c54c2055e755772675ba91e84003318fb3a6",
+          "upstream_positive_anchors": [
+            5
+          ],
+          "upstream_clean_anchors": [
+            24,
+            44,
+            63
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/allow-privilege-escalation-no-securitycontext.yaml",
+      "upstream_id": "allow-privilege-escalation-no-securitycontext",
+      "existing_native_id": "kubernetes-allow-privilege-escalation",
+      "replayed_native_id": "kubernetes-require-no-privilege-escalation-policy",
+      "definition_sha256": "6cf4de11da7b003369e024e64d769a42f53362cc0adcfa9a9e78f1af692f26d6",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/allow-privilege-escalation-no-securitycontext.test.yaml",
+          "replay_path": "prod/container/allow-privilege-escalation-no-securitycontext.yaml",
+          "fixed": false,
+          "sha256": "f4bd507eb55700fcdf5f65f4a114a24d6e27db77275aed02a00dc20c79088ade",
+          "upstream_positive_anchors": [
+            6
+          ],
+          "upstream_clean_anchors": [
+            9,
+            16,
+            21
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/allow-privilege-escalation-no-securitycontext.fixed.test.yaml",
+          "replay_path": "prod/container/allow-privilege-escalation-no-securitycontext.fixed.yaml",
+          "fixed": true,
+          "sha256": "b4b51b8b81301380134cd8085f571dde81ea916cf1fdce6f2a17c89722208f88",
+          "upstream_positive_anchors": [
+            6
+          ],
+          "upstream_clean_anchors": [
+            11,
+            18,
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/allow-privilege-escalation.yaml",
+      "upstream_id": "allow-privilege-escalation",
+      "existing_native_id": "kubernetes-allow-privilege-escalation",
+      "replayed_native_id": "kubernetes-require-no-privilege-escalation-policy",
+      "definition_sha256": "1aede8ae29f6967698df6b9260fa8a6981452286cb9edcb6c8fb1af1404f1600",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/allow-privilege-escalation.test.yaml",
+          "replay_path": "prod/container/allow-privilege-escalation.yaml",
+          "fixed": false,
+          "sha256": "5060976bbc9272f4bbe01bd0323a1c5e39642032f99f2ee45757603ebdb65890",
+          "upstream_positive_anchors": [
+            11
+          ],
+          "upstream_clean_anchors": [
+            6,
+            16,
+            21
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/allow-privilege-escalation.fixed.test.yaml",
+          "replay_path": "prod/container/allow-privilege-escalation.fixed.yaml",
+          "fixed": true,
+          "sha256": "0c0213ac7267798b85e1ad06bbce477a57daf5e1744ef1d75539d893567d6d7b",
+          "upstream_positive_anchors": [
+            11
+          ],
+          "upstream_clean_anchors": [
+            6,
+            17,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/allow-privilege-escalation-true.yaml",
+      "upstream_id": "allow-privilege-escalation-true",
+      "existing_native_id": "kubernetes-allow-privilege-escalation",
+      "replayed_native_id": "kubernetes-allow-privilege-escalation",
+      "definition_sha256": "32203b83f26375e0953d28aa2ea226c1afa1fb147196a9331830c035a107971a",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/allow-privilege-escalation-true.test.yaml",
+          "replay_path": "prod/container/allow-privilege-escalation-true.yaml",
+          "fixed": false,
+          "sha256": "162ffc1be4d5b16496ae72475ee4cd3d82e4a38b33f0f26d2d0b1514893ea147",
+          "upstream_positive_anchors": [
+            19,
+            23,
+            27
+          ],
+          "upstream_clean_anchors": [
+            6,
+            9,
+            31
+          ]
+        },
+        {
+          "path_at_pin": "yaml/kubernetes/security/allow-privilege-escalation-true.fixed.test.yaml",
+          "replay_path": "prod/container/allow-privilege-escalation-true.fixed.yaml",
+          "fixed": true,
+          "sha256": "e6b2072391d1ea725b2721f49bd8b96a31d0642b3363938f2059e98abf8b568e",
+          "upstream_positive_anchors": [
+            19,
+            23,
+            27
+          ],
+          "upstream_clean_anchors": [
+            6,
+            9,
+            31
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/privileged-container.yaml",
+      "upstream_id": "privileged-container",
+      "existing_native_id": "kubernetes-privileged-container",
+      "replayed_native_id": "kubernetes-privileged-container",
+      "definition_sha256": "f7f6f8e1df344a22ca15789861aaa696c40db630c89d2de08c41fc5311b2c89b",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/privileged-container.test.yaml",
+          "replay_path": "prod/container/privileged-container.yaml",
+          "fixed": false,
+          "sha256": "af51b8f245faa69456803fc94c2295e803d2cb0d4c51c16c7f6b269e914ff191",
+          "upstream_positive_anchors": [
+            5,
+            11
+          ],
+          "upstream_clean_anchors": [
+            13,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/kubernetes/security/seccomp-confinement-disabled.yaml",
+      "upstream_id": "seccomp-confinement-disabled",
+      "existing_native_id": "kubernetes-unconfined-seccomp",
+      "replayed_native_id": "kubernetes-unconfined-seccomp",
+      "definition_sha256": "20c4e0df057ab9f4a981d87e7b981d377d0b0d0686792c19d9ae0274bd5a8ced",
+      "fixtures": [
+        {
+          "path_at_pin": "yaml/kubernetes/security/seccomp-confinement-disabled.test.yaml",
+          "replay_path": "prod/container/seccomp-confinement-disabled.yaml",
+          "fixed": false,
+          "sha256": "cac77a777b7d72d7f70dab8a3075f5264a83e3e18090a084b2d765e858a51f3e",
+          "upstream_positive_anchors": [
+            16
+          ],
+          "upstream_clean_anchors": [
+            6,
+            9
+          ]
+        }
+      ]
+    }
+  ],
+  "controls": {
+    "prod/controls/escalation.yaml": {
+      "sha256": "8acffd40946ef0b14b6dc0fc77df41de8c9e34f1f6140913a246f154493f3af6",
+      "baseline": {
+        "kubernetes-privileged-container": [
+          32
+        ]
+      },
+      "candidate": [
+        {
+          "line": 11,
+          "reason": "missing escalation"
+        },
+        {
+          "line": 13,
+          "reason": "missing escalation"
+        },
+        {
+          "line": 26,
+          "reason": "API-invalid"
+        },
+        {
+          "line": 33,
+          "reason": "API-invalid"
+        }
+      ]
+    },
+    "prod/controls/live-pod-ephemeral.yaml": {
+      "sha256": "655a8b9945e7557cbcb94e3d5a076b7e34c4d7c500055625053445a868c0841c",
+      "baseline": {
+        "kubernetes-allow-privilege-escalation": [
+          21
+        ],
+        "kubernetes-privileged-container": [
+          22
+        ],
+        "kubernetes-run-as-non-root-policy": [
+          23
+        ],
+        "kubernetes-unconfined-seccomp": [
+          25
+        ]
+      },
+      "candidate": []
+    },
+    "prod/controls/nonapplicable.yaml": {
+      "sha256": "18defa8ff0c9ae51e3651e388ead3edbb84da481e141632129a15e5b7a0801eb",
+      "baseline": {},
+      "candidate": []
+    },
+    "prod/controls/nonroot.yaml": {
+      "sha256": "564d6840b5cfe495707d72dce0ae3ca21ed2892413de5dfaa6526f5aef6b2c5a",
+      "baseline": {
+        "kubernetes-run-as-non-root-policy": [
+          28
+        ]
+      },
+      "candidate": [
+        {
+          "line": 17,
+          "reason": "incompatible effective UID"
+        }
+      ]
+    },
+    "prod/controls/precedence.yaml": {
+      "sha256": "be6434c8507b53b56a1a65fabbf68beac2a4172c119a82f35e1fd17bfe9cbd45",
+      "baseline": {
+        "kubernetes-allow-privilege-escalation": [
+          28
+        ],
+        "kubernetes-run-as-non-root-policy": [
+          29
+        ],
+        "kubernetes-unconfined-seccomp": [
+          31
+        ]
+      },
+      "candidate": [
+        {
+          "line": 33,
+          "reason": "missing escalation"
+        }
+      ]
+    },
+    "prod/controls/seccomp.yaml": {
+      "sha256": "257f05989c13a8b0f9bbedb87aaf92c94375e37fc871f5f2aeac2339abfe0004",
+      "baseline": {
+        "kubernetes-unconfined-seccomp": [
+          9
+        ]
+      },
+      "candidate": []
+    },
+    "prod/controls/windows.yaml": {
+      "sha256": "8c9af3875e5042f87cd6069f98e2db9fbd51c5ad11ce7edf19242845b28104b7",
+      "baseline": {},
+      "candidate": [
+        {
+          "line": 14,
+          "reason": "missing nonroot enforcement"
+        },
+        {
+          "line": 52,
+          "reason": "incompatible Windows identity"
+        }
+      ]
+    },
+    "prod/controls/ape-scope.yaml": {
+      "sha256": "02d25084e1f886cb478109042fcc237a2c2cfa6353ff6a4a2e6ba13d8780ce83",
+      "baseline": {
+        "kubernetes-privileged-container": [
+          43
+        ]
+      },
+      "candidate": [
+        {
+          "line": 13,
+          "reason": "missing escalation"
+        },
+        {
+          "line": 59,
+          "reason": "missing escalation"
+        }
+      ]
+    },
+    "dev/nonroot.yaml": {
+      "sha256": "564d6840b5cfe495707d72dce0ae3ca21ed2892413de5dfaa6526f5aef6b2c5a",
+      "baseline": {},
+      "candidate": []
+    },
+    "dev/ape-scope.yaml": {
+      "sha256": "02d25084e1f886cb478109042fcc237a2c2cfa6353ff6a4a2e6ba13d8780ce83",
+      "baseline": {
+        "kubernetes-privileged-container": [
+          43
+        ]
+      },
+      "candidate": []
+    }
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "f29ab2573177362fce631db18c97f7e69653cc05",
+      "policies": {},
+      "exact_native_hits": {
+        "dev/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.fixed.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19,
+            23,
+            27
+          ]
+        },
+        "prod/container/allow-privilege-escalation.fixed.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            20
+          ]
+        },
+        "prod/container/allow-privilege-escalation.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/privileged-container.yaml": {
+          "kubernetes-privileged-container": [
+            11
+          ]
+        },
+        "prod/controls/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/controls/escalation.yaml": {
+          "kubernetes-privileged-container": [
+            32
+          ]
+        },
+        "prod/controls/live-pod-ephemeral.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ],
+          "kubernetes-privileged-container": [
+            22
+          ],
+          "kubernetes-unconfined-seccomp": [
+            25
+          ]
+        },
+        "prod/controls/precedence.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            28
+          ],
+          "kubernetes-unconfined-seccomp": [
+            31
+          ]
+        },
+        "prod/controls/seccomp.yaml": {
+          "kubernetes-unconfined-seccomp": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "case": "non-root scoped",
+      "fixture_commit": "53af2ed879e787648fe48e88bbe60da23e37a224",
+      "policies": {
+        "kubernetesRunAsNonRoot": [
+          "prod/nonroot/**/*.yaml",
+          "prod/controls/*.yaml"
+        ]
+      },
+      "exact_native_hits": {
+        "dev/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.fixed.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19,
+            23,
+            27
+          ]
+        },
+        "prod/container/allow-privilege-escalation.fixed.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            20
+          ]
+        },
+        "prod/container/allow-privilege-escalation.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/privileged-container.yaml": {
+          "kubernetes-privileged-container": [
+            11
+          ]
+        },
+        "prod/controls/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/controls/escalation.yaml": {
+          "kubernetes-privileged-container": [
+            32
+          ]
+        },
+        "prod/controls/live-pod-ephemeral.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ],
+          "kubernetes-privileged-container": [
+            22
+          ],
+          "kubernetes-run-as-non-root-policy": [
+            23
+          ],
+          "kubernetes-unconfined-seccomp": [
+            25
+          ]
+        },
+        "prod/controls/nonroot.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            17,
+            28
+          ]
+        },
+        "prod/controls/precedence.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            28
+          ],
+          "kubernetes-run-as-non-root-policy": [
+            29
+          ],
+          "kubernetes-unconfined-seccomp": [
+            31
+          ]
+        },
+        "prod/controls/seccomp.yaml": {
+          "kubernetes-unconfined-seccomp": [
+            9
+          ]
+        },
+        "prod/controls/windows.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            14,
+            52
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level-missing-security-context.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            28,
+            50,
+            52,
+            58
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level-missing-security-context.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            23,
+            26,
+            48,
+            50,
+            56
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            49,
+            51,
+            57
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27,
+            48,
+            50,
+            56
+          ]
+        },
+        "prod/nonroot/run-as-non-root-security-context-pod-level.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27
+          ]
+        },
+        "prod/nonroot/run-as-non-root-security-context-pod-level.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27,
+            45,
+            47,
+            53
+          ]
+        },
+        "prod/nonroot/run-as-non-root-unsafe-value.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            10,
+            22,
+            45
+          ]
+        },
+        "prod/nonroot/run-as-non-root.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            26,
+            28,
+            47,
+            49,
+            55
+          ]
+        },
+        "prod/nonroot/run-as-non-root.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            7,
+            9,
+            15,
+            24,
+            26,
+            45,
+            47,
+            53
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching scope",
+      "fixture_commit": "704aaf4ce9932411b0d4f4be65de4ffb2e7575af",
+      "policies": {
+        "kubernetesRunAsNonRoot": [
+          "elsewhere/**/*.yaml"
+        ]
+      },
+      "exact_native_hits": {
+        "dev/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.fixed.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19,
+            23,
+            27
+          ]
+        },
+        "prod/container/allow-privilege-escalation.fixed.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            20
+          ]
+        },
+        "prod/container/allow-privilege-escalation.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/privileged-container.yaml": {
+          "kubernetes-privileged-container": [
+            11
+          ]
+        },
+        "prod/controls/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/controls/escalation.yaml": {
+          "kubernetes-privileged-container": [
+            32
+          ]
+        },
+        "prod/controls/live-pod-ephemeral.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ],
+          "kubernetes-privileged-container": [
+            22
+          ],
+          "kubernetes-unconfined-seccomp": [
+            25
+          ]
+        },
+        "prod/controls/precedence.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            28
+          ],
+          "kubernetes-unconfined-seccomp": [
+            31
+          ]
+        },
+        "prod/controls/seccomp.yaml": {
+          "kubernetes-unconfined-seccomp": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "case": "proposed combined policy on",
+      "fixture_commit": "4b9d11abf20a3825d6a11b8733bfab77f74542a6",
+      "policies": {
+        "kubernetesRunAsNonRoot": [
+          "prod/nonroot/**/*.yaml",
+          "prod/controls/*.yaml"
+        ],
+        "kubernetesDisallowPrivilegeEscalation": [
+          "prod/container/allow-privilege-escalation*.yaml",
+          "prod/controls/*.yaml"
+        ]
+      },
+      "exact_native_hits": {
+        "dev/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.fixed.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            11
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            9
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.fixed.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            9
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            9
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            19,
+            23,
+            27
+          ]
+        },
+        "prod/container/allow-privilege-escalation.fixed.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            20
+          ]
+        },
+        "prod/container/allow-privilege-escalation.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            8
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/privileged-container.yaml": {
+          "kubernetes-privileged-container": [
+            11
+          ]
+        },
+        "prod/controls/ape-scope.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            13,
+            59
+          ],
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/controls/escalation.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            11,
+            13
+          ],
+          "kubernetes-privileged-container": [
+            32
+          ]
+        },
+        "prod/controls/live-pod-ephemeral.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ],
+          "kubernetes-privileged-container": [
+            22
+          ],
+          "kubernetes-run-as-non-root-policy": [
+            23
+          ],
+          "kubernetes-unconfined-seccomp": [
+            25
+          ]
+        },
+        "prod/controls/nonroot.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            17,
+            28
+          ]
+        },
+        "prod/controls/precedence.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            28
+          ],
+          "kubernetes-run-as-non-root-policy": [
+            29
+          ],
+          "kubernetes-unconfined-seccomp": [
+            31
+          ],
+          "kubernetes-require-no-privilege-escalation-policy": [
+            33
+          ]
+        },
+        "prod/controls/seccomp.yaml": {
+          "kubernetes-unconfined-seccomp": [
+            9
+          ]
+        },
+        "prod/controls/windows.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            14,
+            52
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level-missing-security-context.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            28,
+            50,
+            52,
+            58
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level-missing-security-context.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            23,
+            26,
+            48,
+            50,
+            56
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            49,
+            51,
+            57
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27,
+            48,
+            50,
+            56
+          ]
+        },
+        "prod/nonroot/run-as-non-root-security-context-pod-level.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27
+          ]
+        },
+        "prod/nonroot/run-as-non-root-security-context-pod-level.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27,
+            45,
+            47,
+            53
+          ]
+        },
+        "prod/nonroot/run-as-non-root-unsafe-value.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            10,
+            22,
+            45
+          ]
+        },
+        "prod/nonroot/run-as-non-root.fixed.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            26,
+            28,
+            47,
+            49,
+            55
+          ]
+        },
+        "prod/nonroot/run-as-non-root.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            7,
+            9,
+            15,
+            24,
+            26,
+            45,
+            47,
+            53
+          ]
+        }
+      }
+    },
+    {
+      "case": "escalation only",
+      "fixture_commit": "630c3b4c192cf2d418d8aa2d0691a9c27e59737b",
+      "policies": {
+        "kubernetesDisallowPrivilegeEscalation": [
+          "prod/container/allow-privilege-escalation*.yaml",
+          "prod/controls/*.yaml"
+        ]
+      },
+      "exact_native_hits": {
+        "dev/ape-scope.yaml": {
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.fixed.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            11
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ]
+        },
+        "prod/container/allow-privilege-escalation-no-securitycontext.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            9
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.fixed.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            9
+          ]
+        },
+        "prod/container/allow-privilege-escalation-true.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            9
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            19,
+            23,
+            27
+          ]
+        },
+        "prod/container/allow-privilege-escalation.fixed.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            20
+          ]
+        },
+        "prod/container/allow-privilege-escalation.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            6,
+            8
+          ],
+          "kubernetes-allow-privilege-escalation": [
+            19
+          ]
+        },
+        "prod/container/privileged-container.yaml": {
+          "kubernetes-privileged-container": [
+            11
+          ]
+        },
+        "prod/controls/ape-scope.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            13,
+            59
+          ],
+          "kubernetes-privileged-container": [
+            43
+          ]
+        },
+        "prod/controls/escalation.yaml": {
+          "kubernetes-require-no-privilege-escalation-policy": [
+            11,
+            13
+          ],
+          "kubernetes-privileged-container": [
+            32
+          ]
+        },
+        "prod/controls/live-pod-ephemeral.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            21
+          ],
+          "kubernetes-privileged-container": [
+            22
+          ],
+          "kubernetes-unconfined-seccomp": [
+            25
+          ]
+        },
+        "prod/controls/precedence.yaml": {
+          "kubernetes-allow-privilege-escalation": [
+            28
+          ],
+          "kubernetes-unconfined-seccomp": [
+            31
+          ],
+          "kubernetes-require-no-privilege-escalation-policy": [
+            33
+          ]
+        },
+        "prod/controls/seccomp.yaml": {
+          "kubernetes-unconfined-seccomp": [
+            9
+          ]
+        }
+      }
+    }
+  ]
+}

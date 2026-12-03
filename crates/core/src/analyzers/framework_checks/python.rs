@@ -74,6 +74,7 @@ pub(in crate::analyzers) struct PythonBindings<'file, 'tree> {
     project: &'file Path,
     path: &'file str,
     django_models: RefCell<HashMap<String, Option<Location>>>,
+    django_foreign_keys: RefCell<django_foreign_key::ImportedRelations>,
     sqlalchemy_legacy: OnceCell<Option<Location>>,
     flask_direct_routes: OnceCell<routes::DirectRoutes<'tree>>,
     flask_literal_endpoints: OnceCell<routes::LiteralEndpoints<'tree>>,
@@ -106,6 +107,7 @@ impl<'file, 'tree> PythonBindings<'file, 'tree> {
             project,
             path,
             django_models: RefCell::default(),
+            django_foreign_keys: RefCell::default(),
             sqlalchemy_legacy: OnceCell::new(),
             flask_direct_routes: OnceCell::new(),
             flask_literal_endpoints: OnceCell::new(),
@@ -653,6 +655,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_fields::BLANK_UNIQUE_TEXT_FIELD,
     &django_fields::REDUNDANT_STRING_NULL,
     &django_fields::NON_TEXT_BLANK_NEEDS_NULL,
+    &django_fields::DECIMAL_MONEY_FIELD,
     &django_foreign_key::DIRECT_ID,
     &django_templates::GLOBALS_CONTEXT,
     &django_templates::LOCALS_CONTEXT,
@@ -736,12 +739,14 @@ fn inspect_with_config(
     let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
+    let money_fields = django_fields::money_fields_for_path(path, &config.django_decimal_money_fields);
     let inspect_django_fields = source.contains("django")
         && (source.contains("CharField")
             || config.django_nullable_nontext_blank_fields
             || config.django_string_field_null_policy
-            || config.django_nullable_blank_unique_text_fields);
-    let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
+            || config.django_nullable_blank_unique_text_fields
+            || !money_fields.is_empty());
+    let inspect_django_foreign_keys = source.contains("objects") && source.contains("id");
     let inspect_django_templates = source.contains("django")
         && ["globals", "locals", "autoescape", "False"]
             .iter()
@@ -913,7 +918,7 @@ fn inspect_with_config(
                     findings.extend(language_correctness::inherited_methods(&file, node));
                 }
                 if inspect_django_fields {
-                    findings.extend(django_fields::inspect(&file, node, config));
+                    findings.extend(django_fields::inspect(&file, node, config, &money_fields));
                 }
                 if inspect_django_model_save {
                     findings.extend(django_model_save::inspect(&file, node));

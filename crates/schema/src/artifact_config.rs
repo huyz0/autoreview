@@ -29,6 +29,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_run_as_non_root: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kubernetes_disallow_privilege_escalation: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_read_only_root_filesystem: Vec<String>,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,
@@ -46,6 +48,8 @@ pub struct ArtifactChecksConfig {
     pub django_string_field_null_policy: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub django_nullable_blank_unique_text_fields: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub django_decimal_money_fields: Vec<DjangoDecimalMoneyScope>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dask_security_encryption: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -72,6 +76,10 @@ pub struct ArtifactChecksConfig {
     pub pyramid_csrf: Vec<PyramidCsrfScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ocaml_input_security: Vec<OcamlInputSecurityScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ocaml_structural_equality: Vec<String>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -91,6 +99,13 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DjangoDecimalMoneyScope {
+    pub paths: Vec<String>,
+    pub models: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,6 +141,22 @@ pub enum OcamlPortabilityCheck {
     ExplicitInputMode,
     ExplicitOutputMode,
     PlatformTempDir,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OcamlInputSecurityScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<OcamlInputSecurityCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OcamlInputSecurityCheck {
+    StrongDigests,
+    NoMarshalInput,
+    ContainedPathSuffixes,
+    LiteralShellCommands,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -353,6 +384,10 @@ pub enum AwsServiceCheck {
     LoadBalancerAccessLogs,
     ConfigAllRegions,
     KmsAutomaticRotation,
+    RdsLogExports,
+    EksControlPlaneLogs,
+    LambdaActiveTracing,
+    SsmSessionLogProtection,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
