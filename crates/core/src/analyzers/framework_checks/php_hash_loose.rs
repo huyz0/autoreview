@@ -56,13 +56,9 @@ fn hash_expression(node: Node<'_>, source: &str, shadowed: &[String]) -> bool {
     let name = text(function, source).trim();
     let explicit_global = name.starts_with('\\');
     let name = name.trim_start_matches('\\');
-    if !is_hash_name(name)
-        || (!explicit_global && shadowed.iter().any(|item| item.eq_ignore_ascii_case(name)))
-        || !has_valid_hash_arity(node, name)
-    {
-        return false;
-    }
-    true
+    is_hash_name(name)
+        && (explicit_global || !shadowed.iter().any(|item| item.eq_ignore_ascii_case(name)))
+        && has_valid_hash_arity(node, name)
 }
 
 fn has_valid_hash_arity(call: Node<'_>, name: &str) -> bool {

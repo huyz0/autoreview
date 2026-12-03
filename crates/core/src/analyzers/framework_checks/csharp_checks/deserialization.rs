@@ -186,8 +186,7 @@ fn argument_value<'tree>(
         return None;
     }
     children(argument)
-        .filter(|node| !node.is_extra())
-        .next_back()
+        .rfind(|node| !node.is_extra())
         .map(strip_parens)
 }
 
