@@ -934,3 +934,14 @@ and literal universal CORS origins in current and legacy AzureRM resources.
 The checks use `artifactChecks.terraformPolicies.azureAppServiceRequirements`.
 An app can have platform authentication enabled while its request policy
 continues to allow anonymous traffic.
+
+### .NET structured logging and pipe values
+
+The [.NET API replay](dotnet-api-correctness-receipt.json) compares four
+pinned definitions with typed controls. Structured logging resolves the
+supported Microsoft logging calls and typed Serilog and NLog bindings.
+The RegionInfo check follows stable local streams through synchronous
+named and anonymous pipe writes. Use an explicit culture name or region
+property according to the wire contract. TLS guidance distinguishes a
+requested trust-list flag from effective advertisement on the deployment
+platform.

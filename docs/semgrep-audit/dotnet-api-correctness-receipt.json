@@ -1,0 +1,345 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "compared_source_base": "4b50689162423b68d555f7e3f34fd904846c9097",
+  "detector_commit": "d2d645011b38c6f87d57ff45190c56ee80bdbbdb",
+  "cli_sha256": "10cdf604b4d1ff39243a858f4117e0980a2789a4854a1c1d04973336e78676c8",
+  "fixture_commit": "89617e0e0b81b7944b605668f119b99ca3ba5ccc",
+  "mappings": [
+    {
+      "upstream_path": "csharp/lang/best-practice/structured-logging.yaml",
+      "upstream_id": "structured-logging",
+      "current_native_id": "csharp-logger-interpolated-message",
+      "definition_sha256": "4597b2391a01f12756759e71c593414201bcc149959d44d3245753b291a51971",
+      "fixtures": [
+        {
+          "path_at_pin": "csharp/lang/best-practice/structured-logging.cs",
+          "replay_path": "pinned/structured-logging.cs",
+          "sha256": "9e8984b77095e36e28adfd76cfa641b725be38afb2a9fdfb2352edd7225ef0b0",
+          "upstream_positive": [
+            18,
+            37,
+            53,
+            59
+          ],
+          "upstream_clean": [
+            15,
+            34,
+            50,
+            68
+          ],
+          "fixed": false
+        }
+      ]
+    },
+    {
+      "upstream_path": "csharp/lang/correctness/double/double-epsilon-equality.yaml",
+      "upstream_id": "correctness-double-epsilon-equality",
+      "current_native_id": "csharp-double-epsilon-as-tolerance",
+      "definition_sha256": "31ccb09b302ced65bb0fccb841fd9c60a21864309a716332c2be89d26a998685",
+      "fixtures": [
+        {
+          "path_at_pin": "csharp/lang/correctness/double/double-epsilon-equality.cs",
+          "replay_path": "pinned/double-epsilon-equality.cs",
+          "sha256": "b259977abfb5678ee91aa9652c618e12b23a6874ecbdaf2e3863ea44b301ed63",
+          "upstream_positive": [
+            22,
+            27,
+            32
+          ],
+          "upstream_clean": [
+            39,
+            45,
+            51,
+            58,
+            65
+          ],
+          "fixed": false
+        }
+      ]
+    },
+    {
+      "upstream_path": "csharp/lang/correctness/regioninfo/regioninfo-interop.yaml",
+      "upstream_id": "correctness-regioninfo-interop",
+      "current_native_id": "correctness-regioninfo-interop",
+      "definition_sha256": "d660184a8abbe4cbf714400119578412b918f026e87cfe62686a22666c03e559",
+      "fixtures": [
+        {
+          "path_at_pin": "csharp/lang/correctness/regioninfo/regioninfo-interop.cs",
+          "replay_path": "pinned/regioninfo-interop.cs",
+          "sha256": "684457a82f9c88d9b80f90d8b4aba567b143a7f51ffccda973ec50b7b938488a",
+          "upstream_positive": [
+            19
+          ],
+          "upstream_clean": [
+            21
+          ],
+          "fixed": false
+        },
+        {
+          "path_at_pin": "csharp/lang/correctness/regioninfo/regioninfo-interop.cs",
+          "replay_path": "adapted/regioninfo-interop.cs",
+          "sha256": "dedcf6f9dd12d51ebf740e221ed625bdc3b785584ab5a8ba5a37bf2937d36b15",
+          "adapted": true,
+          "source_anchor_offset": 2,
+          "expected_native_hits": [
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "upstream_path": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.yaml",
+      "upstream_id": "correctness-sslcertificatetrust-handshake-no-trust",
+      "current_native_id": "correctness-sslcertificatetrust-handshake-no-trust",
+      "definition_sha256": "0f0b88471c1e49d22f9322d5c9e4bf221f8e112abbf646b25392b3d4d8c71ba5",
+      "fixtures": [
+        {
+          "path_at_pin": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.cs",
+          "replay_path": "pinned/sslcertificatetrust-handshake-no-trust.cs",
+          "sha256": "a2d39ed11725afede4f495bddd703ee5b860a37a54d5a2250b049637fea3a635",
+          "upstream_positive": [
+            4,
+            9,
+            19,
+            24
+          ],
+          "upstream_clean": [
+            14,
+            29
+          ],
+          "fixed": false
+        },
+        {
+          "path_at_pin": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.cs",
+          "replay_path": "adapted/sslcertificatetrust-handshake-no-trust.cs",
+          "sha256": "3e95992f68a1fd8a4056dd31e585ae8141d4ea1dab2e0f1c7b194ae7af127a6c",
+          "adapted": true,
+          "source_anchor_offset": 2,
+          "expected_native_hits": [
+            6,
+            11,
+            21,
+            26
+          ]
+        },
+        {
+          "path_at_pin": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.fixed.cs",
+          "replay_path": "pinned/sslcertificatetrust-handshake-no-trust.fixed.cs",
+          "sha256": "f7173341f62e870fbadd4546278868d084a4420b90b8292a39ab38b54601ef6d",
+          "upstream_positive": [
+            4,
+            9,
+            19,
+            24
+          ],
+          "upstream_clean": [
+            14,
+            29
+          ],
+          "fixed": true
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "replay_path": "controls/Epsilon.cs",
+      "sha256": "67ff8e4ffa5feaef671148a7f444309b2513e9c9a2c5ed0133e5e5fb911f81d8",
+      "baseline_expectations": {
+        "csharp-double-epsilon-as-tolerance": [
+          9,
+          14
+        ]
+      },
+      "proposed_additional_hits": {},
+      "documented_semantic_difference_lines": []
+    },
+    {
+      "replay_path": "controls/Logging.cs",
+      "sha256": "d4c3af9c2ead44b55a89f4b75961879b6fced0c3f9e976dae013b0e496e88d0a",
+      "baseline_expectations": {
+        "csharp-logger-interpolated-message": [
+          9
+        ]
+      },
+      "proposed_additional_hits": {
+        "csharp-logger-interpolated-message": [
+          10,
+          11,
+          12,
+          13
+        ]
+      },
+      "documented_semantic_difference_lines": []
+    },
+    {
+      "replay_path": "controls/RegionPipe.cs",
+      "sha256": "46619d97ac392d5b955d632c7f146e8f8913086a331a69f16a09b65c39a276b5",
+      "baseline_expectations": {
+        "correctness-regioninfo-interop": [
+          16
+        ]
+      },
+      "proposed_additional_hits": {
+        "correctness-regioninfo-interop": [
+          28,
+          71,
+          72
+        ]
+      },
+      "documented_semantic_difference_lines": [
+        54
+      ]
+    },
+    {
+      "replay_path": "controls/TlsTrust.cs",
+      "sha256": "987c5802f4752d2e007fa3bb34bf84eeda192577b2a4c1698714978b04e143b4",
+      "baseline_expectations": {
+        "correctness-sslcertificatetrust-handshake-no-trust": [
+          16,
+          21
+        ]
+      },
+      "proposed_additional_hits": {},
+      "documented_semantic_difference_lines": []
+    },
+    {
+      "replay_path": "controls/WindowsTrust.cs",
+      "sha256": "1c78c3c598e499e8df4682d99dce9b964ccf695a33e6a53373bbc0f1fb04e412",
+      "baseline_expectations": {
+        "correctness-sslcertificatetrust-handshake-no-trust": [
+          16,
+          27
+        ]
+      },
+      "proposed_additional_hits": {},
+      "documented_semantic_difference_lines": []
+    }
+  ],
+  "improvements": [
+    "logging",
+    "region"
+  ],
+  "expected_hits": {
+    "pinned/structured-logging.cs": {
+      "csharp-logger-interpolated-message": [
+        37
+      ]
+    },
+    "pinned/double-epsilon-equality.cs": {
+      "csharp-double-epsilon-as-tolerance": [
+        22,
+        27
+      ]
+    },
+    "adapted/regioninfo-interop.cs": {
+      "correctness-regioninfo-interop": [
+        21
+      ]
+    },
+    "adapted/sslcertificatetrust-handshake-no-trust.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        6,
+        11,
+        21,
+        26
+      ]
+    },
+    "controls/Epsilon.cs": {
+      "csharp-double-epsilon-as-tolerance": [
+        9,
+        14
+      ]
+    },
+    "controls/Logging.cs": {
+      "csharp-logger-interpolated-message": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ]
+    },
+    "controls/RegionPipe.cs": {
+      "correctness-regioninfo-interop": [
+        16,
+        28,
+        71,
+        72
+      ]
+    },
+    "controls/TlsTrust.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        16,
+        21
+      ]
+    },
+    "controls/WindowsTrust.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        16,
+        27
+      ]
+    }
+  },
+  "exact_native_hits": {
+    "adapted/regioninfo-interop.cs": {
+      "correctness-regioninfo-interop": [
+        21
+      ]
+    },
+    "adapted/sslcertificatetrust-handshake-no-trust.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        6,
+        11,
+        21,
+        26
+      ]
+    },
+    "controls/Epsilon.cs": {
+      "csharp-double-epsilon-as-tolerance": [
+        9,
+        14
+      ]
+    },
+    "controls/Logging.cs": {
+      "csharp-logger-interpolated-message": [
+        9,
+        10,
+        11,
+        12,
+        13
+      ]
+    },
+    "controls/RegionPipe.cs": {
+      "correctness-regioninfo-interop": [
+        16,
+        28,
+        71,
+        72
+      ]
+    },
+    "controls/TlsTrust.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        16,
+        21
+      ]
+    },
+    "controls/WindowsTrust.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        16,
+        27
+      ]
+    },
+    "pinned/double-epsilon-equality.cs": {
+      "csharp-double-epsilon-as-tolerance": [
+        22,
+        27
+      ]
+    },
+    "pinned/structured-logging.cs": {
+      "csharp-logger-interpolated-message": [
+        37
+      ]
+    }
+  }
+}
