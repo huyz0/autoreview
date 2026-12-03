@@ -90,6 +90,8 @@ pub struct TerraformPolicies {
     pub azure_explicit_minimum_tls: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_private_endpoints: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_app_service_logging: Vec<TerraformAppServiceLoggingPolicy>,
 }
 
 impl TerraformPolicies {
@@ -104,6 +106,7 @@ impl TerraformPolicies {
             && self.gcp_logging.is_empty()
             && self.azure_explicit_minimum_tls.is_empty()
             && self.azure_private_endpoints.is_empty()
+            && self.azure_app_service_logging.is_empty()
     }
 }
 
@@ -113,6 +116,23 @@ pub struct TerraformResourcePolicyScope {
     pub paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resource_types: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformAppServiceLoggingPolicy {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resource_types: Vec<String>,
+    pub channels: Vec<AppServiceLoggingChannel>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AppServiceLoggingChannel {
+    DetailedErrors,
+    FailedRequests,
+    HttpAccess,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
