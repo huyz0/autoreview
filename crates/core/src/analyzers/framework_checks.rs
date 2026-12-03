@@ -220,6 +220,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(java::AUTH0_JWT_RULES)
     .chain(java::JJWT_RULES)
     .chain([&java::REGEX_PARAMETER_RULE])
+    .chain(java::EXPRESSION_EVALUATOR_RULES)
     .chain(java::FIXED_PARAMETER_RULES)
     .chain(go_cancel::JWT_SIGNING_RULES)
     .chain(rails_config::SESSION_RULES)

@@ -2,8 +2,9 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
+    Java,
     bindings::{declared_field, visible_declaration},
-    children, descendants, modifiers, Java,
+    children, descendants, modifiers,
 };
 use crate::analyzers::framework_checks::Rule;
 
@@ -96,7 +97,7 @@ fn parser_import<'t>(java: &Java<'t>, parser: Node<'t>) -> Option<Node<'t>> {
         })
 }
 
-fn constant(java: &Java<'_>, node: Node<'_>, budget: u8) -> bool {
+pub(super) fn constant(java: &Java<'_>, node: Node<'_>, budget: u8) -> bool {
     let Some((node, budget)) = unwrapped(node).zip(budget.checked_sub(1)) else {
         return false;
     };

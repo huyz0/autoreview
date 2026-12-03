@@ -647,6 +647,11 @@ nginx-legacy-ssl-protocols: >-
 nginx-security-header-inheritance: >-
   Redeclare the intended security headers at the overriding level or enable
   add_header_inherit merge on supported nginx deployments.
+java-script-engine-injection: >-
+  Keep evaluated script source fixed and pass runtime data through the script
+  engine's Bindings or ScriptContext.
+java-el-expression-injection: >-
+  Use a fixed expression string and supply runtime values through the EL context.
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.

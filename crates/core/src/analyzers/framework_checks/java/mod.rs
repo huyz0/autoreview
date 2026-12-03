@@ -6,6 +6,7 @@ mod conditions;
 mod constructor;
 mod digest;
 mod executor_shutdown;
+mod expression_evaluators;
 mod hibernate;
 mod hierarchy;
 mod jca;
@@ -55,6 +56,10 @@ pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
 pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
+pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
+    &expression_evaluators::SCRIPT_RULE,
+    &expression_evaluators::EL_RULE,
+];
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
 pub(super) use jca::FIXED_PARAMETER_RULES;
@@ -127,6 +132,7 @@ pub(super) fn run_with_cookie_names(
             findings.extend(jjwt::findings(&java, types));
         }
         findings.extend(regex::findings(&java, types));
+        findings.extend(expression_evaluators::findings(&java));
         if (source.contains("HttpClient") && source.contains("send"))
             || source.contains("openConnection")
         {
