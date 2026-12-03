@@ -1009,3 +1009,21 @@ settings on Azure PostgreSQL Flexible Server in default creation mode, and
 explicit backup activation on primary Cloud SQL. Select Azure deployments
 where geo-redundant backups are available. Updating that Azure setting can
 require replacement.
+
+Use `gcpLogging` to require the supported logging configuration on selected
+Google Cloud resource types.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    gcpLogging:
+      - paths: ["infra/prod/gcp/**/*.tf"]
+        resourceTypes: ["google_storage_bucket", "google_compute_subnetwork"]
+```
+
+The policy checks an explicit storage log destination, Cloud Data Fusion
+logging, GKE intranode visibility, or subnet flow logs depending on the
+resource kind. Omit `resourceTypes` to check all four supported kinds on the
+selected paths. Autopilot already enables intranode visibility by default.
+Proxy-only subnets do not support the Terraform flow logging block.
+[Google Cloud GKE intranode visibility](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/intranode-visibility)
