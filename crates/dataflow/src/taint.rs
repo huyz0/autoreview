@@ -568,8 +568,15 @@ fn sink_arguments<'a>(
 ) -> impl Iterator<Item = &'a str> {
     let Call { name, args, .. } = *call;
     let named = site.map_or(&[][..], |site| &site.named_arguments);
-    let positions = call.site.and_then(|site| site.argument_positions.as_deref());
-    let argument_position = move |index| positions.and_then(|positions| positions.get(index)).copied().unwrap_or(index);
+    let positions = call
+        .site
+        .and_then(|site| site.argument_positions.as_deref());
+    let argument_position = move |index| {
+        positions
+            .and_then(|positions| positions.get(index))
+            .copied()
+            .unwrap_or(index)
+    };
     spec.sinks
         .iter()
         .filter(move |sink| sink.matches_call(name, site))

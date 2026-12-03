@@ -71,11 +71,7 @@ fn classify_binary_expression(node: Node, source: &[u8]) -> RhsShape {
     ) else {
         return RhsShape::Unknown;
     };
-    let mut cursor = node.walk();
-    let is_plus = node
-        .children(&mut cursor)
-        .any(|c| c.id() != left.id() && c.id() != right.id() && text(c, source) == "+");
-    if !is_plus {
+    if !is_plus_expression(node, left, right, source) {
         return RhsShape::Unknown;
     }
     let mut parts = Vec::new();
@@ -86,14 +82,13 @@ fn classify_binary_expression(node: Node, source: &[u8]) -> RhsShape {
     RhsShape::Concat { parts }
 }
 
-/// Lowers a call expression's arguments to the flat identifier list
-/// `Stmt::Call` carries. A bare identifier argument lowers to its name;
-/// an address-of argument (`&x`) lowers to `"&x"` — a pragmatic encoding
-/// (rather than a second `Vec` field on `Stmt::Call`) that keeps this
-/// variant's shape stable for the rules that don't care about the
-/// distinction, while still letting `go_loopvar_address_capture` check
-/// for it via a simple prefix match. Anything else (literals, nested
-/// expressions) is omitted.
+fn is_plus_expression(node: Node, left: Node, right: Node, source: &[u8]) -> bool {
+    node.children(&mut node.walk())
+        .any(|child| child != left && child != right && text(child, source) == "+")
+}
+
+/// Preserves source argument positions when one Go argument is represented by
+/// several dependencies or when a literal contributes no dependency.
 fn call_argument_dependencies(call: Node, source: &[u8]) -> (Vec<String>, Box<[usize]>) {
     let mut args = Vec::new();
     let mut positions = Vec::new();
@@ -160,7 +155,10 @@ fn argument_dependencies(node: Node, source: &[u8], out: &mut Vec<String>) {
 fn named_go_call(name: String, assigned_to: Option<String>, call: Node<'_>, source: &[u8]) -> Stmt {
     let (args, positions) = call_argument_dependencies(call, source);
     let mut statement = super::site::named(name, args, assigned_to, call, source);
-    if let Stmt::Call { site: Some(site), .. } = &mut statement {
+    if let Stmt::Call {
+        site: Some(site), ..
+    } = &mut statement
+    {
         site.argument_positions = Some(positions);
         site.proven_call = proven_calls::classify(call, source);
         if let Some((builder, "String")) = proven_calls::local_builder(call, source) {
