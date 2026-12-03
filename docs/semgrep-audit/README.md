@@ -550,6 +550,13 @@ endpoint. Explicit modern and legacy public IP endpoints without an
 allowlist report. Restricted allowlists, DNS-only configurations, and
 unresolved controls stay quiet.
 
+The integrated GKE detector source was verified at
+`3d1e6fbe4e720de4d79baded8385b31f08c4a510` with 2,145 offline tests and
+strict workspace Clippy. The three live API tests and existing ignored
+historical Promise test were excluded. The test-built CLI reproduced
+the GKE scope cases, the separate IP endpoint replay, and the Pyramid
+CSRF regression fixtures.
+
 ### AWS service requirements and Google Cloud IAM
 
 The [AWS service replay](aws-service-requirements-receipt.json) verifies eight

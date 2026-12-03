@@ -1,0 +1,62 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "3d1e6fbe4e720de4d79baded8385b31f08c4a510",
+  "cli_sha256": "55607b0a5894dde696008bf7ed01999872defc70fb5b7023339ec338d2063cab",
+  "fixture_commit": "a1f00eb8d83bd0d1cb70b553a725178bdf79eb63",
+  "native_rule_id": "terraform-gcp-gke-unrestricted-ip-control-plane",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "gcp-gke-master-authz-networks-enabled",
+      "upstream_definition": "terraform/gcp/security/gcp-gke-master-authz-networks-enabled.yaml",
+      "upstream_fixture": "terraform/gcp/security/gcp-gke-master-authz-networks-enabled.tf",
+      "fixture_sha256": "373c060afc6d6b100f21485ea927ebdc748ad975e5415b140b463b187b476515",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "semantic_difference": "Upstream matches a missing authorized-networks block even if IP endpoint behavior is unspecified."
+    },
+    {
+      "upstream_id": "gcp-gke-public-control-plane",
+      "upstream_definition": "terraform/gcp/security/gcp-gke-public-control-plane.yaml",
+      "upstream_fixture": "terraform/gcp/security/gcp-gke-public-control-plane.tf",
+      "fixture_sha256": "53694fecb3d9f911804894a24538369fd52e7089b3927fa01660b80e22ada10c",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "semantic_difference": "The upstream clean resource has a 0.0.0.0/0 entry. The native detector reports it and leaves the resource with unspecified endpoint behavior quiet."
+    },
+    {
+      "upstream_id": "gcp-gke-private-cluster-config",
+      "upstream_definition": "terraform/gcp/security/gcp-gke-private-cluster-config.yaml",
+      "upstream_fixture": "terraform/gcp/security/gcp-gke-private-cluster-config.tf",
+      "fixture_sha256": "5284c949bce09b02656fd2bade177cf8d8b9e10b6a0e58879270e53f55947ebd",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "semantic_difference": "The upstream clean resource explicitly disables private-only access. The native detector reports that setting with no allowlist, and does not infer endpoint exposure solely from missing private-cluster settings."
+    }
+  ],
+  "control_fixture_sha256": "8888b0f4c8785a00818356d063643eb44217699b5fcf2ae6b6ea47a217f0dda2",
+  "provider_reference": "https://registry.terraform.io/providers/hashicorp/google/7.24.0/docs/resources/container_cluster",
+  "exact_native_hits": {
+    "controls/gke-ip-endpoints.tf": [
+      12,
+      26
+    ],
+    "terraform/gcp/security/gcp-gke-private-cluster-config.tf": [
+      15
+    ],
+    "terraform/gcp/security/gcp-gke-public-control-plane.tf": [
+      16
+    ]
+  }
+}
