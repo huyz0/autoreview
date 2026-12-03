@@ -467,3 +467,9 @@ current synchronous and asynchronous Gemini clients. The
 pinned positive, supplemental Gemini positives, and reachable clean controls.
 The mapping remains partial for computed bounds, unresolved receivers, nested
 control flow, and helper-mediated cancellation.
+
+The Gemini checkpoint passed 2,139 offline workspace tests and strict Clippy.
+The three live API tests and the previously ignored Promise-history case were
+excluded. The test-built CLI matched the pinned fixture without executing
+it. Static changed-line review reported zero findings and 250 incomplete
+analysis entries, primarily in existing call-sequence analysis.
