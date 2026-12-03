@@ -246,6 +246,8 @@ pub struct TerraformPolicies {
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
 }
 
 impl TerraformPolicies {
@@ -268,6 +270,7 @@ impl TerraformPolicies {
             && self.gcp_service_configuration.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
+            && self.azure_security_notifications.is_empty()
     }
 }
 
@@ -350,6 +353,18 @@ pub enum AwsServiceCheck {
     LoadBalancerAccessLogs,
     ConfigAllRegions,
     KmsAutomaticRotation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureSecurityNotificationCheck {
+    DefenderAlertEmail,
+    DefenderContactEmail,
+    DefenderContactPhone,
+    DefenderAdminNotifications,
+    SqlAlertRecipients,
+    SqlAdminNotifications,
+    SqlAllThreatCategories,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

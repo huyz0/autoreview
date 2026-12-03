@@ -2199,6 +2199,10 @@ terraform-azure-app-service-requirements: >-
   App resource. Platform authentication enablement alone does not set an
   anonymous access policy.
 
+terraform-azure-security-notifications-policy: >-
+  Apply the selected repository alert and contact settings to the Azure
+  resource. Check the effective recipients and delivery independently.
+
 terraform-gcp-service-configuration-policy: >-
   Apply the selected setting to the scoped Google Cloud resources under
   artifactChecks.terraformPolicies.gcpServiceConfiguration. Verify any
