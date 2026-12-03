@@ -87,7 +87,8 @@ def controls(project):
 def probe(cli, repo, config, case, source, days, key, prior, ids):
     declaration = repo / config
     declaration.write_text(source, encoding="utf-8")
-    options = repo / ".autoreview.yml"
+    options = repo / ".autoreview/config.yaml"
+    options.parent.mkdir(exist_ok=True)
     options.write_text(
         f"artifactChecks:\n  dependencyReleaseAge:\n    {key}: {days}\n" if days else "{}\n",
         encoding="utf-8",

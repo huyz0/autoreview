@@ -208,6 +208,12 @@ fn release_age_setting(
         });
     }
     // An implicit parent of [solver.sources] does not declare [solver].
+    if section
+        .as_table()
+        .is_some_and(|table| table.is_implicit() && !table.is_dotted())
+    {
+        return None;
+    }
     let start = section.span()?.start;
     Some(ReleaseAgeSetting {
         age: None,
