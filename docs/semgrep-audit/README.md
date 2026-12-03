@@ -689,3 +689,19 @@ Cloud SQL public IPv4. The IPv6 fixture's boolean value stays quiet because
 the provider expects a string mode. The supplemental fixture verifies
 `DISABLE_GOOGLE_ACCESS` and both allowed enabled modes. The pinned legacy
 Vertex notebook resource has a documented retirement constraint.
+
+### OCaml portability
+
+The [OCaml replay](ocaml-portability-receipt.json) checks four pinned definitions
+with the opt-in `ocaml-portability-policy`. The read and write mode checks
+accept explicitly chosen modes, including the pinned text-mode controls. The
+CRLF check covers direct raw line returns. The temporary-path check requires
+a filesystem path operand. Independent controls cover normalization, shadowed
+names, and scope exclusions.
+
+```yaml
+artifactChecks:
+  ocamlPortability:
+    - paths: ["src/**/*.ml"]
+      checks: [normalizeCrlfInput, explicitInputMode, explicitOutputMode, platformTempDir]
+```
