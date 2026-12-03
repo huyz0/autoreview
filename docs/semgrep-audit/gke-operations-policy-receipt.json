@@ -1,13 +1,14 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "212bc5a4e87b526d9843ff7ae38383b2c0dbbd44",
-  "cli_sha256": "9cd41cfe169a8b2d1d210fbeabfe557a08a2c4d2d707bd1eda892de0ec96969c",
+  "detector_commit": "3d1e6fbe4e720de4d79baded8385b31f08c4a510",
+  "cli_sha256": "55607b0a5894dde696008bf7ed01999872defc70fb5b7023339ec338d2063cab",
   "native_rule_id": "terraform-gcp-gke-operations-policy",
   "pinned_fixtures": [
     {
       "upstream_id": "gcp-gke-nodepool-auto-repair-enabled",
       "upstream_path": "terraform/gcp/best-practice/gcp-gke-nodepool-auto-repair-enabled.tf",
       "upstream_definition": "terraform/gcp/best-practice/gcp-gke-nodepool-auto-repair-enabled.yaml",
+      "definition_sha256": "b56bdd6e983a1a4a46133184e647dd573dc1f58e8695bbb69a72552e31f40bfb",
       "fixture_sha256": "61fb7fe1996bbd9e825fdc00645e8e251fac3446f88c5c634c62042eb827a586",
       "pinned_positive_resources": [
         3
@@ -21,6 +22,7 @@
       "upstream_id": "gcp-gke-nodepool-auto-upgrade-enabled",
       "upstream_path": "terraform/gcp/best-practice/gcp-gke-nodepool-auto-upgrade-enabled.tf",
       "upstream_definition": "terraform/gcp/best-practice/gcp-gke-nodepool-auto-upgrade-enabled.yaml",
+      "definition_sha256": "7ec382ef8734883dab626b83c47b65209cabc68e6ffb94fd1cd584d1f1c1f361",
       "fixture_sha256": "d7bc66037f41683f06292eb7540b1d6d5ffa333cdaa5bfcdc82c86e9cae10cbf",
       "pinned_positive_resources": [
         3
@@ -34,6 +36,7 @@
       "upstream_id": "gcp-gke-use-cos-image",
       "upstream_path": "terraform/gcp/best-practice/gcp-gke-use-cos-image.tf",
       "upstream_definition": "terraform/gcp/best-practice/gcp-gke-use-cos-image.yaml",
+      "definition_sha256": "980c708674896db2f64f15952ce4e863486ebb02e76add7cff659213bec67d96",
       "fixture_sha256": "db754bda8b885c30e7e1007c63c4191841880d25e07fee8e327d36bc4c8ae1b1",
       "pinned_positive_resources": [
         3
@@ -47,6 +50,7 @@
       "upstream_id": "gcp-gke-has-labels",
       "upstream_path": "terraform/gcp/best-practice/gcp-gke-has-labels.tf",
       "upstream_definition": "terraform/gcp/best-practice/gcp-gke-has-labels.yaml",
+      "definition_sha256": "c18db546e329bec6ee5fbcc0af2c1d4b49f485df506756140ebf1b1dc6da3a51",
       "fixture_sha256": "52e3355bd883867b1bdd9548b17b8dcd3ac14de5b9031265b1fa2950e83a8e40",
       "pinned_positive_resources": [
         3,
@@ -61,6 +65,7 @@
       "upstream_id": "gcp-gke-nodepool-secure-boot-for-shielded-nodes",
       "upstream_path": "terraform/gcp/best-practice/gcp-gke-nodepool-secure-boot-for-shielded-nodes.tf",
       "upstream_definition": "terraform/gcp/best-practice/gcp-gke-nodepool-secure-boot-for-shielded-nodes.yaml",
+      "definition_sha256": "346fc59c0124b4f02d48bd8cfd75ad67355d9096556d6a46bf39eaa8a2b362a5",
       "fixture_sha256": "a7996f1f51477b0a4c5e009a67a1a26c7b6aaefa91bc22eb9de8029ab899b31b",
       "pinned_positive_resources": [
         3,
@@ -75,6 +80,7 @@
       "upstream_id": "gcp-gke-secure-boot-for-shielded-nodes",
       "upstream_path": "terraform/gcp/security/gcp-gke-secure-boot-for-shielded-nodes.tf",
       "upstream_definition": "terraform/gcp/security/gcp-gke-secure-boot-for-shielded-nodes.yaml",
+      "definition_sha256": "8db84a89b700a7ac878a601829097e44f9acbb7767cfed15d17c7e3892431848",
       "fixture_sha256": "bedd57cda9e344b3650da1c31c71562b62087ba3bb21b03f64c27b2fb2d5abc2",
       "pinned_positive_resources": [
         3,
@@ -89,6 +95,7 @@
       "upstream_id": "gcp-gke-cluster-logging",
       "upstream_path": "terraform/gcp/security/gcp-gke-cluster-logging.tf",
       "upstream_definition": "terraform/gcp/security/gcp-gke-cluster-logging.yaml",
+      "definition_sha256": "031dc0d7bfea2723a33e5be439ef7062a27d717782df9adaba181a8d3ccea2c1",
       "fixture_sha256": "b8106e0d97499dac3072972a9d1a456a7f448b4e01c83c0ee362829e2b39326c",
       "pinned_positive_resources": [
         3
@@ -102,6 +109,7 @@
       "upstream_id": "gcp-gke-monitoring-enabled",
       "upstream_path": "terraform/gcp/security/gcp-gke-monitoring-enabled.tf",
       "upstream_definition": "terraform/gcp/security/gcp-gke-monitoring-enabled.yaml",
+      "definition_sha256": "e426232ddf01acece7e9f18bf5e30fa8a97a44e7e5a07a307144e62be6edc992",
       "fixture_sha256": "ef8fa61462fc728465fa3962d60529bd098103ea56488493486c2aa68226fb82",
       "pinned_positive_resources": [
         3
@@ -110,6 +118,80 @@
         10
       ],
       "snapshot_path": "prod/gcp-gke-monitoring-enabled.tf"
+    },
+    {
+      "upstream_id": "gcp-gke-alias-ip-enabled",
+      "upstream_path": "terraform/gcp/best-practice/gcp-gke-alias-ip-enabled.tf",
+      "upstream_definition": "terraform/gcp/best-practice/gcp-gke-alias-ip-enabled.yaml",
+      "definition_sha256": "bcd354404fe28ecdbf40bd41b8f467f6c426d69d802ee89e040d675dd1e9e077",
+      "fixture_sha256": "3efb821aaa43d84b9d29b23c8f89b3f3c65efcc054ba3ef0a701548c9735ad79",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        8
+      ],
+      "snapshot_path": "prod/gcp-gke-alias-ip-enabled.tf"
+    },
+    {
+      "upstream_id": "gcp-gke-binary-authorization",
+      "upstream_path": "terraform/gcp/best-practice/gcp-gke-binary-authorization.tf",
+      "upstream_definition": "terraform/gcp/best-practice/gcp-gke-binary-authorization.yaml",
+      "definition_sha256": "e91fa8d2ce8265831ad0a7af8cf278768589302435dfe1ff8eddc2a49a048614",
+      "fixture_sha256": "aeb711db048063b2253d30901863c3f0003991f386b0df6dea891b9e32aad095",
+      "pinned_positive_resources": [
+        3,
+        80
+      ],
+      "pinned_clean_resources": [
+        157
+      ],
+      "snapshot_path": "prod/gcp-gke-binary-authorization.tf"
+    },
+    {
+      "upstream_id": "gcp-gke-metadata-server-enabled",
+      "upstream_path": "terraform/gcp/best-practice/gcp-gke-metadata-server-enabled.tf",
+      "upstream_definition": "terraform/gcp/best-practice/gcp-gke-metadata-server-enabled.yaml",
+      "definition_sha256": "e1ef25939b1b1665cdc95ed0280eb3b30f7813d1101298fede8b02432c4ca60d",
+      "fixture_sha256": "e9878cd329338459dfd84ff2152c15d85a8422aa6f37d32f816dbd1a7f9f4cd3",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        21,
+        45,
+        69
+      ],
+      "snapshot_path": "prod/gcp-gke-metadata-server-enabled.tf"
+    },
+    {
+      "upstream_id": "gcp-gke-nodepool-metadata-server-enabled",
+      "upstream_path": "terraform/gcp/best-practice/gcp-gke-nodepool-metadata-server-enabled.tf",
+      "upstream_definition": "terraform/gcp/best-practice/gcp-gke-nodepool-metadata-server-enabled.yaml",
+      "definition_sha256": "5ae1c5bdd518128e2648b23546080a95941e45b598e79a761f8490bb4a258903",
+      "fixture_sha256": "645a9fd170f1938133b462f6482b6fe19e3598c759c5950ef54b0d8c3d976ebf",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        27,
+        54
+      ],
+      "snapshot_path": "prod/gcp-gke-nodepool-metadata-server-enabled.tf"
+    },
+    {
+      "upstream_id": "gcp-gke-kubernetes-rbac-google-groups",
+      "upstream_path": "terraform/gcp/security/gcp-gke-kubernetes-rbac-google-groups.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-gke-kubernetes-rbac-google-groups.yaml",
+      "definition_sha256": "896d3a9bd1fd44360643862be9efddab42ad40c7dd8b27d4b36c72224984b241",
+      "fixture_sha256": "1b604fb76fdd81622786e3efd3f7d2e5591739072f648963bbb6268d6010e027",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        21
+      ],
+      "snapshot_path": "prod/gcp-gke-kubernetes-rbac-google-groups.tf"
     }
   ],
   "supplementary_controls": {
@@ -130,9 +212,31 @@
     ],
     "prod/controls/component-monitoring.tf.json": [
       11
+    ],
+    "prod/controls/networking.tf": [
+      9
+    ],
+    "prod/controls/binary-authorization.tf": [
+      10,
+      14
+    ],
+    "prod/controls/cluster-metadata.tf": [
+      5,
+      21
+    ],
+    "prod/controls/pool-metadata.tf": [
+      21
+    ],
+    "prod/controls/google-groups-rbac.tf": [
+      5
     ]
   },
   "fixture_semantics": [
+    "VPC-native networking is the current default for new clusters. The pinned positive omits all configuration and its clean block uses obsolete use_ip_aliases=false. An explicit supported ROUTES cluster supplies the positive that isolates the policy.",
+    "The binary authorization pins use the legacy top-level boolean or omit configuration. Modern controls distinguish DISABLED from PROJECT_SINGLETON_POLICY_ENFORCE. Validate legacy flag handling separately from the current provider schema.",
+    "The retained Standard cluster default pool inherits GKE metadata if Workload Identity Federation is enabled at the cluster. Missing both the cluster Workload Identity configuration and node metadata declaration in the pinned positive supplies evidence of a missing requirement. The pinned clean resources cover legacy GKE_METADATA_SERVER, current GKE_METADATA, and the old empty-list block representation. Their declarations alone do not establish that Workload Identity prerequisite configuration works.",
+    "The unbound standalone pool pin omits metadata mode. Its referenced cluster is outside the fixture, so the effective default stays unresolved. Provider-shaped positives and controls explicitly select non-GKE and GKE metadata, and a bound enabled cluster exercises inherited configuration.",
+    "The RBAC policy checks the cluster authenticator group's configuring declaration. Workspace membership, DNS ownership, and effective RBAC bindings remain external.",
     "The two raw cluster Secure Boot positives use an unresolved default pool removal setting. They stay quiet. Legal Standard clusters isolate missing and disabled Secure Boot with a retained default pool.",
     "The raw COS positive uses an invented image type and its clean example uses legacy COS. The supplemental fixture verifies UBUNTU_CONTAINERD against current COS_CONTAINERD and leaves an inherited image unresolved.",
     "Resource label policy concerns direct declarations and does not infer the effective labels added by providers or other systems.",
@@ -141,13 +245,21 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "73349e3ed7b2939bbaff85b72adb9693ce492609",
+      "fixture_commit": "679ee05830fb68875d8080bba922abd445e80c2a",
       "exact_native_hits": {}
     },
     {
       "case": "matching path and resource",
-      "fixture_commit": "0568a4e6bc16e0a3d7a5caf5cb9f7788635b74e2",
+      "fixture_commit": "7ef15917c7e8ac3b74efc9bb1c2671259a567d33",
       "exact_native_hits": {
+        "prod/controls/binary-authorization.tf": [
+          10,
+          14
+        ],
+        "prod/controls/cluster-metadata.tf": [
+          5,
+          21
+        ],
         "prod/controls/component-logging.tf": [
           7
         ],
@@ -161,9 +273,22 @@
         "prod/controls/current-pool-images.tf": [
           6
         ],
+        "prod/controls/google-groups-rbac.tf": [
+          5
+        ],
+        "prod/controls/networking.tf": [
+          9
+        ],
+        "prod/controls/pool-metadata.tf": [
+          21
+        ],
         "prod/controls/retained-shielded-default-pool.tf": [
           2,
           20
+        ],
+        "prod/gcp-gke-binary-authorization.tf": [
+          20,
+          80
         ],
         "prod/gcp-gke-cluster-logging.tf": [
           8
@@ -171,6 +296,12 @@
         "prod/gcp-gke-has-labels.tf": [
           3,
           19
+        ],
+        "prod/gcp-gke-kubernetes-rbac-google-groups.tf": [
+          3
+        ],
+        "prod/gcp-gke-metadata-server-enabled.tf": [
+          3
         ],
         "prod/gcp-gke-monitoring-enabled.tf": [
           6
@@ -192,18 +323,26 @@
     },
     {
       "case": "nonmatching paths",
-      "fixture_commit": "8b62ca09f7ebda7ee2ddbea358e03c5f916eaabf",
+      "fixture_commit": "76a3b3d38ec3a1aec364e4bf5cee60502358ac4c",
       "exact_native_hits": {}
     },
     {
       "case": "nonmatching resource",
-      "fixture_commit": "f343ea9f133ad750408e7139739dc463f8409e22",
+      "fixture_commit": "66d9510d986b554a8900b706f403d722cf1d878c",
       "exact_native_hits": {}
     },
     {
       "case": "inferred resource type",
-      "fixture_commit": "e20404ddcdca7a33bcce279eb197b8fe7aa50f56",
+      "fixture_commit": "71b97aa8d90ddefa4bbb769eee2cbc5f963c1123",
       "exact_native_hits": {
+        "prod/controls/binary-authorization.tf": [
+          10,
+          14
+        ],
+        "prod/controls/cluster-metadata.tf": [
+          5,
+          21
+        ],
         "prod/controls/component-logging.tf": [
           7
         ],
@@ -217,9 +356,22 @@
         "prod/controls/current-pool-images.tf": [
           6
         ],
+        "prod/controls/google-groups-rbac.tf": [
+          5
+        ],
+        "prod/controls/networking.tf": [
+          9
+        ],
+        "prod/controls/pool-metadata.tf": [
+          21
+        ],
         "prod/controls/retained-shielded-default-pool.tf": [
           2,
           20
+        ],
+        "prod/gcp-gke-binary-authorization.tf": [
+          20,
+          80
         ],
         "prod/gcp-gke-cluster-logging.tf": [
           8
@@ -227,6 +379,12 @@
         "prod/gcp-gke-has-labels.tf": [
           3,
           19
+        ],
+        "prod/gcp-gke-kubernetes-rbac-google-groups.tf": [
+          3
+        ],
+        "prod/gcp-gke-metadata-server-enabled.tf": [
+          3
         ],
         "prod/gcp-gke-monitoring-enabled.tf": [
           6
