@@ -779,3 +779,29 @@ integer keyword arguments and overwritten text fields quiet. The foreign-key
 rule can establish an imported model through the review snapshot. It links
 the query, related field definition, and ordinary ID declaration when
 recommending a direct stored-ID read.
+
+### AWS observability declarations
+
+The [AWS observability replay](aws-observability-receipt.json) covers four
+pinned definitions using the existing AWS service policy rule. Paths and
+resource types select deployments that require the corresponding settings.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsServiceRequirements:
+      - paths: ["infra/*.tf"]
+        checks: [rdsLogExports, eksControlPlaneLogs, lambdaActiveTracing, ssmSessionLogProtection]
+```
+
+EKS requires API server and audit logs. The RDS policy applies to supported
+standalone instances and allows inherited logging settings to be evaluated
+with the source database. The Lambda policy requires Active tracing on
+selected functions. The SSM check verifies named encrypted destinations in
+static Standard_Stream documents. Runtime delivery and encryption remain
+dependent on deployed destination settings.
+
+The integrated workspace suite passed 2,157 offline tests and strict Clippy.
+The test-built CLI replayed both the four new mappings and the eight prior
+AWS service definitions. Three live API tests were skipped and one existing
+historical replay stayed ignored.

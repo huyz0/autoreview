@@ -1,0 +1,196 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "20a97967a115b6107ac08835a89c8eae783895b2",
+  "cli_sha256": "83d9ed15fb64d705ff93c59ad785f7d8f24500f65a09a9df8c00acd42947d3c3",
+  "native_rule_id": "terraform-aws-service-requirements",
+  "pinned_fixtures": [
+    {
+      "upstream_definition": "terraform/aws/security/aws-db-instance-no-logging.yaml",
+      "upstream_fixture": "terraform/aws/security/aws-db-instance-no-logging.tf",
+      "upstream_id": "aws-db-instance-no-logging",
+      "fixture_sha256": "6c02e90c9f5a10286081d3e63845247a3ab77129ad03410cf1e52ba88b481a21",
+      "definition_sha256": "96f738bc023bfd42bbee8c1f5e2ced4f9470af6dc1ed6fd1074e1b61832f7716",
+      "upstream_positives": [
+        25,
+        33
+      ],
+      "upstream_clean_controls": [
+        3,
+        13
+      ],
+      "upstream_todos": []
+    },
+    {
+      "upstream_definition": "terraform/lang/security/eks-insufficient-control-plane-logging.yaml",
+      "upstream_fixture": "terraform/lang/security/eks-insufficient-control-plane-logging.tf",
+      "upstream_id": "eks-insufficient-control-plane-logging",
+      "fixture_sha256": "f93090b5d3a82062a04f71906bf4025f3be2e9171cb0246b1eefef46547cbca6",
+      "definition_sha256": "ee91c5780f80675fccb359ba1bd276c1cf1d960e545c5e00d95ebaacffb0239e",
+      "upstream_positives": [
+        3,
+        8
+      ],
+      "upstream_clean_controls": [
+        15,
+        21,
+        27,
+        34
+      ],
+      "upstream_todos": []
+    },
+    {
+      "upstream_definition": "terraform/aws/security/aws-lambda-x-ray-tracing-not-active.yaml",
+      "upstream_fixture": "terraform/aws/security/aws-lambda-x-ray-tracing-not-active.tf",
+      "upstream_id": "aws-lambda-x-ray-tracing-not-active",
+      "fixture_sha256": "6c1c4ebd6a118f7bd45fed41ba238a099fc8218b53ac097aa0f962b9b8fdd8bb",
+      "definition_sha256": "ded00ed76f01f363ed6f5cba295b46b154d3448eca2d945eb9168334e808ac91",
+      "upstream_positives": [
+        2,
+        9
+      ],
+      "upstream_clean_controls": [
+        19
+      ],
+      "upstream_todos": []
+    },
+    {
+      "upstream_definition": "terraform/aws/security/aws-ssm-document-logging-issues.yaml",
+      "upstream_fixture": "terraform/aws/security/aws-ssm-document-logging-issues.tf",
+      "upstream_id": "aws-ssm-document-logging-issues",
+      "fixture_sha256": "06442d8a84a3f6f1c6d08e67d984b751363997edfd844189e27efc498a5250c5",
+      "definition_sha256": "47e36abd59bfbdddd0a1f39564f022718be6244c2fa325047da6916e657c882e",
+      "upstream_positives": [
+        121,
+        178,
+        236
+      ],
+      "upstream_clean_controls": [
+        7,
+        38,
+        63,
+        94
+      ],
+      "upstream_todos": [
+        152,
+        210,
+        268
+      ]
+    }
+  ],
+  "supplementary_controls": {
+    "prod/controls/rds-logging.tf": [
+      5
+    ],
+    "prod/controls/eks-control-plane.tf": [
+      14
+    ],
+    "prod/controls/lambda-tracing.tf": [
+      15
+    ],
+    "prod/controls/session-manager.tf": [
+      9,
+      23
+    ]
+  },
+  "fixture_semantics": [
+    "RDS checks omit/empty exports for supported standalone engines. Restore, replica, Aurora, and RDS Custom declarations are outside this check. Actual log production depends on engine settings and deployment.",
+    "EKS requires the literal API and audit types. Provider 6.38.0 sends an explicit logging configuration even for empty sets. The upstream matcher also accepts the invalid literal somethingelse as an additional list item.",
+    "Lambda defaults to PassThrough. Active tracing requires separate evidence for IAM trace upload permission or event-source support for X-Ray.",
+    "SSM checks declared destinations for static JSON and YAML Standard_Stream sessions. Unused destinations' encryption booleans have no effect. A true encryption flag expresses a requirement for destination encryption. Computed document content and other session types remain unresolved or inapplicable."
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "b712733dba20dd62ff7bb142ed3faf77ad534b3f",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching path and resource",
+      "fixture_commit": "615bc325cfb2ec91eb297a845e14816afdf52ddd",
+      "exact_native_hits": {
+        "prod/aws-db-instance-no-logging.tf": [
+          25,
+          40
+        ],
+        "prod/aws-lambda-x-ray-tracing-not-active.tf": [
+          2,
+          14
+        ],
+        "prod/aws-ssm-document-logging-issues.tf": [
+          121,
+          152,
+          178,
+          210,
+          236,
+          268
+        ],
+        "prod/controls/eks-control-plane.tf": [
+          14
+        ],
+        "prod/controls/lambda-tracing.tf": [
+          15
+        ],
+        "prod/controls/rds-logging.tf": [
+          5
+        ],
+        "prod/controls/session-manager.tf": [
+          9,
+          23
+        ],
+        "prod/eks-insufficient-control-plane-logging.tf": [
+          1,
+          9
+        ]
+      }
+    },
+    {
+      "case": "nonmatching paths",
+      "fixture_commit": "d34d8ccdbe1117ace98216abf9ab486913f74020",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "nonmatching resource",
+      "fixture_commit": "5189f082275527b380330004a24c709b87bee70d",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "inferred resource type",
+      "fixture_commit": "2a13938542e975106f33c8c462a43ba70103e83b",
+      "exact_native_hits": {
+        "prod/aws-db-instance-no-logging.tf": [
+          25,
+          40
+        ],
+        "prod/aws-lambda-x-ray-tracing-not-active.tf": [
+          2,
+          14
+        ],
+        "prod/aws-ssm-document-logging-issues.tf": [
+          121,
+          152,
+          178,
+          210,
+          236,
+          268
+        ],
+        "prod/controls/eks-control-plane.tf": [
+          14
+        ],
+        "prod/controls/lambda-tracing.tf": [
+          15
+        ],
+        "prod/controls/rds-logging.tf": [
+          5
+        ],
+        "prod/controls/session-manager.tf": [
+          9,
+          23
+        ],
+        "prod/eks-insufficient-control-plane-logging.tf": [
+          1,
+          9
+        ]
+      }
+    }
+  ]
+}
