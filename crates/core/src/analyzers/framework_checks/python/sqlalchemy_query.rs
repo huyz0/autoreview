@@ -6,7 +6,6 @@ use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
 use super::arguments::{argument_at, Argument};
-use super::database::active_context_binding;
 use super::{calls, children, location, text, unparenthesized, PythonBindings, Rule};
 
 pub(super) const COUNT_MATERIALIZES_QUERY: Rule = Rule {
@@ -143,7 +142,7 @@ fn session_origin<'tree>(
 ) -> Option<Node<'tree>> {
     let value = unparenthesized(value);
     let constructor = match value.kind() {
-        "identifier" => match active_context_binding(file, value) {
+        "identifier" => match file.bindings.active_context_binding(value) {
             Some((manager, false)) => manager,
             Some((_, true)) => return None,
             None => value,

@@ -7,9 +7,11 @@ mod cache;
 mod callable_usage;
 mod calls;
 mod conditions;
+mod compatibility;
 mod cors;
 mod credentials;
 mod crypto;
+mod dask;
 mod database;
 mod defaults;
 mod django;
@@ -30,6 +32,7 @@ mod hashids;
 mod iteration;
 mod jinja;
 mod jwt;
+mod language_correctness;
 mod mail;
 mod objects;
 mod outbound;
@@ -572,6 +575,8 @@ pub(super) const RULES: &[&Rule] = &[
     &calls::DISCARDED_EXECUTOR_RESULT,
     &cache::ONE_SHOT_CACHE,
     &files::WRITE_READ_ONLY,
+    &files::EXPLICIT_TEXT_ENCODING,
+    &compatibility::RULE,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
     &socket_close::RULE,
@@ -602,6 +607,8 @@ pub(super) const RULES: &[&Rule] = &[
     &crypto::WEAK_HASH,
     &crypto::LEGACY_ENCRYPTION,
     &crypto::ECB_ENCRYPTION,
+    &crypto::AES_EMPTY_KEY,
+    &dask::ENCRYPTION_DISABLED,
     &pyramid::SECURE,
     &pyramid::HTTP_ONLY,
     &transport::TLS_VERIFICATION,
@@ -621,6 +628,10 @@ pub(super) const RULES: &[&Rule] = &[
     &conditions::STRING_CONDITION,
     &conditions::TRUTHINESS_REJECTS_ZERO,
     &duplicates::DICT_KEY,
+    &duplicates::SET_ELEMENT,
+    &language_correctness::CONDITIONAL_LIST_CONCAT,
+    &language_correctness::INHERITED_METHOD_CONFLICT,
+    &language_correctness::HASHES_UNHASHABLE_EQUALITY_CLASS,
     &duplicates::OVERWRITTEN_DICT_KEY,
     &duplicates::IDENTICAL_BRANCHES,
     &duplicates::REPEATED_ELIF,
@@ -634,6 +645,9 @@ pub(super) const RULES: &[&Rule] = &[
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
+    &django_fields::BLANK_UNIQUE_TEXT_FIELD,
+    &django_fields::REDUNDANT_STRING_NULL,
+    &django_fields::NON_TEXT_BLANK_NEEDS_NULL,
     &django_foreign_key::DIRECT_ID,
     &django_templates::GLOBALS_CONTEXT,
     &django_templates::LOCALS_CONTEXT,
@@ -655,6 +669,19 @@ pub(super) const RULES: &[&Rule] = &[
 
 pub(super) const DRF_THROTTLE_POLICY_ID: &str = django_settings::DRF_DEFAULT_THROTTLING.id;
 pub(super) const DRF_THROTTLE_POLICY_SETTING: &str = "artifactChecks.djangoRestFrameworkDefaultThrottling";
+pub(super) const DASK_ENCRYPTION_POLICY_ID: &str = dask::ENCRYPTION_DISABLED.id;
+pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecurityEncryption";
+pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.id;
+pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
+pub(super) const LIBRARY_VERSION_POLICY_ID: &str = compatibility::RULE.id;
+pub(super) const LIBRARY_VERSION_POLICY_SETTING: &str = "artifactChecks.pythonMinimumVersion";
+
+pub(super) const BASE_METHOD_POLICY_ID: &str = language_correctness::INHERITED_METHOD_CONFLICT.id;
+pub(super) const BASE_METHOD_POLICY_SETTING: &str = "artifactChecks.pythonBaseMethodConflicts";
+
+pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
+    django_fields::policy_setting(id)
+}
 
 #[cfg(test)]
 fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -698,11 +725,16 @@ fn inspect_with_config(
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
-    let inspect_ai_loop = source.contains("openai") || source.contains("anthropic");
+    let inspect_ai_loop = ["openai", "anthropic", "genai", "generativeai"]
+        .into_iter().any(|name| source.contains(name));
     let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
-    let inspect_django_fields = source.contains("django") && source.contains("CharField");
+    let inspect_django_fields = source.contains("django")
+        && (source.contains("CharField")
+            || config.django_nullable_nontext_blank_fields
+            || config.django_string_field_null_policy
+            || config.django_nullable_blank_unique_text_fields);
     let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
     let inspect_django_templates = source.contains("django")
         && ["globals", "locals", "autoescape", "False"]
@@ -721,12 +753,17 @@ fn inspect_with_config(
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
     let inspect_sqlalchemy = source.contains("sqlalchemy");
     let inspect_pymongo = source.contains("pymongo");
+    let inspect_dask = config.dask_security_encryption && source.contains("distributed");
+    let inspect_text_encoding = config.python_explicit_text_encoding && source.contains("open");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
     .into_iter()
     .any(|module| source.contains(module));
     let mut findings = Vec::new();
+    if let Some(minimum) = config.python_minimum_version.filter(|_| executable) {
+        compatibility::inspect(&file, root, minimum, &mut findings);
+    }
     if executable {
         django_urls::inspect(&file, root, &mut findings);
         findings.extend(django_settings::inspect_templates(&file, root));
@@ -777,6 +814,9 @@ fn inspect_with_config(
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                if inspect_dask {
+                    findings.extend(dask::inspect(&file, node));
+                }
                 if inspect_anthropic {
                     findings.extend(ai_output_budget::inspect(&super::ai_output_budget::ANTHROPIC, &file, node));
                 }
@@ -789,7 +829,8 @@ fn inspect_with_config(
                 if inspect_snapshot {
                     findings.extend(pytest_snapshot::inspect(&file, node));
                 }
-                findings.extend(duplicates::dict_constructor(&file, node));
+                findings.extend(duplicates::collection_constructor(&file, node));
+                findings.extend(language_correctness::hash_call(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
                 findings.extend(boto3::inspect(project, path, source, node, bindings));
                 if inspect_sqlalchemy {
@@ -830,6 +871,9 @@ fn inspect_with_config(
                     findings.extend(flask::inspect_hashids(&file, node));
                 }
                 findings.extend(file_checks.write(node));
+                if inspect_text_encoding {
+                    findings.extend(file_checks.text_encoding(node));
+                }
                 if inspect_tempfile {
                     findings.extend(file_checks.read_unflushed_tempfile(node));
                 }
@@ -851,9 +895,16 @@ fn inspect_with_config(
                 findings.extend(socket_close::inspect(&file, node));
             }
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
+            "conditional_expression" if executable => {
+                findings.extend(language_correctness::conditional_list_concat(&file, node));
+            }
+            "set" if executable => findings.extend(duplicates::set_elements(&file, node)),
             "class_definition" if executable => {
+                if config.python_base_method_conflicts {
+                    findings.extend(language_correctness::inherited_methods(&file, node));
+                }
                 if inspect_django_fields {
-                    findings.extend(django_fields::inspect(&file, node));
+                    findings.extend(django_fields::inspect(&file, node, config));
                 }
                 if inspect_django_model_save {
                     findings.extend(django_model_save::inspect(&file, node));

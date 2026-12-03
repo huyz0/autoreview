@@ -458,5 +458,67 @@ first, complete assignment is replayed separately as a clean control.
 The twenty-second checkpoint shares the Python SDK receiver model with
 the literal-loop check. It matches the pinned OpenAI request in a
 `while True` loop. The pinned break branch is also replayed as a separate
-reachable control. The ledger keeps Gemini and nested control flow partial.
+reachable control. That checkpoint left Gemini and nested control flow unresolved.
 [Exact Python SDK loop replay](python-ai-loop-receipt.json)
+
+The shared Python SDK loop check also resolves legacy Gemini models and
+current synchronous and asynchronous Gemini clients. The
+[exact Gemini loop replay](gemini-loop-receipt.json) confirms the original
+pinned positive, supplemental Gemini positives, and reachable clean controls.
+The mapping remains partial for computed bounds, unresolved receivers, nested
+control flow, and helper-mediated cancellation.
+
+The Gemini checkpoint passed 2,139 offline workspace tests and strict Clippy.
+The three live API tests and the previously ignored Promise-history case were
+excluded. The test-built CLI matched the pinned fixture without executing
+it. Static changed-line review reported zero findings and 250 incomplete
+analysis entries, primarily in existing call-sequence analysis.
+
+### Python constructor rules
+
+The shared Python resolver can prove an import used after its declaration in
+the same conditional suite. Dask's opt-in encryption rule uses that proof for
+the raw pinned False override. The AES rule detects an empty key on a bound
+PyCryptodome constructor. The original fixture misspells the import, and the
+[exact constructor policy replay](python-constructor-policy-receipt.json)
+records the separate import correction and the quiet original. Both rules
+also replay against policy, runtime configuration, and shadowing controls.
+
+### Django model field nullability
+
+Three independent policies share resolved, final Django model fields. The
+[exact field policy replay](django-field-policy-receipt.json) verifies each
+policy alone, all enabled, and all disabled. It includes six committed
+snapshot pairs through catalog-driven framework replay. The existing
+blank-unique CharField detector stays active with the policies off.
+
+### Python file I/O
+
+The [exact file I/O replay](python-file-io-policy-receipt.json) checks Python
+text opens with and without the encoding policy, and read-only writes through
+a proven preceding binding or context manager. It preserves both pinned
+fixtures and uses separate valid examples to isolate the relevant conditions.
+The file-handle check shares context-manager binding with the database rules.
+
+The consolidated detector source `4c981ec` also replayed the Gemini, Python
+constructor, and Django field cases using the same test-built CLI. The
+standard offline workspace verification excludes three live API tests and
+the existing ignored Promise-history case.
+
+### Python standard-library compatibility
+
+An explicit Python version floor routes one native rule across 20 pinned
+standard-library compatibility definitions. The [exact version replay](python-stdlib-policy-receipt.json)
+records 21 hits at 3.5, 18 at 3.6, and zero at 3.7, 3.10, and with the
+policy disabled. It hashes both raw upstream files, records the 3.7 syntax
+error, and checks valid bound adaptations and clean runtime guards. API
+versions were verified against CPython's 3.6 and 3.7 release notes.
+
+### Python collection and class behavior
+
+The [exact Python correctness replay](python-core-correctness-receipt.json)
+verifies the two pinned list-precedence cases and the opt-in inheritance
+collision. Valid set construction and explicit hashing adaptations isolate
+the defects from invalid constructor arguments and legal unhashable class
+declarations. The receipt also checks grouped expressions, distinct tuples,
+shadowed names, explicit overrides, and cooperative base methods.

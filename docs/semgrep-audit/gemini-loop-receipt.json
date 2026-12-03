@@ -1,0 +1,22 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "ed364a1609b8f14ccfbe95efb8224ed4d2eb1bfb",
+  "cli_sha256": "25f6a8454a3a3084c528de2e8cf9b6a0a8cf25cb29cc5373363834fbe267607e",
+  "rule_id": "python-ai-sdk-call-in-loop-without-exit",
+  "upstream_path": "ai/ai-best-practices/agent-unbounded-loop/agent-unbounded-loop.py",
+  "fixture_commit": "86f17adaec4fbf3fb51fb354d5a9c94ccf2f98a7",
+  "exact_native_hits": {
+    "legacy_gemini.py": [
+      5
+    ],
+    "modern_gemini.py": [
+      6
+    ],
+    "pinned.py": [
+      7
+    ]
+  },
+  "gemini_controls": true,
+  "clean_control_context": "Pinned break loop was also replayed as a separate reachable case.",
+  "other_analysis_coverage": []
+}

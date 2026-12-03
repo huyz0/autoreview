@@ -2099,3 +2099,50 @@ django-rest-framework-default-throttling-required: >-
 python-ai-sdk-call-in-loop-without-exit: >-
   Put a finite iteration limit or reachable exit around repeated provider
   calls. Per-request timeouts or retry limits do not bound the outer loop.
+
+django-nontext-blank-field-needs-null: >-
+  When the project stores missing non-text values as NULL, add null=True to
+  the field and migrate the database, or make the field mandatory.
+
+django-string-field-redundant-null: >-
+  If missing text uses an empty string, migrate existing NULL values before
+  removing null=True. Keep nullable storage when needed for unique blanks.
+
+django-blank-unique-textfield-needs-null: >-
+  For projects that permit multiple blank values in a unique TextField,
+  use nullable storage where the database distinguishes NULL from empty text.
+
+python-aes-empty-key: >-
+  Supply a valid-length AES key from the application's key source. PyCryptodome
+  rejects an empty value before initializing the cipher.
+
+python-dask-security-encryption-disabled: >-
+  When the repository requires encrypted Dask transport, remove the explicit
+  false override and configure encryption for all participating nodes, or set
+  require_encryption=True on the bound Security constructor.
+
+python-open-text-encoding-required: >-
+  Pass the encoding required by the file format, such as encoding="utf-8".
+  Use encoding="locale" when a platform-dependent encoding is intentional.
+
+python-standard-library-api-requires-version: >-
+  Set artifactChecks.pythonMinimumVersion to the oldest supported Python
+  major and minor version. Use a compatible API or guard the newer feature
+  before calling it.
+
+python-conditional-list-concat-precedence: >-
+  Group the conditional to concatenate its result with the left list. If
+  the existing behavior is intentional, group the true-branch concatenation.
+
+python-duplicate-literal-set-element: >-
+  Remove the repeated literal or correct its value. Compare the full tuple
+  for tuple elements.
+
+python-inherited-method-conflict: >-
+  If the repository opts into checking direct-base conflicts, resolve the
+  method in the subclass or design the base methods to cooperate via super().
+
+python-hashes-unhashable-equality-class: >-
+  Avoid hashing the instance or define a hash consistent with the class's
+  equality semantics. Classes with mutable equality fields should generally
+  stay unhashable.

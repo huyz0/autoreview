@@ -285,12 +285,7 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
         "message": rule.message, "references": [rule.reference],
         "metadata": rule.metadata(),
     });
-    let setting = match id {
-        id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
-        python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
-        _ => None,
-    };
-    if let Some(setting) = setting {
+    if let Some(setting) = rule_policy_setting(id) {
         metadata["enabledBy"] = serde_json::json!(setting);
     }
     Some(RuleDefinition {
@@ -301,6 +296,24 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
         semantic: true,
         yaml: serde_yaml::to_string(&metadata).ok()?,
     })
+}
+
+fn rule_policy_setting(id: &str) -> Option<&'static str> {
+    match id {
+        id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
+        python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
+        python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
+        python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
+        python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
+        python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
+        _ => python::django_field_policy_setting(id),
+    }
+}
+
+/// Whether a rule reads repository artifact settings when scanning a snapshot.
+pub fn reads_repository_policy(id: &str) -> bool {
+    rule_policy_setting(id).is_some()
+        || [java::SERVLET_COOKIE_HTTP_ONLY.id, java::SERVLET_COOKIE_SECURE.id].contains(&id)
 }
 
 pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding> {

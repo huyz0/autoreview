@@ -1,0 +1,412 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "e40cce3750af24f6d0147cfe4aad237428caaf9f",
+  "cli_sha256": "05954daab3e947ca5388542efba641b1eba8106536470749e0fd6e606ad1c1dc",
+  "native_rule_id": "python-standard-library-api-requires-version",
+  "raw_pinned_fixtures": [
+    {
+      "pinned_path": "python/lang/compatibility/python36.py",
+      "sha256": "490ae5cb3ed65986f391da468ed378bcb3bf65ad672012ebe2826cd538de5e62",
+      "parse": {
+        "reported_snapshot_path": "raw_python36.py"
+      }
+    },
+    {
+      "pinned_path": "python/lang/compatibility/python37.py",
+      "sha256": "a04b0353285f9fe6f832e7063ee28ab295cacb64d8a9f950756f5ddf4ea0a6be",
+      "parse": {
+        "first_syntax_error": "positional argument follows keyword argument",
+        "line": 13
+      }
+    }
+  ],
+  "upstream_mappings": [
+    {
+      "upstream_definition": "python/lang/compatibility/python36.yaml",
+      "upstream_id": "python36-compatibility-ssl",
+      "upstream_positive_line": 5,
+      "adapted_snapshot_path": "cases/ssl_context.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python36.yaml",
+      "upstream_id": "python36-compatibility-Popen2",
+      "upstream_positive_line": 9,
+      "adapted_snapshot_path": "cases/popen_encoding.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python36.yaml",
+      "upstream_id": "python36-compatibility-Popen1",
+      "upstream_positive_line": 11,
+      "adapted_snapshot_path": "cases/popen_errors.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-importlib2",
+      "upstream_positive_line": 4,
+      "adapted_snapshot_path": "cases/resources_import.py",
+      "adapted_positive_line": 1
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-importlib3",
+      "upstream_positive_line": 7,
+      "adapted_snapshot_path": "cases/resource_reader.py",
+      "adapted_positive_line": 1
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-importlib",
+      "upstream_positive_line": 10,
+      "adapted_snapshot_path": "cases/source_hash.py",
+      "adapted_positive_line": 3
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-httpconn",
+      "upstream_positive_line": 13,
+      "adapted_snapshot_path": "cases/http_blocksize.py",
+      "adapted_positive_line": 3
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-httpsconn",
+      "upstream_positive_line": null,
+      "adapted_snapshot_path": "cases/https_blocksize.py",
+      "adapted_positive_line": 3
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-textiowrapper",
+      "upstream_positive_line": 16,
+      "adapted_snapshot_path": "cases/io_reconfigure.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-ipv6network1",
+      "upstream_positive_line": 19,
+      "adapted_snapshot_path": "cases/ipv6_subnet.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-ipv6network2",
+      "upstream_positive_line": 22,
+      "adapted_snapshot_path": "cases/ipv6_supernet.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-ipv4network1",
+      "upstream_positive_line": 25,
+      "adapted_snapshot_path": "cases/ipv4_subnet.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-ipv4network2",
+      "upstream_positive_line": 28,
+      "adapted_snapshot_path": "cases/ipv4_supernet.py",
+      "adapted_positive_line": 4
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-locale1",
+      "upstream_positive_line": 31,
+      "adapted_snapshot_path": "cases/locale_monetary.py",
+      "adapted_positive_line": 3
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-math1",
+      "upstream_positive_line": 34,
+      "adapted_snapshot_path": "cases/math_remainder.py",
+      "adapted_positive_line": 3
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-multiprocess1",
+      "upstream_positive_line": 37,
+      "adapted_snapshot_path": "cases/process_close.py",
+      "adapted_positive_line": 8
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-multiprocess2",
+      "upstream_positive_line": 40,
+      "adapted_snapshot_path": "cases/process_kill.py",
+      "adapted_positive_line": 8
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-os1",
+      "upstream_positive_line": 43,
+      "adapted_snapshot_path": "cases/preadv.py",
+      "adapted_positive_line": 6
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-pdb",
+      "upstream_positive_line": 46,
+      "adapted_snapshot_path": "cases/pdb_header.py",
+      "adapted_positive_line": 5
+    },
+    {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "upstream_id": "python37-compatibility-os2-ok2",
+      "upstream_positive_line": 60,
+      "adapted_snapshot_path": "cases/pwritev.py",
+      "adapted_positive_line": 5
+    }
+  ],
+  "fixture_semantics": [
+    "Raw 3.6 is replayed as a clean ownership control: it calls a nonexistent module-level ssl.get_ciphers and uses a subprocess spelling different from the imported alias.",
+    "Raw 3.7 has invalid positional arguments after keyword arguments, so it is inventoried and hashed without being analyzed as valid Python.",
+    "The HTTPSConnection example is synthetic because the pinned definition has no corresponding fixture positive.",
+    "CPython exposes the hash function as importlib.util.source_hash and introduces os.pwritev in Python 3.7.",
+    "Feature and version guards, older API forms, and shadowed owners remain quiet."
+  ],
+  "results": [
+    {
+      "minimum_python_version": null,
+      "fixture_commit": "41f6fdfc1fa7c6c6d55e28fefbf530e22257a3dc",
+      "exact_native_hits": [],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "older_api.py",
+          "line": 17,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze with_statement in this function."
+        }
+      ]
+    },
+    {
+      "minimum_python_version": "3.5",
+      "fixture_commit": "cffe092f880c7b5e76d9fd68f9dbf5e8af547d46",
+      "exact_native_hits": [
+        [
+          "cases/http_blocksize.py",
+          3
+        ],
+        [
+          "cases/https_blocksize.py",
+          3
+        ],
+        [
+          "cases/io_reconfigure.py",
+          4
+        ],
+        [
+          "cases/ipv4_subnet.py",
+          4
+        ],
+        [
+          "cases/ipv4_supernet.py",
+          4
+        ],
+        [
+          "cases/ipv6_subnet.py",
+          4
+        ],
+        [
+          "cases/ipv6_supernet.py",
+          4
+        ],
+        [
+          "cases/locale_monetary.py",
+          3
+        ],
+        [
+          "cases/math_remainder.py",
+          3
+        ],
+        [
+          "cases/pdb_header.py",
+          5
+        ],
+        [
+          "cases/popen_encoding.py",
+          4
+        ],
+        [
+          "cases/popen_errors.py",
+          4
+        ],
+        [
+          "cases/preadv.py",
+          6
+        ],
+        [
+          "cases/process_close.py",
+          8
+        ],
+        [
+          "cases/process_kill.py",
+          8
+        ],
+        [
+          "cases/pwritev.py",
+          5
+        ],
+        [
+          "cases/resource_reader.py",
+          1
+        ],
+        [
+          "cases/resources_from_import.py",
+          1
+        ],
+        [
+          "cases/resources_import.py",
+          1
+        ],
+        [
+          "cases/source_hash.py",
+          3
+        ],
+        [
+          "cases/ssl_context.py",
+          4
+        ]
+      ],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "older_api.py",
+          "line": 17,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze with_statement in this function."
+        }
+      ]
+    },
+    {
+      "minimum_python_version": "3.6",
+      "fixture_commit": "70dcc56390b26700586b02b180b457b9d401b13d",
+      "exact_native_hits": [
+        [
+          "cases/http_blocksize.py",
+          3
+        ],
+        [
+          "cases/https_blocksize.py",
+          3
+        ],
+        [
+          "cases/io_reconfigure.py",
+          4
+        ],
+        [
+          "cases/ipv4_subnet.py",
+          4
+        ],
+        [
+          "cases/ipv4_supernet.py",
+          4
+        ],
+        [
+          "cases/ipv6_subnet.py",
+          4
+        ],
+        [
+          "cases/ipv6_supernet.py",
+          4
+        ],
+        [
+          "cases/locale_monetary.py",
+          3
+        ],
+        [
+          "cases/math_remainder.py",
+          3
+        ],
+        [
+          "cases/pdb_header.py",
+          5
+        ],
+        [
+          "cases/preadv.py",
+          6
+        ],
+        [
+          "cases/process_close.py",
+          8
+        ],
+        [
+          "cases/process_kill.py",
+          8
+        ],
+        [
+          "cases/pwritev.py",
+          5
+        ],
+        [
+          "cases/resource_reader.py",
+          1
+        ],
+        [
+          "cases/resources_from_import.py",
+          1
+        ],
+        [
+          "cases/resources_import.py",
+          1
+        ],
+        [
+          "cases/source_hash.py",
+          3
+        ]
+      ],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "older_api.py",
+          "line": 17,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze with_statement in this function."
+        }
+      ]
+    },
+    {
+      "minimum_python_version": "3.7",
+      "fixture_commit": "c9ae59e01862562da20a1b6591d5137d83d4a23e",
+      "exact_native_hits": [],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "older_api.py",
+          "line": 17,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze with_statement in this function."
+        }
+      ]
+    },
+    {
+      "minimum_python_version": "3.10",
+      "fixture_commit": "9117d5af46b9424461901dbe001c7b8687629a53",
+      "exact_native_hits": [],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "older_api.py",
+          "line": 17,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze with_statement in this function."
+        }
+      ]
+    }
+  ]
+}

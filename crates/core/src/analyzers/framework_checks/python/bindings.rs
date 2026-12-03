@@ -17,6 +17,7 @@ enum Binding<'tree> {
     Import {
         name: String,
         statement: Node<'tree>,
+        conditional_suite: Option<Node<'tree>>,
     },
     Value {
         expression: Node<'tree>,
@@ -149,9 +150,18 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             return None;
         }
         match self.lookup_with_member_writes(part, permits) {
-            Lookup::Bound(Binding::Import { name, statement })
-                if statement.end_byte() <= part.start_byte()
-                    && (relative_imports || !name.starts_with('.')) =>
+            Lookup::Bound(Binding::Import {
+                name,
+                statement,
+                conditional_suite,
+            }) if statement.end_byte() <= part.start_byte()
+                && conditional_suite.is_none_or(|suite| {
+                    scopes(part).next() == scopes(*statement).next()
+                        && std::iter::successors(part.parent(), |node| node.parent())
+                            .find(|node| node.kind() == "block")
+                            == Some(suite)
+                })
+                && (relative_imports || !name.starts_with('.')) =>
             {
                 let mut name = name.clone();
                 for attribute in attributes.into_iter().rev() {
@@ -291,7 +301,11 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             return None;
         }
         match names.bindings.get(name)? {
-            Binding::Import { name, .. } => Some(name.clone()),
+            Binding::Import {
+                name,
+                conditional_suite: None,
+                ..
+            } => Some(name.clone()),
             _ => None,
         }
     }
@@ -439,6 +453,48 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             node = self.private_local_value(node, until)?;
         }
         Some(node)
+    }
+
+    pub(super) fn active_context_binding(
+        &self,
+        reference: Node<'tree>,
+    ) -> Option<(Node<'tree>, bool)> {
+        if self.redirected(reference) {
+            return None;
+        }
+        let name = text(reference, self.source);
+        let owners = std::iter::successors(reference.parent(), Node::parent).take_while(|node| {
+            !matches!(
+                node.kind(),
+                "function_definition" | "lambda" | "class_definition"
+            )
+        });
+        for statement in owners.filter(|node| node.kind() == "with_statement") {
+            let body = statement.child_by_field_name("body")?;
+            if !body.byte_range().contains(&reference.start_byte()) {
+                continue;
+            }
+            let clause = children(statement).find(|node| node.kind() == "with_clause")?;
+            let mut aliases = children(clause).filter_map(|item| {
+                let value = item.child_by_field_name("value")?;
+                let alias = value.child_by_field_name("alias")?;
+                (text(alias, self.source) == name)
+                    .then(|| children(value).find(|part| *part != alias && !part.is_extra()))?
+            });
+            let Some(manager) = aliases.next() else {
+                continue;
+            };
+            if aliases.next().is_some()
+                || descendants(body).any(|node| alters_binding(node, name, self.source))
+            {
+                return None;
+            }
+            let asynchronous = statement
+                .children(&mut statement.walk())
+                .any(|part| part.kind() == "async");
+            return Some((manager, asynchronous));
+        }
+        None
     }
 
     pub(super) fn preceding_assignment(
@@ -703,7 +759,9 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             self.names(scope).opaque = true;
             return;
         }
-        let direct = statement.parent() == Some(scope);
+        let Some(suite) = statement.parent() else {
+            return;
+        };
         let mut cursor = statement.walk();
         for item in statement.children_by_field_name("name", &mut cursor) {
             let (binding, imported) = if item.kind() == "aliased_import" {
@@ -734,8 +792,12 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             self.record(
                 scope,
                 binding,
-                if direct {
-                    Binding::Import { name, statement }
+                if suite == scope || suite.kind() == "block" {
+                    Binding::Import {
+                        name,
+                        statement,
+                        conditional_suite: (suite != scope).then_some(suite),
+                    }
                 } else {
                     Binding::Ambiguous
                 },
@@ -804,7 +866,8 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             .entry(name)
             .and_modify(|old| {
                 if !matches!((&*old, &binding),
-                    (Binding::Import { name: existing, .. }, Binding::Import { name: new, .. })
+                    (Binding::Import { name: existing, conditional_suite: None, .. },
+                     Binding::Import { name: new, conditional_suite: None, .. })
                         if existing == new)
                 {
                     *old = Binding::Ambiguous;
@@ -870,4 +933,18 @@ fn dotted_name(node: Node<'_>, source: &str) -> String {
         .map(|part| text(part, source))
         .collect::<Vec<_>>()
         .join(".")
+}
+
+fn alters_binding(node: Node<'_>, name: &str, source: &str) -> bool {
+    let touches = |target| {
+        descendants(target).any(|part| part.kind() == "identifier" && text(part, source) == name)
+    };
+    let field = match node.kind() {
+        "assignment" | "augmented_assignment" | "for_statement" => "left",
+        "named_expression" | "class_definition" | "function_definition" => "name",
+        "as_pattern" | "except_clause" => "alias",
+        "delete_statement" | "import_statement" | "import_from_statement" => return touches(node),
+        _ => return false,
+    };
+    node.child_by_field_name(field).is_some_and(touches)
 }

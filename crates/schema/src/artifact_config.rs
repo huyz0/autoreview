@@ -36,6 +36,20 @@ pub struct ArtifactChecksConfig {
     pub open_ai_chat_completion_budget: bool,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub django_nullable_nontext_blank_fields: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub django_string_field_null_policy: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub django_nullable_blank_unique_text_fields: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dask_security_encryption: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub python_explicit_text_encoding: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub python_minimum_version: Option<PythonMinimumVersion>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub python_base_method_conflicts: bool,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,6 +167,35 @@ pub enum GoTlsMinimumVersion {
     V12,
     #[serde(rename = "1.3")]
     V13,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PythonMinimumVersion(pub u16, pub u16);
+
+impl TryFrom<String> for PythonMinimumVersion {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let message = "Python minimum version must be a quoted major.minor version, such as '3.7'";
+        let (major, minor) = value.split_once('.').ok_or(message)?;
+        if [major, minor]
+            .iter()
+            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            return Err(message);
+        }
+        Ok(Self(
+            major.parse().map_err(|_| message)?,
+            minor.parse().map_err(|_| message)?,
+        ))
+    }
+}
+
+impl From<PythonMinimumVersion> for String {
+    fn from(PythonMinimumVersion(major, minor): PythonMinimumVersion) -> Self {
+        format!("{major}.{minor}")
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

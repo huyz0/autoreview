@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::ensure;
-use autoreview_core::analyzers::{docker_compose, dockerfile, kubernetes, terraform};
+use autoreview_core::analyzers::{docker_compose, dockerfile, framework_checks, kubernetes, terraform};
 use autoreview_schema::AgentFinding;
 use serde::{Deserialize, Serialize};
 
@@ -96,16 +96,12 @@ impl Tool {
                 findings
             }
             Self::AutoreviewFrameworks => {
-                let config = if rules.contains("java-servlet-session-cookie-missing-http-only")
-                    || rules.contains("java-servlet-session-cookie-missing-secure")
-                    || rules.contains("openai-chat-completion-output-budget-required")
-                    || rules.contains("django-rest-framework-default-throttling-required")
-                {
+                let config = if rules.iter().any(|rule| framework_checks::reads_repository_policy(rule)) {
                     snapshot_config(source)?.artifact_checks
                 } else {
                     Default::default()
                 };
-                autoreview_core::analyzers::framework_checks::review_framework_checks_with_config(
+                framework_checks::review_framework_checks_with_config(
                     source, paths, &config,
                 ).findings
             }

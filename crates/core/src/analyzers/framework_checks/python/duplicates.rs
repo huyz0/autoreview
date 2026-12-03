@@ -20,6 +20,13 @@ pub(super) const DICT_KEY: Rule = Rule {
     message: "The later value replaces the earlier entry. Check the intended key and preserve any value evaluation with side effects.",
     reference: "https://docs.python.org/3/reference/expressions.html#dictionary-displays",
 };
+pub(super) const SET_ELEMENT: Rule = Rule {
+    id: "python-duplicate-literal-set-element",
+    title: "Python set includes an equal element twice",
+    message: "Remove the duplicate element or correct its value. Set elements with equal values collapse into one.",
+    reference: "https://docs.python.org/3/reference/expressions.html#set-displays",
+    ..DICT_KEY
+};
 pub(super) const OVERWRITTEN_DICT_KEY: Rule = Rule {
     id: "python-overwritten-local-dict-key",
     title: "Python dictionary item is overwritten by the next statement",
@@ -101,7 +108,15 @@ pub(super) fn dictionary(file: &PythonBindings<'_, '_>, dictionary: Node<'_>) ->
                 .child_by_field_name("key")
         })
         .collect();
-    entries.map_or_else(Vec::new, |keys| duplicate_keys(file, keys))
+    entries.map_or_else(Vec::new, |keys| duplicate_literals(file, &DICT_KEY, keys))
+}
+
+pub(super) fn set_elements(file: &PythonBindings<'_, '_>, values: Node<'_>) -> Vec<AgentFinding> {
+    duplicate_literals(
+        file,
+        &SET_ELEMENT,
+        children(values).filter(|entry| !entry.is_extra()),
+    )
 }
 
 #[derive(Default)]
@@ -238,19 +253,20 @@ fn inert_dictionary(node: Node<'_>, source: &str) -> bool {
             })
 }
 
-pub(super) fn dict_constructor<'tree>(
+pub(super) fn collection_constructor<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
 ) -> Vec<AgentFinding> {
     let Some((target, values)) = constructor_input(call) else {
         return Vec::new();
     };
-    if !file
-        .bindings
-        .resolve(target)
-        .is_some_and(|target| matches!(target.name.as_str(), "dict" | "builtins.dict"))
-    {
+    let Some(target) = file.bindings.resolve(target) else {
         return Vec::new();
+    };
+    match target.name.as_str() {
+        "set" | "builtins.set" => return set_elements(file, values),
+        "dict" | "builtins.dict" => {}
+        _ => return Vec::new(),
     }
     let keys: Option<Vec<_>> = children(values)
         .filter(|entry| !entry.is_extra())
@@ -270,7 +286,7 @@ pub(super) fn dict_constructor<'tree>(
             .then_some(*key)
         })
         .collect();
-    keys.map_or_else(Vec::new, |keys| duplicate_keys(file, keys))
+    keys.map_or_else(Vec::new, |keys| duplicate_literals(file, &DICT_KEY, keys))
 }
 
 fn constructor_input(call: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
@@ -283,7 +299,11 @@ fn constructor_input(call: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     Some((call.child_by_field_name("function")?, values))
 }
 
-fn duplicate_keys(file: &PythonBindings<'_, '_>, keys: Vec<Node<'_>>) -> Vec<AgentFinding> {
+fn duplicate_literals<'tree>(
+    file: &PythonBindings<'_, '_>,
+    rule: &Rule,
+    keys: impl IntoIterator<Item = Node<'tree>>,
+) -> Vec<AgentFinding> {
     let mut first = HashMap::new();
     let mut findings = Vec::new();
     for node in keys {
@@ -291,7 +311,7 @@ fn duplicate_keys(file: &PythonBindings<'_, '_>, keys: Vec<Node<'_>>) -> Vec<Age
             continue;
         };
         if let Some(previous) = first.insert(key, node) {
-            findings.push(anchored(file, &DICT_KEY, previous, node));
+            findings.push(anchored(file, rule, previous, node));
         }
     }
     findings
