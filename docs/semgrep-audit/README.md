@@ -514,6 +514,15 @@ policy disabled. It hashes both raw upstream files, records the 3.7 syntax
 error, and checks valid bound adaptations and clean runtime guards. API
 versions were verified against CPython's 3.6 and 3.7 release notes.
 
+The [receiver and guard replay](python-stdlib-origins-receipt.json) extends
+six mappings through proven SSL context factories, text opens, private
+keyword dictionaries, and qualified imports. It records 19 exact findings at
+3.5 and 11 at 3.6 across 37 probes, with zero at 3.7 or with no version floor.
+The controls exercise same-receiver feature checks, compound version guards,
+local shadowing, binary files, and streams whose runtime type is unknown.
+Exception fallback and preceding early-return cases still report. The
+replay records three unrelated Flask flow coverage diagnostics per run.
+
 ### Python collection and class behavior
 
 The [exact Python correctness replay](python-core-correctness-receipt.json)
