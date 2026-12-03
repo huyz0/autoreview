@@ -123,6 +123,30 @@ pub(super) fn is_function(node: Node<'_>) -> bool {
     )
 }
 
+pub(super) fn reachable_literal_branch(mut node: Node<'_>) -> bool {
+    while let Some(parent) = node.parent() {
+        if is_function(parent) {
+            break;
+        }
+        if matches!(parent.kind(), "if_statement" | "ternary_expression") {
+            if let Some(condition) = parent
+                .child_by_field_name("condition")
+                .and_then(node_calls::unparenthesized)
+            {
+                if condition.kind() == "false"
+                    && parent.child_by_field_name("consequence") == Some(node)
+                    || condition.kind() == "true"
+                        && parent.child_by_field_name("alternative") == Some(node)
+                {
+                    return false;
+                }
+            }
+        }
+        node = parent;
+    }
+    true
+}
+
 pub(super) fn field_text<'s>(node: Node<'_>, field: &str, source: &'s str) -> Option<&'s str> {
     node.child_by_field_name(field)
         .map(|part| text(part, source))

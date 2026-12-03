@@ -9,7 +9,8 @@ use super::{
         ambient::{Ambient, Environment},
         browser_url::{exact_http_origin, BrowserUrl},
         is_function,
-        node_calls::{unparenthesized, BindingWrites, NodeCalls},
+        node_calls::{BindingWrites, NodeCalls},
+        reachable_literal_branch,
         string_flow::meaningful_children,
     },
     Rule,
@@ -128,7 +129,7 @@ fn parameter_origins<'tree>(
             };
             if let Some(query) = browser
                 .query_value(argument, fixed_destination_prefix)
-                .filter(|_| reachable_branch(call))
+                .filter(|_| reachable_literal_branch(call))
             {
                 origins.entry(binding.id()).or_insert(QueryArgument {
                     function,
@@ -143,30 +144,6 @@ fn parameter_origins<'tree>(
 
 fn enclosing_function(node: Node<'_>) -> Option<Node<'_>> {
     std::iter::successors(node.parent(), Node::parent).find(|parent| is_function(*parent))
-}
-
-fn reachable_branch(mut node: Node<'_>) -> bool {
-    while let Some(parent) = node.parent() {
-        if is_function(parent) {
-            break;
-        }
-        if matches!(parent.kind(), "if_statement" | "ternary_expression") {
-            if let Some(condition) = parent
-                .child_by_field_name("condition")
-                .and_then(unparenthesized)
-            {
-                if condition.kind() == "false"
-                    && parent.child_by_field_name("consequence") == Some(node)
-                    || condition.kind() == "true"
-                        && parent.child_by_field_name("alternative") == Some(node)
-                {
-                    return false;
-                }
-            }
-        }
-        node = parent;
-    }
-    true
 }
 
 fn fixed_destination_prefix(prefix: &str) -> bool {

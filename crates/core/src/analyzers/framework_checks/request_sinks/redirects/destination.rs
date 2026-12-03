@@ -395,7 +395,9 @@ pub(super) fn has_exact_membership_guard<'tree>(
     )
 }
 
-pub(super) fn has_exact_membership_guard_with_stability<'tree>(
+pub(in crate::analyzers::framework_checks::request_sinks) fn has_exact_membership_guard_with_stability<
+    'tree,
+>(
     review: &Review<'tree, '_>,
     action: Node<'tree>,
     target: Node<'tree>,

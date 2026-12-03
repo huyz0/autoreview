@@ -81,6 +81,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &browser_automation::PLAYWRIGHT_RULE,
         &browser_automation::PUPPETEER_RULE,
         &browser_automation::PHANTOM_RULE,
+        &browser_automation::callback_fetch::RULE,
         &browser_automation::cdp::CODE_RULE,
         &browser_automation::cdp::PRINT_RULE,
         &browser_automation::CONTENT_RULE,

@@ -269,6 +269,9 @@ javascript-browser-automation-input-to-content: >-
 javascript-browser-automation-input-to-destination: >-
   Map caller choices to fixed URLs or check the parsed protocol and origin.
   Apply the same destination policy to redirects and constrain browser egress.
+javascript-browser-automation-input-to-callback-fetch: >-
+  Resolve the destination to a fixed or approved URL before passing it to the
+  browser callback. Apply the same destination policy to redirects.
 express-request-to-axios-destination: >-
   For a request that checks an integration, translate its integration ID to a
   server-maintained endpoint. Apply the same destination policy to redirects and

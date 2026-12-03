@@ -1,3 +1,4 @@
+pub(super) mod callback_fetch;
 pub(super) mod cdp;
 
 use autoreview_schema::AgentFinding;
@@ -145,6 +146,24 @@ pub(super) fn finding<'tree>(
     let program = redirects::unparenthesized(*args.first()?);
     if args.iter().any(|item| item.kind() == "spread_element") {
         return None;
+    }
+    if args.len() >= 2
+        && (receiver.library == Library::Puppeteer
+            || receiver.library == Library::Playwright && args.len() == 2)
+        && matches!(receiver.object, Object::Page | Object::Frame)
+        && matches!(method, "evaluate" | "evaluateHandle")
+    {
+        if let Some(result) = callback_fetch::finding(
+            review,
+            site,
+            receiver.acquisition,
+            registrations,
+            writes,
+            &args,
+            &input_origin,
+        ) {
+            return Some(result);
+        }
     }
     let (program, rule, cwe) = if receiver.library == Library::Phantom {
         if receiver.object != Object::Page {

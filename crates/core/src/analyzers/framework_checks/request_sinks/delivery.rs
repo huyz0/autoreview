@@ -12,16 +12,37 @@ pub(super) fn unlisted_value_reaches<'tree>(
     value: Node<'tree>,
     writes: &BindingWrites<'_>,
 ) -> bool {
+    unlisted_value_reaches_with_parameter(review, site, value, writes, &|_| false)
+}
+
+pub(super) fn unlisted_value_reaches_with_parameter<'tree>(
+    review: &Review<'tree, '_>,
+    site: Node<'tree>,
+    value: Node<'tree>,
+    writes: &BindingWrites<'_>,
+    stable_parameter: &impl Fn(Node<'tree>) -> bool,
+) -> bool {
     !earlier_statements(site)
         .iter()
         .any(|prior| matches!(prior.kind(), "return_statement" | "throw_statement"))
         && !review.has_fixed_value_guard(
             site,
             value,
-            &|node| initializer(review, node, writes),
+            &|node| {
+                initializer(review, node, writes).or_else(|| stable_parameter(node).then_some(node))
+            },
             &|_| true,
         )
-        && !redirects::exact_membership_guard(review, site, value, writes, &|_| true)
+        && !redirects::destination::has_exact_membership_guard_with_stability(
+            review,
+            site,
+            value,
+            writes,
+            &|node| {
+                stable_parameter(node) || review.calls.stable_initializer(node, writes).is_some()
+            },
+            &|_| true,
+        )
 }
 
 pub(super) fn code_origin<'tree>(
