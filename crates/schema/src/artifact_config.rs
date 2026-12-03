@@ -35,6 +35,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default)]
     pub open_ai_chat_completion_budget: bool,
     #[serde(default)]
+    pub django_rest_framework_default_throttling: bool,
+    #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semgrep_config: Option<String>,

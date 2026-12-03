@@ -2088,3 +2088,7 @@ terraform-azure-app-service-logging-policy: >-
   Configure the logging channel required by repository policy. Select an
   appropriate destination and retention period and verify log delivery
   separately.
+
+django-rest-framework-default-throttling-required: >-
+  Set default throttle classes and their corresponding rate definitions in
+  the selected Django settings module. Confirm any view-specific overrides.

@@ -641,6 +641,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_mark_safe::DYNAMIC_MARK_SAFE,
     &django_settings::BACKEND_AUTOESCAPE_DISABLED,
     &django_settings::HASHIDS_SECRET_KEY,
+    &django_settings::DRF_DEFAULT_THROTTLING,
     &flask::HASHIDS_SECRET_KEY,
     &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
@@ -651,26 +652,34 @@ pub(super) const RULES: &[&Rule] = &[
     &django_orm::QUERYSET_LEN_METHOD,
 ];
 
+pub(super) const DRF_THROTTLE_POLICY_ID: &str = django_settings::DRF_DEFAULT_THROTTLING.id;
+pub(super) const DRF_THROTTLE_POLICY_SETTING: &str = "artifactChecks.djangoRestFrameworkDefaultThrottling";
+
 #[cfg(test)]
 fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
-    run_with_budget_policy(root, paths, false)
+    run_with_config(root, paths, &Default::default())
 }
 
 #[cfg(test)]
 fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    inspect_with_budget_policy(project, path, source, root, false)
+    inspect_with_config(project, path, source, root, &Default::default())
 }
 
-pub(super) fn run_with_budget_policy(root: &Path, paths: &[String], require_openai_budget: bool) -> Vec<AgentFinding> {
+pub(super) fn run_with_config(
+    root: &Path, paths: &[String], config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+) -> Vec<AgentFinding> {
     super::run_sources(
         root,
         paths,
         |language| language == Language::Python,
-        |path, source, tree, _| inspect_with_budget_policy(root, path, source, tree, require_openai_budget),
+        |path, source, tree, _| inspect_with_config(root, path, source, tree, config),
     )
 }
 
-fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: Node<'_>, require_openai_budget: bool) -> Vec<AgentFinding> {
+fn inspect_with_config(
+    project: &Path, path: &str, source: &str, root: Node<'_>,
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+) -> Vec<AgentFinding> {
     let file = PythonBindings::new(root, source, project, path);
     let bindings = &file.bindings;
     let file_checks = files::FileChecks {
@@ -688,7 +697,7 @@ fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: No
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
-    let inspect_openai = require_openai_budget && source.contains("openai") && source.contains("completions");
+    let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
     let inspect_django_fields = source.contains("django") && source.contains("CharField");
@@ -725,6 +734,9 @@ fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: No
                 findings.extend(routes::inspect_query_cache(&file, root));
             }
         }
+    }
+    if executable && config.django_rest_framework_default_throttling {
+        findings.extend(django_settings::inspect_rest_framework_throttles(&file, root));
     }
     for node in descendants(root) {
         match node.kind() {
