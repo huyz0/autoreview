@@ -375,3 +375,11 @@ Kubernetes native rules. Two labeled cases left artifact contents identical
 and changed only the snapshot policy. Both rules matched their labels with
 zero extra or missed findings.
 [Artifact activation replay](artifact-policy-activation-receipt.json)
+
+The tenth checkpoint extends the existing explicit encryption-key policy to
+AWS EBS snapshot copies, FSx file systems, Image Builder components, Kinesis
+streams, Redshift, and S3 objects and copies. It matched all nine pinned
+omissions. Lustre remains partial because only persistent deployments support
+the provider's key argument. The malformed sibling definition remains a
+separate ledger entry.
+[Exact additional AWS encryption-key replay](aws-extra-encryption-keys-receipt.json)
