@@ -758,3 +758,24 @@ The older Defender contact resource leaves severity selection external.
 The integrated source `9ba045fc64d261820a7635d3b201475596ebdeef` passed
 2,157 offline tests and strict workspace Clippy. The test-built CLI replayed
 the Azure policies and all 22 GitHub declaration cases.
+
+### Django model fields and relation IDs
+
+The [model-policy replay](django-model-policy-receipt.json) compares five
+pinned definitions and their controls. Select known monetary fields by
+repository path, model name, and field name.
+
+```yaml
+artifactChecks:
+  djangoDecimalMoneyFields:
+    - paths: ["billing/models.py"]
+      models:
+        Invoice: ["total", "tax"]
+```
+
+The decimal policy checks final persisted Django fields, including fields
+declared with a constructor alias. The nullability replay keeps unsupported
+integer keyword arguments and overwritten text fields quiet. The foreign-key
+rule can establish an imported model through the review snapshot. It links
+the query, related field definition, and ordinary ID declaration when
+recommending a direct stored-ID read.
