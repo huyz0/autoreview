@@ -1,0 +1,169 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "3c4276ecc7fb05a8d059733180d03e4942010ada",
+  "cli_sha256": "c7dd5787b199537684f94065a1e1950c63a23a4b00bfc36ec139c4d306ea557a",
+  "rule_ids": [
+    "semgrep-config-registry-metadata",
+    "semgrep-config-message-format"
+  ],
+  "upstream_paths": {
+    "rules/metadata-category.yaml": "yaml/semgrep/metadata-category.test.yaml",
+    "rules/metadata-technology.yaml": "yaml/semgrep/metadata-technology.test.yaml",
+    "rules/metadata-references.yaml": "yaml/semgrep/metadata-references.test.yaml",
+    "rules/metadata-license.yaml": "yaml/semgrep/metadata-license.test.yaml",
+    "rules/metadata-license-with-formula.yaml": "yaml/semgrep/metadata-license.test.yaml",
+    "rules/metadata-confidence.yaml": "yaml/semgrep/metadata-confidence.test.yaml",
+    "rules/metadata-confidence-with-formula.yaml": "yaml/semgrep/metadata-confidence.test.yaml",
+    "rules/metadata-confidence-incorrect-value.yaml": "yaml/semgrep/metadata-confidence-incorrect-value.test.yaml",
+    "rules/metadata-confidence-incorrect-value-with-formula.yaml": "yaml/semgrep/metadata-confidence-incorrect-value.test.yaml",
+    "rules/metadata-impact.yaml": "yaml/semgrep/metadata-impact.test.yaml",
+    "rules/metadata-impact-with-formula.yaml": "yaml/semgrep/metadata-impact.test.yaml",
+    "rules/metadata-impact-incorrect-value.yaml": "yaml/semgrep/metadata-impact-incorrect-value.test.yaml",
+    "rules/metadata-impact-incorrect-value-with-formula.yaml": "yaml/semgrep/metadata-impact-incorrect-value.test.yaml",
+    "rules/metadata-likelihood.yaml": "yaml/semgrep/metadata-likelihood.test.yaml",
+    "rules/metadata-likelihood-with-formula.yaml": "yaml/semgrep/metadata-likelihood.test.yaml",
+    "rules/metadata-likelihood-incorrect-value.yaml": "yaml/semgrep/metadata-likelihood-incorrect-value.test.yaml",
+    "rules/metadata-likelihood-incorrect-value-with-formula.yaml": "yaml/semgrep/metadata-likelihood-incorrect-value.test.yaml",
+    "rules/metadata-subcategory.yaml": "yaml/semgrep/metadata-subcategory.test.yaml",
+    "rules/metadata-subcategory-with-formula.yaml": "yaml/semgrep/metadata-subcategory.test.yaml",
+    "rules/metadata-subcategory-incorrect-value.yaml": "yaml/semgrep/metadata-subcategory-incorrect-value.test.yaml",
+    "rules/metadata-subcategory-incorrect-value-with-formula.yaml": "yaml/semgrep/metadata-subcategory-incorrect-value.test.yaml",
+    "rules/message-whitespace.yaml": "yaml/semgrep/message-whitespace.test.yaml",
+    "rules/multi-line-message.yaml": "yaml/semgrep/multi-line-message.test.yaml"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "648d971f450e63bc4cec47322da0101a71ae1374",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policies and local license",
+      "fixture_commit": "dd2bc9c5047c6faef67f7416fa73c7e8bbf00d21",
+      "exact_native_hits": {
+        "semgrep-config-registry-metadata": {
+          "rules/json-references.json": [
+            28
+          ],
+          "rules/metadata-category.yaml": [
+            3
+          ],
+          "rules/metadata-confidence-incorrect-value-with-formula.yaml": [
+            14
+          ],
+          "rules/metadata-confidence-with-formula.yaml": [
+            27
+          ],
+          "rules/metadata-impact-incorrect-value-with-formula.yaml": [
+            14
+          ],
+          "rules/metadata-impact-with-formula.yaml": [
+            27
+          ],
+          "rules/metadata-license-with-formula.yaml": [
+            28
+          ],
+          "rules/metadata-likelihood-incorrect-value-with-formula.yaml": [
+            13
+          ],
+          "rules/metadata-likelihood-with-formula.yaml": [
+            27
+          ],
+          "rules/metadata-references.yaml": [
+            18
+          ],
+          "rules/metadata-subcategory-incorrect-value-with-formula.yaml": [
+            34
+          ],
+          "rules/metadata-subcategory-with-formula.yaml": [
+            29
+          ],
+          "rules/metadata-technology.yaml": [
+            18
+          ]
+        },
+        "semgrep-config-message-format": {
+          "rules/message-whitespace.yaml": [
+            3
+          ],
+          "rules/multi-line-message.yaml": [
+            5,
+            12
+          ],
+          "rules/rendered-controls.yml": [
+            3,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "f085fde6ea9d75dc7ea497edd701113ef83c4a82",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "registry owns the explicit local license",
+      "fixture_commit": "f4a1cd7841bc403a439653b23a173b24372156d9",
+      "exact_native_hits": {
+        "semgrep-config-registry-metadata": {
+          "rules/complete-policy.yml": [
+            30
+          ],
+          "rules/json-references.json": [
+            28
+          ],
+          "rules/metadata-category.yaml": [
+            3
+          ],
+          "rules/metadata-confidence-incorrect-value-with-formula.yaml": [
+            14
+          ],
+          "rules/metadata-confidence-with-formula.yaml": [
+            27
+          ],
+          "rules/metadata-impact-incorrect-value-with-formula.yaml": [
+            14
+          ],
+          "rules/metadata-impact-with-formula.yaml": [
+            27
+          ],
+          "rules/metadata-license-with-formula.yaml": [
+            28
+          ],
+          "rules/metadata-likelihood-incorrect-value-with-formula.yaml": [
+            13
+          ],
+          "rules/metadata-likelihood-with-formula.yaml": [
+            27
+          ],
+          "rules/metadata-references.yaml": [
+            18
+          ],
+          "rules/metadata-subcategory-incorrect-value-with-formula.yaml": [
+            34
+          ],
+          "rules/metadata-subcategory-with-formula.yaml": [
+            29
+          ],
+          "rules/metadata-technology.yaml": [
+            18
+          ]
+        },
+        "semgrep-config-message-format": {
+          "rules/message-whitespace.yaml": [
+            3
+          ],
+          "rules/multi-line-message.yaml": [
+            5,
+            12
+          ],
+          "rules/rendered-controls.yml": [
+            3,
+            8
+          ]
+        }
+      }
+    }
+  ]
+}
