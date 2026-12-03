@@ -1,6 +1,7 @@
 mod jose;
 mod jwt_packages;
 mod jwt_payload;
+mod passport;
 pub(super) use jwt_packages::falsy_verification_key;
 
 use autoreview_schema::AgentFinding;
@@ -102,6 +103,8 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt_packages::DISABLED_VERIFICATION,
     &jwt_packages::UNSECURED_VERIFICATION,
     &jwt_payload::RULE,
+    &passport::JWT_RULE,
+    &passport::FACEBOOK_RULE,
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
@@ -115,6 +118,8 @@ const TRACKED_SECURITY_MODULES: &[&str] = &[
     "jose/jwt/sign",
     "jsonwebtoken",
     "jwt-simple",
+    "passport-jwt",
+    "passport-facebook",
 ];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
@@ -134,22 +139,34 @@ pub(super) fn inspect(
 ) -> Vec<AgentFinding> {
     let inspect_secrets = SECRET_MODULES.iter().any(|module| source.contains(module));
     let inspect_jose = source.contains("jose");
+    let inspect_passport = passport::MODULES
+        .iter()
+        .any(|module| source.contains(module));
     let inspect_jwt_packages = jwt_packages::MODULES
         .iter()
         .any(|module| source.contains(module));
     if !inspect_secrets
         && !inspect_jose
         && !inspect_jwt_packages
+        && !inspect_passport
         && !MODULES.iter().any(|module| source.contains(module))
     {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
-    let writes = (inspect_secrets || inspect_jose || inspect_jwt_packages)
+    let writes = (inspect_secrets || inspect_jose || inspect_jwt_packages || inspect_passport)
         .then(|| BindingWrites::new(root, &calls, TRACKED_SECURITY_MODULES));
     let mut findings = Vec::new();
-    for call in descendants(root).filter(|node| node.kind() == "call_expression") {
+    for call in descendants(root).filter(|node| {
+        node.kind() == "call_expression" || inspect_passport && node.kind() == "new_expression"
+    }) {
         let site = CallSite { path, source, call };
+        if call.kind() == "new_expression" {
+            if let Some(writes) = &writes {
+                findings.extend(passport::inspect(&site, &calls, writes, sensitive));
+            }
+            continue;
+        }
         if let Some(writes) = &writes {
             if inspect_secrets {
                 findings.extend(site.express_secret(&calls, writes, sensitive));

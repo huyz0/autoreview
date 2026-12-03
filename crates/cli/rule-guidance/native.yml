@@ -578,6 +578,12 @@ node-jsonwebtoken-unverified-auth-claims: >-
 node-signed-jwt-sensitive-payload: >-
   Build JWT claims from an explicit projection of ordinary fields. Keep
   passwords, private keys, and credential tokens outside the signed payload.
+node-passport-jwt-hardcoded-secret: >-
+  Load the JWT verification key from configured secret storage or a key provider.
+  Rotate any shared key committed to source.
+node-passport-facebook-hardcoded-secret: >-
+  Load the Facebook OAuth client secret from configured secret storage and
+  rotate any secret committed to source.
 node-jwt-simple-verification-disabled: >-
   Keep verification enabled and pass the expected signing algorithm in the
   algorithm argument. Verify the signature before using JWT claims.

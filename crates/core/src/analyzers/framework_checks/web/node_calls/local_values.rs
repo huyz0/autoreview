@@ -46,7 +46,10 @@ impl<'t> NodeCalls<'t, '_> {
             || declarator.kind() != "variable_declarator"
             || declarator.child_by_field_name("name") != Some(binding)
             || declarator.end_byte() > reference.start_byte()
-            || declaration.kind() != "variable_declaration"
+            || !matches!(
+                declaration.kind(),
+                "lexical_declaration" | "variable_declaration"
+            )
             || declaration.parent()?.kind() != "program"
         {
             return None;
