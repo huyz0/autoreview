@@ -504,3 +504,12 @@ The consolidated detector source `4c981ec` also replayed the Gemini, Python
 constructor, and Django field cases using the same test-built CLI. The
 standard offline workspace verification excludes three live API tests and
 the existing ignored Promise-history case.
+
+### Python standard-library compatibility
+
+An explicit Python version floor routes one native rule across 20 pinned
+standard-library compatibility definitions. The [exact version replay](python-stdlib-policy-receipt.json)
+records 21 hits at 3.5, 18 at 3.6, and zero at 3.7, 3.10, and with the
+policy disabled. It hashes both raw upstream files, records the 3.7 syntax
+error, and checks valid bound adaptations and clean runtime guards. API
+versions were verified against CPython's 3.6 and 3.7 release notes.

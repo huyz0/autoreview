@@ -103,11 +103,11 @@ subnet.subnet_of(ipaddress.IPv4Network("192.0.2.0/24"))  # expect
 network = ipaddress.IPv4Network("192.0.2.0/24")
 network.supernet_of(ipaddress.IPv4Network("192.0.2.0/28"))  # expect
 """),
-    case(7, "locale1", 31, "locale", """import locale
+    case(7, "locale1", 31, "locale_monetary", """import locale
 
 locale.format_string("%.2f", 12.5, monetary=True)  # expect
 """),
-    case(7, "math1", 34, "math", """import math
+    case(7, "math1", 34, "math_remainder", """import math
 
 math.remainder(24, 3)  # expect
 """),
@@ -298,7 +298,7 @@ def main():
         config_path.parent.mkdir()
 
         results = []
-        for minimum in (None, 5, 6, 7):
+        for minimum in (None, 5, 6, 7, 10):
             expected = []
             if minimum is None:
                 config = "{}\n"
@@ -334,15 +334,15 @@ def main():
                 for item in CASES
             ],
             "fixture_semantics": [
-                "Raw 3.6 is replayed as a clean ownership control: it calls a "
+                ("Raw 3.6 is replayed as a clean ownership control: it calls a "
                 "nonexistent module-level ssl.get_ciphers and uses a subprocess "
-                "spelling different from the imported alias.",
-                "Raw 3.7 has invalid positional arguments after keyword arguments, "
-                "so it is inventoried and hashed without being analyzed as valid Python.",
-                "The HTTPSConnection example is synthetic because the pinned definition "
-                "has no corresponding fixture positive.",
-                "CPython exposes the hash function as importlib.util.source_hash and "
-                "introduces os.pwritev in Python 3.7.",
+                "spelling different from the imported alias."),
+                ("Raw 3.7 has invalid positional arguments after keyword arguments, "
+                "so it is inventoried and hashed without being analyzed as valid Python."),
+                ("The HTTPSConnection example is synthetic because the pinned definition "
+                "has no corresponding fixture positive."),
+                ("CPython exposes the hash function as importlib.util.source_hash and "
+                "introduces os.pwritev in Python 3.7."),
                 "Feature and version guards, older API forms, and shadowed owners remain quiet.",
             ],
             "results": results,
