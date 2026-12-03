@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, num::NonZeroU32};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,8 @@ pub struct ArtifactChecksConfig {
     pub github_actions_declarations: Vec<GitHubActionsDeclarationScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dependabot_minimum_cooldown_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "DependencyReleaseAge::is_empty")]
+    pub dependency_release_age: DependencyReleaseAge,
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
@@ -103,6 +105,21 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DependencyReleaseAge {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bun_minimum_days: Option<NonZeroU32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poetry_minimum_days: Option<NonZeroU32>,
+}
+
+impl DependencyReleaseAge {
+    fn is_empty(&self) -> bool {
+        self.bun_minimum_days.is_none() && self.poetry_minimum_days.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

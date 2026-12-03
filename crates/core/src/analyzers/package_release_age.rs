@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
+use autoreview_schema::{
+    artifact_config::DependencyReleaseAge, AgentFinding, Location, LocationRange, Side,
+};
 use toml_edit::Document;
 
 use super::{
@@ -35,9 +37,37 @@ const POETRY: Rule = Rule {
     reference: "https://python-poetry.org/docs/configuration/#solvermin-release-age",
     enabled_by: "Project requires Poetry 2.4 or newer within major version 2",
 };
-pub(super) const RULES: [&Rule; 5] = [&BUN, &POETRY, &bundler::RULE, &npm::RULE, &uv::RULE];
+const BUN_POLICY: Rule = Rule {
+    id: "bun-project-minimum-release-age-policy",
+    title: "Bun project configuration falls short of the required minimum release age",
+    enabled_by: "Repository Bun dependency release age policy",
+    ..BUN
+};
+const POETRY_POLICY: Rule = Rule {
+    id: "poetry-project-minimum-release-age-policy",
+    title: "Poetry project configuration falls short of the required minimum release age",
+    enabled_by: "Repository Poetry dependency release age policy",
+    ..POETRY
+};
+pub(super) const RULES: [&Rule; 7] = [
+    &BUN,
+    &POETRY,
+    &BUN_POLICY,
+    &POETRY_POLICY,
+    &bundler::RULE,
+    &npm::RULE,
+    &uv::RULE,
+];
 
 pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
+    run_with_config(root, changed, &DependencyReleaseAge::default())
+}
+
+pub fn run_with_config(
+    root: &Path,
+    changed: &[String],
+    policy: &DependencyReleaseAge,
+) -> Vec<AgentFinding> {
     let bun_touched = changed
         .iter()
         .any(|path| matches!(path.as_str(), BUN_CONFIG | BUN_MANIFEST));
@@ -60,10 +90,18 @@ pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     };
     let mut findings = Vec::new();
     if bun_touched {
-        findings.extend(bun(&root));
+        findings.extend(bun(
+            &root,
+            policy
+                .bun_minimum_days
+                .map(|days| i64::from(days.get()) * 86400),
+        ));
     }
     if poetry_touched {
-        findings.extend(poetry(&root));
+        findings.extend(poetry(
+            &root,
+            policy.poetry_minimum_days.map(|days| i64::from(days.get())),
+        ));
     }
     findings.extend(
         bundler_targets
@@ -83,24 +121,32 @@ pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     findings
 }
 
-fn bun(root: &Path) -> Option<AgentFinding> {
-    let range = zero_setting(root, BUN_CONFIG, "install", "minimumReleaseAge")?;
+fn bun(root: &Path, minimum: Option<i64>) -> Option<AgentFinding> {
+    let setting = release_age_setting(root, BUN_CONFIG, "install", "minimumReleaseAge")?;
     let (version, pin) = manifest_pin(root, Path::new(BUN_MANIFEST), "bun")?;
     if version.major != 1 || version.minor < 3 {
         return None;
     }
-    let mut finding = BUN.finding(
-        BUN_CONFIG,
-        range,
-        "install.minimumReleaseAge = 0",
-        "Choose a positive minimum release age in seconds if newly published dependencies should wait before resolution.".into(),
-    );
+    let mut finding = match setting.age {
+        Some(0) => BUN.finding(
+            BUN_CONFIG,
+            setting.range,
+            "install.minimumReleaseAge = 0",
+            "Choose a positive minimum release age in seconds if newly published dependencies should wait before resolution.".into(),
+        ),
+        age => BUN_POLICY.finding(
+            BUN_CONFIG,
+            setting.range,
+            "install.minimumReleaseAge",
+            policy_message(age, minimum?, "install.minimumReleaseAge", "seconds")?,
+        ),
+    };
     finding.related_locations = Some(pin);
     Some(finding)
 }
 
-fn poetry(root: &Path) -> Option<AgentFinding> {
-    let range = zero_setting(root, POETRY_CONFIG, "solver", "min-release-age")?;
+fn poetry(root: &Path, minimum: Option<i64>) -> Option<AgentFinding> {
+    let setting = release_age_setting(root, POETRY_CONFIG, "solver", "min-release-age")?;
     let source = read_snapshot_file(root, Path::new(POETRY_MANIFEST))?;
     let project = Document::parse(source.as_str()).ok()?;
     let poetry = project
@@ -120,27 +166,66 @@ fn poetry(root: &Path) -> Option<AgentFinding> {
         snippet: "Project requires a supported Poetry release".into(),
         side: Side::New,
     };
-    let mut finding = POETRY.finding(
-        POETRY_CONFIG,
-        range,
-        "solver.min-release-age = 0",
-        "Choose a positive minimum release age in days if newly published dependencies should wait before resolution.".into(),
-    );
+    let mut finding = match setting.age {
+        Some(0) => POETRY.finding(
+            POETRY_CONFIG,
+            setting.range,
+            "solver.min-release-age = 0",
+            "Choose a positive minimum release age in days if newly published dependencies should wait before resolution.".into(),
+        ),
+        age => POETRY_POLICY.finding(
+            POETRY_CONFIG,
+            setting.range,
+            "solver.min-release-age",
+            policy_message(age, minimum?, "solver.min-release-age", "days")?,
+        ),
+    };
     finding.related_locations = Some(vec![pin]);
     Some(finding)
 }
 
-fn zero_setting(root: &Path, path: &str, section: &str, key: &str) -> Option<LocationRange> {
+struct ReleaseAgeSetting {
+    age: Option<i64>,
+    range: LocationRange,
+}
+
+fn release_age_setting(
+    root: &Path,
+    path: &str,
+    section: &str,
+    key: &str,
+) -> Option<ReleaseAgeSetting> {
     let source = read_snapshot_file(root, Path::new(path))?;
     let config = Document::parse(source.as_str()).ok()?;
-    let table = config.get(section)?.as_table_like()?;
-    let value = table.get(key)?;
-    if value.as_integer()? != 0 {
+    let section = config.get(section)?;
+    let table = section.as_table_like()?;
+    if let Some(value) = table.get(key) {
+        let start = table.key(key)?.span()?.start;
+        let end = value.span()?.end;
+        return Some(ReleaseAgeSetting {
+            age: value.as_integer(),
+            range: source_lines(&source, &(start..end)),
+        });
+    }
+    // An implicit parent of [solver.sources] does not declare [solver].
+    let start = section.span()?.start;
+    Some(ReleaseAgeSetting {
+        age: None,
+        range: source_lines(&source, &(start..start)),
+    })
+}
+
+fn policy_message(age: Option<i64>, minimum: i64, key: &str, unit: &str) -> Option<String> {
+    if age.is_some_and(|age| age >= minimum) {
         return None;
     }
-    let start = table.key(key)?.span()?.start;
-    let end = value.span()?.end;
-    Some(source_lines(&source, &(start..end)))
+    let current = age.map_or_else(
+        || "The project configuration has no valid integer for this setting.".to_owned(),
+        |age| format!("The project configuration sets a minimum release age of {age} {unit}."),
+    );
+    Some(format!(
+        "{current} Set {key} to an integer of at least {minimum} {unit} to meet the repository policy."
+    ))
 }
 
 fn supported_poetry(requirement: &str) -> bool {
@@ -180,7 +265,71 @@ fn poetry_version(value: &str) -> Option<(u64, u64, u64)> {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU32;
+
     use super::*;
+
+    #[test]
+    fn scoped_cooldowns_distinguish_absent_invalid_and_short_declarations() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |path, source| std::fs::write(root.path().join(path), source).unwrap();
+        write(BUN_MANIFEST, r#"{ "packageManager": "bun@1.3.0" }"#);
+        write(
+            POETRY_MANIFEST,
+            "[tool.poetry]\nrequires-poetry = \">=2.4,<3.0\"\n",
+        );
+        let policy = DependencyReleaseAge {
+            bun_minimum_days: NonZeroU32::new(7),
+            poetry_minimum_days: NonZeroU32::new(7),
+        };
+        let changed = [BUN_MANIFEST.into(), POETRY_MANIFEST.into()];
+        for (bun_config, poetry_config, expected) in [
+            (
+                "[install]\nproduction = true",
+                "[solver]",
+                &[(BUN_POLICY.id, 1), (POETRY_POLICY.id, 1)][..],
+            ),
+            (
+                "[install]\nminimumReleaseAge = 604799",
+                "[solver]\nmin-release-age = 6",
+                &[(BUN_POLICY.id, 2), (POETRY_POLICY.id, 2)][..],
+            ),
+            (
+                "[install]\nminimumReleaseAge = \"7d\"",
+                "[solver]\nmin-release-age = false",
+                &[(BUN_POLICY.id, 2), (POETRY_POLICY.id, 2)][..],
+            ),
+            (
+                "[install]\nminimumReleaseAge = 604800",
+                "[solver]\nmin-release-age = 7",
+                &[][..],
+            ),
+            (
+                "[install]\nminimumReleaseAge = 0",
+                "[solver]\nmin-release-age = 0",
+                &[(BUN.id, 2), (POETRY.id, 2)][..],
+            ),
+            (
+                "[install]\nminimumReleaseAge =",
+                "[solver.sources]\nmin-release-age = 0",
+                &[][..],
+            ),
+        ] {
+            write(BUN_CONFIG, bun_config);
+            write(POETRY_CONFIG, poetry_config);
+            let hits = run_with_config(root.path(), &changed, &policy);
+            let actual: Vec<_> = hits
+                .iter()
+                .map(|finding| {
+                    (
+                        finding.source.rule_id.as_deref().unwrap(),
+                        finding.location.range.start_line,
+                    )
+                })
+                .collect();
+            assert_eq!(actual, expected, "{bun_config} | {poetry_config}");
+        }
+    }
 
     #[test]
     fn requires_typed_zero_in_supported_root_project_configurations() {
