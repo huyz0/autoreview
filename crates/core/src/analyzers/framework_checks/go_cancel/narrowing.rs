@@ -6,6 +6,7 @@ use tree_sitter::Node;
 use super::super::{children, descendants, location, text, Rule};
 use super::package::{declaration_names, local_names, package_alias, File};
 use super::two_result_call;
+use super::values::{package_string, single_child};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "go-atoi-narrowing-out-of-range",
@@ -21,6 +22,7 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
         return Vec::new();
     };
     let source = &file.source;
+    let only_32_bit = only_32_bit_targets(file);
     let package_names: HashSet<_> = peers
         .iter()
         .flat_map(|peer| {
@@ -64,7 +66,8 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
             let Some((width, argument)) = conversion(node, source) else {
                 continue;
             };
-            if bound(width)
+            if (only_32_bit && width == "int32")
+                || bound(width)
                 || std::iter::successors(node.parent(), |parent| parent.parent())
                     .take_while(|parent| *parent != function)
                     .any(|parent| parent.kind() == "func_literal")
@@ -72,10 +75,13 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
                 continue;
             }
             let Some((literal, value)) =
-                checked_atoi(node, argument, source, strconv, !bound("panic"))
+                checked_atoi(file, node, argument, &locals, strconv, !bound("panic"))
             else {
                 continue;
             };
+            if only_32_bit && i32::try_from(value).is_err() {
+                continue;
+            }
             let fits = match width {
                 "int16" => i16::try_from(value).is_ok(),
                 "int32" => i32::try_from(value).is_ok(),
@@ -112,13 +118,25 @@ fn only_argument(node: Node<'_>) -> Option<Node<'_>> {
 }
 
 fn checked_atoi<'tree>(
+    file: &'tree File,
     cast: Node<'tree>,
-    argument: Node<'tree>,
-    source: &str,
+    mut argument: Node<'tree>,
+    locals: &HashSet<&str>,
     strconv: &str,
     builtin_panic: bool,
 ) -> Option<(Node<'tree>, i64)> {
-    let statement = direct_statement(cast)?;
+    let source = &file.source;
+    let mut statement = direct_statement(cast)?;
+    for _ in 0..12 {
+        let Some(previous) = previous_statement(statement) else {
+            break;
+        };
+        let Some(original) = adjacent_alias(previous, argument, source) else {
+            break;
+        };
+        statement = previous;
+        argument = original;
+    }
     let previous = previous_statement(statement);
     let (binding, guard, operator) = if let Some(guard) = previous {
         if guard.kind() != "if_statement"
@@ -160,14 +178,47 @@ fn checked_atoi<'tree>(
         return None;
     }
     let literal = only_argument(call)?;
-    let spelling = match literal.kind() {
-        "interpreted_string_literal" => {
-            text(literal, source).strip_prefix('"')?.strip_suffix('"')?
+    Some((
+        literal,
+        package_string(file, literal, locals)?.parse().ok()?,
+    ))
+}
+
+fn adjacent_alias<'tree>(
+    statement: Node<'tree>,
+    target: Node<'tree>,
+    source: &str,
+) -> Option<Node<'tree>> {
+    if statement.kind() != "short_var_declaration" {
+        return None;
+    }
+    let left = single_child(statement.child_by_field_name("left")?)?;
+    let right = single_child(statement.child_by_field_name("right")?)?;
+    (left.kind() == "identifier"
+        && right.kind() == "identifier"
+        && text(left, source) == text(target, source)
+        && text(left, source) != text(right, source))
+    .then_some(right)
+}
+
+fn only_32_bit_targets(file: &File) -> bool {
+    let int32 = |arch| matches!(arch, "386" | "arm" | "mips" | "mipsle" | "wasm");
+    let name = file.path.rsplit('/').next().unwrap_or(&file.path);
+    if let Some(stem) = name.strip_suffix(".go") {
+        let stem = stem.strip_suffix("_test").unwrap_or(stem);
+        if stem.rsplit_once('_').is_some_and(|(_, arch)| int32(arch)) {
+            return true;
         }
-        "raw_string_literal" => text(literal, source).strip_prefix('`')?.strip_suffix('`')?,
-        _ => return None,
-    };
-    Some((literal, spelling.parse().ok()?))
+    }
+    children(file.root())
+        .take_while(|node| node.kind() != "package_clause")
+        .filter(|node| node.kind() == "comment")
+        .filter_map(|node| text(node, &file.source).strip_prefix("//go:build "))
+        .any(|constraint| {
+            constraint
+                .split("||")
+                .all(|alternative| alternative.split("&&").any(|tag| int32(tag.trim())))
+        })
 }
 
 fn direct_statement(cast: Node<'_>) -> Option<Node<'_>> {

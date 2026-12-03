@@ -292,13 +292,7 @@ pub(super) fn selector<'s>(node: Node<'_>, source: &'s str) -> Option<(&'s str, 
     (operand.kind() == "identifier").then(|| (text(operand, source), text(field, source)))
 }
 
-pub(super) fn string(node: Node<'_>, source: &str) -> Option<String> {
-    match node.kind() {
-        "interpreted_string_literal" => serde_json::from_str(text(node, source)).ok(),
-        "raw_string_literal" => Some(text(node, source).trim_matches('`').to_owned()),
-        _ => None,
-    }
-}
+pub(super) use super::values::string;
 
 fn non_loopback(addr: &str) -> bool {
     if addr.is_empty() {
