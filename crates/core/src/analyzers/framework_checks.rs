@@ -1,15 +1,11 @@
+mod ai_attribution;
+mod ai_output_budget;
 mod angular_sanitizer;
 mod angularjs_sce;
-mod ai_output_budget;
-mod ai_attribution;
-mod react_jwt_route;
-mod react_href;
-mod mustache;
-mod nestjs_cors;
 mod aws_cdk;
 mod c_checks;
-mod csharp_checks;
 mod claude_settings;
+mod csharp_checks;
 mod discarded_strings;
 mod elixir_checks;
 mod fetch;
@@ -18,17 +14,19 @@ mod gradle_kotlin;
 mod grpc_target;
 mod java;
 mod jest;
-mod json_config;
 mod jquery_markup;
-mod mcp_config;
+mod json_config;
 pub(super) mod kotlin_syntax;
+mod mcp_config;
+mod mustache;
+mod nestjs_cors;
 mod node_security;
 mod node_tls;
 mod node_zlib;
 pub(super) mod outbox;
-mod php_laravel;
 mod php_cors;
 mod php_hash_loose;
+mod php_laravel;
 mod php_wordpress_nonce;
 mod prisma;
 mod promise_value;
@@ -36,11 +34,14 @@ pub(super) mod python;
 mod rabbitmq;
 mod rails_config;
 mod react;
-mod request_sinks;
+mod react_href;
+mod react_jwt_route;
 pub(super) mod react_localization;
+mod request_sinks;
 pub(super) mod route_policy;
-mod ruby_http;
 mod ruby_digest_security;
+mod ruby_http;
+mod ruby_integer;
 mod ruby_jwt;
 mod ruby_openssl;
 mod ruby_syntax;
@@ -63,8 +64,8 @@ pub use java::run_nullability_regressions;
 pub(in crate::analyzers) use java::TrustCallbacks;
 pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
-pub(in crate::analyzers) use python::{COOKIE_POLICY, CSRF_POLICY};
 pub use python::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
+pub(in crate::analyzers) use python::{COOKIE_POLICY, CSRF_POLICY};
 pub use react_localization::run_react_localization;
 pub use route_policy::run_express_route_policy;
 
@@ -243,6 +244,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
+    .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
@@ -310,7 +312,9 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
 
 fn rule_policy_setting(id: &str) -> Option<&'static str> {
     match id {
-        id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
+        id if id == ai_output_budget::OPENAI_BUDGET.id => {
+            Some(ai_output_budget::OPENAI_POLICY_SETTING)
+        }
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
@@ -318,7 +322,9 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
         python::DJANGO_MINIMUM_VERSION_POLICY_ID => Some("artifactChecks.djangoMinimumVersion"),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
-        id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
+        id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => {
+            Some("artifactChecks.javascriptStringifiedObjectKeys")
+        }
         _ => python::django_field_policy_setting(id),
     }
 }
@@ -326,7 +332,11 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
 /// Whether a rule reads repository artifact settings when scanning a snapshot.
 pub fn reads_repository_policy(id: &str) -> bool {
     rule_policy_setting(id).is_some()
-        || [java::SERVLET_COOKIE_HTTP_ONLY.id, java::SERVLET_COOKIE_SECURE.id].contains(&id)
+        || [
+            java::SERVLET_COOKIE_HTTP_ONLY.id,
+            java::SERVLET_COOKIE_SECURE.id,
+        ]
+        .contains(&id)
 }
 
 pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
@@ -397,6 +407,10 @@ pub fn review_framework_checks_with_config(
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(rails_config::inspect(path, source, syntax));
+                findings.extend(rails_config::inspect_model_format(
+                    root, path, source, syntax,
+                ));
+                findings.extend(ruby_integer::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_session(
                     path,
                     source,
@@ -435,7 +449,12 @@ pub fn review_framework_checks_with_config(
         },
     ));
     findings.extend(python::run_with_config(root, changed, config));
-    findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
+    findings.extend(ai_attribution::run(
+        root,
+        changed,
+        &config.ai_sdk_attribution,
+        &mut coverage,
+    ));
     findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
@@ -446,7 +465,12 @@ pub fn review_framework_checks_with_config(
         web_findings.extend(nestjs_cors::inspect(path, source, file));
         web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
-        web_findings.extend(ai_output_budget::inspect_node(path, source, file, config.open_ai_chat_completion_budget));
+        web_findings.extend(ai_output_budget::inspect_node(
+            path,
+            source,
+            file,
+            config.open_ai_chat_completion_budget,
+        ));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
@@ -471,7 +495,12 @@ pub fn review_framework_checks_with_config(
         web_findings.extend(web_evaluation::inspect(path, source, file));
         web_findings.extend(web_local_writes::inspect(path, source, file));
         web_findings.extend(web_syntax::inspect(path, source, file));
-        web_findings.extend(web_syntax::inspect_expressions(path, source, file, config.javascript_stringified_object_keys));
+        web_findings.extend(web_syntax::inspect_expressions(
+            path,
+            source,
+            file,
+            config.javascript_stringified_object_keys,
+        ));
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));
