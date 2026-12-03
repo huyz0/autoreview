@@ -1,11 +1,11 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "e0fa9f7492e18dd87d39e5ad83984d22f9aac4ea",
-  "cli_sha256": "ae3a7cda81e920802cf7ab114a9d01406bb9cd2ec85eaf3143ecb89d382de129",
+  "detector_commit": "df106b9091773c902410ffef7629f27788957bca",
+  "cli_sha256": "5e9805c0697eccc42fe48ada0bae2f224eb61aa49d8a07f4e17524d12d15f23e",
   "cases": [
     {
       "label": "policy off",
-      "fixture_commit": "733553818b60a2401250ce09829cba1258098aef",
+      "fixture_commit": "05c982bc039c636a9798642bd35ea7c4c375f334",
       "portability_hits": {},
       "adjacent_hits": {
         "legacy/stdlib_race.ml": [
@@ -15,7 +15,7 @@
     },
     {
       "label": "normalizeCrlfInput only",
-      "fixture_commit": "f3d9e1fb65b06c174a445c74cad4c5db965da864",
+      "fixture_commit": "d5f95e492a04944b9a6a68be9f5cf8c18301106b",
       "portability_hits": {
         "production/controls/scoped.ml": [
           1
@@ -32,7 +32,7 @@
     },
     {
       "label": "explicitInputMode only",
-      "fixture_commit": "0babda73848f9a364ce4a18b672c97a416b3c1d0",
+      "fixture_commit": "014d6a9726c4e616accee4ef8fcdb53c59568b53",
       "portability_hits": {
         "production/controls/scoped.ml": [
           6
@@ -49,7 +49,7 @@
     },
     {
       "label": "explicitOutputMode only",
-      "fixture_commit": "ef2b31b3b905721089782cc382c918197a6df0ff",
+      "fixture_commit": "0f91cdc6cde0dbd2105e1dbe94d75a8c6f559f12",
       "portability_hits": {
         "production/controls/scoped.ml": [
           10
@@ -66,7 +66,7 @@
     },
     {
       "label": "platformTempDir only",
-      "fixture_commit": "efa2d55017ee8a5d21a72787cd4ab2b12c6fe04c",
+      "fixture_commit": "6fb3b816eff9661fab172e022c261a69b9cafc3a",
       "portability_hits": {
         "production/controls/scoped.ml": [
           14,
@@ -84,7 +84,7 @@
     },
     {
       "label": "all checks",
-      "fixture_commit": "5a50094f9b54bea94b14982992bd5b2f2575a861",
+      "fixture_commit": "b7958f45bb2793b6c7640b5c7e77e6a73c0597ff",
       "portability_hits": {
         "production/controls/scoped.ml": [
           1,
@@ -110,7 +110,7 @@
     },
     {
       "label": "nonmatching scope",
-      "fixture_commit": "b891a513adfcf6e5baa97cedb3783b5444d16b0d",
+      "fixture_commit": "331e64db71d505fdab410b519b4fffe78ed9b171",
       "portability_hits": {},
       "adjacent_hits": {
         "legacy/stdlib_race.ml": [

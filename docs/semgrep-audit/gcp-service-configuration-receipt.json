@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "d3b37a8947774bae30663d938d26132faa0e23aa",
-  "cli_sha256": "c897d8fda4eddf057a5deb760284492d93341114c9efd81fc0cb1266182c5d7f",
+  "detector_commit": "df106b9091773c902410ffef7629f27788957bca",
+  "cli_sha256": "5e9805c0697eccc42fe48ada0bae2f224eb61aa49d8a07f4e17524d12d15f23e",
   "native_rule_id": "terraform-gcp-service-configuration-policy",
   "pinned_fixtures": [
     {
@@ -184,12 +184,12 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "f7a6f469122e57c9cf6d5b75a9ac45800b4439d7",
+      "fixture_commit": "a9ef76b2caf5794288a0085f6caa76b6283c54db",
       "exact_native_hits": {}
     },
     {
       "case": "matching path and resource",
-      "fixture_commit": "37a8b4e1e52deac8a142f7db266fb3e8812e6c75",
+      "fixture_commit": "658203cb2fd509329d2e04e8c3dc44cd79194894",
       "exact_native_hits": {
         "prod/controls/classic-dataflow-workers.tf": [
           8
@@ -251,17 +251,17 @@
     },
     {
       "case": "nonmatching paths",
-      "fixture_commit": "a2a554e71e13f50fc0df876c9f01379a38ed18be",
+      "fixture_commit": "d1bceddf009597c6d42bd6f11cfec22f566bc40b",
       "exact_native_hits": {}
     },
     {
       "case": "nonmatching resource",
-      "fixture_commit": "f90391834572946024005355332e8ede019d3834",
+      "fixture_commit": "6669fc36f85064914af161d2e2466a1ca1069dfa",
       "exact_native_hits": {}
     },
     {
       "case": "inferred resource type",
-      "fixture_commit": "ed27f1464423dfb2b42f1a93b482ceed00fc01f5",
+      "fixture_commit": "b9b5560689d3234f407e9e0b0c0f878da367496a",
       "exact_native_hits": {
         "prod/controls/classic-dataflow-workers.tf": [
           8
