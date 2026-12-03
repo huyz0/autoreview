@@ -120,6 +120,82 @@ function navigate() {
     );
 }
 
+#[test]
+fn follows_one_hop_query_arguments_through_resolved_navigation_helpers() {
+    assert_findings(
+        "navigation-helpers.ts",
+        r#"
+function navigateNamed(destination: string) {
+  window.location.href = destination; // finding
+}
+
+const navigateArrow = (destination: string): void => {
+  window.location.assign(destination); // finding
+};
+
+const navigateAlias = navigateNamed;
+
+function callers() {
+  const destination = new URLSearchParams(location.search).get('next');
+  navigateAlias(destination);
+  navigateArrow(destination);
+  mutatesParameter(destination);
+  defersNavigation(destination);
+}
+
+function unusedHelper(destination: string) {
+  window.location.href = destination;
+}
+
+function fixedArgument() {
+  fixedOnly('/docs');
+}
+
+function fixedOnly(destination: string) {
+  window.location.href = destination;
+}
+
+function fixedOrigin(destination: string) {
+  window.location.href = 'https://portal.example.test/docs/' + destination;
+}
+
+function queryToFixedOrigin() {
+  const destination = new URLSearchParams(location.search).get('next');
+  fixedOrigin(destination);
+  fixedOnly('https://portal.example.test/docs/' + destination);
+}
+
+function shadowedTarget(destination: string) {
+  window.location.href = destination;
+}
+
+function shadowedCallee(shadowedTarget: (destination: string) => void) {
+  const destination = new URLSearchParams(location.search).get('next');
+  shadowedTarget(destination);
+}
+
+function mutatesParameter(destination: string) {
+  destination = '/docs';
+  window.location.href = destination;
+}
+
+function defersNavigation(destination: string) {
+  return () => window.location.assign(destination);
+}
+
+function unreachableCall() {
+  if (false) {
+    unreachableTarget(new URLSearchParams(location.search).get('next'));
+  }
+}
+
+function unreachableTarget(destination: string) {
+  window.location.href = destination;
+}
+"#,
+    );
+}
+
 fn assert_findings(path: &str, source: &str) {
     let repo = tempfile::tempdir().unwrap();
     fs::write(repo.path().join(path), source).unwrap();

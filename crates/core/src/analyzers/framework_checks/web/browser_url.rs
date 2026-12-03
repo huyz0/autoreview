@@ -92,12 +92,22 @@ impl<'a, 'tree, 'source> BrowserUrl<'a, 'tree, 'source> {
         value: Node<'tree>,
         fixes_prefix: impl Fn(&str) -> bool,
     ) -> Option<Node<'tree>> {
+        self.query_value_from(value, fixes_prefix, |_| false)
+    }
+
+    pub fn query_value_from(
+        &self,
+        value: Node<'tree>,
+        fixes_prefix: impl Fn(&str) -> bool,
+        known_parameter: impl Fn(Node<'tree>) -> bool,
+    ) -> Option<Node<'tree>> {
         query_value(
             value,
             self.source,
             self,
             &|value| self.initializer(value),
             &fixes_prefix,
+            &known_parameter,
             16,
         )
     }
@@ -252,12 +262,24 @@ fn query_value<'t>(
     browser: &BrowserUrl<'_, 't, '_>,
     initialize: &impl Fn(Node<'t>) -> Option<Node<'t>>,
     fixes_prefix: &impl Fn(&str) -> bool,
+    known_parameter: &impl Fn(Node<'t>) -> bool,
     fuel: usize,
 ) -> Option<Node<'t>> {
     let fuel = fuel.checked_sub(1)?;
     let value = unparenthesized(value)?;
-    let trace = |part| query_value(part, source, browser, initialize, fixes_prefix, fuel);
+    let trace = |part| {
+        query_value(
+            part,
+            source,
+            browser,
+            initialize,
+            fixes_prefix,
+            known_parameter,
+            fuel,
+        )
+    };
     match value.kind() {
+        "identifier" if known_parameter(value) => Some(value),
         "identifier" => trace(initialize(value)?),
         "call_expression" => browser.query_lookup(value, fuel),
         "template_substitution" => trace(meaningful_children(value).next()?),
