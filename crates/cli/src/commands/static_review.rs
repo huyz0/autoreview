@@ -182,7 +182,9 @@ pub(super) fn collect(
             for issue in review.coverage {
                 let argo = issue.rule.as_deref()
                     == Some(autoreview_core::analyzers::kubernetes::ARGO_EVENT_KEY_RULE_ID);
-                if input.wants(if argo { "correctness" } else { "security" }) {
+                if (argo && input.wants("correctness"))
+                    || (!argo && (input.wants("security") || input.wants("design")))
+                {
                     record_warning(&mut warnings, issue.detail.clone());
                     coverage.push(issue);
                 }
@@ -356,9 +358,13 @@ fn artifact_findings(
                 format!("HTML document checks failed: {error:#}"),
             ),
         }
+    }
+    if input.wants("security") || input.wants("correctness") || input.wants("design") {
         match autoreview_core::analyzers::dockerfile::run_with_config(root, paths, checks) {
             Ok(review) => {
-                findings.extend(review.findings);
+                findings.extend(
+                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
+                );
                 for issue in review.coverage {
                     record_warning(warnings, issue.detail.clone());
                     coverage.push(issue);
@@ -373,13 +379,37 @@ fn artifact_findings(
             ),
         }
     }
+    if input.wants("security") || input.wants("design") {
+        findings.extend(
+            autoreview_core::analyzers::nginx::run(root, paths)
+                .into_iter()
+                .filter(|finding| input.wants(&finding.category)),
+        );
+        match autoreview_core::analyzers::docker_compose::run_with_config(root, paths, checks) {
+            Ok(review) => {
+                findings.extend(
+                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
+                );
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-docker-compose",
+                "snapshot_unavailable",
+                format!("Docker Compose checks failed: {error:#}"),
+            ),
+        }
+    }
     if input.wants("security") {
         findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
         findings.extend(autoreview_core::analyzers::renovate::run(root, paths));
         findings.extend(autoreview_core::analyzers::yarn::run(root, paths));
         findings.extend(autoreview_core::analyzers::package_release_age::run(root, paths));
         findings.extend(autoreview_core::analyzers::aws_json::run(root, paths));
-        findings.extend(autoreview_core::analyzers::nginx::run(root, paths));
         findings.extend(autoreview_core::analyzers::openapi_security::run(
             root, paths,
         ));
@@ -435,22 +465,6 @@ fn artifact_findings(
                 "autoreview-servlet-descriptor",
                 "snapshot_unavailable",
                 format!("Servlet descriptor checks failed: {error:#}"),
-            ),
-        }
-        match autoreview_core::analyzers::docker_compose::run_with_config(root, paths, checks) {
-            Ok(review) => {
-                findings.extend(review.findings);
-                for issue in review.coverage {
-                    record_warning(warnings, issue.detail.clone());
-                    coverage.push(issue);
-                }
-            }
-            Err(error) => record_tool_issue(
-                warnings,
-                coverage,
-                "autoreview-docker-compose",
-                "snapshot_unavailable",
-                format!("Docker Compose checks failed: {error:#}"),
             ),
         }
         match autoreview_core::analyzers::templates::run(root, paths) {
