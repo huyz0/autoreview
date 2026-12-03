@@ -1,0 +1,80 @@
+{
+  "detector_commit": "3dc136687fb03957cee350d706a82632fb0dbf8d",
+  "cli_sha256": "33742a7b52a8cd60128cef2bf6505a52e157e6d142d22e1b0e759e2d19f3316f",
+  "case_description": "Only .autoreview/config.yaml changed. Dockerfile and workload bytes matched between snapshots.",
+  "cases": [
+    {
+      "name": "Dockerfile activation",
+      "rule": {
+        "tool": "autoreview-dockerfile",
+        "id": "dockerfile-package-upgrade-policy"
+      },
+      "before": {
+        "commit": "8f763d15f49a21cce710a6fb5946f3d44a6b73a4",
+        "path": "Dockerfile",
+        "matchedLines": [
+          2
+        ],
+        "unexpectedLines": [],
+        "missedLines": []
+      },
+      "after": {
+        "commit": "a658d1811f9d0c6434fb165d9ac7f57cab59185a",
+        "path": "Dockerfile",
+        "matchedLines": [],
+        "unexpectedLines": [],
+        "missedLines": []
+      }
+    },
+    {
+      "name": "Kubernetes activation",
+      "rule": {
+        "tool": "autoreview-kubernetes",
+        "id": "kubernetes-run-as-non-root-policy"
+      },
+      "before": {
+        "commit": "8f763d15f49a21cce710a6fb5946f3d44a6b73a4",
+        "path": "manifests/app.yaml",
+        "matchedLines": [
+          7
+        ],
+        "unexpectedLines": [],
+        "missedLines": []
+      },
+      "after": {
+        "commit": "a658d1811f9d0c6434fb165d9ac7f57cab59185a",
+        "path": "manifests/app.yaml",
+        "matchedLines": [],
+        "unexpectedLines": [],
+        "missedLines": []
+      }
+    }
+  ],
+  "rules": [
+    {
+      "rule": {
+        "tool": "autoreview-dockerfile",
+        "id": "dockerfile-package-upgrade-policy"
+      },
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "distinctFixPairs": 1
+    },
+    {
+      "rule": {
+        "tool": "autoreview-kubernetes",
+        "id": "kubernetes-run-as-non-root-policy"
+      },
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "distinctFixPairs": 1
+    }
+  ],
+  "failures": []
+}

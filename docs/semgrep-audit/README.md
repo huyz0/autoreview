@@ -369,3 +369,9 @@ pinned definitions. The five non-root mappings remain partial because the
 native check consolidates omissions that Semgrep distributes across sibling
 rules, including some cases labeled clean for an individual upstream rule.
 [Exact Kubernetes workload replay](kubernetes-workload-policies-receipt.json)
+
+The ninth checkpoint extends `autoreview rules replay` to Dockerfile and
+Kubernetes native rules. Two labeled cases left artifact contents identical
+and changed only the snapshot policy. Both rules matched their labels with
+zero extra or missed findings.
+[Artifact activation replay](artifact-policy-activation-receipt.json)
