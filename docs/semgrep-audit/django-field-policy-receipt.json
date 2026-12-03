@@ -1,0 +1,131 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "b2917abb4e07605f7967b70f2ad8628e1764de63",
+  "cli_sha256": "0861705ab769d70c737394069285febbba4e933f84e47c2099a7912cd5f3ef5b",
+  "pinned_fixtures": {
+    "nontext_field.py": "python/django/correctness/nontext-field-must-set-null-true.py",
+    "string_fields.py": "python/django/correctness/string-field-null-checks.py",
+    "direct_imports.py": "python/django/correctness/string-field-null-checks-import.py"
+  },
+  "fixture_notes": [
+    "Every pinned file is replayed without editing its source bytes.",
+    "Pinned IntegerField passes an unsupported max_value keyword. The valid supported_integer.py case verifies the same missing null option.",
+    "Direct-import CharField assignment at line 10 is overwritten by the TextField at line 16. AutoReview checks the final field."
+  ],
+  "cases": [
+    {
+      "case": "All policies disabled",
+      "fixture_commit": "a8b33014432dca2f89d9558e7472c2f6519e9f7f",
+      "active_policies": [],
+      "exact_native_hits": {
+        "django-blank-unique-charfield-needs-null": {
+          "string_fields.py": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "case": "djangoNullableNontextBlankFields",
+      "fixture_commit": "7abdcd84345689b55fdb5e28986db02f74783c1a",
+      "active_policies": [
+        "djangoNullableNontextBlankFields"
+      ],
+      "exact_native_hits": {
+        "django-nontext-blank-field-needs-null": {
+          "nontext_field.py": [
+            33
+          ],
+          "supported_integer.py": [
+            4
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "string_fields.py": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "case": "djangoStringFieldNullPolicy",
+      "fixture_commit": "183aae71d2a4b40273292db3e23f8ea05d708497",
+      "active_policies": [
+        "djangoStringFieldNullPolicy"
+      ],
+      "exact_native_hits": {
+        "django-string-field-redundant-null": {
+          "string_fields.py": [
+            6
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "string_fields.py": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "case": "djangoNullableBlankUniqueTextFields",
+      "fixture_commit": "dcedb554afb544a1d085f6d4fea2b36793927d7b",
+      "active_policies": [
+        "djangoNullableBlankUniqueTextFields"
+      ],
+      "exact_native_hits": {
+        "django-blank-unique-textfield-needs-null": {
+          "direct_imports.py": [
+            16
+          ],
+          "string_fields.py": [
+            16
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "string_fields.py": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "case": "All policies enabled",
+      "fixture_commit": "eddcc10f82330790afe2de9320762afccfdc47e6",
+      "active_policies": [
+        "djangoNullableNontextBlankFields",
+        "djangoStringFieldNullPolicy",
+        "djangoNullableBlankUniqueTextFields"
+      ],
+      "exact_native_hits": {
+        "django-blank-unique-textfield-needs-null": {
+          "direct_imports.py": [
+            16
+          ],
+          "string_fields.py": [
+            16
+          ]
+        },
+        "django-nontext-blank-field-needs-null": {
+          "nontext_field.py": [
+            33
+          ],
+          "supported_integer.py": [
+            4
+          ]
+        },
+        "django-string-field-redundant-null": {
+          "string_fields.py": [
+            6
+          ]
+        },
+        "django-blank-unique-charfield-needs-null": {
+          "string_fields.py": [
+            10
+          ]
+        }
+      }
+    }
+  ],
+  "verified_snapshot_pairs": 6,
+  "snapshot_policy_off_commit": "d2c6db1b3390dcfe291caaa513498d137d273f51"
+}

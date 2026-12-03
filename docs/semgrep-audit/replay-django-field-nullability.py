@@ -166,7 +166,9 @@ def main():
                 "active_policies": list(settings),
                 "exact_native_hits": observed,
             })
-        replayed_snapshots = replay_snapshots(cli, repo, output, cases[0], cases[-1])
+        config.write_text("{}\n", encoding="utf-8")
+        disabled_after = {**cases[0], "fixture_commit": commit(repo, "Disable all policies again")}
+        replayed_snapshots = replay_snapshots(cli, repo, output, disabled_after, cases[-1])
     with cli.open("rb") as binary:
         cli_digest = hashlib.file_digest(binary, "sha256").hexdigest()
     print(json.dumps({
@@ -176,13 +178,14 @@ def main():
         "pinned_fixtures": PINNED_FIXTURES,
         "fixture_notes": [
             "Every pinned file is replayed without editing its source bytes.",
-            "Pinned IntegerField passes an unsupported max_value keyword. "
-            "The valid supported_integer.py case verifies the same missing null option.",
-            "Direct-import CharField assignment at line 10 is overwritten by the "
-            "TextField at line 16. AutoReview checks the final field.",
+            ("Pinned IntegerField passes an unsupported max_value keyword. "
+             "The valid supported_integer.py case verifies the same missing null option."),
+            ("Direct-import CharField assignment at line 10 is overwritten by the "
+             "TextField at line 16. AutoReview checks the final field."),
         ],
         "cases": cases,
         "verified_snapshot_pairs": replayed_snapshots,
+        "snapshot_policy_off_commit": disabled_after["fixture_commit"],
     }, indent=2))
 
 
