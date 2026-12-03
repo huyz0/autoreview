@@ -64,14 +64,7 @@ pub(super) fn inspect_unbounded_loop<'tree>(
         } else {
             expression
         };
-        if call.kind() == "call"
-            && [
-                &super::super::ai_output_budget::OPENAI,
-                &super::super::ai_output_budget::ANTHROPIC,
-            ]
-            .into_iter()
-            .any(|sdk| has_bound_receiver(sdk, file, call).is_some())
-        {
+        if call.kind() == "call" && is_generation_request(file, call) {
             let mut anchor = location(file.path, call, file.source);
             anchor.snippet = "AI SDK request in a literal while True loop".into();
             let mut loop_start = location(
@@ -86,24 +79,46 @@ pub(super) fn inspect_unbounded_loop<'tree>(
     None
 }
 
+fn is_generation_request<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tree>) -> bool {
+    use super::super::ai_output_budget::{ANTHROPIC, OPENAI};
+
+    let providers: &[(&[&str], &[&str])] = &[
+        (OPENAI.members, OPENAI.python_constructors),
+        (ANTHROPIC.members, ANTHROPIC.python_constructors),
+        (
+            &["generate_content"],
+            &["google.generativeai.GenerativeModel"],
+        ),
+        (&["models", "generate_content"], &["google.genai.Client"]),
+        (
+            &["aio", "models", "generate_content"],
+            &["google.genai.Client"],
+        ),
+    ];
+    providers
+        .iter()
+        .any(|(members, constructors)| bound_receiver(members, constructors, file, call).is_some())
+}
+
 pub(super) fn inspect<'tree>(
     sdk: &SdkRequest,
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
-    has_bound_receiver(sdk, file, call)?;
+    bound_receiver(sdk.members, sdk.python_constructors, file, call)?;
     let (positional, keywords) = call_arguments(file.source, call)?;
     (positional.is_empty() && !sdk.budget_keys.iter().any(|key| keywords.contains_key(key)))
         .then(|| sdk.finding(file.path, file.source, call))
 }
 
-fn has_bound_receiver<'tree>(
-    sdk: &SdkRequest,
+fn bound_receiver<'tree>(
+    members: &[&str],
+    constructors: &[&str],
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
 ) -> Option<()> {
     let mut client = call.child_by_field_name("function")?;
-    for expected in sdk.members.iter().rev() {
+    for expected in members.iter().rev() {
         let name = text(client.child_by_field_name("attribute")?, file.source);
         if name != *expected {
             return None;
@@ -115,7 +130,7 @@ fn has_bound_receiver<'tree>(
         .bindings
         .resolve_aliases(initializer.child_by_field_name("function")?)?;
     if target.import.is_none()
-        || !sdk.python_constructors.contains(&target.name.as_str())
+        || !constructors.contains(&target.name.as_str())
         || calls::local_module(file.project, file.path, &target.name)
     {
         return None;

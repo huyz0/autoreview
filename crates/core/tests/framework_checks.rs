@@ -5509,3 +5509,31 @@ while True:
     }).map(|finding| finding.location.range.start_line).collect();
     assert_eq!(hits, [7]);
 }
+
+#[test]
+fn bound_gemini_requests_use_the_shared_loop_analysis() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = r#"from google import genai
+import google.generativeai as legacy
+
+client = genai.Client()
+model = legacy.GenerativeModel("gemini-2.0-flash")
+
+while True:
+    model.generate_content("status")
+
+async def repeated():
+    while True:
+        await client.aio.models.generate_content(model="gemini-2.0-flash", contents="status")
+
+while True:
+    unrelated.generate_content("status")
+"#;
+    let path = "gemini.py".to_owned();
+    std::fs::write(directory.path().join(&path), source).unwrap();
+    let findings = autoreview_core::run_framework_checks(directory.path(), &[path]);
+    let hits: Vec<_> = findings.iter().filter(|finding| {
+        finding.source.rule_id.as_deref() == Some("python-ai-sdk-call-in-loop-without-exit")
+    }).map(|finding| finding.location.range.start_line).collect();
+    assert_eq!(hits, [8, 12]);
+}
