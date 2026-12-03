@@ -2,6 +2,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 mod client;
+pub(super) mod sequelize;
 pub(super) mod server;
 
 use super::web::{

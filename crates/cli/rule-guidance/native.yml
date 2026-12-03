@@ -612,6 +612,11 @@ rabbitmq-ack-in-finally: >-
   unconditional finally acknowledgement loses the broker's retry opportunity.
 node-tls-server-allows-legacy-minimum-version: >-
   Set minVersion to TLSv1.2 or a later supported protocol.
+sequelize-tls-verification-disabled: >-
+  Enable certificate verification for the Sequelize connection. Configure its
+  trusted CA when the database uses a private issuer.
+sequelize-tls-legacy-minimum-version: >-
+  Set the database connection's minimum TLS version to TLSv1.2 or later.
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.

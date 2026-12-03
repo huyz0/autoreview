@@ -178,6 +178,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_syntax::WRITES_UNDEFINED,
         &node_zlib::RULE,
         &node_tls::server::RULE,
+        &node_tls::sequelize::CERTIFICATE,
+        &node_tls::sequelize::MINIMUM,
         &php_laravel::SESSION_HTTP_ONLY,
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
@@ -361,6 +363,7 @@ pub fn review_framework_checks(
         web_findings.extend(testing_library::inspect(root, path, source, file));
         web_findings.extend(node_security::inspect(path, source, file, &mut sensitive));
         web_findings.extend(node_tls::inspect(path, source, file));
+        web_findings.extend(node_tls::sequelize::inspect(root, path, source, file));
         web_findings.extend(web::grpc::inspect(path, source, file));
         web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
