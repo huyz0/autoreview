@@ -139,6 +139,12 @@ Supported source languages are Go, Java, Kotlin, JavaScript, TypeScript,
 TSX, Rust, Python, and Ruby. Python taint rules run within function bodies in
 `.py` files. Use source and sink patterns for resolved call names. A
 Python source can also use `read` or `readRegex` for a resolved member read.
+Go rules can use `provenCall: go-http-request-query-get` as a source for
+`URL.Query().Get` on a resolved `*net/http.Request` parameter. Use
+`provenCall: go-strconv-atoi` as a sanitizer for the first result of the
+resolved standard-library conversion. A `provenCall` entry selects one
+analyzer-supported call shape and stands on its own.
+
 `read: python.string.dynamic` models string construction from variable
 operands. It covers supported interpolation, formatting, concatenation and
 string append shapes in function bodies and at module scope.

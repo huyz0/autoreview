@@ -114,6 +114,12 @@ pub(crate) struct NamedArgument {
     pub(crate) value: Option<IdentityOperand>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvenCall {
+    GoHttpRequestQueryGet,
+    GoStrconvAtoi,
+}
+
 /// Positional operands are separate from the flattened arguments used for taint.
 #[derive(Debug, Clone)]
 pub struct CallSite {
@@ -124,6 +130,9 @@ pub struct CallSite {
     pub observed: bool,
     pub receiver: Option<String>,
     pub arguments: Vec<Option<IdentityOperand>>,
+    pub(crate) proven_call: Option<ProvenCall>,
+    /// Source position of each flattened argument dependency, when needed.
+    pub(crate) argument_positions: Option<Box<[usize]>>,
     /// Named operands are kept separate from positional selectors.
     pub(crate) named_arguments: Box<[NamedArgument]>,
     pub(crate) first_sequence_elements: Box<[(usize, Option<VarId>)]>,

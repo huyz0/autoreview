@@ -214,7 +214,7 @@ impl DataflowReview<'_> {
             caches: &self.caches,
         };
         let mut findings = language_checks(&file, language, &lowered);
-        findings.extend(run_taint_rules(&file, language, &lowered, &self.taint));
+        findings.extend(run_taint_rules(&file, language, tree, &lowered, &self.taint));
         if language == Language::Go && self.go_pre_1_22 {
             findings.extend(run_loopvar_checks(path, &lowered));
         }

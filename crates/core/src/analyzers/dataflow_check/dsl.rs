@@ -64,16 +64,35 @@ fn taint_title(hit: &autoreview_dataflow::taint::TaintHit) -> String {
 pub(super) fn run_taint_rules(
     file: &SummarySource,
     language: Language,
+    tree: &tree_sitter::Tree,
     functions: &[(Node, Cfg<Stmt>)],
     rules: &[TaintRuleDef],
 ) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
+    let mut go_callbacks = None;
     for rule in rules.iter().filter(|rule| {
         Language::from_rule_name(&rule.language)
             .is_some_and(|declared| language.matches_rule_language(declared))
     }) {
         let summaries = taint_summaries(file, language, rule);
-        for (_, cfg) in functions {
+        let callbacks = if language == Language::Go && rule.spec.has_proven_call_source() {
+            go_callbacks
+                .get_or_insert_with(|| {
+                    super::functions::go_function_literals(tree)
+                        .into_iter()
+                        .map(|node| {
+                            autoreview_dataflow::lower::go::lower_function(
+                                file.content.as_bytes(),
+                                node,
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .as_slice()
+        } else {
+            &[]
+        };
+        for cfg in functions.iter().map(|(_, cfg)| cfg).chain(callbacks) {
             let hits = taint::check_with_summaries(&rule.spec, cfg, Some(&summaries));
             findings.extend(hits.into_iter().map(|mut hit| {
                 if language == Language::Rust {

@@ -4,7 +4,7 @@ category: security
 severity: error
 kind: taint
 semantic: true
-message: "`{tainted_arg}` reaches `{sink_call}` with an unsanitized value from an HTTP form field"
+message: "`{tainted_arg}` reaches the SQL text argument of `{sink_call}` with an unsanitized HTTP request value"
 metadata:
   cwe: ["CWE-89"]
   owasp: ["A03:2021"]
@@ -14,14 +14,22 @@ metadata:
 sources:
   - call: FormValue
   - call: PostFormValue
+  - provenCall: go-http-request-query-get
 sinks:
   - call: Query
+    argPositions: [0]
   - call: QueryContext
+    argPositions: [1]
   - call: QueryRow
+    argPositions: [0]
   - call: QueryRowContext
+    argPositions: [1]
   - call: Exec
+    argPositions: [0]
   - call: ExecContext
-sanitizers: []
+    argPositions: [1]
+sanitizers:
+  - provenCall: go-strconv-atoi
 note: >-
   For a lookup by account ID, keep the SQL fixed and pass the ID as a separate argument
   to QueryContext, using the placeholder syntax for your database driver. When a request

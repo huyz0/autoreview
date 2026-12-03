@@ -16,20 +16,18 @@
 //! ast-grep's YAML rules made over hand-rolled Rust analyzers, applied
 //! here to the dataflow side.
 //!
-//! Matching is syntactic (name-based), same precision level as Semgrep's
-//! own pattern-based sink/source matching — there's no type resolution
-//! telling us `r`'s static type is `*http.Request`, so a source pattern
-//! like `"FormValue"` matches any call whose qualified name ends in
-//! `.FormValue` (see [`NamePattern`]), not specifically
-//! `http.Request.FormValue`. This is the same tradeoff Semgrep's own
-//! syntactic sink/source patterns make.
+//! Name selectors match the lowered call spelling. A proven-call selector
+//! uses evidence recorded during language-specific lowering, independently
+//! of the name used for helper resolution.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use regex::Regex;
 
-use crate::cfg::{CallSite, CallTarget, Cfg, CfgNode, IdentityOperand, NodeId, RhsShape, Stmt};
+use crate::cfg::{
+    CallSite, CallTarget, Cfg, CfgNode, IdentityOperand, NodeId, ProvenCall, RhsShape, Stmt,
+};
 use crate::lattice::Lattice;
 use crate::solver;
 
@@ -58,6 +56,7 @@ pub enum NamePattern {
     /// A pattern that introduces taint at a resolved member read.
     Read(Box<NamePattern>),
     Parameter(ParameterSource),
+    ProvenCall(ProvenCall),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +85,7 @@ impl NamePattern {
                         .is_some_and(|prefix| prefix.ends_with('.'))
             }
             NamePattern::Regex(re) => re.is_match(call_name),
-            NamePattern::Read(_) | NamePattern::Parameter(_) => false,
+            NamePattern::Read(_) | NamePattern::Parameter(_) | NamePattern::ProvenCall(_) => false,
         }
     }
 }
@@ -161,6 +160,18 @@ pub struct TaintSpec {
 }
 
 impl TaintSpec {
+    pub fn has_proven_call_source(&self) -> bool {
+        self.sources
+            .iter()
+            .any(|source| matches!(source, NamePattern::ProvenCall(_)))
+    }
+
+    fn matches_source_call(&self, call: &str, site: Option<&CallSite>) -> bool {
+        self.sources
+            .iter()
+            .any(|pattern| matches_proven_call(pattern, call, site))
+    }
+
     pub fn has_call_sources(&self) -> bool {
         self.sources
             .iter()
@@ -190,6 +201,13 @@ impl TaintSpec {
 
     pub(crate) fn sanitizes(&self, call: &str) -> bool {
         self.sanitizers.iter().any(|pattern| pattern.matches(call))
+    }
+}
+
+fn matches_proven_call(pattern: &NamePattern, name: &str, site: Option<&CallSite>) -> bool {
+    match pattern {
+        NamePattern::ProvenCall(kind) => site.and_then(|site| site.proven_call) == Some(*kind),
+        _ => pattern.matches(name),
     }
 }
 
@@ -263,9 +281,13 @@ fn apply(
             assigned_to: Some(v),
             site,
         } => {
-            if spec.sanitizes(name) {
+            if spec
+                .sanitizers
+                .iter()
+                .any(|pattern| matches_proven_call(pattern, name, site.as_deref()))
+            {
                 out.insert(v.clone(), Value::Opaque(false));
-            } else if spec.sources.iter().any(|p| p.matches(name)) {
+            } else if spec.matches_source_call(name, site.as_deref()) {
                 out.insert(v.clone(), Value::Opaque(true));
             } else {
                 // Default auto-propagation: taint flows through an
@@ -546,6 +568,8 @@ fn sink_arguments<'a>(
 ) -> impl Iterator<Item = &'a str> {
     let Call { name, args, .. } = *call;
     let named = site.map_or(&[][..], |site| &site.named_arguments);
+    let positions = call.site.and_then(|site| site.argument_positions.as_deref());
+    let argument_position = move |index| positions.and_then(|positions| positions.get(index)).copied().unwrap_or(index);
     spec.sinks
         .iter()
         .filter(move |sink| sink.matches_call(name, site))
@@ -553,13 +577,15 @@ fn sink_arguments<'a>(
             args.iter()
                 .enumerate()
                 .filter(move |(index, _)| {
+                    let index = argument_position(*index);
                     let keyword = named
                         .iter()
-                        .find(|argument| argument.index == *index)
+                        .find(|argument| argument.index == index)
                         .map(|argument| argument.label.as_str());
-                    sink.accepts_argument(*index, keyword)
+                    sink.accepts_argument(index, keyword)
                 })
                 .filter_map(move |(index, arg)| {
+                    let index = argument_position(index);
                     if sink.argument_shape == ArgumentShape::Scalar && is_aggregate(facts, arg) {
                         return None;
                     }

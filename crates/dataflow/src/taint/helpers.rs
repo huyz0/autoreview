@@ -17,8 +17,8 @@ pub(crate) struct HelperScan<'a> {
 
 pub(crate) fn has_direct_source(spec: &TaintSpec, cfg: &Cfg<Stmt>) -> bool {
     cfg.nodes.iter().flat_map(|node| &node.stmts).any(|stmt| {
-        matches!(stmt, Stmt::Call { target: CallTarget::Named(name), assigned_to: Some(_), .. }
-            if spec.sources.iter().any(|source| source.matches(name)))
+        matches!(stmt, Stmt::Call { target: CallTarget::Named(name), assigned_to: Some(_), site, .. }
+            if spec.matches_source_call(name, site.as_deref()))
     })
 }
 

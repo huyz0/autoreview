@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use autoreview_dataflow::cfg::ProvenCall;
 use autoreview_dataflow::taint::{
     ArgumentShape, NamePattern, ParameterSource, TaintSink, TaintSpec,
 };
@@ -39,13 +40,18 @@ struct PatternYaml {
     #[serde(rename = "readRegex")]
     read_regex: Option<String>,
     parameter: Option<String>,
+    #[serde(rename = "provenCall")]
+    proven_call: Option<String>,
 }
 
 impl PatternYaml {
     fn into_name_pattern(self) -> anyhow::Result<NamePattern> {
         anyhow::ensure!(
-            self.read.is_none() && self.read_regex.is_none() && self.parameter.is_none(),
-            "read, readRegex and parameter are only available on supported taint sources"
+            self.read.is_none()
+                && self.read_regex.is_none()
+                && self.parameter.is_none()
+                && self.proven_call.is_none(),
+            "read, readRegex, parameter and provenCall require a supported taint role"
         );
         match (self.call, self.call_regex) {
             (Some(name), None) => Ok(NamePattern::suffix(name)),
@@ -61,6 +67,13 @@ impl PatternYaml {
     }
 
     fn into_source_pattern(self, language: &str) -> anyhow::Result<NamePattern> {
+        if self.proven_call.is_some() {
+            return self.into_proven_call(
+                language,
+                "go-http-request-query-get",
+                ProvenCall::GoHttpRequestQueryGet,
+            );
+        }
         if let Some(parameter) = self.parameter.as_deref() {
             anyhow::ensure!(
                 self.call.is_none()
@@ -93,6 +106,33 @@ impl PatternYaml {
             _ => anyhow::bail!("a source cannot set both read and readRegex"),
         };
         Ok(NamePattern::Read(Box::new(pattern)))
+    }
+
+    fn into_sanitizer_pattern(self, language: &str) -> anyhow::Result<NamePattern> {
+        if self.proven_call.is_some() {
+            return self.into_proven_call(language, "go-strconv-atoi", ProvenCall::GoStrconvAtoi);
+        }
+        self.into_name_pattern()
+    }
+
+    fn into_proven_call(
+        self,
+        language: &str,
+        expected: &str,
+        call: ProvenCall,
+    ) -> anyhow::Result<NamePattern> {
+        anyhow::ensure!(
+            language == "Go"
+                && self.proven_call.as_deref() == Some(expected)
+                && self.call.is_none()
+                && self.call_regex.is_none()
+                && self.read.is_none()
+                && self.read_regex.is_none()
+                && self.parameter.is_none(),
+            "invalid provenCall selector for {language}: {:?}",
+            self.proven_call
+        );
+        Ok(NamePattern::ProvenCall(call))
     }
 }
 
@@ -206,7 +246,7 @@ fn validate_taint_rule(contents: &str, language: &str) -> anyhow::Result<()> {
         sink.into_sink(language)?;
     }
     for sanitizer in rule.sanitizers {
-        sanitizer.into_name_pattern()?;
+        sanitizer.into_sanitizer_pattern(language)?;
     }
     Ok(())
 }
@@ -230,7 +270,7 @@ fn parse_taint_rule(contents: &str) -> Option<TaintRuleDef> {
     let sanitizers: Vec<NamePattern> = yaml
         .sanitizers
         .into_iter()
-        .filter_map(|p| p.into_name_pattern().ok())
+        .filter_map(|p| p.into_sanitizer_pattern(&yaml.language).ok())
         .collect();
 
     Some(TaintRuleDef {

@@ -56,6 +56,10 @@ pub(super) fn go_functions(tree: &Tree) -> Vec<Node<'_>> {
         .collect()
 }
 
+pub(super) fn go_function_literals(tree: &Tree) -> Vec<Node<'_>> {
+    descendants_of_kinds(tree, &["func_literal"])
+}
+
 fn go_initializer_functions(tree: &Tree) -> Vec<Node<'_>> {
     fn collect<'tree>(node: Node<'tree>, functions: &mut Vec<Node<'tree>>) {
         if node.kind() == "func_literal" {

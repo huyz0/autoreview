@@ -15,6 +15,8 @@ use tree_sitter::Node;
 
 use crate::cfg::{Cfg, EdgeKind, NodeId, RhsShape, Stmt};
 
+mod proven_calls;
+
 fn text<'a>(node: Node, source: &'a [u8]) -> &'a str {
     node.utf8_text(source).unwrap_or("").trim()
 }
@@ -92,32 +94,80 @@ fn classify_binary_expression(node: Node, source: &[u8]) -> RhsShape {
 /// distinction, while still letting `go_loopvar_address_capture` check
 /// for it via a simple prefix match. Anything else (literals, nested
 /// expressions) is omitted.
-fn call_arg_identifiers(call: Node, source: &[u8]) -> Vec<String> {
-    call.child_by_field_name("arguments")
-        .map(|args| {
-            let mut cursor = args.walk();
-            args.named_children(&mut cursor)
-                .filter_map(|n| match n.kind() {
-                    "identifier" => Some(text(n, source).to_string()),
-                    "unary_expression" if text(n, source).starts_with('&') => n
-                        .child_by_field_name("operand")
-                        .filter(|o| o.kind() == "identifier")
-                        .map(|o| format!("&{}", text(o, source))),
-                    // `full[0]` — indexing into a variable still "uses"
-                    // it (relevant both to append-shared-backing-array's
-                    // "is this variable still used" check and to taint
-                    // propagation), so surface the indexed variable's own
-                    // name rather than dropping it because the argument
-                    // as a whole isn't a bare identifier.
-                    "index_expression" => n
-                        .child_by_field_name("operand")
-                        .filter(|o| o.kind() == "identifier")
-                        .map(|o| text(o, source).to_string()),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+fn call_argument_dependencies(call: Node, source: &[u8]) -> (Vec<String>, Box<[usize]>) {
+    let mut args = Vec::new();
+    let mut positions = Vec::new();
+    if let Some(arguments) = call.child_by_field_name("arguments") {
+        let mut cursor = arguments.walk();
+        for (index, argument) in arguments
+            .named_children(&mut cursor)
+            .filter(|n| !n.is_extra())
+            .enumerate()
+        {
+            let mut dependencies = Vec::new();
+            argument_dependencies(argument, source, &mut dependencies);
+            let mut seen = std::collections::HashSet::new();
+            dependencies.retain(|dependency| seen.insert(dependency.clone()));
+            positions.extend(std::iter::repeat_n(index, dependencies.len()));
+            args.extend(dependencies);
+        }
+    }
+    (args, positions.into_boxed_slice())
+}
+
+fn argument_dependencies(node: Node, source: &[u8], out: &mut Vec<String>) {
+    match node.kind() {
+        "identifier" => out.push(text(node, source).to_owned()),
+        "unary_expression" if text(node, source).starts_with('&') => {
+            if let Some(operand) = node
+                .child_by_field_name("operand")
+                .filter(|n| n.kind() == "identifier")
+            {
+                out.push(format!("&{}", text(operand, source)));
+            }
+        }
+        "index_expression" => {
+            if let Some(operand) = node
+                .child_by_field_name("operand")
+                .filter(|n| n.kind() == "identifier")
+            {
+                out.push(text(operand, source).to_owned());
+            }
+        }
+        "parenthesized_expression" => {
+            if let Some(value) = node
+                .named_children(&mut node.walk())
+                .find(|child| !child.is_extra())
+            {
+                argument_dependencies(value, source, out);
+            }
+        }
+        "binary_expression" => {
+            if let (Some(left), Some(right)) = (
+                node.child_by_field_name("left"),
+                node.child_by_field_name("right"),
+            ) {
+                if is_plus_expression(node, left, right, source) {
+                    argument_dependencies(left, source, out);
+                    argument_dependencies(right, source, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn named_go_call(name: String, assigned_to: Option<String>, call: Node<'_>, source: &[u8]) -> Stmt {
+    let (args, positions) = call_argument_dependencies(call, source);
+    let mut statement = super::site::named(name, args, assigned_to, call, source);
+    if let Stmt::Call { site: Some(site), .. } = &mut statement {
+        site.argument_positions = Some(positions);
+        site.proven_call = proven_calls::classify(call, source);
+        if let Some((builder, "String")) = proven_calls::local_builder(call, source) {
+            site.projected_return = Some(vec![builder.to_owned()].into_boxed_slice());
+        }
+    }
+    statement
 }
 
 /// Lowers a `left := right` / `left = right` shaped statement (both
@@ -236,13 +286,11 @@ fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
     // isn't general tuple-assignment support, just this one shape.
     if left.named_child_count() == 2 && rhs_node.kind() == "call_expression" {
         let primary = left.named_child(0).unwrap();
-        if primary.kind() == "identifier" && text(primary, source) != "_" {
+        if primary.kind() == "identifier" {
             if let Some(name) = call_target_name(rhs_node, source) {
-                let args = call_arg_identifiers(rhs_node, source);
-                return vec![super::site::named(
+                return vec![named_go_call(
                     name,
-                    args,
-                    Some(text(primary, source).to_string()),
+                    (text(primary, source) != "_").then(|| text(primary, source).to_owned()),
                     rhs_node,
                     source,
                 )];
@@ -260,10 +308,21 @@ fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
     }
     let lhs = text(lhs_node, source).to_string();
 
+    if node
+        .child_by_field_name("operator")
+        .is_some_and(|op| text(op, source) == "+=")
+    {
+        let mut parts = vec![lhs.clone()];
+        argument_dependencies(rhs_node, source, &mut parts);
+        return vec![Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Concat { parts },
+        }];
+    }
+
     if rhs_node.kind() == "call_expression" {
         if let Some(name) = call_target_name(rhs_node, source) {
-            let args = call_arg_identifiers(rhs_node, source);
-            return vec![super::site::named(name, args, Some(lhs), rhs_node, source)];
+            return vec![named_go_call(name, Some(lhs), rhs_node, source)];
         }
     }
 
@@ -433,8 +492,25 @@ fn lower_statement_inner(
                 .named_child(0)
                 .filter(|list| list.kind() == "expression_list" && list.named_child_count() == 1)
                 .and_then(|list| list.named_child(0))
-                .filter(|n| n.kind() == "identifier")
-                .map(|n| text(n, source).to_string());
+                .and_then(|value| {
+                    if value.kind() == "identifier" {
+                        return Some(text(value, source).to_string());
+                    }
+                    if value.kind() != "call_expression"
+                        || proven_calls::classify(value, source).is_none()
+                    {
+                        return None;
+                    }
+                    let target = call_target_name(value, source)?;
+                    let result = format!("@go-return:{}", value.start_byte());
+                    cfg.nodes[current].stmts.push(named_go_call(
+                        target,
+                        Some(result.clone()),
+                        value,
+                        source,
+                    ));
+                    Some(result)
+                });
             cfg.nodes[current].stmts.push(Stmt::Return { value });
             cfg.edges.push((current, cfg.exit, EdgeKind::Fallthrough));
             // Anything textually after a `return` in the same block is
@@ -465,15 +541,11 @@ fn lower_statement_inner(
                 .named_child(0)
                 .filter(|n| n.kind() == "call_expression")
                 .and_then(|call| {
-                    call_target_name(call, source).map(|name| {
-                        super::site::named(
-                            name,
-                            call_arg_identifiers(call, source),
-                            None,
-                            call,
-                            source,
-                        )
-                    })
+                    if let Some(effect) = builder_effect(call, source) {
+                        return Some(effect);
+                    }
+                    call_target_name(call, source)
+                        .map(|name| named_go_call(name, None, call, source))
                 })
                 .unwrap_or_else(|| Stmt::Other(text(stmt, source).to_string()));
             cfg.nodes[current].stmts.push(lowered);
@@ -485,6 +557,31 @@ fn lower_statement_inner(
                 .push(Stmt::Other(text(stmt, source).to_string()));
             current
         }
+    }
+}
+
+fn builder_effect(call: Node<'_>, source: &[u8]) -> Option<Stmt> {
+    let (builder, method) = proven_calls::local_builder(call, source)?;
+    let lhs = builder.to_owned();
+    let arguments = call.child_by_field_name("arguments")?;
+    let mut args = arguments
+        .named_children(&mut arguments.walk())
+        .filter(|node| !node.is_extra())
+        .collect::<Vec<_>>();
+    match (method, args.len()) {
+        ("Reset", 0) => Some(Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Unknown,
+        }),
+        ("WriteString", 1) => {
+            let mut parts = vec![lhs.clone()];
+            argument_dependencies(args.pop()?, source, &mut parts);
+            Some(Stmt::Assign {
+                lhs,
+                rhs: RhsShape::Concat { parts },
+            })
+        }
+        _ => None,
     }
 }
 

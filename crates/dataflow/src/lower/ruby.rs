@@ -568,6 +568,8 @@ fn call_site(node: Node<'_>, named: Vec<NamedArgument>) -> Option<Box<CallSite>>
             observed: false,
             receiver: None,
             arguments: Vec::new(),
+            proven_call: None,
+            argument_positions: None,
             named_arguments: named.into_boxed_slice(),
             first_sequence_elements: Box::default(),
             bound_arguments: Box::default(),
