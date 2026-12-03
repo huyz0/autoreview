@@ -46,7 +46,7 @@ var x1 = 1; // write
 x1 = 2;
 let x2 = 1; // write
 x2 = 2;
-let x3 = 0;
+let x3;
 x3 = 1; // write
 x3 = 2;
 let needsOldValue = 1;

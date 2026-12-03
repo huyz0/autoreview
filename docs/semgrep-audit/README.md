@@ -522,3 +522,12 @@ collision. Valid set construction and explicit hashing adaptations isolate
 the defects from invalid constructor arguments and legal unhashable class
 declarations. The receipt also checks grouped expressions, distinct tuples,
 shadowed names, explicit overrides, and cooperative base methods.
+
+### JavaScript and TypeScript expression correctness
+
+The [exact expression replay](javascript-expression-receipt.json) verifies
+bound template placeholders, stable self-equality, private module writes,
+and explicit policy for serialized object keys. The native checks reported
+10 findings with the serialization policy disabled and 20 with it enabled
+across the JavaScript and TypeScript controls. The receipt preserves the
+raw fixtures and records why the adapted cases establish stronger evidence.
