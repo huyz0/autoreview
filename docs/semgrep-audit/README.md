@@ -90,3 +90,32 @@ The ledger records 172 further decisions across Dockerfiles, NGINX, PHP language
 rules, Ruby language and JWT rules, and Express. It also updates the two
 previous authoring gaps. Baseline fixture code was analyzed statically and
 upstream marker expectations came from the pin.
+
+## Fourth checkpoint
+
+Detector source verified at `cfd2c15fb4189e914170daffc3e4b038040ffb51`.
+PHP request provenance now uses the shared taint engine. The exact native
+fixture ID `php-request-to-html-output` passed, and both pinned output rules
+matched eight of nine labelled positives. Ten labelled clean markers per
+fixture produced no exact native findings. The [PHP receipt](php-output-receipt.json)
+records unsupported operations separately from clean results. One illustrative
+comment in each upstream file was replaced, preserving executable fixture
+source and line numbers. No PHP was executed. The full offline workspace suite
+passed with the same live API exclusions and existing ignored historical test.
+
+The ledger adds 338 decisions across C#, JavaScript browser and language
+security, Kubernetes, and generic credential signatures. The opt-in
+`artifactChecks.gitleaks` review used Gitleaks 8.30.1 and its stock local
+signatures. For the 175 upstream Gitleaks definitions, AutoReview reported
+239 of 249 labelled positives and the matching named signature confirmed
+232 of those. Eleven definitions lacked a labelled positive. For the 50
+other generic credential definitions, isolated replay matched 45 of 115
+labelled positives and three of 74 labelled clean cases. The inventories
+record off-by-default behavior, differing matcher and allowlist semantics,
+and upstream-clean hits. Excerpts were checked for redacted shapes, and
+unrelated static analysis coverage limits did not affect the Gitleaks scan.
+
+`replay-gitleaks.py` reproduces the 175-definition replay using a verified
+AutoReview CLI, the pinned checkout, a Gitleaks 8.30.1 executable with the
+release's `default.toml` beside it, and a scratch output directory. All
+credential scanning was local. No validity checks contacted providers.
