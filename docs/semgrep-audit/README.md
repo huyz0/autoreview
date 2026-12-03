@@ -398,3 +398,9 @@ on read-only roots, excluded paths, and disabled policies stay quiet.
 The check resolves local YAML merges. Compose `extends` needs separate
 evidence for the effective service.
 [Exact Compose hardening replay](compose-hardening-receipt.json)
+
+The thirteenth checkpoint separates obsolete Azure SQL and Storage TLS
+literals from a scoped requirement to declare the minimum explicitly.
+All pinned obsolete values report automatically. Both pinned omission
+cases report with the policy on. Modern AzureRM defaults to TLS 1.2.
+[Exact Azure TLS replay](azure-terraform-tls-receipt.json)

@@ -1040,3 +1040,20 @@ resource kind. Omit `resourceTypes` to check all four supported kinds on the
 selected paths. Autopilot already enables intranode visibility by default.
 Proxy-only subnets do not support the Terraform flow logging block.
 [Google Cloud GKE intranode visibility](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/intranode-visibility)
+
+AutoReview reports obsolete TLS 1.0 and 1.1 literals for Azure SQL servers
+and Storage accounts. If a repository requires declarations even where
+AzureRM defaults to TLS 1.2, configure the explicit setting policy.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureExplicitMinimumTls:
+      - paths: ["infra/prod/azure/**/*.tf"]
+        resourceTypes: ["azurerm_storage_account"]
+```
+
+Select `azurerm_mssql_server` to apply the declaration requirement to SQL
+servers. SQL uses `minimum_tls_version = "1.2"` and Storage uses
+`min_tls_version = "TLS1_2"`.
+[Azure Storage TLS settings](https://learn.microsoft.com/en-us/azure/storage/common/transport-layer-security-configure-minimum-version)
