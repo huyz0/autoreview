@@ -9,6 +9,7 @@ mod cache;
 mod pip;
 mod pipefail;
 mod shell_link;
+pub(super) mod upgrade;
 mod workdir;
 pub(in super::super) use cache::{
     APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED, ZYPPER_CACHE_RETAINED,
@@ -16,6 +17,7 @@ pub(in super::super) use cache::{
 pub(in super::super) use pip::{PIP_CACHE_RETAINED, PIP_EXTRA_INDEX};
 pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;
 pub(in super::super) use shell_link::RUN_RELINKS_DEFAULT_SHELL;
+pub(in super::super) use upgrade::PACKAGE_UPGRADE;
 pub(in super::super) use workdir::RUN_CD_USE_WORKDIR;
 
 pub(in super::super) const APT_CONFIRMATION: Rule = Rule {
@@ -74,6 +76,7 @@ pub(super) fn inspect(
     instruction: Node<'_>,
     shell: ShellMode,
     pip_env: PipEnvironment<'_>,
+    upgrade_mode: upgrade::Mode,
     parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let payload = instruction
@@ -112,7 +115,7 @@ pub(super) fn inspect(
                         None,
                     ));
                 }
-                inspect_command(path, instruction, position, &args, &mut findings);
+                inspect_command(path, instruction, position, &args, upgrade_mode, &mut findings);
                 findings.extend(cache::exec(path, source, instruction, position, &args));
             }
         }
@@ -202,7 +205,10 @@ pub(super) fn inspect(
                         ));
                         return;
                     }
-                    if !matches!(program, "ln" | "sudo" | "apt") && manager(program).is_none() {
+                    if !matches!(program, "ln" | "sudo" | "apt")
+                        && manager(program).is_none()
+                        && !(program == "apk" && upgrade_mode != upgrade::Mode::Off)
+                    {
                         return;
                     }
                     if program == "apt-get"
@@ -231,7 +237,7 @@ pub(super) fn inspect(
                             &args[1..],
                         )),
                         "sudo" => findings.extend(sudo_finding(path, instruction, position, &args)),
-                        _ => inspect_command(path, instruction, position, &args, &mut findings),
+                        _ => inspect_command(path, instruction, position, &args, upgrade_mode, &mut findings),
                     }
                 });
         }
@@ -443,6 +449,7 @@ fn inspect_command(
     instruction: Node<'_>,
     position: Point,
     args: &[Cow<'_, str>],
+    upgrade_mode: upgrade::Mode,
     findings: &mut Vec<AgentFinding>,
 ) {
     let Some((program, args)) = args.split_first() else {
@@ -459,6 +466,12 @@ fn inspect_command(
             message,
         ));
     };
+    if upgrade::violates(upgrade_mode, command, args) {
+        report(
+            &PACKAGE_UPGRADE,
+            "Use the repository's approved base image or pinned dependencies for this build.".into(),
+        );
+    }
     if command == "apt" && apt_script_verb(args) {
         report(&APT_SCRIPT_CLI, "Use apt-get for package operations or apt-cache for package queries. Those commands provide the interfaces intended for scripts.".into());
     }

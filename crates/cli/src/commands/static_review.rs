@@ -313,11 +313,7 @@ fn artifact_findings(
                 format!("HTML document checks failed: {error:#}"),
             ),
         }
-        match autoreview_core::analyzers::dockerfile::run(
-            root,
-            paths,
-            checks.dockerfile_image_digests,
-        ) {
+        match autoreview_core::analyzers::dockerfile::run_with_config(root, paths, checks) {
             Ok(review) => {
                 findings.extend(review.findings);
                 for issue in review.coverage {

@@ -16,6 +16,8 @@ pub struct ArtifactChecksConfig {
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dockerfile_package_upgrades: Vec<DockerfilePackageUpgradePolicy>,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,
     #[serde(default, skip_serializing_if = "TerraformPolicies::is_empty")]
@@ -45,6 +47,14 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DockerfilePackageUpgradePolicy {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub include_targeted: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
