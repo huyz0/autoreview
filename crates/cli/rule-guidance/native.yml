@@ -1995,3 +1995,6 @@ semgrep-config-empty-rule-message: >-
   to address it.
 semgrep-config-missing-pattern-list-separator: >-
   Put a space after the dash so the pattern is parsed as a YAML list item.
+dockerfile-zypper-metadata-cache-retained: >-
+  Clear Zypper metadata with zypper clean --all after the final explicit
+  refresh in the same RUN, or mount the metadata cache outside the layer.

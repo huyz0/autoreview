@@ -144,6 +144,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::dockerfile::run_commands::APT_LISTS_RETAINED,
         &super::dockerfile::run_commands::DNF_CACHE_RETAINED,
         &super::dockerfile::run_commands::APK_CACHE_RETAINED,
+        &super::dockerfile::run_commands::ZYPPER_CACHE_RETAINED,
         &super::dockerfile::run_commands::RUN_CD_USE_WORKDIR,
         &super::dockerfile::run_commands::RUN_PIPELINE_WITHOUT_PIPEFAIL,
         &super::dockerfile::run_commands::RUN_RELINKS_DEFAULT_SHELL,

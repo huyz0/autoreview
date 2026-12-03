@@ -10,7 +10,9 @@ mod pip;
 mod pipefail;
 mod shell_link;
 mod workdir;
-pub(in super::super) use cache::{APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED};
+pub(in super::super) use cache::{
+    APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED, ZYPPER_CACHE_RETAINED,
+};
 pub(in super::super) use pip::{PIP_CACHE_RETAINED, PIP_EXTRA_INDEX};
 pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;
 pub(in super::super) use shell_link::RUN_RELINKS_DEFAULT_SHELL;
