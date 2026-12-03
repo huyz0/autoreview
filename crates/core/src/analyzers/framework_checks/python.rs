@@ -39,8 +39,8 @@ mod objects;
 mod outbound;
 mod pyramid;
 
-pub(in crate::analyzers) use pyramid::COOKIE_POLICY;
-pub use pyramid::run_pyramid_cookie_policy;
+pub(in crate::analyzers) use pyramid::{COOKIE_POLICY, CSRF_POLICY};
+pub use pyramid::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
 mod pymongo;
 mod pytest_snapshot;
 mod redirects;

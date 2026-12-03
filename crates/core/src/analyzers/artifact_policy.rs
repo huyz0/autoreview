@@ -152,6 +152,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::protobuf_schema::INCOMPATIBLE_FIELD,
         &super::framework_checks::outbox::RULE,
         &super::framework_checks::COOKIE_POLICY,
+        &super::framework_checks::CSRF_POLICY,
         &super::framework_checks::react_localization::KEY,
         &super::framework_checks::react_localization::TEXT,
         &super::framework_checks::route_policy::AUTHORIZATION,

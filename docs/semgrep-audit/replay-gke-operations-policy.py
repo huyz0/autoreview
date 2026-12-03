@@ -1,4 +1,4 @@
-"""Replay eight pinned GKE definitions and independent scoped configuration controls."""
+"""Replay thirteen pinned GKE definitions and independent scoped configuration controls."""
 
 import argparse
 import hashlib
@@ -22,6 +22,16 @@ RAW = (
     ("security", "gcp-gke-secure-boot-for-shielded-nodes", CLUSTER, "secureBoot", (3, 79), (159,), ()),
     ("security", "gcp-gke-cluster-logging", CLUSTER, "clusterLogging", (3,), (19,), (8,)),
     ("security", "gcp-gke-monitoring-enabled", CLUSTER, "clusterMonitoring", (3,), (10,), (6,)),
+    ("best-practice", "gcp-gke-alias-ip-enabled", CLUSTER,
+     "vpcNativeNetworking", (3,), (8,), ()),
+    ("best-practice", "gcp-gke-binary-authorization", CLUSTER,
+     "binaryAuthorization", (3, 80), (157,), (20, 80)),
+    ("best-practice", "gcp-gke-metadata-server-enabled", CLUSTER,
+     "metadataServer", (3,), (21, 45, 69), (3,)),
+    ("best-practice", "gcp-gke-nodepool-metadata-server-enabled", POOL,
+     "metadataServer", (3,), (27, 54), ()),
+    ("security", "gcp-gke-kubernetes-rbac-google-groups", CLUSTER,
+     "googleGroupsRbac", (3,), (21,), (3,)),
 )
 CONTROLS = {
     "current-pool-images.tf": (POOL, ("cosNodes",), '''resource "google_container_node_pool" "ubuntu" {
@@ -232,6 +242,239 @@ resource "google_container_cluster" "competing" {
   }
 }
 '''),
+    "networking.tf": (CLUSTER, ("vpcNativeNetworking",), '''variable "networking_mode" {
+  type = string
+}
+
+resource "google_container_cluster" "routes" {
+  name               = "routes"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  networking_mode    = "ROUTES" # hit
+}
+
+resource "google_container_cluster" "explicit_native" {
+  name               = "explicit-native"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  networking_mode    = "VPC_NATIVE"
+  ip_allocation_policy {}
+}
+
+resource "google_container_cluster" "provider_default" {
+  name               = "provider-default"
+  location           = "us-central1-a"
+  initial_node_count = 1
+}
+
+resource "google_container_cluster" "computed" {
+  name               = "computed"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  networking_mode    = var.networking_mode
+}
+
+resource "google_compute_network" "unrelated" {
+  name                    = "unrelated"
+  auto_create_subnetworks = false
+}
+'''),
+    "binary-authorization.tf": (CLUSTER, ("binaryAuthorization",), '''variable "evaluation_mode" {
+  type = string
+}
+
+resource "google_container_cluster" "declared_disabled" {
+  name               = "declared-disabled"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  binary_authorization {
+    evaluation_mode = "DISABLED" # hit
+  }
+}
+
+resource "google_container_cluster" "declaration_absent" { # hit
+  name               = "declaration-absent"
+  location           = "us-central1-a"
+  initial_node_count = 1
+}
+
+resource "google_container_cluster" "project_enforcement" {
+  name               = "project-enforcement"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  binary_authorization {
+    evaluation_mode = "PROJECT_SINGLETON_POLICY_ENFORCE"
+  }
+}
+
+resource "google_container_cluster" "computed" {
+  name               = "computed"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  binary_authorization {
+    evaluation_mode = var.evaluation_mode
+  }
+}
+'''),
+    "cluster-metadata.tf": (CLUSTER, ("metadataServer",), '''variable "remove_default" {
+  type = bool
+}
+
+resource "google_container_cluster" "unconfigured" { # hit
+  name                     = "unconfigured"
+  location                 = "us-central1-a"
+  initial_node_count       = 1
+  remove_default_node_pool = false
+}
+
+resource "google_container_cluster" "exposes_compute_metadata" {
+  name               = "exposes-compute-metadata"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  workload_identity_config {
+    workload_pool = "example-project.svc.id.goog"
+  }
+  node_config {
+    workload_metadata_config {
+      mode = "GCE_METADATA" # hit
+    }
+  }
+}
+
+resource "google_container_cluster" "metadata_server" {
+  name               = "metadata-server"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  workload_identity_config {
+    workload_pool = "example-project.svc.id.goog"
+  }
+  node_config {
+    workload_metadata_config {
+      mode = "GKE_METADATA"
+    }
+  }
+}
+
+resource "google_container_cluster" "inherited" {
+  name               = "inherited"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  workload_identity_config {
+    workload_pool = "example-project.svc.id.goog"
+  }
+}
+
+resource "google_container_cluster" "removed" {
+  name                     = "removed"
+  location                 = "us-central1-a"
+  initial_node_count       = 1
+  remove_default_node_pool = true
+}
+
+resource "google_container_cluster" "autopilot" {
+  name             = "autopilot"
+  location         = "us-central1"
+  enable_autopilot = true
+}
+
+resource "google_container_cluster" "computed" {
+  name                     = "computed"
+  location                 = "us-central1-a"
+  initial_node_count       = 1
+  remove_default_node_pool = var.remove_default
+}
+'''),
+    "pool-metadata.tf": (POOL, ("metadataServer",), '''variable "pool_mode" {
+  type = string
+}
+
+resource "google_container_cluster" "identity" {
+  name               = "identity"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  workload_identity_config {
+    workload_pool = "example-project.svc.id.goog"
+  }
+}
+
+resource "google_container_node_pool" "exposes_compute_metadata" {
+  name       = "exposes-compute-metadata"
+  location   = "us-central1-a"
+  cluster    = google_container_cluster.identity.name
+  node_count = 1
+  node_config {
+    workload_metadata_config {
+      mode = "GCE_METADATA" # hit
+    }
+  }
+}
+
+resource "google_container_node_pool" "metadata_server" {
+  name       = "metadata-server"
+  location   = "us-central1-a"
+  cluster    = google_container_cluster.identity.name
+  node_count = 1
+  node_config {
+    workload_metadata_config {
+      mode = "GKE_METADATA"
+    }
+  }
+}
+
+resource "google_container_node_pool" "inherited" {
+  name       = "inherited"
+  location   = "us-central1-a"
+  cluster    = google_container_cluster.identity.name
+  node_count = 1
+}
+
+resource "google_container_node_pool" "computed" {
+  name       = "computed"
+  location   = "us-central1-a"
+  cluster    = google_container_cluster.identity.name
+  node_count = 1
+  node_config {
+    workload_metadata_config {
+      mode = var.pool_mode
+    }
+  }
+}
+
+resource "google_container_node_pool" "external_cluster" {
+  name       = "external-cluster"
+  location   = "us-central1-a"
+  cluster    = "externally-managed-cluster"
+  node_count = 1
+}
+'''),
+    "google-groups-rbac.tf": (CLUSTER, ("googleGroupsRbac",), '''variable "security_group" {
+  type = string
+}
+
+resource "google_container_cluster" "unconfigured" { # hit
+  name               = "unconfigured"
+  location           = "us-central1-a"
+  initial_node_count = 1
+}
+
+resource "google_container_cluster" "workspace_groups" {
+  name               = "workspace-groups"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  authenticator_groups_config {
+    security_group = "gke-security-groups@example.com"
+  }
+}
+
+resource "google_container_cluster" "computed_group" {
+  name               = "computed-group"
+  location           = "us-central1-a"
+  initial_node_count = 1
+  authenticator_groups_config {
+    security_group = var.security_group
+  }
+}
+'''),
 }
 
 
@@ -261,13 +504,23 @@ def write_fixtures(repo, upstream):
         basename = f"{upstream_id}.tf"
         upstream_path = f"terraform/gcp/{category}/{basename}"
         source = git(upstream, "show", f"{PIN}:{upstream_path}")
+        upstream_definition = upstream_path.removesuffix(".tf") + ".yaml"
+        definition = git(upstream, "show", f"{PIN}:{upstream_definition}")
+        assert f"id: {upstream_id}".encode() in definition, upstream_definition
+        for marker, lines in (("ruleid", positive), ("ok", clean)):
+            observed = tuple(
+                line + 1 for line, text in enumerate(source.decode().splitlines(), 1)
+                if f"{marker}: {upstream_id}" in text
+            )
+            assert observed == lines, (upstream_path, marker, observed, lines)
         path = f"prod/{basename}"
         write(repo, path, source)
         write(repo, f"dev/{basename}", source)
         fixtures.append({
             "upstream_id": upstream_id,
             "upstream_path": upstream_path,
-            "upstream_definition": upstream_path.removesuffix(".tf") + ".yaml",
+            "upstream_definition": upstream_definition,
+            "definition_sha256": hashlib.sha256(definition).hexdigest(),
             "fixture_sha256": hashlib.sha256(source).hexdigest(),
             "pinned_positive_resources": positive,
             "pinned_clean_resources": clean,
@@ -357,6 +610,28 @@ def main():
         "pinned_fixtures": fixtures,
         "supplementary_controls": controls,
         "fixture_semantics": [
+            ("VPC-native networking is the current default for new clusters. The pinned "
+             "positive omits all configuration and its clean block uses obsolete "
+             "use_ip_aliases=false. An explicit supported ROUTES cluster supplies the "
+             "positive that isolates the policy."),
+            ("The binary authorization pins use the legacy top-level boolean or omit "
+             "configuration. Modern controls distinguish DISABLED from "
+             "PROJECT_SINGLETON_POLICY_ENFORCE. Validate legacy flag handling separately "
+             "from the current provider schema."),
+            ("The retained Standard cluster default pool inherits GKE metadata if "
+             "Workload Identity Federation is enabled at the cluster. Missing both the "
+             "cluster Workload Identity configuration and node metadata declaration in "
+             "the pinned positive supplies evidence of a missing requirement. The pinned "
+             "clean resources cover legacy GKE_METADATA_SERVER, current GKE_METADATA, "
+             "and the old empty-list block representation. Their declarations alone "
+             "do not establish that Workload Identity prerequisite configuration works."),
+            ("The unbound standalone pool pin omits metadata mode. Its referenced cluster "
+             "is outside the fixture, so the effective default stays unresolved. "
+             "Provider-shaped positives and controls explicitly select non-GKE and GKE "
+             "metadata, and a bound enabled cluster exercises inherited configuration."),
+            ("The RBAC policy checks the cluster authenticator group's configuring "
+             "declaration. Workspace membership, DNS ownership, and effective RBAC "
+             "bindings remain external."),
             ("The two raw cluster Secure Boot positives use an unresolved default pool "
              "removal setting. They stay quiet. Legal Standard clusters isolate missing "
              "and disabled Secure Boot with a retained default pool."),

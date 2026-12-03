@@ -328,6 +328,18 @@ fn artifact_findings(
             ),
         }
     }
+    if input.wants("security") && !checks.pyramid_csrf.is_empty() {
+        match autoreview_core::run_pyramid_csrf_policy(root, paths, &checks.pyramid_csrf) {
+            Ok(hits) => findings.extend(hits),
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-pyramid-csrf",
+                "policy_invalid",
+                format!("Pyramid CSRF policy could not run: {error:#}"),
+            ),
+        }
+    }
     if input.wants("security") || input.wants("correctness") {
         use autoreview_core::analyzers::templates;
         let documents = paths

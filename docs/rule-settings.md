@@ -350,6 +350,19 @@ The Pyramid HTML response rule supports request annotations and resolved
 constructors and supported writes to the request's response body.
 The rule recognizes explicit plain-text and JSON media types and supported
 HTML text escaping.
+
+Use `artifactChecks.pyramidCsrf` to require selected CSRF protections in
+Pyramid source paths. The policy reports an explicit false value for
+`require_csrf` on Pyramid views or in global defaults, or for `check_origin`
+in global defaults. The checks are selected independently.
+
+```yaml
+artifactChecks:
+  pyramidCsrf:
+    - paths: ["src/**/*.py"]
+      checks: [viewRequireCsrf, defaultRequireCsrf, defaultCheckOrigin]
+```
+
 Python transport checks cover explicit verification disablement in Requests,
 urllib3, and selected standard-library TLS configurations. They also flag
 remote literal HTTP URLs at resolved Requests entry points and HTTP or FTP

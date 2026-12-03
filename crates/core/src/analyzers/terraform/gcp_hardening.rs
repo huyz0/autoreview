@@ -355,21 +355,26 @@ fn node_pool(
     };
     findings.extend(integrity_monitoring(path, source, resource, node));
     if let Some(config) = source.block(node, "workload_metadata_config") {
-        let (key, exposed) = if source.has_field(config, "mode") {
-            ("mode", "GCE_METADATA")
-        } else {
-            ("node_metadata", "EXPOSE")
-        };
-        if let Some(field) = source
-            .field(config, key)
-            .filter(|item| source.string(item.value).as_deref() == Some(exposed))
-        {
+        if let Some((key, field)) = exposed_vm_metadata(source, config) {
             findings.push(resource_finding(
                 &GCP_GKE_VM_METADATA_TO_PODS, path, resource, field.site, key,
                 "This node configuration exposes Compute Engine VM metadata to pods. Configure Workload Identity Federation and use the GKE metadata server for the node pool.",
             ));
         }
     }
+}
+
+pub(super) fn exposed_vm_metadata<'tree>(
+    source: &Source<'_>,
+    config: Node<'tree>,
+) -> Option<(&'static str, Field<'tree>)> {
+    let (key, exposed) = if source.has_field(config, "mode") {
+        ("mode", "GCE_METADATA")
+    } else {
+        ("node_metadata", "EXPOSE")
+    };
+    let field = source.field(config, key)?;
+    (source.string(field.value).as_deref() == Some(exposed)).then_some((key, field))
 }
 
 pub(super) fn integrity_monitoring(
