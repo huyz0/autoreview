@@ -13,6 +13,7 @@ mod aws_service_policy;
 mod azure_access;
 mod azure_app_service;
 mod azure_data;
+mod azure_deployment_policy;
 mod azure_exposure;
 mod azure_waf;
 mod cloud_sql_flag_policy;
@@ -84,6 +85,7 @@ pub(super) use azure_data::{
     AZURE_COSMOSDB_KEY_METADATA_WRITES, AZURE_COSMOSDB_UNRESTRICTED_PUBLIC_ACCESS,
     AZURE_REDIS_CLEARTEXT,
 };
+pub(super) use azure_deployment_policy::RULE as AZURE_DEPLOYMENT_REQUIREMENTS;
 pub(super) use azure_exposure::{
     AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
     AZURE_KEY_VAULT_PURGE_UNPROTECTED, AZURE_STORAGE_ACCOUNT_ANONYMOUS_ACCESS,

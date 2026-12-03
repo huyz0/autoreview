@@ -2177,3 +2177,7 @@ terraform-aws-service-requirements: >-
   Apply the selected AWS settings to eligible resources in the repository
   scope. Review provider defaults and service-level controls when verifying
   the effective configuration.
+
+terraform-azure-deployment-requirements: >-
+  Apply the selected deployment requirements to the scoped Azure resource
+  and use the field spelling supported by the pinned AzureRM provider.

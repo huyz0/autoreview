@@ -118,6 +118,8 @@ pub struct TerraformPolicies {
     pub gcp_iam: Vec<TerraformCheckScope<GcpIamCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
 }
 
 impl TerraformPolicies {
@@ -137,6 +139,7 @@ impl TerraformPolicies {
             && self.gcp_gke_operations.is_empty()
             && self.gcp_iam.is_empty()
             && self.aws_service_requirements.is_empty()
+            && self.azure_deployment_requirements.is_empty()
     }
 }
 
@@ -194,6 +197,19 @@ pub enum AwsServiceCheck {
     LoadBalancerAccessLogs,
     ConfigAllRegions,
     KmsAutomaticRotation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureDeploymentCheck {
+    AksPolicy,
+    DiskEncryptionSet,
+    DataExplorerDiskEncryption,
+    DataExplorerDoubleEncryption,
+    VmssHostEncryption,
+    VmssAutomaticImageUpgrade,
+    SynapseManagedNetwork,
+    DisableNicForwarding,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
