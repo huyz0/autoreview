@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use autoreview_langsupport::{language_for_path, parser_for};
 use autoreview_schema::artifact_config::ArtifactChecksConfig;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 use tree_sitter::{Node, Parser};
@@ -168,6 +169,11 @@ pub fn run_with_config(
         .context("could not load the Bash grammar for Dockerfile RUN")?;
     let mut review = Review::default();
     let upgrade_policies = run_commands::upgrade::compile(&config.dockerfile_package_upgrades, &mut review.coverage);
+    let apt_archive_paths = super::artifact_policy::match_policy_paths(
+        &config.dockerfile_apt_retained_archives,
+        &run_commands::APT_ARCHIVES_RETAINED,
+        &mut review.coverage,
+    );
     for path in paths {
         let Some(mut source) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
@@ -185,6 +191,14 @@ pub fn run_with_config(
             .parse(&source, None)
             .filter(|tree| !tree.root_node().has_error())
         else {
+            // A source module can share a Dockerfile-style basename, as in dockerfile.rs.
+            if language_for_path(Path::new(path))
+                .and_then(parser_for)
+                .and_then(|mut parser| parser.parse(&source, None))
+                .is_some_and(|tree| !tree.root_node().has_error())
+            {
+                continue;
+            }
             review.coverage.push(AnalysisCoverageIssue {
                 analyzer: TOOL.into(),
                 reason: "parse_failed".into(),
@@ -209,7 +223,10 @@ pub fn run_with_config(
             &source,
             tree.root_node(),
             config.dockerfile_image_digests,
-            upgrade_mode,
+            run_commands::Policies {
+                upgrade: upgrade_mode,
+                apt_retains_archives: apt_archive_paths.is_match(path),
+            },
             &mut shell_parser,
         ));
     }
@@ -241,7 +258,7 @@ fn inspect(
     source: &str,
     root: Node<'_>,
     require_digest: bool,
-    upgrade_mode: run_commands::upgrade::Mode,
+    policies: run_commands::Policies,
     shell_parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let mut aliases = HashMap::<String, (Node<'_>, Runtime<'_>)>::new();
@@ -260,7 +277,7 @@ fn inspect(
                         instruction,
                         stage.runtime.effective_shell(),
                         stage.runtime.pip,
-                        upgrade_mode,
+                        policies,
                         shell_parser,
                     ));
                 }
@@ -1144,7 +1161,9 @@ FROM --platform=$BUILDPLATFORM \
     fn unparseable_containerfile_reports_incomplete_coverage() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("app.Containerfile"), "FROM\n").unwrap();
-        let review = run(dir.path(), &["app.Containerfile".into()], false).unwrap();
+        std::fs::write(dir.path().join("dockerfile.rs"), "fn dockerfile() {}\n").unwrap();
+        let review = run(dir.path(), &["app.Containerfile".into(), "dockerfile.rs".into()], false)
+            .unwrap();
         assert!(review.findings.is_empty());
         assert_eq!(review.coverage.len(), 1);
         assert_eq!(review.coverage[0].reason, "parse_failed");

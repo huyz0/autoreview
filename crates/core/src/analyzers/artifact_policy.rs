@@ -90,14 +90,7 @@ pub(super) fn match_policy_paths(
     rule: &Rule,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> GlobSet {
-    let build = || {
-        let mut globs = GlobSetBuilder::new();
-        for pattern in patterns {
-            globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
-        }
-        globs.build()
-    };
-    match build() {
+    match compile_policy_paths(patterns) {
         Ok(globs) => globs,
         Err(error) => {
             coverage.push(AnalysisCoverageIssue {
@@ -112,6 +105,14 @@ pub(super) fn match_policy_paths(
             GlobSet::empty()
         }
     }
+}
+
+pub(super) fn compile_policy_paths(patterns: &[String]) -> Result<GlobSet, globset::Error> {
+    let mut globs = GlobSetBuilder::new();
+    for pattern in patterns {
+        globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
+    }
+    globs.build()
 }
 
 pub(super) fn rule_metadata(
@@ -184,10 +185,12 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::dockerfile::run_commands::APT_SCRIPT_CLI,
         &super::dockerfile::run_commands::APT_RECOMMENDATIONS,
         &super::dockerfile::run_commands::APT_LISTS_RETAINED,
+        &super::dockerfile::run_commands::APT_ARCHIVES_RETAINED,
         &super::dockerfile::run_commands::DNF_CACHE_RETAINED,
         &super::dockerfile::run_commands::YUM_CACHE_RETAINED,
         &super::dockerfile::run_commands::APK_CACHE_RETAINED,
         &super::dockerfile::run_commands::ZYPPER_CACHE_RETAINED,
+        &super::dockerfile::run_commands::ZYPPER_ARCHIVES_RETAINED,
         &super::dockerfile::run_commands::RUN_CD_USE_WORKDIR,
         &super::dockerfile::run_commands::RUN_PIPELINE_WITHOUT_PIPEFAIL,
         &super::dockerfile::run_commands::RUN_RELINKS_DEFAULT_SHELL,
@@ -298,8 +301,10 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AWS_SERVICE_REQUIREMENTS,
         &super::terraform::GCP_COMPUTE_REQUIREMENTS,
         &super::terraform::GCP_SERVICE_CONFIGURATION,
+        &super::terraform::GCP_STORAGE_PROTECTION,
         &super::terraform::AZURE_DEPLOYMENT_REQUIREMENTS,
         &super::terraform::AZURE_SECURITY_NOTIFICATIONS,
+        &super::terraform::AZURE_KEY_VAULT_REQUIREMENTS,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
         &super::terraform::LB_LISTENER_HTTP_FORWARD,

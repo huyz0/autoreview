@@ -14,10 +14,20 @@ enum Cache {
     Yum,
     Apk,
     Zypper,
+    AptArchives,
+    ZypperArchives,
 }
 
 impl Cache {
-    const ALL: [Self; 5] = [Self::Apt, Self::Dnf, Self::Yum, Self::Apk, Self::Zypper];
+    const ALL: [Self; 7] = [
+        Self::Apt,
+        Self::Dnf,
+        Self::Yum,
+        Self::Apk,
+        Self::Zypper,
+        Self::AptArchives,
+        Self::ZypperArchives,
+    ];
 
     fn directory(self) -> &'static str {
         match self {
@@ -26,6 +36,8 @@ impl Cache {
             Self::Yum => "/var/cache/yum",
             Self::Apk => "/var/cache/apk",
             Self::Zypper => "/var/cache/zypp",
+            Self::AptArchives => "/var/cache/apt/archives",
+            Self::ZypperArchives => "/var/cache/zypp/packages",
         }
     }
 }
@@ -34,6 +46,14 @@ pub(in crate::analyzers) const APT_LISTS_RETAINED: Rule = Rule {
     id: "dockerfile-apt-package-lists-retained",
     title: "Dockerfile layer can retain APT package lists",
     reference: "https://docs.docker.com/build/building/best-practices/#apt-get",
+    ..DUPLICATE_STAGE_INSTRUCTION
+};
+
+pub(in crate::analyzers) const APT_ARCHIVES_RETAINED: Rule = Rule {
+    id: "dockerfile-apt-package-archives-retained",
+    title: "Dockerfile layer can retain APT package archives",
+    enabled_by: "artifactChecks.dockerfileAptRetainedArchives",
+    reference: "https://manpages.debian.org/stable/apt/apt-get.8.en.html",
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
@@ -63,6 +83,12 @@ pub(in crate::analyzers) const ZYPPER_CACHE_RETAINED: Rule = Rule {
     title: "Dockerfile layer can retain Zypper repository metadata",
     reference: "https://manpages.opensuse.org/Tumbleweed/zypper/zypper.8.en.html#clean",
     ..DUPLICATE_STAGE_INSTRUCTION
+};
+
+pub(in crate::analyzers) const ZYPPER_ARCHIVES_RETAINED: Rule = Rule {
+    id: "dockerfile-zypper-package-archives-retained",
+    title: "Dockerfile layer retains downloaded Zypper package archives",
+    ..ZYPPER_CACHE_RETAINED
 };
 
 #[derive(Clone, Copy, Default)]
@@ -113,6 +139,7 @@ pub(super) fn shell(
     instruction: Node<'_>,
     payload: Node<'_>,
     root: Node<'_>,
+    apt_retains_archives: bool,
 ) -> Vec<AgentFinding> {
     let script = node_text(payload, source);
     if !["apt-get", "dnf", "yum", "apk", "zypper"]
@@ -134,7 +161,7 @@ pub(super) fn shell(
     .and_then(|result| result.success) else {
         return Vec::new();
     };
-    findings(path, source, instruction, success)
+    findings(path, source, instruction, success, apt_retains_archives)
 }
 
 pub(super) fn exec(
@@ -143,6 +170,7 @@ pub(super) fn exec(
     instruction: Node<'_>,
     position: Point,
     args: &[Cow<'_, str>],
+    apt_retains_archives: bool,
 ) -> Vec<AgentFinding> {
     let Some((name, args)) = args.split_first() else {
         return Vec::new();
@@ -155,6 +183,7 @@ pub(super) fn exec(
         source,
         instruction,
         CacheState::default().after_success(action, position),
+        apt_retains_archives,
     )
 }
 
@@ -265,7 +294,12 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
         "apt-get" | "dnf" | "yum" | "zypper" => package_operation(args)?,
         _ => return None,
     };
-    if flags.iter().any(|flag| !known_flag(program, flag)) {
+    let can_download_only = matches!(
+        (program, verb),
+        ("apt-get", "install" | "reinstall" | "upgrade") | ("zypper", "install" | "in")
+    );
+    let archive_only = |flag| can_download_only && matches!(flag, "-d" | "--download-only");
+    if flags.iter().any(|flag| !known_flag(program, flag) && !archive_only(*flag)) {
         return None;
     }
     let rpm_cache = if program == "yum" {
@@ -275,7 +309,18 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
     };
     match (program, verb) {
         ("apt-get", "update") if operands.is_empty() => Some(Action::Produce(Cache::Apt)),
-        ("apt-get", "install" | "upgrade" | "clean" | "autoclean") => Some(Action::Unchanged),
+        ("apt-get", "install" | "reinstall") if !operands.is_empty() => {
+            Some(Action::Produce(Cache::AptArchives))
+        }
+        ("apt-get", "upgrade") if operands.is_empty() => {
+            Some(Action::Produce(Cache::AptArchives))
+        }
+        ("apt-get", "clean") if operands.is_empty() => {
+            Some(Action::Clear(Cache::ALL.map(|cache| cache == Cache::AptArchives)))
+        }
+        ("apt-get", "install" | "reinstall" | "upgrade" | "clean" | "autoclean" | "auto-clean") => {
+            Some(Action::Unchanged)
+        }
         ("dnf" | "yum", "makecache" | "update" | "upgrade" | "check-update") => {
             Some(Action::Produce(rpm_cache))
         }
@@ -287,12 +332,26 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
         }
         ("dnf" | "yum", "clean") => Some(Action::Unchanged),
         ("zypper", "refresh" | "ref") => Some(Action::Produce(Cache::Zypper)),
+        ("zypper", "install" | "in")
+            if !operands.is_empty()
+                && flags.iter().any(|flag| archive_only(*flag)) =>
+        {
+            Some(Action::Produce(Cache::ZypperArchives))
+        }
         ("zypper", "clean" | "cc")
             if operands.is_empty() && flags.iter().any(|flag| matches!(*flag, "-a" | "--all")) =>
         {
-            Some(Action::Clear(
-                Cache::ALL.map(|cache| cache == Cache::Zypper),
-            ))
+            Some(Action::Clear(Cache::ALL.map(|cache| {
+                matches!(cache, Cache::Zypper | Cache::ZypperArchives)
+            })))
+        }
+        ("zypper", "clean" | "cc")
+            if operands.is_empty()
+                && !flags.iter().any(|flag| {
+                    matches!(*flag, "-m" | "--metadata" | "-M" | "--raw-metadata")
+                }) =>
+        {
+            Some(Action::Clear(Cache::ALL.map(|cache| cache == Cache::ZypperArchives)))
         }
         ("zypper", "clean" | "cc" | "install" | "in") => Some(Action::Unchanged),
         _ => None,
@@ -484,6 +543,7 @@ fn findings(
     source: &str,
     instruction: Node<'_>,
     state: CacheState,
+    apt_retains_archives: bool,
 ) -> Vec<AgentFinding> {
     [
         (Cache::Apt, &APT_LISTS_RETAINED, "apt-get update", "Remove APT package lists after the final update in the same RUN, or put the lists directory on a build cache mount."),
@@ -491,9 +551,14 @@ fn findings(
         (Cache::Yum, &YUM_CACHE_RETAINED, "yum", "Run yum clean all after the final cache-producing operation in the same RUN, or use a build cache mount for YUM."),
         (Cache::Apk, &APK_CACHE_RETAINED, "apk", "Disable the local APK cache, remove the index cache after the final operation in the same RUN, or use a build cache mount."),
         (Cache::Zypper, &ZYPPER_CACHE_RETAINED, "zypper refresh", "Use zypper clean --all after the last repository refresh in this RUN, or mount the metadata cache outside the layer."),
+        (Cache::AptArchives, &APT_ARCHIVES_RETAINED, "apt-get", "Run apt-get clean after the final package installation in the same RUN, or put the archive directory on a build cache mount."),
+        (Cache::ZypperArchives, &ZYPPER_ARCHIVES_RETAINED, "zypper install --download-only", "Clean the downloaded packages after the final download in this RUN, or use a build cache mount for Zypper packages."),
     ]
     .into_iter()
     .filter_map(|(cache, rule, command, message)| {
+        if cache == Cache::AptArchives && !apt_retains_archives {
+            return None;
+        }
         let origin = state.0[cache as usize]?;
         let mounted = ephemeral_mount(instruction, source, cache.directory())
             || (cache == Cache::Zypper

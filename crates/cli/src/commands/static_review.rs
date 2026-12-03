@@ -205,6 +205,12 @@ pub(super) fn collect(
     );
     framework.redact_excerpts(&mut findings);
     findings.append(&mut framework.findings);
+    if input.wants("correctness") {
+        for issue in framework.coverage.drain(..) {
+            record_warning(&mut warnings, issue.detail.clone());
+            coverage.push(issue);
+        }
+    }
     let mut gitleaks_redaction = None;
     if input.artifact_checks.gitleaks && input.wants("security") {
         match gitleaks::run(input.repo_root, input.source_root, changed_files) {

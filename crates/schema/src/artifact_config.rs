@@ -23,6 +23,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dockerfile_package_upgrades: Vec<DockerfilePackageUpgradePolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dockerfile_apt_retained_archives: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compose_no_new_privileges: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compose_read_only_root_filesystem: Vec<String>,
@@ -40,6 +42,8 @@ pub struct ArtifactChecksConfig {
     pub java_servlet_session_cookie_names: Vec<String>,
     #[serde(default)]
     pub open_ai_chat_completion_budget: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_sdk_attribution: Vec<AiSdkAttributionScope>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -106,6 +110,20 @@ pub struct ArtifactChecksConfig {
 pub struct DjangoDecimalMoneyScope {
     pub paths: Vec<String>,
     pub models: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AiSdkAttributionScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<AiSdkAttributionCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiSdkAttributionCheck {
+    OpenAiResponsesSafetyIdentifier,
+    AnthropicMessagesUserId,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -274,11 +292,15 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_service_configuration: Vec<TerraformCheckScope<GcpServiceConfigurationCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_storage_protection: Vec<TerraformCheckScope<GcpStorageProtectionCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_key_vault_requirements: Vec<TerraformCheckScope<AzureKeyVaultCheck>>,
 }
 
 impl TerraformPolicies {
@@ -299,9 +321,11 @@ impl TerraformPolicies {
             && self.gcp_iam.is_empty()
             && self.gcp_compute_requirements.is_empty()
             && self.gcp_service_configuration.is_empty()
+            && self.gcp_storage_protection.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
+            && self.azure_key_vault_requirements.is_empty()
     }
 }
 
@@ -329,6 +353,8 @@ pub enum AzureAppServiceCheck {
     ClientCertificate,
     ManagedIdentity,
     PlatformAuthentication,
+    SystemAssignedIdentity,
+    RestrictedCorsOrigins,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -358,6 +384,16 @@ pub enum GcpServiceConfigurationCheck {
     PrivateIpv4GoogleAccess,
     PrivateIpv6GoogleAccess,
     CloudSqlNoPublicIpv4,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GcpStorageProtectionCheck {
+    BootDiskCustomerKey,
+    ComputeDiskCustomerKey,
+    BigtableClusterKmsKey,
+    KmsPreventDestroy,
+    BucketUniformAccess,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -400,6 +436,15 @@ pub enum AzureSecurityNotificationCheck {
     SqlAlertRecipients,
     SqlAdminNotifications,
     SqlAllThreatCategories,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureKeyVaultCheck {
+    SecretContentType,
+    SecretExpiration,
+    KeyExpiration,
+    HardwareBackedKey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

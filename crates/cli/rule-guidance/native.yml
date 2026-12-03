@@ -646,11 +646,12 @@ md5-loose-equality: >-
   value and representation. Avoid loose comparisons that can coerce numeric-looking
   strings.
 correctness-regioninfo-interop: >-
-  Write the full culture name when the receiving process reconstructs RegionInfo
-  from a culture identifier.
+  Write CultureInfo.Name for a culture protocol. Use TwoLetterISORegionName
+  explicitly for a region protocol.
 correctness-sslcertificatetrust-handshake-no-trust: >-
-  Enable sendTrustInHandshake only when clients need to receive the trusted
-  certificate authority list to select a client certificate.
+  Verify that the trust factory and platform support sendTrustInHandshake.
+  Enable the option when clients need the authority list to select a client
+  certificate.
 nginx-duplicate-literal-location: >-
   Combine the two literal locations or give them distinct paths. An exact
   match can coexist with a prefix match for the same path.
@@ -911,6 +912,9 @@ dockerfile-apt-install-recommends-implicit: >-
 dockerfile-apt-package-lists-retained: >-
   Delete the package lists after the final apt-get update in the same RUN,
   or use a build cache mount covering /var/lib/apt/lists.
+dockerfile-apt-package-archives-retained: >-
+  Clean downloaded APT archives after the last package operation in the same
+  RUN, or mount the archive directory outside the image layer.
 dockerfile-dnf-cache-retained: >-
   Run dnf clean all after the last cache-producing DNF operation in the same
   RUN, or use a build cache mount covering the DNF cache directory.
@@ -2058,6 +2062,9 @@ semgrep-config-missing-pattern-list-separator: >-
 dockerfile-zypper-metadata-cache-retained: >-
   Clear Zypper metadata with zypper clean --all after the final explicit
   refresh in the same RUN, or mount the metadata cache outside the layer.
+dockerfile-zypper-package-archives-retained: >-
+  Clean downloaded packages after the last Zypper download in the same RUN,
+  or mount the package archive directory outside the image layer.
 terraform-aws-cloudwatch-log-group-retention-unbounded: >-
   Set a finite retention_in_days when CloudWatch log events should expire
   after the period set by your retention policy.
@@ -2106,6 +2113,14 @@ terraform-azure-private-endpoint-policy: >-
 openai-chat-completion-output-budget-required: >-
   Set max_completion_tokens to the repository-approved output budget. Use
   max_tokens only when required by a legacy model that supports it.
+
+openai-responses-safety-identifier-required: >-
+  Supply a stable, pseudonymous safety_identifier for the end user on this
+  scoped Responses request.
+
+anthropic-messages-user-id-required: >-
+  Supply an opaque user ID in metadata.user_id for this scoped Messages
+  request. Omit direct identifying information.
 
 django-manual-json-response: >-
   Use JsonResponse for a confirmed JSON response when it preserves the
@@ -2248,6 +2263,10 @@ terraform-gcp-iam-repository-policy: >-
 terraform-gcp-compute-requirements: >-
   Apply the selected networking or project OS Login policy to the declared
   Compute Engine resource.
+terraform-gcp-storage-protection-policy: >-
+  Apply the selected encryption, uniform access, or Terraform lifecycle
+  requirement to the scoped Google Cloud resource. Verify that key regions,
+  permissions, and replacement plans suit the deployed service.
 terraform-aws-service-requirements: >-
   Apply the selected AWS settings to eligible resources in the repository
   scope. Review provider defaults and service-level controls when verifying
@@ -2256,3 +2275,7 @@ terraform-aws-service-requirements: >-
 terraform-azure-deployment-requirements: >-
   Apply the selected deployment requirements to the scoped Azure resource
   and use the field spelling supported by the pinned AzureRM provider.
+terraform-azure-key-vault-requirements: >-
+  Apply the selected metadata, expiration, or key protection requirement to
+  the scoped Key Vault object. Coordinate expiration and key replacement with
+  the applications that consume the object.

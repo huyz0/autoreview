@@ -12,7 +12,8 @@ mod shell_link;
 pub(super) mod upgrade;
 mod workdir;
 pub(in super::super) use cache::{
-    APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED, YUM_CACHE_RETAINED, ZYPPER_CACHE_RETAINED,
+    APK_CACHE_RETAINED, APT_ARCHIVES_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED,
+    YUM_CACHE_RETAINED, ZYPPER_ARCHIVES_RETAINED, ZYPPER_CACHE_RETAINED,
 };
 pub(in super::super) use pip::{PIP_CACHE_RETAINED, PIP_EXTRA_INDEX};
 pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;
@@ -70,13 +71,19 @@ pub(in super::super) const RUN_SUDO: Rule = Rule {
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct Policies {
+    pub(super) upgrade: upgrade::Mode,
+    pub(super) apt_retains_archives: bool,
+}
+
 pub(super) fn inspect(
     path: &str,
     source: &str,
     instruction: Node<'_>,
     shell: ShellMode,
     pip_env: PipEnvironment<'_>,
-    upgrade_mode: upgrade::Mode,
+    policies: Policies,
     parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let payload = instruction
@@ -115,8 +122,10 @@ pub(super) fn inspect(
                         None,
                     ));
                 }
-                inspect_command(path, instruction, position, &args, upgrade_mode, &mut findings);
-                findings.extend(cache::exec(path, source, instruction, position, &args));
+                inspect_command(path, instruction, position, &args, policies.upgrade, &mut findings);
+                findings.extend(cache::exec(
+                    path, source, instruction, position, &args, policies.apt_retains_archives,
+                ));
             }
         }
         "shell_command" => {
@@ -159,6 +168,7 @@ pub(super) fn inspect(
                 instruction,
                 payload,
                 tree.root_node(),
+                policies.apt_retains_archives,
             ));
             findings.extend(workdir::inspect(
                 path,
@@ -207,7 +217,7 @@ pub(super) fn inspect(
                     }
                     if !matches!(program, "ln" | "sudo" | "apt")
                         && manager(program).is_none()
-                        && !(program == "apk" && upgrade_mode != upgrade::Mode::Off)
+                        && !(program == "apk" && policies.upgrade != upgrade::Mode::Off)
                     {
                         return;
                     }
@@ -237,7 +247,7 @@ pub(super) fn inspect(
                             &args[1..],
                         )),
                         "sudo" => findings.extend(sudo_finding(path, instruction, position, &args)),
-                        _ => inspect_command(path, instruction, position, &args, upgrade_mode, &mut findings),
+                        _ => inspect_command(path, instruction, position, &args, policies.upgrade, &mut findings),
                     }
                 });
         }

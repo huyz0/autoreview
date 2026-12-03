@@ -101,9 +101,8 @@ impl Tool {
                 } else {
                     Default::default()
                 };
-                framework_checks::review_framework_checks_with_config(
-                    source, paths, &config,
-                ).findings
+                let result = framework_checks::review_framework_checks_with_config(source, paths, &config);
+                completed_findings(result.findings, result.coverage, rules, packs)?
             }
             Self::AutoreviewMybatis => {
                 autoreview_core::run_mybatis_mapper_policy(source, paths, &["**/*.xml".into()])?

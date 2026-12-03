@@ -671,9 +671,11 @@ verify the configuration. Other artifact settings take these values.
 | `goTlsMinimumVersion` | Set to `"1.2"` or `"1.3"` to require an explicit `MinVersion` at least that high in Go `crypto/tls.Config` literals. Omit the setting to leave this policy disabled. |
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
 | `dockerfilePackageUpgrades` | List Dockerfile path scopes that enforce a package upgrade policy. Set `includeTargeted: true` in a scope to include package-specific updates. |
+| `dockerfileAptRetainedArchives` | List Dockerfile path globs for builds where APT retains downloaded package archives in its default location. |
 | `terraformS3VersioningRequired` | Set to `true` when the repository requires S3 object versioning for recovery. Reports explicit inline disablement and `Suspended` or `Disabled` declarations linked to a bucket in the same Terraform module. Buckets whose versioning setting is omitted, dynamic, or managed outside the module remain unresolved. |
 | `djangoRestFrameworkDefaultThrottling` | Set to `true` when the project requires default throttling in its Django REST framework settings. Checks final literal `REST_FRAMEWORK` declarations for default classes and matching rates for built-in user and anonymous scopes. |
 | `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
+| `aiSdkAttribution` | Select source path globs and required attribution checks. Supported checks are `openAiResponsesSafetyIdentifier` and `anthropicMessagesUserId`. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
 | `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
 | `semgrepConfig` | Path to a local Semgrep Community Edition rule file with unique IDs. AutoReview checks reporting fields on unversioned search and taint rules before invoking `semgrep` on `PATH`. |
@@ -779,6 +781,12 @@ covering the default cache path keeps that path out of the layer. APK's
 `--no-cache` and `--cache=no` options prevent that invocation from leaving
 indexes on the image filesystem. Configured cache directories and unsupported
 shell commands require separate evidence.
+
+Zypper download-only installs can leave package archives independently of
+repository metadata. Basic `zypper clean` clears package archives and
+`zypper clean --all` also clears metadata. Select Dockerfiles that retain APT
+archives with `dockerfileAptRetainedArchives`. This check keeps APT package
+lists separate from the archive directory that `apt-get clean` clears.
 
 The security check flags
 credential-like `ARG` and `ENV` names, such as `DB_PASSWORD` or `API_KEY`, and

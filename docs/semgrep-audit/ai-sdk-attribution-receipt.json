@@ -1,0 +1,859 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "compared_source_base": "6f28e110a166308bdb9f32f025ebf4a6de6a4ebe",
+  "detector_commit": "5c084d0330c44c0b40ef9ea695fad9fb7c917504",
+  "cli_sha256": "76ac7988ce874b5850f1d79d0b0609dd12e047cf1506203f08ee723214e6a767",
+  "mappings": [
+    {
+      "upstream_path": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-javascript.yaml",
+      "upstream_id": "openai-missing-safety-identifier-javascript",
+      "proposed_native_id": "openai-responses-safety-identifier-required",
+      "definition_sha256": "9336b0bd909a949daedfcb1fb43bc61b72153d94113ba14831e22738ad1622bf",
+      "fixture_path": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-javascript.js",
+      "fixture_sha256": "1137ff3f043779c4755220582638949a7deb5a1a643bdddbf8201af2d6c11db2",
+      "replay_path": "production/pinned/openai-missing-safety-identifier-javascript.js",
+      "upstream_positive": 6,
+      "upstream_clean": 12
+    },
+    {
+      "upstream_path": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-python.yaml",
+      "upstream_id": "openai-missing-safety-identifier-python",
+      "proposed_native_id": "openai-responses-safety-identifier-required",
+      "definition_sha256": "3c47f4adfe38f8d838e706286a87d9ed19f8cd44e6c56e436427840d97a78fed",
+      "fixture_path": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-python.py",
+      "fixture_sha256": "3602eb69352ba438d3c9c6c32afc9947df0eb72a05abd861b1fa006096f125ff",
+      "replay_path": "production/pinned/openai-missing-safety-identifier-python.py",
+      "upstream_positive": 6,
+      "upstream_clean": 12
+    },
+    {
+      "upstream_path": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-javascript.yaml",
+      "upstream_id": "anthropic-missing-metadata-user-id-javascript",
+      "proposed_native_id": "anthropic-messages-user-id-required",
+      "definition_sha256": "f7dbc1d0f075351bbe9f06835ef9eac483dd8991d8a65f76665c0236b319453d",
+      "fixture_path": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-javascript.js",
+      "fixture_sha256": "941d774838f7accd9f8c26297e6970ead8264f7ff303f0df58447186ddebf6d7",
+      "replay_path": "production/pinned/anthropic-missing-metadata-user-id-javascript.js",
+      "upstream_positive": 6,
+      "upstream_clean": 13
+    },
+    {
+      "upstream_path": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-python.yaml",
+      "upstream_id": "anthropic-missing-metadata-user-id-python",
+      "proposed_native_id": "anthropic-messages-user-id-required",
+      "definition_sha256": "290cdca8842d037aa8a426197bf75f175c76c71cb646707527cd99a30db20394",
+      "fixture_path": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-python.py",
+      "fixture_sha256": "2394d2a5dfa37f6b978481b88db563a0f43fb43a135062d2eaadfd22b285b549",
+      "replay_path": "production/pinned/anthropic-missing-metadata-user-id-python.py",
+      "upstream_positive": 6,
+      "upstream_clean": 13
+    },
+    {
+      "upstream_path": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-javascript.yaml",
+      "upstream_id": "openai-missing-user-parameter-javascript",
+      "proposed_native_id": null,
+      "definition_sha256": "538b7c36baa20251c1fd0a9eb6184f964428606fcdfa170d11a8ac3d273a5bb5",
+      "fixture_path": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-javascript.js",
+      "fixture_sha256": "051e8f47d2335c86b939225f0dd9771bddfb7e66ae61c986bc987e4c21bb525b",
+      "replay_path": "production/pinned/openai-missing-user-parameter-javascript.js",
+      "upstream_positive": 7,
+      "upstream_clean": 13
+    },
+    {
+      "upstream_path": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-python.yaml",
+      "upstream_id": "openai-missing-user-parameter-python",
+      "proposed_native_id": null,
+      "definition_sha256": "087465c4c0bc6b39452e9137bdfd0c7c2e5165675e9169c66bcd2e0dbd5e4076",
+      "fixture_path": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-python.py",
+      "fixture_sha256": "a88f32ee0d16ed66e3dcf47453b14985df8ccbfae174cff033a1746fc343093b",
+      "replay_path": "production/pinned/openai-missing-user-parameter-python.py",
+      "upstream_positive": 6,
+      "upstream_clean": 12
+    }
+  ],
+  "controls": [
+    {
+      "path": "production/anthropic.js",
+      "sha256": "3ffc79ab27a2ef7d11566f40358d3aee7f679a2accda797677e30e3aec3db209",
+      "expectation_markers": {
+        "anthropic-messages-user-id-required": [
+          9,
+          10,
+          11,
+          12
+        ],
+        "anthropic-messages-missing-max-tokens": [
+          20
+        ]
+      }
+    },
+    {
+      "path": "production/anthropic_requests.py",
+      "sha256": "cef0b6c5eb27d471a1895429f628766bde53d679e0791b989a083544dd1040fa",
+      "expectation_markers": {
+        "anthropic-messages-user-id-required": [
+          9,
+          17,
+          28,
+          29,
+          30,
+          49
+        ],
+        "anthropic-messages-missing-max-tokens": [
+          41
+        ]
+      }
+    },
+    {
+      "path": "production/local_sdk/openai.py",
+      "sha256": "d8c4023900b07a4a6840766d304eb1f30d35756e4e1901963dcab140cfd42701",
+      "expectation_markers": {}
+    },
+    {
+      "path": "production/local_sdk/requests.py",
+      "sha256": "789f4cbb32dfbd1cf87b9432b7f37232cdb1c6ad0cf8feae7dd9147fd38f8477",
+      "expectation_markers": {}
+    },
+    {
+      "path": "production/openai.js",
+      "sha256": "120e1b553dfaa7a24fe806f31d3cce5df674ee30927f47bf0027adbb8863649b",
+      "expectation_markers": {
+        "openai-responses-safety-identifier-required": [
+          7,
+          8,
+          9,
+          11
+        ],
+        "openai-chat-completion-output-budget-required": [
+          23
+        ]
+      }
+    },
+    {
+      "path": "production/openai_requests.py",
+      "sha256": "5a8b7908027711155265841275e6388da7d6963df2a6ffb173a6e48f9137e2b0",
+      "expectation_markers": {
+        "openai-responses-safety-identifier-required": [
+          9,
+          14,
+          20,
+          21,
+          22,
+          23,
+          49
+        ],
+        "openai-chat-completion-output-budget-required": [
+          42
+        ]
+      }
+    },
+    {
+      "path": "services/cold_start_checks.js",
+      "sha256": "ba0f1871b15d0ca43246389b22b144c027f101ad604e83a08d65057af7d62bff",
+      "expectation_markers": {}
+    },
+    {
+      "path": "services/cold_start_checks.py",
+      "sha256": "e9529668e79f26c0dd4f189056b0d0f647e8f207c041cf7b3ebd76fbb98e0be8",
+      "expectation_markers": {}
+    }
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "9398a3199282385d0eaecbd816e59c38a4809031",
+      "policies": {},
+      "exact_native_hits": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "analysis_coverage": [],
+      "baseline_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "candidate_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      }
+    },
+    {
+      "case": "openAiResponsesSafetyIdentifier",
+      "fixture_commit": "a7b4abdca04e075351b273da05d7c43a0438bbf9",
+      "policies": {
+        "aiSdkAttribution": [
+          {
+            "paths": [
+              "production/**/*.py",
+              "production/**/*.js",
+              "production/**/*.ts"
+            ],
+            "checks": [
+              "openAiResponsesSafetyIdentifier"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-responses-safety-identifier-required": [
+            7,
+            8,
+            9,
+            11
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-responses-safety-identifier-required": [
+            9,
+            14,
+            20,
+            21,
+            22,
+            23,
+            49
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-javascript.js": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-python.py": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        }
+      },
+      "analysis_coverage": [],
+      "baseline_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "candidate_expectations": {
+        "production/pinned/openai-missing-safety-identifier-javascript.js": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-python.py": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-responses-safety-identifier-required": [
+            7,
+            8,
+            9,
+            11
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-responses-safety-identifier-required": [
+            9,
+            14,
+            20,
+            21,
+            22,
+            23,
+            49
+          ]
+        }
+      }
+    },
+    {
+      "case": "anthropicMessagesUserId",
+      "fixture_commit": "c3f2a32b8e67962a4ebfe6209ea114966acc3927",
+      "policies": {
+        "aiSdkAttribution": [
+          {
+            "paths": [
+              "production/**/*.py",
+              "production/**/*.js",
+              "production/**/*.ts"
+            ],
+            "checks": [
+              "anthropicMessagesUserId"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "production/anthropic.js": {
+          "anthropic-messages-user-id-required": [
+            9,
+            10,
+            11,
+            12
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-user-id-required": [
+            9,
+            17,
+            28,
+            29,
+            30,
+            49
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-javascript.js": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-python.py": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        }
+      },
+      "analysis_coverage": [],
+      "baseline_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "candidate_expectations": {
+        "production/pinned/anthropic-missing-metadata-user-id-javascript.js": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-python.py": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/anthropic.js": {
+          "anthropic-messages-user-id-required": [
+            9,
+            10,
+            11,
+            12
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-user-id-required": [
+            9,
+            17,
+            28,
+            29,
+            30,
+            49
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      }
+    },
+    {
+      "case": "both policies",
+      "fixture_commit": "6321865e1e4a8c3113e69df5b4d0cb0936d18e62",
+      "policies": {
+        "aiSdkAttribution": [
+          {
+            "paths": [
+              "production/**/*.py",
+              "production/**/*.js",
+              "production/**/*.ts"
+            ],
+            "checks": [
+              "openAiResponsesSafetyIdentifier",
+              "anthropicMessagesUserId"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "production/anthropic.js": {
+          "anthropic-messages-user-id-required": [
+            9,
+            10,
+            11,
+            12
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-user-id-required": [
+            9,
+            17,
+            28,
+            29,
+            30,
+            49
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-responses-safety-identifier-required": [
+            7,
+            8,
+            9,
+            11
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-responses-safety-identifier-required": [
+            9,
+            14,
+            20,
+            21,
+            22,
+            23,
+            49
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-javascript.js": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-python.py": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-javascript.js": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-python.py": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        }
+      },
+      "analysis_coverage": [],
+      "baseline_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "candidate_expectations": {
+        "production/pinned/openai-missing-safety-identifier-javascript.js": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-python.py": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-javascript.js": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-python.py": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/anthropic.js": {
+          "anthropic-messages-user-id-required": [
+            9,
+            10,
+            11,
+            12
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-user-id-required": [
+            9,
+            17,
+            28,
+            29,
+            30,
+            49
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-responses-safety-identifier-required": [
+            7,
+            8,
+            9,
+            11
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-responses-safety-identifier-required": [
+            9,
+            14,
+            20,
+            21,
+            22,
+            23,
+            49
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "bc7e04736c0f30f1083ccd2a28d3c2b5ed30b518",
+      "policies": {
+        "aiSdkAttribution": [
+          {
+            "paths": [
+              "unrelated/**/*"
+            ],
+            "checks": [
+              "openAiResponsesSafetyIdentifier",
+              "anthropicMessagesUserId"
+            ]
+          }
+        ]
+      },
+      "exact_native_hits": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "analysis_coverage": [],
+      "baseline_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      },
+      "candidate_expectations": {
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        }
+      }
+    },
+    {
+      "case": "both policies and existing budget probes",
+      "fixture_commit": "73d445273743dfed33c8837ad5164f76b178cd8c",
+      "policies": {
+        "aiSdkAttribution": [
+          {
+            "paths": [
+              "production/**/*.py",
+              "production/**/*.js",
+              "production/**/*.ts"
+            ],
+            "checks": [
+              "openAiResponsesSafetyIdentifier",
+              "anthropicMessagesUserId"
+            ]
+          }
+        ],
+        "openAiChatCompletionBudget": true
+      },
+      "exact_native_hits": {
+        "production/anthropic.js": {
+          "anthropic-messages-user-id-required": [
+            9,
+            10,
+            11,
+            12
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-user-id-required": [
+            9,
+            17,
+            28,
+            29,
+            30,
+            49
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-responses-safety-identifier-required": [
+            7,
+            8,
+            9,
+            11
+          ],
+          "openai-chat-completion-output-budget-required": [
+            23
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-responses-safety-identifier-required": [
+            9,
+            14,
+            20,
+            21,
+            22,
+            23,
+            49
+          ],
+          "openai-chat-completion-output-budget-required": [
+            42
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-javascript.js": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-python.py": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-javascript.js": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-python.py": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-user-parameter-javascript.js": {
+          "openai-chat-completion-output-budget-required": [
+            7,
+            13
+          ]
+        },
+        "production/pinned/openai-missing-user-parameter-python.py": {
+          "openai-chat-completion-output-budget-required": [
+            6,
+            12
+          ]
+        }
+      },
+      "analysis_coverage": [],
+      "baseline_expectations": {
+        "production/pinned/openai-missing-user-parameter-javascript.js": {
+          "openai-chat-completion-output-budget-required": [
+            7,
+            13
+          ]
+        },
+        "production/pinned/openai-missing-user-parameter-python.py": {
+          "openai-chat-completion-output-budget-required": [
+            6,
+            12
+          ]
+        },
+        "production/anthropic.js": {
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-chat-completion-output-budget-required": [
+            23
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-chat-completion-output-budget-required": [
+            42
+          ]
+        }
+      },
+      "candidate_expectations": {
+        "production/pinned/openai-missing-safety-identifier-javascript.js": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-safety-identifier-python.py": {
+          "openai-responses-safety-identifier-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-javascript.js": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/anthropic-missing-metadata-user-id-python.py": {
+          "anthropic-messages-user-id-required": [
+            6
+          ]
+        },
+        "production/pinned/openai-missing-user-parameter-javascript.js": {
+          "openai-chat-completion-output-budget-required": [
+            7,
+            13
+          ]
+        },
+        "production/pinned/openai-missing-user-parameter-python.py": {
+          "openai-chat-completion-output-budget-required": [
+            6,
+            12
+          ]
+        },
+        "production/anthropic.js": {
+          "anthropic-messages-user-id-required": [
+            9,
+            10,
+            11,
+            12
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            20
+          ]
+        },
+        "production/anthropic_requests.py": {
+          "anthropic-messages-user-id-required": [
+            9,
+            17,
+            28,
+            29,
+            30,
+            49
+          ],
+          "anthropic-messages-missing-max-tokens": [
+            41
+          ]
+        },
+        "production/openai.js": {
+          "openai-responses-safety-identifier-required": [
+            7,
+            8,
+            9,
+            11
+          ],
+          "openai-chat-completion-output-budget-required": [
+            23
+          ]
+        },
+        "production/openai_requests.py": {
+          "openai-responses-safety-identifier-required": [
+            9,
+            14,
+            20,
+            21,
+            22,
+            23,
+            49
+          ],
+          "openai-chat-completion-output-budget-required": [
+            42
+          ]
+        }
+      }
+    }
+  ],
+  "included_typescript": false
+}

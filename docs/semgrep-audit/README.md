@@ -858,3 +858,96 @@ The combined workspace run passed 2,157 offline tests and strict Clippy.
 Three live API tests were skipped and one existing historical test stayed
 ignored. The test-built CLI repeated the eight OCaml cases, the previous
 OCaml portability replay, and the five exact Kubernetes cases.
+
+### Azure Key Vault object policies
+
+The [Key Vault object replay](azure-key-vault-requirements-receipt.json)
+checks seven pinned definitions, including three that share native checks
+with independently replayed definitions. The scope selects secret content
+type, key or secret version expiration, and hardware-backed keys. Rotation
+intervals apply to future versions. Provider validation of date syntax and
+vault hardware tiers remains separate.
+
+### Dockerfile package archives
+
+The [archive replay](dockerfile-package-archives-receipt.json) distinguishes
+APT package lists, downloaded APT and Zypper archives, and Zypper repository
+metadata. Enable `dockerfileAptRetainedArchives` for paths where the APT
+configuration retains downloads. A clean operation must follow the final
+producer in the same successful layer. A mount covering the archive
+directory supplies an independent clean control.
+
+The combined workspace run passed 2,157 offline tests and strict Clippy.
+Three live API checks were skipped and an existing historical test was
+ignored. The test-built CLI replayed the Key Vault policy cases, the
+archive cases and the previous Dockerfile controls.
+
+### AI SDK request attribution
+
+Select the files that originate end-user requests under
+`artifactChecks.aiSdkAttribution`. The [request replay](ai-sdk-attribution-receipt.json)
+checks OpenAI Responses `safety_identifier` and Anthropic Messages
+`metadata.user_id` with independent policy controls.
+
+```yaml
+artifactChecks:
+  aiSdkAttribution:
+    - paths: ["services/end_user/**/*.py", "services/end_user/**/*.ts"]
+      checks: [openAiResponsesSafetyIdentifier, anthropicMessagesUserId]
+```
+
+Native findings require a resolved SDK client and a missing, null, or blank
+attribution field. Unknown object spreads, custom endpoints and unrelated
+receivers stay quiet. Runtime identifier stability and privacy require
+separate evidence. OpenAI documents the optional legacy `user` field and
+the distinct roles of the safety identifier and cache key.
+
+The integrated workspace run passed 2,157 offline tests and strict Clippy.
+Three live API tests were skipped and one existing historical test stayed
+ignored. All six exact Python and JavaScript cases passed without a coverage
+issue. Supplemental TypeScript cases passed their exact assertions and
+recorded the separate typed-promise analyzer limitation for bare fixtures.
+
+### Google Cloud storage protection
+
+The [storage protection replay](gcp-storage-protection-receipt.json) checks
+five pinned definitions. Select the relevant resources under
+`artifactChecks.terraformPolicies.gcpStorageProtection`.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    gcpStorageProtection:
+      - paths: ["infra/production/*.tf"]
+        checks: [bootDiskCustomerKey, computeDiskCustomerKey, bigtableClusterKmsKey, kmsPreventDestroy, bucketUniformAccess]
+```
+
+The disk checks distinguish source disks and resource-specific key attributes.
+Bigtable checks each declared cluster. The Terraform lifecycle check establishes
+the local deletion guard, and uniform access checks the bucket declaration.
+
+### Azure Web and Function App access
+
+The [App Service access replay](azure-app-access-receipt.json) checks platform
+authentication, system-assigned managed identity, client certificate modes,
+and literal universal CORS origins in current and legacy AzureRM resources.
+The checks use `artifactChecks.terraformPolicies.azureAppServiceRequirements`.
+An app can have platform authentication enabled while its request policy
+continues to allow anonymous traffic.
+
+### .NET structured logging and pipe values
+
+The [.NET API replay](dotnet-api-correctness-receipt.json) compares four
+pinned definitions with typed controls. Structured logging resolves the
+supported Microsoft logging calls and typed Serilog and NLog bindings.
+The RegionInfo check follows stable local streams through synchronous
+named and anonymous pipe writes. Use an explicit culture name or region
+property according to the wire contract. TLS guidance distinguishes a
+requested trust-list flag from effective advertisement on the deployment
+platform.
+
+The integrated detector run passed 2,159 offline workspace tests and strict
+Clippy. Three live API tests were skipped and the existing historical replay
+stayed ignored. The test-built CLI verified 14 scoped Google Cloud hits, 16
+scoped Azure access hits, independent clean and policy-off controls, the
+.NET exact lines, and the App Service and Dockerfile regression suites.

@@ -14,6 +14,7 @@ mod azure_access;
 mod azure_app_service;
 mod azure_data;
 mod azure_deployment_policy;
+mod azure_key_vault_policy;
 mod azure_security_notifications;
 mod azure_exposure;
 mod azure_waf;
@@ -23,6 +24,7 @@ mod gcp_exposure;
 mod gcp_hardening;
 mod gcp_compute_policy;
 mod gcp_service_configuration;
+mod gcp_storage_protection;
 mod gcp_iam;
 mod gcp_network;
 mod gke_operations_policy;
@@ -75,6 +77,7 @@ pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
 pub(super) use gcp_service_configuration::RULE as GCP_SERVICE_CONFIGURATION;
+pub(super) use gcp_storage_protection::RULE as GCP_STORAGE_PROTECTION;
 pub(super) use aws_s3_versioning::S3_VERSIONING_NOT_ENABLED;
 pub(super) use aws_security::{
     API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN, S3_BUCKET_PUBLIC_ACL,
@@ -91,6 +94,7 @@ pub(super) use azure_data::{
     AZURE_REDIS_CLEARTEXT,
 };
 pub(super) use azure_deployment_policy::RULE as AZURE_DEPLOYMENT_REQUIREMENTS;
+pub(super) use azure_key_vault_policy::RULE as AZURE_KEY_VAULT_REQUIREMENTS;
 pub(super) use azure_security_notifications::RULE as AZURE_SECURITY_NOTIFICATIONS;
 pub(super) use azure_exposure::{
     AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
