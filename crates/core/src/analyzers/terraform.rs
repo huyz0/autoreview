@@ -118,7 +118,8 @@ pub(super) use lambda_permissions::{
 pub(super) use log_subscriptions::LOG_SUBSCRIPTION_PERMISSION_ORDER;
 pub(super) use resource_policy::{
     AWS_LOAD_BALANCER_DELETION_PROTECTION, AWS_RDS_MULTI_AZ, AZURE_DEFENDER_STANDARD_PRICING,
-    AZURE_EXPLICIT_TLS_MINIMUM, AZURE_OBSOLETE_TLS_MINIMUM, DATABASE_BACKUPS,
+    AZURE_EXPLICIT_TLS_MINIMUM, AZURE_OBSOLETE_TLS_MINIMUM, AZURE_PRIVATE_ENDPOINTS,
+    DATABASE_BACKUPS,
     EXPLICIT_ENCRYPTION_KEY, GCP_BUCKET_VERSIONING, GCP_LOGGING,
 };
 
@@ -257,6 +258,7 @@ pub fn run_with_config(
                     review.findings.extend(active_policies.inspect(path, &syntax, &kind, &resource));
                     review.findings.extend(active_policies.inspect_key_reference(path, &syntax, &kind, &resource));
                     review.findings.extend(active_policies.inspect_gcp_logging(path, &syntax, &kind, &resource));
+                    review.findings.extend(active_policies.inspect_azure_private_endpoints(path, &syntax, &kind, &resource));
                     if security {
                         review.findings.extend(active_policies.inspect_azure_minimum_tls(path, &syntax, &kind, &resource));
                     }

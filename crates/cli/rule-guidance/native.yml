@@ -2068,3 +2068,7 @@ terraform-azure-explicit-tls-minimum-required: >-
 dockerfile-yum-cache-retained: >-
   Clear YUM caches after the final cache-producing operation in the same RUN
   with yum clean all, or mount the effective cache directory as a build cache.
+
+terraform-azure-private-endpoint-policy: >-
+  Disable the public endpoint in the indicated resource setting. Provision
+  private connectivity and DNS for clients that require access.

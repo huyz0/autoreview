@@ -86,6 +86,8 @@ pub struct TerraformPolicies {
     pub gcp_logging: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_explicit_minimum_tls: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_private_endpoints: Vec<TerraformResourcePolicyScope>,
 }
 
 impl TerraformPolicies {
@@ -99,6 +101,7 @@ impl TerraformPolicies {
             && self.database_backups.is_empty()
             && self.gcp_logging.is_empty()
             && self.azure_explicit_minimum_tls.is_empty()
+            && self.azure_private_endpoints.is_empty()
     }
 }
 
