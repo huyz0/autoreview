@@ -1,0 +1,29 @@
+id: go-discarded-atoi-error
+language: Go
+category: correctness
+severity: warning
+semantic: true
+message: This conversion discards strconv.Atoi's error. Even a digits-only input can overflow int. Check the error before using the converted number.
+metadata:
+  references:
+    - https://github.com/apache/iceberg-go/commit/287c5a83dcd0b833e687650815fac7148cde4812
+    - https://pkg.go.dev/strconv#Atoi
+rule:
+  all:
+    - any:
+        - pattern: $RESULT, _ := strconv.Atoi($INPUT)
+        - pattern: $RESULT, _ = strconv.Atoi($INPUT)
+    - inside:
+        kind: source_file
+        stopBy: end
+        has:
+          kind: import_spec
+          stopBy: end
+          regex: '^"strconv"$'
+constraints:
+  INPUT:
+    not:
+      kind: interpreted_string_literal
+note: >-
+  Treat an invalid or overflowing number as a parse error, or explicitly choose a fallback.
+  Review whether an earlier validation already proves both syntax and range.

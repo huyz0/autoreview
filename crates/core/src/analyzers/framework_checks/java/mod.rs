@@ -7,6 +7,7 @@ mod constructor;
 mod digest;
 mod executor_shutdown;
 mod expression_evaluators;
+mod fixed_size_list;
 mod hibernate;
 mod hierarchy;
 mod jca;
@@ -60,6 +61,7 @@ pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
     &expression_evaluators::SCRIPT_RULE,
     &expression_evaluators::EL_RULE,
 ];
+pub(super) use fixed_size_list::RULE as FIXED_SIZE_LIST_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
 pub(super) use jca::FIXED_PARAMETER_RULES;
@@ -120,6 +122,9 @@ pub(super) fn run_with_cookie_names(
         let java = Java::new(path, &source, &tree);
         findings.extend(conditions::findings(&java));
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
+        if source.contains("asList") {
+            findings.extend(fixed_size_list::findings(&java, types));
+        }
         if source.contains("org.apache.http") {
             findings.extend(apache::findings(&java, types));
         }

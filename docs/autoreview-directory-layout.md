@@ -188,7 +188,7 @@ constructed regression case. Keep the two groups separate when interpreting
 scores; a small labelled sample does not establish population-wide accuracy.
 
 Replay supports built-in pattern, dataflow, and complexity rules, as well
-as the within-file `duplicate-code-block` check. Use `ast-grep`,
+as the `duplicate-code-block` and `duplicate-code-block-normalized` checks. Use `ast-grep`,
 `autoreview-dataflow`, `autoreview-complexity`, or `autoreview-duplication`
 as the tool name. Install ast-grep for pattern cases. A mismatch makes the
 command exit nonzero after printing the results.

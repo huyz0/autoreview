@@ -397,6 +397,9 @@ java-new-nullable-return-breaks-caller: >-
   If a lookup now returns null for a missing account, update callers to handle that case
   before dereferencing. If missing data is a caller error, preserve the non-null
   boundary by reporting the failure in the lookup.
+java-structural-mutation-of-arrays-as-list: >-
+  Wrap Arrays.asList in a new ArrayList before removing or adding elements.
+  Use set when replacing an existing element and the fixed-size backing view is intentional.
 java-otel-discarded-current-scope: >-
   Wrap synchronous work that needs a span current in try (Scope scope =
   span.makeCurrent()) { ... }. Closing the scope restores the context for the previous

@@ -378,3 +378,39 @@ http-shutdown-with-canceled-context:
                 context: 'func f($SERVER *http.Server) {}'
                 selector: parameter_declaration
   languages: {Go: {}}
+
+locale-compare-exact-magnitude:
+  category: correctness
+  severity: warning
+  message: String.localeCompare specifies the result's sign. Compare with zero to determine the order.
+  metadata:
+    references:
+      - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/localeCompare#return_value
+      - https://github.com/layola13/tsgosa/commit/5b477de6120d605d44c8966998cfc77777a40230
+  rule:
+    any:
+      - pattern: $TEXT.localeCompare($$$ARGS) === 1
+      - pattern: 1 === $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) !== 1
+      - pattern: 1 !== $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) == 1
+      - pattern: 1 == $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) != 1
+      - pattern: 1 != $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) === -1
+      - pattern: -1 === $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) !== -1
+      - pattern: -1 !== $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) == -1
+      - pattern: -1 == $TEXT.localeCompare($$$ARGS)
+      - pattern: $TEXT.localeCompare($$$ARGS) != -1
+      - pattern: -1 != $TEXT.localeCompare($$$ARGS)
+  constraints:
+    TEXT:
+      any:
+        - kind: string
+        - kind: template_string
+  note: >-
+    Use greater than zero for text that sorts after the comparison string and less than
+    zero for text that sorts before it. Equality with zero remains valid.
+  languages: {JavaScript: {}, TypeScript: {}}

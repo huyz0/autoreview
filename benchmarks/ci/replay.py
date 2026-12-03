@@ -21,7 +21,7 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 PINNED_MANIFESTS = {
     "azure-iot-matches", "checkout-promise", "cilium-swallowed-error",
     "dart-code-promise-executor", "go-tools", "home-assistant-blocking-bridge",
-    "iceberg-go", "jplag-trim", "kubestellar-promise-executor",
+    "iceberg-atoi-overflow", "iceberg-go", "jplag-trim", "knightlauncher-fixed-size-list", "kubestellar-promise-executor",
     "llm-bridge-tls-verification", "mattermost-cross-file-error", "mybatis-camunda-records", "neko-cookie-catch",
     "niverwizard-msw-delay", "nokia-helm-cancellation", "npm-package-pg-pool", "react-listener-json-schema",
     "react-listener-streammanager", "redicloud-coroutines",

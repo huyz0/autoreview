@@ -105,6 +105,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::RANGE_ASSERT_RULE,
         &java::SPRING_RULE,
         &java::HIBERNATE_RULE,
+        &java::FIXED_SIZE_LIST_RULE,
         &java::SPEL_RULE,
         &java::XML_FACTORY_RULE,
         &java::LEGACY_PROTOCOLS_RULE,

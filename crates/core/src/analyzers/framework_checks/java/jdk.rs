@@ -132,6 +132,18 @@ pub(super) fn standard_receiver<'tree>(
     receiver: Node<'tree>,
     qualified: &str,
 ) -> bool {
+    standard_receiver_with_imports(java, types, receiver, qualified, false)
+}
+
+/// The caller may accept extra wildcard imports when a competing type would
+/// make a use of the known JDK class ambiguous and therefore fail compilation.
+pub(super) fn standard_receiver_with_imports<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    receiver: Node<'tree>,
+    qualified: &str,
+    allow_competing_wildcards: bool,
+) -> bool {
     let (package, short) = qualified.rsplit_once('.').expect("fully qualified type");
     let name = java.text(receiver);
     let qualifier = if name == qualified {
@@ -199,10 +211,8 @@ pub(super) fn standard_receiver<'tree>(
         return types.canonical(nearest, qualifier).is_none();
     }
     let canonical = types.canonical(nearest, short);
-    let expected_wildcards = java
-        .wildcards
-        .iter()
-        .all(|registered| *registered == package);
+    let expected_wildcards = allow_competing_wildcards
+        || java.wildcards.iter().all(|registered| *registered == package);
     match canonical.as_deref() {
         Some(resolved) => {
             resolved == qualified
