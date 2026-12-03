@@ -740,6 +740,11 @@ artifactChecks:
   dependabotMinimumCooldownDays: 7
 ```
 
+The integrated source `3d921d5ebc1ae95425ec9b5659d7d04d28739ca4` passed
+2,145 offline tests, strict workspace Clippy, and 22 exact static replay cases
+with the test-built CLI. The replay verifies thresholds three and seven,
+including policy-off, unmatched workflow scopes, and invalid values.
+
 ### Azure security notifications
 
 The [Azure notifications replay](azure-security-notifications-receipt.json)
@@ -749,3 +754,7 @@ AzureRM SQL administrator field spellings are recognized. A disabled
 SQL policy reports once when several selected checks apply, and an omitted
 disabled-category set follows the provider's empty-set behavior on creation.
 The older Defender contact resource leaves severity selection external.
+
+The integrated source `9ba045fc64d261820a7635d3b201475596ebdeef` passed
+2,157 offline tests and strict workspace Clippy. The test-built CLI replayed
+the Azure policies and all 22 GitHub declaration cases.
