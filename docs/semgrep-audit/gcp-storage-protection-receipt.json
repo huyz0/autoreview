@@ -1,0 +1,210 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "b47ffb59cb2cabb774b7087d77142f60d4f82ef3",
+  "cli_sha256": "ebe4553873af0dbeea5f3a2c34e06364e099ace724366e18dd5613fd3595eaf3",
+  "native_rule_id": "terraform-gcp-storage-protection-policy",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "gcp-compute-boot-disk-encryption",
+      "upstream_path": "terraform/gcp/security/gcp-compute-boot-disk-encryption.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-compute-boot-disk-encryption.yaml",
+      "definition_sha256": "1b9cfb56d9fcf6cb06573eddefd182e8f61743b4ad642cb48b67d8d5cb5bea8f",
+      "fixture_sha256": "d9467ddd23c74c7437f6d726c4d88aba00b7acbb3e0fabe85acf728b925137f8",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        11,
+        21
+      ],
+      "snapshot_path": "prod/gcp-compute-boot-disk-encryption.tf"
+    },
+    {
+      "upstream_id": "gcp-compute-disk-encryption",
+      "upstream_path": "terraform/gcp/security/gcp-compute-disk-encryption.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-compute-disk-encryption.yaml",
+      "definition_sha256": "6499b6f90de6fcece3727c4ec4cb211f45f9e0070e5cff4481e1f8460f9d03a2",
+      "fixture_sha256": "a4a2d5531ed42dc74ed64c25ae6ab62fbdbbadbffd71cbeef0d64ae3d8a96ba0",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        12,
+        24
+      ],
+      "snapshot_path": "prod/gcp-compute-disk-encryption.tf"
+    },
+    {
+      "upstream_id": "gcp-kms-prevent-destroy",
+      "upstream_path": "terraform/gcp/security/gcp-kms-prevent-destroy.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-kms-prevent-destroy.yaml",
+      "definition_sha256": "bb2b316b290217bb799849bb9e1368fdc1ec272e8a2a61042cf2a00824a13ed9",
+      "fixture_sha256": "ae846e7b493e5785e2f284b294cad626e9ef17dba68dc7c62e40dd68c599fcb5",
+      "pinned_positive_resources": [
+        14,
+        26
+      ],
+      "pinned_clean_resources": [
+        2
+      ],
+      "snapshot_path": "prod/gcp-kms-prevent-destroy.tf"
+    },
+    {
+      "upstream_id": "gcp-storage-bucket-uniform-access",
+      "upstream_path": "terraform/gcp/security/gcp-storage-bucket-uniform-access.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-storage-bucket-uniform-access.yaml",
+      "definition_sha256": "5b7a3d6fd5a230de553311d3d9404798c31fd2843ec3c658db54684340771c52",
+      "fixture_sha256": "a2d8554d3a659c93bc318875ad017a5687f0fb597743b80b52382d3a217d7242",
+      "pinned_positive_resources": [
+        10,
+        17
+      ],
+      "pinned_clean_resources": [
+        2
+      ],
+      "snapshot_path": "prod/gcp-storage-bucket-uniform-access.tf"
+    },
+    {
+      "upstream_id": "gcp-bigtable-instance-encrypted-with-cmk",
+      "upstream_path": "terraform/gcp/security/gcp-bigtable-instance-encrypted-with-cmk.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-bigtable-instance-encrypted-with-cmk.yaml",
+      "definition_sha256": "caf506fb9deba6e480ce61aef44492d1a555859ce356d4a0d5f07a2e89f27c32",
+      "fixture_sha256": "01855a3aa31ab0e9a37e9cb999fa58602e77e14a93710ee9bcd4eb0e26240dd1",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        19
+      ],
+      "snapshot_path": "prod/gcp-bigtable-instance-encrypted-with-cmk.tf"
+    }
+  ],
+  "supplementary_controls": {
+    "prod/controls/compute-boot-disks.tf": [
+      10
+    ],
+    "prod/controls/zonal-disks.tf": [
+      10,
+      17
+    ],
+    "prod/controls/regional-disks.tf": [
+      3
+    ],
+    "prod/controls/kms-lifecycle.tf": [
+      8
+    ],
+    "prod/controls/bucket-uniform-access.tf": [
+      8
+    ],
+    "prod/controls/bigtable-replication.tf": [
+      14
+    ]
+  },
+  "fixture_semantics": [
+    "The boot-disk pin omits both initialization and an existing disk source. Current examples distinguish a newly initialized boot disk from a separately managed attached disk, whose encryption is outside this declaration.",
+    "The disk checks accept declared raw and RSA-wrapped CSEK or Cloud KMS key references. Regional disks use kms_key_name while zonal disks use kms_key_self_link. Diagnostics contain the setting only. The source image key authorizes access to the image, and the destination uses its own declaration.",
+    "Bigtable checks every typed literal cluster for a CMEK declaration. Key IAM, regional validity and deployed key state require separate evidence.",
+    "Uniform access follows the declared bucket setting. The Terraform KMS lifecycle guard applies while the resource remains in configuration. External storage policies, IAM and deletion through other interfaces are outside these checks."
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "ee488e07d5f2dcedac0d1d69835fa7498d2ec07d",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "b5cc0f29ed7a3cc35a013faf8dab4c25edd04f47",
+      "exact_native_hits": {
+        "prod/controls/bigtable-replication.tf": [
+          14
+        ],
+        "prod/controls/bucket-uniform-access.tf": [
+          8
+        ],
+        "prod/controls/compute-boot-disks.tf": [
+          10
+        ],
+        "prod/controls/kms-lifecycle.tf": [
+          8
+        ],
+        "prod/controls/regional-disks.tf": [
+          3
+        ],
+        "prod/controls/zonal-disks.tf": [
+          10,
+          17
+        ],
+        "prod/gcp-bigtable-instance-encrypted-with-cmk.tf": [
+          7
+        ],
+        "prod/gcp-compute-boot-disk-encryption.tf": [
+          3
+        ],
+        "prod/gcp-compute-disk-encryption.tf": [
+          3
+        ],
+        "prod/gcp-kms-prevent-destroy.tf": [
+          20,
+          26
+        ],
+        "prod/gcp-storage-bucket-uniform-access.tf": [
+          10,
+          20
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "3394500e1744e90419bbedc01879cb8143706c9e",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "1146a916f5269f8f0f8b582a3fba2c8539072ae4",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "64ffe2fe8daeb629a41195672b8437fd9f902973",
+      "exact_native_hits": {
+        "prod/controls/bigtable-replication.tf": [
+          14
+        ],
+        "prod/controls/bucket-uniform-access.tf": [
+          8
+        ],
+        "prod/controls/compute-boot-disks.tf": [
+          10
+        ],
+        "prod/controls/kms-lifecycle.tf": [
+          8
+        ],
+        "prod/controls/regional-disks.tf": [
+          3
+        ],
+        "prod/controls/zonal-disks.tf": [
+          10,
+          17
+        ],
+        "prod/gcp-bigtable-instance-encrypted-with-cmk.tf": [
+          7
+        ],
+        "prod/gcp-compute-boot-disk-encryption.tf": [
+          3
+        ],
+        "prod/gcp-compute-disk-encryption.tf": [
+          3
+        ],
+        "prod/gcp-kms-prevent-destroy.tf": [
+          20,
+          26
+        ],
+        "prod/gcp-storage-bucket-uniform-access.tf": [
+          10,
+          20
+        ]
+      }
+    }
+  ]
+}

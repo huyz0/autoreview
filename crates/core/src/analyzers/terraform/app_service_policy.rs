@@ -58,7 +58,7 @@ pub(super) fn inspect<'tree>(
             )
         }
         AzureAppServiceCheck::ManagedIdentity => (
-            missing_identity(source, resource)?,
+            missing_identity(source, resource, false)?,
             "identity.type",
             "Declare the managed identity required for this App Service resource.",
         ),
@@ -66,6 +66,16 @@ pub(super) fn inspect<'tree>(
             disabled_authentication(source, resource)?,
             "auth_settings / auth_settings_v2",
             "Enable the Azure App Service platform authentication feature.",
+        ),
+        AzureAppServiceCheck::SystemAssignedIdentity => (
+            missing_identity(source, resource, true)?,
+            "identity.type",
+            "Enable a system-assigned managed identity for this App Service resource.",
+        ),
+        AzureAppServiceCheck::RestrictedCorsOrigins => (
+            wildcard_origins(source, resource)?,
+            "site_config.cors.allowed_origins",
+            "Use explicit trusted origins for this App Service CORS configuration.",
         ),
     };
     Some(resource_finding(
@@ -106,8 +116,11 @@ fn certificate_requirement<'tree>(
     match source.field(resource.body, mode) {
         Some(field) => {
             let value = source.string(field.value)?;
-            matches!(value.as_str(), "Optional" | "OptionalInteractive" | "")
-                .then_some((field.site, mode))
+            matches!(
+                value.as_str(),
+                "Optional" | "OptionalInteractiveUser" | "OptionalInteractive" | ""
+            )
+            .then_some((field.site, mode))
         }
         None if !omitted_mode_requires_certificate && !source.has_field(resource.body, mode) => {
             Some((resource.name, mode))
@@ -116,15 +129,33 @@ fn certificate_requirement<'tree>(
     }
 }
 
-fn missing_identity<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> Option<Node<'tree>> {
+fn missing_identity<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    require_system_assigned: bool,
+) -> Option<Node<'tree>> {
     let Some(identity) = nested_body(source, resource.body, &["identity"])? else {
         return Some(resource.name);
     };
     match source.field(identity, "type") {
-        Some(field) if source.string(field.value).as_deref() == Some("None") => Some(field.site),
+        Some(field) => {
+            let kind = source.string(field.value)?;
+            (kind == "None" || (require_system_assigned && kind == "UserAssigned"))
+                .then_some(field.site)
+        }
         None if !source.has_field(identity, "type") => Some(resource.name),
         _ => None,
     }
+}
+
+fn wildcard_origins<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> Option<Node<'tree>> {
+    let cors = nested_body(source, resource.body, &["site_config", "cors"])??;
+    let origins = source.field(cors, "allowed_origins")?;
+    source
+        .literal_sequence(origins.value)?
+        .into_iter()
+        .any(|value| source.string(value).as_deref() == Some("*"))
+        .then_some(origins.site)
 }
 
 fn disabled_authentication<'tree>(
