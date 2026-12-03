@@ -660,6 +660,12 @@ typescript-json-cast-without-validation: >-
 express-request-to-module-loading: >-
   Map request parameters to a small set of approved modules. Use fixed imports
   for the entries and reject unknown keys before loading anything.
+express-request-to-sandbox-program: >-
+  Select a fixed program in application code and keep request values separate
+  from program text.
+express-request-to-vm2-program: >-
+  Use a fixed program in VMScript or run and keep request values in the
+  program's data context.
 react-url-input-to-link-href: >-
   Use a fixed URL scheme or parse the candidate URL and check its protocol
   against an explicit list before binding it to href.

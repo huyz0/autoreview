@@ -9,6 +9,7 @@ mod loading;
 mod node_filesystem;
 mod node_vm;
 mod redirects;
+mod third_party_vm;
 
 use std::collections::BTreeMap;
 
@@ -64,6 +65,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &RENDER,
         &redirects::RULE,
         &loading::RULE,
+        &third_party_vm::SANDBOX,
+        &third_party_vm::VM2,
         &redirects::nestjs::RULE,
         &body::RULE,
         &files::RULE,
@@ -113,6 +116,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         vm,
         automation,
         module_loading: source.contains("require"),
+        third_party_vm: third_party_vm::has_hint(source),
     };
     if !(nest_redirect
         || vm_xml
@@ -172,6 +176,7 @@ struct BoundChecks {
     vm: bool,
     automation: bool,
     module_loading: bool,
+    third_party_vm: bool,
 }
 
 impl BoundChecks {
@@ -182,6 +187,7 @@ impl BoundChecks {
             || self.vm
             || self.automation
             || self.module_loading
+            || self.third_party_vm
     }
 }
 
@@ -262,6 +268,9 @@ impl<'t> Review<'t, '_> {
         if checks.automation {
             modules.extend_from_slice(browser_automation::MODULES);
         }
+        if checks.third_party_vm {
+            modules.extend_from_slice(third_party_vm::MODULES);
+        }
         let writes = BindingWrites::new(root, &self.calls, &modules);
         let commonjs = checks
             .module_loading
@@ -324,6 +333,7 @@ impl<'t> Review<'t, '_> {
             && !checks.vm
             && !checks.automation
             && commonjs.is_none()
+            && !checks.third_party_vm
         {
             return Vec::new();
         }
@@ -346,6 +356,15 @@ impl<'t> Review<'t, '_> {
         }) {
             if checks.vm {
                 findings.extend(node_vm::express_finding(
+                    self,
+                    sink,
+                    &request,
+                    registrations,
+                    writes,
+                ));
+            }
+            if checks.third_party_vm {
+                findings.extend(third_party_vm::finding(
                     self,
                     sink,
                     &request,
