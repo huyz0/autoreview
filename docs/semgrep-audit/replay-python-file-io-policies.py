@@ -183,7 +183,13 @@ def main():
 
         encoding_hits = [
             [ENCODING, "encoding_pinned.py", line] for line in FIXTURES[0][3]
-        ] + [[ENCODING, "encoding_valid_nested_path.py", 5], [ENCODING, "encoding_path_default.py", 4]]
+        ] + [
+            [ENCODING, "encoding_valid_nested_path.py", 5],
+            [ENCODING, "encoding_path_default.py", 4],
+            # The read-only-write fixture also contains two text-mode opens.
+            [ENCODING, "write_pinned.py", 1],
+            [ENCODING, "write_pinned.py", 8],
+        ]
         write_hits = [
             [WRITE, "write_pinned.py", line] for line in FIXTURES[1][3]
         ] + [[WRITE, "write_valid_binary.py", 3]]
