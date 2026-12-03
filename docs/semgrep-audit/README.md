@@ -901,3 +901,9 @@ attribution field. Unknown object spreads, custom endpoints and unrelated
 receivers stay quiet. Runtime identifier stability and privacy require
 separate evidence. OpenAI documents the optional legacy `user` field and
 the distinct roles of the safety identifier and cache key.
+
+The integrated workspace run passed 2,157 offline tests and strict Clippy.
+Three live API tests were skipped and one existing historical test stayed
+ignored. All six exact Python and JavaScript cases passed without a coverage
+issue. Supplemental TypeScript cases passed their exact assertions and
+recorded the separate typed-promise analyzer limitation for bare fixtures.

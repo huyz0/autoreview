@@ -1,8 +1,8 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
   "compared_source_base": "6f28e110a166308bdb9f32f025ebf4a6de6a4ebe",
-  "detector_commit": "b040055840c2368e1b259e2c34ca7dcc36a0be5c",
-  "cli_sha256": "218237d55b7f3ebc98cad7b80819fbdd89fadc4d4fea68df58b6c0ae2f8a3532",
+  "detector_commit": "5c084d0330c44c0b40ef9ea695fad9fb7c917504",
+  "cli_sha256": "76ac7988ce874b5850f1d79d0b0609dd12e047cf1506203f08ee723214e6a767",
   "mappings": [
     {
       "upstream_path": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-javascript.yaml",
@@ -116,7 +116,7 @@
     },
     {
       "path": "production/openai.js",
-      "sha256": "17507a81cee2d523e70fd6d8ba77bddcdfdd077547bf731aec2bc63500f3f52b",
+      "sha256": "120e1b553dfaa7a24fe806f31d3cce5df674ee30927f47bf0027adbb8863649b",
       "expectation_markers": {
         "openai-responses-safety-identifier-required": [
           7,
@@ -161,7 +161,7 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "d65a68c08cf4cca97f4ae012c0fed33ac228c15f",
+      "fixture_commit": "9398a3199282385d0eaecbd816e59c38a4809031",
       "policies": {},
       "exact_native_hits": {
         "production/anthropic.js": {
@@ -203,7 +203,7 @@
     },
     {
       "case": "openAiResponsesSafetyIdentifier",
-      "fixture_commit": "50ff6c2e5ec2133059e3e1e460897bff6ea6188f",
+      "fixture_commit": "a7b4abdca04e075351b273da05d7c43a0438bbf9",
       "policies": {
         "aiSdkAttribution": [
           {
@@ -316,7 +316,7 @@
     },
     {
       "case": "anthropicMessagesUserId",
-      "fixture_commit": "8ba883a6fb87e3db3a27a5381f1ca316e498910a",
+      "fixture_commit": "c3f2a32b8e67962a4ebfe6209ea114966acc3927",
       "policies": {
         "aiSdkAttribution": [
           {
@@ -419,7 +419,7 @@
     },
     {
       "case": "both policies",
-      "fixture_commit": "cec7e5e4599845d2426d6b30ecd00fbbfbda6908",
+      "fixture_commit": "6321865e1e4a8c3113e69df5b4d0cb0936d18e62",
       "policies": {
         "aiSdkAttribution": [
           {
@@ -581,7 +581,7 @@
     },
     {
       "case": "nonmatching path",
-      "fixture_commit": "75eb5d0cda7a46c9a38d715e9a192364cc9be29b",
+      "fixture_commit": "bc7e04736c0f30f1083ccd2a28d3c2b5ed30b518",
       "policies": {
         "aiSdkAttribution": [
           {
@@ -635,7 +635,7 @@
     },
     {
       "case": "both policies and existing budget probes",
-      "fixture_commit": "e92a5f86963b9430a8f81c5fcc5cf546798764f2",
+      "fixture_commit": "73d445273743dfed33c8837ad5164f76b178cd8c",
       "policies": {
         "aiSdkAttribution": [
           {
