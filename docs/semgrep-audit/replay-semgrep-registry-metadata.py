@@ -145,7 +145,7 @@ def collect_fixture(repo, upstream, name, check, rule, anchors, adapt, scopes, u
     expected.setdefault(rule, {})[selected] = anchors
 
 
-def replay(args, repo, output, base, label, entries):
+def replay(args, repo, output, base, label, entries, native_ids=IDS):
     config = repo / ".autoreview" / "config.yaml"
     config.write_text(json.dumps({"artifactChecks": {"semgrepAuthoring": entries}}))
     git(repo, "add", "--all")
@@ -156,7 +156,7 @@ def replay(args, repo, output, base, label, entries):
         [args.cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--changed-lines", "--aspects", "correctness", "--report-json", report_path],
         cwd=repo, capture_output=True, check=True,
-        env=dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(IDS), XDG_CACHE_HOME=str(output / "cache")),
+        env=dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(native_ids), XDG_CACHE_HOME=str(output / "cache")),
     )
     report = json.loads(report_path.read_bytes())
     assert report["target"]["commits"]["head"] == head
@@ -164,7 +164,7 @@ def replay(args, repo, output, base, label, entries):
     hits = {}
     for finding in report["findings"]:
         rule = finding["source"].get("ruleId")
-        if rule in IDS:
+        if rule in native_ids:
             loc = finding["location"]
             hits.setdefault(rule, {}).setdefault(loc["path"], []).append(loc["range"]["startLine"])
     for paths in hits.values():
