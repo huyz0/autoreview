@@ -32,7 +32,7 @@ const HTTP_RELATIVE_REDIRECT: Rule = Rule {
     ..LEGACY_TLS
 };
 
-pub(super) const RULES: [&Rule; 2] = [&LEGACY_TLS, &LOST_HEADERS];
+pub(super) const RULES: [&Rule; 3] = [&LEGACY_TLS, &LOST_HEADERS, &HTTP_RELATIVE_REDIRECT];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut candidates = paths
@@ -126,6 +126,9 @@ fn listen_is_plain_http(arguments: &[&str]) -> bool {
     let Some(address) = arguments.first() else {
         return false;
     };
+    if address.starts_with("unix:") {
+        return false;
+    }
     let port_is_80 = *address == "80"
         || address
             .rsplit_once(':')
@@ -137,16 +140,15 @@ fn listen_is_plain_http(arguments: &[&str]) -> bool {
 }
 
 fn is_relative_redirect_rewrite(directive: &parser::Directive<'_>) -> bool {
-    if directive.name != "rewrite" || directive.arguments.len() < 3 {
+    if directive.name != "rewrite" {
         return false;
     }
-    let target = directive.arguments[1];
-    let flags = &directive.arguments[2..];
+    let [_, target, flag] = directive.arguments.as_slice() else {
+        return false;
+    };
     target.starts_with('/')
         && !target.starts_with("//")
-        && flags
-            .iter()
-            .any(|flag| matches!(*flag, "redirect" | "permanent"))
+        && matches!(*flag, "redirect" | "permanent")
 }
 
 #[derive(Clone, Copy)]

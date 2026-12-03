@@ -647,6 +647,12 @@ nginx-legacy-ssl-protocols: >-
 nginx-security-header-inheritance: >-
   Redeclare the intended security headers at the overriding level or enable
   add_header_inherit merge on supported nginx deployments.
+nginx-http-relative-redirect: >-
+  Redirect HTTP requests to an explicit HTTPS destination or upgrade them
+  at the HTTP listener before applying relative redirects.
+csharp-weak-randomness-for-cryptographic-key: >-
+  Fill cryptographic key buffers with RandomNumberGenerator or a
+  cryptographic key generation API.
 java-script-engine-injection: >-
   Keep evaluated script source fixed and pass runtime data through the script
   engine's Bindings or ScriptContext.

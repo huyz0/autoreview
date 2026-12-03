@@ -114,7 +114,7 @@ pub enum ArgumentShape {
 
 impl TaintSink {
     fn matches_call(&self, name: &str, site: Option<&CallSite>) -> bool {
-        self.call.matches(name)
+        matches_proven_call(&self.call, name, site)
             && self.required_keywords.iter().all(|(name, expected)| {
                 site.is_some_and(|site| {
                     site.named_arguments.iter().any(|arg| {
@@ -435,7 +435,7 @@ pub fn check_with_summaries(
 ) -> Vec<TaintHit> {
     let mut hits = Vec::new();
     visit_calls(spec, cfg, Inputs::Summaries(summaries), |call, facts| {
-        hits.extend(sink_arguments(spec, &call, None, facts).map(|arg| call.hit(arg)));
+        hits.extend(sink_arguments(spec, &call, call.site, facts).map(|arg| call.hit(arg)));
     });
     hits
 }

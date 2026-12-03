@@ -6,13 +6,53 @@ use super::text;
 
 pub(super) fn classify(call: Node<'_>, source: &[u8]) -> Option<ProvenCall> {
     let (receiver, method) = selector(call.child_by_field_name("function")?, source)?;
-    if children(call.child_by_field_name("arguments")?).count() != 1 {
-        return None;
-    }
+    let arity = children(call.child_by_field_name("arguments")?).count();
     match method {
-        "Get" if is_request_query(receiver, source) => Some(ProvenCall::GoHttpRequestQueryGet),
-        "Atoi" if is_package(receiver, source, "strconv") => Some(ProvenCall::GoStrconvAtoi),
+        "Get" if arity == 1 && is_request_query(receiver, source) => {
+            Some(ProvenCall::GoHttpRequestQueryGet)
+        }
+        "Atoi" if arity == 1 && is_package(receiver, source, "strconv") => {
+            Some(ProvenCall::GoStrconvAtoi)
+        }
+        "Query" | "QueryRow" | "Exec" if arity >= 1 && is_sql_connection(receiver, source) => {
+            Some(ProvenCall::GoDatabaseSqlQuery)
+        }
+        "QueryContext" | "QueryRowContext" | "ExecContext"
+            if arity >= 2 && is_sql_connection(receiver, source) =>
+        {
+            Some(ProvenCall::GoDatabaseSqlQueryContext)
+        }
         _ => None,
+    }
+}
+
+fn is_sql_connection(receiver: Node<'_>, source: &[u8]) -> bool {
+    if receiver.kind() != "identifier" {
+        return false;
+    }
+    let name = text(receiver, source);
+    let Some(mut function) = enclosing_function(receiver) else {
+        return false;
+    };
+    loop {
+        let Some(body) = function.child_by_field_name("body") else {
+            return false;
+        };
+        if binding_changed(body, name, source) {
+            return false;
+        }
+        if let Some(parameter) = function
+            .child_by_field_name("parameters")
+            .and_then(|params| {
+                children(params).find(|param| has_parameter_name(*param, name, source))
+            })
+        {
+            return has_pointer_type(parameter, source, "database/sql", &["DB", "Tx"]).is_some();
+        }
+        let Some(parent) = enclosing_function(function) else {
+            return false;
+        };
+        function = parent;
     }
 }
 
@@ -72,33 +112,32 @@ fn is_request_query(query: Node<'_>, source: &[u8]) -> bool {
         let name = text(request, source);
         let function = enclosing_function(request)?;
         let params = function.child_by_field_name("parameters")?;
-        let has_type = children(params).any(|parameter| request_parameter(parameter, name, source));
+        let has_type = children(params).any(|parameter| {
+            has_parameter_name(parameter, name, source)
+                && has_pointer_type(parameter, source, "net/http", &["Request"]).is_some()
+        });
         (has_type && !binding_changed(function.child_by_field_name("body")?, name, source))
             .then_some(())
     };
     prove().is_some()
 }
 
-fn request_parameter(parameter: Node<'_>, name: &str, source: &[u8]) -> bool {
-    let prove = || {
-        if !parameter
-            .children_by_field_name("name", &mut parameter.walk())
-            .any(|binding| text(binding, source) == name)
-        {
-            return None;
-        }
-        let pointer = parameter.child_by_field_name("type")?;
-        if pointer.kind() != "pointer_type" {
-            return None;
-        }
-        let ty = children(pointer).next()?;
-        let package = ty.child_by_field_name("package")?;
-        (ty.kind() == "qualified_type"
-            && text(ty.child_by_field_name("name")?, source) == "Request"
-            && imports(package, source, "net/http"))
-        .then_some(())
-    };
-    prove().is_some()
+fn has_parameter_name(parameter: Node<'_>, name: &str, source: &[u8]) -> bool {
+    parameter
+        .children_by_field_name("name", &mut parameter.walk())
+        .any(|binding| text(binding, source) == name)
+}
+
+fn has_pointer_type(parameter: Node<'_>, source: &[u8], path: &str, names: &[&str]) -> Option<()> {
+    let pointer = parameter.child_by_field_name("type")?;
+    if pointer.kind() != "pointer_type" {
+        return None;
+    }
+    let ty = children(pointer).next()?;
+    (ty.kind() == "qualified_type"
+        && names.contains(&text(ty.child_by_field_name("name")?, source))
+        && imports(ty.child_by_field_name("package")?, source, path))
+    .then_some(())
 }
 
 fn is_package(receiver: Node<'_>, source: &[u8], path: &str) -> bool {

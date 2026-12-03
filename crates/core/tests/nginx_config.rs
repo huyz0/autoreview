@@ -122,6 +122,10 @@ fn reports_only_relative_redirect_rewrites_in_explicit_plain_http_servers() {
     listen 80 ssl;
     location / { rewrite ^/(.*)$ /c/$1 redirect; }
   }
+  server {
+    listen unix:/tmp/example:80;
+    location / { rewrite ^/(.*)$ /c/$1 redirect; }
+  }
 }
 "#;
     let repo = init_repo(&[(path, source)]);

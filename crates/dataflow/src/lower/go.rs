@@ -497,7 +497,11 @@ fn lower_statement_inner(
                         return Some(text(value, source).to_string());
                     }
                     if value.kind() != "call_expression"
-                        || proven_calls::classify(value, source).is_none()
+                        || (proven_calls::classify(value, source).is_none()
+                            && !matches!(
+                                proven_calls::local_builder(value, source),
+                                Some((_, "String"))
+                            ))
                     {
                         return None;
                     }

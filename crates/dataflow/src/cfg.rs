@@ -118,6 +118,8 @@ pub(crate) struct NamedArgument {
 pub enum ProvenCall {
     GoHttpRequestQueryGet,
     GoStrconvAtoi,
+    GoDatabaseSqlQuery,
+    GoDatabaseSqlQueryContext,
 }
 
 /// Positional operands are separate from the flattened arguments used for taint.

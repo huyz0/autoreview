@@ -183,8 +183,21 @@ impl SinkYaml {
                 "invalid {language} argument name {name:?}"
             );
         }
+        let call = match self.pattern.proven_call.as_deref() {
+            Some("go-database-sql-query") => self.pattern.into_proven_call(
+                language,
+                "go-database-sql-query",
+                ProvenCall::GoDatabaseSqlQuery,
+            )?,
+            Some("go-database-sql-query-context") => self.pattern.into_proven_call(
+                language,
+                "go-database-sql-query-context",
+                ProvenCall::GoDatabaseSqlQueryContext,
+            )?,
+            _ => self.pattern.into_name_pattern()?,
+        };
         Ok(TaintSink {
-            call: self.pattern.into_name_pattern()?,
+            call,
             tainted_arg_positions: self.arg_positions,
             tainted_arg_keywords: self.arg_keywords,
             required_keywords: self.when_keywords,

@@ -14,11 +14,24 @@ import (
 func parameter(r *web.Request) string {
     return r.URL.Query().Get("id")
 }
+func build(r *web.Request) string {
+    var builder strings.Builder
+    id := r.URL.Query().Get("id")
+    builder.WriteString("select ")
+    builder.WriteString(id)
+    return builder.String()
+}
 func wrap(db *sql.DB, r *web.Request) {
     id := parameter(r)
     q := fmt.Sprintf("select %s", id)
     db.QueryContext(r.Context(), q) // finding
     db.QueryContext(r.Context(), "select $1", id)
+    query := build(r)
+    db.Exec(query) // finding
+}
+func transaction(tx *sql.Tx, r *web.Request) {
+    id := r.URL.Query().Get("id")
+    tx.ExecContext(r.Context(), id) // finding
 }
 func handler(db *sql.DB) web.HandlerFunc {
     return func(w web.ResponseWriter, r *web.Request) {
@@ -51,6 +64,13 @@ func local(db *sql.DB, r *localRequest) {
     id := r.URL.Query().Get("id")
     db.Exec(id)
 }
+type localDB struct{}
+func (localDB) Exec(string) {}
+func noQueryText(r *web.Request, local localDB, prepared *sql.Stmt) {
+    id := r.URL.Query().Get("id")
+    local.Exec(id)
+    prepared.Exec(id)
+}
 func replaced(db *sql.DB, r *web.Request, fixed *web.Request) {
     r = fixed
     id := r.URL.Query().Get("id")
@@ -81,7 +101,7 @@ func (customParser) Atoi(value string) (string, error) { return value, nil }
         .collect::<Vec<_>>();
     let mut actual = run_dataflow_check(repo.path(), &[path.into()], &[])
         .into_iter()
-        .filter(|finding| finding.source.rule_id.as_deref() == Some("go-sql-injection-taint"))
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("go-http-query-to-sql-text"))
         .map(|finding| finding.location.range.start_line)
         .collect::<Vec<_>>();
     actual.sort_unstable();
