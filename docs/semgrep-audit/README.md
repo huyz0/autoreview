@@ -332,3 +332,9 @@ nonmatching scopes, other resource types, and policy-off controls stayed
 quiet. The check treats explicit null as omission and leaves key ownership
 and effective deployed encryption to separate evidence.
 [Exact encryption-key replay](explicit-encryption-keys-receipt.json)
+
+The fourth checkpoint extends the explicit encryption-key policy to nested
+provider blocks. Exact static replay matched all ten omissions across eight
+pinned definitions. Bigtable remains partial when multiple cluster blocks are
+present. The same detector ID serves both direct arguments and nested blocks.
+[Exact nested encryption-key replay](nested-encryption-keys-receipt.json)
