@@ -21,6 +21,7 @@ fn extension_for_language(language: &str) -> &'static str {
         "Rust" => "rs",
         "Python" => "py",
         "Ruby" => "rb",
+        "Php" => "php",
         other => panic!("taint_rule_conformance doesn't know the fixture extension for language {other:?} — add it to extension_for_language"),
     }
 }
@@ -35,6 +36,7 @@ fn scan_filename_for_language(language: &str) -> &'static str {
         "Rust" => "main.rs",
         "Python" => "main.py",
         "Ruby" => "main.rb",
+        "Php" => "main.php",
         other => panic!("taint_rule_conformance doesn't know the scan filename for language {other:?} — add it to scan_filename_for_language"),
     }
 }

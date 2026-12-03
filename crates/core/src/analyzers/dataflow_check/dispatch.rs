@@ -150,6 +150,15 @@ impl DataflowReview<'_> {
                     return None;
                 }
             }
+            Language::Php => {
+                if !self
+                    .taint
+                    .iter()
+                    .any(|rule| Language::from_rule_name(&rule.language) == Some(language))
+                {
+                    return None;
+                }
+            }
             _ if profile.is_none() => return None,
             _ => {}
         }
@@ -202,6 +211,11 @@ impl DataflowReview<'_> {
             coverage.extend(issue);
             return Some((findings, coverage));
         }
+        if language == Language::Php {
+            let (findings, mut coverage) = super::php::run(path, content, tree, &self.taint);
+            coverage.extend(issue);
+            return Some((findings, coverage));
+        }
         let (extract, lower) = profile?;
         let lowered: Vec<_> = extract(tree)
             .into_iter()
@@ -214,7 +228,13 @@ impl DataflowReview<'_> {
             caches: &self.caches,
         };
         let mut findings = language_checks(&file, language, &lowered);
-        findings.extend(run_taint_rules(&file, language, tree, &lowered, &self.taint));
+        findings.extend(run_taint_rules(
+            &file,
+            language,
+            tree,
+            &lowered,
+            &self.taint,
+        ));
         if language == Language::Go && self.go_pre_1_22 {
             findings.extend(run_loopvar_checks(path, &lowered));
         }
