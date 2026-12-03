@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "bcd8619d34a4926a32f3cc414d680729ebced49a",
-  "cli_sha256": "b33cf004fb355a276d6faac9e11f8ec92204f13b1d09ec5c3be18f1668e10417",
+  "detector_commit": "9ba045fc64d261820a7635d3b201475596ebdeef",
+  "cli_sha256": "720855230d63d69d5df305a888a5d179dc944d6483f6f6cf11454dd923756c17",
   "native_rule_id": "terraform-azure-security-notifications-policy",
   "pinned_fixtures": [
     {
@@ -152,12 +152,12 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "cdd19c68a1624d83673bbc9a72aff27f53f1646f",
+      "fixture_commit": "4e1faa79f9910a4d3bf167a0d9e9e92f2b04e846",
       "exact_native_hits": {}
     },
     {
       "case": "matching path and resource",
-      "fixture_commit": "1eefc9d5f9ebf18936448c5f50d7eff0f5c7226c",
+      "fixture_commit": "c4f9d77281dab689cdaac1487be2ae55c6e42f5f",
       "exact_native_hits": {
         "prod/azure-securitcenter-email-alert.tf": [
           3
@@ -213,17 +213,17 @@
     },
     {
       "case": "nonmatching paths",
-      "fixture_commit": "b4d6fb6d6b7d54b0e4bd9cc67335af454b4a66fa",
+      "fixture_commit": "0ffe346031e1c846650c29ebd68dc1943796aa1e",
       "exact_native_hits": {}
     },
     {
       "case": "nonmatching resource",
-      "fixture_commit": "ffb77c22c7169f1256c93bac0c13c584d5321dde",
+      "fixture_commit": "bfeef3b4767af0b3ccbe69c9e8dc56b517330115",
       "exact_native_hits": {}
     },
     {
       "case": "inferred resource type",
-      "fixture_commit": "4e11bdb0b4bb4ea7496b20ab7f0d174d06a82b11",
+      "fixture_commit": "f7f4a44905beea18ff6e4411393b162a694358eb",
       "exact_native_hits": {
         "prod/azure-securitcenter-email-alert.tf": [
           3
