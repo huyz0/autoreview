@@ -1,0 +1,43 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "99cf5a3ed5bd65e1c4713906b0ba5275bbfa7a05",
+  "cli_sha256": "5efe344aff78844fd5a393a4ffe6ae43d271d6d6c8c93ecf6d1b60b21f424fb2",
+  "rule_id": "terraform-azure-app-service-logging-policy",
+  "upstream_paths": {
+    "prod/azure-appservice-detailed-errormessages-enabled.tf": "terraform/azure/security/appservice/azure-appservice-detailed-errormessages-enabled.tf",
+    "prod/azure-appservice-enabled-failed-request.tf": "terraform/azure/security/appservice/azure-appservice-enabled-failed-request.tf",
+    "prod/azure-appservice-http-logging-enabled.tf": "terraform/azure/security/appservice/azure-appservice-http-logging-enabled.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "c0be296524f20f3e5ebaa9616e0d25ee495ce39c",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "3f7ce2abc03a18227cad45c686e7e3e88678683c",
+      "exact_native_hits": {
+        "prod/azure-appservice-detailed-errormessages-enabled.tf": [
+          3,
+          60,
+          72
+        ],
+        "prod/azure-appservice-enabled-failed-request.tf": [
+          10,
+          17,
+          31
+        ],
+        "prod/azure-appservice-http-logging-enabled.tf": [
+          3,
+          37
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "f2885decd86bda41662f92155c90ebf547002629",
+      "exact_native_hits": {}
+    }
+  ]
+}

@@ -441,3 +441,22 @@ mappings remain partial.
 The nineteenth checkpoint makes `rules describe` show repository activation
 guidance for conditional framework rules. The catalog exposes the same
 `artifactChecks` setting used by the OpenAI replay.
+
+The twentieth checkpoint adds independently selectable Windows Azure App
+Service channels for detailed errors, failed requests, and HTTP access logs.
+Exact replay matched eight positives from three pinned definitions. Empty
+HTTP logging blocks leave both provider destinations disabled, which is
+recorded as a semantic difference.
+[Exact App Service logging replay](azure-app-service-logging-receipt.json)
+
+The twenty-first checkpoint adds an opt-in default Django REST framework
+throttling policy. The pinned file is replayed with its original bytes at
+a settings module path. The final assignment reports on line 16. The
+first, complete assignment is replayed separately as a clean control.
+[Exact DRF throttling replay](drf-default-throttling-receipt.json)
+
+The twenty-second checkpoint shares the Python SDK receiver model with
+the literal-loop check. It matches the pinned OpenAI request in a
+`while True` loop. The pinned break branch is also replayed as a separate
+reachable control. The ledger keeps Gemini and nested control flow partial.
+[Exact Python SDK loop replay](python-ai-loop-receipt.json)

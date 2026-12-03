@@ -1,7 +1,9 @@
 use autoreview_schema::{
-    artifact_config::{TerraformPolicies, TerraformResourcePolicyScope},
+    artifact_config::{AppServiceLoggingChannel, TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
+use std::collections::BTreeSet;
+
 use globset::GlobSet;
 use tree_sitter::Node;
 
@@ -102,6 +104,15 @@ pub(in crate::analyzers) const AZURE_PRIVATE_ENDPOINTS: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+pub(in crate::analyzers) const AZURE_APP_SERVICE_LOGGING: Rule = Rule {
+    id: "terraform-azure-app-service-logging-policy",
+    subcategory: "cloud.audit-logging",
+    title: "Repository policy requires an Azure App Service logging channel",
+    reference: "https://learn.microsoft.com/en-us/azure/app-service/troubleshoot-diagnostic-logs",
+    enabled_by: "artifactChecks.terraformPolicies.azureAppServiceLogging",
+    ..AWS_RDS_MULTI_AZ
+};
+
 struct ResourceScope {
     paths: GlobSet,
     resource_types: Vec<String>,
@@ -142,6 +153,7 @@ pub(super) struct Policies {
     gcp_logging: Vec<ResourceScope>,
     azure_explicit_minimum_tls: Vec<ResourceScope>,
     azure_private_endpoints: Vec<ResourceScope>,
+    azure_app_service_logging: Vec<(ResourceScope, Vec<AppServiceLoggingChannel>)>,
 }
 
 impl Policies {
@@ -187,6 +199,19 @@ impl Policies {
                 &AZURE_PRIVATE_ENDPOINTS,
                 coverage,
             ),
+            azure_app_service_logging: config
+                .azure_app_service_logging
+                .iter()
+                .map(|scope| {
+                    (
+                        ResourceScope {
+                            paths: matcher(&scope.paths, &AZURE_APP_SERVICE_LOGGING, coverage),
+                            resource_types: scope.resource_types.clone(),
+                        },
+                        scope.channels.clone(),
+                    )
+                })
+                .collect(),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -208,6 +233,7 @@ impl Policies {
             gcp_logging: &self.gcp_logging,
             azure_explicit_minimum_tls: &self.azure_explicit_minimum_tls,
             azure_private_endpoints: &self.azure_private_endpoints,
+            azure_app_service_logging: &self.azure_app_service_logging,
         }
     }
 }
@@ -223,6 +249,7 @@ pub(super) struct ActivePolicies<'policy> {
     gcp_logging: &'policy [ResourceScope],
     azure_explicit_minimum_tls: &'policy [ResourceScope],
     azure_private_endpoints: &'policy [ResourceScope],
+    azure_app_service_logging: &'policy [(ResourceScope, Vec<AppServiceLoggingChannel>)],
 }
 
 impl ActivePolicies<'_> {
@@ -261,6 +288,79 @@ impl ActivePolicies<'_> {
                 "Set {argument} to the encryption key reference required by repository policy."
             ),
         ))
+    }
+
+    pub(super) fn inspect_azure_app_service_logging(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+        findings: &mut Vec<AgentFinding>,
+    ) {
+        let legacy = match kind {
+            "azurerm_app_service" | "azurerm_app_service_slot" => true,
+            "azurerm_windows_web_app" | "azurerm_windows_web_app_slot" => false,
+            _ => return,
+        };
+        let channels: BTreeSet<_> = self
+            .azure_app_service_logging
+            .iter()
+            .filter(|(scope, _)| scope.matches(path, Some(kind)))
+            .flat_map(|(_, channels)| channels.iter().copied())
+            .collect();
+        if channels.is_empty() {
+            return;
+        }
+        if legacy
+            && nested_body(source, resource.body, &["site_config"]).is_some_and(|site| {
+                site.is_some_and(|body| source.has_field(body, "linux_fx_version"))
+            })
+        {
+            return;
+        }
+        let Some(logs) = nested_body(source, resource.body, &["logs"]) else {
+            return;
+        };
+        findings.extend(channels.into_iter().filter_map(|channel| {
+            let (setting, message) = match channel {
+                AppServiceLoggingChannel::DetailedErrors => (
+                    if legacy {
+                        "detailed_error_messages_enabled"
+                    } else {
+                        "detailed_error_messages"
+                    },
+                    "Enable detailed error logging for this App Service resource.",
+                ),
+                AppServiceLoggingChannel::FailedRequests => (
+                    if legacy {
+                        "failed_request_tracing_enabled"
+                    } else {
+                        "failed_request_tracing"
+                    },
+                    "Enable failed request tracing for this App Service resource.",
+                ),
+                AppServiceLoggingChannel::HttpAccess => (
+                    "http_logs",
+                    "Configure an HTTP access log destination for this App Service resource.",
+                ),
+            };
+            let site = match (logs, channel) {
+                (None, _) => resource.name,
+                (Some(logs), AppServiceLoggingChannel::HttpAccess) => {
+                    missing_http_log_destination(source, resource, logs)?
+                }
+                (Some(logs), _) => omitted_or_false(source, logs, setting, resource.name)?,
+            };
+            Some(resource_finding(
+                &AZURE_APP_SERVICE_LOGGING,
+                path,
+                resource,
+                site,
+                setting,
+                message,
+            ))
+        }));
     }
 
     pub(super) fn inspect_azure_private_endpoints(
@@ -651,6 +751,32 @@ fn disabled_database_backups<'tree>(
             ))
         }
         _ => None,
+    }
+}
+
+fn missing_http_log_destination<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    logs: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let Some(http) = nested_body(source, logs, &["http_logs"])? else {
+        return Some(resource.name);
+    };
+    let file_system = nested_body(source, http, &["file_system"])?;
+    let blob = nested_body(source, http, &["azure_blob_storage"])?;
+    match (file_system, blob) {
+        (Some(_), _) => None,
+        (None, None) => Some(resource.name),
+        (None, Some(blob)) => match source.field(blob, "sas_url") {
+            Some(field)
+                if source.is_null(field.value)
+                    || source.string(field.value).as_deref() == Some("") =>
+            {
+                Some(field.site)
+            }
+            None if !source.has_field(blob, "sas_url") => Some(resource.name),
+            _ => None,
+        },
     }
 }
 
