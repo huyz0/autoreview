@@ -541,3 +541,13 @@ platform authentication. The [GKE replay](gke-operations-policy-receipt.json)
 verifies eight definitions covering node management, image type, labels,
 Secure Boot, and observability. Both replays check policy-off, nonmatching
 paths and resources, and independent provider-shaped controls.
+
+### Azure deployment requirements
+
+The [Azure deployment replay](azure-deployment-requirements-receipt.json)
+covers nine pinned definitions and current provider controls for AKS,
+managed disks, Data Explorer, VM scale sets, Synapse, and network
+interfaces. The policy selects requirements by repository scope. For scale
+sets, it distinguishes automatic platform image upgrades from Windows guest
+updates. The receipt documents the two pinned cases where that distinction
+changes the result.
