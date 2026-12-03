@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::ensure;
-use autoreview_core::analyzers::{dockerfile, kubernetes, terraform};
+use autoreview_core::analyzers::{docker_compose, dockerfile, kubernetes, terraform};
 use autoreview_schema::AgentFinding;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,7 @@ pub(in crate::commands) enum Tool {
     AutoreviewDataflow,
     AutoreviewDuplication,
     AutoreviewDockerfile,
+    AutoreviewDockerCompose,
     AutoreviewFrameworks,
     AutoreviewKubernetes,
     AutoreviewMybatis,
@@ -110,6 +111,11 @@ impl Tool {
                 completed_findings(result.findings, result.coverage, rules, packs)?
             }
             Self::AutoreviewRust => autoreview_core::run_rust_review(source, paths),
+            Self::AutoreviewDockerCompose => {
+                let config = snapshot_config(source)?;
+                let result = docker_compose::run_with_config(source, paths, &config.artifact_checks)?;
+                completed_findings(result.findings, result.coverage, rules, packs)?
+            }
             Self::AutoreviewDockerfile => {
                 let config = snapshot_config(source)?;
                 let result = dockerfile::run_with_config(source, paths, &config.artifact_checks)?;
@@ -185,8 +191,9 @@ pub(super) fn validated_source(
             "'{}' must be mapper XML",
             name
         );
-    } else if matches!(tool, Tool::AutoreviewDockerfile | Tool::AutoreviewKubernetes | Tool::AutoreviewTerraform) {
+    } else if matches!(tool, Tool::AutoreviewDockerCompose | Tool::AutoreviewDockerfile | Tool::AutoreviewKubernetes | Tool::AutoreviewTerraform) {
         let supported = match tool {
+            Tool::AutoreviewDockerCompose => docker_compose::supports_path(name),
             Tool::AutoreviewDockerfile => dockerfile::supports_path(name),
             Tool::AutoreviewKubernetes => kubernetes::supports_path(name),
             _ => terraform::supports_path(name),
@@ -291,6 +298,7 @@ impl Rule {
             Tool::AutoreviewMybatis => self.id == "mybatis-record-constructor-argument-unnamed",
             Tool::AutoreviewNpmPackage => self.id == "npm-package-missing-entry-dependency",
             Tool::AutoreviewRust => autoreview_core::rust_review_rule(&self.id).is_some(),
+            Tool::AutoreviewDockerCompose => docker_compose::supports_rule(&self.id),
             Tool::AutoreviewDockerfile => dockerfile::supports_rule(&self.id),
             Tool::AutoreviewKubernetes => kubernetes::supports_rule(&self.id),
             Tool::AutoreviewTerraform => terraform::supports_rule(&self.id),
@@ -378,7 +386,7 @@ class CookieIssuer {
     }
 
     #[test]
-    fn artifact_replay_activates_dockerfile_and_kubernetes_rules_from_snapshot_config() {
+    fn artifact_replay_activates_container_rules_from_snapshot_config() {
         let repo = tempfile::tempdir().unwrap();
         let root = repo.path();
         let settings = root.join(".autoreview");
@@ -398,6 +406,13 @@ class CookieIssuer {
                 "pod.yaml",
                 "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - name: app\n    image: example/app:1\n",
                 "  kubernetesRunAsNonRoot: [pod.yaml]\n",
+            ),
+            (
+                Tool::AutoreviewDockerCompose,
+                "docker-compose-read-only-root-filesystem-policy",
+                "compose.yaml",
+                "services:\n  app:\n    image: example/app:1\n",
+                "  composeReadOnlyRootFilesystem: [compose.yaml]\n",
             ),
         ];
         for (tool, id, path, source, setting) in cases {
