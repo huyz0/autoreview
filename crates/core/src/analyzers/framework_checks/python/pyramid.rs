@@ -1,3 +1,8 @@
+mod cookie_policy;
+
+pub(in crate::analyzers) use cookie_policy::COOKIE_POLICY;
+pub use cookie_policy::run_pyramid_cookie_policy;
+
 use autoreview_dataflow::lower::python::{CallModel, StatementEffect};
 use tree_sitter::Node;
 

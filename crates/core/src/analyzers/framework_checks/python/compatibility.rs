@@ -103,7 +103,7 @@ pub(super) fn inspect<'tree>(
     }
 }
 
-fn imported<'tree>(file: &PythonBindings<'_, 'tree>, expression: Node<'tree>) -> Option<String> {
+pub(super) fn imported<'tree>(file: &PythonBindings<'_, 'tree>, expression: Node<'tree>) -> Option<String> {
     let target = file.bindings.resolve_aliases(expression)?;
     (target.import.is_some() && !calls::local_module(file.project, file.path, &target.name))
         .then_some(target.name)

@@ -15,6 +15,7 @@ mod dask;
 mod database;
 mod defaults;
 mod django;
+mod django_compatibility;
 mod django_mark_safe;
 mod django_fields;
 mod django_foreign_key;
@@ -37,6 +38,9 @@ mod mail;
 mod objects;
 mod outbound;
 mod pyramid;
+
+pub(in crate::analyzers) use pyramid::COOKIE_POLICY;
+pub use pyramid::run_pyramid_cookie_policy;
 mod pymongo;
 mod pytest_snapshot;
 mod redirects;
@@ -577,6 +581,7 @@ pub(super) const RULES: &[&Rule] = &[
     &files::WRITE_READ_ONLY,
     &files::EXPLICIT_TEXT_ENCODING,
     &compatibility::RULE,
+    &django_compatibility::RULE,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
     &socket_close::RULE,
@@ -674,6 +679,7 @@ pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecu
 pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.id;
 pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
 pub(super) const LIBRARY_VERSION_POLICY_ID: &str = compatibility::RULE.id;
+pub(super) const DJANGO_MINIMUM_VERSION_POLICY_ID: &str = django_compatibility::RULE.id;
 pub(super) const LIBRARY_VERSION_POLICY_SETTING: &str = "artifactChecks.pythonMinimumVersion";
 
 pub(super) const BASE_METHOD_POLICY_ID: &str = language_correctness::INHERITED_METHOD_CONFLICT.id;
@@ -765,6 +771,9 @@ fn inspect_with_config(
         compatibility::inspect(&file, root, minimum, &mut findings);
     }
     if executable {
+        if config.django_minimum_version.is_some_and(|target| target >= django_compatibility::MINIMUM) {
+            django_compatibility::inspect(&file, root, &mut findings);
+        }
         django_urls::inspect(&file, root, &mut findings);
         findings.extend(django_settings::inspect_templates(&file, root));
         if inspect_flask {

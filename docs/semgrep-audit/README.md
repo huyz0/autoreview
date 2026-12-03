@@ -611,3 +611,42 @@ artifactChecks:
         - module: "./useSelect"
           name: useSelect
 ```
+
+### Django 2.0 migration
+
+The [Django 2.0 replay](django-2-0-compatibility-receipt.json) covers
+five pinned definitions for removed imports and methods. The original
+fixture supplies eight exact import hits. Four definitions use bound
+supplemental cases for real Django receivers. Overrides, recognized legacy
+guards, and supported replacements stay quiet.
+
+Set `artifactChecks.djangoMinimumVersion: '2.0'` in
+`.autoreview/config.yaml` to check source against the supported version.
+The API replacements follow the [Django release notes](https://docs.djangoproject.com/en/2.0/releases/2.0/#features-removed-in-2-0).
+
+### Compute Engine requirements
+
+The [Compute Engine replay](gcp-compute-requirements-receipt.json) covers
+five pinned definitions across instance and template IP forwarding,
+external addresses, and project OS Login. The scope is configured under
+`artifactChecks.terraformPolicies.gcpComputeRequirements`. Externally
+addressed interfaces are identified by their IPv4 or IPv6 access blocks.
+This keeps private interfaces clean even on the default network.
+The receipt also verifies regional templates, explicit instance overrides,
+complete project metadata, dedicated metadata items, and Terraform JSON.
+
+### Pyramid cookie policies
+
+The [Pyramid cookie replay](pyramid-cookie-policy-receipt.json) covers
+seven pinned definitions. Separate scopes can check Secure, HttpOnly,
+response SameSite, and authentication-ticket SameSite. The response check
+accounts for WebOb's default flags and keeps deletions and unresolved
+options quiet. An omitted AuthTkt SameSite uses Pyramid's Lax default.
+Approved development and cross-site flows can stay outside the scope.
+
+```yaml
+artifactChecks:
+  pyramidCookies:
+    - paths: ["src/**/*.py"]
+      checks: [secure, httpOnly, sameSite, authTktSameSite]
+```

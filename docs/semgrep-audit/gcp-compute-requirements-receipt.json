@@ -1,0 +1,94 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "793ffd365fc130e05ec97b4f67bb8031fffb5dbb",
+  "cli_sha256": "d1483b4ce2ae9ce83c764b2a5c3af8e6b455d47288678ff62b45f90426b10755",
+  "rule_id": "terraform-gcp-compute-requirements",
+  "upstream_paths": {
+    "prod/gcp-compute-ip-forward.tf": "terraform/gcp/security/gcp-compute-ip-forward.tf",
+    "prod/gcp-compute-template-ip-forward.tf": "terraform/gcp/security/gcp-compute-template-ip-forward.tf",
+    "prod/gcp-compute-public-ip.tf": "terraform/gcp/security/gcp-compute-public-ip.tf",
+    "prod/gcp-compute-template-public-ip.tf": "terraform/gcp/security/gcp-compute-template-public-ip.tf",
+    "prod/gcp-compute-project-os-login.tf": "terraform/gcp/security/gcp-compute-project-os-login.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "e0ff17dd76bcb77e78ba67e7bae37a7e509a11b4",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching compute policy",
+      "fixture_commit": "c510e8f20891b9af4fb6f1486c54de5b4d1a1f63",
+      "exact_native_hits": {
+        "prod/compute-explicit.tf": [
+          12,
+          20,
+          31,
+          41,
+          47,
+          54
+        ],
+        "prod/compute-external.tf.json": [
+          13
+        ],
+        "prod/gcp-compute-ip-forward.tf": [
+          7
+        ],
+        "prod/gcp-compute-project-os-login.tf": [
+          4
+        ],
+        "prod/gcp-compute-public-ip.tf": [
+          13
+        ],
+        "prod/gcp-compute-template-ip-forward.tf": [
+          6
+        ],
+        "prod/gcp-compute-template-public-ip.tf": [
+          10
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "5ba8fd571b171ae5e4b72b42d0c599c05636a793",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "nonmatching resource",
+      "fixture_commit": "74325f94e150be33ad173d723f8c62c80b51fc4f",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "e0b63caf5dce6c822ffddd3bfe3f4f8f67ac67da",
+      "exact_native_hits": {
+        "prod/compute-explicit.tf": [
+          12,
+          20,
+          31,
+          41,
+          47,
+          54
+        ],
+        "prod/compute-external.tf.json": [
+          13
+        ],
+        "prod/gcp-compute-ip-forward.tf": [
+          7
+        ],
+        "prod/gcp-compute-project-os-login.tf": [
+          4
+        ],
+        "prod/gcp-compute-public-ip.tf": [
+          13
+        ],
+        "prod/gcp-compute-template-ip-forward.tf": [
+          6
+        ],
+        "prod/gcp-compute-template-public-ip.tf": [
+          10
+        ]
+      }
+    }
+  ]
+}
