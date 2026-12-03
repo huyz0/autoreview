@@ -437,3 +437,7 @@ pinned shapes after a Django model declaration establishes the receiver.
 The third shape calls `get()`, which returns a model instance. Both
 mappings remain partial.
 [Exact and adapted Django replay](django-query-response-receipt.json)
+
+The nineteenth checkpoint makes `rules describe` show repository activation
+guidance for conditional framework rules. The catalog exposes the same
+`artifactChecks` setting used by the OpenAI replay.
