@@ -250,12 +250,12 @@ impl Policies {
             gcp_gke_operations: ScopedChecks::compile(&config.gcp_gke_operations, &gke_operations_policy::RULE, coverage),
             gcp_iam: ScopedChecks::compile(&config.gcp_iam, &gcp_iam::GCP_IAM_POLICY, coverage),
             gcp_compute_requirements: ScopedChecks::compile(
+                &config.gcp_compute_requirements, &gcp_compute_policy::RULE, coverage,
+            ),
             gcp_service_configuration: ScopedChecks::compile(
                 &config.gcp_service_configuration,
                 &gcp_service_configuration::RULE,
                 coverage,
-            ),
-                &config.gcp_compute_requirements, &gcp_compute_policy::RULE, coverage,
             ),
             aws_service_requirements: ScopedChecks::compile(&config.aws_service_requirements, &aws_service_policy::RULE, coverage),
             azure_deployment_requirements: ScopedChecks::compile(
