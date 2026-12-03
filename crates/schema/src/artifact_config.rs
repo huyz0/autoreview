@@ -18,6 +18,10 @@ pub struct ArtifactChecksConfig {
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dockerfile_package_upgrades: Vec<DockerfilePackageUpgradePolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kubernetes_run_as_non_root: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kubernetes_read_only_root_filesystem: Vec<String>,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,
     #[serde(default, skip_serializing_if = "TerraformPolicies::is_empty")]
@@ -72,6 +76,8 @@ pub struct TerraformPolicies {
     pub gcp_postgres_database_flags: Vec<TerraformPostgresFlagPolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub explicit_encryption_keys: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub database_backups: Vec<TerraformResourcePolicyScope>,
 }
 
 impl TerraformPolicies {
@@ -82,6 +88,7 @@ impl TerraformPolicies {
             && self.azure_defender_standard_pricing.is_empty()
             && self.gcp_postgres_database_flags.is_empty()
             && self.explicit_encryption_keys.is_empty()
+            && self.database_backups.is_empty()
     }
 }
 

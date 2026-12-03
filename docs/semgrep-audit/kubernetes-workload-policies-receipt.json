@@ -1,0 +1,88 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "0991e80badc9ef403885c90f1932566d9a874f93",
+  "cli_sha256": "0cb862f6a32259af54dfec57acf1100fe2fb62f15cfc9b7145666019ccfd0b0b",
+  "upstream_paths": {
+    "prod/nonroot/run-as-non-root-container-level-missing-security-context.yaml": "yaml/kubernetes/security/run-as-non-root-container-level-missing-security-context.test.yaml",
+    "prod/nonroot/run-as-non-root-container-level.yaml": "yaml/kubernetes/security/run-as-non-root-container-level.test.yaml",
+    "prod/nonroot/run-as-non-root-security-context-pod-level.yaml": "yaml/kubernetes/security/run-as-non-root-security-context-pod-level.test.yaml",
+    "prod/nonroot/run-as-non-root-unsafe-value.yaml": "yaml/kubernetes/security/run-as-non-root-unsafe-value.test.yaml",
+    "prod/nonroot/run-as-non-root.yaml": "yaml/kubernetes/security/run-as-non-root.test.yaml",
+    "prod/filesystem/writable-filesystem-container.yaml": "yaml/kubernetes/security/writable-filesystem-container.test.yaml"
+  },
+  "cases": [
+    {
+      "case": "matching policy",
+      "fixture_commit": "4466b482df3779551f672e0f50d9711d8fb0ef17",
+      "exact_native_hits": {
+        "prod/nonroot/run-as-non-root-container-level-missing-security-context.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            23,
+            26,
+            48,
+            50,
+            56
+          ]
+        },
+        "prod/nonroot/run-as-non-root-container-level.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27,
+            48,
+            50,
+            56
+          ]
+        },
+        "prod/nonroot/run-as-non-root-security-context-pod-level.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            8,
+            10,
+            16,
+            25,
+            27,
+            45,
+            47,
+            53
+          ]
+        },
+        "prod/nonroot/run-as-non-root-unsafe-value.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            10,
+            22,
+            45
+          ]
+        },
+        "prod/nonroot/run-as-non-root.yaml": {
+          "kubernetes-run-as-non-root-policy": [
+            7,
+            9,
+            15,
+            24,
+            26,
+            45,
+            47,
+            53
+          ]
+        },
+        "prod/filesystem/writable-filesystem-container.yaml": {
+          "kubernetes-read-only-root-filesystem-policy": [
+            6,
+            9,
+            19
+          ]
+        }
+      }
+    },
+    {
+      "case": "policy disabled",
+      "fixture_commit": "1bf7809272ee3e7a68f70ce4bfd2079910b43c6a",
+      "exact_native_hits": {}
+    }
+  ]
+}

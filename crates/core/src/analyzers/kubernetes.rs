@@ -4,10 +4,13 @@ use std::{
 };
 
 use anyhow::Result;
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
+use autoreview_schema::{
+    artifact_config::ArtifactChecksConfig, AgentFinding, AnalysisCoverageIssue, Location,
+    LocationRange, Side,
+};
 
 use super::{
-    artifact_policy::{read_snapshot_file, Rule},
+    artifact_policy::{match_policy_paths, read_snapshot_file, Rule},
     container_paths::is_docker_unix_socket,
     marked_yaml::{documents, Aliases, Resolved, Unresolved},
     sensitive_excerpts::SensitiveExcerpts,
@@ -33,7 +36,21 @@ impl Review {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct WorkloadPolicies {
+    non_root: bool,
+    read_only_root: bool,
+}
+
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
+    run_with_config(root, paths, &ArtifactChecksConfig::default())
+}
+
+pub fn run_with_config(
+    root: &Path,
+    paths: &[String],
+    config: &ArtifactChecksConfig,
+) -> Result<Review> {
     let mut files = paths
         .iter()
         .filter(|path| is_candidate(Path::new(path)))
@@ -43,12 +60,34 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         return Ok(review);
     }
     let root = root.canonicalize()?;
+    let non_root = match_policy_paths(
+        &config.kubernetes_run_as_non_root,
+        &NON_ROOT,
+        &mut review.coverage,
+    );
+    let read_only_root = match_policy_paths(
+        &config.kubernetes_read_only_root_filesystem,
+        &READ_ONLY_ROOT,
+        &mut review.coverage,
+    );
     for path in files {
         if let Some(source) = read_snapshot_file(&root, Path::new(path)) {
-            inspect(path, &source, &mut review);
+            let policies = WorkloadPolicies {
+                non_root: non_root.is_match(path),
+                read_only_root: read_only_root.is_match(path),
+            };
+            inspect(path, &source, policies, &mut review);
         }
     }
     Ok(review)
+}
+
+pub fn supports_rule(id: &str) -> bool {
+    super::artifact_policy::rules().any(|rule| rule.tool == TOOL && rule.id == id)
+}
+
+pub fn supports_path(path: &str) -> bool {
+    is_candidate(Path::new(path))
 }
 
 fn is_candidate(path: &Path) -> bool {
@@ -59,7 +98,7 @@ fn is_candidate(path: &Path) -> bool {
         || path.ends_with(".kube/config")
 }
 
-fn inspect(path: &str, source: &str, review: &mut Review) {
+fn inspect(path: &str, source: &str, policies: WorkloadPolicies, review: &mut Review) {
     if !source.contains("apiVersion") || !source.contains("kind") {
         return;
     }
@@ -88,6 +127,7 @@ fn inspect(path: &str, source: &str, review: &mut Review) {
         let doc = Manifest {
             path,
             aliases: Aliases::new(&root),
+            policies,
         };
         let mut budget = 4096;
         let document = Resolved::new(&root);
@@ -174,6 +214,7 @@ fn issue(path: &str, line: u32, reason: &str, argo: bool) -> AnalysisCoverageIss
 struct Manifest<'a> {
     path: &'a str,
     aliases: Aliases<'a>,
+    policies: WorkloadPolicies,
 }
 
 impl<'a> Manifest<'a> {
@@ -356,11 +397,22 @@ impl<'a> Manifest<'a> {
         }
         let profile = self.field(pod, &["securityContext", "seccompProfile"])?;
         let pod_seccomp = self.seccomp_type(profile)?;
+        let pod_non_root = if self.policies.non_root {
+            self.field(pod, &["securityContext", "runAsNonRoot"])?
+        } else {
+            None
+        };
         let sockets = self.socket_volumes(pod)?;
         for group in ["containers", "initContainers", "ephemeralContainers"] {
             for container in self.list(self.field(pod, &[group])?)? {
                 let container_name = self.name(&container, &["name"], "container");
                 let subject = format!("{name}/{container_name}");
+                self.workload_policy_findings(
+                    &container,
+                    &subject,
+                    pod_non_root.as_ref(),
+                    findings,
+                )?;
                 self.container(
                     &container,
                     &subject,
@@ -369,6 +421,44 @@ impl<'a> Manifest<'a> {
                     findings,
                 )?;
             }
+        }
+        Ok(())
+    }
+
+    fn workload_policy_findings(
+        &self,
+        container: &Resolved<'a>,
+        subject: &str,
+        pod_non_root: Option<&Resolved<'a>>,
+        findings: &mut Vec<AgentFinding>,
+    ) -> Result<(), Unresolved> {
+        for (active, key, inherited, rule, guidance) in [
+            (
+                self.policies.non_root,
+                "runAsNonRoot",
+                pod_non_root,
+                &NON_ROOT,
+                "Set runAsNonRoot to true in the effective security context.",
+            ),
+            (
+                self.policies.read_only_root,
+                "readOnlyRootFilesystem",
+                None,
+                &READ_ONLY_ROOT,
+                "Set readOnlyRootFilesystem to true and mount writable paths explicitly when needed.",
+            ),
+        ] {
+            if !active {
+                continue;
+            }
+            let local = self.field(container, &["securityContext", key])?;
+            let mut site = match local.or_else(|| inherited.cloned()) {
+                Some(setting) if setting.node.boolean() == Some(false) => setting,
+                None => container.clone(),
+                _ => continue,
+            };
+            site.evidence.push(container.node);
+            findings.push(self.finding(rule, site, subject, guidance));
         }
         Ok(())
     }

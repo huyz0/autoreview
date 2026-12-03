@@ -1,8 +1,11 @@
 use std::{ops::Range, path::Path};
 
 use autoreview_schema::{
-    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, AnalysisCoverageIssue, FindingSource, FindingSourceKind, Location, LocationRange,
+    Severity, Side,
 };
+
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
 use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 
@@ -78,6 +81,35 @@ impl Rule {
             tags: None,
             meta: Some(self.metadata()),
             suggested_patch: None,
+        }
+    }
+}
+
+pub(super) fn match_policy_paths(
+    patterns: &[String],
+    rule: &Rule,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> GlobSet {
+    let build = || {
+        let mut globs = GlobSetBuilder::new();
+        for pattern in patterns {
+            globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
+        }
+        globs.build()
+    };
+    match build() {
+        Ok(globs) => globs,
+        Err(error) => {
+            coverage.push(AnalysisCoverageIssue {
+                analyzer: rule.tool.into(),
+                reason: "invalid_policy_glob".into(),
+                scope: "rule".into(),
+                path: Some(".autoreview/config.yaml".into()),
+                line: None,
+                rule: Some(rule.id.into()),
+                detail: format!("Could not apply {}: {error}", rule.enabled_by),
+            });
+            GlobSet::empty()
         }
     }
 }
@@ -241,6 +273,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::GCP_BUCKET_VERSIONING,
         &super::terraform::AZURE_DEFENDER_STANDARD_PRICING,
         &super::terraform::EXPLICIT_ENCRYPTION_KEY,
+        &super::terraform::DATABASE_BACKUPS,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
         &super::terraform::LB_LISTENER_HTTP_FORWARD,

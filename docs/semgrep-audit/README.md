@@ -354,3 +354,24 @@ report by default. Enable `includeTargeted` to report package-specific upgrades
 in the same scope. All eleven pinned positives report. The mappings remain
 partial for unresolved commands and unrecognized flags.
 [Exact Dockerfile upgrade replay](dockerfile-package-upgrades-receipt.json)
+
+The seventh checkpoint adds one database backup policy for selected ElastiCache
+Redis clusters, Azure PostgreSQL Flexible Servers, and primary Google Cloud
+SQL databases. Exact replay matched five pinned positives from three
+definitions. The ledger records provider-specific exclusions for unsupported
+nodes, restore and replica modes, and unresolved declarations.
+[Exact database backup replay](database-backups-receipt.json)
+
+The eighth checkpoint uses two path-scoped Kubernetes policies for effective
+`runAsNonRoot` and per-container `readOnlyRootFilesystem`. It shares path scope
+validation with Terraform and Dockerfile policies. Replay matched all six
+pinned definitions. The five non-root mappings remain partial because the
+native check consolidates omissions that Semgrep distributes across sibling
+rules, including some cases labeled clean for an individual upstream rule.
+[Exact Kubernetes workload replay](kubernetes-workload-policies-receipt.json)
+
+The ninth checkpoint extends `autoreview rules replay` to Dockerfile and
+Kubernetes native rules. Two labeled cases left artifact contents identical
+and changed only the snapshot policy. Both rules matched their labels with
+zero extra or missed findings.
+[Artifact activation replay](artifact-policy-activation-receipt.json)

@@ -207,6 +207,14 @@ pub fn run_with_config(
     Ok(review)
 }
 
+pub fn supports_rule(id: &str) -> bool {
+    super::artifact_policy::rules().any(|rule| rule.tool == TOOL && rule.id == id)
+}
+
+pub fn supports_path(path: &str) -> bool {
+    is_dockerfile(Path::new(path))
+}
+
 fn is_dockerfile(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;

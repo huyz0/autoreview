@@ -2,7 +2,12 @@ use super::*;
 
 fn review(source: &str) -> Review {
     let mut review = Review::default();
-    inspect("manifests/review.yaml", source, &mut review);
+    inspect(
+        "manifests/review.yaml",
+        source,
+        WorkloadPolicies::default(),
+        &mut review,
+    );
     review
 }
 

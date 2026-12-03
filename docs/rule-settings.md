@@ -826,6 +826,20 @@ findings describe the declared grant. Secret findings cover literal values
 under credential-like keys. Static report excerpts and suggested patches
 that overlap Secret data are omitted.
 
+To require non-root containers or a read-only root filesystem in selected
+workloads, configure either of these path lists.
+
+```yaml
+artifactChecks:
+  kubernetesRunAsNonRoot: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
+  kubernetesReadOnlyRootFilesystem: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
+```
+
+The non-root check uses the container setting when present and the pod setting
+otherwise. A read-only root filesystem is set on each container. The policies
+check standard Linux containers, init containers and ephemeral containers.
+Use separate evidence for image user, admission policies, and overlays.
+
 ### Run local Semgrep rules
 
 ```yaml
@@ -978,3 +992,20 @@ artifactChecks:
 This policy checks that the encrypted resource has an explicit provider
 key argument. Use separate evidence for key ownership and whether
 encryption is enabled in the deployed service.
+
+Select provider-specific database backup requirements with `databaseBackups`.
+The matching Terraform paths can include `.tf` and `.tf.json` files.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    databaseBackups:
+      - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
+        resourceTypes: ["aws_elasticache_cluster", "azurerm_postgresql_flexible_server", "google_sql_database_instance"]
+```
+
+The policy checks a nonzero Redis snapshot retention, geo-redundant backup
+settings on Azure PostgreSQL Flexible Server in default creation mode, and
+explicit backup activation on primary Cloud SQL. Select Azure deployments
+where geo-redundant backups are available. Updating that Azure setting can
+require replacement.

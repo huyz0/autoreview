@@ -2,8 +2,10 @@ use autoreview_schema::{
     artifact_config::{TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
-use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use globset::GlobSet;
 use tree_sitter::Node;
+
+use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
     cloud_sql_flag_policy::PostgresFlagPolicies,
@@ -57,6 +59,15 @@ pub(in crate::analyzers) const EXPLICIT_ENCRYPTION_KEY: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+pub(in crate::analyzers) const DATABASE_BACKUPS: Rule = Rule {
+    id: "terraform-database-backup-policy",
+    subcategory: "data-protection.recovery",
+    title: "Repository policy requires database backups",
+    reference: "https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/sql_database_instance#backup_configuration",
+    enabled_by: "artifactChecks.terraformPolicies.databaseBackups",
+    ..AWS_RDS_MULTI_AZ
+};
+
 struct ResourceScope {
     paths: GlobSet,
     resource_types: Vec<String>,
@@ -93,6 +104,7 @@ pub(super) struct Policies {
     azure_defender_pricing: Vec<ResourceScope>,
     gcp_postgres_flags: PostgresFlagPolicies,
     explicit_encryption_keys: Vec<ResourceScope>,
+    database_backups: Vec<ResourceScope>,
 }
 
 impl Policies {
@@ -122,6 +134,11 @@ impl Policies {
                 &EXPLICIT_ENCRYPTION_KEY,
                 coverage,
             ),
+            database_backups: ResourceScope::compile(
+                &config.database_backups,
+                &DATABASE_BACKUPS,
+                coverage,
+            ),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -139,35 +156,7 @@ impl Policies {
             azure_defender_pricing: &self.azure_defender_pricing,
             gcp_postgres_flags: &self.gcp_postgres_flags,
             explicit_encryption_keys: &self.explicit_encryption_keys,
-        }
-    }
-}
-
-pub(super) fn matcher(
-    patterns: &[String],
-    rule: &Rule,
-    coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> GlobSet {
-    let build = || {
-        let mut globs = GlobSetBuilder::new();
-        for pattern in patterns {
-            globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
-        }
-        globs.build()
-    };
-    match build() {
-        Ok(globs) => globs,
-        Err(error) => {
-            coverage.push(AnalysisCoverageIssue {
-                analyzer: TOOL.into(),
-                reason: "invalid_policy_glob".into(),
-                scope: "rule".into(),
-                path: Some(".autoreview/config.yaml".into()),
-                line: None,
-                rule: Some(rule.id.into()),
-                detail: format!("Could not apply {}: {error}", rule.enabled_by),
-            });
-            GlobSet::empty()
+            database_backups: &self.database_backups,
         }
     }
 }
@@ -179,6 +168,7 @@ pub(super) struct ActivePolicies<'policy> {
     azure_defender_pricing: &'policy [ResourceScope],
     gcp_postgres_flags: &'policy PostgresFlagPolicies,
     explicit_encryption_keys: &'policy [ResourceScope],
+    database_backups: &'policy [ResourceScope],
 }
 
 impl ActivePolicies<'_> {
@@ -254,6 +244,10 @@ impl ActivePolicies<'_> {
                 "tier is omitted or is not Standard",
                 "Select the Standard tier for this Azure Defender plan as required by repository policy.",
             ),
+            _ if self.database_backups.iter().any(|scope| scope.matches(path, Some(kind))) => {
+                let (site, setting, message) = disabled_database_backups(source, kind, resource)?;
+                (&DATABASE_BACKUPS, site, setting, message)
+            }
             _ => return None,
         };
         Some(resource_finding(
@@ -329,18 +323,97 @@ fn missing_encryption_key<'tree>(
     blocks: &[&str],
     argument: &str,
 ) -> Option<Node<'tree>> {
-    let mut body = resource.body;
+    let Some(body) = nested_body(source, resource.body, blocks)? else {
+        return Some(resource.name);
+    };
+    match source.field(body, argument) {
+        Some(field) if source.is_null(field.value) => Some(field.site),
+        None if !source.has_field(body, argument) => Some(resource.name),
+        _ => None,
+    }
+}
+
+/// A missing literal block is distinct from an unresolved or competing block.
+fn nested_body<'tree>(
+    source: &Source<'_>,
+    mut body: Node<'tree>,
+    blocks: &[&str],
+) -> Option<Option<Node<'tree>>> {
     for name in blocks {
         let children = source.complete_blocks(body, name)?;
         body = match children.as_slice() {
             [child] => *child,
-            [] => return Some(resource.name),
+            [] => return Some(None),
             _ => return None,
         };
     }
-    match source.field(body, argument) {
-        Some(field) if source.is_null(field.value) => Some(field.site),
-        None if !source.has_field(body, argument) => Some(resource.name),
+    Some(Some(body))
+}
+
+fn disabled_database_backups<'tree>(
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'tree>,
+) -> Option<(Node<'tree>, &'static str, &'static str)> {
+    let body = resource.body;
+    match kind {
+        "aws_elasticache_cluster" => {
+            let engine = source.field(body, "engine")?;
+            if source.string(engine.value)?.as_str() != "redis" {
+                return None;
+            }
+            if source.has_field(body, "node_type") {
+                let node_type = source.field(body, "node_type")?;
+                if source.string(node_type.value)?.as_str() == "cache.t1.micro" {
+                    return None;
+                }
+            }
+            let setting = "snapshot_retention_limit";
+            let site = match source.field(body, setting) {
+                Some(field)
+                    if source.unsigned_integer(field.value) == Some(0)
+                        || source.is_null(field.value) =>
+                {
+                    field.site
+                }
+                None if !source.has_field(body, setting) => resource.name,
+                _ => return None,
+            };
+            Some((site, setting, "Set Redis snapshot retention to the nonzero number of days required by the repository."))
+        }
+        "azurerm_postgresql_flexible_server" => {
+            if source.has_field(body, "create_mode") {
+                let mode = source.field(body, "create_mode")?;
+                if source.string(mode.value)?.as_str() != "Default" {
+                    return None;
+                }
+            }
+            let setting = "geo_redundant_backup_enabled";
+            let site = omitted_or_false(source, body, setting, resource.name)?;
+            Some((site, setting, "Enable geo-redundant backups for this Azure PostgreSQL Flexible Server. Changing the setting on an existing server can require replacement."))
+        }
+        "google_sql_database_instance" => {
+            if source.has_field(body, "master_instance_name")
+                || source.has_field(body, "replica_configuration")
+            {
+                return None;
+            }
+            if source.has_field(body, "instance_type") {
+                let instance_type = source.field(body, "instance_type")?;
+                if source.string(instance_type.value)?.as_str() != "CLOUD_SQL_INSTANCE" {
+                    return None;
+                }
+            }
+            let site = match nested_body(source, body, &["settings", "backup_configuration"])? {
+                Some(backup) => omitted_or_false(source, backup, "enabled", resource.name)?,
+                None => resource.name,
+            };
+            Some((
+                site,
+                "backup_configuration.enabled",
+                "Explicitly enable automated backups for this primary Cloud SQL instance.",
+            ))
+        }
         _ => None,
     }
 }

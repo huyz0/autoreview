@@ -2036,3 +2036,13 @@ terraform-aws-cloudwatch-log-group-retention-unbounded: >-
 terraform-aws-dynamodb-point-in-time-recovery-disabled: >-
   Enable point_in_time_recovery for DynamoDB tables that need continuous
   recovery from accidental data changes or deletions.
+terraform-database-backup-policy: >-
+  Enable the required backup mode for the selected resource. Use a nonzero
+  snapshot retention for Redis, geo-redundant backups for Azure PostgreSQL,
+  or an explicitly enabled backup configuration for primary Cloud SQL.
+kubernetes-run-as-non-root-policy: >-
+  Set runAsNonRoot to true in the effective Pod or container security context.
+  Ensure that the image can run as a non-root user.
+kubernetes-read-only-root-filesystem-policy: >-
+  Set readOnlyRootFilesystem to true for this container and use explicit
+  writable volume mounts for application data or temporary files.
