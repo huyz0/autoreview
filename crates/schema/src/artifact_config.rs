@@ -64,6 +64,10 @@ pub struct ArtifactChecksConfig {
     pub react_localization: Vec<ReactLocalizationScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_cookies: Vec<PyramidCookieScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pyramid_csrf: Vec<PyramidCsrfScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ocaml_portability: Vec<OcamlPortabilityScope>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -95,6 +99,22 @@ pub struct DockerfilePackageUpgradePolicy {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OcamlPortabilityScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<OcamlPortabilityCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OcamlPortabilityCheck {
+    NormalizeCrlfInput,
+    ExplicitInputMode,
+    ExplicitOutputMode,
+    PlatformTempDir,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PyramidCookieScope {
     pub paths: Vec<String>,
     pub checks: Vec<PyramidCookieCheck>,
@@ -107,6 +127,21 @@ pub enum PyramidCookieCheck {
     HttpOnly,
     SameSite,
     AuthTktSameSite,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PyramidCsrfScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<PyramidCsrfCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PyramidCsrfCheck {
+    ViewRequireCsrf,
+    DefaultRequireCsrf,
+    DefaultCheckOrigin,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -191,6 +226,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_compute_requirements: Vec<TerraformCheckScope<GcpComputeCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_service_configuration: Vec<TerraformCheckScope<GcpServiceConfigurationCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
@@ -213,6 +250,7 @@ impl TerraformPolicies {
             && self.gcp_gke_operations.is_empty()
             && self.gcp_iam.is_empty()
             && self.gcp_compute_requirements.is_empty()
+            && self.gcp_service_configuration.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
     }
@@ -254,6 +292,23 @@ pub enum GkeOperationCheck {
     SecureBoot,
     ClusterLogging,
     ClusterMonitoring,
+    VpcNativeNetworking,
+    BinaryAuthorization,
+    MetadataServer,
+    GoogleGroupsRbac,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GcpServiceConfigurationCheck {
+    PrivateCloudBuildWorkers,
+    PrivateDataflowWorkers,
+    PrivateDataFusion,
+    DataFusionMonitoring,
+    PrivateDataprocNodes,
+    PrivateIpv4GoogleAccess,
+    PrivateIpv6GoogleAccess,
+    CloudSqlNoPublicIpv4,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

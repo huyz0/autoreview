@@ -538,9 +538,24 @@ Two native policies share typed path, resource, and requirement selection.
 The [Azure replay](azure-app-service-requirements-receipt.json) verifies nine
 pinned definitions for HTTP/2, client certificates, managed identity, and
 platform authentication. The [GKE replay](gke-operations-policy-receipt.json)
-verifies eight definitions covering node management, image type, labels,
-Secure Boot, and observability. Both replays check policy-off, nonmatching
-paths and resources, and independent provider-shaped controls.
+verifies thirteen definitions covering node management, image type, labels,
+Secure Boot, observability, VPC-native networking, Binary Authorization,
+metadata server, and Google Groups RBAC. Both replays check policy-off,
+nonmatching paths and resources, and independent provider-shaped controls.
+
+The [GKE IP endpoint replay](gke-control-plane-receipt.json) verifies the
+existing unrestricted IP control-plane rule against three separate pins.
+The authorized-networks omission stays quiet without evidence of a public
+endpoint. Explicit modern and legacy public IP endpoints without an
+allowlist report. Restricted allowlists, DNS-only configurations, and
+unresolved controls stay quiet.
+
+The integrated GKE detector source was verified at
+`3d1e6fbe4e720de4d79baded8385b31f08c4a510` with 2,145 offline tests and
+strict workspace Clippy. The three live API tests and existing ignored
+historical Promise test were excluded. The test-built CLI reproduced
+the GKE scope cases, the separate IP endpoint replay, and the Pyramid
+CSRF regression fixtures.
 
 ### AWS service requirements and Google Cloud IAM
 
@@ -650,3 +665,56 @@ artifactChecks:
     - paths: ["src/**/*.py"]
       checks: [secure, httpOnly, sameSite, authTktSameSite]
 ```
+
+### Pyramid CSRF policy
+
+The [Pyramid CSRF replay](pyramid-csrf-policy-receipt.json) covers three pinned
+definitions with one opt-in native rule. The raw positives matched at line 7
+and the clean annotations and fixed copies stayed quiet. The same rule passed
+independent selection of each check, combined configuration, policy-off, and
+nonmatching path cases. The detector follows resolved Pyramid imports,
+Configurator aliases and annotations, and the untyped callback pattern with a
+preceding Pyramid storage-policy registration on the same receiver.
+
+The fourth pin uses `check_origin` as a view setting. Pyramid has no built-in
+per-view setting by that name. A custom view predicate or deriver can assign it
+application-specific behavior. Both corresponding fixtures stay quiet in the
+replay. [Pyramid view configuration](https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/views.py#L241-L268)
+
+Strict workspace Clippy and the exact fixture replay passed at detector source
+`0ead52e92d528faa91169000105fbb16621b7835`. The test-built static review
+reported medium design findings and incomplete coverage for Rust call-sequence
+and Python flow cases. The exact-ID replay had complete analysis coverage.
+
+### Google Cloud service configuration
+
+The [service configuration replay](gcp-service-configuration-receipt.json)
+covers eight pinned definitions under `gcpServiceConfiguration`. It checks
+Cloud Build and Dataflow worker addresses, Data Fusion networking and
+monitoring, Dataproc node addresses, subnet Private Google Access, and
+Cloud SQL public IPv4. The IPv6 fixture's boolean value stays quiet because
+the provider expects a string mode. The supplemental fixture verifies
+`DISABLE_GOOGLE_ACCESS` and both allowed enabled modes. The pinned legacy
+Vertex notebook resource has a documented retirement constraint.
+
+### OCaml portability
+
+The [OCaml replay](ocaml-portability-receipt.json) checks four pinned definitions
+with the opt-in `ocaml-portability-policy`. The read and write mode checks
+accept explicitly chosen modes, including the pinned text-mode controls. The
+CRLF check covers direct raw line returns. The temporary-path check requires
+a filesystem path operand. Independent controls cover normalization, shadowed
+names, and scope exclusions.
+
+```yaml
+artifactChecks:
+  ocamlPortability:
+    - paths: ["src/**/*.ml"]
+      checks: [normalizeCrlfInput, explicitInputMode, explicitOutputMode, platformTempDir]
+```
+
+The integrated Google Cloud and OCaml detector source
+`df106b9091773c902410ffef7629f27788957bca` passed 2,145 offline tests
+and strict workspace Clippy. The three live API cases and the pre-existing
+ignored historical Promise test were excluded. The test-built CLI verified
+both exact replays and repeated the thirteen pinned GKE policy definitions.

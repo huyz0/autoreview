@@ -1,18 +1,19 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     path::Path,
 };
 
 use anyhow::{Context, Result};
 use autoreview_langsupport::{language_for_path, parser_for, Language};
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
+use autoreview_schema::{artifact_config::OcamlPortabilityScope, AgentFinding, AnalysisCoverageIssue};
 use tree_sitter::Node;
 
-use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
+use super::artifact_policy::{match_policy_paths, read_snapshot_file, source_lines, Rule};
 use super::framework_checks::{children, descendants, text};
 
 mod mutex;
 mod pervasives;
+mod portability;
 mod stdlib_security;
 
 const TOOL: &str = "autoreview-ocaml";
@@ -105,7 +106,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 18] = [
+pub(super) const RULES: [&Rule; 19] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -124,6 +125,7 @@ pub(super) const RULES: [&Rule; 18] = [
     &DECREMENT,
     &stdlib_security::TEMP_FILE_REOPEN,
     &stdlib_security::UNRANDOMIZED_HASHTABLE,
+    &portability::RULE,
 ];
 
 #[derive(Default)]
@@ -142,6 +144,14 @@ fn grammar(path: &str) -> Option<Language> {
 }
 
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
+    run_with_config(root, paths, &[])
+}
+
+pub fn run_with_config(
+    root: &Path,
+    paths: &[String],
+    portability_scopes: &[OcamlPortabilityScope],
+) -> Result<Review> {
     let mut files = paths
         .iter()
         .filter_map(|path| grammar(path).map(|language| (path, language)))
@@ -154,6 +164,13 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
     let mut implementation = None;
     let mut interface = None;
     let mut compiler_targets = HashMap::new();
+    let compiled_portability: Vec<_> = portability_scopes
+        .iter()
+        .map(|scope| (
+            match_policy_paths(&scope.paths, &portability::RULE, &mut result.coverage),
+            &scope.checks,
+        ))
+        .collect();
     for (path, language) in files {
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             result.coverage.push(issue(
@@ -196,6 +213,15 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
                 target,
                 stdlib_available,
             );
+            if language == Language::Ocaml && !compiled_portability.is_empty() {
+                let checks: BTreeSet<_> = compiled_portability.iter()
+                    .filter(|(globs, _)| globs.is_match(path))
+                    .flat_map(|(_, checks)| checks.iter().copied())
+                    .collect();
+                if !checks.is_empty() {
+                    result.findings.extend(portability::inspect(&root, path, &source, tree.root_node(), &checks));
+                }
+            }
         } else {
             result.coverage.push(issue(
                 path,
@@ -811,6 +837,19 @@ fn same_pure_integer(
         }
         _ => false,
     }
+}
+
+fn application(node: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
+    if node.kind() != "application_expression" {
+        return None;
+    }
+    let function = strip_parentheses(node.child_by_field_name("function")?);
+    let mut cursor = node.walk();
+    let arguments = node
+        .children_by_field_name("argument", &mut cursor)
+        .map(strip_parentheses)
+        .collect();
+    Some((function, arguments))
 }
 
 fn strip_parentheses(mut node: Node<'_>) -> Node<'_> {

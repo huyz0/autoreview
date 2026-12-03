@@ -1,0 +1,208 @@
+{
+  "status": "proposed expectations",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "baseline": "d6f56688f0749a4bf75d451e0c31078cba191b82",
+  "proposed_rule_id": "ocaml-portability-policy",
+  "proposed_configuration": "artifactChecks.ocamlPortability",
+  "mappings": [
+    {
+      "upstream_path": "ocaml/lang/portability/crlf-support.yaml",
+      "upstream_rule_id": "broken-input-line",
+      "definition_sha256": "604221472d3bb8657f59ad1da5079b7d0e8c9393a510204e9bbaeb1ab2e5bf0e",
+      "fixture_path": "ocaml/lang/portability/crlf-support.ml",
+      "fixture_sha256": "c05414aaf6b920d0bb082e5d20277c625ae4a9b5914562e675224907143c1b9c",
+      "positive": [
+        4
+      ],
+      "clean": [],
+      "injected_check": "normalizeCrlfInput"
+    },
+    {
+      "upstream_path": "ocaml/lang/portability/crlf-support.yaml",
+      "upstream_rule_id": "prefer-read-in-binary-mode",
+      "definition_sha256": "604221472d3bb8657f59ad1da5079b7d0e8c9393a510204e9bbaeb1ab2e5bf0e",
+      "fixture_path": "ocaml/lang/portability/crlf-support.ml",
+      "fixture_sha256": "c05414aaf6b920d0bb082e5d20277c625ae4a9b5914562e675224907143c1b9c",
+      "positive": [
+        10
+      ],
+      "clean": [
+        24
+      ],
+      "injected_check": "explicitInputMode"
+    },
+    {
+      "upstream_path": "ocaml/lang/portability/crlf-support.yaml",
+      "upstream_rule_id": "prefer-write-in-binary-mode",
+      "definition_sha256": "604221472d3bb8657f59ad1da5079b7d0e8c9393a510204e9bbaeb1ab2e5bf0e",
+      "fixture_path": "ocaml/lang/portability/crlf-support.ml",
+      "fixture_sha256": "c05414aaf6b920d0bb082e5d20277c625ae4a9b5914562e675224907143c1b9c",
+      "positive": [
+        17
+      ],
+      "clean": [
+        31
+      ],
+      "injected_check": "explicitOutputMode"
+    },
+    {
+      "upstream_path": "ocaml/lang/portability/slash-tmp.yaml",
+      "upstream_rule_id": "not-portable-tmp-string",
+      "definition_sha256": "342b3f17101bbd14ea7dc0436f34cdafb66aa3a779696d98c4c0637318dc64f2",
+      "fixture_path": "ocaml/lang/portability/slash-tmp.ml",
+      "fixture_sha256": "dacb2aed43d94b35ccc9937542dc48426c27754c0d8048eda21d521920c47fb8",
+      "positive": [
+        3
+      ],
+      "clean": [],
+      "injected_check": "platformTempDir"
+    }
+  ],
+  "controls": {
+    "production/controls/scoped.ml": "scoped.ml",
+    "production/controls/shadowed.ml": "shadowed.ml",
+    "development/scoped.ml": "scoped.ml"
+  },
+  "cases": [
+    {
+      "label": "policy off",
+      "scopes": [],
+      "exact_native_hits": {}
+    },
+    {
+      "label": "normalizeCrlfInput only",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.ml"
+          ],
+          "checks": [
+            "normalizeCrlfInput"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/pinned/crlf-support.ml": [
+          4
+        ],
+        "production/controls/scoped.ml": [
+          1
+        ]
+      }
+    },
+    {
+      "label": "explicitInputMode only",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.ml"
+          ],
+          "checks": [
+            "explicitInputMode"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/pinned/crlf-support.ml": [
+          10
+        ],
+        "production/controls/scoped.ml": [
+          6
+        ]
+      }
+    },
+    {
+      "label": "explicitOutputMode only",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.ml"
+          ],
+          "checks": [
+            "explicitOutputMode"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/pinned/crlf-support.ml": [
+          17
+        ],
+        "production/controls/scoped.ml": [
+          10
+        ]
+      }
+    },
+    {
+      "label": "platformTempDir only",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.ml"
+          ],
+          "checks": [
+            "platformTempDir"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/pinned/slash-tmp.ml": [
+          3
+        ],
+        "production/controls/scoped.ml": [
+          14,
+          15
+        ]
+      }
+    },
+    {
+      "label": "all checks",
+      "scopes": [
+        {
+          "paths": [
+            "production/**/*.ml"
+          ],
+          "checks": [
+            "normalizeCrlfInput",
+            "explicitInputMode",
+            "explicitOutputMode",
+            "platformTempDir"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/pinned/crlf-support.ml": [
+          4,
+          10,
+          17
+        ],
+        "production/controls/scoped.ml": [
+          1,
+          6,
+          10,
+          14,
+          15
+        ],
+        "production/pinned/slash-tmp.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "nonmatching scope",
+      "scopes": [
+        {
+          "paths": [
+            "other/**/*.ml"
+          ],
+          "checks": [
+            "normalizeCrlfInput",
+            "explicitInputMode",
+            "explicitOutputMode",
+            "platformTempDir"
+          ]
+        }
+      ],
+      "exact_native_hits": {}
+    }
+  ]
+}

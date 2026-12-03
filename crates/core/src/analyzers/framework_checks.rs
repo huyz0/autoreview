@@ -62,8 +62,8 @@ pub use java::run_nullability_regressions;
 pub(in crate::analyzers) use java::TrustCallbacks;
 pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
-pub(in crate::analyzers) use python::COOKIE_POLICY;
-pub use python::run_pyramid_cookie_policy;
+pub(in crate::analyzers) use python::{COOKIE_POLICY, CSRF_POLICY};
+pub use python::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
 pub use react_localization::run_react_localization;
 pub use route_policy::run_express_route_policy;
 

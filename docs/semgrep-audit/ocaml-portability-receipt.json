@@ -1,0 +1,122 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "df106b9091773c902410ffef7629f27788957bca",
+  "cli_sha256": "5e9805c0697eccc42fe48ada0bae2f224eb61aa49d8a07f4e17524d12d15f23e",
+  "cases": [
+    {
+      "label": "policy off",
+      "fixture_commit": "05c982bc039c636a9798642bd35ea7c4c375f334",
+      "portability_hits": {},
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "normalizeCrlfInput only",
+      "fixture_commit": "d5f95e492a04944b9a6a68be9f5cf8c18301106b",
+      "portability_hits": {
+        "production/controls/scoped.ml": [
+          1
+        ],
+        "production/pinned/crlf-support.ml": [
+          4
+        ]
+      },
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "explicitInputMode only",
+      "fixture_commit": "014d6a9726c4e616accee4ef8fcdb53c59568b53",
+      "portability_hits": {
+        "production/controls/scoped.ml": [
+          6
+        ],
+        "production/pinned/crlf-support.ml": [
+          10
+        ]
+      },
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "explicitOutputMode only",
+      "fixture_commit": "0f91cdc6cde0dbd2105e1dbe94d75a8c6f559f12",
+      "portability_hits": {
+        "production/controls/scoped.ml": [
+          10
+        ],
+        "production/pinned/crlf-support.ml": [
+          17
+        ]
+      },
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "platformTempDir only",
+      "fixture_commit": "6fb3b816eff9661fab172e022c261a69b9cafc3a",
+      "portability_hits": {
+        "production/controls/scoped.ml": [
+          14,
+          15
+        ],
+        "production/pinned/slash-tmp.ml": [
+          3
+        ]
+      },
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "all checks",
+      "fixture_commit": "b7958f45bb2793b6c7640b5c7e77e6a73c0597ff",
+      "portability_hits": {
+        "production/controls/scoped.ml": [
+          1,
+          6,
+          10,
+          14,
+          15
+        ],
+        "production/pinned/crlf-support.ml": [
+          4,
+          10,
+          17
+        ],
+        "production/pinned/slash-tmp.ml": [
+          3
+        ]
+      },
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "nonmatching scope",
+      "fixture_commit": "331e64db71d505fdab410b519b4fffe78ed9b171",
+      "portability_hits": {},
+      "adjacent_hits": {
+        "legacy/stdlib_race.ml": [
+          3
+        ]
+      }
+    }
+  ]
+}
