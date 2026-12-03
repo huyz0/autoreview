@@ -26,6 +26,8 @@ func wrap(db *sql.DB, r *web.Request) {
     q := fmt.Sprintf("select %s", id)
     db.QueryContext(r.Context(), q) // finding
     db.QueryContext(r.Context(), "select $1", id)
+    var declared string = fmt.Sprintf("select %s", id)
+    db.Exec(declared) // finding
     query := build(r)
     db.Exec(query) // finding
 }

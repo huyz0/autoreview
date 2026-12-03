@@ -38,6 +38,17 @@ func explicitReplacement(w web.ResponseWriter, req *web.Request) {
     field := req.PostForm.Get("search")
     _, _ = view.New("page").Parse(field)
 }
+func replaceFormValue(req *web.Request) {
+    req.Form.Set("search", "fixed")
+    field := req.Form.Get("search")
+    _, _ = view.New("page").Parse(field)
+}
+func aliasFormValues(req *web.Request) {
+    form := req.PostForm
+    form.Set("search", "fixed")
+    field := req.PostForm.Get("search")
+    _, _ = view.New("page").Parse(field)
+}
 func importedNameShadow(req *web.Request, view templateLookalike) {
     field := req.URL.Query().Get("name")
     _, _ = view.Parse(field)

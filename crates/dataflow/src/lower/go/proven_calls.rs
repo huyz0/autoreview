@@ -290,9 +290,39 @@ fn is_request_query(query: Node<'_>, source: &[u8]) -> bool {
 }
 
 fn is_request_form(form: Node<'_>, source: &[u8]) -> bool {
-    selector(form, source)
-        .filter(|(_, field)| matches!(*field, "Form" | "PostForm"))
-        .is_some_and(|(request, _)| is_request_parameter(request, source).is_some())
+    let prove = || {
+        let (request, field) = selector(form, source)?;
+        if !matches!(field, "Form" | "PostForm") {
+            return None;
+        }
+        is_request_parameter(request, source)?;
+        let body = enclosing_function(form)?.child_by_field_name("body")?;
+        let name = text(request, source);
+        // An earlier map escape or write can replace the request values.
+        let unverified = descendants(body)
+            .filter(|candidate| candidate.start_byte() < form.start_byte())
+            .filter(|candidate| {
+                selector(*candidate, source).is_some_and(|(receiver, member)| {
+                    member == field
+                        && receiver.kind() == "identifier"
+                        && text(receiver, source) == name
+                })
+            })
+            .any(|candidate| !is_form_lookup(candidate, source));
+        (!unverified).then_some(())
+    };
+    prove().is_some()
+}
+
+fn is_form_lookup(form: Node<'_>, source: &[u8]) -> bool {
+    let Some(method) = form.parent() else {
+        return false;
+    };
+    selector(method, source)
+        .is_some_and(|(receiver, name)| receiver == form && matches!(name, "Get" | "Has"))
+        && method.parent().is_some_and(|call| {
+            call.kind() == "call_expression" && call.child_by_field_name("function") == Some(method)
+        })
 }
 
 fn is_request_parameter(request: Node<'_>, source: &[u8]) -> Option<()> {
