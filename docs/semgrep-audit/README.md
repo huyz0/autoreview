@@ -586,3 +586,28 @@ The language check uses the pinned style, including `hcl`. The current
 Semgrep registry uses `terraform` as its canonical ID and still accepts
 `hcl`. The license requirement applies where the publishing registry owns
 that field.
+
+The [taxonomy replay](semgrep-taxonomy-format-receipt.json) adds two registry
+format checks. It covers the pinned CWE and OWASP authoring examples,
+edition-stamped OWASP entries in YAML and JSON, and stricter rejection of
+partial tags. It evaluates the declared format without checking taxonomy
+availability, CWE suitability, or engine version.
+
+### React localization policies
+
+The [React localization replay](react-localization-receipt.json) checks
+five pinned definitions under independently scoped key and visible-text
+policies. Four upstream fixtures omit imports. The receipt retains their
+raw bytes and records the import adaptations needed for bound API
+evidence. The unmodified JSX example matches on visible text. A repository
+can enable these checks on specific React paths.
+
+```yaml
+artifactChecks:
+  reactLocalization:
+    - paths: ["src/**/*.tsx"]
+      checks: [i18nextKeyFormat, unlocalizedUserText]
+      selectionLabelHooks:
+        - module: "./useSelect"
+          name: useSelect
+```

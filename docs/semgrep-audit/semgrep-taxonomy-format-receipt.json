@@ -1,0 +1,51 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "656a50df11a4c34454773b36558a8404b2ac6901",
+  "cli_sha256": "c258b8fae667d3f3b1e6c6134690580c183e69c2cd89d087cc071320b4320ed4",
+  "rule_id": "semgrep-config-registry-metadata",
+  "upstream_paths": {
+    "rules/metadata-cwe.yaml": "yaml/semgrep/metadata-cwe.test.yaml",
+    "rules/metadata-owasp.yaml": "yaml/semgrep/metadata-owasp.test.yaml"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "0cd79eb91a6e9e71164d7959cecfbbf89fa1d808",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching taxonomy policy",
+      "fixture_commit": "99057ec69b073250e2141df7c7303c540a82937c",
+      "exact_native_hits": {
+        "semgrep-config-registry-metadata": {
+          "rules/invalid-taxonomy.yml": [
+            10,
+            13,
+            14,
+            15
+          ],
+          "rules/metadata-cwe.yaml": [
+            17,
+            25,
+            33
+          ],
+          "rules/metadata-owasp.yaml": [
+            17,
+            25,
+            33,
+            55,
+            57
+          ],
+          "rules/taxonomy.json": [
+            12
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "0caefa82ee61afe6f26b9404729fee8e91dab30d",
+      "exact_native_hits": {}
+    }
+  ]
+}
