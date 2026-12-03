@@ -5396,3 +5396,35 @@ def configure():
         .collect();
     assert_eq!(lines, [8, 9]);
 }
+
+#[test]
+fn anthropic_required_budget_is_checked_on_bound_sdk_calls() {
+    let js = r#"const SDK = require("@anthropic-ai/sdk");
+const client = new SDK();
+client.messages.create({model: model, messages: []});
+client.messages.create({model: model, messages: [], max_tokens: 64});
+client.messages.create({ ...options });
+client.messages.create({ [slot]: 64 });
+other.messages.create({});
+function shadow(client) { client.messages.create({}); }
+"#;
+    let python = r#"from anthropic import AsyncAnthropic as SDK
+client = SDK()
+client.messages.create(model=model, messages=[])
+client.messages.create(model=model, messages=[], max_tokens=64)
+client.messages.create(**options)
+other.messages.create()
+def shadow(client):
+    client.messages.create()
+"#;
+    let matches = scan(&[("client.js", js), ("client.py", python)], &["client.js", "client.py"]);
+    let mut locations: Vec<_> = matches
+        .iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("anthropic-messages-missing-max-tokens")
+        })
+        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
+        .collect();
+    locations.sort_unstable();
+    assert_eq!(locations, [("client.js", 3), ("client.py", 3)]);
+}

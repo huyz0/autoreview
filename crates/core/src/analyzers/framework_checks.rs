@@ -1,5 +1,6 @@
 mod angular_sanitizer;
 mod angularjs_sce;
+mod anthropic;
 mod react_jwt_route;
 mod react_href;
 mod mustache;
@@ -74,6 +75,7 @@ use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 
 fn rules() -> impl Iterator<Item = &'static Rule> {
     [
+        &anthropic::MISSING_MAX_TOKENS,
         &go_cancel::RULE,
         &go_cancel::SPAN_RULE,
         &go_cancel::TRACE_PARENT_RULE,
@@ -393,6 +395,7 @@ pub fn review_framework_checks(
         web_findings.extend(nestjs_cors::inspect(path, source, file));
         web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
+        web_findings.extend(anthropic::inspect_node(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
