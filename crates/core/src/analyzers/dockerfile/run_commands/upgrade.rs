@@ -55,10 +55,9 @@ pub(super) fn violates(mode: Mode, command: &str, args: &[Cow<'_, str>]) -> bool
         "apk" => verb == "upgrade",
         _ => false,
     };
-    let flag_family = if command == "yum" { "dnf" } else { command };
     upgrade
         && flags.iter().all(|flag| {
-            cache::known_flag(flag_family, flag) || (command == "apk" && *flag == "--no-cache")
+            cache::known_flag(command, flag) || (command == "apk" && *flag == "--no-cache")
         })
         && (mode == Mode::All || packages.is_empty())
 }
