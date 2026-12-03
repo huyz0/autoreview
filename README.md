@@ -591,6 +591,20 @@ Tests that depend on `ast-grep`, `golangci-lint`, or npm skip themselves cleanly
 when those tools aren't on `PATH`, printing what they skipped rather than
 failing.
 
+To check selected builtin pattern and taint rules against their positive and
+negative fixtures, set `AUTOREVIEW_FIXTURE_RULE_IDS` to a comma-separated list
+of exact IDs and run the focused conformance test. For example, in PowerShell:
+
+```powershell
+$env:AUTOREVIEW_FIXTURE_RULE_IDS = 'go-weak-random-for-tokens,go-ssrf-taint'
+cargo test --offline --locked -p autoreview-core --test rule_pack_conformance every_builtin_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_negative_fixture -- --exact --nocapture
+Remove-Item Env:AUTOREVIEW_FIXTURE_RULE_IDS
+```
+
+Focused pattern checks require `ast-grep` on `PATH`. Unknown or non-runnable
+IDs fail the focused run. Leave the variable unset to run the complete fixture
+suite, including in CI.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).

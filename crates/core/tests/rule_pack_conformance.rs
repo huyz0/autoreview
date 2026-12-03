@@ -12,9 +12,8 @@
 //! source pair or a `cases.yml` file when both cases share a template
 //! or TypeScript exercises the same sources as JavaScript.
 //!
-//! Requires the real `ast-grep` binary; skips (not fails) when it's absent,
-//! so this suite is safe to run anywhere but exercises real integration
-//! wherever the tool is installed.
+//! Requires the real `ast-grep` binary. An unfiltered run skips the fixture
+//! test when ast-grep is absent. A selected pattern rule requires ast-grep.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,17 +21,15 @@ use std::process::Command;
 use autoreview_core::run_ast_grep;
 use serde::Deserialize;
 
-fn default_kind() -> String {
-    "pattern".to_string()
-}
+#[path = "support/fixture_rule_selection.rs"]
+pub mod fixture_rule_selection;
+#[path = "support/taint_fixtures.rs"]
+mod taint_fixtures;
 
-#[derive(Debug, Deserialize)]
-struct RuleMeta {
-    id: String,
-    language: String,
-    #[serde(default = "default_kind")]
-    kind: String,
-}
+use fixture_rule_selection::{
+    compiled_rules_dir as rules_dir, discover_pattern_rules as discover_rules, selected_rules,
+    PatternRuleMeta as RuleMeta,
+};
 
 fn ast_grep_available() -> bool {
     Command::new("ast-grep")
@@ -40,10 +37,6 @@ fn ast_grep_available() -> bool {
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false)
-}
-
-fn rules_dir() -> PathBuf {
-    Path::new(env!("OUT_DIR")).join("compiled-rules")
 }
 
 fn fixtures_dir() -> PathBuf {
@@ -101,41 +94,6 @@ fn read_fixture(rule: &RuleMeta, case: &str, extension: &str) -> anyhow::Result<
     }
 }
 
-/// Only `kind: pattern` (or `kind`-absent) rules — this test drives
-/// `run_ast_grep`, which can't run a `kind: taint`/`kind: threshold` rule
-/// at all (see `extract_pattern_rules`'s docs in `ast_grep.rs` for why
-/// those files are invisible to the ast-grep subprocess in the first
-/// place). Non-pattern rules get their own conformance test —
-/// `taint_rule_conformance.rs` for `kind: taint`.
-fn discover_rules() -> Vec<RuleMeta> {
-    let mut rules = Vec::new();
-    walk(&rules_dir(), &mut rules);
-    rules.retain(|r| r.kind == "pattern");
-    rules.sort_by(|a, b| a.id.cmp(&b.id));
-    rules
-}
-
-fn walk(dir: &Path, out: &mut Vec<RuleMeta>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            walk(&path, out);
-            continue;
-        }
-        if path.extension().and_then(|e| e.to_str()) != Some("yml") {
-            continue;
-        }
-        let contents = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        let meta: RuleMeta = serde_yaml::from_str(&contents)
-            .unwrap_or_else(|e| panic!("failed to parse {} as rule metadata: {e}", path.display()));
-        out.push(meta);
-    }
-}
-
 fn extension_for_language(language: &str) -> &'static str {
     match language {
         "Go" => "go",
@@ -178,6 +136,24 @@ fn scan_filename_for_language(language: &str) -> &'static str {
 
 #[test]
 fn every_builtin_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_negative_fixture() {
+    if let Some(selected) = selected_rules() {
+        if !selected.pattern.is_empty() {
+            assert!(
+                ast_grep_available(),
+                "ast-grep is required to run the selected pattern fixtures"
+            );
+            check_pattern_fixtures(&selected.pattern);
+            eprintln!(
+                "checked positive and clean fixtures for {} pattern rule(s)",
+                selected.pattern.len()
+            );
+        }
+        if !selected.taint.is_empty() {
+            taint_fixtures::check_selected_taint_fixtures(&selected.taint);
+        }
+        return;
+    }
+
     if !ast_grep_available() {
         eprintln!("skipping rule_pack_conformance: ast-grep not on PATH");
         return;
@@ -189,7 +165,10 @@ fn every_builtin_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_nega
         "expected to discover at least one rule under {}",
         rules_dir().display()
     );
+    check_pattern_fixtures(&rules);
+}
 
+fn check_pattern_fixtures(rules: &[RuleMeta]) {
     let repo = tempfile::tempdir().unwrap();
     let mut fixtures = Vec::new();
     let mut failures = Vec::new();
