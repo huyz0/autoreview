@@ -404,3 +404,8 @@ literals from a scoped requirement to declare the minimum explicitly.
 All pinned obsolete values report automatically. Both pinned omission
 cases report with the policy on. Modern AzureRM defaults to TLS 1.2.
 [Exact Azure TLS replay](azure-terraform-tls-receipt.json)
+
+The fourteenth checkpoint adds Docker Compose to `autoreview rules replay`.
+Both Compose hardening rules passed a two-snapshot test that changes only
+the committed policy. The Compose manifest is identical in both snapshots.
+[Compose activation replay](compose-policy-activation-receipt.json)
