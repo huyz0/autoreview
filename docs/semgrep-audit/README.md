@@ -460,3 +460,10 @@ the literal-loop check. It matches the pinned OpenAI request in a
 `while True` loop. The pinned break branch is also replayed as a separate
 reachable control. The ledger keeps Gemini and nested control flow partial.
 [Exact Python SDK loop replay](python-ai-loop-receipt.json)
+
+The shared Python SDK loop check also resolves legacy Gemini models and
+current synchronous and asynchronous Gemini clients. The
+[exact Gemini loop replay](gemini-loop-receipt.json) confirms the original
+pinned positive, supplemental Gemini positives, and reachable clean controls.
+The mapping remains partial for computed bounds, unresolved receivers, nested
+control flow, and helper-mediated cancellation.

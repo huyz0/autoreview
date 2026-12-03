@@ -12,6 +12,7 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 RULE = "python-ai-sdk-call-in-loop-without-exit"
 FIXTURE = "ai/ai-best-practices/agent-unbounded-loop/agent-unbounded-loop.py"
 cli, upstream = (Path(arg).resolve(strict=True) for arg in sys.argv[1:3])
+gemini_controls = '--gemini' in sys.argv[4:]
 
 
 def git(root, *args):
@@ -42,6 +43,23 @@ with tempfile.TemporaryDirectory(prefix="autoreview-sdk-loop-") as directory:
     (repo / "unrelated.py").write_text(
         "while True:\n    unrelated.chat.completions.create(messages=[])\n"
     )
+    if gemini_controls:
+        (repo / "legacy_gemini.py").write_text(
+            "import google.generativeai as genai\n"
+            "model = genai.GenerativeModel('gemini-2.0-flash')\n\n"
+            "while True:\n    model.generate_content('status')\n"
+        )
+        (repo / "modern_gemini.py").write_text(
+            "from google import genai\n\n"
+            "async def poll():\n    client = genai.Client()\n    while True:\n"
+            "        await client.aio.models.generate_content(model='gemini-2.0-flash', contents='status')\n"
+        )
+        (repo / "gemini_with_exit.py").write_text(
+            "from google import genai\nclient = genai.Client()\n"
+            "while True:\n"
+            "    result = client.models.generate_content(model='gemini-2.0-flash', contents='status')\n"
+            "    if result:\n        break\n"
+        )
     git(repo, "add", "--all")
     git(repo, "commit", "-qm", "Pinned SDK loop and separate clean control")
     head = git(repo, "rev-parse", "HEAD").decode().strip()
@@ -60,7 +78,10 @@ with tempfile.TemporaryDirectory(prefix="autoreview-sdk-loop-") as directory:
         if finding["source"].get("ruleId") == RULE:
             loc = finding["location"]
             observed.setdefault(loc["path"], []).append(loc["range"]["startLine"])
-    assert observed == {"pinned.py": [7]}, observed
+    expected = {"pinned.py": [7]}
+    if gemini_controls:
+        expected.update({"legacy_gemini.py": [5], "modern_gemini.py": [6]})
+    assert observed == expected, observed
     print(json.dumps({
         "semgrep_pin": PIN,
         "detector_commit": sys.argv[3],
@@ -69,6 +90,7 @@ with tempfile.TemporaryDirectory(prefix="autoreview-sdk-loop-") as directory:
         "upstream_path": FIXTURE,
         "fixture_commit": head,
         "exact_native_hits": observed,
+        "gemini_controls": gemini_controls,
         "clean_control_context": "Pinned break loop was also replayed as a separate reachable case.",
         "other_analysis_coverage": data.get("analysisCoverage", []),
     }, indent=2))
