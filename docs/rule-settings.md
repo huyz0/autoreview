@@ -918,3 +918,23 @@ The check reports declarations without a Standard tier when that tier is
 required for the selected plan. Terraform expressions that do not resolve
 to a literal remain unresolved. The configuration applies to the selected
 Terraform declarations. It does not query deployed subscription settings.
+
+Use `gcpPostgresDatabaseFlags` to configure Cloud SQL PostgreSQL database
+flags. Values are strings as they are in the provider's `database_flags`
+blocks. `requiredValues` requires a declared flag with the configured value.
+`forbiddenValues` checks only explicitly declared bad values. Use either or
+both in a path scope.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    gcpPostgresDatabaseFlags:
+      - paths: ["infra/prod/gcp/**/*.tf"]
+        requiredValues:
+          log_temp_files: "0"
+        forbiddenValues:
+          log_connections: ["off"]
+```
+
+The check uses literal PostgreSQL engine versions, complete settings blocks,
+and unique flag declarations. Dynamic or competing flags stay unresolved.

@@ -315,3 +315,11 @@ Free occurrences reported in the byte-identical pins. Policy-off,
 unselected-path, compliant and different-plan controls stayed quiet. The
 generic pricing rule remains partial because AutoReview leaves unresolved
 tier expressions undecided. [Exact Azure replay](azure-defender-pricing-receipt.json)
+
+The second checkpoint adds one path-scoped PostgreSQL flag policy covering
+six pinned Cloud SQL definitions. A shared typed flag reader distinguishes
+missing, explicit, and unresolved declarations and is also used by the
+existing Cloud SQL PostgreSQL and MySQL checks. The opt-in policy supports
+required and forbidden values. All six pinned positives matched under
+their respective settings, with clean, policy-off and excluded-path
+controls quiet. [Exact PostgreSQL replay](gcp-postgres-flags-receipt.json)

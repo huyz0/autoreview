@@ -46,6 +46,17 @@ KEY_REFERENCE_FIXTURES = {
     "gcp/security/gcp-dataflow-job-encrypted-with-cmk": ("google_dataflow_job", [3]),
 }
 
+NESTED_KEY_REFERENCE_FIXTURES = {
+    "aws/security/aws-dynamodb-table-unencrypted": ("aws_dynamodb_table", [24, 38, 57]),
+    "gcp/security/gcp-bigquery-dataset-encrypted-with-cmk": ("google_bigquery_dataset", [3]),
+    "gcp/security/gcp-bigquery-table-encrypted-with-cmk": ("google_bigquery_table", [3]),
+    "gcp/security/gcp-bigtable-instance-encrypted-with-cmk": ("google_bigtable_instance", [3]),
+    "gcp/security/gcp-dataproc-cluster-encrypted-with-cmk": ("google_dataproc_cluster", [3]),
+    "gcp/security/gcp-spanner-database-encrypted-with-cmk": ("google_spanner_database", [3]),
+    "gcp/security/gcp-vertexai-dataset-encrypted-with-cmk": ("google_vertex_ai_dataset", [3]),
+    "gcp/security/gcp-vertexai-metadata-store-encrypted-with-cmk": ("google_vertex_ai_metadata_store", [3]),
+}
+
 
 def git(root, *args):
     return subprocess.check_output(
@@ -63,7 +74,9 @@ def fixture_cases(family):
         for suffix, (flag, mode, value, line) in POSTGRES_FLAGS.items():
             yield f"gcp/best-practice/gcp-postgresql-log-{suffix}", {mode: {flag: value}}, [line]
     else:
-        for upstream, (kind, lines) in KEY_REFERENCE_FIXTURES.items():
+        fixtures = (NESTED_KEY_REFERENCE_FIXTURES if family == "nested-encryption-keys"
+                    else KEY_REFERENCE_FIXTURES)
+        for upstream, (kind, lines) in fixtures.items():
             yield upstream, {"resourceTypes": [kind]}, lines
 
 
@@ -96,7 +109,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -109,6 +122,9 @@ def main():
             "terraform-gcp-cloud-sql-postgres-flag-policy", "gcpPostgresDatabaseFlags"
         ),
         "encryption-keys": (
+            "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
+        ),
+        "nested-encryption-keys": (
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),
     }[args.family]
@@ -144,7 +160,7 @@ def main():
                 ("different plan", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["CloudPosture"]}], {}),
                 ("all plans", [{"paths": ["prod/**/*.tf"]}], expected),
             ])
-        if args.family == "encryption-keys":
+        if args.family in {"encryption-keys", "nested-encryption-keys"}:
             cases.extend([
                 ("different resource", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["aws_lb"]}], {}),
                 ("all supported resources", [{"paths": ["prod/**/*.tf"]}], expected),
