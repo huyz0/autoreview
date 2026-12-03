@@ -1,0 +1,28 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "d5f2eeacd9a3946b44550278eadfc92cf1983daf",
+  "cli_sha256": "e912b846c87a257796c298b4766086a970a02a59313dfc50fc2b8cc4ac3af117",
+  "fixture_commit": "4e377c1155a85216aafdf82d0d8113fb43730e02",
+  "upstream_paths": [
+    "python/django/best-practice/json_response.py",
+    "python/django/performance/upsell-count.py"
+  ],
+  "queryset_scaffold": [
+    "from django.db import models",
+    "class Entry(models.Model): pass"
+  ],
+  "exact_native_hits": {
+    "bound_upsell_count.py": {
+      "django-queryset-nonexistent-len-method": [
+        4,
+        8
+      ]
+    },
+    "json_response.py": {
+      "django-manual-json-response": [
+        6,
+        11
+      ]
+    }
+  }
+}

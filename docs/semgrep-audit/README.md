@@ -429,3 +429,15 @@ report when the project requires output budgets. Both Anthropic positives
 still report under the default configuration. The OpenAI rule accepts the
 current `max_completion_tokens` key and legacy `max_tokens`.
 [OpenAI exact replay](openai-output-budget-receipt.json) · [Anthropic regression replay](anthropic-regression-receipt.json)
+
+The eighteenth checkpoint adds two contextual Django checks. The JSON
+response rule matches both unmodified pinned positives for a bound
+`HttpResponse` serving JSON. The QuerySet rule matches two of three
+pinned shapes after a Django model declaration establishes the receiver.
+The third shape calls `get()`, which returns a model instance. Both
+mappings remain partial.
+[Exact and adapted Django replay](django-query-response-receipt.json)
+
+The nineteenth checkpoint makes `rules describe` show repository activation
+guidance for conditional framework rules. The catalog exposes the same
+`artifactChecks` setting used by the OpenAI replay.
