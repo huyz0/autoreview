@@ -834,13 +834,14 @@ fn credential_name(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     matches!(
         name.as_str(),
-        "AWS_ACCESS_KEY_ID" | "APIKEY" | "AUTHORIZATION"
+        "AWS_ACCESS_KEY_ID" | "APIKEY" | "AUTHORIZATION" | "SECRET_KEY_BASE"
     ) || [
         "PASSWORD",
         "PASSWD",
         "PASSPHRASE",
         "TOKEN",
         "SECRET",
+        "SECRET_KEY",
         "API_KEY",
         "PRIVATE_KEY",
         "ACCESS_KEY",

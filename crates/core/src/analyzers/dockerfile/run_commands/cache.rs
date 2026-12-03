@@ -12,16 +12,18 @@ enum Cache {
     Apt,
     Dnf,
     Apk,
+    Zypper,
 }
 
 impl Cache {
-    const ALL: [Self; 3] = [Self::Apt, Self::Dnf, Self::Apk];
+    const ALL: [Self; 4] = [Self::Apt, Self::Dnf, Self::Apk, Self::Zypper];
 
     fn directory(self) -> &'static str {
         match self {
             Self::Apt => "/var/lib/apt/lists",
             Self::Dnf => "/var/cache/dnf",
             Self::Apk => "/var/cache/apk",
+            Self::Zypper => "/var/cache/zypp",
         }
     }
 }
@@ -44,6 +46,13 @@ pub(in crate::analyzers) const APK_CACHE_RETAINED: Rule = Rule {
     id: "dockerfile-apk-cache-retained",
     title: "Dockerfile layer can retain APK repository indexes",
     reference: "https://github.com/alpinelinux/docker-alpine/blob/master/docs/usage.adoc",
+    ..DUPLICATE_STAGE_INSTRUCTION
+};
+
+pub(in crate::analyzers) const ZYPPER_CACHE_RETAINED: Rule = Rule {
+    id: "dockerfile-zypper-metadata-cache-retained",
+    title: "Dockerfile layer can retain Zypper repository metadata",
+    reference: "https://manpages.opensuse.org/Tumbleweed/zypper/zypper.8.en.html#clean",
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
@@ -97,7 +106,7 @@ pub(super) fn shell(
     root: Node<'_>,
 ) -> Vec<AgentFinding> {
     let script = node_text(payload, source);
-    if !["apt-get", "dnf", "apk"]
+    if !["apt-get", "dnf", "apk", "zypper"]
         .iter()
         .any(|name| script.contains(name))
     {
@@ -244,7 +253,7 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
         }
         "rm" => return Some(Action::Unchanged),
         "apk" => return apk_action(args),
-        "apt-get" | "dnf" => package_operation(args)?,
+        "apt-get" | "dnf" | "zypper" => package_operation(args)?,
         _ => return None,
     };
     if flags.iter().any(|flag| !known_flag(program, flag)) {
@@ -263,6 +272,15 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
             Some(Action::Clear(Cache::ALL.map(|cache| cache == Cache::Dnf)))
         }
         ("dnf", "clean") => Some(Action::Unchanged),
+        ("zypper", "refresh" | "ref") => Some(Action::Produce(Cache::Zypper)),
+        ("zypper", "clean" | "cc")
+            if operands.is_empty() && flags.iter().any(|flag| matches!(*flag, "-a" | "--all")) =>
+        {
+            Some(Action::Clear(
+                Cache::ALL.map(|cache| cache == Cache::Zypper),
+            ))
+        }
+        ("zypper", "clean" | "cc" | "install" | "in") => Some(Action::Unchanged),
         _ => None,
     }
 }
@@ -372,6 +390,20 @@ fn known_flag(program: &str, flag: &str) -> bool {
                     | "--nobest"
                     | "--allowerasing"
             ),
+            "zypper" => matches!(
+                flag,
+                "-n" | "--non-interactive"
+                    | "--no-refresh"
+                    | "--no-recommends"
+                    | "-a"
+                    | "--all"
+                    | "-m"
+                    | "--metadata"
+                    | "-M"
+                    | "--raw-metadata"
+                    | "-f"
+                    | "--force"
+            ),
             _ => false,
         }
 }
@@ -443,12 +475,16 @@ fn findings(
         (Cache::Apt, &APT_LISTS_RETAINED, "apt-get update", "Remove APT package lists after the final update in the same RUN, or put the lists directory on a build cache mount."),
         (Cache::Dnf, &DNF_CACHE_RETAINED, "dnf", "Run dnf clean all after the final cache-producing operation in the same RUN, or use a build cache mount for DNF."),
         (Cache::Apk, &APK_CACHE_RETAINED, "apk", "Disable the local APK cache, remove the index cache after the final operation in the same RUN, or use a build cache mount."),
+        (Cache::Zypper, &ZYPPER_CACHE_RETAINED, "zypper refresh", "Use zypper clean --all after the last repository refresh in this RUN, or mount the metadata cache outside the layer."),
     ]
     .into_iter()
     .filter_map(|(cache, rule, command, message)| {
         let origin = state.0[cache as usize]?;
-        (!ephemeral_mount(instruction, source, cache.directory()))
-            .then(|| command_finding(path, instruction, origin, rule, command, message.into()))
+        let mounted = ephemeral_mount(instruction, source, cache.directory())
+            || (cache == Cache::Zypper
+                && ephemeral_mount(instruction, source, "/var/cache/zypp/raw")
+                && ephemeral_mount(instruction, source, "/var/cache/zypp/solv"));
+        (!mounted).then(|| command_finding(path, instruction, origin, rule, command, message.into()))
     })
     .collect()
 }
