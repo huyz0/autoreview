@@ -1091,7 +1091,7 @@ fn inspect_identity<'tree>(
     path: &str,
     source: &str,
     node: Node<'tree>,
-    bindings: &Bindings<'_, 'tree>,
+    bindings: &bindings::Bindings<'_, 'tree>,
     findings: &mut Vec<AgentFinding>,
 ) {
     let mut cursor = node.walk();
@@ -1133,7 +1133,7 @@ fn inspect_identity<'tree>(
     }
 }
 
-fn has_string_origin<'tree>(node: Node<'tree>, bindings: &Bindings<'_, 'tree>) -> bool {
+fn has_string_origin<'tree>(node: Node<'tree>, bindings: &bindings::Bindings<'_, 'tree>) -> bool {
     let (origin, _) = arguments::static_value(bindings, node);
     is_text_literal(origin)
         || (origin.kind() == "call"
