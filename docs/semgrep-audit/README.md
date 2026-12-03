@@ -409,3 +409,9 @@ The fourteenth checkpoint adds Docker Compose to `autoreview rules replay`.
 Both Compose hardening rules passed a two-snapshot test that changes only
 the committed policy. The Compose manifest is identical in both snapshots.
 [Compose activation replay](compose-policy-activation-receipt.json)
+
+The fifteenth checkpoint adds YUM to the Dockerfile cache layer analysis.
+The pinned install without cleanup reports. Both pinned cleanup variants
+and supplemental cleanup and mount controls stay quiet. The generic
+upstream pattern can match commands that do not populate the cache.
+[Exact YUM cache replay](yum-cache-receipt.json)

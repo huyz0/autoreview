@@ -1,0 +1,14 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream_path": "generic/dockerfile/best-practice/missing-yum-clean-all.dockerfile",
+  "detector_commit": "39b836a6c1fb7ed54d52b5065e35db73367bf2b8",
+  "cli_sha256": "3b7770c71d34c123f7fdf03c34136da1ce32a6d90bc688eebf5757913ca93d75",
+  "rule_id": "dockerfile-yum-cache-retained",
+  "fixture_commit": "cf3d0fef01225ecff56bf3a5933302891d645425",
+  "exact_native_hits": [
+    [
+      "Dockerfile",
+      14
+    ]
+  ]
+}
