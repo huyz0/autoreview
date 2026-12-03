@@ -48,7 +48,7 @@ pub(super) fn cloudwatch_retention(
             (field.site, "retention_in_days = 0")
         }
         None if !source.has_field(body, "retention_in_days") => {
-            (resource.kind, "retention_in_days is omitted")
+            (resource.name, "retention_in_days is omitted")
         }
         _ => return None,
     };
@@ -69,7 +69,7 @@ pub(super) fn dynamodb_restorability(
 ) -> Option<AgentFinding> {
     let blocks = source.complete_blocks(resource.body, "point_in_time_recovery")?;
     let (site, snippet) = match blocks.as_slice() {
-        [] => (resource.kind, "point_in_time_recovery is omitted"),
+        [] => (resource.name, "point_in_time_recovery is omitted"),
         [block] => {
             let enabled = source.field(*block, "enabled")?;
             if source.boolean(enabled.value) != Some(false) {
