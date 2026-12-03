@@ -491,3 +491,16 @@ Three independent policies share resolved, final Django model fields. The
 policy alone, all enabled, and all disabled. It includes six committed
 snapshot pairs through catalog-driven framework replay. The existing
 blank-unique CharField detector stays active with the policies off.
+
+### Python file I/O
+
+The [exact file I/O replay](python-file-io-policy-receipt.json) checks Python
+text opens with and without the encoding policy, and read-only writes through
+a proven preceding binding or context manager. It preserves both pinned
+fixtures and uses separate valid examples to isolate the relevant conditions.
+The file-handle check shares context-manager binding with the database rules.
+
+The consolidated detector source `4c981ec` also replayed the Gemini, Python
+constructor, and Django field cases using the same test-built CLI. The
+standard offline workspace verification excludes three live API tests and
+the existing ignored Promise-history case.

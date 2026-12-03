@@ -1,0 +1,141 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "4c981ec35268429e3525460a872d8619b949b0cb",
+  "cli_sha256": "f7793cc171d7643175ab302014794bbc5edabdc50f59183f46cd58a1857b4d43",
+  "pinned_fixtures": [
+    {
+      "native_rule_id": "python-open-text-encoding-required",
+      "upstream_path": "python/lang/best-practice/unspecified-open-encoding.py",
+      "snapshot_path": "encoding_pinned.py",
+      "upstream_sha256": "c755c0fc81fa0c9d577471df5c2832bc51f41883c0c32595214313a78205ae85",
+      "pinned_positive_lines": [
+        3,
+        8,
+        15,
+        21,
+        26
+      ],
+      "pinned_clean_lines": [
+        31,
+        36,
+        41,
+        46,
+        51,
+        56,
+        61,
+        66,
+        71,
+        76
+      ]
+    },
+    {
+      "native_rule_id": "python-write-to-read-only-file",
+      "upstream_path": "python/lang/correctness/writing-to-file-in-read-mode.py",
+      "snapshot_path": "write_pinned.py",
+      "upstream_sha256": "2cb90625f8af2fdfdc0e172d5cbfe06bb08d96b03d41a5239e87d6a87c419489",
+      "pinned_positive_lines": [
+        11,
+        17
+      ],
+      "pinned_clean_lines": [
+        4
+      ]
+    }
+  ],
+  "fixture_semantics": [
+    "Pinned encoding line 21 passes a keyword unsupported by os.path.join. The finding is on the outer open call. The supplemental case uses valid nested path arguments.",
+    "Pinned read-only line 17 also passes text to a binary handle. The supplemental case passes bytes to isolate the read-only defect.",
+    "Supplemental clean cases cover explicit UTF-8 and locale encodings, binary and caller-supplied modes, custom open, writable handles, and rebinding and parameter shadowing."
+  ],
+  "cases": [
+    {
+      "case": "encoding policy disabled",
+      "fixture_commit": "7dc8837e4d83a7c99d5db0b4be4c869db8a53ee3",
+      "exact_native_hits": [
+        [
+          "python-write-to-read-only-file",
+          "write_pinned.py",
+          11
+        ],
+        [
+          "python-write-to-read-only-file",
+          "write_pinned.py",
+          17
+        ],
+        [
+          "python-write-to-read-only-file",
+          "write_valid_binary.py",
+          3
+        ]
+      ],
+      "other_analysis_coverage": []
+    },
+    {
+      "case": "explicit text encoding required",
+      "fixture_commit": "11e4e6d040d9619c117172a9cc959b5ecb14fddf",
+      "exact_native_hits": [
+        [
+          "python-open-text-encoding-required",
+          "encoding_path_default.py",
+          4
+        ],
+        [
+          "python-open-text-encoding-required",
+          "encoding_pinned.py",
+          3
+        ],
+        [
+          "python-open-text-encoding-required",
+          "encoding_pinned.py",
+          8
+        ],
+        [
+          "python-open-text-encoding-required",
+          "encoding_pinned.py",
+          15
+        ],
+        [
+          "python-open-text-encoding-required",
+          "encoding_pinned.py",
+          21
+        ],
+        [
+          "python-open-text-encoding-required",
+          "encoding_pinned.py",
+          26
+        ],
+        [
+          "python-open-text-encoding-required",
+          "encoding_valid_nested_path.py",
+          5
+        ],
+        [
+          "python-open-text-encoding-required",
+          "write_pinned.py",
+          1
+        ],
+        [
+          "python-open-text-encoding-required",
+          "write_pinned.py",
+          8
+        ],
+        [
+          "python-write-to-read-only-file",
+          "write_pinned.py",
+          11
+        ],
+        [
+          "python-write-to-read-only-file",
+          "write_pinned.py",
+          17
+        ],
+        [
+          "python-write-to-read-only-file",
+          "write_valid_binary.py",
+          3
+        ]
+      ],
+      "other_analysis_coverage": []
+    }
+  ]
+}
