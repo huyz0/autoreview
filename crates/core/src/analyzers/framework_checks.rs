@@ -2,6 +2,7 @@ mod angular_sanitizer;
 mod angularjs_sce;
 mod react_jwt_route;
 mod react_href;
+mod mustache;
 mod nestjs_cors;
 mod aws_cdk;
 mod c_checks;
@@ -30,6 +31,7 @@ mod react;
 mod request_sinks;
 pub(super) mod route_policy;
 mod ruby_http;
+mod ruby_digest_security;
 mod ruby_jwt;
 mod ruby_openssl;
 mod ruby_syntax;
@@ -184,6 +186,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::sequelize::MINIMUM,
         &angularjs_sce::DISABLED,
         &angularjs_sce::RESOURCE,
+        &mustache::RULE,
         &php_laravel::SESSION_HTTP_ONLY,
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
@@ -204,6 +207,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(csharp_checks::DESERIALIZATION_RULES)
     .chain(csharp_checks::IDENTITY_MODEL_RULES)
     .chain(csharp_checks::HOSTING_RULES)
+    .chain(csharp_checks::INTEROP_RULES)
     .chain(csharp_checks::XML_RULES)
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
@@ -224,6 +228,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(std::iter::once(&rails_config::LOGGING_RULE))
     .chain(ruby_openssl::RULES)
     .chain(ruby_jwt::RULES)
+    .chain([&ruby_digest_security::MD5_PASSWORD])
     .chain(ruby_transport::RULES)
     .chain(ruby_http::RULES)
     .chain(request_sinks::rules())
@@ -338,6 +343,7 @@ pub fn review_framework_checks(
                 findings.extend(rails_config::inspect_logging(path, source, syntax));
                 findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_http::inspect(path, source, syntax));
+                findings.extend(ruby_digest_security::inspect(path, source, syntax));
                 findings.extend(ruby_jwt::inspect(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_transport::inspect(
                     path,
@@ -364,6 +370,7 @@ pub fn review_framework_checks(
         web_findings.extend(angular_sanitizer::inspect(path, source, file));
         web_findings.extend(angularjs_sce::inspect(path, source, file));
         web_findings.extend(nestjs_cors::inspect(path, source, file));
+        web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));

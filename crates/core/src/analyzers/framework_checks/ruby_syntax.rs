@@ -182,7 +182,7 @@ pub(super) fn stable_value<'tree>(
     binding.unwrap_or(value)
 }
 
-fn local_statement(site: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+pub(super) fn local_statement(site: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     for statement in std::iter::successors(Some(site), Node::parent) {
         let body = statement.parent()?;
         if matches!(body.kind(), "program" | "body_statement") {

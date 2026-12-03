@@ -629,6 +629,18 @@ ruby-jwt-hardcoded-hmac-key: >-
 java-pattern-from-string-parameter: >-
   Use a fixed or allowlisted regular expression. If the caller supplies text
   for literal matching, pass it through Pattern.quote or use Pattern.LITERAL.
+mustache-identity-escape-override: >-
+  Keep the shared Mustache HTML encoder enabled. Use a render-local escape
+  option for templates that produce plain text.
+ruby-md5-used-as-password: >-
+  Use a password hashing function such as Argon2 or bcrypt to derive stored
+  password verifiers from the original password instead of prehashing it with MD5.
+correctness-regioninfo-interop: >-
+  Write the full culture name when the receiving process reconstructs RegionInfo
+  from a culture identifier.
+correctness-sslcertificatetrust-handshake-no-trust: >-
+  Enable sendTrustInHandshake only when clients need to receive the trusted
+  certificate authority list to select a client certificate.
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.
