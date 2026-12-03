@@ -97,3 +97,78 @@ fn detects_eager_commonjs_cycles_and_skips_deferred_requires() {
     assert_eq!(found.len(), 1, "{found:#?}");
     assert_eq!(found[0].location.path, "loader.cjs");
 }
+
+#[test]
+fn resolves_tsconfig_aliases_and_declared_workspace_exports() {
+    let found = check(
+        &[
+            ("package.json", r#"{"workspaces":["apps/*","packages/*"]}"#),
+            (
+                "apps/web/package.json",
+                r#"{"name":"web","dependencies":{"@local/api":"1.0.0"}}"#,
+            ),
+            (
+                "apps/web/tsconfig.json",
+                r#"{
+                // Explicit paths often come from a toolchain's JSONC config.
+                "compilerOptions": {"baseUrl": ".", "paths": {"@web/*": ["missing/*", "src/*"],},},
+            }"#,
+            ),
+            ("apps/web/src/start.ts", "import '@web/route';"),
+            ("apps/web/src/route.tsx", "import '@local/api/route';"),
+            (
+                "packages/api/package.json",
+                r#"{"name":"@local/api","version":"1.0.0","exports":{"./route":"./src/route.ts"}}"#,
+            ),
+            (
+                "packages/api/src/route.ts",
+                "import '../../../apps/web/src/start';",
+            ),
+        ],
+        &["apps/web/src/start.ts"],
+    );
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].message.contains("packages/api/src/route.ts"));
+}
+
+#[test]
+fn skips_ambiguous_unexported_or_undeclared_workspace_targets() {
+    let found = check(
+        &[
+            (
+                "pnpm-workspace.yaml",
+                "packages: ['packages/*', '!packages/excluded']",
+            ),
+            (
+                "packages/app/package.json",
+                r#"{"name":"app","dependencies":{"dup":"workspace:*","one":"workspace:*"}}"#,
+            ),
+            (
+                "packages/app/index.ts",
+                "import 'dup'; import 'one/private'; import 'undeclared';",
+            ),
+            (
+                "packages/one/package.json",
+                r#"{"name":"one","exports":"./index.ts"}"#,
+            ),
+            ("packages/one/index.ts", "import '../app/index';"),
+            ("packages/one/private.ts", "import '../app/index';"),
+            (
+                "packages/dupa/package.json",
+                r#"{"name":"dup","exports":"./index.ts"}"#,
+            ),
+            ("packages/dupa/index.ts", "import '../app/index';"),
+            (
+                "packages/dupb/package.json",
+                r#"{"name":"dup","exports":"./index.ts"}"#,
+            ),
+            (
+                "packages/und/package.json",
+                r#"{"name":"undeclared","exports":"./index.ts"}"#,
+            ),
+            ("packages/und/index.ts", "import '../app/index';"),
+        ],
+        &["packages/app/index.ts"],
+    );
+    assert!(found.is_empty(), "{found:#?}");
+}

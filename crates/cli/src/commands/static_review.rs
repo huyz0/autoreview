@@ -777,6 +777,12 @@ fn structural(
         source_root,
         changed_files,
     ));
+    if design {
+        findings.extend(autoreview_core::run_normalized_duplication_check(
+            source_root,
+            changed_files,
+        ));
+    }
     const STRUCTURAL: &[Language] = &[
         Language::Go,
         Language::Java,

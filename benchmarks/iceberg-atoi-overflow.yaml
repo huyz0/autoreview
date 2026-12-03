@@ -1,0 +1,16 @@
+cases:
+  - name: Iceberg rejects invalid transform widths
+    rule: {tool: ast-grep, id: go-discarded-atoi-error}
+    evidence:
+      kind: historical
+      source: https://github.com/apache/iceberg-go/commit/287c5a83dcd0b833e687650815fac7148cde4812
+      license: Apache-2.0
+      rationale: Both bucket and truncate transform parsing discarded conversion errors. The fix checks errors and bounds.
+    before:
+      commit: ab1ce32e712d0d34b7c8dea0fcb255eee8ddf253
+      path: transforms.go
+      lines: [50, 59]
+    after:
+      commit: 287c5a83dcd0b833e687650815fac7148cde4812
+      path: transforms.go
+      lines: []

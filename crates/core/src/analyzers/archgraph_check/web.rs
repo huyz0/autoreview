@@ -1,3 +1,4 @@
+mod config;
 mod resolve;
 pub(in crate::analyzers) mod syntax;
 
@@ -9,7 +10,8 @@ use autoreview_schema::{
     AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
 
-use resolve::{resolve, source_language};
+use config::Project;
+use resolve::source_language;
 
 #[derive(Default)]
 struct WebGraph {
@@ -17,10 +19,10 @@ struct WebGraph {
     imports: HashMap<String, Vec<Edge>>,
 }
 
-struct Edge {
-    target: String,
-    specifier: String,
-    lines: std::ops::RangeInclusive<u32>,
+pub(in crate::analyzers) struct Edge {
+    pub(in crate::analyzers) target: String,
+    pub(in crate::analyzers) specifier: String,
+    pub(in crate::analyzers) lines: std::ops::RangeInclusive<u32>,
 }
 
 pub(super) fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
@@ -38,14 +40,30 @@ pub(super) fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     graph.findings(entries)
 }
 
+pub(in crate::analyzers) fn resolved_imports(
+    root: &Path,
+    changed: &[String],
+) -> HashMap<String, Vec<Edge>> {
+    let Ok(root) = root.canonicalize() else {
+        return HashMap::new();
+    };
+    let mut project = Project::new(&root);
+    changed
+        .iter()
+        .filter(|path| source_language(Path::new(path)).is_some())
+        .map(|path| (path.clone(), read_edges(&root, path, &mut project)))
+        .collect()
+}
+
 impl WebGraph {
     fn build(root: &Path, mut pending: Vec<String>) -> Self {
         let mut web = Self::default();
+        let mut project = Project::new(root);
         while let Some(path) = pending.pop() {
             if web.imports.contains_key(&path) {
                 continue;
             }
-            let imports = read_edges(root, &path);
+            let imports = read_edges(root, &path, &mut project);
             for edge in &imports {
                 web.graph
                     .edges
@@ -105,7 +123,7 @@ impl WebGraph {
             severity: Severity::Medium,
             confidence: 0.9,
             title: "Circular JavaScript or TypeScript module dependency".into(),
-            message: format!("These relative imports form a runtime module cycle: {}. Separate the shared dependency or change which module owns it.", cycle.join(" -> ")),
+            message: format!("These resolved imports form a module cycle: {}. Separate the shared dependency or change which module owns it.", cycle.join(" -> ")),
             location: location(file, first),
             related_locations: (!related.is_empty()).then_some(related),
             suggestion: None,
@@ -116,7 +134,7 @@ impl WebGraph {
     }
 }
 
-fn read_edges(root: &Path, path: &str) -> Vec<Edge> {
+fn read_edges(root: &Path, path: &str, project: &mut Project<'_>) -> Vec<Edge> {
     let absolute = root.join(path);
     let Some(language) = source_language(&absolute) else {
         return Vec::new();
@@ -134,7 +152,7 @@ fn read_edges(root: &Path, path: &str) -> Vec<Edge> {
     syntax::imports(language, &source, common_js)
         .into_iter()
         .filter_map(|(specifier, lines)| {
-            let target = resolve(root, Path::new(path), &specifier)?;
+            let target = project.resolve(Path::new(path), &specifier)?;
             Some(Edge {
                 target,
                 specifier,
