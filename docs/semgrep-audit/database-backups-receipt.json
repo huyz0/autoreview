@@ -1,0 +1,62 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "e21b8344317733d4cf113e858411ca160883c70b",
+  "cli_sha256": "f156eb510730d3a2f18e41e553c82cf8cb0c3623df9c327e7168e237dcfb6041",
+  "rule_id": "terraform-database-backup-policy",
+  "upstream_paths": {
+    "prod/aws-elasticache-automatic-backup-not-enabled.tf": "terraform/aws/best-practice/aws-elasticache-automatic-backup-not-enabled.tf",
+    "prod/azure-postgresql-flexi-server-geo-backup-enabled.tf": "terraform/azure/best-practice/azure-postgresql-flexi-server-geo-backup-enabled.tf",
+    "prod/gcp-gke-sql-backup-configuration-enabled.tf": "terraform/gcp/best-practice/gcp-gke-sql-backup-configuration-enabled.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "0280f3ea2a985a95e6acdf2737f845eac9eb4f2d",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "af7c2067ecb1232088940e6fc68718791dbad9e0",
+      "exact_native_hits": {
+        "prod/aws-elasticache-automatic-backup-not-enabled.tf": [
+          15,
+          30
+        ],
+        "prod/azure-postgresql-flexi-server-geo-backup-enabled.tf": [
+          35,
+          44
+        ],
+        "prod/gcp-gke-sql-backup-configuration-enabled.tf": [
+          3
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "8938342335a0f88068469d1db63dffb362556644",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "b513004f94f9ee25ea79f5029fcb0faa4c52f6d6",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all supported resources",
+      "fixture_commit": "4a27b676d75f5f301c48b29b547d3b981aeb47df",
+      "exact_native_hits": {
+        "prod/aws-elasticache-automatic-backup-not-enabled.tf": [
+          15,
+          30
+        ],
+        "prod/azure-postgresql-flexi-server-geo-backup-enabled.tf": [
+          35,
+          44
+        ],
+        "prod/gcp-gke-sql-backup-configuration-enabled.tf": [
+          3
+        ]
+      }
+    }
+  ]
+}

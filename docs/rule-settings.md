@@ -978,3 +978,20 @@ artifactChecks:
 This policy checks that the encrypted resource has an explicit provider
 key argument. Use separate evidence for key ownership and whether
 encryption is enabled in the deployed service.
+
+Select provider-specific database backup requirements with `databaseBackups`.
+The matching Terraform paths can include `.tf` and `.tf.json` files.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    databaseBackups:
+      - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
+        resourceTypes: ["aws_elasticache_cluster", "azurerm_postgresql_flexible_server", "google_sql_database_instance"]
+```
+
+The policy checks a nonzero Redis snapshot retention, geo-redundant backup
+settings on Azure PostgreSQL Flexible Server in default creation mode, and
+explicit backup activation on primary Cloud SQL. Select Azure deployments
+where geo-redundant backups are available. Updating that Azure setting can
+require replacement.

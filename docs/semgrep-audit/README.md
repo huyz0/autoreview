@@ -354,3 +354,10 @@ report by default. Enable `includeTargeted` to report package-specific upgrades
 in the same scope. All eleven pinned positives report. The mappings remain
 partial for unresolved commands and unrecognized flags.
 [Exact Dockerfile upgrade replay](dockerfile-package-upgrades-receipt.json)
+
+The seventh checkpoint adds one database backup policy for selected ElastiCache
+Redis clusters, Azure PostgreSQL Flexible Servers, and primary Google Cloud
+SQL databases. Exact replay matched five pinned positives from three
+definitions. The ledger records provider-specific exclusions for unsupported
+nodes, restore and replica modes, and unresolved declarations.
+[Exact database backup replay](database-backups-receipt.json)

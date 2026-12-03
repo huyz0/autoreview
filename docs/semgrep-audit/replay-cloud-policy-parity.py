@@ -1,4 +1,4 @@
-"""Replay the pinned Azure Defender, PostgreSQL flag, and encryption key policies."""
+"""Replay the pinned Azure Defender, PostgreSQL flag, encryption key, and backup policies."""
 
 import argparse
 import hashlib
@@ -58,6 +58,13 @@ NESTED_KEY_REFERENCE_FIXTURES = {
 }
 
 
+BACKUP_FIXTURES = {
+    "aws/best-practice/aws-elasticache-automatic-backup-not-enabled": ("aws_elasticache_cluster", [15, 30]),
+    "azure/best-practice/azure-postgresql-flexi-server-geo-backup-enabled": ("azurerm_postgresql_flexible_server", [35, 44]),
+    "gcp/best-practice/gcp-gke-sql-backup-configuration-enabled": ("google_sql_database_instance", [3]),
+}
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "-C", root, "-c", "user.name=Fixture replay",
@@ -74,8 +81,11 @@ def fixture_cases(family):
         for suffix, (flag, mode, value, line) in POSTGRES_FLAGS.items():
             yield f"gcp/best-practice/gcp-postgresql-log-{suffix}", {mode: {flag: value}}, [line]
     else:
-        fixtures = (NESTED_KEY_REFERENCE_FIXTURES if family == "nested-encryption-keys"
-                    else KEY_REFERENCE_FIXTURES)
+        fixtures = {
+            "encryption-keys": KEY_REFERENCE_FIXTURES,
+            "nested-encryption-keys": NESTED_KEY_REFERENCE_FIXTURES,
+            "database-backups": BACKUP_FIXTURES,
+        }[family]
         for upstream, (kind, lines) in fixtures.items():
             yield upstream, {"resourceTypes": [kind]}, lines
 
@@ -109,7 +119,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -127,6 +137,7 @@ def main():
         "nested-encryption-keys": (
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),
+        "database-backups": ("terraform-database-backup-policy", "databaseBackups"),
     }[args.family]
     with tempfile.TemporaryDirectory(prefix="autoreview-cloud-policy-parity-") as directory:
         output = Path(directory)
@@ -160,7 +171,7 @@ def main():
                 ("different plan", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["CloudPosture"]}], {}),
                 ("all plans", [{"paths": ["prod/**/*.tf"]}], expected),
             ])
-        if args.family in {"encryption-keys", "nested-encryption-keys"}:
+        if args.family in {"encryption-keys", "nested-encryption-keys", "database-backups"}:
             cases.extend([
                 ("different resource", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["aws_lb"]}], {}),
                 ("all supported resources", [{"paths": ["prod/**/*.tf"]}], expected),
