@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "1fc5c4ee0659e11f321f91bd7cb6c9bdeb4b03e7",
-  "cli_sha256": "1a27b5a8337a62a5c7cfeb12d1cad4f3a8c362d2a85b6604bcdd6de8e66599e8",
+  "detector_commit": "52e499fb64a754cfca03b5698149c01d7e796b7b",
+  "cli_sha256": "c541573447320641efdcefe2f944bd3936692f27ba6aef4c4b8179997422d597",
   "native_rule_ids": [
     "kubernetes-run-as-non-root-policy",
     "kubernetes-allow-privilege-escalation",
@@ -511,7 +511,7 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "a6a6f89773598a6afe0d200dadec6a24c6f928bc",
+      "fixture_commit": "f29ab2573177362fce631db18c97f7e69653cc05",
       "policies": {},
       "exact_native_hits": {
         "dev/ape-scope.yaml": {
@@ -589,7 +589,7 @@
     },
     {
       "case": "non-root scoped",
-      "fixture_commit": "f8c502a77d4d2c79cdfaa789cc57569fb45a47ff",
+      "fixture_commit": "53af2ed879e787648fe48e88bbe60da23e37a224",
       "policies": {
         "kubernetesRunAsNonRoot": [
           "prod/nonroot/**/*.yaml",
@@ -785,7 +785,7 @@
     },
     {
       "case": "nonmatching scope",
-      "fixture_commit": "86d971bf510e126cf8659d4680b7439b863626c1",
+      "fixture_commit": "704aaf4ce9932411b0d4f4be65de4ffb2e7575af",
       "policies": {
         "kubernetesRunAsNonRoot": [
           "elsewhere/**/*.yaml"
@@ -867,7 +867,7 @@
     },
     {
       "case": "proposed combined policy on",
-      "fixture_commit": "5186e39ffabb56aab462640a8ae3cce6d9038743",
+      "fixture_commit": "4b9d11abf20a3825d6a11b8733bfab77f74542a6",
       "policies": {
         "kubernetesRunAsNonRoot": [
           "prod/nonroot/**/*.yaml",
@@ -1102,7 +1102,7 @@
     },
     {
       "case": "escalation only",
-      "fixture_commit": "9e240ac23dfedffec521484ac652030b7238779f",
+      "fixture_commit": "630c3b4c192cf2d418d8aa2d0691a9c27e59737b",
       "policies": {
         "kubernetesDisallowPrivilegeEscalation": [
           "prod/container/allow-privilege-escalation*.yaml",

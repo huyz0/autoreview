@@ -853,3 +853,8 @@ changes before the false flag can take effect. The non-root policy follows
 Pod and container precedence on Linux and Windows and detects known
 conflicting identities. The privileged and seccomp mappings follow the
 typed Kubernetes API for container fields and profile objects.
+
+The combined workspace run passed 2,157 offline tests and strict Clippy.
+Three live API tests were skipped and one existing historical test stayed
+ignored. The test-built CLI repeated the eight OCaml cases, the previous
+OCaml portability replay, and the five exact Kubernetes cases.

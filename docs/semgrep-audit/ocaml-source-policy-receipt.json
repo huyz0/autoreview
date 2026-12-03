@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "bf33b53704fbc627df6551aa79228c45e69f3427",
-  "cli_sha256": "484d3559b8eca54f789eb50157e7de9d948e179329c72f09109c6cc6f6a571e9",
+  "detector_commit": "52e499fb64a754cfca03b5698149c01d7e796b7b",
+  "cli_sha256": "c541573447320641efdcefe2f944bd3936692f27ba6aef4c4b8179997422d597",
   "mappings": [
     {
       "upstream_path": "ocaml/lang/best-practice/exception.yaml",
@@ -88,13 +88,13 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "0d17bdc51ddfe87de9fa5445b108999fc563a843",
+      "fixture_commit": "deccb32ca28a8a3583db604fde7ace1a294026dc",
       "settings": {},
       "exact_native_hits": {}
     },
     {
       "case": "strongDigests",
-      "fixture_commit": "f99370809ae6dac93b362096411c48608dd3f871",
+      "fixture_commit": "4fa43001075594bb3cf8e4e7d031aa6e8856b6e8",
       "settings": {
         "ocamlInputSecurity": [
           {
@@ -121,7 +121,7 @@
     },
     {
       "case": "noMarshalInput",
-      "fixture_commit": "41f7b314e4e9541d93243385d29d2eda45196c44",
+      "fixture_commit": "84d8194ee327d6f8443ea292de8f6c48289541aa",
       "settings": {
         "ocamlInputSecurity": [
           {
@@ -148,7 +148,7 @@
     },
     {
       "case": "containedPathSuffixes",
-      "fixture_commit": "7c3f33c41d361a1597580f65dfc22c88e3c1764f",
+      "fixture_commit": "1b86e8974a5e3db81584110b6d37eb4d528b3be5",
       "settings": {
         "ocamlInputSecurity": [
           {
@@ -172,7 +172,7 @@
     },
     {
       "case": "literalShellCommands",
-      "fixture_commit": "438a282a10700d729aba5a3119caf79542f98e7d",
+      "fixture_commit": "c49899d6679107a8603f419437223b6ffb8b51a3",
       "settings": {
         "ocamlInputSecurity": [
           {
@@ -200,7 +200,7 @@
     },
     {
       "case": "structural equality",
-      "fixture_commit": "518897716b2f4c65703f63843f80d9376e3fd077",
+      "fixture_commit": "52fb2a385b039fbc26bdf25aa09920aa6a204af1",
       "settings": {
         "ocamlStructuralEquality": [
           "pinned/correctness/*.ml",
@@ -218,7 +218,7 @@
     },
     {
       "case": "nonmatching scopes",
-      "fixture_commit": "94d27f638d8a3ebf945cc77a6f0f84ea4a7151c8",
+      "fixture_commit": "455ea143190579594463afa1632cc6ee68a7d3a0",
       "settings": {
         "ocamlInputSecurity": [
           {
@@ -241,7 +241,7 @@
     },
     {
       "case": "combined",
-      "fixture_commit": "08dab5a95ad668baf0da19fbea42485774b64c69",
+      "fixture_commit": "a42bcfc5450769a7d9d62211197ed7c508e894f0",
       "settings": {
         "ocamlInputSecurity": [
           {
