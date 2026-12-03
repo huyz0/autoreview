@@ -93,8 +93,10 @@ def stage(repo, upstream, improvements):
             write(repo, path, data)
             snapshots.append(dict(path_at_pin=source, replay_path=path, sha256=sha256(data).hexdigest(),
                                   upstream_positive=positive, upstream_clean=clean, fixed=fixed))
-            if not fixed and raw_hits:
-                expected[path] = {native_id: raw_hits}
+            if not fixed:
+                hits = [37] if native_id == LOGGING and "logging" in improvements else raw_hits
+                if hits:
+                    expected[path] = {native_id: hits}
             if not fixed and rule in (REGION, TLS):
                 adapted, hits = adapt(data, rule)
                 path = f"adapted/{Path(source).name}"
