@@ -2092,3 +2092,7 @@ terraform-azure-app-service-logging-policy: >-
 django-rest-framework-default-throttling-required: >-
   Set default throttle classes and their corresponding rate definitions in
   the selected Django settings module. Confirm any view-specific overrides.
+
+python-ai-sdk-call-in-loop-without-exit: >-
+  Put a finite iteration limit or reachable exit around repeated provider
+  calls. Per-request timeouts or retry limits do not bound the outer loop.
