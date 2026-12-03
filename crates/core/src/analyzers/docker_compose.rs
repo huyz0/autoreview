@@ -13,6 +13,16 @@ use super::marked_yaml::{document, Aliases, Node, Resolved, Unresolved};
 const TOOL: &str = "autoreview-docker-compose";
 const REFERENCE: &str = "https://docs.docker.com/reference/compose-file/container-spec/";
 
+pub(super) const OBSOLETE_VERSION: Rule = Rule {
+    id: "docker-compose-obsolete-version",
+    category: "design",
+    subcategory: "maintainability.configuration",
+    tool: TOOL,
+    title: "Compose file declares the obsolete version field",
+    reference: "https://docs.docker.com/reference/compose-file/version-and-name/",
+    enabled_by: "Docker Compose file",
+};
+
 pub(super) const HOST_DOCKER_SOCKET: Rule = Rule {
     id: "docker-compose-host-docker-socket",
     category: "security",
@@ -142,6 +152,15 @@ fn inspect(path: &str, source: &str, policies: ServicePolicies, review: &mut Rev
         ));
         return;
     };
+    if let Some((key, _)) = root.fields().iter().find(|(key, _)| key.text() == Some("version")) {
+        let range = LocationRange { start_line: key.line, ..Default::default() };
+        review.findings.push(OBSOLETE_VERSION.finding(
+            path,
+            range,
+            "version",
+            "Current Compose uses the Compose Specification regardless of this version field. Remove the field if the project no longer supports legacy Compose clients.".into(),
+        ));
+    }
     let aliases = Aliases::new(&root);
     let services = match aliases.field(Resolved::new(&root), "services") {
         Ok(None) => return,
@@ -605,9 +624,18 @@ services:
     }
 
     #[test]
+    fn reports_only_the_top_level_compose_version() {
+        let result = review("version: '3.9'\nservices:\n  app:\n    image: busybox\n    labels: {version: test}\n");
+        assert_eq!(result.findings.len(), 1);
+        assert_eq!(result.findings[0].source.rule_id.as_deref(), Some(OBSOLETE_VERSION.id));
+        assert_eq!(result.findings[0].location.range.start_line, 1);
+        assert!(review("services:\n  app:\n    image: busybox\n    labels: {version: test}\n").findings.is_empty());
+    }
+
+    #[test]
     fn honors_merge_precedence_and_keeps_alias_evidence() {
         let review = review(
-            r"version: '3.9'
+            r"x-version: '3.9'
 x-unsafe: &unsafe
   privileged: true
   security_opt: &options

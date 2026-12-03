@@ -5,6 +5,7 @@ mod kotlin;
 mod lexical;
 mod limits;
 mod rust;
+mod syntax;
 
 use std::collections::HashMap;
 
@@ -24,20 +25,28 @@ pub enum ComplexityLanguage {
     JavaOrKotlin,
     JavaScriptOrTypeScript,
     Rust,
+    Syntax(autoreview_langsupport::Language),
+    Bash,
 }
 
 pub fn language_for_file(path: &str) -> Option<ComplexityLanguage> {
-    match std::path::Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-    {
-        Some("go") => Some(ComplexityLanguage::Go),
-        Some("java") | Some("kt") | Some("kts") => Some(ComplexityLanguage::JavaOrKotlin),
-        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx")
-        | Some("mjs") | Some("cjs") => Some(ComplexityLanguage::JavaScriptOrTypeScript),
-        Some("rs") => Some(ComplexityLanguage::Rust),
-        _ => None,
-    }
+    use autoreview_langsupport::{language_for_path, Language};
+    use std::path::Path;
+
+    let path = Path::new(path);
+    Some(match language_for_path(path) {
+        Some(Language::Go) => ComplexityLanguage::Go,
+        Some(Language::Java | Language::Kotlin) => ComplexityLanguage::JavaOrKotlin,
+        Some(Language::JavaScript | Language::TypeScript | Language::Tsx) => {
+            ComplexityLanguage::JavaScriptOrTypeScript
+        }
+        Some(Language::Rust) => ComplexityLanguage::Rust,
+        Some(Language::Python) if path.extension().is_some_and(|ext| ext == "pyi") => return None,
+        Some(Language::OcamlInterface) => return None,
+        Some(language) => ComplexityLanguage::Syntax(language),
+        None if super::bash::is_target(path.to_str()?) => ComplexityLanguage::Bash,
+        None => return None,
+    })
 }
 
 fn java_has_modifier(node: tree_sitter::Node<'_>, modifier: &str) -> bool {
@@ -285,6 +294,13 @@ pub fn detect_complexity_in_file_with_thresholds(
     }
     if language == ComplexityLanguage::Rust {
         return rust::findings(path, content, thresholds, &make_finding);
+    }
+    if let Some(language) = match language {
+        ComplexityLanguage::Syntax(language) => Some(syntax::SyntaxLanguage::Source(language)),
+        ComplexityLanguage::Bash => Some(syntax::SyntaxLanguage::Bash),
+        _ => None,
+    } {
+        return syntax::findings(language, path, content, thresholds, &make_finding);
     }
 
     let mut findings = Vec::new();

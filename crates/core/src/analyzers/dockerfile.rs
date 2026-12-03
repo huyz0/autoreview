@@ -70,6 +70,15 @@ pub(super) const INVALID_EXPOSE_PORT: Rule = Rule {
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
+pub(super) const DUPLICATE_EXPOSE_PORT: Rule = Rule {
+    id: "dockerfile-duplicate-expose-port",
+    category: "design",
+    subcategory: "maintainability.configuration",
+    title: "Dockerfile EXPOSE repeats a port and protocol",
+    reference: "https://docs.docker.com/reference/dockerfile/#expose",
+    ..DUPLICATE_STAGE_INSTRUCTION
+};
+
 pub(super) const MAINTAINER_DEPRECATED: Rule = Rule {
     id: "dockerfile-maintainer-deprecated",
     title: "Dockerfile uses the deprecated MAINTAINER instruction",
@@ -806,6 +815,7 @@ fn source_range(node: Node<'_>) -> LocationRange {
 
 fn port_findings(path: &str, source: &str, instruction: Node<'_>) -> Vec<AgentFinding> {
     let mut cursor = instruction.walk();
+    let mut first = HashMap::new();
     instruction
         .named_children(&mut cursor)
         .filter(|node| node.kind() == "expose_port")
@@ -819,18 +829,32 @@ fn port_findings(path: &str, source: &str, instruction: Node<'_>) -> Vec<AgentFi
         })
         .filter_map(|node| {
             let spec = node_text(node, source);
-            let port = spec.split_once('/').map_or(spec, |(port, _)| port);
+            let (port, protocol) = spec.split_once('/').unwrap_or((spec, "tcp"));
             let (start, end) = port.split_once('-').unwrap_or((port, port));
-            let valid = matches!((start.parse::<u16>(), end.parse::<u16>()),
-                (Ok(start), Ok(end)) if start <= end);
-            (!valid).then(|| {
-                INVALID_EXPOSE_PORT.finding(
+            match (start.parse::<u16>(), end.parse::<u16>()) {
+                (Ok(start), Ok(end)) if start <= end => {
+                    if !matches!(protocol, "tcp" | "udp") {
+                        return None;
+                    }
+                    let previous = first.entry((start, end, protocol)).or_insert(node);
+                    (*previous != node).then(|| {
+                        let mut finding = DUPLICATE_EXPOSE_PORT.finding(
+                            path, token_range(node), spec,
+                            "This EXPOSE instruction already lists the same port range and protocol.".into(),
+                        );
+                        finding.related_locations = Some(vec![Location {
+                            path: path.into(), range: token_range(*previous), snippet: "First EXPOSE declaration".into(), side: Side::New,
+                        }]);
+                        finding
+                    })
+                }
+                _ => Some(INVALID_EXPOSE_PORT.finding(
                     path,
                     token_range(node),
                     spec,
                     format!("EXPOSE cannot use {spec}. Use ports from 0 to 65535 and put the smaller endpoint first in a range."),
-                )
-            })
+                )),
+            }
         })
         .collect()
 }
@@ -1326,5 +1350,17 @@ ENTRYPOINT app
                 (37, JSON_ARGS_RECOMMENDED.id, "ENTRYPOINT"),
             ]
         );
+    }
+    #[test]
+    fn documents_a_port_once_per_protocol() {
+        let repo = tempfile::tempdir().unwrap();
+        let source = "FROM scratch\nEXPOSE 80 80/tcp 80/udp 100-102/udp 100-102/udp\n";
+        std::fs::write(repo.path().join("Dockerfile"), source).unwrap();
+        let review = run(repo.path(), &["Dockerfile".into()], false).unwrap();
+        let duplicates: Vec<_> = review.findings.iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(DUPLICATE_EXPOSE_PORT.id))
+            .map(|finding| finding.location.snippet.as_str())
+            .collect();
+        assert_eq!(duplicates, ["80/tcp", "100-102/udp"]);
     }
 }

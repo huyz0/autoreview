@@ -651,6 +651,9 @@ correctness-regioninfo-interop: >-
 correctness-sslcertificatetrust-handshake-no-trust: >-
   Enable sendTrustInHandshake only when clients need to receive the trusted
   certificate authority list to select a client certificate.
+nginx-duplicate-literal-location: >-
+  Combine the two literal locations or give them distinct paths. An exact
+  match can coexist with a prefix match for the same path.
 nginx-legacy-ssl-protocols: >-
   Remove obsolete SSL and TLS versions from ssl_protocols and configure
   TLSv1.2 and TLSv1.3 as supported by the deployment.
@@ -872,6 +875,9 @@ dockerfile-copy-from-current-stage: >-
 dockerfile-relative-workdir-without-base: >-
   Set an absolute WORKDIR before using relative paths. A stage can also
   inherit a known absolute base from another stage in the same Dockerfile.
+dockerfile-duplicate-expose-port: >-
+  Keep each exposed port or range once per protocol in an EXPOSE instruction.
+  An omitted protocol defaults to TCP, and UDP remains a separate entry.
 dockerfile-invalid-expose-port: >-
   Specify a container port from 0 to 65535. For a range, list the smaller
   port first. The rule checks literal ports and port ranges.
@@ -1338,6 +1344,9 @@ ocaml-reference-increment: >-
   Use Stdlib.incr on the same reference where the update uses standard operators.
 ocaml-reference-decrement: >-
   Use Stdlib.decr on the same reference where the update uses standard operators.
+docker-compose-obsolete-version: >-
+  Remove the top-level version field for current Compose clients. Retain it when
+  compatibility with a legacy client is part of the deployment contract.
 docker-compose-host-docker-socket: >-
   Remove the host socket mount or use_api_socket setting. If the service
   needs Docker API access, restrict which daemon operations it can perform.
@@ -1351,6 +1360,9 @@ docker-compose-seccomp-unconfined: >-
 docker-compose-selinux-disabled: >-
   Keep SELinux separation enabled. Set the required process or file labels
   for the service and its mounts.
+kubernetes-duplicate-container-env: >-
+  Keep a single intended entry for each name in the same container's env list.
+  Verify which literal or valueFrom declaration the workload needs.
 kubernetes-host-ipc: >-
   Leave hostIPC disabled unless the workload requires access to the node's IPC
   namespace. Use in-pod or network IPC where possible.
