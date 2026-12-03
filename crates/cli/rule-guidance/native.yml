@@ -653,6 +653,10 @@ nginx-http-relative-redirect: >-
 nginx-alias-path-boundary: >-
   Use matching slash boundaries for the prefix location and its directory alias.
   Use a root directive where the URI already includes the directory prefix.
+scala-play-csrf-bypass-header-without-content-type-protection: >-
+  Remove the header-based bypass and keep Play's CSRF checks enabled.
+scala-play-session-cookie-secure-disabled: >-
+  Enable the Secure flag for Play session cookies served over HTTPS.
 csharp-weak-randomness-for-cryptographic-key: >-
   Fill cryptographic key buffers with RandomNumberGenerator or a
   cryptographic key generation API.

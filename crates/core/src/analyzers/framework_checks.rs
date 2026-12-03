@@ -36,6 +36,7 @@ mod ruby_jwt;
 mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
+mod scala_play_config;
 mod testing_library;
 pub(super) mod web;
 mod web_cleartext;
@@ -194,6 +195,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &csharp_checks::OBSOLETE_X509_PRIVATE_KEY,
         &csharp_checks::X509_SUBJECT_ONLY,
         &elixir_checks::REQUEST_ATOM,
+        &scala_play_config::CSRF_HEADERS_BYPASS,
+        &scala_play_config::SESSION_COOKIE_SECURE_DISABLED,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -317,6 +320,7 @@ pub fn review_framework_checks(
         java_servlet_session_cookie_names,
         &mut sensitive,
     ));
+    findings.extend(scala_play_config::run(root, changed));
     findings.extend(run_sources(
         root,
         changed,
