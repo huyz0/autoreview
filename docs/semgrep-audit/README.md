@@ -338,3 +338,10 @@ provider blocks. Exact static replay matched all ten omissions across eight
 pinned definitions. Bigtable remains partial when multiple cluster blocks are
 present. The same detector ID serves both direct arguments and nested blocks.
 [Exact nested encryption-key replay](nested-encryption-keys-receipt.json)
+
+The fifth checkpoint detects missing `max_tokens` on statically resolved
+Anthropic Messages calls in JavaScript, TypeScript and Python. The pinned
+positives report and both pinned clean calls stay quiet. The mappings remain
+partial because the upstream syntax can also match unrelated clients, while the
+native rule checks SDK ownership and requires a resolved argument shape.
+[Exact Anthropic Messages replay](anthropic-required-budget-receipt.json)
