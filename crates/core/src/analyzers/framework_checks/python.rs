@@ -647,6 +647,8 @@ pub(super) const RULES: &[&Rule] = &[
     &django_urls::CONFLICTING_PATH,
     &django_urls::PATH_ALIASES,
     &django_urls::DUPLICATE_NAME,
+    &responses::DJANGO_MANUAL_JSON_RESPONSE,
+    &django_orm::QUERYSET_LEN_METHOD,
 ];
 
 #[cfg(test)]
@@ -696,6 +698,8 @@ fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: No
             .iter()
             .any(|term| source.contains(term));
     let inspect_django_mark_safe = source.contains("django") && source.contains("mark_safe");
+    let inspect_django_json = source.contains("HttpResponse") && source.contains("json");
+    let inspect_django_queryset_len = source.contains("len");
     let inspect_hashids = source.contains("hashids") && source.contains("SECRET_KEY");
     let inspect_flask_hashids = inspect_flask
         && source.contains("hashids")
@@ -786,6 +790,12 @@ fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: No
                 }
                 if inspect_flask {
                     flask::inspect_call(&file, node, &mut findings);
+                }
+                if inspect_django_json {
+                    findings.extend(responses::django_manual_json(&file, node));
+                }
+                if inspect_django_queryset_len {
+                    findings.extend(django_orm::queryset_len_method(&file, node));
                 }
                 if inspect_django_passwords {
                     findings.extend(django_passwords::inspect(&file, node));
