@@ -2,11 +2,22 @@ mod encryption;
 
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, integer_literal, plain_string, static_value, Argument};
+use super::arguments::{
+    argument_at, integer_literal, literal_has_content, plain_string, static_value, Argument,
+};
 use super::bindings::Target;
 use super::{location, AgentFinding, PythonBindings, Rule};
 
 pub(super) use encryption::{inspect_encryption, ECB_ENCRYPTION, LEGACY_ENCRYPTION};
+
+pub(super) const AES_EMPTY_KEY: Rule = Rule {
+    id: "python-aes-empty-key",
+    category: "correctness",
+    subcategories: &["cryptography.key-management"],
+    title: "PyCryptodome AES receives an empty key",
+    message: "Supply a valid AES key. An empty key is rejected by the AES constructor.",
+    reference: "https://www.pycryptodome.org/src/cipher/aes",
+};
 
 pub(super) const WEAK_HASH: Rule = Rule {
     id: "python-weak-hash",
@@ -55,6 +66,23 @@ pub(super) fn inspect<'tree>(
     call: Node<'tree>,
     target: &Target<'tree>,
 ) -> Option<AgentFinding> {
+    if matches!(
+        target.name.as_str(),
+        "Crypto.Cipher.AES.new" | "Cryptodome.Cipher.AES.new"
+    ) {
+        let Argument::Value(argument) = argument_at(call, 0, "key", file.source)? else {
+            return None;
+        };
+        let (value, declarations) = static_value(&file.bindings, argument);
+        return (literal_has_content(value, file.source) == Some(false)).then(|| {
+            let related = declarations
+                .into_iter()
+                .chain(target.import)
+                .map(|node| location(file.path, node, file.source))
+                .collect();
+            AES_EMPTY_KEY.finding(location(file.path, argument, file.source), related)
+        });
+    }
     if let Some((digest, argument, aliases)) = weak_digest(file, call, &target.name) {
         let mut anchor = location(file.path, call, file.source);
         anchor.snippet = format!("{digest} digest selected");

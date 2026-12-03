@@ -10,6 +10,7 @@ mod conditions;
 mod cors;
 mod credentials;
 mod crypto;
+mod dask;
 mod database;
 mod defaults;
 mod django;
@@ -602,6 +603,8 @@ pub(super) const RULES: &[&Rule] = &[
     &crypto::WEAK_HASH,
     &crypto::LEGACY_ENCRYPTION,
     &crypto::ECB_ENCRYPTION,
+    &crypto::AES_EMPTY_KEY,
+    &dask::ENCRYPTION_DISABLED,
     &pyramid::SECURE,
     &pyramid::HTTP_ONLY,
     &transport::TLS_VERIFICATION,
@@ -658,6 +661,8 @@ pub(super) const RULES: &[&Rule] = &[
 
 pub(super) const DRF_THROTTLE_POLICY_ID: &str = django_settings::DRF_DEFAULT_THROTTLING.id;
 pub(super) const DRF_THROTTLE_POLICY_SETTING: &str = "artifactChecks.djangoRestFrameworkDefaultThrottling";
+pub(super) const DASK_ENCRYPTION_POLICY_ID: &str = dask::ENCRYPTION_DISABLED.id;
+pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecurityEncryption";
 
 pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
     django_fields::policy_setting(id)
@@ -733,6 +738,7 @@ fn inspect_with_config(
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
     let inspect_sqlalchemy = source.contains("sqlalchemy");
     let inspect_pymongo = source.contains("pymongo");
+    let inspect_dask = config.dask_security_encryption && source.contains("distributed");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
@@ -789,6 +795,9 @@ fn inspect_with_config(
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                if inspect_dask {
+                    findings.extend(dask::inspect(&file, node));
+                }
                 if inspect_anthropic {
                     findings.extend(ai_output_budget::inspect(&super::ai_output_budget::ANTHROPIC, &file, node));
                 }

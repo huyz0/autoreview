@@ -205,6 +205,7 @@ pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool 
             | "Crypto"
             | "Cryptodome"
             | "dill"
+            | "distributed"
             | "django"
             | "flask"
             | "flask_mail"

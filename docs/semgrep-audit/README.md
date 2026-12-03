@@ -458,7 +458,7 @@ first, complete assignment is replayed separately as a clean control.
 The twenty-second checkpoint shares the Python SDK receiver model with
 the literal-loop check. It matches the pinned OpenAI request in a
 `while True` loop. The pinned break branch is also replayed as a separate
-reachable control. The ledger keeps Gemini and nested control flow partial.
+reachable control. That checkpoint left Gemini and nested control flow unresolved.
 [Exact Python SDK loop replay](python-ai-loop-receipt.json)
 
 The shared Python SDK loop check also resolves legacy Gemini models and
@@ -473,3 +473,13 @@ The three live API tests and the previously ignored Promise-history case were
 excluded. The test-built CLI matched the pinned fixture without executing
 it. Static changed-line review reported zero findings and 250 incomplete
 analysis entries, primarily in existing call-sequence analysis.
+
+### Python constructor rules
+
+The shared Python resolver can prove an import used after its declaration in
+the same conditional suite. Dask's opt-in encryption rule uses that proof for
+the raw pinned False override. The AES rule detects an empty key on a bound
+PyCryptodome constructor. The original fixture misspells the import, and the
+[exact constructor policy replay](python-constructor-policy-receipt.json)
+records the separate import correction and the quiet original. Both rules
+also replay against policy, runtime configuration, and shadowing controls.
