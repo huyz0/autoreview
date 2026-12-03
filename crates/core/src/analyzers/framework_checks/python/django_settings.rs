@@ -29,6 +29,88 @@ pub(super) const HASHIDS_SECRET_KEY: Rule = Rule {
     reference: "https://docs.djangoproject.com/en/5.2/ref/settings/#secret-key",
 };
 
+pub(super) const DRF_DEFAULT_THROTTLING: Rule = Rule {
+    id: "django-rest-framework-default-throttling-required",
+    category: "security",
+    subcategories: &["http.resource-limits"],
+    title: "Django REST framework settings omit default throttling required by policy",
+    message:
+        "Configure default throttle classes and matching rates for the repository's request budget.",
+    reference:
+        "https://www.django-rest-framework.org/api-guide/throttling/#setting-the-throttling-policy",
+};
+
+pub(super) fn inspect_rest_framework_throttles<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    root: Node<'tree>,
+) -> Option<AgentFinding> {
+    if !settings_path(file.path) || root.has_error() {
+        return None;
+    }
+    let mut last = None;
+    for name in descendants(root)
+        .filter(|node| node.kind() == "identifier" && text(*node, file.source) == "REST_FRAMEWORK")
+    {
+        let assignment = name.parent()?;
+        if assignment.kind() != "assignment"
+            || assignment.child_by_field_name("left") != Some(name)
+            || !assignment.parent().is_some_and(|statement| {
+                statement.kind() == "expression_statement" && statement.parent() == Some(root)
+            })
+        {
+            return None;
+        }
+        last = Some((name, assignment.child_by_field_name("right")?));
+    }
+    let (name, value) = last?;
+    let entries = dictionary(value, file.source)?;
+    let deficient = match entries.get("DEFAULT_THROTTLE_CLASSES") {
+        None => true,
+        Some(list) => {
+            let list = unparenthesized(*list);
+            if !matches!(list.kind(), "list" | "tuple") {
+                return None;
+            }
+            let classes = children(list)
+                .filter(|class| !class.is_extra())
+                .map(|class| plain_string(class, file.source))
+                .collect::<Option<Vec<_>>>()?;
+            if classes.is_empty() {
+                true
+            } else {
+                let scopes: Vec<_> = classes
+                    .iter()
+                    .filter_map(|name| match *name {
+                        "rest_framework.throttling.AnonRateThrottle" => Some("anon"),
+                        "rest_framework.throttling.UserRateThrottle" => Some("user"),
+                        _ => None,
+                    })
+                    .collect();
+                if scopes.is_empty() {
+                    return None;
+                }
+                match entries.get("DEFAULT_THROTTLE_RATES") {
+                    None => true,
+                    Some(rates) => {
+                        let rates = dictionary(*rates, file.source)?;
+                        scopes.iter().any(|scope| {
+                            rates
+                                .get(scope)
+                                .is_none_or(|rate| unparenthesized(*rate).kind() == "none")
+                        })
+                    }
+                }
+            }
+        }
+    };
+    if !deficient {
+        return None;
+    }
+    let mut anchor = location(file.path, name, file.source);
+    anchor.snippet = "REST_FRAMEWORK default throttle configuration".into();
+    Some(DRF_DEFAULT_THROTTLING.finding(anchor, Vec::new()))
+}
+
 pub(super) fn inspect_templates<'tree>(
     file: &PythonBindings<'_, 'tree>,
     root: Node<'tree>,

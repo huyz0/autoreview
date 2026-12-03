@@ -1,0 +1,24 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "aebd88edf6925b9fbef6e024d3a50ceecd4746c8",
+  "cli_sha256": "bda1a0311682e7b3fb5cd51b86b5ded51fa91614b3dcce24b23369130fa4fdf9",
+  "rule_id": "django-rest-framework-default-throttling-required",
+  "upstream_path": "python/django/security/audit/django-rest-framework/missing-throttle-config.py",
+  "fixture_context": "Exact upstream bytes at project/settings.py; clean initial declaration replayed alone.",
+  "cases": [
+    {
+      "case": "policy disabled",
+      "fixture_commit": "5c79401bd7cc71c8b12672b96fc59b50191bb915",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "default throttling required",
+      "fixture_commit": "5c0c65a74041a6131bd5147a6c703085d64f24bc",
+      "exact_native_hits": {
+        "project/settings.py": [
+          16
+        ]
+      }
+    }
+  ]
+}

@@ -639,6 +639,59 @@ resource "azurerm_mssql_server" "excluded_kind" { public_network_access_enabled 
     );
 }
 
+#[test]
+fn app_service_logging_policy_combines_channels_and_checks_http_destinations() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    azureAppServiceLogging:
+      - paths: ["prod/**/*.tf"]
+        channels: [detailedErrors, failedRequests]
+      - paths: ["prod/**/*.tf"]
+        channels: [httpAccess, failedRequests]
+"#;
+    let hcl = r#"resource "azurerm_app_service_slot" "legacy" {
+  logs {
+    detailed_error_messages_enabled = false
+    failed_request_tracing_enabled = true
+    http_logs { file_system {} }
+  }
+}
+resource "azurerm_windows_web_app" "disabled" {
+  logs {
+    detailed_error_messages = true
+    failed_request_tracing = false
+    http_logs {}
+  }
+}
+resource "azurerm_windows_web_app_slot" "dynamic" {
+  dynamic "logs" {
+    for_each = var.logging
+    content {}
+  }
+}
+resource "azurerm_linux_web_app" "unsupported" {}
+"#;
+    let report = review(config, &[("prod/app.tf", hcl), ("dev/app.tf", hcl)]);
+    assert!(report.analysis_coverage.is_empty());
+    let mut hits: Vec<_> = report
+        .findings
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("terraform-azure-app-service-logging-policy")
+        })
+        .map(|finding| (finding.location.path, finding.location.range.start_line))
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(
+        hits,
+        [
+            ("prod/app.tf".into(), 3),
+            ("prod/app.tf".into(), 8),
+            ("prod/app.tf".into(), 11)
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

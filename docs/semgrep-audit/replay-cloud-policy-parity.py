@@ -95,6 +95,13 @@ AZURE_PRIVATE_FIXTURES = {
 }
 
 
+APP_SERVICE_LOGGING_FIXTURES = {
+    "azure/security/appservice/azure-appservice-detailed-errormessages-enabled": ("detailedErrors", [3, 60, 72]),
+    "azure/security/appservice/azure-appservice-enabled-failed-request": ("failedRequests", [10, 17, 31]),
+    "azure/security/appservice/azure-appservice-http-logging-enabled": ("httpAccess", [3, 37]),
+}
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "-C", root, "-c", "user.name=Fixture replay",
@@ -110,6 +117,9 @@ def fixture_cases(family):
     elif family == "postgres-flags":
         for suffix, (flag, mode, value, line) in POSTGRES_FLAGS.items():
             yield f"gcp/best-practice/gcp-postgresql-log-{suffix}", {mode: {flag: value}}, [line]
+    elif family == "azure-app-service-logging":
+        for upstream, (channel, lines) in APP_SERVICE_LOGGING_FIXTURES.items():
+            yield upstream, {"resourceTypes": ["azurerm_app_service"], "channels": [channel]}, lines
     else:
         fixtures = {
             "encryption-keys": KEY_REFERENCE_FIXTURES,
@@ -152,7 +162,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints", "azure-app-service-logging"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -173,6 +183,7 @@ def main():
         "database-backups": ("terraform-database-backup-policy", "databaseBackups"),
         "gcp-logging": ("terraform-gcp-logging-policy", "gcpLogging"),
         "azure-private-endpoints": ("terraform-azure-private-endpoint-policy", "azurePrivateEndpoints"),
+        "azure-app-service-logging": ("terraform-azure-app-service-logging-policy", "azureAppServiceLogging"),
         "aws-extra-encryption-keys": (
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),

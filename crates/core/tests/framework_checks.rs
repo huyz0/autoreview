@@ -5475,3 +5475,37 @@ JsonResponse({"status": "ready"})
         ]
     );
 }
+
+#[test]
+fn bound_ai_requests_in_literal_loops_require_an_observable_exit() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = r#"from openai import OpenAI
+from anthropic import Anthropic
+client = OpenAI()
+assistant = Anthropic()
+
+while True:
+    result = client.chat.completions.create(messages=[])
+    print(result)
+
+while True:
+    result = client.chat.completions.create(messages=[])
+    if result:
+        break
+
+def once():
+    while True:
+        result = assistant.messages.create(messages=[])
+        return result
+
+while True:
+    unbound.chat.completions.create(messages=[])
+"#;
+    let path = "loop.py".to_owned();
+    std::fs::write(directory.path().join(&path), source).unwrap();
+    let findings = autoreview_core::run_framework_checks(directory.path(), &[path]);
+    let hits: Vec<_> = findings.iter().filter(|finding| {
+        finding.source.rule_id.as_deref() == Some("python-ai-sdk-call-in-loop-without-exit")
+    }).map(|finding| finding.location.range.start_line).collect();
+    assert_eq!(hits, [7]);
+}
