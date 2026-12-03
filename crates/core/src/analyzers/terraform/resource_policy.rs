@@ -186,6 +186,15 @@ impl ActivePolicies<'_> {
         {
             return None;
         }
+        if kind == "aws_fsx_lustre_file_system" {
+            let deployment = source.field(resource.body, "deployment_type")?;
+            if !matches!(
+                source.string(deployment.value).as_deref(),
+                Some("PERSISTENT_1" | "PERSISTENT_2")
+            ) {
+                return None;
+            }
+        }
         let (blocks, argument) = encryption_key_argument(kind)?;
         let site = missing_encryption_key(source, resource, blocks, argument)?;
         Some(resource_finding(
@@ -294,9 +303,19 @@ fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static st
         "aws_cloudtrail"
         | "aws_cloudwatch_log_group"
         | "aws_docdb_cluster"
+        | "aws_ebs_snapshot_copy"
         | "aws_ebs_volume"
         | "aws_efs_file_system"
+        | "aws_fsx_lustre_file_system"
+        | "aws_fsx_ontap_file_system"
+        | "aws_fsx_windows_file_system"
+        | "aws_imagebuilder_component"
+        | "aws_kinesis_stream"
         | "aws_kinesis_video_stream"
+        | "aws_redshift_cluster"
+        | "aws_s3_bucket_object"
+        | "aws_s3_object"
+        | "aws_s3_object_copy"
         | "aws_sagemaker_domain"
         | "aws_secretsmanager_secret"
         | "aws_timestreamwrite_database" => (&[], "kms_key_id"),

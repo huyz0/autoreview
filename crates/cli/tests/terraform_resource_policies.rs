@@ -432,6 +432,41 @@ resource "google_sql_database_instance" "unknown" {
     );
 }
 
+#[test]
+fn explicit_encryption_key_policy_limits_lustre_to_persistent_deployments() {
+    let report = review(
+        r#"artifactChecks:
+  terraformPolicies:
+    explicitEncryptionKeys:
+      - paths: ["prod/**/*.tf"]
+        resourceTypes: ["aws_fsx_lustre_file_system", "aws_s3_object"]
+"#,
+        &[(
+            "prod/storage.tf",
+            r#"resource "aws_fsx_lustre_file_system" "persistent" { deployment_type = "PERSISTENT_2" }
+resource "aws_fsx_lustre_file_system" "scratch" { deployment_type = "SCRATCH_2" }
+resource "aws_fsx_lustre_file_system" "unknown" { deployment_type = var.mode }
+resource "aws_fsx_lustre_file_system" "supplied" {
+  deployment_type = "PERSISTENT_1"
+  kms_key_id = var.key_arn
+}
+resource "aws_s3_object" "inherited" {}
+"#,
+        )],
+    );
+    assert!(report.analysis_coverage.is_empty());
+    let mut matches: Vec<_> = report
+        .findings
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("terraform-explicit-encryption-key-required")
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    matches.sort_unstable();
+    assert_eq!(matches, [1, 8]);
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);
