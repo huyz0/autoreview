@@ -102,6 +102,7 @@ impl NamePattern {
 #[derive(Debug, Clone)]
 pub struct TaintSink {
     pub call: NamePattern,
+    pub tainted_receiver: bool,
     pub tainted_arg_positions: Option<Vec<usize>>,
     pub tainted_arg_keywords: Option<Vec<String>>,
     pub required_keywords: BTreeMap<String, bool>,
@@ -162,6 +163,8 @@ pub struct TaintSpec {
     /// arguments; matches this crate's "sanitizer wraps and reassigns"
     /// idiom (`clean := sanitize(dirty)`), not an in-place mutation.
     pub sanitizers: Vec<NamePattern>,
+    /// Approved call results that preserve taint from their receiver.
+    pub receiver_propagators: Vec<NamePattern>,
 }
 
 impl TaintSpec {
@@ -316,9 +319,22 @@ fn apply(
                     .and_then(|s| s.get(name))
                     .copied()
                     .unwrap_or(false);
+                let propagated_from_receiver =
+                    site.as_deref()
+                        .and_then(|site| site.receiver_value.as_deref())
+                        .is_some_and(|receiver| {
+                            is_tainted(facts, receiver)
+                                && spec.receiver_propagators.iter().any(|pattern| {
+                                    matches_proven_call(pattern, name, site.as_deref())
+                                })
+                        });
                 out.insert(
                     v.clone(),
-                    Value::Opaque(propagated_from_arguments || propagated_from_summary),
+                    Value::Opaque(
+                        propagated_from_arguments
+                            || propagated_from_summary
+                            || propagated_from_receiver,
+                    ),
                 );
             }
         }
@@ -598,7 +614,12 @@ fn sink_arguments<'a>(
         .iter()
         .filter(move |sink| sink.matches_call(name, site))
         .flat_map(move |sink| {
-            args.iter()
+            let receiver = site
+                .and_then(|site| site.receiver_value.as_deref())
+                .filter(|receiver| sink.tainted_receiver && is_tainted(facts, receiver));
+            let args = if sink.tainted_receiver { &[][..] } else { args };
+            let tainted_arguments = args
+                .iter()
                 .enumerate()
                 .filter(move |(index, _)| {
                     let index = argument_position(*index);
@@ -629,7 +650,8 @@ fn sink_arguments<'a>(
                         _ => Some(arg.trim_start_matches('&')),
                     }
                 })
-                .filter(move |arg| is_tainted(facts, arg))
+                .filter(move |arg| is_tainted(facts, arg));
+            receiver.into_iter().chain(tainted_arguments)
         })
 }
 
@@ -643,12 +665,14 @@ mod tests {
             sources: vec![NamePattern::suffix("FormValue")],
             sinks: vec![all_arguments("exec.Command")],
             sanitizers: vec![NamePattern::suffix("sanitize")],
+            receiver_propagators: Vec::new(),
         }
     }
 
     fn all_arguments(name: &str) -> TaintSink {
         TaintSink {
             call: NamePattern::suffix(name),
+            tainted_receiver: false,
             tainted_arg_positions: None,
             tainted_arg_keywords: None,
             required_keywords: BTreeMap::new(),

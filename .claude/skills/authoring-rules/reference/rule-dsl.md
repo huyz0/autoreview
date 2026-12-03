@@ -139,6 +139,9 @@ Supported source languages are Go, Java, Kotlin, JavaScript, TypeScript,
 TSX, Rust, Python, and Ruby. Python taint rules run within function bodies in
 `.py` files. Use source and sink patterns for resolved call names. A
 Python source can also use `read` or `readRegex` for a resolved member read.
+For Ruby Rails reflection calls, use `taintedReceiver: true` to match taint
+on the receiver. This selector stands on its own. Add `receiverPropagators`
+to a rule to preserve receiver taint through its listed call results.
 Go sources can use `go-http-request-query-get` for `URL.Query().Get` and
 `go-http-request-form-get` for `Form.Get` or `PostForm.Get` on a resolved
 `*net/http.Request` parameter. Use

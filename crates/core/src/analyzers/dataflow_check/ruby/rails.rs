@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use autoreview_dataflow::{
-    lower::ruby::{keyword_label, literal_options, RAILS_RENDER},
+    lower::ruby::{
+        keyword_label, literal_options, RAILS_REFLECTION, RAILS_RENDER, RAILS_SYMBOL_TAP,
+    },
     taint::TaintSpec,
 };
 use tree_sitter::Node;
@@ -99,6 +101,55 @@ impl<'a> RequestSources<'a> {
             "render" => self.render_selector(method.parent()?),
             _ => None,
         }
+    }
+
+    pub(super) fn reflection_call(
+        &self,
+        receiver: Option<Node<'_>>,
+        method: Node<'_>,
+    ) -> Option<String> {
+        let receiver = receiver?;
+        let call = method.parent()?;
+        if call.child_by_field_name("block").is_some() {
+            return None;
+        }
+        let name = method.utf8_text(self.source.as_bytes()).ok()?;
+        if self.overrides.contains(name) {
+            return None;
+        }
+        let mut arguments = call
+            .child_by_field_name("arguments")
+            .into_iter()
+            .flat_map(children);
+        let first = arguments.next();
+        let arity = usize::from(first.is_some()) + arguments.count();
+        match (name, arity) {
+            ("classify" | "constantize" | "safe_constantize" | "to_sym" | "to_proc", 0) => {}
+            ("method" | "public_method", 1)
+                if first.is_some_and(|argument| {
+                    !matches!(
+                        argument.kind(),
+                        "pair" | "splat_argument" | "hash_splat_argument" | "block_argument"
+                    )
+                }) => {}
+            ("call", _)
+                if self
+                    .getter(receiver)
+                    .is_some_and(|(_, name)| name == "to_proc") => {}
+            ("tap", 1)
+                if first.is_some_and(|argument| {
+                    argument.kind() == "block_argument"
+                        && children(argument)
+                            .next()
+                            .and_then(|operand| self.getter(operand))
+                            .is_some_and(|(receiver, name)| receiver.is_some() && name == "to_sym")
+                }) =>
+            {
+                return Some(RAILS_SYMBOL_TAP.into())
+            }
+            _ => return None,
+        }
+        Some(format!("{RAILS_REFLECTION}.{name}"))
     }
 
     fn render_selector(&self, call: Node<'_>) -> Option<String> {

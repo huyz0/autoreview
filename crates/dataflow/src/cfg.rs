@@ -139,6 +139,7 @@ pub struct CallSite {
     pub awaited: bool,
     pub observed: bool,
     pub receiver: Option<String>,
+    pub(crate) receiver_value: Option<VarId>,
     pub arguments: Vec<Option<IdentityOperand>>,
     pub(crate) proven_call: Option<ProvenCall>,
     /// Source position of each flattened argument dependency, when needed.

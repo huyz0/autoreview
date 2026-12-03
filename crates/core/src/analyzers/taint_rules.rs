@@ -173,6 +173,8 @@ struct SinkYaml {
     when_keywords: BTreeMap<String, bool>,
     #[serde(rename = "argumentShape")]
     argument_shape: Option<ArgumentShapeYaml>,
+    #[serde(default, rename = "taintedReceiver")]
+    tainted_receiver: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -185,6 +187,14 @@ enum ArgumentShapeYaml {
 
 impl SinkYaml {
     fn into_sink(self, language: &str) -> anyhow::Result<TaintSink> {
+        anyhow::ensure!(
+            !self.tainted_receiver
+                || (language == "Ruby"
+                    && self.arg_positions.is_none()
+                    && self.arg_keywords.is_none()
+                    && self.argument_shape.is_none()),
+            "taintedReceiver requires Ruby and cannot be combined with argument selectors"
+        );
         anyhow::ensure!(
             matches!(language, "Python" | "Ruby")
                 || (self.arg_keywords.is_none()
@@ -228,6 +238,7 @@ impl SinkYaml {
         };
         Ok(TaintSink {
             call,
+            tainted_receiver: self.tainted_receiver,
             tainted_arg_positions: self.arg_positions,
             tainted_arg_keywords: self.arg_keywords,
             required_keywords: self.when_keywords,
@@ -266,6 +277,22 @@ struct TaintRuleYaml {
     sinks: Vec<SinkYaml>,
     #[serde(default)]
     sanitizers: Vec<PatternYaml>,
+    #[serde(default, rename = "receiverPropagators")]
+    receiver_propagators: Vec<PatternYaml>,
+}
+
+fn receiver_propagators(
+    language: &str,
+    patterns: Vec<PatternYaml>,
+) -> anyhow::Result<Vec<NamePattern>> {
+    anyhow::ensure!(
+        patterns.is_empty() || language == "Ruby",
+        "receiverPropagators require Ruby"
+    );
+    patterns
+        .into_iter()
+        .map(PatternYaml::into_name_pattern)
+        .collect()
 }
 
 /// A loaded `kind: taint` rule, ready to hand to
@@ -291,6 +318,7 @@ fn validate_taint_rule(contents: &str, language: &str) -> anyhow::Result<()> {
     for sanitizer in rule.sanitizers {
         sanitizer.into_sanitizer_pattern(language)?;
     }
+    receiver_propagators(language, rule.receiver_propagators)?;
     Ok(())
 }
 
@@ -315,6 +343,8 @@ fn parse_taint_rule(contents: &str) -> Option<TaintRuleDef> {
         .into_iter()
         .filter_map(|p| p.into_sanitizer_pattern(&yaml.language).ok())
         .collect();
+    let receiver_propagators =
+        receiver_propagators(&yaml.language, yaml.receiver_propagators).ok()?;
 
     Some(TaintRuleDef {
         id: yaml.common.id.clone(),
@@ -327,6 +357,7 @@ fn parse_taint_rule(contents: &str) -> Option<TaintRuleDef> {
             sources,
             sinks,
             sanitizers,
+            receiver_propagators,
         },
         pack_id: None,
         metadata: yaml.common.metadata,

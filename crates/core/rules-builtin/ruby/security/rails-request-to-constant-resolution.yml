@@ -1,0 +1,23 @@
+id: ruby-rails-request-to-constant-resolution
+language: Ruby
+category: security
+severity: warning
+kind: taint
+semantic: true
+message: "A Rails request value controls which constant this call resolves."
+metadata:
+  cwe: ["CWE-470"]
+  confidence: HIGH
+  references:
+    - "https://guides.rubyonrails.org/security.html"
+sources:
+  - read: rails.params
+receiverPropagators:
+  - call: rails.reflection.classify
+sinks:
+  - call: rails.reflection.constantize
+    taintedReceiver: true
+  - call: rails.reflection.safe_constantize
+    taintedReceiver: true
+note: >-
+  Map request values to a fixed allowlist of classes or use explicit dispatch.

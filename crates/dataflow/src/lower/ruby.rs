@@ -9,6 +9,8 @@ use super::site::children;
 
 pub const TEMPORARY_PREFIX: &str = "#ruby:";
 pub const RAILS_RENDER: &str = "rails.controller.render";
+pub const RAILS_REFLECTION: &str = "rails.reflection";
+pub const RAILS_SYMBOL_TAP: &str = "rails.reflection.tap_symbol";
 
 pub fn keyword_label<'source>(pair: Node<'_>, source: &'source [u8]) -> Option<&'source str> {
     let key = pair.child_by_field_name("key")?;
@@ -408,12 +410,19 @@ where
         let value = receiver
             .map(|receiver| self.snapshot(receiver, at))
             .transpose()?;
-        let method = field(node, "method")?;
-        let name = self.text(method)?;
+        let method = node.child_by_field_name("method");
         let arguments = node.child_by_field_name("arguments");
-        let target = (self.resolve)(receiver, method);
+        if method.is_none() && (receiver.is_none() || arguments.is_none()) {
+            return Err(node);
+        }
+        // Ruby renders receiver.(args) without a method node.
+        let name = method
+            .map(|method| self.text(method))
+            .transpose()?
+            .unwrap_or("call");
+        let target = method.and_then(|method| (self.resolve)(receiver, method));
         let block = node.child_by_field_name("block");
-        if let Some(value) = value {
+        if let Some(value) = value.as_ref() {
             match name {
                 "fetch" | "dig" if block.is_none() => {
                     if let Some(arguments) = arguments {
@@ -428,13 +437,19 @@ where
                         } else {
                             None
                         };
-                        return Ok(self.projection(node, at, value, keys, fallback));
+                        return Ok(self.projection(node, at, value.clone(), keys, fallback));
                     }
                 }
                 "to_s" | "to_str"
                     if arguments.is_none_or(|args| children(args).next().is_none()) =>
                 {
-                    return Ok(self.temporary(node, at, RhsShape::Concat { parts: vec![value] }));
+                    return Ok(self.temporary(
+                        node,
+                        at,
+                        RhsShape::Concat {
+                            parts: vec![value.clone()],
+                        },
+                    ));
                 }
                 "[]=" | "store" | "replace" | "update" | "merge!" | "clear" | "delete" | "push"
                 | "append" | "prepend" | "insert" | "concat"
@@ -448,7 +463,28 @@ where
         let render = target
             .as_ref()
             .is_some_and(|name| name.starts_with(RAILS_RENDER));
-        let (args, named) = self.call_arguments(arguments, at, render)?;
+        let reflection_receiver = value.filter(|_| {
+            target
+                .as_deref()
+                .is_some_and(|name| name.starts_with(RAILS_REFLECTION))
+        });
+        let symbol_tap = target.as_deref() == Some(RAILS_SYMBOL_TAP);
+        let (args, named) = if symbol_tap {
+            let operand = arguments
+                .and_then(|args| children(args).next())
+                .and_then(|block| children(block).next())
+                .ok_or(node)?;
+            (vec![self.snapshot(operand, at)?], Vec::new())
+        } else {
+            self.call_arguments(arguments, at, render)?
+        };
+        let mut site = call_site(node, named, reflection_receiver);
+        if symbol_tap {
+            if let Some(site) = &mut site {
+                // Object#tap returns the receiver, regardless of the block result.
+                site.projected_return = site.receiver_value.clone().map(|value| vec![value].into());
+            }
+        }
         let target = target.map_or(CallTarget::Unknown, CallTarget::Named);
         let result = temporary_name(node);
         self.cfg.emit(
@@ -457,7 +493,7 @@ where
                 target,
                 args,
                 assigned_to: Some(result.clone()),
-                site: call_site(node, named),
+                site,
             },
             line(node),
         );
@@ -558,8 +594,12 @@ fn quoted_literal<'source>(node: Node<'_>, text: &'source str) -> Option<&'sourc
     text.strip_prefix(quote)?.strip_suffix(quote)
 }
 
-fn call_site(node: Node<'_>, named: Vec<NamedArgument>) -> Option<Box<CallSite>> {
-    (!named.is_empty()).then(|| {
+fn call_site(
+    node: Node<'_>,
+    named: Vec<NamedArgument>,
+    receiver_value: Option<VarId>,
+) -> Option<Box<CallSite>> {
+    (!named.is_empty() || receiver_value.is_some()).then(|| {
         Box::new(CallSite {
             start: node.start_byte(),
             end: node.end_byte(),
@@ -567,6 +607,7 @@ fn call_site(node: Node<'_>, named: Vec<NamedArgument>) -> Option<Box<CallSite>>
             awaited: false,
             observed: false,
             receiver: None,
+            receiver_value,
             arguments: Vec::new(),
             proven_call: None,
             argument_positions: None,

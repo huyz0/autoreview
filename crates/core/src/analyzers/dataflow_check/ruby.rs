@@ -61,7 +61,11 @@ pub(super) fn run(
         let resolve = |receiver, method| {
             rails
                 .as_ref()
-                .and_then(|rails| rails.controller_call(receiver, method))
+                .and_then(|rails| {
+                    rails
+                        .controller_call(receiver, method)
+                        .or_else(|| rails.reflection_call(receiver, method))
+                })
                 .or_else(|| resolve(receiver, method, source, &shadowed))
         };
         let calls = sink_candidates(body, resolve);
