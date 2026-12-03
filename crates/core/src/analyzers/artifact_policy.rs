@@ -200,6 +200,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::docker_compose::PRIVILEGED_SERVICE,
         &super::docker_compose::SECCOMP_UNCONFINED,
         &super::docker_compose::SELINUX_DISABLED,
+        &super::docker_compose::NO_NEW_PRIVILEGES,
+        &super::docker_compose::READ_ONLY_ROOT,
         &super::terraform::LAMBDA_IMAGE_FIELDS,
         &super::terraform::LAMBDA_RESERVED_ENV,
         &super::terraform::LAMBDA_LOGS_SOURCE_MISSING_STREAM_WILDCARD,
