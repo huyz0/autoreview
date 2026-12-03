@@ -323,3 +323,12 @@ existing Cloud SQL PostgreSQL and MySQL checks. The opt-in policy supports
 required and forbidden values. All six pinned positives matched under
 their respective settings, with clean, policy-off and excluded-path
 controls quiet. [Exact PostgreSQL replay](gcp-postgres-flags-receipt.json)
+
+The third checkpoint adds a shared explicit encryption-key reference policy
+for AWS and Google Cloud resources. It distills 15 upstream definitions
+with top-level provider key arguments. All 16 annotated omission positives
+matched in static replay. Pinned declarations with explicit arguments,
+nonmatching scopes, other resource types, and policy-off controls stayed
+quiet. The check treats explicit null as omission and leaves key ownership
+and effective deployed encryption to separate evidence.
+[Exact encryption-key replay](explicit-encryption-keys-receipt.json)

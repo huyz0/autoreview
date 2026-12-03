@@ -1,0 +1,144 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "f1da24e4dff0c3dd4bbd541a0d8019dea0439917",
+  "cli_sha256": "e65efbf2082986c93f09e65f62a1ed4ec7fe0356d12dae54dee1ff7611ada3ba",
+  "rule_id": "terraform-explicit-encryption-key-required",
+  "upstream_paths": {
+    "prod/aws-backup-vault-unencrypted.tf": "terraform/aws/security/aws-backup-vault-unencrypted.tf",
+    "prod/aws-cloudtrail-encrypted-with-cmk.tf": "terraform/aws/security/aws-cloudtrail-encrypted-with-cmk.tf",
+    "prod/aws-cloudwatch-log-group-unencrypted.tf": "terraform/aws/security/aws-cloudwatch-log-group-unencrypted.tf",
+    "prod/aws-codebuild-project-unencrypted.tf": "terraform/aws/security/aws-codebuild-project-unencrypted.tf",
+    "prod/aws-docdb-encrypted-with-cmk.tf": "terraform/aws/security/aws-docdb-encrypted-with-cmk.tf",
+    "prod/aws-ebs-volume-encrypted-with-cmk.tf": "terraform/aws/security/aws-ebs-volume-encrypted-with-cmk.tf",
+    "prod/aws-efs-filesystem-encrypted-with-cmk.tf": "terraform/aws/security/aws-efs-filesystem-encrypted-with-cmk.tf",
+    "prod/aws-kinesis-video-stream-encrypted-with-cmk.tf": "terraform/aws/security/aws-kinesis-video-stream-encrypted-with-cmk.tf",
+    "prod/aws-sagemaker-domain-encrypted-with-cmk.tf": "terraform/aws/security/aws-sagemaker-domain-encrypted-with-cmk.tf",
+    "prod/aws-secretsmanager-secret-unencrypted.tf": "terraform/aws/security/aws-secretsmanager-secret-unencrypted.tf",
+    "prod/aws-timestream-database-encrypted-with-cmk.tf": "terraform/aws/security/aws-timestream-database-encrypted-with-cmk.tf",
+    "prod/missing-cloudwatch-log-group-kms-key.tf": "terraform/aws/best-practice/missing-cloudwatch-log-group-kms-key.tf",
+    "prod/gcp-artifact-registry-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-artifact-registry-encrypted-with-cmk.tf",
+    "prod/gcp-pubsub-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-pubsub-encrypted-with-cmk.tf",
+    "prod/gcp-dataflow-job-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-dataflow-job-encrypted-with-cmk.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "2265838bb770c2f1c9e90d4340bd8c1694ab1b94",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "79f9697ccba359f4466417db5cff208fe00ca37b",
+      "exact_native_hits": {
+        "prod/aws-backup-vault-unencrypted.tf": [
+          2
+        ],
+        "prod/aws-cloudtrail-encrypted-with-cmk.tf": [
+          2
+        ],
+        "prod/aws-cloudwatch-log-group-unencrypted.tf": [
+          6
+        ],
+        "prod/aws-codebuild-project-unencrypted.tf": [
+          24,
+          44
+        ],
+        "prod/aws-docdb-encrypted-with-cmk.tf": [
+          2
+        ],
+        "prod/aws-ebs-volume-encrypted-with-cmk.tf": [
+          12
+        ],
+        "prod/aws-efs-filesystem-encrypted-with-cmk.tf": [
+          6
+        ],
+        "prod/aws-kinesis-video-stream-encrypted-with-cmk.tf": [
+          9
+        ],
+        "prod/aws-sagemaker-domain-encrypted-with-cmk.tf": [
+          17
+        ],
+        "prod/aws-secretsmanager-secret-unencrypted.tf": [
+          17
+        ],
+        "prod/aws-timestream-database-encrypted-with-cmk.tf": [
+          11
+        ],
+        "prod/gcp-artifact-registry-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-dataflow-job-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-pubsub-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/missing-cloudwatch-log-group-kms-key.tf": [
+          2
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "ba4bf9f1a846ac0327cb8b175a4f6adc08263531",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "7043e7a0afc8688022ddcccc3ff813c7905c5995",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all supported resources",
+      "fixture_commit": "df52061843236f50e59541eeec683374b624e84b",
+      "exact_native_hits": {
+        "prod/aws-backup-vault-unencrypted.tf": [
+          2
+        ],
+        "prod/aws-cloudtrail-encrypted-with-cmk.tf": [
+          2
+        ],
+        "prod/aws-cloudwatch-log-group-unencrypted.tf": [
+          6
+        ],
+        "prod/aws-codebuild-project-unencrypted.tf": [
+          24,
+          44
+        ],
+        "prod/aws-docdb-encrypted-with-cmk.tf": [
+          2
+        ],
+        "prod/aws-ebs-volume-encrypted-with-cmk.tf": [
+          12
+        ],
+        "prod/aws-efs-filesystem-encrypted-with-cmk.tf": [
+          6
+        ],
+        "prod/aws-kinesis-video-stream-encrypted-with-cmk.tf": [
+          9
+        ],
+        "prod/aws-sagemaker-domain-encrypted-with-cmk.tf": [
+          17
+        ],
+        "prod/aws-secretsmanager-secret-unencrypted.tf": [
+          17
+        ],
+        "prod/aws-timestream-database-encrypted-with-cmk.tf": [
+          11
+        ],
+        "prod/gcp-artifact-registry-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-dataflow-job-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-pubsub-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/missing-cloudwatch-log-group-kms-key.tf": [
+          2
+        ]
+      }
+    }
+  ]
+}

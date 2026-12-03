@@ -938,3 +938,20 @@ artifactChecks:
 
 The check uses literal PostgreSQL engine versions, complete settings blocks,
 and unique flag declarations. Dynamic or competing flags stay unresolved.
+
+Use `explicitEncryptionKeys` when selected Terraform resources must name
+an encryption key rather than relying on the provider's defaults. Use
+`resourceTypes` to select the applicable Terraform resource kinds, or
+omit it to check every supported kind on the matching paths.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    explicitEncryptionKeys:
+      - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
+        resourceTypes: ["aws_cloudwatch_log_group", "google_pubsub_topic"]
+```
+
+This policy checks that the encrypted resource has an explicit provider
+key argument. Use separate evidence for key ownership and whether
+encryption is enabled in the deployed service.
