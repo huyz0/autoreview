@@ -231,8 +231,7 @@ fn strip(mut node: Node<'_>) -> Node<'_> {
 
 fn argument_value(argument: Node<'_>) -> Option<Node<'_>> {
     children(argument)
-        .filter(|node| !node.is_extra() && node.kind() != "name_colon")
-        .last()
+        .rfind(|node| !node.is_extra() && node.kind() != "name_colon")
         .map(strip)
 }
 

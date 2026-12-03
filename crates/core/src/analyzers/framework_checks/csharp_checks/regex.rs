@@ -65,8 +65,7 @@ fn timeout_argument<'tree>(creation: Node<'tree>, source: &str) -> Option<Node<'
         return None;
     }
     children(argument)
-        .filter(|node| !node.is_extra())
-        .next_back()
+        .rfind(|node| !node.is_extra())
         .map(strip_parens)
 }
 

@@ -120,13 +120,13 @@ fn parse(source: &str) -> Config {
         if let Some(equals) = find_unquoted(rest, '=') {
             let key = rest[..equals].trim().trim_end_matches('+').trim();
             let value = rest[equals + 1..].trim();
-            if value.starts_with('{') {
+            if let Some(trailing) = value.strip_prefix('{') {
                 let path = joined_path(&stack, key);
                 stack.push(OpenObject {
                     path,
                     start_line: line_number,
                 });
-                let trailing = value[1..].trim();
+                let trailing = trailing.trim();
                 if trailing.starts_with('}') {
                     close_object(&mut stack, &mut config.objects, line_number);
                 }

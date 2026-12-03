@@ -90,8 +90,7 @@ fn filter_parameter<'tree>(
     let last_assignment = changes
         .iter()
         .map(|(_, operation)| *operation)
-        .filter(|operation| operation.kind() == "assignment_expression")
-        .last();
+        .rfind(|operation| operation.kind() == "assignment_expression");
     let reassigned_to_fixed = last_assignment.is_some_and(|operation| {
         operation
             .child_by_field_name("right")

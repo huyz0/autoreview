@@ -146,65 +146,6 @@ fn bound_cache<'tree>(
     Some((factory, target.import?))
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn reports_only_path_keyed_same_app_cache_wrappers_with_query_dependent_returns() {
-        let workspace = tempfile::tempdir().unwrap();
-        let source = r#"from flask import Flask, request as req
-from flask_caching import Cache
-app = Flask(__name__)
-cache = Cache(app, config={"CACHE_TYPE": "SimpleCache"})
-other = Flask("other")
-inactive = Cache(app, config={"CACHE_TYPE": "NullCache"})
-misbound = Cache(other, config={"CACHE_TYPE": "SimpleCache"})
-@app.get("/report")
-@cache.cached()
-def report():
-    return req.args["filter"]
-@app.route("/detail", methods=["GET"])
-@cache.cached(query_string=False, timeout=10)
-def detail():
-    option = req.args.get("option", "")
-    return option
-@app.get("/aware")
-@cache.cached(query_string=True)
-def aware():
-    return req.args["filter"]
-@cache.cached()
-@app.get("/reversed")
-def reversed_order():
-    return req.args["filter"]
-@app.get("/idle")
-@inactive.cached()
-def idle():
-    return req.args["filter"]
-@app.get("/other")
-@misbound.cached()
-def other_cache():
-    return req.args["filter"]
-@app.get("/unused")
-@cache.cached()
-def unused():
-    option = req.args["filter"]
-    return "constant"
-@app.post("/write")
-@cache.cached()
-def write():
-    return req.args["filter"]
-"#;
-        let root = workspace.path();
-        std::fs::write(root.join("app.py"), source).unwrap();
-        let findings = super::super::super::run(root, &["app.py".into()]);
-        let lines: Vec<_> = findings
-            .iter()
-            .filter(|hit| hit.source.rule_id.as_deref() == Some(super::CACHE_IGNORES_QUERY.id))
-            .map(|hit| hit.location.range.start_line)
-            .collect();
-        assert_eq!(lines, [9, 13]);
-    }
-}
-
 fn returned_query_value<'tree>(
     file: &PythonBindings<'_, 'tree>,
     function: Node<'tree>,
@@ -270,4 +211,63 @@ fn returned_query_value<'tree>(
         "flask.request.args" | "flask.globals.request.args"
     )
     .then_some(lookup)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reports_only_path_keyed_same_app_cache_wrappers_with_query_dependent_returns() {
+        let workspace = tempfile::tempdir().unwrap();
+        let source = r#"from flask import Flask, request as req
+from flask_caching import Cache
+app = Flask(__name__)
+cache = Cache(app, config={"CACHE_TYPE": "SimpleCache"})
+other = Flask("other")
+inactive = Cache(app, config={"CACHE_TYPE": "NullCache"})
+misbound = Cache(other, config={"CACHE_TYPE": "SimpleCache"})
+@app.get("/report")
+@cache.cached()
+def report():
+    return req.args["filter"]
+@app.route("/detail", methods=["GET"])
+@cache.cached(query_string=False, timeout=10)
+def detail():
+    option = req.args.get("option", "")
+    return option
+@app.get("/aware")
+@cache.cached(query_string=True)
+def aware():
+    return req.args["filter"]
+@cache.cached()
+@app.get("/reversed")
+def reversed_order():
+    return req.args["filter"]
+@app.get("/idle")
+@inactive.cached()
+def idle():
+    return req.args["filter"]
+@app.get("/other")
+@misbound.cached()
+def other_cache():
+    return req.args["filter"]
+@app.get("/unused")
+@cache.cached()
+def unused():
+    option = req.args["filter"]
+    return "constant"
+@app.post("/write")
+@cache.cached()
+def write():
+    return req.args["filter"]
+"#;
+        let root = workspace.path();
+        std::fs::write(root.join("app.py"), source).unwrap();
+        let findings = super::super::super::run(root, &["app.py".into()]);
+        let lines: Vec<_> = findings
+            .iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(super::CACHE_IGNORES_QUERY.id))
+            .map(|hit| hit.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [9, 13]);
+    }
 }
