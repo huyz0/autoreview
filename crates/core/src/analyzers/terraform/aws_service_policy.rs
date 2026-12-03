@@ -17,8 +17,13 @@ pub(in crate::analyzers) const RULE: Rule = Rule {
 pub(super) fn supports(kind: &str) -> bool {
     matches!(
         kind,
-        "aws_ecr_repository" | "aws_db_instance" | "aws_rds_cluster"
-            | "aws_lb" | "aws_alb" | "aws_config_configuration_aggregator" | "aws_kms_key"
+        "aws_ecr_repository"
+            | "aws_db_instance"
+            | "aws_rds_cluster"
+            | "aws_lb"
+            | "aws_alb"
+            | "aws_config_configuration_aggregator"
+            | "aws_kms_key"
     )
 }
 
@@ -31,7 +36,12 @@ pub(super) fn inspect<'tree>(
 ) -> Option<AgentFinding> {
     let (site, setting, message) = match (check, kind) {
         (AwsServiceCheck::EcrScanOnPush, "aws_ecr_repository") => (
-            missing_enabled_block(source, resource, "image_scanning_configuration", "scan_on_push")?,
+            missing_enabled_block(
+                source,
+                resource,
+                "image_scanning_configuration",
+                "scan_on_push",
+            )?,
             "image_scanning_configuration.scan_on_push",
             "Enable image scanning on push in this ECR repository configuration.",
         ),
@@ -62,7 +72,9 @@ pub(super) fn inspect<'tree>(
         ),
         _ => return None,
     };
-    Some(resource_finding(&RULE, path, resource, site, setting, message))
+    Some(resource_finding(
+        &RULE, path, resource, site, setting, message,
+    ))
 }
 
 fn missing_enabled_block<'tree>(
@@ -78,15 +90,21 @@ fn missing_enabled_block<'tree>(
 }
 
 fn block_site(body: Node<'_>) -> Node<'_> {
-    body.parent().filter(|parent| parent.kind() == "block").unwrap_or(body)
+    body.parent()
+        .filter(|parent| parent.kind() == "block")
+        .unwrap_or(body)
 }
 
 fn mutable_ecr_tags<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> Option<Node<'tree>> {
     let setting = "image_tag_mutability";
     match source.field(resource.body, setting) {
-        Some(field) if source.string(field.value).is_some_and(|mode| {
-            matches!(mode.as_str(), "MUTABLE" | "MUTABLE_WITH_EXCLUSION")
-        }) => Some(field.site),
+        Some(field)
+            if source.string(field.value).is_some_and(|mode| {
+                matches!(mode.as_str(), "MUTABLE" | "MUTABLE_WITH_EXCLUSION")
+            }) =>
+        {
+            Some(field.site)
+        }
         None if !source.has_field(resource.body, setting) => Some(resource.name),
         _ => None,
     }
@@ -106,20 +124,35 @@ fn disabled_rds_iam<'tree>(
     if !eligible {
         return None;
     }
-    omitted_or_false(source, resource.body, "iam_database_authentication_enabled", resource.name)
+    omitted_or_false(
+        source,
+        resource.body,
+        "iam_database_authentication_enabled",
+        resource.name,
+    )
 }
 
-fn disabled_access_logs<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> Option<Node<'tree>> {
+fn disabled_access_logs<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
     let setting = "load_balancer_type";
     match source.field(resource.body, setting) {
-        Some(field) if matches!(source.string(field.value).as_deref(), Some("application" | "network")) => {}
+        Some(field)
+            if matches!(
+                source.string(field.value).as_deref(),
+                Some("application" | "network")
+            ) => {}
         None if !source.has_field(resource.body, setting) => {}
         _ => return None,
     }
     missing_enabled_block(source, resource, "access_logs", "enabled")
 }
 
-fn missing_all_regions<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> Option<Node<'tree>> {
+fn missing_all_regions<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
     let account = nested_body(source, resource.body, &["account_aggregation_source"])?;
     let organization = nested_body(source, resource.body, &["organization_aggregation_source"])?;
     let body = match (account, organization) {

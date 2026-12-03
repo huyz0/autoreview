@@ -60,16 +60,22 @@ impl<'tree> GrantFields<'tree> {
         scope_fields: &[&'static str],
     ) -> Option<Self> {
         let role = required_field(source, resource.body, "role")?;
-        let targets = scope_fields.iter().map(|&key| {
-            Some((key, required_field(source, resource.body, key)?.site))
-        }).collect::<Option<_>>()?;
+        let targets = scope_fields
+            .iter()
+            .map(|&key| Some((key, required_field(source, resource.body, key)?.site)))
+            .collect::<Option<_>>()?;
         let member_key = match variant {
             "member" => "member",
             "binding" => "members",
             _ => return None,
         };
         let member = required_field(source, resource.body, member_key)?;
-        Some(Self { role, member, member_key, targets })
+        Some(Self {
+            role,
+            member,
+            member_key,
+            targets,
+        })
     }
 
     fn members(&self, source: &Source<'_>) -> Option<Vec<Node<'tree>>> {
@@ -88,7 +94,11 @@ impl<'tree> GrantFields<'tree> {
         finding: &mut AgentFinding,
     ) {
         let evidence = finding.related_locations.get_or_insert_default();
-        evidence.extend(self.targets.iter().map(|(key, site)| location(path, *site, key)));
+        evidence.extend(
+            self.targets
+                .iter()
+                .map(|(key, site)| location(path, *site, key)),
+        );
         if let Some(condition) = source.block(resource.body, "condition") {
             evidence.push(location(path, condition, "IAM condition"));
         }
@@ -100,14 +110,22 @@ fn required_field<'tree>(
     body: Node<'tree>,
     key: &str,
 ) -> Option<Field<'tree>> {
-    source.field(body, key).filter(|field| !source.is_null(field.value))
+    source
+        .field(body, key)
+        .filter(|field| !source.is_null(field.value))
 }
 
 pub(super) fn supports_policy(kind: &str) -> bool {
     kind.rsplit_once("_iam_").is_some_and(|(scope, variant)| {
         matches!(variant, "member" | "binding")
-            && matches!(scope, "google_folder" | "google_organization" | "google_project"
-                | "google_cloud_run_service" | "google_cloud_run_v2_service")
+            && matches!(
+                scope,
+                "google_folder"
+                    | "google_organization"
+                    | "google_project"
+                    | "google_cloud_run_service"
+                    | "google_cloud_run_v2_service"
+            )
     })
 }
 
@@ -141,9 +159,18 @@ pub(super) fn inspect_policy<'tree>(
         GcpIamCheck::PublicCloudRunInvoker => return None,
     };
     let mut finding = restricted_principal_finding(
-        path, source, resource, &GCP_IAM_POLICY, grant.members(source)?, predicate, message,
+        path,
+        source,
+        resource,
+        &GCP_IAM_POLICY,
+        grant.members(source)?,
+        predicate,
+        message,
     )?;
-    finding.related_locations.get_or_insert_default().push(location(path, grant.role.site, "role"));
+    finding
+        .related_locations
+        .get_or_insert_default()
+        .push(location(path, grant.role.site, "role"));
     grant.add_scope_evidence(path, source, resource, &mut finding);
     Some(finding)
 }
@@ -159,12 +186,16 @@ fn is_default_service_account(principal: &str) -> bool {
     if let Some(number) = account.strip_suffix("-compute@developer.gserviceaccount.com") {
         return !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
     }
-    account.strip_suffix("@appspot.gserviceaccount.com").is_some_and(|project| {
-        (6..=30).contains(&project.len())
-            && project.starts_with(|ch: char| ch.is_ascii_lowercase())
-            && !project.ends_with('-')
-            && project.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-    })
+    account
+        .strip_suffix("@appspot.gserviceaccount.com")
+        .is_some_and(|project| {
+            (6..=30).contains(&project.len())
+                && project.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && !project.ends_with('-')
+                && project
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        })
 }
 
 pub(super) fn inspect(
@@ -207,7 +238,8 @@ pub(super) fn inspect(
         {
             return None;
         }
-        let mut finding = resource_finding(rule, path, resource, grant.role.site, &role_name, message);
+        let mut finding =
+            resource_finding(rule, path, resource, grant.role.site, &role_name, message);
         finding
             .related_locations
             .get_or_insert_default()
@@ -215,7 +247,10 @@ pub(super) fn inspect(
         finding
     };
     if public {
-        finding.related_locations.get_or_insert_default().push(location(path, grant.role.site, "role"));
+        finding
+            .related_locations
+            .get_or_insert_default()
+            .push(location(path, grant.role.site, "role"));
     }
     grant.add_scope_evidence(path, source, resource, &mut finding);
     Some(finding)
