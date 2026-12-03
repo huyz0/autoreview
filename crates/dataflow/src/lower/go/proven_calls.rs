@@ -11,6 +11,10 @@ pub(super) fn classify(call: Node<'_>, source: &[u8]) -> Option<ProvenCall> {
         "Get" if arity == 1 && is_request_query(receiver, source) => {
             Some(ProvenCall::GoHttpRequestQueryGet)
         }
+        "Get" if arity == 1 && is_request_form(receiver, source) => {
+            Some(ProvenCall::GoHttpRequestFormGet)
+        }
+        "Parse" if arity == 1 && is_template(receiver, source) => Some(ProvenCall::GoTemplateParse),
         "Atoi" if arity == 1 && is_package(receiver, source, "strconv") => {
             Some(ProvenCall::GoStrconvAtoi)
         }
@@ -280,20 +284,84 @@ fn is_request_query(query: Node<'_>, source: &[u8]) -> bool {
         let (request, "URL") = selector(url, source)? else {
             return None;
         };
-        if request.kind() != "identifier" {
-            return None;
-        }
-        let name = text(request, source);
-        let function = enclosing_function(request)?;
-        let params = function.child_by_field_name("parameters")?;
-        let has_type = children(params).any(|parameter| {
-            has_parameter_name(parameter, name, source)
-                && has_pointer_type(parameter, source, "net/http", &["Request"]).is_some()
-        });
-        (has_type && !binding_changed(function.child_by_field_name("body")?, name, source))
-            .then_some(())
+        is_request_parameter(request, source)
     };
     prove().is_some()
+}
+
+fn is_request_form(form: Node<'_>, source: &[u8]) -> bool {
+    selector(form, source)
+        .filter(|(_, field)| matches!(*field, "Form" | "PostForm"))
+        .is_some_and(|(request, _)| is_request_parameter(request, source).is_some())
+}
+
+fn is_request_parameter(request: Node<'_>, source: &[u8]) -> Option<()> {
+    if request.kind() != "identifier" {
+        return None;
+    }
+    let name = text(request, source);
+    let function = enclosing_function(request)?;
+    let params = function.child_by_field_name("parameters")?;
+    let has_type = children(params).any(|parameter| {
+        has_parameter_name(parameter, name, source)
+            && has_pointer_type(parameter, source, "net/http", &["Request"]).is_some()
+    });
+    (has_type && !binding_changed(function.child_by_field_name("body")?, name, source))
+        .then_some(())
+}
+
+fn is_template(receiver: Node<'_>, source: &[u8]) -> bool {
+    let prove = || {
+        if receiver.kind() == "call_expression" {
+            return is_template_constructor(receiver, source);
+        }
+        if receiver.kind() != "identifier" {
+            return None;
+        }
+        let function = enclosing_function(receiver)?;
+        let body = function.child_by_field_name("body")?;
+        let name = text(receiver, source);
+        // A short declaration's new bindings start after its RHS.
+        let at = std::iter::successors(Some(receiver), Node::parent)
+            .take_while(|node| *node != body)
+            .find(|node| node.kind() == "short_var_declaration")
+            .unwrap_or(receiver);
+        if let Some(binding) = top_level_local(body, name, at.start_byte(), source) {
+            if declares_binding(body, name, source, at, Some(binding)) {
+                return None;
+            }
+            if has_pointer_type(binding, source, "html/template", &["Template"]).is_some()
+                || has_pointer_type(binding, source, "text/template", &["Template"]).is_some()
+            {
+                return Some(());
+            }
+            let right = binding.child_by_field_name("right")?;
+            let left = binding.child_by_field_name("left")?;
+            if children(left).count() != 1 || children(right).count() != 1 {
+                return None;
+            }
+            return is_template_constructor(children(right).next()?, source);
+        }
+        let params = function.child_by_field_name("parameters")?;
+        (children(params).any(|parameter| {
+            has_parameter_name(parameter, name, source)
+                && (has_pointer_type(parameter, source, "html/template", &["Template"]).is_some()
+                    || has_pointer_type(parameter, source, "text/template", &["Template"])
+                        .is_some())
+        }) && !declares_binding(body, name, source, at, None))
+        .then_some(())
+    };
+    prove().is_some()
+}
+
+fn is_template_constructor(call: Node<'_>, source: &[u8]) -> Option<()> {
+    let (package, "New") = selector(call.child_by_field_name("function")?, source)? else {
+        return None;
+    };
+    (children(call.child_by_field_name("arguments")?).count() == 1
+        && (is_package(package, source, "html/template")
+            || is_package(package, source, "text/template")))
+    .then_some(())
 }
 
 fn has_parameter_name(parameter: Node<'_>, name: &str, source: &[u8]) -> bool {

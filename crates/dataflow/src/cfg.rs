@@ -118,6 +118,8 @@ pub(crate) struct NamedArgument {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProvenCall {
     GoHttpRequestQueryGet,
+    GoHttpRequestFormGet,
+    GoTemplateParse,
     GoStrconvAtoi,
     GoDatabaseSqlQuery,
     GoDatabaseSqlQueryContext,

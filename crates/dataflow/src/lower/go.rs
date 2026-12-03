@@ -340,10 +340,8 @@ fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
     }]
 }
 
-/// Lowers `var x *T` (no initializer — starts out nil) or `var x *T =
-/// expr` into a `Stmt`. Only the single-spec, single-name case is
-/// modeled, same precision-over-generality tradeoff as
-/// `lower_assign_like`.
+/// Lowers a single variable declaration, including inferred types when
+/// the declaration has one initializer.
 fn lower_var_declaration(node: Node, source: &[u8]) -> Stmt {
     let mut cursor = node.walk();
     let specs: Vec<Node> = node
@@ -354,15 +352,26 @@ fn lower_var_declaration(node: Node, source: &[u8]) -> Stmt {
         return Stmt::Other(text(node, source).to_string());
     }
     let spec = specs[0];
-    let (Some(name_node), Some(type_node)) = (
-        spec.child_by_field_name("name"),
-        spec.child_by_field_name("type"),
-    ) else {
+    let mut spec_cursor = spec.walk();
+    let mut names = spec.children_by_field_name("name", &mut spec_cursor);
+    let (Some(name_node), None) = (names.next(), names.next()) else {
         return Stmt::Other(text(node, source).to_string());
     };
     let lhs = text(name_node, source).to_string();
 
     if let Some(value) = spec.child_by_field_name("value") {
+        let mut value_cursor = value.walk();
+        let mut values = value
+            .named_children(&mut value_cursor)
+            .filter(|node| !node.is_extra());
+        let (Some(value), None) = (values.next(), values.next()) else {
+            return Stmt::Other(text(node, source).to_string());
+        };
+        if value.kind() == "call_expression" {
+            if let Some(name) = call_target_name(value, source) {
+                return named_go_call(name, (lhs != "_").then_some(lhs), value, source);
+            }
+        }
         return Stmt::Assign {
             lhs,
             rhs: classify_rhs(value, source),
@@ -372,7 +381,10 @@ fn lower_var_declaration(node: Node, source: &[u8]) -> Stmt {
     // No initializer: a declared-but-unassigned pointer starts out nil;
     // anything else (a slice, a struct, an int, ...) starts out its
     // zero value, which this rule set doesn't currently need to model.
-    if type_node.kind() == "pointer_type" {
+    if spec
+        .child_by_field_name("type")
+        .is_some_and(|node| node.kind() == "pointer_type")
+    {
         Stmt::Assign {
             lhs,
             rhs: RhsShape::NilLiteral,

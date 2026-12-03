@@ -84,6 +84,13 @@ impl PatternYaml {
             );
             return Ok(NamePattern::ProvenRead(ProvenRead::GoLambdaApiGatewayBody));
         }
+        if self.proven_call.as_deref() == Some("go-http-request-form-get") {
+            return self.into_proven_call(
+                language,
+                "go-http-request-form-get",
+                ProvenCall::GoHttpRequestFormGet,
+            );
+        }
         if self.proven_call.is_some() {
             return self.into_proven_call(
                 language,
@@ -211,6 +218,11 @@ impl SinkYaml {
                 language,
                 "go-database-sql-query-context",
                 ProvenCall::GoDatabaseSqlQueryContext,
+            )?,
+            Some("go-template-parse") => self.pattern.into_proven_call(
+                language,
+                "go-template-parse",
+                ProvenCall::GoTemplateParse,
             )?,
             _ => self.pattern.into_name_pattern()?,
         };

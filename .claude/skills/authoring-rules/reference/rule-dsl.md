@@ -139,13 +139,16 @@ Supported source languages are Go, Java, Kotlin, JavaScript, TypeScript,
 TSX, Rust, Python, and Ruby. Python taint rules run within function bodies in
 `.py` files. Use source and sink patterns for resolved call names. A
 Python source can also use `read` or `readRegex` for a resolved member read.
-Go rules can use `provenCall: go-http-request-query-get` as a source for
-`URL.Query().Get` on a resolved `*net/http.Request` parameter. Use
+Go sources can use `go-http-request-query-get` for `URL.Query().Get` and
+`go-http-request-form-get` for `Form.Get` or `PostForm.Get` on a resolved
+`*net/http.Request` parameter. Use
 `provenCall: go-strconv-atoi` as a sanitizer for the first result of the
 resolved standard-library conversion. A `provenCall` entry selects one
 analyzer-supported call shape and stands on its own. A Go source can use
 `provenRead: go-lambda-api-gateway-body` for the `Body` field of a typed
 API Gateway event parameter in a locally registered Lambda handler.
+Use `provenCall: go-template-parse` with `argPositions: [0]` for template
+source passed to a proven standard-library HTML or text template.
 Go SQL sinks can select
 `go-database-sql-query` with `argPositions: [0]` or
 `go-database-sql-query-context` with `argPositions: [1]` for typed
