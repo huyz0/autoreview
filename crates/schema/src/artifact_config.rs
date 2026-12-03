@@ -292,6 +292,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_service_configuration: Vec<TerraformCheckScope<GcpServiceConfigurationCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_storage_protection: Vec<TerraformCheckScope<GcpStorageProtectionCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
@@ -319,6 +321,7 @@ impl TerraformPolicies {
             && self.gcp_iam.is_empty()
             && self.gcp_compute_requirements.is_empty()
             && self.gcp_service_configuration.is_empty()
+            && self.gcp_storage_protection.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
@@ -379,6 +382,16 @@ pub enum GcpServiceConfigurationCheck {
     PrivateIpv4GoogleAccess,
     PrivateIpv6GoogleAccess,
     CloudSqlNoPublicIpv4,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GcpStorageProtectionCheck {
+    BootDiskCustomerKey,
+    ComputeDiskCustomerKey,
+    BigtableClusterKmsKey,
+    KmsPreventDestroy,
+    BucketUniformAccess,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

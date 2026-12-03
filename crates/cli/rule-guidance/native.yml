@@ -2262,6 +2262,10 @@ terraform-gcp-iam-repository-policy: >-
 terraform-gcp-compute-requirements: >-
   Apply the selected networking or project OS Login policy to the declared
   Compute Engine resource.
+terraform-gcp-storage-protection-policy: >-
+  Apply the selected encryption, uniform access, or Terraform lifecycle
+  requirement to the scoped Google Cloud resource. Verify that key regions,
+  permissions, and replacement plans suit the deployed service.
 terraform-aws-service-requirements: >-
   Apply the selected AWS settings to eligible resources in the repository
   scope. Review provider defaults and service-level controls when verifying
