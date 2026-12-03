@@ -175,6 +175,91 @@ resource "azurerm_security_center_subscription_pricing" "unknown_tier" {
     );
 }
 
+#[test]
+fn cloud_sql_flag_policies_distinguish_missing_values_from_unresolved_flags() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    gcpPostgresDatabaseFlags:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        requiredValues: {log_min_duration_statement: "-1"}
+        forbiddenValues: {log_connections: ["off"]}
+"#;
+    let hcl = r#"resource "google_sql_database_instance" "pg" {
+  database_version = "POSTGRES_15"
+  settings {
+    database_flags {
+      name = "log_connections"
+      value = "off"
+    }
+  }
+}
+resource "google_sql_database_instance" "unknown" {
+  database_version = "POSTGRES_15"
+  settings {
+    database_flags {
+      name = "log_min_duration_statement"
+      value = var.duration
+    }
+  }
+}
+resource "google_sql_database_instance" "duplicate" {
+  database_version = "POSTGRES_15"
+  settings {
+    database_flags {
+      name = "log_min_duration_statement"
+      value = "-1"
+    }
+    database_flags {
+      name = "log_min_duration_statement"
+      value = "1"
+    }
+  }
+}
+resource "google_sql_database_instance" "mysql" {
+  database_version = "MYSQL_8_0"
+  settings {
+    database_flags {
+      name = "log_connections"
+      value = "off"
+    }
+  }
+}
+"#;
+    let json = r#"{"resource":{"google_sql_database_instance":{
+  "pg":{"database_version":"POSTGRES_15","settings":{"database_flags":[{"name":"log_min_duration_statement","value":"10"}]}},
+  "clean":{"database_version":"POSTGRES_15","settings":{"database_flags":[{"name":"log_min_duration_statement","value":"-1"}]}}
+}}}"#;
+    let files = [
+        ("prod/a.tf", hcl),
+        ("prod/a.tf.json", json),
+        ("dev/a.tf", hcl),
+    ];
+    let hits = |config| {
+        let report = review(config, &files);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref()
+                    == Some("terraform-gcp-cloud-sql-postgres-flag-policy")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(hits("{}").is_empty());
+    assert_eq!(
+        hits(config),
+        [
+            ("prod/a.tf".into(), 1),
+            ("prod/a.tf".into(), 6),
+            ("prod/a.tf.json".into(), 2),
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);
