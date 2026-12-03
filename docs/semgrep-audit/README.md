@@ -137,3 +137,20 @@ exclusions. The combined CLI SHA-256 was
 Exact static replay covered both Dockerfile IDs and the previous PHP output
 rule. The ledger adds 194 decisions across Go language rules, AWS Terraform,
 GitHub Actions, Docker Compose, OpenAPI, Argo, and GitLab.
+
+## Sixth checkpoint
+
+Detector source verified at `35a536142a3f2142c31c8f83102a2d3f90ebd998`.
+Two shared typed Terraform checks cover three pinned AWS definitions.
+The [AWS replay receipt](aws-recovery-receipt.json) records the two CloudWatch
+omission fixtures, DynamoDB omission and explicit false, repaired controls, and
+Terraform JSON cases. CloudWatch DELIVERY class and unresolved resource settings
+stayed quiet. Full offline workspace conformance and exact static replay
+passed with the previously recorded live API exclusions and historical ignore.
+The first focused run exposed a JSON anchor on the resource type. The verified
+build anchors each omission to the individual resource name.
+
+The ledger adds 390 decisions across GCP Terraform, PHP frameworks, Go
+frameworks, Bash, Rust, Java language and Spring rules, Flask, and Django.
+Django scope adaptations demonstrate bound framework request and template
+provenance. They are identified separately from byte-exact upstream samples.
