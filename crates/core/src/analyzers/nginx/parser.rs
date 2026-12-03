@@ -3,6 +3,7 @@ use std::ops::Range;
 pub(super) struct Block<'a> {
     pub name: &'a str,
     pub parent: Option<usize>,
+    pub opening: Range<usize>,
     pub directives: Vec<Directive<'a>>,
 }
 
@@ -17,6 +18,7 @@ pub(super) fn parse(source: &str) -> Option<Vec<Block<'_>>> {
     let mut blocks = vec![Block {
         name: "",
         parent: None,
+        opening: 0..0,
         directives: Vec::new(),
     }];
     let mut current = 0;
@@ -44,6 +46,7 @@ pub(super) fn parse(source: &str) -> Option<Vec<Block<'_>>> {
                 blocks.push(Block {
                     name,
                     parent: Some(current),
+                    opening: start..span.end,
                     directives: Vec::new(),
                 });
                 current = blocks.len() - 1;

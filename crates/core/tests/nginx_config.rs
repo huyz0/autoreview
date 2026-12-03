@@ -78,3 +78,21 @@ fn distinguishes_empty_configured_headers_from_inherited_protection() {
     assert!(findings[0].message.contains("x-content-type-options"));
     assert!(!findings[0].message.contains("x-frame-options"));
 }
+
+#[test]
+fn reports_an_inherited_off_mode_even_if_the_child_has_no_header_directive() {
+    let path = "nginx.conf";
+    let source = r#"http {
+  add_header_inherit off;
+  add_header X-Frame-Options DENY always;
+  server {}
+  server {
+    add_header_inherit on;
+  }
+}
+"#;
+    let repo = init_repo(&[(path, source)]);
+    let findings = nginx::run(repo.path(), &[path.into()]);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].location.range.start_line, 4);
+}

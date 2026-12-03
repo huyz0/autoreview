@@ -170,10 +170,19 @@ fn header_state(
                 .map(String::as_str)
                 .collect();
             if !lost.is_empty() {
-                for cause in headers.into_iter().chain(mode_set) {
+                let causes: Vec<_> = if headers.is_empty() && mode_set.is_none() {
+                    vec![&block.opening]
+                } else {
+                    headers
+                        .into_iter()
+                        .chain(mode_set)
+                        .map(|cause| &cause.span)
+                        .collect()
+                };
+                for cause in causes {
                     findings.push(LOST_HEADERS.finding(
                         path,
-                        source_lines(source, &cause.span),
+                        source_lines(source, cause),
                         "nginx header inheritance changes here",
                         format!("Preserve these inherited response headers: {}. Redeclare them here or use add_header_inherit merge on supported nginx versions.", lost.join(", ")),
                     ));
