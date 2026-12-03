@@ -3,6 +3,7 @@ mod browser_automation;
 mod delivery;
 mod files;
 mod headers;
+mod jwt_claims;
 mod lambda;
 mod libxml;
 mod loading;
@@ -76,6 +77,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &libxml::REQUEST_RULE,
         &libxml::VM_RULE,
         &node_vm::EXPRESS_RULE,
+        &jwt_claims::RULE,
         &lambda::VM_RULE,
         &lambda::EVAL_RULE,
         &browser_automation::PLAYWRIGHT_RULE,
@@ -131,6 +133,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         xml,
         vm,
         automation,
+        jwt_claims: express && source.contains("jsonwebtoken") && source.contains("decode"),
         module_loading: source.contains("require"),
         third_party_vm: third_party_vm::has_hint(source),
     };
@@ -195,6 +198,7 @@ struct BoundChecks {
     xml: bool,
     vm: bool,
     automation: bool,
+    jwt_claims: bool,
     module_loading: bool,
     third_party_vm: bool,
 }
@@ -206,6 +210,7 @@ impl BoundChecks {
             || self.xml
             || self.vm
             || self.automation
+            || self.jwt_claims
             || self.module_loading
             || self.third_party_vm
     }
@@ -288,6 +293,9 @@ impl<'t> Review<'t, '_> {
         if checks.automation {
             modules.extend_from_slice(browser_automation::MODULES);
         }
+        if checks.jwt_claims {
+            modules.extend_from_slice(jwt_claims::MODULES);
+        }
         if checks.third_party_vm {
             modules.extend_from_slice(third_party_vm::MODULES);
         }
@@ -343,7 +351,7 @@ impl<'t> Review<'t, '_> {
             return Vec::new();
         };
         let response = parameter(handler, 1).filter(|response| {
-            checks.responses
+            (checks.responses || checks.jwt_claims)
                 && self.calls.unique_binding(*response) == Some(*response)
                 && !writes.reassigned(*response)
         });
@@ -352,6 +360,7 @@ impl<'t> Review<'t, '_> {
             && !checks.xml
             && !checks.vm
             && !checks.automation
+            && !checks.jwt_claims
             && commonjs.is_none()
             && !checks.third_party_vm
         {
@@ -370,7 +379,19 @@ impl<'t> Review<'t, '_> {
         let initializer = |value| self.calls.stable_initializer(value, writes);
         let source = |value, _| self.bound_request_source(value, &request, writes);
         let cdp = checks.automation && self.source.contains("chrome-remote-interface");
-        let mut findings = Vec::new();
+        let mut findings = if checks.jwt_claims {
+            jwt_claims::inspect(
+                self,
+                handler,
+                body,
+                &request,
+                response,
+                registrations,
+                writes,
+            )
+        } else {
+            Vec::new()
+        };
         for sink in descendants(body)
             .filter(|sink| matches!(sink.kind(), "call_expression" | "new_expression"))
         {

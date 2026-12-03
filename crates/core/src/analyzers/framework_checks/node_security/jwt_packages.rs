@@ -1,7 +1,7 @@
 use super::{
-    argument, children, is_hmac_algorithm, is_shared_key, literal_property, resolve_scalar,
-    string_literal, AgentFinding, BindingWrites, CallSite, Node, NodeCalls, Rule,
-    SensitiveExcerpts, SESSION_SECRET,
+    argument, children, is_hmac_algorithm, is_shared_key, jwt_algorithms, literal_property,
+    resolve_scalar, string_literal, text, AgentFinding, BindingWrites, CallSite, Node, NodeCalls,
+    Rule, SensitiveExcerpts, SESSION_SECRET,
 };
 
 pub(super) const MODULES: &[&str] = &["jsonwebtoken", "jwt-simple"];
@@ -20,6 +20,15 @@ pub(super) const DISABLED_VERIFICATION: Rule = Rule {
     title: "jwt-simple decoding disables verification",
     message: "Leave jwt-simple verification enabled before trusting decoded JWT claims. Pass an explicit signing algorithm in its separate argument.",
     reference: "https://github.com/hokaccha/node-jwt-simple#usage",
+    ..SESSION_SECRET
+};
+
+pub(super) const UNSECURED_VERIFICATION: Rule = Rule {
+    id: "node-jsonwebtoken-unsecured-verification",
+    subcategories: &["auth.token-validation"],
+    title: "jsonwebtoken explicitly accepts unsigned tokens with a falsy key",
+    message: "Verify incoming JWTs with the issuer's trusted key and an explicit list of signed algorithms before using their claims.",
+    reference: "https://github.com/auth0/node-jsonwebtoken/wiki/Migration-Notes%3A-v8-to-v9",
     ..SESSION_SECRET
 };
 
@@ -58,6 +67,31 @@ pub(super) fn inspect<'t>(
             };
             Some(site.hardcoded_jwt_key(&HARDCODED_SIGNING_KEY, literal, options, sensitive))
         }
+        ("jsonwebtoken", "verify") => {
+            if children(site.call.child_by_field_name("arguments")?)
+                .any(|argument| argument.kind() == "spread_element")
+            {
+                return None;
+            }
+            let key = argument(site.call, 1)?;
+            if !falsy_verification_key(key, calls, writes, site.source) {
+                return None;
+            }
+            let options = calls.options_object(argument(site.call, 2)?, site.call)?;
+            let algorithms = literal_property(options, "algorithms", site.source)??;
+            if !jwt_algorithms(algorithms, site.source)?.contains(&"none") {
+                return None;
+            }
+            let mut finding = site.finding(&UNSECURED_VERIFICATION, key, "CWE-347");
+            finding.location.snippet = "jsonwebtoken verification key".into();
+            finding.related_locations = None;
+            site.related_setting(
+                &mut finding,
+                algorithms,
+                "jsonwebtoken verification algorithms",
+            );
+            Some(finding)
+        }
         ("jwt-simple", "decode") => {
             let flag = argument(site.call, 2)?;
             let value = resolve(flag)?;
@@ -75,6 +109,30 @@ pub(super) fn inspect<'t>(
             Some(finding)
         }
         _ => None,
+    }
+}
+
+pub(in crate::analyzers::framework_checks) fn falsy_verification_key<'tree>(
+    value: Node<'tree>,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    source: &str,
+) -> bool {
+    let Some(value) = resolve_scalar(value, |binding| calls.stable_initializer(binding, writes))
+    else {
+        return false;
+    };
+    match value.kind() {
+        "null" | "false" => true,
+        "undefined" => calls.unshadowed(value),
+        "string" | "template_string" => value.named_child_count() == 0,
+        "number" => text(value, source)
+            .parse::<f64>()
+            .is_ok_and(|value| value == 0.0),
+        "unary_expression" => value
+            .child_by_field_name("operator")
+            .is_some_and(|operator| operator.kind() == "void"),
+        _ => false,
     }
 }
 

@@ -569,6 +569,12 @@ jose-jwt-unsecured-verification: >-
 node-jsonwebtoken-hardcoded-signing-key: >-
   Load the symmetric signing key from a configured secret store and coordinate
   rotation with token consumers.
+node-jsonwebtoken-unsecured-verification: >-
+  Require a configured verification key and allow only the signed algorithms
+  used by the issuer before accepting JWT claims.
+node-jsonwebtoken-unverified-auth-claims: >-
+  Verify the token, then use the verified payload for request identity and
+  authorization decisions. Keep decoded, unverified claims out of those paths.
 node-jwt-simple-verification-disabled: >-
   Keep verification enabled and pass the expected signing algorithm in the
   algorithm argument. Verify the signature before using JWT claims.

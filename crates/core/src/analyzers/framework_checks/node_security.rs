@@ -1,5 +1,6 @@
 mod jose;
 mod jwt_packages;
+pub(super) use jwt_packages::falsy_verification_key;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
@@ -98,6 +99,7 @@ pub(super) const RULES: &[&Rule] = &[
     &jose::UNSECURED_VERIFY,
     &jwt_packages::HARDCODED_SIGNING_KEY,
     &jwt_packages::DISABLED_VERIFICATION,
+    &jwt_packages::UNSECURED_VERIFICATION,
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
