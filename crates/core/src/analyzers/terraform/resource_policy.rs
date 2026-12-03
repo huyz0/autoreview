@@ -1,5 +1,5 @@
 use autoreview_schema::{
-    artifact_config::{AppServiceLoggingChannel, TerraformPolicies, TerraformResourcePolicyScope},
+    artifact_config::{AppServiceLoggingChannel, AzureAppServiceCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use tree_sitter::Node;
 use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
-    cloud_sql_flag_policy::PostgresFlagPolicies,
+    app_service_policy, cloud_sql_flag_policy::PostgresFlagPolicies, gke_operations_policy,
     resource_finding,
     syntax::{Resource, Source},
     Rule, TOOL,
@@ -141,6 +141,33 @@ impl ResourceScope {
     }
 }
 
+struct ScopedChecks<T>(Vec<(ResourceScope, Vec<T>)>);
+
+impl<T> Default for ScopedChecks<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T: Copy + Ord> ScopedChecks<T> {
+    fn compile(scopes: &[TerraformCheckScope<T>], rule: &Rule, coverage: &mut Vec<AnalysisCoverageIssue>) -> Self {
+        Self(scopes.iter().map(|scope| {
+            (
+                ResourceScope {
+                    paths: matcher(&scope.paths, rule, coverage),
+                    resource_types: scope.resource_types.clone(),
+                },
+                scope.checks.clone(),
+            )
+        }).collect())
+    }
+
+    fn selected(&self, path: &str, kind: &str) -> BTreeSet<T> {
+        self.0.iter().filter(|(scope, _)| scope.matches(path, Some(kind)))
+            .flat_map(|(_, checks)| checks.iter().copied()).collect()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Policies {
     rds_multi_az: GlobSet,
@@ -154,6 +181,8 @@ pub(super) struct Policies {
     azure_explicit_minimum_tls: Vec<ResourceScope>,
     azure_private_endpoints: Vec<ResourceScope>,
     azure_app_service_logging: Vec<(ResourceScope, Vec<AppServiceLoggingChannel>)>,
+    azure_app_service_requirements: ScopedChecks<AzureAppServiceCheck>,
+    gcp_gke_operations: ScopedChecks<GkeOperationCheck>,
 }
 
 impl Policies {
@@ -212,6 +241,8 @@ impl Policies {
                     )
                 })
                 .collect(),
+            azure_app_service_requirements: ScopedChecks::compile(&config.azure_app_service_requirements, &app_service_policy::RULE, coverage),
+            gcp_gke_operations: ScopedChecks::compile(&config.gcp_gke_operations, &gke_operations_policy::RULE, coverage),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -234,6 +265,8 @@ impl Policies {
             azure_explicit_minimum_tls: &self.azure_explicit_minimum_tls,
             azure_private_endpoints: &self.azure_private_endpoints,
             azure_app_service_logging: &self.azure_app_service_logging,
+            azure_app_service_requirements: &self.azure_app_service_requirements,
+            gcp_gke_operations: &self.gcp_gke_operations,
         }
     }
 }
@@ -250,9 +283,31 @@ pub(super) struct ActivePolicies<'policy> {
     azure_explicit_minimum_tls: &'policy [ResourceScope],
     azure_private_endpoints: &'policy [ResourceScope],
     azure_app_service_logging: &'policy [(ResourceScope, Vec<AppServiceLoggingChannel>)],
+    azure_app_service_requirements: &'policy ScopedChecks<AzureAppServiceCheck>,
+    gcp_gke_operations: &'policy ScopedChecks<GkeOperationCheck>,
 }
 
 impl ActivePolicies<'_> {
+    pub(super) fn inspect_service_requirements(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+        findings: &mut Vec<AgentFinding>,
+    ) {
+        if app_service_policy::supports(kind) {
+            for check in self.azure_app_service_requirements.selected(path, kind) {
+                findings.extend(app_service_policy::inspect(path, source, kind, resource, check));
+            }
+        }
+        if matches!(kind, "google_container_cluster" | "google_container_node_pool") {
+            for check in self.gcp_gke_operations.selected(path, kind) {
+                findings.extend(gke_operations_policy::inspect(path, source, kind, resource, check));
+            }
+        }
+    }
+
     pub(super) fn inspect_key_reference(
         &self,
         path: &str,
@@ -670,7 +725,7 @@ fn missing_encryption_key<'tree>(
 }
 
 /// A missing literal block is distinct from an unresolved or competing block.
-fn nested_body<'tree>(
+pub(super) fn nested_body<'tree>(
     source: &Source<'_>,
     mut body: Node<'tree>,
     blocks: &[&str],
@@ -812,7 +867,7 @@ fn bucket_versioning_setting<'tree>(
     }
 }
 
-fn omitted_or_false<'tree>(
+pub(super) fn omitted_or_false<'tree>(
     source: &Source<'_>,
     body: Node<'tree>,
     setting: &str,

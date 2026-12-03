@@ -2158,3 +2158,12 @@ javascript-redundant-stable-self-comparison: >-
 javascript-stringified-object-key: >-
   Enable this policy for caches or lookup tables where object property
   order should not change key identity. Prefer an explicitly ordered key.
+
+terraform-azure-app-service-requirements: >-
+  Apply the selected repository requirements to the App Service or Function
+  App resource. Platform authentication enablement alone does not set an
+  anonymous access policy.
+
+terraform-gcp-gke-operations-policy: >-
+  Apply the selected repository requirements to the GKE cluster or node
+  pool. Check the externally managed settings before changing cluster defaults.

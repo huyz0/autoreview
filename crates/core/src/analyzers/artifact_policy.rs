@@ -282,6 +282,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AZURE_EXPLICIT_TLS_MINIMUM,
         &super::terraform::AZURE_PRIVATE_ENDPOINTS,
         &super::terraform::AZURE_APP_SERVICE_LOGGING,
+        &super::terraform::AZURE_APP_SERVICE_REQUIREMENTS,
+        &super::terraform::GCP_GKE_OPERATIONS,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
         &super::terraform::LB_LISTENER_HTTP_FORWARD,
