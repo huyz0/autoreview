@@ -441,3 +441,10 @@ mappings remain partial.
 The nineteenth checkpoint makes `rules describe` show repository activation
 guidance for conditional framework rules. The catalog exposes the same
 `artifactChecks` setting used by the OpenAI replay.
+
+The twentieth checkpoint adds independently selectable Windows Azure App
+Service channels for detailed errors, failed requests, and HTTP access logs.
+Exact replay matched eight positives from three pinned definitions. Empty
+HTTP logging blocks leave both provider destinations disabled, which is
+recorded as a semantic difference.
+[Exact App Service logging replay](azure-app-service-logging-receipt.json)

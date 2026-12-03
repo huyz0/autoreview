@@ -1075,3 +1075,20 @@ Azure Search services. An omitted value uses the provider's enabled
 default for these resource types. Verify private connections and DNS
 independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
+
+Use `azureAppServiceLogging` to require selected logging channels on
+Windows Web Apps and slots. Legacy App Service resources also match when
+their scope selects them. Use legacy scopes only for known Windows plans.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureAppServiceLogging:
+      - paths: ["infra/prod/azure/web/**/*.tf"]
+        resourceTypes: ["azurerm_windows_web_app", "azurerm_windows_web_app_slot"]
+        channels: ["detailedErrors", "failedRequests", "httpAccess"]
+```
+
+The policies check the resource declaration. Verify access, retention, and
+delivery separately.
+[Windows App Service diagnostic logging](https://learn.microsoft.com/en-us/azure/app-service/troubleshoot-diagnostic-logs#overview-of-log-types)
