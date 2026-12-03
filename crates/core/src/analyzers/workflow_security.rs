@@ -5,6 +5,7 @@ use autoreview_schema::{AgentFinding, ArtifactChecksConfig, Location, LocationRa
 use super::artifact_policy::Rule;
 use super::workflow_policy::review_workflows;
 
+mod declarations;
 mod downloads;
 mod expression;
 mod head_checkout;
@@ -12,6 +13,8 @@ mod inputs;
 mod unsecure_commands;
 
 use super::marked_yaml::{document, Node};
+pub use declarations::run_github_ci_declarations;
+pub(super) use declarations::{DEPENDABOT_COOLDOWN, INHERITED_SECRETS, PUSH_BRANCHES, ROOT_SECRET_ENV};
 pub(super) use downloads::RULE as DOWNLOAD_EXECUTION;
 pub(super) use head_checkout::{PR_TARGET, WORKFLOW_RUN};
 use inputs::Sources;

@@ -531,6 +531,12 @@ fn artifact_findings(
             findings.extend(autoreview_core::run_workflow_policy(root, paths));
         }
         findings.extend(autoreview_core::run_workflow_security(root, paths, checks));
+        let review = autoreview_core::run_github_ci_declarations(root, paths, checks);
+        findings.extend(review.findings);
+        for issue in review.coverage {
+            record_warning(warnings, issue.detail.clone());
+            coverage.push(issue);
+        }
     }
     if input.wants("correctness")
         || input.wants("performance")

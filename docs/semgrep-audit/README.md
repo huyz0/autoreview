@@ -718,3 +718,43 @@ The integrated Google Cloud and OCaml detector source
 and strict workspace Clippy. The three live API cases and the pre-existing
 ignored historical Promise test were excluded. The test-built CLI verified
 both exact replays and repeated the thirteen pinned GKE policy definitions.
+
+### GitHub CI declarations
+
+The [GitHub CI replay](github-ci-declarations-receipt.json) checks workflow-wide
+secret references, reusable workflow secret inheritance, push branch
+declarations, and Dependabot version-update cooldown. The evidence records
+both original line anchors and staged document offsets. Three cooldown
+fixtures gain a required schedule after the marked line. The provider's
+three-day default is used when a supported version-update declaration omits
+the cooldown. Security updates follow their separate GitHub policy.
+
+```yaml
+artifactChecks:
+  githubActionsDeclarations:
+    - paths: [".github/workflows/release*.yml"]
+      forbidWorkflowSecretEnv: true
+      allowedInheritedSecretWorkflows: ["./.github/workflows/shared-trusted.yml"]
+    - paths: [".github/workflows/semgrep*.yml"]
+      requirePushBranchAllowlist: true
+  dependabotMinimumCooldownDays: 7
+```
+
+The integrated source `3d921d5ebc1ae95425ec9b5659d7d04d28739ca4` passed
+2,145 offline tests, strict workspace Clippy, and 22 exact static replay cases
+with the test-built CLI. The replay verifies thresholds three and seven,
+including policy-off, unmatched workflow scopes, and invalid values.
+
+### Azure security notifications
+
+The [Azure notifications replay](azure-security-notifications-receipt.json)
+covers seven pinned declarations through `azureSecurityNotifications`.
+The scope selects Defender contact fields or SQL alert settings. Both
+AzureRM SQL administrator field spellings are recognized. A disabled
+SQL policy reports once when several selected checks apply, and an omitted
+disabled-category set follows the provider's empty-set behavior on creation.
+The older Defender contact resource leaves severity selection external.
+
+The integrated source `9ba045fc64d261820a7635d3b201475596ebdeef` passed
+2,157 offline tests and strict workspace Clippy. The test-built CLI replayed
+the Azure policies and all 22 GitHub declaration cases.

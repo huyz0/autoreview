@@ -2153,6 +2153,16 @@ python-open-text-encoding-required: >-
 python-pyramid-cookie-policy: >-
   Use the required Secure, HttpOnly, and SameSite settings for the scoped
   Pyramid cookie.
+github-actions-workflow-env-secret-policy: >-
+  Move the secret reference to the narrowest job or step that needs it.
+github-actions-reusable-secrets-inherit-policy: >-
+  Pass the required secrets as an explicit mapping, or approve the complete
+  reusable workflow reference in the repository policy.
+github-actions-push-branch-allowlist: >-
+  Declare the branches that should run this workflow on push.
+dependabot-version-update-cooldown: >-
+  Set the version update cooldown and any supported SemVer overrides to
+  values that meet the configured minimum. Security updates are independent.
 python-pyramid-csrf-policy: >-
   Set the required Pyramid view or Configurator CSRF setting to True. Scope
   artifactChecks.pyramidCsrf to code where the repository requires the check.
@@ -2200,6 +2210,10 @@ terraform-azure-app-service-requirements: >-
   Apply the selected repository requirements to the App Service or Function
   App resource. Platform authentication enablement alone does not set an
   anonymous access policy.
+
+terraform-azure-security-notifications-policy: >-
+  Apply the selected repository alert and contact settings to the Azure
+  resource. Check the effective recipients and delivery independently.
 
 terraform-gcp-service-configuration-policy: >-
   Apply the selected setting to the scoped Google Cloud resources under

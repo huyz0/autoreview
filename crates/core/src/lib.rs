@@ -75,7 +75,7 @@ pub use analyzers::workflow_contracts::{
     is_workflow_path, run_workflow_contracts, RULE_ID as WORKFLOW_CONTRACT_RULE_ID,
 };
 pub use analyzers::workflow_policy::run_workflow_policy;
-pub use analyzers::workflow_security::run_workflow_security;
+pub use analyzers::workflow_security::{run_github_ci_declarations, run_workflow_security};
 pub use auth::bitbucket_token::{verify_bitbucket_token, BitbucketUser};
 pub use auth::credential_store::{CredentialStore, StoredVia};
 pub use auth::github_device_flow::{run_device_flow, DeviceCodeResponse, PollOutcome};

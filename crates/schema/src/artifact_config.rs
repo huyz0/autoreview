@@ -13,6 +13,10 @@ pub struct ArtifactChecksConfig {
     pub github_actions_least_privilege: bool,
     #[serde(default)]
     pub github_actions_workflow_contracts: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub github_actions_declarations: Vec<GitHubActionsDeclarationScope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dependabot_minimum_cooldown_days: Option<u32>,
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
@@ -87,6 +91,17 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GitHubActionsDeclarationScope {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub forbid_workflow_secret_env: bool,
+    pub allowed_inherited_secret_workflows: Option<Vec<String>>,
+    #[serde(default)]
+    pub require_push_branch_allowlist: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -231,6 +246,8 @@ pub struct TerraformPolicies {
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
 }
 
 impl TerraformPolicies {
@@ -253,6 +270,7 @@ impl TerraformPolicies {
             && self.gcp_service_configuration.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
+            && self.azure_security_notifications.is_empty()
     }
 }
 
@@ -335,6 +353,18 @@ pub enum AwsServiceCheck {
     LoadBalancerAccessLogs,
     ConfigAllRegions,
     KmsAutomaticRotation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureSecurityNotificationCheck {
+    DefenderAlertEmail,
+    DefenderContactEmail,
+    DefenderContactPhone,
+    DefenderAdminNotifications,
+    SqlAlertRecipients,
+    SqlAdminNotifications,
+    SqlAllThreatCategories,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
