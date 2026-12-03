@@ -775,7 +775,7 @@ fn inspect_with_config(
     .any(|module| source.contains(module));
     let mut findings = Vec::new();
     if let Some(minimum) = config.python_minimum_version.filter(|_| executable) {
-        compatibility::inspect(&file, root, minimum, &mut findings);
+        compatibility::inspect(&file, &file_checks, root, minimum, &mut findings);
     }
     if executable {
         if config.django_minimum_version.is_some_and(|target| target >= django_compatibility::MINIMUM) {

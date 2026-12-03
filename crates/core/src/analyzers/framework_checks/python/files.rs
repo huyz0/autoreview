@@ -94,7 +94,7 @@ impl<'tree> FileChecks<'_, 'tree> {
         Some(WRITE_READ_ONLY.finding(location(self.path, method, self.source), related))
     }
 
-    pub(super) fn text_encoding(&self, call: Node<'tree>) -> Option<AgentFinding> {
+    fn text_opener(&self, call: Node<'tree>) -> Option<Opener<'tree>> {
         let opener = self.opener(call)?;
         if let Argument::Value(mode) = self.mode_argument(call, opener.mode_position)? {
             let mode = literal_mode(static_value(self.bindings, mode).0, self.source)?;
@@ -102,6 +102,15 @@ impl<'tree> FileChecks<'_, 'tree> {
                 return None;
             }
         }
+        Some(opener)
+    }
+
+    pub(super) fn opens_text(&self, call: Node<'tree>) -> bool {
+        self.text_opener(call).is_some()
+    }
+
+    pub(super) fn text_encoding(&self, call: Node<'tree>) -> Option<AgentFinding> {
+        let opener = self.text_opener(call)?;
         if let Argument::Value(encoding) =
             argument_at(call, opener.mode_position + 2, "encoding", self.source)?
         {
