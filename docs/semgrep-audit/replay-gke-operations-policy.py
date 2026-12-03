@@ -610,28 +610,28 @@ def main():
         "pinned_fixtures": fixtures,
         "supplementary_controls": controls,
         "fixture_semantics": [
-        "VPC-native networking is the current default for new clusters. The pinned "
+        ("VPC-native networking is the current default for new clusters. The pinned "
         "positive omits all configuration and its clean block uses obsolete "
         "use_ip_aliases=false. An explicit supported ROUTES cluster supplies the "
-        "positive that isolates the policy.",
+        "positive that isolates the policy."),
         "The binary authorization pins use the legacy top-level boolean or omit "
         "configuration. Modern controls distinguish DISABLED from "
         "PROJECT_SINGLETON_POLICY_ENFORCE. Validate legacy flag handling separately "
-        "from the current provider schema.",
+        "from the current provider schema."),
         "The retained Standard cluster default pool inherits GKE metadata if "
         "Workload Identity Federation is enabled at the cluster. Missing both the "
         "cluster Workload Identity configuration and node metadata declaration in "
         "the pinned positive supplies evidence of a missing requirement. The pinned "
         "clean resources cover legacy GKE_METADATA_SERVER, current GKE_METADATA, "
         "and the old empty-list block representation. Their declarations alone "
-        "do not establish that Workload Identity prerequisite configuration works.",
+        "do not establish that Workload Identity prerequisite configuration works."),
         "The unbound standalone pool pin omits metadata mode. Its referenced cluster "
         "is outside the fixture, so the effective default stays unresolved. "
         "Provider-shaped positives and controls explicitly select non-GKE and GKE "
-        "metadata, and a bound enabled cluster exercises inherited configuration.",
+        "metadata, and a bound enabled cluster exercises inherited configuration."),
         "The RBAC policy checks the cluster authenticator group's configuring "
         "declaration. Workspace membership, DNS ownership, and effective RBAC "
-        "bindings remain external.",
+        "bindings remain external."),
             ("The two raw cluster Secure Boot positives use an unresolved default pool "
              "removal setting. They stay quiet. Legal Standard clusters isolate missing "
              "and disabled Secure Boot with a retained default pool."),

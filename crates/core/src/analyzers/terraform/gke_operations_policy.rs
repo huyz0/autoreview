@@ -1,6 +1,7 @@
-use autoreview_schema::{artifact_config::GkeOperationCheck, AgentFinding};
+use autoreview_schema::{artifact_config::GkeOperationCheck as Check, AgentFinding};
 use tree_sitter::Node;
 
+use super::gcp_hardening::exposed_vm_metadata;
 use super::resource_policy::{nested_body, omitted_or_false, AWS_RDS_MULTI_AZ};
 use super::syntax::{Resource, Source};
 use super::{resource_finding, Rule};
@@ -14,65 +15,52 @@ pub(in crate::analyzers) const RULE: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+type Violation<'tree> = (Node<'tree>, &'static str, &'static str);
+
 pub(super) fn inspect<'tree>(
     path: &str,
     source: &Source<'_>,
     kind: &str,
     resource: &Resource<'tree>,
-    check: GkeOperationCheck,
+    check: Check,
 ) -> Option<AgentFinding> {
     let cluster = kind == "google_container_cluster";
     let (site, setting, message) = match check {
-        GkeOperationCheck::NodeAutoRepair | GkeOperationCheck::NodeAutoUpgrade if !cluster => {
-            let (setting, message) = if check == GkeOperationCheck::NodeAutoRepair {
-                (
-                    "auto_repair",
-                    "Keep GKE node pool automatic repair enabled.",
-                )
-            } else {
-                (
-                    "auto_upgrade",
-                    "Keep GKE node pool automatic upgrades enabled.",
-                )
-            };
-            let body = nested_body(source, resource.body, &["management"])??;
-            let field = source.field(body, setting)?;
-            if source.boolean(field.value) != Some(false) {
-                return None;
-            }
-            (field.site, setting, message)
-        }
-        GkeOperationCheck::CosNodes if !cluster => {
-            let body = nested_body(source, resource.body, &["node_config"])??;
-            let field = source.field(body, "image_type")?;
-            if matches!(
-                source.string(field.value)?.as_str(),
-                "COS" | "COS_CONTAINERD"
-            ) {
-                return None;
-            }
-            (
-                field.site,
-                "image_type",
-                "Use a Container-Optimized OS image for this GKE node pool.",
-            )
-        }
-        GkeOperationCheck::ResourceLabels if cluster => (
-            missing_resource_labels(source, resource)?,
-            "resource_labels",
-            "Declare the cluster labels required by repository policy.",
-        ),
-        GkeOperationCheck::SecureBoot => (
+        Check::SecureBoot => (
             disabled_secure_boot(source, resource, cluster)?,
             "node_config.shielded_instance_config.enable_secure_boot",
             "Enable Secure Boot for this GKE node configuration.",
         ),
-        GkeOperationCheck::ClusterLogging if cluster => (
+        Check::MetadataServer => (
+            missing_metadata_server(source, resource, cluster)?,
+            "node_config.workload_metadata_config",
+            "Configure Workload Identity Federation and use the GKE metadata server.",
+        ),
+        _ if cluster => cluster_violation(source, resource, check)?,
+        _ => pool_violation(source, resource.body, check)?,
+    };
+    Some(resource_finding(
+        &RULE, path, resource, site, setting, message,
+    ))
+}
+
+fn cluster_violation<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    check: Check,
+) -> Option<Violation<'tree>> {
+    Some(match check {
+        Check::ResourceLabels => (
+            missing_resource_labels(source, resource)?,
+            "resource_labels",
+            "Declare the cluster labels required by repository policy.",
+        ),
+        Check::ClusterLogging => (
             disabled_observability(source, resource.body, "logging_service", "logging_config")?,
             "logging_service / logging_config",
             "Enable logging components for this GKE cluster.",
         ),
-        GkeOperationCheck::ClusterMonitoring if cluster => (
+        Check::ClusterMonitoring => (
             disabled_observability(
                 source,
                 resource.body,
@@ -82,31 +70,57 @@ pub(super) fn inspect<'tree>(
             "monitoring_service / monitoring_config",
             "Enable monitoring components for this GKE cluster.",
         ),
-        GkeOperationCheck::VpcNativeNetworking if cluster => (
+        Check::VpcNativeNetworking => (
             routes_based_network(source, resource.body)?,
             "networking_mode",
             "Use VPC-native networking for this GKE cluster.",
         ),
-        GkeOperationCheck::BinaryAuthorization if cluster => (
+        Check::BinaryAuthorization => (
             disabled_binary_authorization(source, resource)?,
             "binary_authorization",
             "Enable Binary Authorization enforcement for this GKE cluster.",
         ),
-        GkeOperationCheck::MetadataServer => (
-            missing_metadata_server(source, resource, cluster)?,
-            "node_config.workload_metadata_config",
-            "Configure Workload Identity Federation and use the GKE metadata server.",
-        ),
-        GkeOperationCheck::GoogleGroupsRbac if cluster => (
+        Check::GoogleGroupsRbac => (
             missing_google_groups_rbac(source, resource)?,
             "authenticator_groups_config.security_group",
             "Declare the Google Groups security group for this GKE cluster.",
         ),
         _ => return None,
+    })
+}
+
+fn pool_violation<'tree>(
+    source: &Source<'_>,
+    body: Node<'tree>,
+    check: Check,
+) -> Option<Violation<'tree>> {
+    let (setting, message) = match check {
+        Check::NodeAutoRepair => (
+            "auto_repair",
+            "Keep GKE node pool automatic repair enabled.",
+        ),
+        Check::NodeAutoUpgrade => (
+            "auto_upgrade",
+            "Keep GKE node pool automatic upgrades enabled.",
+        ),
+        Check::CosNodes => {
+            let node = nested_body(source, body, &["node_config"])??;
+            let field = source.field(node, "image_type")?;
+            return (!matches!(
+                source.string(field.value)?.as_str(),
+                "COS" | "COS_CONTAINERD"
+            ))
+            .then_some((
+                field.site,
+                "image_type",
+                "Use a Container-Optimized OS image for this GKE node pool.",
+            ));
+        }
+        _ => return None,
     };
-    Some(resource_finding(
-        &RULE, path, resource, site, setting, message,
-    ))
+    let node = nested_body(source, body, &["management"])??;
+    let field = source.field(node, setting)?;
+    (source.boolean(field.value) == Some(false)).then_some((field.site, setting, message))
 }
 
 fn missing_resource_labels<'tree>(
@@ -216,16 +230,7 @@ fn missing_metadata_server<'tree>(
         resource.body,
         &["node_config", "workload_metadata_config"],
     )? {
-        let field = if source.has_field(metadata, "mode") {
-            source.field(metadata, "mode")?
-        } else {
-            source.field(metadata, "node_metadata")?
-        };
-        return matches!(
-            source.string(field.value)?.as_str(),
-            "GCE_METADATA" | "EXPOSE"
-        )
-        .then_some(field.site);
+        return exposed_vm_metadata(source, metadata).map(|(_, field)| field.site);
     }
     // Standalone pools can inherit the setting from clusters outside this file.
     if cluster && nested_body(source, resource.body, &["workload_identity_config"])?.is_none() {
