@@ -272,6 +272,63 @@ fn record_coverage_issue(
     });
 }
 
+fn container_configuration_findings(
+    input: &ReviewInput<'_>,
+    paths: &[String],
+    warnings: &mut Vec<String>,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> Vec<AgentFinding> {
+    let root = input.source_root;
+    let checks = input.artifact_checks;
+    let mut findings = Vec::new();
+    if input.wants("security") || input.wants("correctness") || input.wants("design") {
+        match autoreview_core::analyzers::dockerfile::run_with_config(root, paths, checks) {
+            Ok(review) => {
+                findings.extend(
+                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
+                );
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-dockerfile",
+                "parser_unavailable",
+                format!("Dockerfile checks failed: {error:#}"),
+            ),
+        }
+    }
+    if input.wants("security") || input.wants("design") {
+        findings.extend(
+            autoreview_core::analyzers::nginx::run(root, paths)
+                .into_iter()
+                .filter(|finding| input.wants(&finding.category)),
+        );
+        match autoreview_core::analyzers::docker_compose::run_with_config(root, paths, checks) {
+            Ok(review) => {
+                findings.extend(
+                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
+                );
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-docker-compose",
+                "snapshot_unavailable",
+                format!("Docker Compose checks failed: {error:#}"),
+            ),
+        }
+    }
+    findings
+}
+
 fn artifact_findings(
     input: &ReviewInput<'_>,
     paths: &[String],
@@ -359,51 +416,7 @@ fn artifact_findings(
             ),
         }
     }
-    if input.wants("security") || input.wants("correctness") || input.wants("design") {
-        match autoreview_core::analyzers::dockerfile::run_with_config(root, paths, checks) {
-            Ok(review) => {
-                findings.extend(
-                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
-                );
-                for issue in review.coverage {
-                    record_warning(warnings, issue.detail.clone());
-                    coverage.push(issue);
-                }
-            }
-            Err(error) => record_tool_issue(
-                warnings,
-                coverage,
-                "autoreview-dockerfile",
-                "parser_unavailable",
-                format!("Dockerfile checks failed: {error:#}"),
-            ),
-        }
-    }
-    if input.wants("security") || input.wants("design") {
-        findings.extend(
-            autoreview_core::analyzers::nginx::run(root, paths)
-                .into_iter()
-                .filter(|finding| input.wants(&finding.category)),
-        );
-        match autoreview_core::analyzers::docker_compose::run_with_config(root, paths, checks) {
-            Ok(review) => {
-                findings.extend(
-                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
-                );
-                for issue in review.coverage {
-                    record_warning(warnings, issue.detail.clone());
-                    coverage.push(issue);
-                }
-            }
-            Err(error) => record_tool_issue(
-                warnings,
-                coverage,
-                "autoreview-docker-compose",
-                "snapshot_unavailable",
-                format!("Docker Compose checks failed: {error:#}"),
-            ),
-        }
-    }
+    findings.extend(container_configuration_findings(input, paths, warnings, coverage));
     if input.wants("security") {
         findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
         findings.extend(autoreview_core::analyzers::renovate::run(root, paths));

@@ -2,6 +2,11 @@ use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::AgentFinding;
 use tree_sitter::{Node, Parser};
 
+mod declarations;
+mod profile;
+
+use profile::{profile, Profile};
+
 use super::{append_function_findings, ComplexityThresholds, FunctionMetrics, MakeFinding};
 use crate::analyzers::rust_review::syntax::descendants;
 
@@ -23,206 +28,6 @@ impl SyntaxLanguage {
                 Some(parser)
             }
         }
-    }
-}
-
-struct Profile {
-    functions: &'static [&'static str],
-    closures: &'static [&'static str],
-    owners: &'static [&'static str],
-    controls: &'static [&'static str],
-    alternatives: &'static [&'static str],
-    returns: &'static [&'static str],
-}
-
-impl Profile {
-    const EMPTY: Self = Self {
-        functions: &[],
-        closures: &[],
-        owners: &[],
-        controls: &[],
-        alternatives: &[],
-        returns: &[],
-    };
-}
-
-fn profile(language: SyntaxLanguage) -> Profile {
-    use Language::*;
-    use SyntaxLanguage::*;
-    match language {
-        Source(Python) => Profile {
-            functions: &["function_definition"],
-            closures: &["lambda"],
-            owners: &["class_definition"],
-            controls: &[
-                "if_statement",
-                "conditional_expression",
-                "for_statement",
-                "while_statement",
-                "except_clause",
-                "match_statement",
-                "for_in_clause",
-                "if_clause",
-            ],
-            alternatives: &["elif_clause", "case_clause"],
-            returns: &["return_statement"],
-        },
-        Source(Ruby) => Profile {
-            functions: &["method", "singleton_method"],
-            closures: &["lambda", "block", "do_block"],
-            owners: &["class", "module", "singleton_class"],
-            controls: &[
-                "if",
-                "unless",
-                "if_modifier",
-                "unless_modifier",
-                "conditional",
-                "while",
-                "until",
-                "while_modifier",
-                "until_modifier",
-                "for",
-                "rescue",
-                "rescue_modifier",
-                "case",
-                "case_match",
-            ],
-            alternatives: &["elsif", "when", "in_clause"],
-            returns: &["return"],
-        },
-        Source(Php) => Profile {
-            functions: &["function_definition", "method_declaration"],
-            closures: &["anonymous_function", "arrow_function"],
-            owners: &[
-                "class_declaration",
-                "trait_declaration",
-                "enum_declaration",
-                "anonymous_class",
-                "interface_declaration",
-            ],
-            controls: &[
-                "if_statement",
-                "conditional_expression",
-                "for_statement",
-                "foreach_statement",
-                "while_statement",
-                "do_statement",
-                "catch_clause",
-                "switch_statement",
-                "match_expression",
-            ],
-            alternatives: &[
-                "else_if_clause",
-                "case_statement",
-                "match_conditional_expression",
-            ],
-            returns: &["return_statement"],
-        },
-        Source(CSharp) => Profile {
-            functions: &[
-                "method_declaration",
-                "constructor_declaration",
-                "local_function_statement",
-                "operator_declaration",
-                "conversion_operator_declaration",
-            ],
-            closures: &["lambda_expression", "anonymous_method_expression"],
-            owners: &[
-                "class_declaration",
-                "record_declaration",
-                "struct_declaration",
-                "interface_declaration",
-            ],
-            controls: &[
-                "if_statement",
-                "conditional_expression",
-                "for_statement",
-                "foreach_statement",
-                "while_statement",
-                "do_statement",
-                "catch_clause",
-                "switch_statement",
-                "switch_expression",
-            ],
-            alternatives: &["switch_section", "switch_expression_arm"],
-            returns: &["return_statement"],
-        },
-        Source(C) => Profile {
-            functions: &["function_definition"],
-            closures: &[],
-            owners: &[],
-            controls: &[
-                "if_statement",
-                "conditional_expression",
-                "for_statement",
-                "while_statement",
-                "do_statement",
-                "switch_statement",
-            ],
-            alternatives: &["case_statement"],
-            returns: &["return_statement"],
-        },
-        Source(Solidity) => Profile {
-            functions: &[
-                "function_definition",
-                "constructor_definition",
-                "modifier_definition",
-                "fallback_receive_definition",
-            ],
-            closures: &["yul_function_definition"],
-            owners: &[
-                "contract_declaration",
-                "library_declaration",
-                "interface_declaration",
-            ],
-            controls: &[
-                "if_statement",
-                "ternary_expression",
-                "for_statement",
-                "while_statement",
-                "do_while_statement",
-                "catch_clause",
-            ],
-            alternatives: &[],
-            returns: &["return_statement"],
-        },
-        Source(Ocaml) => Profile {
-            functions: &["let_binding", "method_definition"],
-            closures: &["fun_expression", "function_expression"],
-            owners: &["class_binding", "object_expression"],
-            controls: &[
-                "if_expression",
-                "for_expression",
-                "while_expression",
-                "match_expression",
-                "try_expression",
-            ],
-            alternatives: &["match_case"],
-            returns: &[],
-        },
-        Source(Elixir) => Profile {
-            functions: &[],
-            closures: &["anonymous_function"],
-            owners: &[],
-            controls: &[],
-            alternatives: &[],
-            returns: &[],
-        },
-        Bash => Profile {
-            functions: &["function_definition"],
-            closures: &["subshell", "command_substitution"],
-            owners: &[],
-            controls: &[
-                "if_statement",
-                "for_statement",
-                "c_style_for_statement",
-                "while_statement",
-                "case_statement",
-            ],
-            alternatives: &["elif_clause", "case_item"],
-            returns: &[],
-        },
-        Source(_) => Profile::EMPTY,
     }
 }
 
@@ -259,15 +64,22 @@ pub(super) fn findings(
                 make_finding,
             );
         }
-        findings.extend(dispatch_finding(node, path, source, limits, make_finding));
-        findings.extend(owner_finding(
-            language,
-            &grammar,
+        findings.extend(declarations::dispatch_finding(
             node,
             path,
+            source,
             limits,
             make_finding,
         ));
+        if grammar.owners.contains(&node.kind()) {
+            findings.extend(declarations::owner_finding(
+                language,
+                node,
+                path,
+                limits,
+                make_finding,
+            ));
+        }
     }
     findings
 }
@@ -502,113 +314,6 @@ fn decisions(
 fn short_circuit(node: Node<'_>) -> bool {
     node.child_by_field_name("operator")
         .is_some_and(|op| matches!(op.kind(), "&&" | "||" | "and" | "or"))
-}
-
-fn dispatch_finding(
-    node: Node<'_>,
-    path: &str,
-    source: &str,
-    limits: &ComplexityThresholds,
-    make_finding: &MakeFinding<'_>,
-) -> Option<AgentFinding> {
-    let (body, kinds): (_, &[_]) = match node.kind() {
-        "switch_statement" => (
-            node.child_by_field_name("body")?,
-            &["case_statement", "default_statement", "switch_section"],
-        ),
-        "switch_expression" => (node, &["switch_expression_arm"]),
-        "case" => (node, &["when", "else"]),
-        "case_match" => (node, &["in_clause", "else"]),
-        "case_statement" if direct_child(node, "case_item").is_some() => (node, &["case_item"]),
-        "match_statement" => (node.child_by_field_name("body")?, &["case_clause"]),
-        "match_expression" => (
-            direct_child(node, "match_block").unwrap_or(node),
-            &[
-                "match_case",
-                "match_conditional_expression",
-                "match_default_expression",
-            ],
-        ),
-        "call" if matches!(elixir_call(node, source), Some("case" | "cond" | "receive")) => {
-            (direct_child(node, "do_block")?, &["stab_clause"])
-        }
-        _ => return None,
-    };
-    let count = body
-        .named_children(&mut body.walk())
-        .filter(|arm| kinds.contains(&arm.kind()))
-        .count();
-    (count > limits.large_switch).then(|| {
-        make_finding(
-            "large-switch",
-            path,
-            line(node),
-            end_line(node),
-            format!("Large multi-way conditional ({count} branches)"),
-            format!(
-                "This conditional has {count} direct branches, above the configured limit of {}.",
-                limits.large_switch
-            ),
-        )
-    })
-}
-
-fn owner_finding(
-    language: SyntaxLanguage,
-    grammar: &Profile,
-    node: Node<'_>,
-    path: &str,
-    limits: &ComplexityThresholds,
-    make_finding: &MakeFinding<'_>,
-) -> Option<AgentFinding> {
-    if !grammar.owners.contains(&node.kind()) {
-        return None;
-    }
-    let (body, methods) = match language {
-        SyntaxLanguage::Source(Language::Ocaml) if node.kind() == "object_expression" => {
-            (node, &["method_definition"][..])
-        }
-        SyntaxLanguage::Source(Language::Ocaml) => return None, // The object body owns the methods.
-        SyntaxLanguage::Source(Language::Python) => (
-            node.child_by_field_name("body")?,
-            &["function_definition"][..],
-        ),
-        SyntaxLanguage::Source(Language::Ruby) => (
-            node.child_by_field_name("body")?,
-            &["method", "singleton_method"][..],
-        ),
-        SyntaxLanguage::Source(Language::Solidity) => (
-            node.child_by_field_name("body")?,
-            &["function_definition"][..],
-        ),
-        _ => (
-            node.child_by_field_name("body")?,
-            &["method_declaration"][..],
-        ),
-    };
-    let count = body
-        .named_children(&mut body.walk())
-        .filter(|part| {
-            methods.contains(&part.kind())
-                || part.kind() == "decorated_definition"
-                    && part
-                        .child_by_field_name("definition")
-                        .is_some_and(|def| methods.contains(&def.kind()))
-        })
-        .count();
-    let (rule, limit, noun) = match node.kind() {
-        "interface_declaration" => ("complex-interface", limits.complex_interface, "interface"),
-        "contract_declaration" => ("god-class", limits.god_class, "contract"),
-        "library_declaration" | "module" => ("god-class", limits.god_class, "module"),
-        "object_expression" | "singleton_class" => ("god-class", limits.god_class, "object"),
-        "trait_declaration" => ("god-class", limits.god_class, "trait"),
-        _ => ("god-class", limits.god_class, "class"),
-    };
-    (count > limit).then(|| make_finding(
-        rule, path, line(node), end_line(node),
-        format!("Large {noun} ({count} methods)"),
-        format!("This {noun} declares {count} direct methods, above the configured limit of {limit}."),
-    ))
 }
 
 fn line(node: Node<'_>) -> u32 {
