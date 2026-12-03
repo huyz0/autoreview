@@ -739,3 +739,13 @@ artifactChecks:
       requirePushBranchAllowlist: true
   dependabotMinimumCooldownDays: 7
 ```
+
+### Azure security notifications
+
+The [Azure notifications replay](azure-security-notifications-receipt.json)
+covers seven pinned declarations through `azureSecurityNotifications`.
+The scope selects Defender contact fields or SQL alert settings. Both
+AzureRM SQL administrator field spellings are recognized. A disabled
+SQL policy reports once when several selected checks apply, and an omitted
+disabled-category set follows the provider's empty-set behavior on creation.
+The older Defender contact resource leaves severity selection external.

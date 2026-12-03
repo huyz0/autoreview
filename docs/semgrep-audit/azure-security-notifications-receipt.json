@@ -1,0 +1,281 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "bcd8619d34a4926a32f3cc414d680729ebced49a",
+  "cli_sha256": "b33cf004fb355a276d6faac9e11f8ec92204f13b1d09ec5c3be18f1668e10417",
+  "native_rule_id": "terraform-azure-security-notifications-policy",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "azure-securitcenter-email-alert",
+      "upstream_definition": "terraform/azure/best-practice/azure-securitcenter-email-alert.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-securitcenter-email-alert.tf",
+      "definition_sha256": "1ab6478a3a13532678074fcb3db479acc6bd49b6e1211c11e64607860c276a35",
+      "fixture_sha256": "426adb3d7ca1fa58ca4088dcae753e6d095c821dece6dec22492876022750953",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        8
+      ],
+      "snapshot_path": "prod/azure-securitcenter-email-alert.tf"
+    },
+    {
+      "upstream_id": "azure-securitycenter-contact-emails",
+      "upstream_definition": "terraform/azure/best-practice/azure-securitycenter-contact-emails.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-securitycenter-contact-emails.tf",
+      "definition_sha256": "1989d22960ae89a2ac0a320bf56672d8dca58df456052b9c222e4323e42e70cb",
+      "fixture_sha256": "3acd0159a7723f1852b5e5f9c33b7dc4da9e10f3e7ead086bff7478855719c47",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        11
+      ],
+      "snapshot_path": "prod/azure-securitycenter-contact-emails.tf"
+    },
+    {
+      "upstream_id": "azure-securitycenter-contact-phone",
+      "upstream_definition": "terraform/azure/best-practice/azure-securitycenter-contact-phone.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-securitycenter-contact-phone.tf",
+      "definition_sha256": "224c94398f8e798114e158aed7baa47a1c3d4e966c956e3a6f0d659c6a0c6ea0",
+      "fixture_sha256": "d89701d5491318e0cabfefbe0e82fa833ae234ddfa8b0258e14cb8749b094af7",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        8
+      ],
+      "snapshot_path": "prod/azure-securitycenter-contact-phone.tf"
+    },
+    {
+      "upstream_id": "azure-securitycenter-email-alert-admins",
+      "upstream_definition": "terraform/azure/best-practice/azure-securitycenter-email-alert-admins.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-securitycenter-email-alert-admins.tf",
+      "definition_sha256": "17c7f5985438801eb66ed877b2dfac86608bda90053067de0e07a2238259f633",
+      "fixture_sha256": "6526e2d3443a3c9e47458fc16b95bc09f170f7e9fc5f0d7d30b98aaec7d08159",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        9
+      ],
+      "snapshot_path": "prod/azure-securitycenter-email-alert-admins.tf"
+    },
+    {
+      "upstream_id": "azure-sqlserver-email-alerts-enabled",
+      "upstream_definition": "terraform/azure/best-practice/azure-sqlserver-email-alerts-enabled.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-sqlserver-email-alerts-enabled.tf",
+      "definition_sha256": "fb25f67beb8d278fc4c12034ce9314731b0aac59008c9d12048b74ed586484fe",
+      "fixture_sha256": "ec5280b20abacb038400b2fabf94d4e303fa12ac2af14579930254638a8aa72c",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        17
+      ],
+      "snapshot_path": "prod/azure-sqlserver-email-alerts-enabled.tf"
+    },
+    {
+      "upstream_id": "azure-sqlserver-email-alerts-toadmins-enabled",
+      "upstream_definition": "terraform/azure/best-practice/azure-sqlserver-email-alerts-toadmins-enabled.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-sqlserver-email-alerts-toadmins-enabled.tf",
+      "definition_sha256": "519564a0cbf78242d2287a1b77a3a832f551109ee9e55c949937b41bb4b2dc11",
+      "fixture_sha256": "514f199b97fd658dd82777277bb86e01bc73da579c247d191a9420ea6d9a49cc",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        17
+      ],
+      "snapshot_path": "prod/azure-sqlserver-email-alerts-toadmins-enabled.tf"
+    },
+    {
+      "upstream_id": "azure-sqlserver-threat-detection-types",
+      "upstream_definition": "terraform/azure/best-practice/azure-sqlserver-threat-detection-types.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-sqlserver-threat-detection-types.tf",
+      "definition_sha256": "000a29bca226544041c4b32908164ecfa9e7f56491d0c8503e8119799580fddd",
+      "fixture_sha256": "79481e1274a183cb10b91f38594b0627dafd0ae9045e485ea3f31b971f79e0a5",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        17
+      ],
+      "snapshot_path": "prod/azure-sqlserver-threat-detection-types.tf"
+    }
+  ],
+  "supplementary_controls": {
+    "prod/controls/defender-alert-email.tf": [
+      5
+    ],
+    "prod/controls/defender-contact-email.tf": [
+      3
+    ],
+    "prod/controls/defender-contact-phone.tf": [
+      3
+    ],
+    "prod/controls/defender-admin-notifications.tf": [
+      6
+    ],
+    "prod/controls/sql-alert-recipients.tf": [
+      7,
+      17,
+      44
+    ],
+    "prod/controls/sql-admin-notifications.tf": [
+      7,
+      24,
+      33
+    ],
+    "prod/controls/sql-threat-categories.tf": [
+      7,
+      33
+    ],
+    "prod/controls/sql-overlapping-alert-requirements.tf": [
+      4
+    ]
+  },
+  "fixture_semantics": [
+    "All contact pins omit the provider-required name and duplicate their logical resource label. Preserve the raw examples, and use independently named controls to establish provider shape. The email-setting positive is schema-incomplete by construction because AzureRM also requires a nonempty email argument.",
+    "A typed contact's alert_notifications and alerts_to_admins booleans correspond to separate AzureRM settings. The older resource exposes no severity argument. The contact rule reports declared settings without claiming a deployed severity threshold, deliverability, recipient identity, or absence of alternative routing.",
+    "The API-versioned AzAPI security contact has a distinct source, severity and role schema. Generic AzAPI resources remain outside this typed contract.",
+    "For SQL, all three upstream checks require state Enabled. Report one shared disabled-state finding at the state field even when multiple checks select the same resource; evaluate the selected setting only with literal Enabled state.",
+    "AzureRM v4 uses email_account_admins and v5 uses email_account_admins_enabled. The omitted values default to false in both. Preserve raw v4 evidence, verify current v5 explicitly, and treat mixed representations as indeterminate.",
+    "SQL disabled_alerts is an optional set. The current provider sends no disabled list on creation for both an omitted set and an explicit empty set. Leave both quiet, report declared supported categories, and preserve computed sets as indeterminate. The upstream requires an explicitly written empty list.",
+    "Email settings need a declared literal nonblank address or an unresolved value that could satisfy the policy. This check leaves organization address allowlists and message delivery to separate evidence."
+  ],
+  "provider_references": [
+    "https://registry.terraform.io/providers/hashicorp/azurerm/5.14.0/docs/resources/",
+    "https://github.com/hashicorp/terraform-provider-azurerm/blob/v5.14.0/internal/services/mssql/mssql_server_security_alert_policy_resource.go#L117-L142",
+    "https://registry.terraform.io/providers/hashicorp/azurerm/4.64.0/docs/resources/mssql_server_security_alert_policy",
+    "https://learn.microsoft.com/azure/templates/microsoft.security/securitycontacts"
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "cdd19c68a1624d83673bbc9a72aff27f53f1646f",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching path and resource",
+      "fixture_commit": "1eefc9d5f9ebf18936448c5f50d7eff0f5c7226c",
+      "exact_native_hits": {
+        "prod/azure-securitcenter-email-alert.tf": [
+          3
+        ],
+        "prod/azure-securitycenter-contact-emails.tf": [
+          3
+        ],
+        "prod/azure-securitycenter-contact-phone.tf": [
+          3
+        ],
+        "prod/azure-securitycenter-email-alert-admins.tf": [
+          5
+        ],
+        "prod/azure-sqlserver-email-alerts-enabled.tf": [
+          3
+        ],
+        "prod/azure-sqlserver-email-alerts-toadmins-enabled.tf": [
+          3
+        ],
+        "prod/azure-sqlserver-threat-detection-types.tf": [
+          9
+        ],
+        "prod/controls/defender-admin-notifications.tf": [
+          6
+        ],
+        "prod/controls/defender-alert-email.tf": [
+          5
+        ],
+        "prod/controls/defender-contact-email.tf": [
+          3
+        ],
+        "prod/controls/defender-contact-phone.tf": [
+          3
+        ],
+        "prod/controls/sql-admin-notifications.tf": [
+          7,
+          24,
+          33
+        ],
+        "prod/controls/sql-alert-recipients.tf": [
+          7,
+          17,
+          44
+        ],
+        "prod/controls/sql-overlapping-alert-requirements.tf": [
+          4
+        ],
+        "prod/controls/sql-threat-categories.tf": [
+          7,
+          33
+        ]
+      }
+    },
+    {
+      "case": "nonmatching paths",
+      "fixture_commit": "b4d6fb6d6b7d54b0e4bd9cc67335af454b4a66fa",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "nonmatching resource",
+      "fixture_commit": "ffb77c22c7169f1256c93bac0c13c584d5321dde",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "inferred resource type",
+      "fixture_commit": "4e11bdb0b4bb4ea7496b20ab7f0d174d06a82b11",
+      "exact_native_hits": {
+        "prod/azure-securitcenter-email-alert.tf": [
+          3
+        ],
+        "prod/azure-securitycenter-contact-emails.tf": [
+          3
+        ],
+        "prod/azure-securitycenter-contact-phone.tf": [
+          3
+        ],
+        "prod/azure-securitycenter-email-alert-admins.tf": [
+          5
+        ],
+        "prod/azure-sqlserver-email-alerts-enabled.tf": [
+          3
+        ],
+        "prod/azure-sqlserver-email-alerts-toadmins-enabled.tf": [
+          3
+        ],
+        "prod/azure-sqlserver-threat-detection-types.tf": [
+          9
+        ],
+        "prod/controls/defender-admin-notifications.tf": [
+          6
+        ],
+        "prod/controls/defender-alert-email.tf": [
+          5
+        ],
+        "prod/controls/defender-contact-email.tf": [
+          3
+        ],
+        "prod/controls/defender-contact-phone.tf": [
+          3
+        ],
+        "prod/controls/sql-admin-notifications.tf": [
+          7,
+          24,
+          33
+        ],
+        "prod/controls/sql-alert-recipients.tf": [
+          7,
+          17,
+          44
+        ],
+        "prod/controls/sql-overlapping-alert-requirements.tf": [
+          4
+        ],
+        "prod/controls/sql-threat-categories.tf": [
+          7,
+          33
+        ]
+      }
+    }
+  ]
+}
