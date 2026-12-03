@@ -345,3 +345,12 @@ positives report and both pinned clean calls stay quiet. The mappings remain
 partial because the upstream syntax can also match unrelated clients, while the
 native rule checks SDK ownership and requires a resolved argument shape.
 [Exact Anthropic Messages replay](anthropic-required-budget-receipt.json)
+
+The sixth checkpoint reuses the Dockerfile command parser for one scoped
+package-upgrade policy covering APK, APT, DNF, YUM, and Zypper. Configure
+`artifactChecks.dockerfilePackageUpgrades` with a list of scopes containing
+`paths` and optional `includeTargeted`. With the policy on, global upgrades
+report by default. Enable `includeTargeted` to report package-specific upgrades
+in the same scope. All eleven pinned positives report. The mappings remain
+partial for unresolved commands and unrecognized flags.
+[Exact Dockerfile upgrade replay](dockerfile-package-upgrades-receipt.json)
