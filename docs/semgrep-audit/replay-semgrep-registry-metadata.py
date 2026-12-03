@@ -90,6 +90,38 @@ RENDERED_CONTROLS = r"""rules:
 """
 
 
+def write_reference_controls(repo, scopes, expected):
+    def rule(rule_id, references):
+        return {
+            "id": rule_id, "message": "Review the label.", "languages": ["python"],
+            "severity": "INFO", "pattern": "label($X)",
+            "metadata": {"category": "correctness", "references": references},
+        }
+
+    selected = "rules/json-references.json"
+    document = json.dumps({"rules": [
+        rule("valid-references", ["https://example.invalid/reference"]),
+        rule("scalar-reference", "https://example.invalid/reference"),
+    ]}, indent=2)
+    (repo / selected).write_text(document)
+    scopes.append({"paths": [selected], "checks": ["references"]})
+    expected[REGISTRY][selected] = [
+        index for index, line in enumerate(document.splitlines(), 1)
+        if line.strip() == '"references": "https://example.invalid/reference"'
+    ]
+    assert len(expected[REGISTRY][selected]) == 1
+
+    alias = "rules/references-alias.yml"
+    aliased = SCOPED_CLEAN.replace(
+        "references: [https://example.invalid/security]",
+        "references: &sources [https://example.invalid/security]",
+    ).replace(
+        "references: [https://example.invalid/correctness]", "references: *sources",
+    )
+    (repo / alias).write_text(aliased)
+    scopes.append({"paths": [alias], "checks": ["references"]})
+
+
 def collect_fixture(repo, upstream, name, check, rule, anchors, adapt, scopes, upstream_paths, expected):
     upstream_path = f"yaml/semgrep/{name}.test.yaml"
     selected = f"rules/{name}.yaml"
@@ -169,6 +201,7 @@ def main():
         (repo / rendered).write_text(RENDERED_CONTROLS)
         scopes.append({"paths": [rendered], "checks": ["messageWhitespace", "singleLineMessage"]})
         expected[MESSAGE][rendered] = [3, 8]
+        write_reference_controls(repo, scopes, expected)
         licensed = {rule: dict(paths) for rule, paths in expected.items()}
         licensed[REGISTRY][clean] = [30]
 

@@ -201,7 +201,7 @@ fn inspect_metadata(
             }),
             Check::References => metadata
                 .and_then(|(_, metadata)| metadata.field("references"))
-                .filter(|(_, value)| !value.is_sequence() && !value.is_tagged())
+                .filter(|(_, value)| value.text().is_some() || value.is_mapping())
                 .map(|(key, _)| (key, "Use a sequence for metadata.references.".into())),
             Check::RegistryManagedLicense => metadata
                 .and_then(|(_, metadata)| metadata.field("license"))

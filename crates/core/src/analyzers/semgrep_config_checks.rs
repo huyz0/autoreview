@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::Path};
 
-use autoreview_schema::artifact_config::SemgrepAuthoringScope;
+use autoreview_schema::artifact_config::{SemgrepAuthoringCheck, SemgrepAuthoringScope};
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 
 use super::artifact_policy::{read_snapshot_file, Rule};
@@ -83,14 +83,23 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
     let policies = authoring_policy::compile(scopes, &mut review.coverage);
     let findings = &mut review.findings;
     for path in paths {
-        if !path.ends_with(".yaml") && !path.ends_with(".yml") {
+        let yaml = path.ends_with(".yaml") || path.ends_with(".yml");
+        if !yaml && !path.ends_with(".json") {
             continue;
         }
-        let checks = authoring_policy::selected(&policies, path);
+        let mut checks = authoring_policy::selected(&policies, path);
+        if !yaml {
+            checks.retain(|check| *check == SemgrepAuthoringCheck::References);
+            if checks.is_empty() {
+                continue;
+            }
+        }
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
         };
-        if !source.contains("rules") {
+        if !source.contains("rules")
+            || (!yaml && serde_json::from_str::<serde_json::Value>(&source).is_err())
+        {
             continue;
         }
         let Some(config) = document(&source) else {
@@ -114,10 +123,13 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
             let Some(id_key) = rule_identity(rule) else {
                 continue;
             };
-            declarations::inspect(path, rule, id_key, findings);
             if !checks.is_empty() && has_matching_formula(rule) {
                 authoring_policy::inspect(path, rule, id_key, &checks, findings);
             }
+            if !yaml {
+                continue;
+            }
+            declarations::inspect(path, rule, id_key, findings);
             if !has_complete_header(rule) {
                 continue;
             }
