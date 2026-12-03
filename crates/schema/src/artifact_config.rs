@@ -36,6 +36,12 @@ pub struct ArtifactChecksConfig {
     pub open_ai_chat_completion_budget: bool,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub django_nullable_nontext_blank_fields: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub django_string_field_null_policy: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub django_nullable_blank_unique_text_fields: bool,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
