@@ -2072,3 +2072,7 @@ dockerfile-yum-cache-retained: >-
 terraform-azure-private-endpoint-policy: >-
   Disable the public endpoint in the indicated resource setting. Provision
   private connectivity and DNS for clients that require access.
+
+openai-chat-completion-output-budget-required: >-
+  Set max_completion_tokens to the repository-approved output budget. Use
+  max_tokens only when required by a legacy model that supports it.

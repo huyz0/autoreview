@@ -1,6 +1,6 @@
 mod angular_sanitizer;
 mod angularjs_sce;
-mod anthropic;
+mod ai_output_budget;
 mod react_jwt_route;
 mod react_href;
 mod mustache;
@@ -75,7 +75,8 @@ use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 
 fn rules() -> impl Iterator<Item = &'static Rule> {
     [
-        &anthropic::MISSING_MAX_TOKENS,
+        &ai_output_budget::ANTHROPIC_REQUIRED,
+        &ai_output_budget::OPENAI_BUDGET,
         &go_cancel::RULE,
         &go_cancel::SPAN_RULE,
         &go_cancel::TRACE_PARENT_RULE,
@@ -278,11 +279,14 @@ pub(super) fn catalog_entries() -> impl Iterator<Item = RuleCatalogEntry> {
 
 pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
     let rule = rules().find(|rule| rule.id == id)?;
-    let metadata = serde_json::json!({
+    let mut metadata = serde_json::json!({
         "id": rule.id, "kind": "framework", "category": rule.category, "semantic": true,
         "message": rule.message, "references": [rule.reference],
         "metadata": rule.metadata(),
     });
+    if id == ai_output_budget::OPENAI_BUDGET.id {
+        metadata["enabledBy"] = serde_json::json!(ai_output_budget::OPENAI_POLICY_SETTING);
+    }
     Some(RuleDefinition {
         id: rule.id.into(),
         source_label: "builtin".into(),
@@ -322,6 +326,18 @@ pub fn review_framework_checks(
     changed: &[String],
     java_servlet_session_cookie_names: &[String],
 ) -> FrameworkReview {
+    let config = autoreview_schema::artifact_config::ArtifactChecksConfig {
+        java_servlet_session_cookie_names: java_servlet_session_cookie_names.to_vec(),
+        ..Default::default()
+    };
+    review_framework_checks_with_config(root, changed, &config)
+}
+
+pub fn review_framework_checks_with_config(
+    root: &Path,
+    changed: &[String],
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive);
     findings.extend(rails_config::inspect_legacy_secrets(
@@ -332,7 +348,7 @@ pub fn review_framework_checks(
     findings.extend(java::run_with_cookie_names(
         root,
         changed,
-        java_servlet_session_cookie_names,
+        &config.java_servlet_session_cookie_names,
         &mut sensitive,
     ));
     findings.extend(scala_play_config::run(root, changed));
@@ -384,7 +400,7 @@ pub fn review_framework_checks(
             findings
         },
     ));
-    findings.extend(python::run(root, changed));
+    findings.extend(python::run(root, changed, config.open_ai_chat_completion_budget));
     findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
@@ -395,7 +411,7 @@ pub fn review_framework_checks(
         web_findings.extend(nestjs_cors::inspect(path, source, file));
         web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
-        web_findings.extend(anthropic::inspect_node(path, source, file));
+        web_findings.extend(ai_output_budget::inspect_node(path, source, file, config.open_ai_chat_completion_budget));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
