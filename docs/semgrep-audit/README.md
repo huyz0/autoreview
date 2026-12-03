@@ -876,3 +876,8 @@ metadata. Enable `dockerfileAptRetainedArchives` for paths where the APT
 configuration retains downloads. A clean operation must follow the final
 producer in the same successful layer. A mount covering the archive
 directory supplies an independent clean control.
+
+The combined workspace run passed 2,157 offline tests and strict Clippy.
+Three live API checks were skipped and an existing historical test was
+ignored. The test-built CLI replayed the Key Vault policy cases, the
+archive cases and the previous Dockerfile controls.
