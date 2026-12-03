@@ -4253,16 +4253,13 @@ fn django_mark_safe_reports_only_dynamic_arguments_to_the_bound_api() {
         })
         .collect();
     assert_eq!(matching.len(), 1, "{matching:#?}");
-    assert!(
-        matching.iter().all(|finding| {
-            finding.location.path == "positive.py"
-                && finding
-                    .related_locations
-                    .as_ref()
-                    .is_some_and(|locations| !locations.is_empty())
-        }),
-        "{matching:#?}"
-    );
+    assert!(matching.iter().all(|finding| {
+        finding.location.path == "positive.py"
+            && finding
+                .related_locations
+                .as_ref()
+                .is_some_and(|locations| !locations.is_empty())
+    }), "{matching:#?}");
 }
 
 #[test]
@@ -5420,21 +5417,13 @@ other.messages.create()
 def shadow(client):
     client.messages.create()
 "#;
-    let matches = scan(
-        &[("client.js", js), ("client.py", python)],
-        &["client.js", "client.py"],
-    );
+    let matches = scan(&[("client.js", js), ("client.py", python)], &["client.js", "client.py"]);
     let mut locations: Vec<_> = matches
         .iter()
         .filter(|finding| {
             finding.source.rule_id.as_deref() == Some("anthropic-messages-missing-max-tokens")
         })
-        .map(|finding| {
-            (
-                finding.location.path.as_str(),
-                finding.location.range.start_line,
-            )
-        })
+        .map(|finding| (finding.location.path.as_str(), finding.location.range.start_line))
         .collect();
     locations.sort_unstable();
     assert_eq!(locations, [("client.js", 3), ("client.py", 3)]);
