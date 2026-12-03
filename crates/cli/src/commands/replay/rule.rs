@@ -18,6 +18,7 @@ pub(in crate::commands) enum Tool {
     AutoreviewMybatis,
     AutoreviewNpmPackage,
     AutoreviewRust,
+    AutoreviewTerraform,
 }
 
 #[derive(Debug)]
@@ -86,7 +87,7 @@ impl Tool {
                 let names = if rules.contains("java-servlet-session-cookie-missing-http-only")
                     || rules.contains("java-servlet-session-cookie-missing-secure")
                 {
-                    servlet_cookie_names(source)?
+                    snapshot_config(source)?.artifact_checks.java_servlet_session_cookie_names
                 } else {
                     Vec::new()
                 };
@@ -106,24 +107,32 @@ impl Tool {
                 completed_findings(result.findings, result.coverage, rules, packs)?
             }
             Self::AutoreviewRust => autoreview_core::run_rust_review(source, paths),
+            Self::AutoreviewTerraform => {
+                let config = snapshot_config(source)?;
+                let result = autoreview_core::analyzers::terraform::run_with_config(
+                    source,
+                    paths,
+                    |_| true,
+                    &config.artifact_checks,
+                )?;
+                completed_findings(result.findings, result.coverage, rules, packs)?
+            }
         };
         Ok(findings)
     }
 }
 
-fn servlet_cookie_names(source: &Path) -> anyhow::Result<Vec<String>> {
+fn snapshot_config(source: &Path) -> anyhow::Result<autoreview_schema::AutoreviewConfig> {
     let config = source.join(".autoreview/config.yaml");
     match config.symlink_metadata() {
         Ok(metadata) => ensure!(
             metadata.is_file() && config.canonicalize()?.starts_with(source.canonicalize()?),
-            "Servlet cookie policy must be a regular file in the replay snapshot"
+            "Repository policy must be a regular file in the replay snapshot"
         ),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(autoreview_schema::AutoreviewConfig::default()),
         Err(error) => return Err(error.into()),
     }
-    Ok(autoreview_core::load_config(&config)?
-        .artifact_checks
-        .java_servlet_session_cookie_names)
+    autoreview_core::load_config(&config)
 }
 
 fn completed_findings(
@@ -161,6 +170,12 @@ pub(super) fn validated_source(
         ensure!(
             path.extension().is_some_and(|extension| extension == "xml"),
             "'{}' must be mapper XML",
+            name
+        );
+    } else if tool == Tool::AutoreviewTerraform {
+        ensure!(
+            autoreview_core::analyzers::terraform::supports_path(name),
+            "'{}' must be a Terraform source file",
             name
         );
     } else if tool != Tool::AutoreviewDuplication {
@@ -262,6 +277,7 @@ impl Rule {
             Tool::AutoreviewMybatis => self.id == "mybatis-record-constructor-argument-unnamed",
             Tool::AutoreviewNpmPackage => self.id == "npm-package-missing-entry-dependency",
             Tool::AutoreviewRust => autoreview_core::rust_review_rule(&self.id).is_some(),
+            Tool::AutoreviewTerraform => autoreview_core::analyzers::terraform::supports_rule(&self.id),
         };
         ensure!(
             supported,
@@ -312,6 +328,37 @@ class CookieIssuer {
         )
         .unwrap();
         assert_eq!(scan(), 1);
+    }
+
+    #[test]
+    fn terraform_replay_applies_each_snapshot_policy_and_reports_invalid_globs() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path();
+        std::fs::write(source.join("main.tf"), r#"resource "aws_db_instance" "db" {}"#).unwrap();
+        let id = "terraform-aws-rds-multi-az-required";
+        let rule = Rule { tool: Tool::AutoreviewTerraform, id: id.into() };
+        rule.check_replay_support(&[]).unwrap();
+        let paths = ["main.tf".into()];
+        let rules = BTreeSet::from([id.to_owned()]);
+        let hits = || {
+            rule.tool.scan(source, &paths, &rules).map(|findings| {
+                findings.into_iter().filter(|finding| rule.matches(finding)).count()
+            })
+        };
+        assert_eq!(hits().unwrap(), 0);
+        let directory = source.join(".autoreview");
+        std::fs::create_dir(&directory).unwrap();
+        let config = directory.join("config.yaml");
+        std::fs::write(
+            &config,
+            "artifactChecks:\n  terraformPolicies:\n    awsRdsMultiAz: ['**/*.tf']\n",
+        ).unwrap();
+        assert_eq!(hits().unwrap(), 1);
+        std::fs::write(
+            &config,
+            "artifactChecks:\n  terraformPolicies:\n    awsRdsMultiAz: ['[']\n",
+        ).unwrap();
+        assert!(hits().unwrap_err().downcast_ref::<IncompleteAnalysis>().is_some());
     }
 
     #[test]

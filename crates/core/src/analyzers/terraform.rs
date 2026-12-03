@@ -91,6 +91,7 @@ pub(super) use cloud_transport::{
 };
 pub(super) use gcp_exposure::{
     GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED, GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
+    GCP_POSTGRES_LOG_LEVEL_INVALID,
 };
 pub(super) use gcp_hardening::{
     GCP_DNSSEC_CONFIGURES_RSASHA1, GCP_GKE_LEGACY_ABAC, GCP_GKE_LEGACY_CLIENT_CERTIFICATES,
@@ -118,6 +119,14 @@ pub(super) use resource_policy::{
 };
 
 const TOOL: &str = "autoreview-terraform";
+
+pub fn supports_rule(id: &str) -> bool {
+    super::artifact_policy::rules().any(|rule| rule.tool == TOOL && rule.id == id)
+}
+
+pub fn supports_path(path: &str) -> bool {
+    Format::for_path(path).is_some()
+}
 
 #[derive(Default)]
 pub struct Review {
@@ -395,8 +404,13 @@ pub fn run_with_config(
                             .or_insert_with(azure_exposure::Module::default)
                             .inspect(path, &syntax, kind, &resource, true, &mut review.findings);
                     }
-                    "google_sql_database_instance" if security => {
-                        gcp_exposure::cloud_sql(path, &syntax, &resource, &mut review);
+                    "google_sql_database_instance" => {
+                        if security {
+                            gcp_exposure::cloud_sql(path, &syntax, &resource, &mut review);
+                        }
+                        if correctness {
+                            review.findings.extend(gcp_exposure::postgres_log_level(path, &syntax, &resource));
+                        }
                     }
                     "google_compute_ssl_policy" | "google_compute_region_ssl_policy"
                         if security =>
