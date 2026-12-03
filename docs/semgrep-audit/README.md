@@ -541,3 +541,23 @@ platform authentication. The [GKE replay](gke-operations-policy-receipt.json)
 verifies eight definitions covering node management, image type, labels,
 Secure Boot, and observability. Both replays check policy-off, nonmatching
 paths and resources, and independent provider-shaped controls.
+
+### AWS service requirements and Google Cloud IAM
+
+The [AWS service replay](aws-service-requirements-receipt.json) verifies eight
+pinned definitions for ECR, RDS, load-balancer logs, Config aggregation, and
+KMS. The [Google Cloud IAM replay](gcp-iam-repository-policy-receipt.json)
+verifies twelve definitions, including four already detected by the existing
+basic-role rule. The new IAM policy uses bound default service accounts and
+public Cloud Run Invoker grants, preserves condition evidence, and records
+adaptations where the pinned resources use invalid identities or Viewer.
+
+### Azure deployment requirements
+
+The [Azure deployment replay](azure-deployment-requirements-receipt.json)
+covers nine pinned definitions and current provider controls for AKS,
+managed disks, Data Explorer, VM scale sets, Synapse, and network
+interfaces. The policy selects requirements by repository scope. For scale
+sets, it distinguishes automatic platform image upgrades from Windows guest
+updates. The receipt documents the two pinned cases where that distinction
+changes the result.

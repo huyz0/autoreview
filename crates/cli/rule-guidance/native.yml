@@ -2167,3 +2167,17 @@ terraform-azure-app-service-requirements: >-
 terraform-gcp-gke-operations-policy: >-
   Apply the selected repository requirements to the GKE cluster or node
   pool. Check the externally managed settings before changing cluster defaults.
+
+terraform-gcp-iam-repository-policy: >-
+  Apply the selected IAM principal requirements to the scoped grants.
+  Review the IAM condition and organization policy when establishing actual
+  access.
+
+terraform-aws-service-requirements: >-
+  Apply the selected AWS settings to eligible resources in the repository
+  scope. Review provider defaults and service-level controls when verifying
+  the effective configuration.
+
+terraform-azure-deployment-requirements: >-
+  Apply the selected deployment requirements to the scoped Azure resource
+  and use the field spelling supported by the pinned AzureRM provider.

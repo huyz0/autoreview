@@ -1,0 +1,205 @@
+use autoreview_schema::{artifact_config::AzureDeploymentCheck, AgentFinding};
+use tree_sitter::Node;
+
+use super::resource_policy::{nested_body, omitted_or_false, AWS_RDS_MULTI_AZ};
+use super::syntax::{Resource, Source};
+use super::{resource_finding, Rule};
+
+pub(in crate::analyzers) const RULE: Rule = Rule {
+    id: "terraform-azure-deployment-requirements",
+    subcategory: "configuration.cloud-policy",
+    title: "Repository policy requires an Azure deployment setting",
+    reference: "https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs",
+    enabled_by: "artifactChecks.terraformPolicies.azureDeploymentRequirements",
+    ..AWS_RDS_MULTI_AZ
+};
+
+pub(super) fn supports(kind: &str) -> bool {
+    matches!(
+        kind,
+        "azurerm_kubernetes_cluster"
+            | "azurerm_managed_disk"
+            | "azurerm_kusto_cluster"
+            | "azurerm_virtual_machine_scale_set"
+            | "azurerm_windows_virtual_machine_scale_set"
+            | "azurerm_linux_virtual_machine_scale_set"
+            | "azurerm_synapse_workspace"
+            | "azurerm_network_interface"
+    )
+}
+
+pub(super) fn inspect<'tree>(
+    path: &str,
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'tree>,
+    check: AzureDeploymentCheck,
+) -> Option<AgentFinding> {
+    use AzureDeploymentCheck::{
+        AksPolicy, DataExplorerDiskEncryption, DataExplorerDoubleEncryption, DisableNicForwarding,
+        DiskEncryptionSet, SynapseManagedNetwork, VmssAutomaticImageUpgrade, VmssHostEncryption,
+    };
+
+    let (site, setting, message) = match (check, kind) {
+        (AksPolicy, "azurerm_kubernetes_cluster") => (
+            missing_aks_policy(source, resource)?,
+            "azure_policy_enabled",
+            "Enable the Azure Policy add-on for this AKS cluster.",
+        ),
+        (DiskEncryptionSet, "azurerm_kubernetes_cluster" | "azurerm_managed_disk") => (
+            missing_disk_encryption_set(source, resource)?,
+            "disk_encryption_set_id",
+            "Declare the disk encryption set required for this Azure resource.",
+        ),
+        (DataExplorerDiskEncryption, "azurerm_kusto_cluster") => {
+            let (site, field) = switch_requirement(
+                source,
+                resource.body,
+                ["disk_encryption_enabled", "enable_disk_encryption"],
+                resource.name,
+                true,
+            )?;
+            (
+                site,
+                field,
+                "Explicitly enable disk encryption for this Azure Data Explorer cluster.",
+            )
+        }
+        (DataExplorerDoubleEncryption, "azurerm_kusto_cluster") => (
+            omitted_or_false(
+                source,
+                resource.body,
+                "double_encryption_enabled",
+                resource.name,
+            )?,
+            "double_encryption_enabled",
+            "Enable double encryption for this Azure Data Explorer cluster.",
+        ),
+        (
+            VmssHostEncryption,
+            "azurerm_windows_virtual_machine_scale_set" | "azurerm_linux_virtual_machine_scale_set",
+        ) => (
+            omitted_or_false(
+                source,
+                resource.body,
+                "encryption_at_host_enabled",
+                resource.name,
+            )?,
+            "encryption_at_host_enabled",
+            "Enable encryption at host for this virtual machine scale set.",
+        ),
+        (VmssAutomaticImageUpgrade, "azurerm_virtual_machine_scale_set") => (
+            omitted_or_false(source, resource.body, "automatic_os_upgrade", resource.name)?,
+            "automatic_os_upgrade",
+            "Enable automatic OS image upgrades for this virtual machine scale set.",
+        ),
+        (
+            VmssAutomaticImageUpgrade,
+            "azurerm_windows_virtual_machine_scale_set" | "azurerm_linux_virtual_machine_scale_set",
+        ) => {
+            let (site, field) =
+                match nested_body(source, resource.body, &["automatic_os_upgrade_policy"])? {
+                    Some(body) => switch_requirement(
+                        source,
+                        body,
+                        [
+                            "automatic_os_upgrade_enabled",
+                            "enable_automatic_os_upgrade",
+                        ],
+                        resource.name,
+                        true,
+                    )?,
+                    None => (resource.name, "automatic_os_upgrade_policy"),
+                };
+            (
+                site,
+                field,
+                "Enable automatic OS image upgrades for this virtual machine scale set.",
+            )
+        }
+        (SynapseManagedNetwork, "azurerm_synapse_workspace") => (
+            omitted_or_false(
+                source,
+                resource.body,
+                "managed_virtual_network_enabled",
+                resource.name,
+            )?,
+            "managed_virtual_network_enabled",
+            "Enable the managed virtual network for this Azure Synapse workspace.",
+        ),
+        (DisableNicForwarding, "azurerm_network_interface") => {
+            let (site, field) = switch_requirement(
+                source,
+                resource.body,
+                ["ip_forwarding_enabled", "enable_ip_forwarding"],
+                resource.name,
+                false,
+            )?;
+            (
+                site,
+                field,
+                "Disable IP forwarding for this Azure network interface.",
+            )
+        }
+        _ => return None,
+    };
+    Some(resource_finding(
+        &RULE, path, resource, site, setting, message,
+    ))
+}
+
+fn missing_aks_policy<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let nested = nested_body(source, resource.body, &["addon_profile", "azure_policy"])?;
+    if source.has_field(resource.body, "azure_policy_enabled") {
+        if nested.is_some() {
+            return None;
+        }
+        return omitted_or_false(source, resource.body, "azure_policy_enabled", resource.name);
+    }
+    match nested {
+        Some(policy) => omitted_or_false(source, policy, "enabled", resource.name),
+        None => Some(resource.name),
+    }
+}
+
+fn missing_disk_encryption_set<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let name = "disk_encryption_set_id";
+    match source.field(resource.body, name) {
+        Some(field)
+            if source.is_null(field.value)
+                || source
+                    .string(field.value)
+                    .is_some_and(|value| value.trim().is_empty()) =>
+        {
+            Some(field.site)
+        }
+        None if !source.has_field(resource.body, name) => Some(resource.name),
+        _ => None,
+    }
+}
+
+fn switch_requirement<'tree>(
+    source: &Source<'_>,
+    body: Node<'tree>,
+    names: [&'static str; 2],
+    omitted_site: Node<'tree>,
+    wanted: bool,
+) -> Option<(Node<'tree>, &'static str)> {
+    let mut present = names
+        .into_iter()
+        .filter(|name| source.has_field(body, name));
+    let Some(name) = present.next() else {
+        return wanted.then_some((omitted_site, names[0]));
+    };
+    if present.next().is_some() {
+        return None;
+    }
+    let field = source.field(body, name)?;
+    (source.boolean(field.value)? != wanted).then_some((field.site, name))
+}

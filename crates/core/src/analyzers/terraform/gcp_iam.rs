@@ -1,7 +1,7 @@
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{artifact_config::GcpIamCheck, AgentFinding};
 use tree_sitter::Node;
 
-use super::syntax::{Resource, Source};
+use super::syntax::{Field, Resource, Source};
 use super::{location, resource_finding, Rule, TOOL};
 
 pub(in crate::analyzers) const GCP_STORAGE_PUBLIC_IAM: Rule = Rule {
@@ -38,6 +38,166 @@ pub(in crate::analyzers) const GCP_PROJECT_SERVICE_ACCOUNT_ROLE: Rule = Rule {
     ..GCP_STORAGE_PUBLIC_IAM
 };
 
+pub(in crate::analyzers) const GCP_IAM_POLICY: Rule = Rule {
+    id: "terraform-gcp-iam-repository-policy",
+    title: "Google Cloud IAM grant violates repository policy",
+    enabled_by: "artifactChecks.terraformPolicies.gcpIam",
+    ..GCP_STORAGE_PUBLIC_IAM
+};
+
+struct GrantFields<'tree> {
+    role: Field<'tree>,
+    member: Field<'tree>,
+    member_key: &'static str,
+    targets: Vec<(&'static str, Node<'tree>)>,
+}
+
+impl<'tree> GrantFields<'tree> {
+    fn read(
+        source: &Source<'_>,
+        resource: &Resource<'tree>,
+        variant: &str,
+        scope_fields: &[&'static str],
+    ) -> Option<Self> {
+        let role = required_field(source, resource.body, "role")?;
+        let targets = scope_fields
+            .iter()
+            .map(|&key| Some((key, required_field(source, resource.body, key)?.site)))
+            .collect::<Option<_>>()?;
+        let member_key = match variant {
+            "member" => "member",
+            "binding" => "members",
+            _ => return None,
+        };
+        let member = required_field(source, resource.body, member_key)?;
+        Some(Self {
+            role,
+            member,
+            member_key,
+            targets,
+        })
+    }
+
+    fn members(&self, source: &Source<'_>) -> Option<Vec<Node<'tree>>> {
+        if self.member_key == "member" {
+            Some(vec![self.member.value])
+        } else {
+            source.literal_sequence(self.member.value)
+        }
+    }
+
+    fn add_scope_evidence(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        resource: &Resource<'tree>,
+        finding: &mut AgentFinding,
+    ) {
+        let evidence = finding.related_locations.get_or_insert_default();
+        evidence.extend(
+            self.targets
+                .iter()
+                .map(|(key, site)| location(path, *site, key)),
+        );
+        if let Some(condition) = source.block(resource.body, "condition") {
+            evidence.push(location(path, condition, "IAM condition"));
+        }
+    }
+}
+
+fn required_field<'tree>(
+    source: &Source<'_>,
+    body: Node<'tree>,
+    key: &str,
+) -> Option<Field<'tree>> {
+    source
+        .field(body, key)
+        .filter(|field| !source.is_null(field.value))
+}
+
+pub(super) fn supports_policy(kind: &str) -> bool {
+    kind.rsplit_once("_iam_").is_some_and(|(scope, variant)| {
+        matches!(variant, "member" | "binding")
+            && matches!(
+                scope,
+                "google_folder"
+                    | "google_organization"
+                    | "google_project"
+                    | "google_cloud_run_service"
+                    | "google_cloud_run_v2_service"
+            )
+    })
+}
+
+pub(super) fn inspect_policy<'tree>(
+    path: &str,
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'tree>,
+    check: GcpIamCheck,
+) -> Option<AgentFinding> {
+    let (scope, variant) = kind.rsplit_once("_iam_")?;
+    let key = match (check, scope) {
+        (GcpIamCheck::DefaultServiceAccount, "google_folder") => "folder",
+        (GcpIamCheck::DefaultServiceAccount, "google_organization") => "org_id",
+        (GcpIamCheck::DefaultServiceAccount, "google_project") => "project",
+        (GcpIamCheck::PublicCloudRunInvoker, "google_cloud_run_service") => "service",
+        (GcpIamCheck::PublicCloudRunInvoker, "google_cloud_run_v2_service") => "name",
+        _ => return None,
+    };
+    let grant = GrantFields::read(source, resource, variant, &[key])?;
+    let role = source.string(grant.role.value)?;
+    let (message, predicate): (&str, fn(&str) -> bool) = match check {
+        GcpIamCheck::DefaultServiceAccount => (
+            "Grant this role to an explicitly managed identity instead of the default service account.",
+            is_default_service_account,
+        ),
+        GcpIamCheck::PublicCloudRunInvoker if role == "roles/run.invoker" => (
+            "Restrict the declared Cloud Run invoker grant to intended identities. IAM conditions and organization policy can constrain effective access.",
+            is_public,
+        ),
+        GcpIamCheck::PublicCloudRunInvoker => return None,
+    };
+    let mut finding = restricted_principal_finding(
+        path,
+        source,
+        resource,
+        &GCP_IAM_POLICY,
+        grant.members(source)?,
+        predicate,
+        message,
+    )?;
+    finding
+        .related_locations
+        .get_or_insert_default()
+        .push(location(path, grant.role.site, "role"));
+    grant.add_scope_evidence(path, source, resource, &mut finding);
+    Some(finding)
+}
+
+fn is_public(principal: &str) -> bool {
+    matches!(principal, "allUsers" | "allAuthenticatedUsers")
+}
+
+fn is_default_service_account(principal: &str) -> bool {
+    let Some(account) = principal.strip_prefix("serviceAccount:") else {
+        return false;
+    };
+    if let Some(number) = account.strip_suffix("-compute@developer.gserviceaccount.com") {
+        return !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
+    }
+    account
+        .strip_suffix("@appspot.gserviceaccount.com")
+        .is_some_and(|project| {
+            (6..=30).contains(&project.len())
+                && project.starts_with(|ch: char| ch.is_ascii_lowercase())
+                && !project.ends_with('-')
+                && project
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        })
+}
+
 pub(super) fn inspect(
     path: &str,
     source: &Source<'_>,
@@ -56,33 +216,12 @@ pub(super) fn inspect(
         "google_project" => (&GCP_PROJECT_SERVICE_ACCOUNT_ROLE, &["project"]),
         _ => return None,
     };
-    let role = source
-        .field(resource.body, "role")
-        .filter(|field| !source.is_null(field.value))?;
-    let mut targets = Vec::new();
-    for key in scope_fields {
-        let field = source
-            .field(resource.body, key)
-            .filter(|field| !source.is_null(field.value))?;
-        targets.push(location(path, field.site, key));
-    }
-    let member_key = match variant {
-        "member" => "member",
-        "binding" => "members",
-        _ => return None,
-    };
-    let member = source
-        .field(resource.body, member_key)
-        .filter(|field| !source.is_null(field.value))?;
+    let grant = GrantFields::read(source, resource, variant, scope_fields)?;
     let public = rule.id == GCP_STORAGE_PUBLIC_IAM.id || rule.id == GCP_RESOURCE_PUBLIC_IAM.id;
     let mut finding = if public {
-        let members = match variant {
-            "member" => vec![member.value],
-            _ => source.literal_sequence(member.value)?,
-        };
-        public_grant(path, source, resource, rule, members)?
+        public_grant(path, source, resource, rule, grant.members(source)?)?
     } else {
-        let role_name = source.string(role.value)?;
+        let role_name = source.string(grant.role.value)?;
         let message = match (scope, role_name.as_str()) {
             ("google_organization" | "google_folder", "roles/editor" | "roles/owner") =>
                 "This basic role grants broad permissions over resources inherited from the folder or organization. Grant the predefined or custom roles needed at the narrowest applicable scope.",
@@ -94,26 +233,26 @@ pub(super) fn inspect(
         };
         if variant == "binding"
             && source
-                .literal_sequence(member.value)
+                .literal_sequence(grant.member.value)
                 .is_some_and(|members| members.is_empty())
         {
             return None;
         }
-        let mut finding = resource_finding(rule, path, resource, role.site, &role_name, message);
+        let mut finding =
+            resource_finding(rule, path, resource, grant.role.site, &role_name, message);
         finding
             .related_locations
             .get_or_insert_default()
-            .push(location(path, member.site, member_key));
+            .push(location(path, grant.member.site, grant.member_key));
         finding
     };
-    let evidence = finding.related_locations.get_or_insert_default();
     if public {
-        evidence.push(location(path, role.site, "role"));
+        finding
+            .related_locations
+            .get_or_insert_default()
+            .push(location(path, grant.role.site, "role"));
     }
-    evidence.extend(targets);
-    if let Some(condition) = source.block(resource.body, "condition") {
-        evidence.push(location(path, condition, "IAM condition"));
-    }
+    grant.add_scope_evidence(path, source, resource, &mut finding);
     Some(finding)
 }
 
@@ -124,17 +263,28 @@ fn public_grant(
     rule: &Rule,
     members: Vec<Node<'_>>,
 ) -> Option<AgentFinding> {
-    let mut principals = members.into_iter().filter_map(|node| {
-        let principal = source.string(node)?;
-        matches!(principal.as_str(), "allUsers" | "allAuthenticatedUsers")
-            .then_some((node, principal))
-    });
-    let (first, principal) = principals.next()?;
     let message = if rule.id == GCP_STORAGE_PUBLIC_IAM.id {
         "This IAM resource declares a grant to a public principal. Replace it with the intended identities unless the bucket is meant to be public. Public access prevention can override the grant."
     } else {
         "This IAM resource declares a role grant to a public principal. Grant the role to specific identities unless the resource intentionally needs public access. IAM conditions and organization policies can constrain the grant."
     };
+    restricted_principal_finding(path, source, resource, rule, members, is_public, message)
+}
+
+fn restricted_principal_finding(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+    rule: &Rule,
+    members: Vec<Node<'_>>,
+    predicate: fn(&str) -> bool,
+    message: &str,
+) -> Option<AgentFinding> {
+    let mut principals = members.into_iter().filter_map(|node| {
+        let principal = source.string(node)?;
+        predicate(&principal).then_some((node, principal))
+    });
+    let (first, principal) = principals.next()?;
     let mut finding = resource_finding(rule, path, resource, first, &principal, message);
     finding
         .related_locations

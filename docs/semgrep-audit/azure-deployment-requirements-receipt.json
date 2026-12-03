@@ -1,0 +1,138 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "cd93b195400b929935b9834c79cbd0f46f77503f",
+  "cli_sha256": "f15c3fda19eca971d2a549db7be467217dbadae59445f9376c95d961ef597936",
+  "rule_id": "terraform-azure-deployment-requirements",
+  "upstream_paths": {
+    "prod/azure-aks-uses-azure-policies-addon.tf": "terraform/azure/best-practice/azure-aks-uses-azure-policies-addon.tf",
+    "prod/azure-aks-uses-disk-encryptionset.tf": "terraform/azure/security/aks/azure-aks-uses-disk-encryptionset.tf",
+    "prod/azure-managed-disk-encryption-set.tf": "terraform/azure/security/azure-managed-disk-encryption-set.tf",
+    "prod/azure-dataexplorer-uses-disk-encryption.tf": "terraform/azure/security/azure-dataexplorer-uses-disk-encryption.tf",
+    "prod/azure-dataexplorer-double-encryption-enabled.tf": "terraform/azure/security/azure-dataexplorer-double-encryption-enabled.tf",
+    "prod/azure-vmencryption-at-host-enabled.tf": "terraform/azure/security/azure-vmencryption-at-host-enabled.tf",
+    "prod/azure-vmscale-sets-auto-os-image-patching-enabled.tf": "terraform/azure/best-practice/azure-vmscale-sets-auto-os-image-patching-enabled.tf",
+    "prod/azure-synapse-workscape-enables-managed-virtual-network.tf": "terraform/azure/best-practice/azure-synapse-workscape-enables-managed-virtual-network.tf",
+    "prod/azure-networkinterface-enable-ip-forwarding.tf": "terraform/azure/best-practice/azure-networkinterface-enable-ip-forwarding.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "6b3f9312b45d12dd9355010c3196af81c92c48cc",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "0272487bf6deddcb05f3b2157a4933a6039a60e4",
+      "exact_native_hits": {
+        "prod/azure-aks-uses-azure-policies-addon.tf": [
+          3,
+          34,
+          55
+        ],
+        "prod/azure-aks-uses-disk-encryptionset.tf": [
+          3
+        ],
+        "prod/azure-dataexplorer-double-encryption-enabled.tf": [
+          3,
+          24
+        ],
+        "prod/azure-dataexplorer-uses-disk-encryption.tf": [
+          3,
+          33
+        ],
+        "prod/azure-deployment-policy-violations.tf": [
+          11,
+          37,
+          38,
+          54,
+          62,
+          97,
+          112
+        ],
+        "prod/azure-managed-disk-encryption-set.tf": [
+          3
+        ],
+        "prod/azure-networkinterface-enable-ip-forwarding.tf": [
+          13
+        ],
+        "prod/azure-synapse-workscape-enables-managed-virtual-network.tf": [
+          10,
+          24
+        ],
+        "prod/azure-vmencryption-at-host-enabled.tf": [
+          3,
+          46,
+          74,
+          117
+        ],
+        "prod/azure-vmscale-sets-auto-os-image-patching-enabled.tf": [
+          3,
+          88,
+          326
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "ea34e206608fca1959cf2d5d1d522b6aa46b87b7",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "03ddd07cc1601e4ec5db70790618566cc6e194dc",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "40b0794782baed27c176189f98e222d9a1209031",
+      "exact_native_hits": {
+        "prod/azure-aks-uses-azure-policies-addon.tf": [
+          3,
+          34,
+          55
+        ],
+        "prod/azure-aks-uses-disk-encryptionset.tf": [
+          3
+        ],
+        "prod/azure-dataexplorer-double-encryption-enabled.tf": [
+          3,
+          24
+        ],
+        "prod/azure-dataexplorer-uses-disk-encryption.tf": [
+          3,
+          33
+        ],
+        "prod/azure-deployment-policy-violations.tf": [
+          11,
+          37,
+          38,
+          54,
+          62,
+          97,
+          112
+        ],
+        "prod/azure-managed-disk-encryption-set.tf": [
+          3
+        ],
+        "prod/azure-networkinterface-enable-ip-forwarding.tf": [
+          13
+        ],
+        "prod/azure-synapse-workscape-enables-managed-virtual-network.tf": [
+          10,
+          24
+        ],
+        "prod/azure-vmencryption-at-host-enabled.tf": [
+          3,
+          46,
+          74,
+          117
+        ],
+        "prod/azure-vmscale-sets-auto-os-image-patching-enabled.tf": [
+          3,
+          88,
+          326
+        ]
+      }
+    }
+  ]
+}
