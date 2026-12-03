@@ -53,6 +53,7 @@ pub(super) fn run(
         match unqualified {
             "htmlspecialchars" | "htmlentities" => Some("php.html.escape"),
             "isset" | "empty" | "str_contains" => Some("php.boolean"),
+            "trim" | "ltrim" | "rtrim" => Some(php::TRIM),
             _ => None,
         }
     };

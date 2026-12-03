@@ -52,3 +52,47 @@ function renderFooter($template) {
         .collect();
     assert_eq!(unsupported_lines, [22]);
 }
+
+#[test]
+fn php_trim_keeps_request_provenance_for_bound_builtin_calls() {
+    let regular = r#"<?php
+function render() {
+    $greeting = trim($_GET['name']);
+    print($greeting);
+}
+function renderFixed() {
+    echo rtrim('Welcome', $_GET['spacing']);
+}
+"#;
+    let shadowed = r#"<?php
+namespace Rendering;
+function trim($value) {
+    return 'Welcome';
+}
+function render() {
+    echo trim($_POST['name']);
+}
+function renderBuiltin() {
+    echo \ltrim($_POST['name']);
+}
+"#;
+    let repo = init_repo(&[("regular.php", regular), ("shadowed.php", shadowed)]);
+    let result = run_dataflow_check_with_coverage(
+        repo.path(),
+        repo.path(),
+        &["regular.php".into(), "shadowed.php".into()],
+        &[],
+    );
+    let hits = result
+        .findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some(ID))
+        .map(|finding| {
+            (
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(hits, [("regular.php", 4), ("shadowed.php", 10)]);
+}
