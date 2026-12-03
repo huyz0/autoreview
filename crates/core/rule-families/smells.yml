@@ -7,6 +7,10 @@ self-assignment:
   metadata:
     references: ['https://eslint.org/docs/latest/rules/no-self-assign']
     subcategory: [maintainability.redundant-code]
+  rule:
+    pattern: '$VAR = $VAR'
+  constraints:
+    VAR: {kind: identifier}
   languages:
     Go:
       rule:
@@ -15,11 +19,7 @@ self-assignment:
           selector: assignment_statement
       constraints:
         VAR: {regex: '^[A-Za-z_][A-Za-z0-9_]*$'}
-    Java:
-      rule:
-        pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
+    Java: {}
     Kotlin:
       rule:
         pattern:
@@ -27,31 +27,11 @@ self-assignment:
           selector: assignment
       constraints:
         VAR: {regex: '^[A-Za-z_][A-Za-z0-9_]*$'}
-    JavaScript:
-      rule:
-        pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
-    TypeScript:
-      rule:
-        pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
-    Rust:
-      rule:
-        pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
-    Python:
-      rule:
-        pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
-    Ruby:
-      rule:
-        pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
+    JavaScript: {}
+    TypeScript: {}
+    Rust: {}
+    Python: {}
+    Ruby: {}
     Php:
       rule:
         all:
@@ -63,15 +43,11 @@ self-assignment:
     C:
       rule:
         pattern: '$VAR = $VAR'
-      constraints:
-        VAR: {kind: identifier}
     CSharp:
       rule:
         pattern:
           context: 'class C { void F() { $VAR = $VAR; } }'
           selector: assignment_expression
-      constraints:
-        VAR: {kind: identifier}
     Solidity:
       rule:
         pattern:
@@ -89,42 +65,22 @@ redundant-boolean-branches:
   metadata:
     references: ['https://eslint.org/docs/latest/rules/no-unneeded-ternary']
     subcategory: [maintainability.boolean-logic]
+  rule:
+    any:
+      - pattern: '$COND ? true : false'
+      - pattern: '$COND ? false : true'
   languages:
-    Java:
-      rule:
-        any:
-          - pattern: '$COND ? true : false'
-          - pattern: '$COND ? false : true'
-    JavaScript:
-      rule:
-        any:
-          - pattern: '$COND ? true : false'
-          - pattern: '$COND ? false : true'
-    TypeScript:
-      rule:
-        any:
-          - pattern: '$COND ? true : false'
-          - pattern: '$COND ? false : true'
-    CSharp:
-      rule:
-        any:
-          - pattern: '$COND ? true : false'
-          - pattern: '$COND ? false : true'
+    Java: {}
+    JavaScript: {}
+    TypeScript: {}
+    CSharp: {}
     Python:
       rule:
         any:
           - pattern: 'True if $COND else False'
           - pattern: 'False if $COND else True'
-    Ruby:
-      rule:
-        any:
-          - pattern: '$COND ? true : false'
-          - pattern: '$COND ? false : true'
-    Php:
-      rule:
-        any:
-          - pattern: '$COND ? true : false'
-          - pattern: '$COND ? false : true'
+    Ruby: {}
+    Php: {}
     Rust:
       rule:
         any:
@@ -159,6 +115,10 @@ empty-finally:
   metadata:
     references: ['https://eslint.org/docs/latest/rules/no-empty']
     subcategory: [maintainability.error-handling]
+  rule:
+    pattern:
+      context: 'try { work(); } finally {}'
+      selector: finally_clause
   languages:
     Java:
       rule:
@@ -170,26 +130,14 @@ empty-finally:
         pattern:
           context: 'fun f() { try { work() } finally {} }'
           selector: finally_block
-    JavaScript:
-      rule:
-        pattern:
-          context: 'try { work(); } finally {}'
-          selector: finally_clause
-    TypeScript:
-      rule:
-        pattern:
-          context: 'try { work(); } finally {}'
-          selector: finally_clause
+    JavaScript: {}
+    TypeScript: {}
     CSharp:
       rule:
         pattern:
           context: 'class C { void f() { try { Work(); } finally {} } }'
           selector: finally_clause
-    Php:
-      rule:
-        pattern:
-          context: 'try { work(); } finally {}'
-          selector: finally_clause
+    Php: {}
     Python:
       rule:
         pattern:
@@ -210,30 +158,20 @@ identical-conditional-values:
   metadata:
     references: ['https://rules.sonarsource.com/java/RSPEC-3923/']
     subcategory: [maintainability.redundant-code]
+  rule:
+    pattern: '$COND ? $VAL : $VAL'
   languages:
-    C:
-      rule:
-        pattern: '$COND ? $VAL : $VAL'
-    Java:
-      rule:
-        pattern: '$COND ? $VAL : $VAL'
-    JavaScript:
-      rule:
-        pattern: '$COND ? $VAL : $VAL'
-    TypeScript:
-      rule:
-        pattern: '$COND ? $VAL : $VAL'
+    C: {}
+    Java: {}
+    JavaScript: {}
+    TypeScript: {}
     CSharp:
       rule:
         pattern:
           context: 'class C { int F() => $COND ? $VAL : $VAL; }'
           selector: conditional_expression
-    Php:
-      rule:
-        pattern: '$COND ? $VAL : $VAL'
-    Ruby:
-      rule:
-        pattern: '$COND ? $VAL : $VAL'
+    Php: {}
+    Ruby: {}
     Rust:
       rule:
         pattern: 'if $COND { $VAL } else { $VAL }'
