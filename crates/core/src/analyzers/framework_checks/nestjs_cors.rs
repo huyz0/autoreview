@@ -120,11 +120,17 @@ fn wildcard_origin(node: Node<'_>, source: &str) -> bool {
         == Some("*")
 }
 
-fn object_value<'t>(node: Node<'t>, wanted: &str, source: &str) -> Option<Node<'t>> {
+pub(super) fn object_value<'t>(node: Node<'t>, wanted: &str, source: &str) -> Option<Node<'t>> {
     if node.kind() != "object" {
         return None;
     }
     for property in children(node).rev().filter(|part| part.kind() != "comment") {
+        if property.kind() == "shorthand_property_identifier" {
+            if text(property, source) == wanted {
+                return Some(property);
+            }
+            continue;
+        }
         if property.kind() != "pair" {
             return None;
         }

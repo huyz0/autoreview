@@ -368,9 +368,27 @@ pub(super) fn has_exact_membership_guard<'tree>(
     writes: &BindingWrites<'_>,
     trusted: &impl Fn(&str) -> bool,
 ) -> bool {
+    has_exact_membership_guard_with_stability(
+        review,
+        action,
+        target,
+        writes,
+        &|target| review.calls.stable_initializer(target, writes).is_some(),
+        trusted,
+    )
+}
+
+pub(super) fn has_exact_membership_guard_with_stability<'tree>(
+    review: &Review<'tree, '_>,
+    action: Node<'tree>,
+    target: Node<'tree>,
+    writes: &BindingWrites<'_>,
+    stable_target: &impl Fn(Node<'tree>) -> bool,
+    trusted: &impl Fn(&str) -> bool,
+) -> bool {
     let check = || {
         let binding = review.calls.unique_binding(target)?;
-        review.calls.stable_initializer(target, writes)?;
+        stable_target(target).then_some(())?;
         let (condition, reject) = rejection_guard(preceding_statement(action)?)?;
         if !matches!(reject.kind(), "return_statement" | "throw_statement") {
             return None;

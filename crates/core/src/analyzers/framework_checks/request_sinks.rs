@@ -62,6 +62,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &URL,
         &RENDER,
         &redirects::RULE,
+        &redirects::nestjs::RULE,
         &body::RULE,
         &files::RULE,
         &node_filesystem::RULE,
@@ -79,6 +80,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     let express = source.contains("express");
+    let nest_redirect = source.contains("@nestjs/common") && source.contains("Redirect");
     let xml = libxml::has_package_hint(source);
     let vm_xml = xml && libxml::vm_hint(source);
     let vm = has_vm_hint(source);
@@ -87,7 +89,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     let lambda_eval = lambda && evaluation::has_hint(source, Environment::Node);
     let automation = browser_automation::has_hint(source);
     let lambda_automation = lambda && automation;
-    if !(express || vm_xml || lambda_vm || lambda_eval || lambda_automation) {
+    if !(express || nest_redirect || vm_xml || lambda_vm || lambda_eval || lambda_automation) {
         return Vec::new();
     }
     let render = source.contains("render");
@@ -109,7 +111,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         vm,
         automation,
     };
-    if !(vm_xml || lambda_vm || lambda_eval || lambda_automation || bound.any() || other_sinks) {
+    if !(nest_redirect || vm_xml || lambda_vm || lambda_eval || lambda_automation || bound.any() || other_sinks) {
         return Vec::new();
     }
     let review = Review {
@@ -122,6 +124,9 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     } else {
         Vec::new()
     };
+    if nest_redirect {
+        findings.extend(redirects::nestjs::inspect(&review, root));
+    }
     if lambda_vm || lambda_eval || lambda_automation {
         findings.extend(lambda::inspect(
             &review,

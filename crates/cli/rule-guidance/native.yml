@@ -661,6 +661,9 @@ typescript-nestjs-permissive-cors: >-
   Set NestJS CORS to the frontend origins that need access. Remove wildcard
   response headers and check that requests from other origins receive no
   matching Access-Control-Allow-Origin response header.
+typescript-nestjs-request-derived-redirect: >-
+  Translate request values to a fixed set of application routes or validate the
+  exact redirect destination against an approved list before returning it.
 typescript-tls-verification-disabled: >-
   When building an HTTPS agent for a private API, supply its trusted CA while leaving
   rejectUnauthorized enabled. Check that the connection still fails for an untrusted
