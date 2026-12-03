@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "b47ffb59cb2cabb774b7087d77142f60d4f82ef3",
-  "cli_sha256": "ebe4553873af0dbeea5f3a2c34e06364e099ace724366e18dd5613fd3595eaf3",
+  "detector_commit": "abd9aea2feee84d7b3c203e0d28899bdae0e7e82",
+  "cli_sha256": "ffabfcdf9afcb88fe43ad32e6eb34d9364a930c77991ae7a06ab38611e77c43b",
   "native_rule_id": "terraform-gcp-storage-protection-policy",
   "pinned_fixtures": [
     {
@@ -109,12 +109,12 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "ee488e07d5f2dcedac0d1d69835fa7498d2ec07d",
+      "fixture_commit": "339e93adac62153c347e72998e5243d7d1cd609d",
       "exact_native_hits": {}
     },
     {
       "case": "matching policy",
-      "fixture_commit": "b5cc0f29ed7a3cc35a013faf8dab4c25edd04f47",
+      "fixture_commit": "78bc76532141d0ed5fc0cfffe213068486c6fbf4",
       "exact_native_hits": {
         "prod/controls/bigtable-replication.tf": [
           14
@@ -156,17 +156,17 @@
     },
     {
       "case": "nonmatching path",
-      "fixture_commit": "3394500e1744e90419bbedc01879cb8143706c9e",
+      "fixture_commit": "153ed1c2eb9d1f3d4fbe55645a977f038bb94564",
       "exact_native_hits": {}
     },
     {
       "case": "different resource",
-      "fixture_commit": "1146a916f5269f8f0f8b582a3fba2c8539072ae4",
+      "fixture_commit": "85f69fa7dc57eaa6e73b20d01ca62674bc1f74fa",
       "exact_native_hits": {}
     },
     {
       "case": "resource type omitted",
-      "fixture_commit": "64ffe2fe8daeb629a41195672b8437fd9f902973",
+      "fixture_commit": "9422c706b954775045694a1ff4a7650f6ef0f4d0",
       "exact_native_hits": {
         "prod/controls/bigtable-replication.tf": [
           14

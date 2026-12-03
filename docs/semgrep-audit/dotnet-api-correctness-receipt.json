@@ -1,9 +1,9 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
   "compared_source_base": "4b50689162423b68d555f7e3f34fd904846c9097",
-  "detector_commit": "d2d645011b38c6f87d57ff45190c56ee80bdbbdb",
-  "cli_sha256": "10cdf604b4d1ff39243a858f4117e0980a2789a4854a1c1d04973336e78676c8",
-  "fixture_commit": "89617e0e0b81b7944b605668f119b99ca3ba5ccc",
+  "detector_commit": "abd9aea2feee84d7b3c203e0d28899bdae0e7e82",
+  "cli_sha256": "ffabfcdf9afcb88fe43ad32e6eb34d9364a930c77991ae7a06ab38611e77c43b",
+  "fixture_commit": "2bba2c3a9be10afd7470662a91dbf572b3fb1020",
   "mappings": [
     {
       "upstream_path": "csharp/lang/best-practice/structured-logging.yaml",
