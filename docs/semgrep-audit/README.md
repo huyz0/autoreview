@@ -415,3 +415,10 @@ The pinned install without cleanup reports. Both pinned cleanup variants
 and supplemental cleanup and mount controls stay quiet. The generic
 upstream pattern can match commands that do not populate the cache.
 [Exact YUM cache replay](yum-cache-receipt.json)
+
+The sixteenth checkpoint adds a path- and resource-scoped policy for
+disabled Azure public endpoints. All ten pinned positives report across
+five definitions. Provider defaults, literal enables, and disabled
+settings are distinguished. Private connectivity and firewall behavior
+remain separate checks.
+[Exact Azure private endpoint replay](azure-private-endpoints-receipt.json)

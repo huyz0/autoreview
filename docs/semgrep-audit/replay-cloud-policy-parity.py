@@ -86,6 +86,15 @@ GCP_LOGGING_FIXTURES = {
 }
 
 
+AZURE_PRIVATE_FIXTURES = {
+    "azure/security/azure-cognitiveservices-disables-public-network": ("azurerm_cognitive_account", [8, 14]),
+    "azure/security/azure-datafactory-no-public-network-access": ("azurerm_data_factory", [3, 15]),
+    "azure/security/azure-redis-cache-public-network-access-enabled": ("azurerm_redis_cache", [12, 19]),
+    "azure/security/azure-search-publicnetwork-access-disabled": ("azurerm_search_service", [8, 13]),
+    "azure/security/azure-sqlserver-public-access-disabled": ("azurerm_mssql_server", [11, 20]),
+}
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "-C", root, "-c", "user.name=Fixture replay",
@@ -108,6 +117,7 @@ def fixture_cases(family):
             "database-backups": BACKUP_FIXTURES,
             "aws-extra-encryption-keys": AWS_EXTRA_KEY_FIXTURES,
             "gcp-logging": GCP_LOGGING_FIXTURES,
+            "azure-private-endpoints": AZURE_PRIVATE_FIXTURES,
         }[family]
         for upstream, (kind, lines) in fixtures.items():
             yield upstream, {"resourceTypes": [kind]}, lines
@@ -142,7 +152,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -162,6 +172,7 @@ def main():
         ),
         "database-backups": ("terraform-database-backup-policy", "databaseBackups"),
         "gcp-logging": ("terraform-gcp-logging-policy", "gcpLogging"),
+        "azure-private-endpoints": ("terraform-azure-private-endpoint-policy", "azurePrivateEndpoints"),
         "aws-extra-encryption-keys": (
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),
@@ -198,7 +209,7 @@ def main():
                 ("different plan", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["CloudPosture"]}], {}),
                 ("all plans", [{"paths": ["prod/**/*.tf"]}], expected),
             ])
-        if args.family in {"encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging"}:
+        if args.family in {"encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints"}:
             cases.extend([
                 ("different resource", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["aws_lb"]}], {}),
                 ("all supported resources", [{"paths": ["prod/**/*.tf"]}], expected),

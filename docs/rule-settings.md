@@ -1057,3 +1057,20 @@ Select `azurerm_mssql_server` to apply the declaration requirement to SQL
 servers. SQL uses `minimum_tls_version = "1.2"` and Storage uses
 `min_tls_version = "TLS1_2"`.
 [Azure Storage TLS settings](https://learn.microsoft.com/en-us/azure/storage/common/transport-layer-security-configure-minimum-version)
+
+Use `azurePrivateEndpoints` to require disabled public network access for
+selected Azure resource declarations.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azurePrivateEndpoints:
+      - paths: ["infra/prod/azure/**/*.tf"]
+        resourceTypes: ["azurerm_data_factory", "azurerm_mssql_server"]
+```
+
+Also supported are Cognitive Services accounts, Azure Redis caches, and
+Azure Search services. An omitted value uses the provider's enabled
+default for these resource types. Verify private connections and DNS
+independently before disabling the public endpoint.
+[Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
