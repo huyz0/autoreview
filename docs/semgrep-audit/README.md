@@ -991,3 +991,13 @@ Material UI labels, and the supported Notistack message APIs. The check
 uses the last reliably resolved JSX label. A later spread with unknown
 contents prevents a finding on an earlier label. The separate React state
 and prop-forwarding cases document their remaining constraints.
+
+### Python value origins
+
+The [exact replay](python-value-origins-receipt.json) preserves 59 native
+finding locations and adds 11 across stable Python defaults, generated
+attrs fields, string identity, and repeated primitive tests. Container
+origins are resolved at declaration time. A separately rebound name does
+not alter an already-captured default. Unknown calls and closures with
+locally captured state stay quiet. The replay also records the existing
+initializer rule and its remaining limits for alias returns.

@@ -1,5 +1,5 @@
-mod ai_output_budget;
 mod ai_attribution;
+mod ai_output_budget;
 pub(super) use ai_attribution::inspect as inspect_sdk_attribution;
 mod arguments;
 mod attrs_defaults;
@@ -8,8 +8,8 @@ mod boto3;
 mod cache;
 mod callable_usage;
 mod calls;
-mod conditions;
 mod compatibility;
+mod conditions;
 mod cors;
 mod credentials;
 mod crypto;
@@ -18,9 +18,9 @@ mod database;
 mod defaults;
 mod django;
 mod django_compatibility;
-mod django_mark_safe;
 mod django_fields;
 mod django_foreign_key;
+mod django_mark_safe;
 mod django_model_save;
 mod django_orm;
 mod django_passwords;
@@ -41,8 +41,8 @@ mod objects;
 mod outbound;
 mod pyramid;
 
-pub(in crate::analyzers) use pyramid::{COOKIE_POLICY, CSRF_POLICY};
 pub use pyramid::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
+pub(in crate::analyzers) use pyramid::{COOKIE_POLICY, CSRF_POLICY};
 mod pymongo;
 mod pytest_snapshot;
 mod redirects;
@@ -678,7 +678,8 @@ pub(super) const RULES: &[&Rule] = &[
 ];
 
 pub(super) const DRF_THROTTLE_POLICY_ID: &str = django_settings::DRF_DEFAULT_THROTTLING.id;
-pub(super) const DRF_THROTTLE_POLICY_SETTING: &str = "artifactChecks.djangoRestFrameworkDefaultThrottling";
+pub(super) const DRF_THROTTLE_POLICY_SETTING: &str =
+    "artifactChecks.djangoRestFrameworkDefaultThrottling";
 pub(super) const DASK_ENCRYPTION_POLICY_ID: &str = dask::ENCRYPTION_DISABLED.id;
 pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecurityEncryption";
 pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.id;
@@ -705,7 +706,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
 }
 
 pub(super) fn run_with_config(
-    root: &Path, paths: &[String], config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+    root: &Path,
+    paths: &[String],
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
 ) -> Vec<AgentFinding> {
     super::run_sources(
         root,
@@ -716,7 +719,10 @@ pub(super) fn run_with_config(
 }
 
 fn inspect_with_config(
-    project: &Path, path: &str, source: &str, root: Node<'_>,
+    project: &Path,
+    path: &str,
+    source: &str,
+    root: Node<'_>,
     config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
 ) -> Vec<AgentFinding> {
     let file = PythonBindings::new(root, source, project, path);
@@ -737,11 +743,15 @@ fn inspect_with_config(
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
     let inspect_ai_loop = ["openai", "anthropic", "genai", "generativeai"]
-        .into_iter().any(|name| source.contains(name));
-    let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
+        .into_iter()
+        .any(|name| source.contains(name));
+    let inspect_openai = config.open_ai_chat_completion_budget
+        && source.contains("openai")
+        && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
-    let money_fields = django_fields::money_fields_for_path(path, &config.django_decimal_money_fields);
+    let money_fields =
+        django_fields::money_fields_for_path(path, &config.django_decimal_money_fields);
     let inspect_django_fields = source.contains("django")
         && (source.contains("CharField")
             || config.django_nullable_nontext_blank_fields
@@ -778,7 +788,10 @@ fn inspect_with_config(
         compatibility::inspect(&file, &file_checks, root, minimum, &mut findings);
     }
     if executable {
-        if config.django_minimum_version.is_some_and(|target| target >= django_compatibility::MINIMUM) {
+        if config
+            .django_minimum_version
+            .is_some_and(|target| target >= django_compatibility::MINIMUM)
+        {
             django_compatibility::inspect(&file, root, &mut findings);
         }
         django_urls::inspect(&file, root, &mut findings);
@@ -791,7 +804,9 @@ fn inspect_with_config(
         }
     }
     if executable && config.django_rest_framework_default_throttling {
-        findings.extend(django_settings::inspect_rest_framework_throttles(&file, root));
+        findings.extend(django_settings::inspect_rest_framework_throttles(
+            &file, root,
+        ));
     }
     for node in descendants(root) {
         match node.kind() {
@@ -807,7 +822,7 @@ fn inspect_with_config(
                 }
             }
             "comparison_operator" => {
-                inspect_identity(path, source, node, &mut findings);
+                inspect_identity(path, source, node, bindings, &mut findings);
                 if executable {
                     findings.extend(conditions::self_comparison(path, source, node));
                 }
@@ -834,10 +849,18 @@ fn inspect_with_config(
                     findings.extend(dask::inspect(&file, node));
                 }
                 if inspect_anthropic {
-                    findings.extend(ai_output_budget::inspect(&super::ai_output_budget::ANTHROPIC, &file, node));
+                    findings.extend(ai_output_budget::inspect(
+                        &super::ai_output_budget::ANTHROPIC,
+                        &file,
+                        node,
+                    ));
                 }
                 if inspect_openai {
-                    findings.extend(ai_output_budget::inspect(&super::ai_output_budget::OPENAI, &file, node));
+                    findings.extend(ai_output_budget::inspect(
+                        &super::ai_output_budget::OPENAI,
+                        &file,
+                        node,
+                    ));
                 }
                 if inspect_pymongo {
                     findings.extend(pymongo::inspect(&file, node));
@@ -1064,7 +1087,13 @@ fn exited_finally(transfer: Node<'_>) -> Option<Node<'_>> {
     None
 }
 
-fn inspect_identity(path: &str, source: &str, node: Node<'_>, findings: &mut Vec<AgentFinding>) {
+fn inspect_identity<'tree>(
+    path: &str,
+    source: &str,
+    node: Node<'tree>,
+    bindings: &bindings::Bindings<'_, 'tree>,
+    findings: &mut Vec<AgentFinding>,
+) {
     let mut cursor = node.walk();
     for operator in node.children_by_field_name("operators", &mut cursor) {
         if !matches!(operator.kind(), "is" | "is not") {
@@ -1081,7 +1110,10 @@ fn inspect_identity(path: &str, source: &str, node: Node<'_>, findings: &mut Vec
         let right = unparenthesized(right_operand);
         let rule = if operator.kind() == "is" && right.kind() == "not_operator" {
             &NEGATED_IDENTITY
-        } else if is_text_literal(left) || is_text_literal(right) {
+        } else if is_text_literal(left)
+            || is_text_literal(right)
+            || (has_string_origin(left, bindings) && has_string_origin(right, bindings))
+        {
             &STRING_IDENTITY
         } else if left.kind() == "identifier"
             && right.kind() == "identifier"
@@ -1099,6 +1131,16 @@ fn inspect_identity(path: &str, source: &str, node: Node<'_>, findings: &mut Vec
         primary.snippet = source[left_operand.start_byte()..right_operand.end_byte()].into();
         findings.push(rule.finding(primary, Vec::new()));
     }
+}
+
+fn has_string_origin<'tree>(node: Node<'tree>, bindings: &bindings::Bindings<'_, 'tree>) -> bool {
+    let (origin, _) = arguments::static_value(bindings, node);
+    is_text_literal(origin)
+        || (origin.kind() == "call"
+            && origin
+                .child_by_field_name("function")
+                .and_then(|factory| bindings.resolve_aliases(factory))
+                .is_some_and(|target| matches!(target.name.as_str(), "str" | "builtins.str")))
 }
 
 fn single_statement_expression(statement: Node<'_>) -> Option<Node<'_>> {
