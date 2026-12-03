@@ -68,6 +68,30 @@ def observe(cli, repo, output, base, head):
     return occurrences
 
 
+def replay_snapshots(cli, repo, output, disabled, enabled):
+    cases = []
+    for rule, files in enabled["exact_native_hits"].items():
+        disabled_files = disabled["exact_native_hits"].get(rule, {})
+        for path, lines in files.items():
+            cases.append({
+                "name": f"{rule} in {path}",
+                "rule": {"tool": "autoreview-frameworks", "id": rule},
+                "before": {"commit": enabled["fixture_commit"], "path": path, "lines": lines},
+                "after": {"commit": disabled["fixture_commit"], "path": path,
+                          "lines": disabled_files.get(path, [])},
+            })
+    suite = output / "suite.json"
+    suite.write_text(json.dumps({"cases": cases}), encoding="utf-8")
+    result = subprocess.run(
+        [cli, "rules", "replay", "--suite", suite], cwd=repo, capture_output=True,
+        env=dict(os.environ, XDG_CACHE_HOME=str(output / "cache")),
+    )
+    assert result.returncode == 0, (result.stdout.decode(), result.stderr.decode())
+    data = json.loads(result.stdout)
+    assert not data["failures"] and len(data["cases"]) == len(cases), data
+    return len(cases)
+
+
 def main():
     cli, upstream = (Path(arg).resolve(strict=True) for arg in sys.argv[1:3])
     controls = {
@@ -142,6 +166,7 @@ def main():
                 "active_policies": list(settings),
                 "exact_native_hits": observed,
             })
+        replayed_snapshots = replay_snapshots(cli, repo, output, cases[0], cases[-1])
     with cli.open("rb") as binary:
         cli_digest = hashlib.file_digest(binary, "sha256").hexdigest()
     print(json.dumps({
@@ -157,6 +182,7 @@ def main():
             "TextField at line 16. AutoReview checks the final field.",
         ],
         "cases": cases,
+        "verified_snapshot_pairs": replayed_snapshots,
     }, indent=2))
 
 
