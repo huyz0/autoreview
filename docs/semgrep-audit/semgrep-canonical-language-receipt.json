@@ -1,0 +1,293 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "3c4276ecc7fb05a8d059733180d03e4942010ada",
+  "cli_sha256": "c7dd5787b199537684f94065a1e1950c63a23a4b00bfc36ec139c4d306ea557a",
+  "native_rule_id": "semgrep-config-canonical-language",
+  "upstream_definitions": [
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-bash.yaml",
+      "upstream_id": "lang-consistency-bash",
+      "definition_sha256": "447eb8a6efed9553a47994eb26205a08d66b4d9e0fad4c776dae0ea868b0fb33",
+      "preferred_language": "bash",
+      "alternate_spellings": [
+        "sh"
+      ],
+      "synthetic_anchors": {
+        "sh": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 3
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-cpp.yaml",
+      "upstream_id": "lang-consistency-cpp",
+      "definition_sha256": "4b593228ebca8054b24ff9f8146992857577cbc77a70501c4931111eedf00b6d",
+      "preferred_language": "cpp",
+      "alternate_spellings": [
+        "c++"
+      ],
+      "synthetic_anchors": {
+        "c++": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 8
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-csharp.yaml",
+      "upstream_id": "lang-consistency-csharp",
+      "definition_sha256": "21ebe878d8ddfe1323d18eddcfa0015ffd7f3c44a33b1752335ba1caf9acdd6f",
+      "preferred_language": "csharp",
+      "alternate_spellings": [
+        "c#"
+      ],
+      "synthetic_anchors": {
+        "c#": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 13
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-dockerfile.yaml",
+      "upstream_id": "lang-consistency-dockerfile",
+      "definition_sha256": "806a682240735ba93a01835209cdf0c449e7193dc4ce9972e12d1f056737a159",
+      "preferred_language": "dockerfile",
+      "alternate_spellings": [
+        "docker"
+      ],
+      "synthetic_anchors": {
+        "docker": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 18
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-elixir.yaml",
+      "upstream_id": "lang-consistency-elixir",
+      "definition_sha256": "8b4bfa6e16c7ff2247ffa4f1e49f29c6d90cf2c2e78817c986745cfdcf38b789",
+      "preferred_language": "elixir",
+      "alternate_spellings": [
+        "ex"
+      ],
+      "synthetic_anchors": {
+        "ex": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 23
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-go.yaml",
+      "upstream_id": "lang-consistency-go",
+      "definition_sha256": "95bb9c50e945af85ba1b6841798de8045092f16d2ac53861ff5d656958d51e23",
+      "preferred_language": "go",
+      "alternate_spellings": [
+        "golang"
+      ],
+      "synthetic_anchors": {
+        "golang": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 28
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-hcl.yaml",
+      "upstream_id": "lang-consistency-hcl",
+      "definition_sha256": "7c68465d7a3a925ffe0b1c0d96ef36cf4fc39670079fba0db05af498ef0e69fa",
+      "preferred_language": "hcl",
+      "alternate_spellings": [
+        "tf",
+        "terraform"
+      ],
+      "synthetic_anchors": {
+        "tf": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 33
+        },
+        "terraform": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 38
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-js.yaml",
+      "upstream_id": "lang-consistency-js",
+      "definition_sha256": "9fd3b2a3cb6524ee6236abd43c495d7515029977d9c1c037e0d2dbd671e58c23",
+      "preferred_language": "js",
+      "alternate_spellings": [
+        "javascript"
+      ],
+      "synthetic_anchors": {
+        "javascript": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 43
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-kotlin.yaml",
+      "upstream_id": "lang-consistency-kotlin",
+      "definition_sha256": "5d59c797992cfe5d4be22e191c603684f04f021d08a355ff8697f4a18d1f756b",
+      "preferred_language": "kotlin",
+      "alternate_spellings": [
+        "kt"
+      ],
+      "synthetic_anchors": {
+        "kt": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 48
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-python.yaml",
+      "upstream_id": "lang-consistency-python",
+      "definition_sha256": "a7efc2f1d3775181571857ff717e36a0c5b5af9619aec819440eaa67ac7a355b",
+      "preferred_language": "python",
+      "alternate_spellings": [
+        "py"
+      ],
+      "synthetic_anchors": {
+        "py": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 53
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-regex.yaml",
+      "upstream_id": "lang-consistency-regex",
+      "definition_sha256": "a146639e4ae26961c62eeb3152044a7f98653d8f6157f3f14bc21b8910a271d7",
+      "preferred_language": "regex",
+      "alternate_spellings": [
+        "none"
+      ],
+      "synthetic_anchors": {
+        "none": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 58
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-solidity.yaml",
+      "upstream_id": "lang-consistency-solidity",
+      "definition_sha256": "8aa81378225353e306495544626d7727cb0b89aa2ab155b62c9a0f1d1ecd3469",
+      "preferred_language": "solidity",
+      "alternate_spellings": [
+        "sol"
+      ],
+      "synthetic_anchors": {
+        "sol": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 63
+        }
+      }
+    },
+    {
+      "upstream_definition": "yaml/semgrep/consistency/lang-consistency-ts.yaml",
+      "upstream_id": "lang-consistency-ts",
+      "definition_sha256": "68e33fac2a40423823eeec9c5f05d92df4f3d9e57ed50a2f83a788b8a74e43e6",
+      "preferred_language": "ts",
+      "alternate_spellings": [
+        "typescript"
+      ],
+      "synthetic_anchors": {
+        "typescript": {
+          "path": "rules/synthetic/all-pinned-aliases.yaml",
+          "line": 68
+        }
+      }
+    }
+  ],
+  "raw_positive_fixtures": [
+    {
+      "snapshot_path": "rules/raw/missing-template-string-indicator.yaml",
+      "pinned_path": "javascript/lang/correctness/missing-template-string-indicator.yaml",
+      "raw_sha256": "d45a2893a5b8d35450625d0ad266ac040d639f0b544a445560e0ca71ca52c6ff",
+      "exact_native_lines": [
+        10,
+        10
+      ]
+    },
+    {
+      "snapshot_path": "rules/raw/use-of-md5.yaml",
+      "pinned_path": "kotlin/lang/security/use-of-md5.yaml",
+      "raw_sha256": "54596739d51e995bd7c680b03e4ab01b9d8cd2dba7175e21b4b363908a54d288",
+      "exact_native_lines": [
+        6
+      ]
+    },
+    {
+      "snapshot_path": "rules/raw/aws-opensearchserverless-encrypted-with-cmk.yaml",
+      "pinned_path": "terraform/aws/security/aws-opensearchserverless-encrypted-with-cmk.yaml",
+      "raw_sha256": "ce2de8de774cafde65f75ec31f04480fa2183f016f2363626376927b161184a3",
+      "exact_native_lines": [
+        26
+      ]
+    }
+  ],
+  "controls": [
+    "rules/controls/canonical.yml",
+    "rules/controls/unrelated.yaml",
+    "rules/definitions/*.yaml",
+    "ignored/nonmatching-path.yaml"
+  ],
+  "language_evidence": {
+    "official_syntax": "https://docs.semgrep.dev/writing-rules/rule-syntax#language-extensions-and-languages-key-values",
+    "language_registry": "https://github.com/semgrep/semgrep/blob/f769b01a94fbe8cb4f71bc71a6590f37c0596b0a/cli/src/semgrep/semgrep_interfaces/lang.json",
+    "notes": [
+      "The pinned consistency definitions have no dedicated test file. The replay includes their raw declarations, three raw positive examples from the same pin, and synthetic positives for each pinned alternate.",
+      "The policy follows the pinned style. The current language registry gives Terraform the canonical ID terraform and continues to accept hcl and tf."
+    ]
+  },
+  "cases": [
+    {
+      "case": "repository policy off",
+      "fixture_commit": "b6097bfeff84f524bcba006a3a9402e6080c209e",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching path",
+      "fixture_commit": "f3ba3fe15ebc8e3dc572b7dae90206682eb03e00",
+      "exact_native_hits": {
+        "rules/raw/aws-opensearchserverless-encrypted-with-cmk.yaml": [
+          26
+        ],
+        "rules/raw/missing-template-string-indicator.yaml": [
+          10,
+          10
+        ],
+        "rules/raw/use-of-md5.yaml": [
+          6
+        ],
+        "rules/synthetic/all-pinned-aliases.yaml": [
+          3,
+          8,
+          13,
+          18,
+          23,
+          28,
+          33,
+          38,
+          43,
+          48,
+          53,
+          58,
+          63,
+          68
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "e5721c425b3cdc38fb34d9cd221198d3a9d58e77",
+      "exact_native_hits": {}
+    }
+  ]
+}
