@@ -650,3 +650,18 @@ artifactChecks:
     - paths: ["src/**/*.py"]
       checks: [secure, httpOnly, sameSite, authTktSameSite]
 ```
+
+### Pyramid CSRF policy
+
+The [Pyramid CSRF replay](pyramid-csrf-policy-receipt.json) covers three pinned
+definitions with one opt-in native rule. The raw positives matched at line 7
+and the clean annotations and fixed copies stayed quiet. The same rule passed
+independent selection of each check, combined configuration, policy-off, and
+nonmatching path cases. The detector follows resolved Pyramid imports,
+Configurator aliases and annotations, and the untyped callback pattern with a
+preceding Pyramid storage-policy registration on the same receiver.
+
+The fourth pin uses `check_origin` as a view setting. Pyramid has no built-in
+per-view setting by that name. A custom view predicate or deriver can assign it
+application-specific behavior. Both corresponding fixtures stay quiet in the
+replay. [Pyramid view configuration](https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/views.py#L241-L268)

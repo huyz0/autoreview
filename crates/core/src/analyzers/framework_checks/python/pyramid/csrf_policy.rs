@@ -55,94 +55,61 @@ fn inspect(
     checks: &BTreeSet<Check>,
 ) -> Vec<AgentFinding> {
     let file = PythonBindings::new(tree, source, root, path);
-    let mut findings = Vec::new();
-    for call in descendants(tree).filter(|node| node.kind() == "call") {
-        let Some(callee) = call.child_by_field_name("function").map(unparenthesized) else {
-            continue;
-        };
-        if call
-            .parent()
-            .is_some_and(|parent| parent.kind() == "decorator")
-            && imported(&file, callee).as_deref() == Some("pyramid.view.view_config")
-        {
-            inspect_flag(
-                &file,
-                call,
-                checks,
-                Check::ViewRequireCsrf,
-                usize::MAX,
-                &mut findings,
-            );
-            continue;
-        }
-        let Some((receiver, method)) = member(callee, source) else {
-            continue;
-        };
-        match method {
-            "add_view" if is_configurator(&file, receiver) => {
-                inspect_flag(
-                    &file,
-                    call,
-                    checks,
-                    Check::ViewRequireCsrf,
-                    usize::MAX,
-                    &mut findings,
-                );
-            }
-            "set_default_csrf_options"
-                if is_configurator(&file, receiver)
-                    || sets_storage_policy(&file, call, receiver) =>
-            {
-                inspect_flag(
-                    &file,
-                    call,
-                    checks,
-                    Check::DefaultRequireCsrf,
-                    0,
-                    &mut findings,
-                );
-                inspect_flag(
-                    &file,
-                    call,
-                    checks,
-                    Check::DefaultCheckOrigin,
-                    usize::MAX,
-                    &mut findings,
-                );
-            }
-            _ => {}
-        }
+    descendants(tree)
+        .filter(|node| node.kind() == "call")
+        .filter_map(|call| Some((call, relevant_checks(&file, call)?)))
+        .flat_map(|(call, relevant)| relevant.iter().map(move |&check| (call, check)))
+        .filter(|(_, check)| checks.contains(check))
+        .filter_map(|(call, check)| inspect_flag(&file, call, check))
+        .collect()
+}
+
+fn relevant_checks<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<&'static [Check]> {
+    let callee = unparenthesized(call.child_by_field_name("function")?);
+    if call
+        .parent()
+        .is_some_and(|parent| parent.kind() == "decorator")
+        && imported(file, callee).as_deref() == Some("pyramid.view.view_config")
+    {
+        return Some(&[Check::ViewRequireCsrf]);
     }
-    findings
+    let (receiver, method) = member(callee, file.source)?;
+    match method {
+        "add_view" if is_configurator(file, receiver) => Some(&[Check::ViewRequireCsrf]),
+        "set_default_csrf_options"
+            if is_configurator(file, receiver)
+                || storage_policy_context(file, call, receiver).is_some() =>
+        {
+            Some(&[Check::DefaultRequireCsrf, Check::DefaultCheckOrigin])
+        }
+        _ => None,
+    }
 }
 
 fn inspect_flag<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
-    checks: &BTreeSet<Check>,
     check: Check,
-    position: usize,
-    findings: &mut Vec<AgentFinding>,
-) {
-    if !checks.contains(&check) {
-        return;
-    }
-    let (name, scope) = match check {
-        Check::ViewRequireCsrf => ("require_csrf", "Pyramid view"),
-        Check::DefaultRequireCsrf => ("require_csrf", "Pyramid CSRF defaults"),
-        Check::DefaultCheckOrigin => ("check_origin", "Pyramid CSRF defaults"),
+) -> Option<AgentFinding> {
+    let (name, scope, position) = match check {
+        Check::ViewRequireCsrf => ("require_csrf", "Pyramid view", usize::MAX),
+        Check::DefaultRequireCsrf => ("require_csrf", "Pyramid CSRF defaults", 0),
+        Check::DefaultCheckOrigin => ("check_origin", "Pyramid CSRF defaults", usize::MAX),
     };
-    let Some(Argument::Value(value)) = argument_at(call, position, name, file.source) else {
-        return;
+    let Argument::Value(value) = argument_at(call, position, name, file.source)? else {
+        return None;
     };
-    if static_value(&file.bindings, value).0.kind() == "false" {
-        findings.push(CSRF_POLICY.finding(
+    (static_value(&file.bindings, value).0.kind() == "false").then(|| {
+        CSRF_POLICY.finding(
             file.path,
             location(file.path, value, file.source).range,
             &format!("{scope}: {name}=False"),
             format!("Set {name}=True for this {scope} to meet the repository policy."),
-        ));
-    }
+        )
+    })
 }
 
 fn member<'source, 'tree>(
@@ -193,53 +160,39 @@ fn parameter<'source, 'tree>(
     Some((function, file.unchanged_parameter(receiver, function)?))
 }
 
-fn sets_storage_policy<'tree>(
+fn storage_policy_context<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
     receiver: Node<'tree>,
-) -> bool {
-    let Some((_, config_name)) = parameter(file, receiver) else {
-        return false;
-    };
-    let Some(statement) = call
+) -> Option<()> {
+    let (_, config_name) = parameter(file, receiver)?;
+    let statement = call
         .parent()
-        .filter(|parent| parent.kind() == "expression_statement")
-    else {
-        return false;
-    };
+        .filter(|parent| parent.kind() == "expression_statement")?;
     // An immediately preceding Pyramid storage-policy registration establishes
     // context for an otherwise untyped Configurator callback parameter.
-    let Some(registration) =
+    let registration =
         std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
             .find(|node| !node.is_extra())
             .filter(|node| node.kind() == "expression_statement")
-            .and_then(|node| children(node).find(|child| child.kind() == "call"))
-    else {
-        return false;
+            .and_then(|node| children(node).find(|child| child.kind() == "call"))?;
+    let callee = unparenthesized(registration.child_by_field_name("function")?);
+    let (owner, "set_csrf_storage_policy") = member(callee, file.source)? else {
+        return None;
     };
-    let Some((owner, "set_csrf_storage_policy")) = registration
-        .child_by_field_name("function")
-        .and_then(|callee| member(unparenthesized(callee), file.source))
+    let (_, owner_name) = parameter(file, owner)?;
+    let Argument::Value(policy) = argument_at(registration, 0, "storage_policy", file.source)?
     else {
-        return false;
+        return None;
     };
-    if parameter(file, owner).is_none_or(|(_, name)| name != config_name) {
-        return false;
-    }
-    let Some(Argument::Value(policy)) = argument_at(registration, 0, "storage_policy", file.source)
-    else {
-        return false;
-    };
-    file.bindings
-        .call_origin(policy)
-        .and_then(|(origin, _)| origin.child_by_field_name("function"))
-        .and_then(|constructor| imported(file, constructor))
-        .is_some_and(|target| {
-            matches!(
-                target.as_str(),
-                "pyramid.csrf.CookieCSRFStoragePolicy"
-                    | "pyramid.csrf.SessionCSRFStoragePolicy"
-                    | "pyramid.csrf.LegacySessionCSRFStoragePolicy"
-            )
-        })
+    let (origin, _) = file.bindings.call_origin(policy)?;
+    let target = imported(file, origin.child_by_field_name("function")?)?;
+    (owner_name == config_name
+        && matches!(
+            target.as_str(),
+            "pyramid.csrf.CookieCSRFStoragePolicy"
+                | "pyramid.csrf.SessionCSRFStoragePolicy"
+                | "pyramid.csrf.LegacySessionCSRFStoragePolicy"
+        ))
+    .then_some(())
 }

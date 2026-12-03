@@ -240,15 +240,15 @@ def main():
             "https://github.com/Pylons/pyramid/blob/2.0.2/src/pyramid/config/security.py#L258-L316",
         ],
         "semantic_notes": [
-            "Pyramid forwards view_config settings to add_view. Its built-in require_csrf option "
+            ("Pyramid forwards view_config settings to add_view. Its built-in require_csrf option "
             "can override the global default. Pyramid has no built-in check_origin view option. "
-            "A custom view predicate or deriver with that name has application-specific semantics.",
-            "set_default_csrf_options(check_origin=False) disables the automated Origin and "
-            "Referer checks. It does not disable CSRF token checks.",
-            "The scoped policy checks explicit static False only. It does not infer changed "
+            "A custom view predicate or deriver with that name has application-specific semantics."),
+            ("set_default_csrf_options(check_origin=False) disables the automated Origin and "
+            "Referer checks. It does not disable CSRF token checks."),
+            ("The scoped policy checks explicit static False only. It does not infer changed "
             "state, browser credential use, runtime framework settings or a missing CSRF setup. "
             "The view option and default origin check use keywords because the positional layouts "
-            "differ across Pyramid releases.",
+            "differ across Pyramid releases."),
         ],
         "cases": results,
     }, indent=2))
