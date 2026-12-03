@@ -1925,6 +1925,12 @@ mustache-template-output-in-inline-script: >-
 vue-template-dynamic-v-html: >-
   Use text interpolation when displaying plain text. Before rendering
   dynamic markup with v-html, sanitize it using an HTML sanitizer.
+react-i18next-key-format: >-
+  Use a module, feature, and key in literals and the static prefix of fallback
+  templates.
+react-unlocalized-user-text: >-
+  Pass user-facing React text and configured labels through the translation
+  function.
 semgrep-config-canonical-language: >-
   Use the repository's configured canonical spelling for recognized Semgrep
   language aliases.

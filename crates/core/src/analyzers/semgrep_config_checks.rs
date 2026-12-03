@@ -89,7 +89,12 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
         }
         let mut checks = authoring_policy::selected(&policies, path);
         if !yaml {
-            checks.retain(|check| *check == SemgrepAuthoringCheck::References);
+            checks.retain(|check| {
+                matches!(
+                    check,
+                    SemgrepAuthoringCheck::References | SemgrepAuthoringCheck::OwaspFormat
+                )
+            });
             if checks.is_empty() {
                 continue;
             }

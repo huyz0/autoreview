@@ -48,7 +48,7 @@ pub use analyzers::duplication::{
 };
 pub use analyzers::framework_checks::{
     run_express_route_policy, run_framework_checks, run_go_tls_minimum_policy,
-    run_nullability_regressions, run_outbox_policy,
+    run_nullability_regressions, run_outbox_policy, run_react_localization,
 };
 pub use analyzers::golangci_lint::run_golangci_lint;
 pub use analyzers::locale_catalogs::run_locale_catalog_policy;

@@ -303,6 +303,18 @@ fn artifact_findings(
     }
     if input.wants("correctness") {
         findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
+        if !checks.react_localization.is_empty() {
+            match autoreview_core::run_react_localization(root, paths, &checks.react_localization) {
+                Ok(hits) => findings.extend(hits),
+                Err(error) => record_tool_issue(
+                    warnings,
+                    coverage,
+                    "autoreview-react-localization",
+                    "policy_invalid",
+                    format!("React localization policy could not run: {error:#}"),
+                ),
+            }
+        }
     }
     if input.wants("security") || input.wants("correctness") {
         use autoreview_core::analyzers::templates;

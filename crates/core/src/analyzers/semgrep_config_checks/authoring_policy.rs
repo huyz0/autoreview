@@ -183,6 +183,17 @@ fn inspect_metadata(
         .and_then(|(_, metadata)| metadata.field("category"))
         .and_then(|(_, value)| value.string_text());
     for &check in checks {
+        if let Some((_, metadata)) = metadata {
+            match check {
+                Check::CweFormat => {
+                    inspect_taxonomy(path, metadata, id, "cwe", valid_cwe, findings)
+                }
+                Check::OwaspFormat => {
+                    inspect_taxonomy(path, metadata, id, "owasp", valid_owasp, findings)
+                }
+                _ => {}
+            }
+        }
         let issue = match check {
             Check::Category if category.is_none() => {
                 if metadata.is_some_and(|(_, metadata)| metadata.field("category").is_some()) {
@@ -265,4 +276,81 @@ fn security_field<'a>(
             format!("Use LOW, MEDIUM, or HIGH for metadata.{field}."),
         )
     })
+}
+
+fn inspect_taxonomy(
+    path: &str,
+    metadata: &Node,
+    id: &Node,
+    field: &str,
+    valid: fn(&str, bool) -> bool,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let Some((key, value)) = metadata.field(field) else {
+        return;
+    };
+    let list = value.is_sequence();
+    let values = if list {
+        value.sequence()
+    } else {
+        std::slice::from_ref(value)
+    };
+    for entry in values {
+        let invalid = if entry.is_tagged() {
+            false
+        } else if let Some(value) = entry.text() {
+            entry.string_text().is_none() || !valid(value.trim(), list)
+        } else {
+            entry.is_mapping() || entry.is_sequence()
+        };
+        if invalid {
+            findings.push(finding(
+                &METADATA,
+                path,
+                if list { entry } else { key },
+                id,
+                &format!("Use the selected registry's format for metadata.{field} entries."),
+            ));
+        }
+    }
+}
+
+fn valid_cwe(value: &str, _list: bool) -> bool {
+    value
+        .strip_prefix("CWE-")
+        .and_then(|value| value.split_once(": "))
+        .is_some_and(|(id, title)| {
+            !id.is_empty()
+                && id.bytes().all(|byte| byte.is_ascii_digit())
+                && !title.trim().is_empty()
+        })
+}
+
+fn valid_owasp(value: &str, list: bool) -> bool {
+    let Some((number, detail)) = value.strip_prefix('A').and_then(|tag| tag.split_once(':')) else {
+        return false;
+    };
+    if !(1..=2).contains(&number.len())
+        || !number.bytes().all(|byte| byte.is_ascii_digit())
+        || !number
+            .parse::<u8>()
+            .is_ok_and(|number| (1..=10).contains(&number))
+    {
+        return false;
+    }
+    if !list {
+        return detail.starts_with(char::is_whitespace) && !detail.trim().is_empty();
+    }
+    if number.len() != 2 {
+        return false;
+    }
+    detail
+        .split_once(char::is_whitespace)
+        .is_some_and(|(year, title)| {
+            year.len() == 4
+                && year.bytes().all(|byte| byte.is_ascii_digit())
+                && !title
+                    .trim_matches(|ch: char| ch.is_whitespace() || ch == '-')
+                    .is_empty()
+        })
 }
