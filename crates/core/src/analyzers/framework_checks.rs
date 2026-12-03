@@ -302,6 +302,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
+        python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
         _ => python::django_field_policy_setting(id),
     }
 }

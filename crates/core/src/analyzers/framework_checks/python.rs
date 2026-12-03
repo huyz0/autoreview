@@ -573,6 +573,7 @@ pub(super) const RULES: &[&Rule] = &[
     &calls::DISCARDED_EXECUTOR_RESULT,
     &cache::ONE_SHOT_CACHE,
     &files::WRITE_READ_ONLY,
+    &files::EXPLICIT_TEXT_ENCODING,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
     &socket_close::RULE,
@@ -663,6 +664,8 @@ pub(super) const DRF_THROTTLE_POLICY_ID: &str = django_settings::DRF_DEFAULT_THR
 pub(super) const DRF_THROTTLE_POLICY_SETTING: &str = "artifactChecks.djangoRestFrameworkDefaultThrottling";
 pub(super) const DASK_ENCRYPTION_POLICY_ID: &str = dask::ENCRYPTION_DISABLED.id;
 pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecurityEncryption";
+pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.id;
+pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
 
 pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
     django_fields::policy_setting(id)
@@ -739,6 +742,7 @@ fn inspect_with_config(
     let inspect_sqlalchemy = source.contains("sqlalchemy");
     let inspect_pymongo = source.contains("pymongo");
     let inspect_dask = config.dask_security_encryption && source.contains("distributed");
+    let inspect_text_encoding = config.python_explicit_text_encoding && source.contains("open");
     let inspect_transport = [
         "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
     ]
@@ -851,6 +855,9 @@ fn inspect_with_config(
                     findings.extend(flask::inspect_hashids(&file, node));
                 }
                 findings.extend(file_checks.write(node));
+                if inspect_text_encoding {
+                    findings.extend(file_checks.text_encoding(node));
+                }
                 if inspect_tempfile {
                     findings.extend(file_checks.read_unflushed_tempfile(node));
                 }

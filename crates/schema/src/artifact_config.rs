@@ -44,6 +44,8 @@ pub struct ArtifactChecksConfig {
     pub django_nullable_blank_unique_text_fields: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dask_security_encryption: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub python_explicit_text_encoding: bool,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

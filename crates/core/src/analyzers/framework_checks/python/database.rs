@@ -199,7 +199,7 @@ fn value_origin<'t>(
     let mut node = unparenthesized(expression);
     let mut context = None;
     while node.kind() == "identifier" {
-        if let Some((manager, asynchronous)) = active_context_binding(file, node) {
+        if let Some((manager, asynchronous)) = file.bindings.active_context_binding(node) {
             context = Some(asynchronous);
             node = unparenthesized(manager);
             continue;
@@ -296,62 +296,6 @@ fn value_origin<'t>(
         (Value::TextClause, "bindparams") if context.is_none() => Some(Value::TextClause),
         _ => None,
     }
-}
-
-pub(super) fn active_context_binding<'t>(
-    file: &PythonBindings<'_, 't>,
-    reference: Node<'t>,
-) -> Option<(Node<'t>, bool)> {
-    if file.bindings.redirected(reference) {
-        return None;
-    }
-    let name = text(reference, file.source);
-    let owners = std::iter::successors(reference.parent(), Node::parent).take_while(|node| {
-        !matches!(
-            node.kind(),
-            "function_definition" | "lambda" | "class_definition"
-        )
-    });
-    for statement in owners.filter(|node| node.kind() == "with_statement") {
-        let body = statement.child_by_field_name("body")?;
-        if !body.byte_range().contains(&reference.start_byte()) {
-            continue;
-        }
-        let clause = children(statement).find(|node| node.kind() == "with_clause")?;
-        let mut aliases = children(clause).filter_map(|item| {
-            let value = item.child_by_field_name("value")?;
-            let alias = value.child_by_field_name("alias")?;
-            (text(alias, file.source) == name)
-                .then(|| children(value).find(|part| *part != alias && !part.is_extra()))?
-        });
-        let Some(manager) = aliases.next() else {
-            continue;
-        };
-        if aliases.next().is_some()
-            || descendants(body).any(|node| alters_binding(node, name, file.source))
-        {
-            return None;
-        }
-        let asynchronous = statement
-            .children(&mut statement.walk())
-            .any(|part| part.kind() == "async");
-        return Some((manager, asynchronous));
-    }
-    None
-}
-
-fn alters_binding(node: Node<'_>, name: &str, source: &str) -> bool {
-    let touches = |target| {
-        descendants(target).any(|part| part.kind() == "identifier" && text(part, source) == name)
-    };
-    let field = match node.kind() {
-        "assignment" | "augmented_assignment" | "for_statement" => "left",
-        "named_expression" | "class_definition" | "function_definition" => "name",
-        "as_pattern" | "except_clause" => "alias",
-        "delete_statement" | "import_statement" | "import_from_statement" => return touches(node),
-        _ => return false,
-    };
-    node.child_by_field_name(field).is_some_and(touches)
 }
 
 fn stock_asyncpg<'t>(file: &PythonBindings<'_, 't>, call: Node<'t>) -> bool {

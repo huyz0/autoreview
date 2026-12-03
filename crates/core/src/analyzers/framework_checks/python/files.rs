@@ -3,7 +3,7 @@ use std::path::Path;
 
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, Argument};
+use super::arguments::{argument_at, static_value, Argument};
 use super::bindings::Bindings;
 use super::calls::local_module;
 use super::{
@@ -21,6 +21,13 @@ pub(super) const WRITE_READ_ONLY: Rule = Rule {
     title: "Python writes to a read-only file handle",
     message: "This handle was opened in read-only mode. Choose a mode that permits the intended write, or open a separate output file.",
     reference: "https://docs.python.org/3/library/functions.html#open",
+};
+
+pub(super) const EXPLICIT_TEXT_ENCODING: Rule = Rule {
+    id: "python-open-text-encoding-required",
+    title: "Python text file uses the platform default encoding",
+    message: "Specify the text encoding required by this repository's file format policy.",
+    ..WRITE_READ_ONLY
 };
 
 pub(super) const REOPEN_BEFORE_CLOSE: Rule = Rule {
@@ -57,8 +64,20 @@ impl<'tree> FileChecks<'_, 'tree> {
         {
             return None;
         }
-        let receiver = method.child_by_field_name("object")?;
-        let (open, aliases) = self.bindings.call_origin(receiver)?;
+        let receiver = unparenthesized(method.child_by_field_name("object")?);
+        let (open, aliases) = self.bindings.call_origin(receiver).or_else(|| {
+            if let Some((value, assignment)) = self
+                .bindings
+                .preceding_assignment(receiver, receiver.end_byte())
+            {
+                return Some((value, vec![assignment]));
+            }
+            if receiver.kind() != "identifier" {
+                return None;
+            }
+            let (manager, asynchronous) = self.bindings.active_context_binding(receiver)?;
+            (!asynchronous).then_some((unparenthesized(manager), Vec::new()))
+        })?;
         let opener = self.opener(open)?;
         if !self.is_read_only(open, opener.mode_position) {
             return None;
@@ -73,6 +92,29 @@ impl<'tree> FileChecks<'_, 'tree> {
                 .map(|node| location(self.path, node, self.source))
                 .collect();
         Some(WRITE_READ_ONLY.finding(location(self.path, method, self.source), related))
+    }
+
+    pub(super) fn text_encoding(&self, call: Node<'tree>) -> Option<AgentFinding> {
+        let opener = self.opener(call)?;
+        if let Argument::Value(mode) = self.mode_argument(call, opener.mode_position)? {
+            let mode = literal_mode(static_value(self.bindings, mode).0, self.source)?;
+            if !is_text_mode(&mode) {
+                return None;
+            }
+        }
+        if let Argument::Value(encoding) =
+            argument_at(call, opener.mode_position + 2, "encoding", self.source)?
+        {
+            if static_value(self.bindings, encoding).0.kind() != "none" {
+                return None;
+            }
+        }
+        let related = opener
+            .import
+            .into_iter()
+            .map(|node| location(self.path, node, self.source))
+            .collect();
+        Some(EXPLICIT_TEXT_ENCODING.finding(location(self.path, call, self.source), related))
     }
 
     pub(super) fn lifetimes(&self, suite: Node<'tree>, findings: &mut Vec<AgentFinding>) {
@@ -170,10 +212,10 @@ impl<'tree> FileChecks<'_, 'tree> {
         }
         let callee = unparenthesized(call.child_by_field_name("function")?);
         if let Some(target) = self.bindings.resolve(callee) {
-            return matches!(
+            return (matches!(
                 target.name.as_str(),
                 "open" | "builtins.open" | "io.open" | "_io.open"
-            )
+            ) && !local_module(self.project, self.path, &target.name))
             .then_some(Opener {
                 mode_position: 1,
                 import: target.import,
@@ -203,22 +245,38 @@ impl<'tree> FileChecks<'_, 'tree> {
         .then_some(target)
     }
 
-    fn is_read_only(&self, call: Node<'tree>, mode_position: usize) -> bool {
+    fn mode_argument(&self, call: Node<'tree>, mode_position: usize) -> Option<Argument<'tree>> {
         if mode_position != 0
             && !matches!(
                 argument_at(call, 0, "file", self.source),
                 Some(Argument::Value(_))
             )
         {
-            return false;
+            return None;
         }
-        match argument_at(call, mode_position, "mode", self.source) {
+        argument_at(call, mode_position, "mode", self.source)
+    }
+
+    fn is_read_only(&self, call: Node<'tree>, mode_position: usize) -> bool {
+        match self.mode_argument(call, mode_position) {
             Some(Argument::Omitted) => true,
             Some(Argument::Value(value)) => literal_mode(unparenthesized(value), self.source)
                 .is_some_and(|mode| matches!(mode.as_str(), "r" | "rb" | "br" | "rt" | "tr")),
             None => false,
         }
     }
+}
+
+fn is_text_mode(mode: &str) -> bool {
+    mode.chars()
+        .all(|part| matches!(part, 'r' | 'w' | 'a' | 'x' | 't' | '+'))
+        && mode
+            .chars()
+            .filter(|part| matches!(part, 'r' | 'w' | 'a' | 'x'))
+            .count()
+            == 1
+        && mode.matches('t').count() <= 1
+        && mode.matches('+').count() <= 1
 }
 
 struct Opener<'tree> {

@@ -2117,3 +2117,7 @@ python-dask-security-encryption-disabled: >-
   When the repository requires encrypted Dask transport, remove the explicit
   false override and configure encryption for all participating nodes, or set
   require_encryption=True on the bound Security constructor.
+
+python-open-text-encoding-required: >-
+  Pass the encoding required by the file format, such as encoding="utf-8".
+  Use encoding="locale" when a platform-dependent encoding is intentional.
