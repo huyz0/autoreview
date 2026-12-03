@@ -72,6 +72,10 @@ pub struct ArtifactChecksConfig {
     pub pyramid_csrf: Vec<PyramidCsrfScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ocaml_input_security: Vec<OcamlInputSecurityScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ocaml_structural_equality: Vec<String>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -126,6 +130,22 @@ pub enum OcamlPortabilityCheck {
     ExplicitInputMode,
     ExplicitOutputMode,
     PlatformTempDir,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OcamlInputSecurityScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<OcamlInputSecurityCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OcamlInputSecurityCheck {
+    StrongDigests,
+    NoMarshalInput,
+    ContainedPathSuffixes,
+    LiteralShellCommands,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
