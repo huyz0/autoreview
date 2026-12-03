@@ -94,12 +94,12 @@ with tempfile.TemporaryDirectory(prefix="dockerfile-closure-") as temp:
         assert hits == expected, f"{title}: observed {hits}, expected {expected}"
         receipts.append({"case": title, "fixture_path": path, "fixture_commit": head,
                          "exact_native_hits": hits, "credential_excerpts_redacted": True})
-        print(title, head[:12], hits)
+        print(title, head[:12], hits, file=sys.stderr)
         report.unlink()
 
-Path(__file__).with_name("receipt.json").write_text(json.dumps({
+print(json.dumps({
     "semgrep_pin": pin,
     "cli_sha256": hashlib.file_digest(cli.open("rb"), "sha256").hexdigest(),
     "fixture_base": base,
     "cases": receipts,
-}, indent=2) + "\n")
+}, indent=2))

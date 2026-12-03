@@ -1,0 +1,21 @@
+{
+  "published_commit": "1d72d1b0880266e9d75afa70e31b81afeca6d742",
+  "detector_commit": "3fa2ccca64d5e9bb27b06b3e86eeb0a5efd47d7c",
+  "detector_sha256": "7f3e6d6fd7e8e407ac3ee92d4c1e2f943f4297ca4f7aeb6816546ddea17ea0ce",
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "fixture_commit": "5f1df9303d1afdbe1ef330dfe4e2c3146ef87c42",
+  "fixture_replay_sha256": "0db6697b722db0254053c209f13c8aa08e94738a72067ae794659abb284b048f",
+  "counts": {"covered": 1, "partial": 2, "out-of-scope": 1},
+  "coverage": [],
+  "checks": [
+    "Static report filtered to exact native rule IDs. All original fixtures are byte-exact and scoped variants are under controls.",
+    "Native C, HTML and AWS JSON detector unit tests and the Ruby Lambda taint suite passed in verified-3fa2ccc/conformance.log.",
+    "No additional native conformance run, builds, runtime fixture execution, live model review, or Semgrep engine replay. Upstream annotation expectations were used."
+  ],
+  "definitions": [
+    {"upstream_path": "json/aws/security/public-s3-bucket.yaml", "rule_id": "public-s3-bucket", "native_rule_ids": ["cloudformation-s3-public-access-block-option-disabled"], "fixtures": [{"fixture": "json/aws/security/public-s3-bucket.json", "expected": {"ruleid": [18], "ok": [41]}, "raw_exact_hits": []}], "scope_hits": [["controls/public-s3-bucket.json", "cloudformation-s3-public-access-block-option-disabled", 21]]},
+    {"upstream_path": "json/aws/security/public-s3-policy-statement.yaml", "rule_id": "public-s3-policy-statement", "native_rule_ids": ["aws-json-s3-policy-unrestricted-principal"], "fixtures": [{"fixture": "json/aws/security/public-s3-policy-statement.json", "expected": {"ruleid": [5], "ok": [17]}, "raw_exact_hits": []}], "scope_hits": [["controls/public-s3-policy-statement.json", "aws-json-s3-policy-unrestricted-principal", 8]]},
+    {"upstream_path": "json/aws/security/wildcard-assume-role.yaml", "rule_id": "wildcard-assume-role", "native_rule_ids": ["aws-json-role-trust-unrestricted-principal"], "fixtures": [{"fixture": "json/aws/security/wildcard-assume-role.json", "expected": {"ruleid": [7], "ok": [15, 23, 31]}, "raw_exact_hits": []}], "scope_hits": [["controls/wildcard-assume-role.json", "aws-json-role-trust-unrestricted-principal", 7]]},
+    {"upstream_path": "json/npm/security/package-dependencies-check.yml", "rule_id": "package-dependencies-check", "native_rule_ids": [], "fixtures": [{"fixture": "json/npm/security/package-dependencies-check.package.json", "expected": {"ruleid": [9, 11, 13, 15, 17, 19, 21, 23, 25, 27], "ok": [29, 31, 33, 35, 37, 39]}, "raw_exact_hits": []}], "scope_hits": []}
+  ]
+}

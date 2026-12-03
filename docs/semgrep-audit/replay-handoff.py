@@ -104,9 +104,10 @@ if (false === check_ajax_referer('settings', 'nonce', false)) {
 
 def run_review(cli, root, base, head, report, *flags):
     result = subprocess.run(
-        [str(cli), "diff", "--base", base, "--head", head, "--static-only",
-         "--report-json", str(report), *flags],
+        [str(cli), "diff", "--base", base, "--head", head, "--expected-head", head,
+         "--static-only", "--report-json", str(report), *flags],
         cwd=root, capture_output=True, text=True,
+        env=dict(os.environ, XDG_CACHE_HOME=str(root.parent / "cache")),
     )
     if result.returncode or not report.is_file():
         raise RuntimeError(f"static review failed with status {result.returncode}")

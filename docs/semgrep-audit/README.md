@@ -97,8 +97,9 @@ Detector source verified at `cfd2c15fb4189e914170daffc3e4b038040ffb51`.
 PHP request provenance now uses the shared taint engine. The exact native
 fixture ID `php-request-to-html-output` passed, and both pinned output rules
 matched eight of nine labelled positives. Ten labelled clean markers per
-fixture produced no exact native findings. The [PHP receipt](php-output-receipt.json)
-records unsupported operations separately from clean results. One illustrative
+fixture produced no exact native findings. The receipt in checkpoint
+`2989240` records unsupported operations separately from clean results.
+One illustrative
 comment in each upstream file was replaced, preserving executable fixture
 source and line numbers. No PHP was executed. The full offline workspace suite
 passed with the same live API exclusions and existing ignored historical test.
@@ -179,3 +180,42 @@ Java integrations, Kotlin, and Python language rules. The ledger now contains
 distinguishes upstream files, native controls, and scope adaptations. The
 existing bidi check produced all six pinned findings but its ID was absent
 from the catalog at this checkpoint.
+
+## Eighth checkpoint
+
+Detector source verified at `e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6`. Shared Python CORS logic now recognizes
+literal wildcard origins passed to bound FastAPI and Starlette middleware.
+The byte-identical pinned FastAPI file reported both positive origins and
+left its two trusted-origin controls quiet. A separate Starlette control
+reports the tuple wildcard and leaves explicit origins, unresolved values
+and mutated lists quiet. The native bidi catalog entry resolves through
+both `rules list` and `rules describe`, and its detection still reports all
+six pinned occurrences. The first combined check found that the bidi catalog
+entry needed language and CWE metadata. Both are present in the verified
+definition. Reproduce these results with
+[replay-cors-and-bidi.py](replay-cors-and-bidi.py) and see the
+[exact receipt](cors-and-bidi-receipt.json).
+
+The last 271 decisions cover C, HTML, AWS JSON, Ruby Lambda, JavaScript,
+TypeScript, AI inventory, and Python framework rules. The
+[replay receipts](replay-evidence) distinguish pinned files, scope
+adaptations, typed conformance, unrelated findings, and coverage issues.
+They include 23 SAM registrations for the unchanged Python Lambda fixtures.
+Registration yielded 22 exact native findings and four unsupported Python
+flow notices. Raw TypeScript fixtures recorded unresolved sibling imports,
+a JSX syntax error, and typed Promise provenance unavailable in their
+isolated fixture tree. Existing scoped typed controls were run independently.
+Fixture code was inspected statically.
+
+The final ledger contains 327 covered, 772 partial, 631 gaps, and 422 out of
+scope, with zero pending detector definitions. The starter template has its
+own row. Reconcile the ledger directly with the pinned Git objects using
+`python3 docs/semgrep-audit/verify-ledger.py <pinned-semgrep-checkout> --complete`
+with PyYAML installed.
+
+Full offline conformance passed with 2,114 tests and the same three live
+API exclusions and existing ignored historical Promise check. The test-built
+CLI reran exact replays for the handoff, Claude settings, Semgrep declarations,
+Dockerfile, PHP output, AWS retention and recovery, and the final CORS and
+bidi changes. The handoff replay uses an isolated writable cache. No standalone
+build, live model review, or execution of upstream fixtures was used.
