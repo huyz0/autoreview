@@ -1,0 +1,30 @@
+id: elixir-deprecated-calendar-iso-day-of-week-3
+language: Elixir
+category: correctness
+severity: info
+message: >-
+  Calendar.ISO.day_of_week/3 is deprecated. Use Date.day_of_week for an integer weekday or handle the tuple returned by Calendar.ISO.day_of_week/4.
+metadata:
+  subcategory: [language.deprecation]
+  references:
+    - https://elixir.hexdocs.pm/compatibility-and-deprecations.html
+    - https://elixir.hexdocs.pm/Calendar.ISO.html#day_of_week/4
+    - https://elixir.hexdocs.pm/Date.html#day_of_week/2
+note: >-
+  For a validated date, use Date.day_of_week(date) to keep an integer result. If using Calendar.ISO.day_of_week/4, pass :default and unpack the weekday from its tuple.
+rule:
+  any:
+    - pattern: $V = Elixir.Calendar.ISO.day_of_week($Y, $M, $D)
+    - all:
+        - pattern: $V = Calendar.ISO.day_of_week($Y, $M, $D)
+        - not:
+            inside:
+              kind: source
+              stopBy: end
+              has:
+                stopBy: end
+                kind: call
+                has:
+                  field: target
+                  regex: '^(alias|defmodule)$'
+                regex: '\bCalendar\b'

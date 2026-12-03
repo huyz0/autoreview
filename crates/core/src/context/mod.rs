@@ -48,7 +48,12 @@ fn truncated_prefix(s: &str, max_chars: usize) -> String {
 fn default_providers() -> Vec<ContextProviderConfig> {
     vec![
         ContextProviderConfig::Docs {
-            paths: vec!["CLAUDE.md".to_string(), "CONTRIBUTING.md".to_string(), "docs/adr/**".to_string(), ".autoreview/context/**".to_string()],
+            paths: vec![
+                "CLAUDE.md".to_string(),
+                "CONTRIBUTING.md".to_string(),
+                "docs/adr/**".to_string(),
+                ".autoreview/context/**".to_string(),
+            ],
         },
         ContextProviderConfig::GitHistory,
     ]
@@ -56,7 +61,9 @@ fn default_providers() -> Vec<ContextProviderConfig> {
 
 fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> {
     let mut items = Vec::new();
-    let Ok(canonical_repo_root) = repo_root.canonicalize() else { return items };
+    let Ok(canonical_repo_root) = repo_root.canonicalize() else {
+        return items;
+    };
     for pattern in glob_patterns {
         // Plain filenames (no glob metacharacters) are checked directly so a
         // bare "CLAUDE.md" doesn't need glob-walking the whole tree.
@@ -67,24 +74,36 @@ fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> 
             // itself be attacker-controlled diff content. Without this check a
             // `../../etc/passwd`-style path would read files outside the repo
             // straight into an LLM prompt.
-            let Ok(canonical) = path.canonicalize() else { continue };
+            let Ok(canonical) = path.canonicalize() else {
+                continue;
+            };
             if !canonical.starts_with(&canonical_repo_root) {
                 continue;
             }
             if let Ok(contents) = std::fs::read_to_string(&canonical) {
-                items.push(ContextItem { label: pattern.clone(), content: truncate(&contents, MAX_ITEM_CHARS) });
+                items.push(ContextItem {
+                    label: pattern.clone(),
+                    content: truncate(&contents, MAX_ITEM_CHARS),
+                });
             }
             continue;
         }
 
-        let Ok(glob) = Glob::new(pattern) else { continue };
+        let Ok(glob) = Glob::new(pattern) else {
+            continue;
+        };
         let matcher = glob.compile_matcher();
         for entry in walk_files(repo_root) {
-            let Ok(relative) = entry.strip_prefix(repo_root) else { continue };
+            let Ok(relative) = entry.strip_prefix(repo_root) else {
+                continue;
+            };
             let relative_str = relative.to_string_lossy().replace('\\', "/");
             if matcher.is_match(&relative_str) {
                 if let Ok(contents) = std::fs::read_to_string(&entry) {
-                    items.push(ContextItem { label: relative_str, content: truncate(&contents, MAX_ITEM_CHARS) });
+                    items.push(ContextItem {
+                        label: relative_str,
+                        content: truncate(&contents, MAX_ITEM_CHARS),
+                    });
                 }
             }
         }
@@ -99,7 +118,9 @@ fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> 
 fn walk_files(dir: &Path) -> Vec<std::path::PathBuf> {
     const SKIP_DIRS: &[&str] = &[".git", "node_modules", "target", "dist", "vendor"];
     let mut results = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else { return results };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return results;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -120,11 +141,20 @@ fn collect_git_history(repo_root: &Path, facts: &DiffFacts) -> Vec<ContextItem> 
     if facts.files.is_empty() {
         return vec![];
     }
-    let mut args = vec!["log".to_string(), "--oneline".to_string(), "-n".to_string(), "8".to_string(), "--".to_string()];
+    let mut args = vec![
+        "log".to_string(),
+        "--oneline".to_string(),
+        "-n".to_string(),
+        "8".to_string(),
+        "--".to_string(),
+    ];
     args.extend(facts.files.iter().map(|f| f.path.clone()));
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
 
-    let output = Command::new("git").args(&arg_refs).current_dir(repo_root).output();
+    let output = Command::new("git")
+        .args(&arg_refs)
+        .current_dir(repo_root)
+        .output();
     match output {
         Ok(output) if output.status.success() => {
             let log = String::from_utf8_lossy(&output.stdout).trim().to_string();
@@ -147,14 +177,24 @@ fn collect_git_history(repo_root: &Path, facts: &DiffFacts) -> Vec<ContextItem> 
 /// providers are recognized in config (M2/M3) but silently skipped here
 /// rather than erroring, since specifying one today is a forward-compatible
 /// no-op, not a mistake.
-pub fn collect_context(repo_root: &Path, facts: &DiffFacts, configured: &[ContextProviderConfig]) -> Vec<ContextItem> {
-    let providers: Vec<ContextProviderConfig> = if configured.is_empty() { default_providers() } else { configured.to_vec() };
+pub fn collect_context(
+    repo_root: &Path,
+    facts: &DiffFacts,
+    configured: &[ContextProviderConfig],
+) -> Vec<ContextItem> {
+    let providers: Vec<ContextProviderConfig> = if configured.is_empty() {
+        default_providers()
+    } else {
+        configured.to_vec()
+    };
 
     let mut items = Vec::new();
     for provider in &providers {
         match provider {
             ContextProviderConfig::Docs { paths } => items.extend(collect_docs(repo_root, paths)),
-            ContextProviderConfig::GitHistory => items.extend(collect_git_history(repo_root, facts)),
+            ContextProviderConfig::GitHistory => {
+                items.extend(collect_git_history(repo_root, facts))
+            }
             ContextProviderConfig::Command { .. } | ContextProviderConfig::Mcp { .. } => {
                 // Not implemented until M2 (command) / M3 (mcp) per the plan's rollout.
             }
@@ -254,7 +294,11 @@ pub fn render_context_block(items: &[ContextItem]) -> String {
     if items.is_empty() {
         return "(no additional project context found)".to_string();
     }
-    items.iter().map(|item| format!("### {}\n{}", item.label, item.content)).collect::<Vec<_>>().join("\n\n")
+    items
+        .iter()
+        .map(|item| format!("### {}\n{}", item.label, item.content))
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 #[cfg(test)]
@@ -330,17 +374,27 @@ mod tests {
     #[test]
     fn discovers_claude_md_by_exact_filename() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("CLAUDE.md"), "Project conventions: use constructor injection.").unwrap();
+        std::fs::write(
+            dir.path().join("CLAUDE.md"),
+            "Project conventions: use constructor injection.",
+        )
+        .unwrap();
         let facts = make_facts(vec![]);
         let items = collect_context(dir.path(), &facts, &[]);
-        assert!(items.iter().any(|i| i.label == "CLAUDE.md" && i.content.contains("constructor injection")));
+        assert!(items
+            .iter()
+            .any(|i| i.label == "CLAUDE.md" && i.content.contains("constructor injection")));
     }
 
     #[test]
     fn discovers_docs_adr_via_glob() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("docs/adr")).unwrap();
-        std::fs::write(dir.path().join("docs/adr/0001-use-postgres.md"), "We chose Postgres because...").unwrap();
+        std::fs::write(
+            dir.path().join("docs/adr/0001-use-postgres.md"),
+            "We chose Postgres because...",
+        )
+        .unwrap();
         let facts = make_facts(vec![]);
         let items = collect_context(dir.path(), &facts, &[]);
         assert!(items.iter().any(|i| i.content.contains("Postgres")));
@@ -350,10 +404,23 @@ mod tests {
     fn skips_directories_that_should_never_be_walked() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("node_modules/some-pkg/docs/adr")).unwrap();
-        std::fs::write(dir.path().join("node_modules/some-pkg/docs/adr/x.md"), "should not be found").unwrap();
+        std::fs::write(
+            dir.path().join("node_modules/some-pkg/docs/adr/x.md"),
+            "should not be found",
+        )
+        .unwrap();
         let facts = make_facts(vec![]);
-        let items = collect_context(dir.path(), &facts, &[ContextProviderConfig::Docs { paths: vec!["**/adr/**".to_string()] }]);
-        assert!(items.is_empty(), "should not have descended into node_modules");
+        let items = collect_context(
+            dir.path(),
+            &facts,
+            &[ContextProviderConfig::Docs {
+                paths: vec!["**/adr/**".to_string()],
+            }],
+        );
+        assert!(
+            items.is_empty(),
+            "should not have descended into node_modules"
+        );
     }
 
     #[test]
@@ -362,7 +429,10 @@ mod tests {
         let facts = make_facts(vec![]);
         let items = collect_context(dir.path(), &facts, &[]);
         assert!(items.is_empty());
-        assert_eq!(render_context_block(&items), "(no additional project context found)");
+        assert_eq!(
+            render_context_block(&items),
+            "(no additional project context found)"
+        );
     }
 
     #[test]
@@ -370,17 +440,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let facts = make_facts(vec![]);
         let providers = vec![
-            ContextProviderConfig::Command { run: "./scripts/similar-code.sh".to_string(), input: "changed-files".to_string() },
-            ContextProviderConfig::Mcp { server: "jira".to_string(), use_for: vec![] },
+            ContextProviderConfig::Command {
+                run: "./scripts/similar-code.sh".to_string(),
+                input: "changed-files".to_string(),
+            },
+            ContextProviderConfig::Mcp {
+                server: "jira".to_string(),
+                use_for: vec![],
+            },
         ];
         let items = collect_context(dir.path(), &facts, &providers);
-        assert!(items.is_empty(), "command/mcp providers should be a no-op in M1, not an error");
+        assert!(
+            items.is_empty(),
+            "command/mcp providers should be a no-op in M1, not an error"
+        );
     }
 
     #[test]
     fn caps_total_context_size() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("CLAUDE.md"), "a".repeat(MAX_TOTAL_CHARS + 5_000)).unwrap();
+        std::fs::write(
+            dir.path().join("CLAUDE.md"),
+            "a".repeat(MAX_TOTAL_CHARS + 5_000),
+        )
+        .unwrap();
         let facts = make_facts(vec![]);
         let items = collect_context(dir.path(), &facts, &[]);
         let total: usize = items.iter().map(|i| i.content.chars().count()).sum();

@@ -1,0 +1,21 @@
+id: python-django-request-to-dynamic-code
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Django request value reaches the code argument of {sink_call}. Parse request data or dispatch an allowed operation explicitly.
+note: Parse and validate the request value as data. Map known operation names to fixed functions.
+metadata:
+  cwe: ["CWE-95"]
+  subcategory: ["injection.code"]
+  references:
+    - https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.HttpRequest
+    - https://docs.python.org/3/library/functions.html#eval
+    - https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.loop.run_in_executor
+sources:
+  - parameter: django-request
+sinks:
+  - callRegex: '^(builtins\.)?(eval|exec)$'
+    argPositions: [0]
+  - callRegex: '^asyncio\.loop\.run_in_executor\.(eval|exec)$'
+    argPositions: [2]

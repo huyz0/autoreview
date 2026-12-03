@@ -4,7 +4,7 @@ use super::{children, descendants, field_text, inside_named_expression, text, No
 impl<'t> NodeCalls<'t, '_> {
     pub fn options_object(&self, argument: Node<'t>, call: Node<'t>) -> Option<Node<'t>> {
         let object = if argument.kind() == "identifier" {
-            self.local_options(argument, call)?
+            self.unescaped_const_initializer(argument, call)?
         } else {
             argument
         };
@@ -12,6 +12,7 @@ impl<'t> NodeCalls<'t, '_> {
     }
 
     pub fn const_initializer(&self, binding: Node<'t>) -> Option<Node<'t>> {
+        let binding = super::unparenthesized(binding)?;
         let name = text(binding, self.source);
         if binding.kind() != "identifier" || inside_named_expression(binding, name, self.source) {
             return None;
@@ -21,7 +22,77 @@ impl<'t> NodeCalls<'t, '_> {
         (decl.end_byte() <= binding.start_byte()).then_some(value)
     }
 
-    fn local_options(&self, options: Node<'t>, call: Node<'t>) -> Option<Node<'t>> {
+    pub fn stable_initializer(
+        &self,
+        reference: Node<'t>,
+        writes: &super::BindingWrites<'_>,
+    ) -> Option<Node<'t>> {
+        let binding = self.unique_binding(reference)?;
+        if writes.reassigned(binding) {
+            return None;
+        }
+        self.declared_initializer(reference)
+    }
+
+    pub fn file_initializer(
+        &self,
+        reference: Node<'t>,
+        writes: &super::BindingWrites<'_>,
+    ) -> Option<Node<'t>> {
+        let binding = self.unique_binding(reference)?;
+        let declarator = binding.parent()?;
+        let declaration = declarator.parent()?;
+        if writes.reassigned(binding)
+            || declarator.kind() != "variable_declarator"
+            || declarator.child_by_field_name("name") != Some(binding)
+            || declarator.end_byte() > reference.start_byte()
+            || !matches!(
+                declaration.kind(),
+                "lexical_declaration" | "variable_declaration"
+            )
+            || declaration.parent()?.kind() != "program"
+        {
+            return None;
+        }
+        declarator.child_by_field_name("value")
+    }
+
+    pub(super) fn declared_initializer(&self, reference: Node<'t>) -> Option<Node<'t>> {
+        let reference = super::unparenthesized(reference)?;
+        let binding = self.unique_binding(reference)?;
+        let declarator = binding.parent()?;
+        if declarator.kind() != "variable_declarator"
+            || declarator.child_by_field_name("name") != Some(binding)
+            || declarator.end_byte() > reference.start_byte()
+        {
+            return None;
+        }
+        let declaration = declarator.parent()?;
+        let container = declaration.parent()?;
+        let scope = self.binding_scope(reference)?;
+        let function_body =
+            is_function(scope) && scope.child_by_field_name("body") == Some(container);
+        if !matches!(
+            declaration.kind(),
+            "lexical_declaration" | "variable_declaration"
+        ) || (container != scope && !function_body)
+        {
+            return None;
+        }
+        let mutable = declaration
+            .child(0)
+            .is_none_or(|token| token.kind() != "const");
+        if mutable && enclosing_function(declarator) != enclosing_function(reference) {
+            return None;
+        }
+        declarator.child_by_field_name("value")
+    }
+
+    pub fn unescaped_const_initializer(
+        &self,
+        options: Node<'t>,
+        call: Node<'t>,
+    ) -> Option<Node<'t>> {
         let name = text(options, self.source);
         if inside_named_expression(options, name, self.source) {
             return None;
@@ -41,6 +112,16 @@ impl<'t> NodeCalls<'t, '_> {
         }
         Some(object)
     }
+}
+
+fn enclosing_function(node: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(node.parent(), Node::parent).find(|scope| {
+        is_function(*scope)
+            || matches!(
+                scope.kind(),
+                "generator_function" | "generator_function_declaration"
+            )
+    })
 }
 
 fn containing_statement<'t>(call: Node<'t>, scope: Node<'t>) -> Option<Node<'t>> {

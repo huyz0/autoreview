@@ -1,0 +1,67 @@
+id: php-redirect-to-request-uri
+language: Php
+category: security
+severity: warning
+message: This Location header uses the raw request URI as its redirect destination.
+metadata:
+  cwe: [CWE-601]
+  subcategory: [injection.redirect]
+  references:
+    - https://www.php.net/manual/en/function.header.php
+    - https://www.php.net/manual/en/reserved.variables.server.php
+    - https://url.spec.whatwg.org/
+note: Use a server-controlled route or validate the normalized destination against an allowed origin before redirecting.
+rule:
+  all:
+    - kind: function_call_expression
+    - not:
+        inside:
+          kind: program
+          stopBy: end
+          has:
+            stopBy: end
+            all:
+              - any:
+                  - kind: assignment_expression
+                  - kind: augmented_assignment_expression
+              - has:
+                  field: left
+                  regex: >-
+                    ^\$_SERVER(?:\s*\[\s*(?:"REQUEST_URI"|'REQUEST_URI')\s*\])?$
+    - any:
+        - has:
+            field: function
+            kind: qualified_name
+            regex: '^(?i:\\header)$'
+        - all:
+            - has:
+                field: function
+                kind: name
+                regex: '^(?i:header)$'
+            - not:
+                inside:
+                  kind: program
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: namespace_definition
+                      - all:
+                          - kind: function_definition
+                          - has:
+                              field: name
+                              regex: '^(?i:header)$'
+                      - all:
+                          - kind: namespace_use_declaration
+                          - regex: '(?is)^use\b.*\bfunction\b.*\bheader\b'
+    - has:
+        field: arguments
+        all:
+          - not:
+              has:
+                kind: argument
+                nthChild: {position: 2, ofRule: {kind: argument}}
+          - has:
+              kind: argument
+              regex: >-
+                ^(?:"(?i:location):[ \t]*"|'(?i:location):[ \t]*')\s*\.\s*\$_SERVER\s*\[\s*(?:"REQUEST_URI"|'REQUEST_URI')\s*\](?:\s*\.\s*(?:"/"|'/'))?$

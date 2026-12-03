@@ -1,0 +1,23 @@
+{
+  "published_commit": "1d72d1b0880266e9d75afa70e31b81afeca6d742",
+  "detector_commit": "3fa2ccca64d5e9bb27b06b3e86eeb0a5efd47d7c",
+  "detector_sha256": "7f3e6d6fd7e8e407ac3ee92d4c1e2f943f4297ca4f7aeb6816546ddea17ea0ce",
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "fixture_commit": "e79a7b7c035a98195f18d84ca17cd48fbd062c81",
+  "fixture_replay_sha256": "142158312bcf2944cf76f730acd627861ccbc2ad445eeca5fe28e958d41d5fb8",
+  "counts": {"gap": 4, "partial": 1, "out-of-scope": 1},
+  "coverage": [],
+  "checks": [
+    "Static report filtered to exact native rule IDs. All original fixtures are byte-exact and scoped variants are under controls.",
+    "Native C, HTML and AWS JSON detector unit tests and the Ruby Lambda taint suite passed in verified-3fa2ccc/conformance.log.",
+    "No additional native conformance run, builds, runtime fixture execution, live model review, or Semgrep engine replay. Upstream annotation expectations were used."
+  ],
+  "definitions": [
+    {"upstream_path": "ruby/aws-lambda/security/activerecord-sqli.yaml", "rule_id": "activerecord-sqli", "native_rule_ids": [], "fixtures": [{"fixture": "ruby/aws-lambda/security/activerecord-sqli.rb", "expected": {"ruleid": [15], "ok": [18]}, "raw_exact_hits": []}], "scope_hits": []},
+    {"upstream_path": "ruby/aws-lambda/security/mysql2-sqli.yaml", "rule_id": "mysql2-sqli", "native_rule_ids": [], "fixtures": [{"fixture": "ruby/aws-lambda/security/mysql2-sqli.rb", "expected": {"ok": [16, 23], "ruleid": [19]}, "raw_exact_hits": []}], "scope_hits": []},
+    {"upstream_path": "ruby/aws-lambda/security/pg-sqli.yaml", "rule_id": "pg-sqli", "native_rule_ids": [], "fixtures": [{"fixture": "ruby/aws-lambda/security/pg-sqli.rb", "expected": {"ok": [7], "ruleid": [10]}, "raw_exact_hits": []}], "scope_hits": []},
+    {"upstream_path": "ruby/aws-lambda/security/sequel-sqli.yaml", "rule_id": "sequel-sqli", "native_rule_ids": [], "fixtures": [{"fixture": "ruby/aws-lambda/security/sequel-sqli.rb", "expected": {"ruleid": [16], "ok": [19]}, "raw_exact_hits": []}], "scope_hits": []},
+    {"upstream_path": "ruby/aws-lambda/security/tainted-deserialization.yaml", "rule_id": "tainted-deserialization", "native_rule_ids": ["ruby-lambda-event-to-unsafe-deserialization"], "fixtures": [{"fixture": "ruby/aws-lambda/security/tainted-deserialization.rb", "expected": {"ruleid": [5, 9, 12], "ok": [18, 22, 25]}, "raw_exact_hits": []}], "scope_hits": [["controls/native-positive/main.rb", "ruby-lambda-event-to-unsafe-deserialization", 3], ["controls/tainted-deserialization/main.rb", "ruby-lambda-event-to-unsafe-deserialization", 5]]},
+    {"upstream_path": "ruby/aws-lambda/security/tainted-sql-string.yaml", "rule_id": "tainted-sql-string", "native_rule_ids": [], "fixtures": [{"fixture": "ruby/aws-lambda/security/tainted-sql-string.rb", "expected": {"ok": [7, 10, 13, 23], "ruleid": [17, 20]}, "raw_exact_hits": []}], "scope_hits": []}
+  ]
+}

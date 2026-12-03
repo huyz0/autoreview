@@ -12,8 +12,12 @@ enum Predicate<'a> {
 
 fn negated(node: Node<'_>) -> Option<Node<'_>> {
     let negation = node.kind() == "unary_expression"
-        && node.children(&mut node.walk()).any(|child| child.kind() == "!");
-    negation.then(|| crate::lower::site::children(node).next()).flatten()
+        && node
+            .children(&mut node.walk())
+            .any(|child| child.kind() == "!");
+    negation
+        .then(|| crate::lower::site::children(node).next())
+        .flatten()
 }
 
 fn predicate(node: Node<'_>) -> Predicate<'_> {
@@ -50,7 +54,9 @@ pub(in crate::lower::rust) fn supported(node: Node<'_>, source: &[u8]) -> bool {
             supported(left, source) && supported(right, source)
         }
         Predicate::Not(value) => supported(value, source),
-        Predicate::Comparison(left, right) => simple_value(left, source) && simple_value(right, source),
+        Predicate::Comparison(left, right) => {
+            simple_value(left, source) && simple_value(right, source)
+        }
         Predicate::Block(block) => simple_arm(block, source),
         Predicate::Value(value) => simple_value(value, source),
     }
@@ -86,8 +92,12 @@ impl Lower<'_> {
             }
             Predicate::Not(value) => self.lower_guard(value, at, (fail, pass), names),
             Predicate::Comparison(left, right) => {
-                let Some(end) = self.evaluate(Some(left), at, names)
-                    .and_then(|left| self.evaluate(Some(right), left, names)) else { return };
+                let Some(end) = self
+                    .evaluate(Some(left), at, names)
+                    .and_then(|left| self.evaluate(Some(right), left, names))
+                else {
+                    return;
+                };
                 self.edge(end, pass, EdgeKind::True);
                 self.edge(end, fail, EdgeKind::False);
             }
@@ -95,7 +105,9 @@ impl Lower<'_> {
                 self.lower_value_block(block, at, &mut names.clone(), &Mode::Predicate(targets));
             }
             Predicate::Value(value) => {
-                let Some(end) = self.evaluate(Some(value), at, names) else { return };
+                let Some(end) = self.evaluate(Some(value), at, names) else {
+                    return;
+                };
                 match self.text(value) {
                     "true" => self.edge(end, pass, EdgeKind::True),
                     "false" => self.edge(end, fail, EdgeKind::False),

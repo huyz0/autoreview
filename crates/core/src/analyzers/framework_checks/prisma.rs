@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
-use super::{children, descendants, location, text, AgentFinding, Node, Rule};
 use super::web::{binding_nodes, field_text, first_argument, is_function, named_imports};
+use super::{children, descendants, location, text, AgentFinding, Node, Rule};
 
 pub(super) const RULE: Rule = Rule {
     id: "prisma-outer-client-write-in-transaction",
@@ -13,7 +13,8 @@ pub(super) const RULE: Rule = Rule {
 };
 
 pub(super) fn inspect(path: &str, source: &str, file: Node<'_>) -> Vec<AgentFinding> {
-    client_bindings(file, source).map_or_else(Vec::new, |clients| writes(path, source, file, &clients))
+    client_bindings(file, source)
+        .map_or_else(Vec::new, |clients| writes(path, source, file, &clients))
 }
 
 fn prisma_imports<'s>(root: Node<'_>, source: &'s str) -> HashSet<&'s str> {
@@ -31,7 +32,12 @@ fn client_bindings<'s>(root: Node<'_>, source: &'s str) -> Option<HashMap<&'s st
     let mut known_bindings = HashSet::new();
     for (name, value) in children(root).flat_map(|item| const_declarations(item, source)) {
         let identity = match value.kind() {
-            "new_expression" if field_text(value, "constructor", source).is_some_and(|class| imports.contains(class)) => value.start_byte(),
+            "new_expression"
+                if field_text(value, "constructor", source)
+                    .is_some_and(|class| imports.contains(class)) =>
+            {
+                value.start_byte()
+            }
             "identifier" => match clients.get(text(value, source)) {
                 Some(&identity) => identity,
                 None => continue,
@@ -56,41 +62,71 @@ fn const_declarations<'t>(item: Node<'t>, source: &str) -> Vec<(Node<'t>, Node<'
     } else {
         Some(item)
     };
-    declaration.into_iter()
-        .filter(|node| node.kind() == "lexical_declaration" && field_text(*node, "kind", source) == Some("const"))
+    declaration
+        .into_iter()
+        .filter(|node| {
+            node.kind() == "lexical_declaration"
+                && field_text(*node, "kind", source) == Some("const")
+        })
         .flat_map(children)
-        .filter_map(|node| Some((
-            node.child_by_field_name("name").filter(|name| name.kind() == "identifier")?,
-            node.child_by_field_name("value")?,
-        )))
+        .filter_map(|node| {
+            Some((
+                node.child_by_field_name("name")
+                    .filter(|name| name.kind() == "identifier")?,
+                node.child_by_field_name("value")?,
+            ))
+        })
         .collect()
 }
 
-fn writes(path: &str, source: &str, file: Node<'_>, clients: &HashMap<&str, usize>) -> Vec<AgentFinding> {
+fn writes(
+    path: &str,
+    source: &str,
+    file: Node<'_>,
+    clients: &HashMap<&str, usize>,
+) -> Vec<AgentFinding> {
     let transactions = descendants(file).filter_map(|node| transaction(node, source, clients));
-    transactions.flat_map(|(acquire, body, identity)| {
-        descendants(body).filter_map(move |node| {
-            if write_receiver(node, source).and_then(|receiver| clients.get(receiver)) != Some(&identity) {
-                return None;
-            }
-            if std::iter::successors(node.parent(), |parent| parent.parent())
-                .take_while(|parent| *parent != body).any(is_function)
-            {
-                return None;
-            }
-            Some(RULE.finding(location(path, node, source), vec![location(path, acquire, source)]))
+    transactions
+        .flat_map(|(acquire, body, identity)| {
+            descendants(body).filter_map(move |node| {
+                if write_receiver(node, source).and_then(|receiver| clients.get(receiver))
+                    != Some(&identity)
+                {
+                    return None;
+                }
+                if std::iter::successors(node.parent(), |parent| parent.parent())
+                    .take_while(|parent| *parent != body)
+                    .any(is_function)
+                {
+                    return None;
+                }
+                Some(RULE.finding(
+                    location(path, node, source),
+                    vec![location(path, acquire, source)],
+                ))
+            })
         })
-    }).collect()
+        .collect()
 }
 
-fn transaction<'t>(node: Node<'t>, source: &str, clients: &HashMap<&str, usize>) -> Option<(Node<'t>, Node<'t>, usize)> {
+fn transaction<'t>(
+    node: Node<'t>,
+    source: &str,
+    clients: &HashMap<&str, usize>,
+) -> Option<(Node<'t>, Node<'t>, usize)> {
     let function = member_call(node)?;
     if field_text(function, "property", source) != Some("$transaction") {
         return None;
     }
     let identity = *clients.get(field_text(function, "object", source)?)?;
     let callback = first_argument(node)?;
-    is_function(callback).then(|| (node, callback.child_by_field_name("body").unwrap_or(callback), identity))
+    is_function(callback).then(|| {
+        (
+            node,
+            callback.child_by_field_name("body").unwrap_or(callback),
+            identity,
+        )
+    })
 }
 
 fn write_receiver<'s>(node: Node<'_>, source: &'s str) -> Option<&'s str> {
@@ -101,7 +137,18 @@ fn write_receiver<'s>(node: Node<'_>, source: &'s str) -> Option<&'s str> {
         return Some(text(object, source));
     }
     if object.kind() != "member_expression"
-        || !matches!(method, "create" | "createMany" | "createManyAndReturn" | "update" | "updateMany" | "updateManyAndReturn" | "upsert" | "delete" | "deleteMany")
+        || !matches!(
+            method,
+            "create"
+                | "createMany"
+                | "createManyAndReturn"
+                | "update"
+                | "updateMany"
+                | "updateManyAndReturn"
+                | "upsert"
+                | "delete"
+                | "deleteMany"
+        )
     {
         return None;
     }

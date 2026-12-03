@@ -1,0 +1,67 @@
+id: php-openssl-cbc-literal-iv
+language: Php
+category: security
+severity: error
+message: This AES-CBC encryption call supplies a fixed initialization vector.
+metadata:
+  cwe: [CWE-329]
+  subcategory: [crypto.weak]
+  references:
+    - https://www.php.net/manual/en/function.openssl-encrypt.php
+    - https://csrc.nist.gov/pubs/sp/800/38/a/final
+note: Generate a fresh unpredictable IV of the required length for each encryption and store or transmit it with the ciphertext.
+rule:
+  all:
+    - kind: function_call_expression
+    - any:
+        - has:
+            field: function
+            kind: qualified_name
+            regex: '^(?i:\\openssl_encrypt)$'
+        - all:
+            - has:
+                field: function
+                kind: name
+                regex: '^(?i:openssl_encrypt)$'
+            - not:
+                inside:
+                  kind: program
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    any:
+                      - kind: namespace_definition
+                      - all:
+                          - kind: function_definition
+                          - has:
+                              field: name
+                              regex: '^(?i:openssl_encrypt)$'
+                      - all:
+                          - kind: namespace_use_declaration
+                          - regex: '(?is)^use\b.*\bfunction\b.*\bopenssl_encrypt\b'
+    - has:
+        field: arguments
+        all:
+          - not:
+              has:
+                any:
+                  - kind: variadic_placeholder
+                  - all:
+                      - kind: argument
+                      - any:
+                          - has: {field: name, kind: name}
+                          - has: {kind: variadic_unpacking}
+          - has:
+              kind: argument
+              nthChild:
+                position: 2
+                ofRule: {kind: argument}
+              regex: >-
+                ^(?i:"aes-(?:128|192|256)-cbc"|'aes-(?:128|192|256)-cbc')$
+          - has:
+              kind: argument
+              nthChild:
+                position: 5
+                ofRule: {kind: argument}
+              regex: >-
+                ^(?:"(?:[^"\\$]|\\.)*"|'(?:[^'\\]|\\.)*')$

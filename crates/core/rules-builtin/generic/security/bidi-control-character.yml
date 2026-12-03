@@ -1,0 +1,15 @@
+id: bidi-control-character
+kind: native
+language: Generic
+category: security
+severity: high
+title: Unicode bidirectional control character in source
+message: Bidirectional embedding, override, and isolate controls can obscure the order of source text during review.
+note: Remove stray controls. For an intentional literal in source code, use an explicit language escape where available and verify the rendered result.
+enabledBy: Built-in scan of changed UTF-8 text files
+metadata:
+  cwe: ["CWE-451"]
+  subcategory: ["source.integrity"]
+  references:
+    - https://www.unicode.org/reports/tr9/
+    - https://nvd.nist.gov/vuln/detail/CVE-2021-42574

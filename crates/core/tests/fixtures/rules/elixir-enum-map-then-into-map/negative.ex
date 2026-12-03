@@ -1,0 +1,1 @@
+Enum.into(items, %{}, mapper)

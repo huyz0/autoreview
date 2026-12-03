@@ -26,9 +26,15 @@ pub mod tier4;
 
 use std::path::{Path, PathBuf};
 
-pub use model::{AccessRef, CallChain, ForeignAccessRef, HelperAccess, HelperLocation, MethodDecl, NamedSlot, SymbolIndex, TypeDecl};
 pub use extract::java::JavaClass;
-pub use queries::{find_data_clumps, find_feature_envy, find_message_chains, find_refused_bequest, ChainFinding, ClumpMember, ClumpScope, DataClumpFinding, FeatureEnvyFinding, RefusedBequestFinding};
+pub use model::{
+    AccessRef, CallChain, ForeignAccessRef, HelperAccess, HelperLocation, MethodDecl, NamedSlot,
+    SymbolIndex, TypeDecl,
+};
+pub use queries::{
+    find_data_clumps, find_feature_envy, find_message_chains, find_refused_bequest, ChainFinding,
+    ClumpMember, ClumpScope, DataClumpFinding, FeatureEnvyFinding, RefusedBequestFinding,
+};
 pub use tier4::{confirm_feature_envy, run_tier4_go, Tier4Access, Tier4Verdict};
 
 /// Same skip-list as `autoreview-archgraph`'s own whole-repo walk — this
@@ -36,7 +42,15 @@ pub use tier4::{confirm_feature_envy, run_tier4_go, Tier4Access, Tier4Verdict};
 /// standalone library per its own module docs), so the list is duplicated
 /// rather than shared, same as `architecture.rs`'s own documented
 /// duplication of import-extraction logic vs archgraph's.
-const SKIP_DIRS: &[&str] = &[".git", "vendor", "node_modules", "testdata", "target", "build", "dist"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    "vendor",
+    "node_modules",
+    "testdata",
+    "target",
+    "build",
+    "dist",
+];
 
 /// A single pathological generated file (a vendored parser, a huge fixture)
 /// shouldn't blow up index-build time — skipped, not truncated, since a
@@ -44,7 +58,9 @@ const SKIP_DIRS: &[&str] = &[".git", "vendor", "node_modules", "testdata", "targ
 const MAX_FILE_BYTES: u64 = 1_000_000;
 
 fn walk_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -56,7 +72,18 @@ fn walk_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
         } else {
             let is_relevant = matches!(
                 path.extension().and_then(|e| e.to_str()),
-                Some("go") | Some("java") | Some("kt") | Some("kts") | Some("ts") | Some("mts") | Some("cts") | Some("tsx") | Some("js") | Some("jsx") | Some("mjs") | Some("cjs")
+                Some("go")
+                    | Some("java")
+                    | Some("kt")
+                    | Some("kts")
+                    | Some("ts")
+                    | Some("mts")
+                    | Some("cts")
+                    | Some("tsx")
+                    | Some("js")
+                    | Some("jsx")
+                    | Some("mjs")
+                    | Some("cjs")
             );
             if is_relevant {
                 out.push(path);
@@ -80,20 +107,28 @@ pub fn build_index(repo_root: &Path) -> SymbolIndex {
     let mut types = Vec::new();
     let mut go_packages = extract::go::GoPackageIndex::default();
     for file in &files {
-        let Ok(metadata) = std::fs::metadata(file) else { continue };
+        let Ok(metadata) = std::fs::metadata(file) else {
+            continue;
+        };
         if metadata.len() > MAX_FILE_BYTES {
             continue;
         }
-        let Ok(content) = std::fs::read_to_string(file) else { continue };
+        let Ok(content) = std::fs::read_to_string(file) else {
+            continue;
+        };
         // TypeDecl.file must be repo-relative — callers (the diff-scoped
         // mapping layer in autoreview-core) compare it against
         // git-diff-relative changed-file paths.
         let rel_file = file.strip_prefix(repo_root).unwrap_or(file);
-        let Some((extension, tree)) = extract::parse_file(rel_file, &content) else { continue };
+        let Some((extension, tree)) = extract::parse_file(rel_file, &content) else {
+            continue;
+        };
         if extension == "go" {
             go_packages.add_file(tree.root_node(), content.as_bytes(), rel_file, &mut types);
         } else {
-            types.extend(extract::extract_parsed_file(rel_file, &content, extension, &tree));
+            types.extend(extract::extract_parsed_file(
+                rel_file, &content, extension, &tree,
+            ));
         }
     }
 
@@ -114,8 +149,16 @@ mod tests {
     #[test]
     fn build_index_finds_types_across_both_languages_whole_repo() {
         let dir = tempfile::tempdir().unwrap();
-        write_file(dir.path(), "internal/a/widget.go", "package a\n\ntype Widget struct {\n\tX int\n}\n");
-        write_file(dir.path(), "src/Customer.java", "class Customer {\n    int balance;\n}\n");
+        write_file(
+            dir.path(),
+            "internal/a/widget.go",
+            "package a\n\ntype Widget struct {\n\tX int\n}\n",
+        );
+        write_file(
+            dir.path(),
+            "src/Customer.java",
+            "class Customer {\n    int balance;\n}\n",
+        );
         let index = build_index(dir.path());
         assert!(index.find_type("Widget").is_some());
         assert!(index.find_type("Customer").is_some());
@@ -124,19 +167,63 @@ mod tests {
     #[test]
     fn go_receiver_attachment_requires_a_unique_visible_package_struct() {
         let dir = tempfile::tempdir().unwrap();
-        write_file(dir.path(), "one/owner.go", "package same\ntype Owner[T any] struct { Field T }\n");
-        write_file(dir.path(), "one/method.go", "package same\nfunc (o *Owner[T]) Get() T { return o.Field }\n");
-        write_file(dir.path(), "one/foreign_test.go", "package same_test\ntype TestOwner struct{}\n");
-        write_file(dir.path(), "one/test_owner.go", "package same\nfunc (TestOwner) Foreign() {}\n");
-        write_file(dir.path(), "one/test_only_test.go", "package same\ntype TestOnly struct{}\nfunc (TestOnly) VisibleInTests() {}\n");
-        write_file(dir.path(), "one/test_only.go", "package same\nfunc (TestOnly) HiddenFromProduction() {}\n");
-        write_file(dir.path(), "two/owner.go", "package same\ntype Owner[T any] struct{}\n");
-        write_file(dir.path(), "one/ambiguous_linux.go", "package same\ntype Ambiguous struct{}\n");
-        write_file(dir.path(), "one/ambiguous_windows.go", "package same\ntype Ambiguous struct{}\n");
-        write_file(dir.path(), "one/ambiguous_method.go", "package same\nfunc (Ambiguous) Handle() {}\n");
+        write_file(
+            dir.path(),
+            "one/owner.go",
+            "package same\ntype Owner[T any] struct { Field T }\n",
+        );
+        write_file(
+            dir.path(),
+            "one/method.go",
+            "package same\nfunc (o *Owner[T]) Get() T { return o.Field }\n",
+        );
+        write_file(
+            dir.path(),
+            "one/foreign_test.go",
+            "package same_test\ntype TestOwner struct{}\n",
+        );
+        write_file(
+            dir.path(),
+            "one/test_owner.go",
+            "package same\nfunc (TestOwner) Foreign() {}\n",
+        );
+        write_file(
+            dir.path(),
+            "one/test_only_test.go",
+            "package same\ntype TestOnly struct{}\nfunc (TestOnly) VisibleInTests() {}\n",
+        );
+        write_file(
+            dir.path(),
+            "one/test_only.go",
+            "package same\nfunc (TestOnly) HiddenFromProduction() {}\n",
+        );
+        write_file(
+            dir.path(),
+            "two/owner.go",
+            "package same\ntype Owner[T any] struct{}\n",
+        );
+        write_file(
+            dir.path(),
+            "one/ambiguous_linux.go",
+            "package same\ntype Ambiguous struct{}\n",
+        );
+        write_file(
+            dir.path(),
+            "one/ambiguous_windows.go",
+            "package same\ntype Ambiguous struct{}\n",
+        );
+        write_file(
+            dir.path(),
+            "one/ambiguous_method.go",
+            "package same\nfunc (Ambiguous) Handle() {}\n",
+        );
 
         let index = build_index(dir.path());
-        let owner = index.types.iter().find(|ty| ty.file == Path::new("one/owner.go")).unwrap();
+        let owner = index
+            .types
+            .iter()
+            .find(|ty| ty.file == Path::new("one/owner.go"))
+            .unwrap();
         assert_eq!(owner.methods.len(), 1);
         assert_eq!(owner.methods[0].file, Path::new("one/method.go"));
         assert_eq!(owner.methods[0].own_field_accesses[0].field_name, "Field");
@@ -148,8 +235,16 @@ mod tests {
     #[test]
     fn build_index_finds_typescript_and_javascript_types_whole_repo() {
         let dir = tempfile::tempdir().unwrap();
-        write_file(dir.path(), "src/Widget.ts", "class Widget {\n    x: number = 0;\n}\n");
-        write_file(dir.path(), "src/Customer.js", "class Customer {\n    constructor() {\n        this.balance = 0;\n    }\n}\n");
+        write_file(
+            dir.path(),
+            "src/Widget.ts",
+            "class Widget {\n    x: number = 0;\n}\n",
+        );
+        write_file(
+            dir.path(),
+            "src/Customer.js",
+            "class Customer {\n    constructor() {\n        this.balance = 0;\n    }\n}\n",
+        );
         let index = build_index(dir.path());
         assert!(index.find_type("Widget").is_some());
         assert!(index.find_type("Customer").is_some());
@@ -158,9 +253,21 @@ mod tests {
     #[test]
     fn build_index_skips_vendor_and_git_directories() {
         let dir = tempfile::tempdir().unwrap();
-        write_file(dir.path(), "vendor/thing/widget.go", "package thing\n\ntype Vendored struct{}\n");
-        write_file(dir.path(), ".git/hooks/widget.go", "package hooks\n\ntype Hidden struct{}\n");
-        write_file(dir.path(), "real/widget.go", "package real\n\ntype Real struct{}\n");
+        write_file(
+            dir.path(),
+            "vendor/thing/widget.go",
+            "package thing\n\ntype Vendored struct{}\n",
+        );
+        write_file(
+            dir.path(),
+            ".git/hooks/widget.go",
+            "package hooks\n\ntype Hidden struct{}\n",
+        );
+        write_file(
+            dir.path(),
+            "real/widget.go",
+            "package real\n\ntype Real struct{}\n",
+        );
         let index = build_index(dir.path());
         assert!(index.find_type("Vendored").is_none());
         assert!(index.find_type("Hidden").is_none());
@@ -185,7 +292,11 @@ mod tests {
     #[test]
     fn type_decl_file_paths_are_repo_relative_not_absolute() {
         let dir = tempfile::tempdir().unwrap();
-        write_file(dir.path(), "internal/a/widget.go", "package a\n\ntype Widget struct {\n\tX int\n}\n");
+        write_file(
+            dir.path(),
+            "internal/a/widget.go",
+            "package a\n\ntype Widget struct {\n\tX int\n}\n",
+        );
         let index = build_index(dir.path());
         let widget = index.find_type("Widget").unwrap();
         assert_eq!(widget.file, Path::new("internal/a/widget.go"));

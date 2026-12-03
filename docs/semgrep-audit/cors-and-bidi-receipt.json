@@ -1,0 +1,35 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "cli_sha256": "d72495be25821e5a62bd1624aa1da41d9abf469a2545012a2303aa11e7c2f5e6",
+  "fixture_commit": "b60d99b9c6d1db82864846005cc163bfee224c26",
+  "exact_rule_lines": {
+    "python/fastapi/security/wildcard-cors.py": {
+      "python-asgi-cors-wildcard-origins": [
+        12,
+        21
+      ]
+    },
+    "generic/unicode/security/bidi.py": {
+      "bidi-control-character": [
+        43,
+        43,
+        43,
+        43,
+        43,
+        43
+      ]
+    },
+    "controls/starlette_policy.py": {
+      "python-asgi-cors-wildcard-origins": [
+        5
+      ]
+    },
+    "controls/directional_marks.txt": {}
+  },
+  "catalog_entries": {
+    "bidi-control-character": "native",
+    "python-asgi-cors-wildcard-origins": "framework"
+  },
+  "coverage_issues": 0
+}

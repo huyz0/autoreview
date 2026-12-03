@@ -218,23 +218,36 @@ pub(super) struct SummaryCaches<'a> {
     pub(super) parse: &'a ParseCache,
     pub(super) persistent: &'a PersistentSummaryCache,
     pub(super) java_kotlin_packages: OnceCell<JvmPackageIndex>,
-    pub(super) summary_issues: RefCell<std::collections::BTreeSet<autoreview_schema::AnalysisCoverageIssue>>,
+    pub(super) summary_issues:
+        RefCell<std::collections::BTreeSet<autoreview_schema::AnalysisCoverageIssue>>,
     pub(super) entries: std::collections::BTreeSet<PathBuf>,
 }
 
 impl SummaryCaches<'_> {
     pub(super) fn jvm_index(&self, root: &Path) -> &JvmPackageIndex {
-        self.java_kotlin_packages.get_or_init(|| super::jvm_index::build(root))
+        self.java_kotlin_packages
+            .get_or_init(|| super::jvm_index::build(root))
     }
 
     pub(super) fn report_summary_issue(&self, path: &Path, rule: &str, reason: &str, detail: &str) {
-        if self.entries.contains(path) { return; }
-        let relative = path.strip_prefix(&self.persistent.source_root).ok()
+        if self.entries.contains(path) {
+            return;
+        }
+        let relative = path
+            .strip_prefix(&self.persistent.source_root)
+            .ok()
             .map(|path| path.to_string_lossy().replace('\\', "/"));
-        self.summary_issues.borrow_mut().insert(autoreview_schema::AnalysisCoverageIssue {
-            analyzer: "dataflow".into(), reason: reason.into(), scope: "dependency".into(),
-            path: relative, line: None, rule: Some(rule.into()), detail: detail.into(),
-        });
+        self.summary_issues
+            .borrow_mut()
+            .insert(autoreview_schema::AnalysisCoverageIssue {
+                analyzer: "dataflow".into(),
+                reason: reason.into(),
+                scope: "dependency".into(),
+                path: relative,
+                line: None,
+                rule: Some(rule.into()),
+                detail: detail.into(),
+            });
     }
 
     pub(super) fn report_entry_package_issue(&self, path: &str, rule: &str) {

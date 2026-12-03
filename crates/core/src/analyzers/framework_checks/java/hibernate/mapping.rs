@@ -51,7 +51,6 @@ pub(in crate::analyzers::framework_checks::java) fn index(root: &Path) -> Entiti
     entities
 }
 
-
 fn entity(java: &Java<'_>, declaration: Node<'_>) -> Option<(String, Entity)> {
     if declaration.kind() != "class_declaration" {
         return None;

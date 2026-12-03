@@ -1,0 +1,34 @@
+id: ruby-rails-render-inline-request-input
+language: Ruby
+category: security
+severity: error
+message: Request data becomes the source of an inline Rails template. Use a fixed template and pass request values as template data.
+metadata:
+  cwe: [CWE-1336]
+  confidence: HIGH
+  references:
+    - https://guides.rubyonrails.org/layouts_and_rendering.html#using-render-with-inline
+rule:
+  all:
+    - any:
+        - pattern: 'render inline: $TEMPLATE'
+        - pattern: 'render inline: $TEMPLATE, $$$OPTIONS'
+    - inside:
+        kind: class
+        has:
+          kind: superclass
+          regex: '^<\s*(?:::)?(?:ActionController::Base|(?:\w+::)*ApplicationController)$'
+        stopBy: end
+constraints:
+  TEMPLATE:
+    any:
+      - pattern: params[$KEY]
+      - pattern: params.fetch($$$ARGS)
+      - has:
+          stopBy: end
+          any:
+            - pattern: params[$KEY]
+            - pattern: params.fetch($$$ARGS)
+note: >-
+  For a dynamic greeting, render a checked-in template and pass the name through
+  locals. Avoid constructing template source from request fields.

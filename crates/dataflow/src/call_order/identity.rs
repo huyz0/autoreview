@@ -22,7 +22,10 @@ pub(super) struct Entry {
 
 impl Entry {
     pub(super) fn handle(collection: IdentityOperand) -> Self {
-        Self { collection, key: None }
+        Self {
+            collection,
+            key: None,
+        }
     }
 
     pub(super) fn display_collection(&self) -> String {
@@ -32,7 +35,9 @@ impl Entry {
     }
 
     pub(super) fn display_key(&self) -> String {
-        let Some(key) = &self.key else { return String::new() };
+        let Some(key) = &self.key else {
+            return String::new();
+        };
         match key {
             IdentityOperand::Binding(name)
             | IdentityOperand::Integer(name)
@@ -89,15 +94,26 @@ impl<'src> Syntax<'src> {
             if node.kind() == "type_parameter" {
                 syntax.record_type_parameters(node, source);
             }
-            if matches!(node.kind(), "struct_item" | "enum_item" | "type_item" | "trait_item") {
-                if let Some(name) = node.child_by_field_name("name").and_then(|name| name.utf8_text(source).ok()) {
+            if matches!(
+                node.kind(),
+                "struct_item" | "enum_item" | "type_item" | "trait_item"
+            ) {
+                if let Some(name) = node
+                    .child_by_field_name("name")
+                    .and_then(|name| name.utf8_text(source).ok())
+                {
                     syntax.type_parameters.insert(name);
                 }
             }
             if let Some(name) = local_callable(node, function, source) {
                 syntax.local_callables.insert(name);
             }
-            syntax.bindings.visit(node, source, writes.contains(&node.start_byte()), track_local_scopes);
+            syntax.bindings.visit(
+                node,
+                source,
+                writes.contains(&node.start_byte()),
+                track_local_scopes,
+            );
             nodes.extend(children(node));
         }
         syntax.bindings.record_borrowed_writes();
@@ -108,10 +124,15 @@ impl<'src> Syntax<'src> {
         let mut pending = vec![root];
         while let Some(node) = pending.pop() {
             if node.kind() == "type_parameter" {
-                if let Some(name) = node.child_by_field_name("name").and_then(|name| name.utf8_text(source).ok()) {
+                if let Some(name) = node
+                    .child_by_field_name("name")
+                    .and_then(|name| name.utf8_text(source).ok())
+                {
                     self.type_parameters.insert(name);
                 }
-            } else { pending.extend(children(node)); }
+            } else {
+                pending.extend(children(node));
+            }
         }
     }
 
@@ -151,17 +172,23 @@ impl<'src> Syntax<'src> {
         if !self.bindings.can_read(name) {
             return None;
         }
-        values
-            .get(name)
-            .cloned()
-            .unwrap_or_else(|| self.bindings.resolve(name, start).map(|value| self.scope_identity(value)))
+        values.get(name).cloned().unwrap_or_else(|| {
+            self.bindings
+                .resolve(name, start)
+                .map(|value| self.scope_identity(value))
+        })
     }
 
     pub(super) fn taken_name(&self, name: &str) -> bool {
         self.bindings.names().any(|binding| binding == name)
     }
 
-    pub(super) fn local_result_binding(&self, name: &str, start: usize, defining: bool) -> Option<usize> {
+    pub(super) fn local_result_binding(
+        &self,
+        name: &str,
+        start: usize,
+        defining: bool,
+    ) -> Option<usize> {
         self.bindings.local_value(name, start, defining)
     }
 
@@ -216,7 +243,9 @@ impl<'src> Syntax<'src> {
     }
 
     pub(super) fn first_call(&self, predicate: impl Fn(usize, &str) -> bool) -> Option<usize> {
-        self.calls.iter().find_map(|(start, name)| predicate(*start, name).then_some(*start))
+        self.calls
+            .iter()
+            .find_map(|(start, name)| predicate(*start, name).then_some(*start))
     }
 
     pub(super) fn has_registration(&self, candidates: &[NamePattern]) -> bool {
@@ -234,10 +263,15 @@ impl<'src> Syntax<'src> {
         self.unmodeled_cleanup(cleanup, modeled).is_none()
     }
 
-    pub(super) fn unmodeled_cleanup(&self, cleanup: &[NamePattern], modeled: &HashSet<usize>) -> Option<usize> {
+    pub(super) fn unmodeled_cleanup(
+        &self,
+        cleanup: &[NamePattern],
+        modeled: &HashSet<usize>,
+    ) -> Option<usize> {
         let values = Values::new();
         self.calls.iter().find_map(|(start, name)| {
-            (!modeled.contains(start) && self.may_match_cleanup(cleanup, name, *start, &values)).then_some(*start)
+            (!modeled.contains(start) && self.may_match_cleanup(cleanup, name, *start, &values))
+                .then_some(*start)
         })
     }
 
@@ -269,13 +303,20 @@ impl<'src> Syntax<'src> {
         values: &Values,
     ) -> Option<Entry> {
         let collection = match selector.collection {
-            CollectionSelector::Receiver => self.resolve(values, site.receiver.as_deref()?, site.start)?,
-            CollectionSelector::Argument(index) => self.value(values, site.arguments.get(index)?.as_ref()?, site.start)?,
+            CollectionSelector::Receiver => {
+                self.resolve(values, site.receiver.as_deref()?, site.start)?
+            }
+            CollectionSelector::Argument(index) => {
+                self.value(values, site.arguments.get(index)?.as_ref()?, site.start)?
+            }
         };
         binding_name(&collection)?;
         let key = site.arguments.get(selector.key_argument)?.as_ref()?;
         let key = self.value(values, key, site.start)?;
-        Some(Entry { collection, key: Some(key) })
+        Some(Entry {
+            collection,
+            key: Some(key),
+        })
     }
 
     pub(super) fn value(
@@ -291,7 +332,11 @@ impl<'src> Syntax<'src> {
     }
 }
 
-fn local_callable<'src>(node: Node<'_>, function: Node<'_>, source: &'src [u8]) -> Option<&'src str> {
+fn local_callable<'src>(
+    node: Node<'_>,
+    function: Node<'_>,
+    source: &'src [u8],
+) -> Option<&'src str> {
     if node == function || !matches!(node.kind(), "function_item" | "function_declaration") {
         return None;
     }
@@ -334,19 +379,21 @@ fn unsupported_flow(node: Node<'_>, source: &[u8]) -> bool {
     if node.kind() == "try_statement" {
         return !keyed_flow::supports_try(node);
     }
-    (node.kind() == "match_expression" && !crate::lower::rust::supports_match_with_source(node, source))
-        || (node.kind() == "expression_switch_statement" && !keyed_flow::supports_go_switch(node)) || matches!(
-        node.kind(),
-        "try_with_resources_statement"
-            | "labeled_statement"
-            | "switch_statement"
-            | "switch_expression"
-            | "type_switch_statement"
-            | "select_statement"
-            | "when_expression"
-            | "goto_statement"
-            | "go_statement"
-    )
+    (node.kind() == "match_expression"
+        && !crate::lower::rust::supports_match_with_source(node, source))
+        || (node.kind() == "expression_switch_statement" && !keyed_flow::supports_go_switch(node))
+        || matches!(
+            node.kind(),
+            "try_with_resources_statement"
+                | "labeled_statement"
+                | "switch_statement"
+                | "switch_expression"
+                | "type_switch_statement"
+                | "select_statement"
+                | "when_expression"
+                | "goto_statement"
+                | "go_statement"
+        )
 }
 
 fn unsupported_jump(node: Node<'_>, source: &[u8]) -> bool {

@@ -3,8 +3,8 @@
 //! analysis rather than guessing about helper or guard behavior.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-mod guards;
 mod go_guard;
+mod guards;
 mod helper_coverage;
 mod parameters;
 
@@ -150,12 +150,24 @@ fn observed_before_branch(
         super::effects::evaluation(syntax.0, range)
             .is_some_and(|value| !has_conditional(value, syntax.1, true))
     });
-    straight_line(body, cfg, syntax, node, ignore_initial_hidden, |current, effects, hidden| {
-        if hidden {
-            return Some(go_guard::observes((cfg, plan, syntax, current), effects, origin, &mut state));
-        }
-        observe_straight_line(effects, origin, &mut state)
-    })
+    straight_line(
+        body,
+        cfg,
+        syntax,
+        node,
+        ignore_initial_hidden,
+        |current, effects, hidden| {
+            if hidden {
+                return Some(go_guard::observes(
+                    (cfg, plan, syntax, current),
+                    effects,
+                    origin,
+                    &mut state,
+                ));
+            }
+            observe_straight_line(effects, origin, &mut state)
+        },
+    )
 }
 
 fn observe_straight_line(effects: &[Effect], origin: &Origin, state: &mut State) -> Option<bool> {
@@ -178,7 +190,9 @@ fn has_conditional(node: Node<'_>, source: &[u8], skip_go_literals: bool) -> boo
     while let Some(node) = pending.pop() {
         // A callback used to compute the result runs before the result exists.
         // This exception is only used for the node creating that result.
-        if skip_go_literals && node.kind() == "func_literal" { continue; }
+        if skip_go_literals && node.kind() == "func_literal" {
+            continue;
+        }
         if matches!(
             node.kind(),
             "ternary_expression"

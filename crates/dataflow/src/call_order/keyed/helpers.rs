@@ -127,9 +127,7 @@ impl<'graph> Engine<'_, '_, '_, 'graph> {
         let arguments = site
             .arguments
             .iter()
-            .map(|value| {
-                state.operand(plan, value.as_ref()?, site.start)
-            })
+            .map(|value| state.operand(plan, value.as_ref()?, site.start))
             .collect();
         Some((index, self.program.frames[index].bind(arguments)))
     }

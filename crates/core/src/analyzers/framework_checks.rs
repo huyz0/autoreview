@@ -1,27 +1,70 @@
+mod angular_sanitizer;
+mod angularjs_sce;
+mod react_jwt_route;
+mod react_href;
+mod mustache;
+mod nestjs_cors;
+mod aws_cdk;
+mod c_checks;
+mod csharp_checks;
+mod claude_settings;
 mod discarded_strings;
+mod elixir_checks;
 mod fetch;
 mod go_cancel;
+mod gradle_kotlin;
+mod grpc_target;
 mod java;
 mod jest;
+mod json_config;
+mod jquery_markup;
+mod mcp_config;
+pub(super) mod kotlin_syntax;
 mod node_security;
 mod node_tls;
-mod request_sinks;
-pub(super) mod route_policy;
+mod node_zlib;
 pub(super) mod outbox;
+mod php_laravel;
+mod php_cors;
+mod php_hash_loose;
+mod php_wordpress_nonce;
 mod prisma;
 mod promise_value;
+pub(super) mod python;
 mod rabbitmq;
+mod rails_config;
 mod react;
+mod request_sinks;
+pub(super) mod route_policy;
+mod ruby_http;
+mod ruby_digest_security;
+mod ruby_jwt;
+mod ruby_openssl;
+mod ruby_syntax;
+mod ruby_transport;
+mod scala_play_config;
 mod testing_library;
 pub(super) mod web;
+mod web_cleartext;
+mod web_evaluation;
+mod web_local_writes;
 mod web_markup;
+mod web_message_receive;
+mod web_navigation;
+mod web_postmessage;
+mod web_syntax;
 
+pub use go_cancel::run_go_tls_minimum_policy;
+pub(super) use go_cancel::GO_TLS_MINIMUM_POLICY;
+pub use java::run_nullability_regressions;
+pub(in crate::analyzers) use java::TrustCallbacks;
+pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
 pub use route_policy::run_express_route_policy;
-pub use java::run_nullability_regressions;
 
 use std::path::Path;
 
+use autoreview_langsupport::Language;
 use autoreview_schema::{
     AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
@@ -36,32 +79,182 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::TRACE_PARENT_RULE,
         &go_cancel::TRANSACTION_RULE,
         &go_cancel::HTTP_RULE,
+        &go_cancel::CLEARTEXT_SEND,
+        &go_cancel::CLEARTEXT_CONSTRUCTOR,
+        &go_cancel::REVERSE_PROXY_DIRECTOR_RULE,
+        &go_cancel::HTTP_REQUEST_DECOMPRESSION_RULE,
+        &go_cancel::FILESYSTEM_PATH_RULE,
+        &go_cancel::THIRD_PARTY_SEND,
+        &go_cancel::TEMPLATE_RULE,
+        &go_cancel::LITERAL_CONDITION,
+        &go_cancel::REPEATED_ELSE_IF,
+        &go_cancel::IDENTICAL_BRANCHES,
+        &go_cancel::NARROWING_RULE,
+        &go_cancel::LOOP_CLOSURE_RULE,
         &go_cancel::TLS_RULE,
+        &go_cancel::CIPHER_RULE,
+        &go_cancel::PROTOCOL_RULE,
+        &go_cancel::GRPC_TRANSPORT_RULE,
+        &go_cancel::DES_RULE,
+        &go_cancel::HASH_RULE,
+        &go_cancel::RC4_RULE,
+        &go_cancel::RSA_RULE,
         &go_cancel::RANGE_ASSERT_RULE,
         &java::SPRING_RULE,
         &java::HIBERNATE_RULE,
+        &java::SPEL_RULE,
+        &java::XML_FACTORY_RULE,
+        &java::LEGACY_PROTOCOLS_RULE,
+        &java::UNSAFE_RENEGOTIATION_RULE,
+        &java::APACHE_CLEARTEXT,
+        &java::APACHE_DEPRECATED,
+        &java::KOTLIN_APACHE_DEPRECATED,
+        &gradle_kotlin::RULE,
+        &java::APACHE_OLD_PROTOCOL,
+        &java::POSIX_PERMISSIONS_RULE,
+        &java::SQL_CONSTRUCTED,
+        &java::SQL_RUNTIME,
+        &java::JNDI_CONSTRUCTED_FILTER_RULE,
+        &java::MONGODB_NOSQLI_RULE,
+        &java::WEAK_HASH_RULE,
+        &java::DIGEST_HEX_RULE,
+        &java::NULL_CIPHER_RULE,
+        &java::KOTLIN_DIGEST_HEX,
+        &java::KOTLIN_NULL_CIPHER,
+        &java::KOTLIN_RSA_KEY_SIZE,
+        &java::KOTLIN_COMMONS_DIGEST,
+        &java::RSA_KEY_SIZE_RULE,
+        &java::BLOWFISH_KEY_SIZE_RULE,
+        &java::CIPHER_ECB_RULE,
+        &java::CIPHER_DEFAULT_AES_RULE,
+        &java::CIPHER_WEAK_RULE,
+        &java::DES_RULE,
+        &java::DESEDE_RULE,
+        &java::RSA_NO_PADDING_RULE,
+        &java::SSL_CONTEXT_OBSOLETE_RULE,
         &java::OTEL_RULE,
         &java::CONSTRUCTOR_RULE,
         &java::EXECUTOR_SHUTDOWN_RULE,
         &java::PAGINATION_RULE,
+        &java::SERVLET_COOKIE_HTTP_ONLY,
+        &java::SERVLET_COOKIE_SECURE,
         &java::NULLABILITY_REGRESSION_RULE,
+        &java::ASSIGNED_CONDITION_RULE,
+        &java::CONSTANT_CONDITION_RULE,
         &jest::RULE,
         &testing_library::USER_EVENT_RULE,
         &testing_library::WAIT_FOR_RULE,
         &node_tls::RULE,
+        &web::grpc::RULE,
         &node_tls::JAVASCRIPT_RULE,
         &node_tls::TYPESCRIPT_RULE,
         &react::INTERVAL_RULE,
         &react::LISTENER_RULE,
+        &react::STATE_NOOP_RULE,
+        &react::PROP_SNAPSHOT_RULE,
+        &react::migration::FIND_DOM_NODE,
+        &react::migration::CLASS_LIFECYCLE,
+        &react::migration::STYLED_DURING_RENDER,
         &prisma::RULE,
         &rabbitmq::RULE,
         &go_cancel::JWT_RULE,
+        &go_cancel::JWT_PARSE_UNVERIFIED_RULE,
         &go_cancel::ARCHIVE_RULE,
+        &go_cancel::PPROF_RULE,
+        &go_cancel::LIBXML2_ENTITY_SUBSTITUTION,
+        &go_cancel::TELNET_CLEARTEXT,
+        &go_cancel::FTP_CLEARTEXT,
+        &go_cancel::SQL_FORMAT_RULE,
+        &go_cancel::SSH_RULE,
+        &go_cancel::TEMP_RULE,
+        &go_cancel::COOKIE_RULE,
+        &go_cancel::GORILLA_RULE,
+        &web_cleartext::RULE,
+        &web_cleartext::NODE_HTTP_RULE,
+        &web_cleartext::GOT_RULE,
+        &web_cleartext::NODE_REST_CLIENT_RULE,
+        &web_cleartext::NODE_FTP_RULE,
+        &web_cleartext::NODE_TELNET_RULE,
+        &web_cleartext::WEBSOCKET_RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
-    ].into_iter().chain(fetch::RULES).chain(discarded_strings::RULES)
-        .chain(promise_value::RULES).chain(node_security::RULES.iter().copied())
-        .chain(request_sinks::RULES.iter().copied())
+        &jquery_markup::RULE,
+        &web_markup::REACT_MARKDOWN_RULE,
+        &web_postmessage::RULE,
+        &web_message_receive::RULE,
+        &web_navigation::RULE,
+        &web_evaluation::RULE,
+        &web_local_writes::RULE,
+        &web_syntax::DEBUGGER,
+        &web_syntax::IDENTICAL_TERNARY,
+        &web_syntax::WRITES_UNDEFINED,
+        &node_zlib::RULE,
+        &node_tls::server::RULE,
+        &node_tls::sequelize::CERTIFICATE,
+        &node_tls::sequelize::MINIMUM,
+        &angularjs_sce::DISABLED,
+        &angularjs_sce::RESOURCE,
+        &mustache::RULE,
+        &php_laravel::SESSION_HTTP_ONLY,
+        &php_cors::WILDCARD_ORIGIN,
+        &php_hash_loose::LOOSE_HASH_EQUALITY,
+        &php_wordpress_nonce::DISCARDED_NONCE_CHECK,
+        &mcp_config::RULE,
+        &claude_settings::AUTO_APPROVAL,
+        &claude_settings::WEAKER_SANDBOX,
+        &csharp_checks::DOUBLE_EPSILON,
+        &csharp_checks::INTERPOLATED_MESSAGE,
+        &csharp_checks::INFINITE_TIMEOUT,
+        &csharp_checks::OBSOLETE_X509_PRIVATE_KEY,
+        &csharp_checks::X509_SUBJECT_ONLY,
+        &elixir_checks::REQUEST_ATOM,
+        &scala_play_config::CSRF_HEADERS_BYPASS,
+        &scala_play_config::SESSION_COOKIE_SECURE_DISABLED,
+    ]
+    .into_iter()
+    .chain(fetch::RULES)
+    .chain([&angular_sanitizer::RULE])
+    .chain([&nestjs_cors::RULE])
+    .chain([&nestjs_cors::REGEX_RULE])
+    .chain([&react_jwt_route::RULE])
+    .chain([&react_href::RULE])
+    .chain(aws_cdk::RULES)
+    .chain(csharp_checks::CRYPTO_RULES)
+    .chain(csharp_checks::DESERIALIZATION_RULES)
+    .chain(csharp_checks::IDENTITY_MODEL_RULES)
+    .chain(csharp_checks::HOSTING_RULES)
+    .chain(csharp_checks::INTEROP_RULES)
+    .chain(csharp_checks::XML_RULES)
+    .chain(discarded_strings::RULES)
+    .chain(promise_value::RULES)
+    .chain(node_security::RULES.iter().copied())
+    .chain(rails_config::RULES)
+    .chain(java::JDK_TRANSPORT_RULES)
+    .chain(java::JVM_PLAIN_SOCKET_RULES)
+    .chain(java::COMMONS_NET_RULES)
+    .chain([&java::SPRING_RESTTEMPLATE_RULE])
+    .chain(java::AUTH0_JWT_RULES)
+    .chain(java::JJWT_RULES)
+    .chain([&java::REGEX_PARAMETER_RULE])
+    .chain(java::EXPRESSION_EVALUATOR_RULES)
+    .chain(java::FIXED_PARAMETER_RULES)
+    .chain(go_cancel::JWT_SIGNING_RULES)
+    .chain(rails_config::SESSION_RULES)
+    .chain(std::iter::once(&rails_config::LEGACY_SECRETS_RULE))
+    .chain(std::iter::once(&rails_config::HTTP_BASIC_RULE))
+    .chain(std::iter::once(&rails_config::LOGGING_RULE))
+    .chain(ruby_openssl::RULES)
+    .chain(ruby_jwt::RULES)
+    .chain([&ruby_digest_security::MD5_PASSWORD])
+    .chain(ruby_transport::RULES)
+    .chain(ruby_http::RULES)
+    .chain(request_sinks::rules())
+    .chain(python::RULES.iter().copied())
+    .chain(c_checks::RULES)
+}
+
+pub(crate) fn rule_summaries() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    rules().map(|rule| (rule.id, rule.category, rule.message))
 }
 
 pub(super) fn semantic_ids() -> impl Iterator<Item = String> {
@@ -73,7 +266,11 @@ pub(super) fn catalog_entries() -> impl Iterator<Item = RuleCatalogEntry> {
         id: rule.id.into(),
         kind: "framework".into(),
         category: rule.category.into(),
-        subcategories: rule.subcategories.iter().map(|label| (*label).into()).collect(),
+        subcategories: rule
+            .subcategories
+            .iter()
+            .map(|label| (*label).into())
+            .collect(),
     })
 }
 
@@ -95,24 +292,141 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
 }
 
 pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
-    let mut findings = go_cancel::run(root, changed);
-    findings.extend(java::run(root, changed));
-    findings.extend(discarded_strings::run(root, changed));
+    run_framework_checks_with_cookie_names(root, changed, &[])
+}
+
+pub fn run_framework_checks_with_cookie_names(
+    root: &Path,
+    changed: &[String],
+    java_servlet_session_cookie_names: &[String],
+) -> Vec<AgentFinding> {
+    review_framework_checks(root, changed, java_servlet_session_cookie_names).findings
+}
+
+#[derive(Default)]
+pub struct FrameworkReview {
+    pub findings: Vec<AgentFinding>,
+    sensitive: super::sensitive_excerpts::SensitiveExcerpts,
+}
+
+impl FrameworkReview {
+    pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
+        self.sensitive.redact_details(findings);
+    }
+}
+
+pub fn review_framework_checks(
+    root: &Path,
+    changed: &[String],
+    java_servlet_session_cookie_names: &[String],
+) -> FrameworkReview {
+    let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
+    let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive);
+    findings.extend(rails_config::inspect_legacy_secrets(
+        root,
+        changed,
+        &mut sensitive,
+    ));
+    findings.extend(java::run_with_cookie_names(
+        root,
+        changed,
+        java_servlet_session_cookie_names,
+        &mut sensitive,
+    ));
+    findings.extend(scala_play_config::run(root, changed));
+    findings.extend(run_sources(
+        root,
+        changed,
+        |language| language != Language::Python,
+        |path, source, syntax, language| {
+            let mut findings = discarded_strings::inspect(path, source, syntax, language);
+            if language == Language::Kotlin {
+                findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+                findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
+            } else if language == Language::Ruby {
+                findings.extend(rails_config::inspect(path, source, syntax));
+                findings.extend(rails_config::inspect_session(
+                    path,
+                    source,
+                    syntax,
+                    &mut sensitive,
+                ));
+                findings.extend(rails_config::inspect_http_basic(
+                    root,
+                    path,
+                    source,
+                    syntax,
+                    &mut sensitive,
+                ));
+                findings.extend(rails_config::inspect_logging(path, source, syntax));
+                findings.extend(ruby_openssl::inspect(path, source, syntax, &mut sensitive));
+                findings.extend(ruby_http::inspect(path, source, syntax));
+                findings.extend(ruby_digest_security::inspect(path, source, syntax));
+                findings.extend(ruby_jwt::inspect(path, source, syntax, &mut sensitive));
+                findings.extend(ruby_transport::inspect(
+                    path,
+                    source,
+                    syntax,
+                    &mut sensitive,
+                ));
+            } else if language == Language::Php {
+                findings.extend(php_laravel::inspect(root, path, source, syntax));
+                findings.extend(php_cors::inspect(path, source, syntax));
+                findings.extend(php_hash_loose::inspect(path, source, syntax));
+                findings.extend(php_wordpress_nonce::inspect(path, source, syntax));
+            } else if language == Language::CSharp {
+                findings.extend(csharp_checks::inspect(root, path, source, syntax));
+            } else if language == Language::Elixir {
+                findings.extend(elixir_checks::inspect(path, source, syntax));
+            }
+            findings
+        },
+    ));
+    findings.extend(python::run(root, changed));
+    findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
+        web_findings.extend(react_jwt_route::inspect(path, source, file));
+        web_findings.extend(react_href::inspect(path, source, file));
+        web_findings.extend(angular_sanitizer::inspect(path, source, file));
+        web_findings.extend(angularjs_sce::inspect(path, source, file));
+        web_findings.extend(nestjs_cors::inspect(path, source, file));
+        web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
+        web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
         web_findings.extend(testing_library::inspect(root, path, source, file));
-        web_findings.extend(node_security::inspect(path, source, file));
+        web_findings.extend(node_security::inspect(path, source, file, &mut sensitive));
         web_findings.extend(node_tls::inspect(path, source, file));
+        web_findings.extend(node_tls::sequelize::inspect(root, path, source, file));
+        web_findings.extend(web::grpc::inspect(path, source, file));
+        web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
+        web_findings.extend(web_cleartext::inspect(path, source, file));
+        web_findings.extend(web_cleartext::inspect_node_http(path, source, file));
+        web_findings.extend(web_cleartext::inspect_got(path, source, file));
+        web_findings.extend(web_cleartext::inspect_node_rest_client(path, source, file));
+        web_findings.extend(web_cleartext::inspect_node_transfer(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
+        web_findings.extend(jquery_markup::inspect(path, source, file));
+        web_findings.extend(web_postmessage::inspect(path, source, file));
+        web_findings.extend(web_message_receive::inspect(path, source, file));
+        web_findings.extend(web_navigation::inspect(path, source, file));
+        web_findings.extend(web_evaluation::inspect(path, source, file));
+        web_findings.extend(web_local_writes::inspect(path, source, file));
+        web_findings.extend(web_syntax::inspect(path, source, file));
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));
-    findings
+    findings.extend(mcp_config::run(root, changed, &mut sensitive));
+    findings.extend(claude_settings::run(root, changed));
+    sensitive.redact(&mut findings);
+    FrameworkReview {
+        findings,
+        sensitive,
+    }
 }
 
 struct Rule {
@@ -166,7 +480,7 @@ fn location(path: &str, node: Node<'_>, source: &str) -> Location {
     }
 }
 
-fn text<'s>(node: Node<'_>, source: &'s str) -> &'s str {
+pub(super) fn text<'s>(node: Node<'_>, source: &'s str) -> &'s str {
     node.utf8_text(source.as_bytes()).unwrap_or("")
 }
 
@@ -174,22 +488,35 @@ fn run_sources(
     root: &Path,
     paths: &[String],
     accepts: impl Fn(autoreview_langsupport::Language) -> bool,
-    check: impl Fn(&str, &str, Node<'_>, autoreview_langsupport::Language) -> Vec<AgentFinding>,
+    mut check: impl FnMut(&str, &str, Node<'_>, autoreview_langsupport::Language) -> Vec<AgentFinding>,
 ) -> Vec<AgentFinding> {
-    let Ok(root) = root.canonicalize() else { return Vec::new() };
+    let Ok(root) = root.canonicalize() else {
+        return Vec::new();
+    };
     let mut findings = Vec::new();
     for path in paths {
         let absolute = root.join(path);
-        let Some(language) = autoreview_langsupport::language_for_path(&absolute).filter(|language| accepts(*language))
+        let Some(language) = autoreview_langsupport::language_for_path(&absolute)
+            .filter(|language| accepts(*language))
         else {
             continue;
         };
-        let Some(mut parser) = autoreview_langsupport::parser_for(language) else { continue };
-        let Some(resolved) = absolute.canonicalize().ok().filter(|file| file.starts_with(&root)) else { continue };
+        let Some(mut parser) = autoreview_langsupport::parser_for(language) else {
+            continue;
+        };
+        let Some(resolved) = absolute
+            .canonicalize()
+            .ok()
+            .filter(|file| file.starts_with(&root))
+        else {
+            continue;
+        };
         if !absolute.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
             continue;
         }
-        let Some((source, tree)) = parse_source(&mut parser, &resolved) else { continue };
+        let Some((source, tree)) = parse_source(&mut parser, &resolved) else {
+            continue;
+        };
         findings.extend(check(path, &source, tree.root_node(), language));
     }
     findings
@@ -201,14 +528,44 @@ fn parse_source(parser: &mut Parser, path: &Path) -> Option<(String, Tree)> {
     (!tree.root_node().has_error()).then_some((source, tree))
 }
 
-fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {
+pub(super) fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
         .collect::<Vec<_>>()
         .into_iter()
 }
 
-fn descendants(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+fn same_syntax(left: Node<'_>, right: Node<'_>, source: &str) -> bool {
+    let mut pairs = vec![(left, right)];
+    while let Some((left, right)) = pairs.pop() {
+        if left.kind() != right.kind() {
+            return false;
+        }
+        if left.child_count() == 0 && right.child_count() == 0 {
+            if text(left, source) != text(right, source) {
+                return false;
+            }
+            continue;
+        }
+        let (mut left_cursor, mut right_cursor) = (left.walk(), right.walk());
+        let mut left_children = left
+            .children(&mut left_cursor)
+            .filter(|node| !node.is_extra());
+        let mut right_children = right
+            .children(&mut right_cursor)
+            .filter(|node| !node.is_extra());
+        loop {
+            match (left_children.next(), right_children.next()) {
+                (Some(left), Some(right)) => pairs.push((left, right)),
+                (None, None) => break,
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn descendants(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     let mut stack = vec![node];
     std::iter::from_fn(move || {
         let node = stack.pop()?;

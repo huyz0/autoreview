@@ -11,6 +11,19 @@ pub struct ArtifactChecksConfig {
     pub github_actions_least_privilege: bool,
     #[serde(default)]
     pub github_actions_workflow_contracts: bool,
+    pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
+    #[serde(default)]
+    pub dockerfile_image_digests: bool,
+    #[serde(default)]
+    pub terraform_s3_versioning_required: bool,
+    #[serde(default, skip_serializing_if = "TerraformPolicies::is_empty")]
+    pub terraform_policies: TerraformPolicies,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub java_servlet_session_cookie_names: Vec<String>,
+    #[serde(default)]
+    pub gitleaks: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semgrep_config: Option<String>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -30,6 +43,33 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformPolicies {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_rds_multi_az: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_load_balancer_deletion_protection: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_storage_versioning: Vec<String>,
+}
+
+impl TerraformPolicies {
+    pub fn is_empty(&self) -> bool {
+        self.aws_rds_multi_az.is_empty()
+            && self.aws_load_balancer_deletion_protection.is_empty()
+            && self.gcp_storage_versioning.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GoTlsMinimumVersion {
+    #[serde(rename = "1.2")]
+    V12,
+    #[serde(rename = "1.3")]
+    V13,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

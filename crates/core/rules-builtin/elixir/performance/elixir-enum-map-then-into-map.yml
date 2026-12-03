@@ -1,0 +1,29 @@
+id: elixir-enum-map-then-into-map
+language: Elixir
+category: performance
+severity: info
+message: >-
+  Consider Enum.into/3 to transform directly into the map and avoid building an intermediate list. Check callback and error ordering before changing it.
+metadata:
+  subcategory: [collection.intermediate]
+  references:
+    - https://elixir.hexdocs.pm/Enum.html#into/3
+note: >-
+  Consider Enum.into(items, %{}, transform). Verify that each transform returns a key-value pair and that the change preserves the order of callback effects and failures.
+rule:
+  all:
+    - any:
+        - pattern: Enum.into(Enum.map($SOURCE, $CALLBACK), %{})
+        - pattern: Enum.map($SOURCE, $CALLBACK) |> Enum.into(%{})
+        - pattern: $SOURCE |> Enum.map($CALLBACK) |> Enum.into(%{})
+    - not:
+        inside:
+          kind: source
+          stopBy: end
+          has:
+            stopBy: end
+            kind: call
+            has:
+              field: target
+              regex: '^(alias|defmodule)$'
+            regex: '\bEnum\b'

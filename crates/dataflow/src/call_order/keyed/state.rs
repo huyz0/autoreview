@@ -95,7 +95,9 @@ impl<'graph> State<'graph> {
             Some(operand) => self.materialize(plan, operand, write.start),
             None => None,
         };
-        let key = plan.syntax.projected_key(&write.name, write.start, true)
+        let key = plan
+            .syntax
+            .projected_key(&write.name, write.start, true)
             .unwrap_or_else(|| write.name.clone());
         self.values.insert(key, value);
     }
@@ -115,10 +117,20 @@ impl<'graph> State<'graph> {
         self.operand(plan, operand, location)
     }
 
-    pub(super) fn allocate(&mut self, plan: &Plan<'_, '_>, name: &str, start: usize) -> IdentityOperand {
+    pub(super) fn allocate(
+        &mut self,
+        plan: &Plan<'_, '_>,
+        name: &str,
+        start: usize,
+    ) -> IdentityOperand {
         let unit = plan.syntax.unit;
         self.age(unit, start);
-        IdentityOperand::Fresh { name: name.to_owned(), start, age: 0, unit }
+        IdentityOperand::Fresh {
+            name: name.to_owned(),
+            start,
+            age: 0,
+            unit,
+        }
     }
 
     pub(super) fn operand(

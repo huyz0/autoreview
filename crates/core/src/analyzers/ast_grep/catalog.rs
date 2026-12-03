@@ -50,6 +50,8 @@ pub struct RuleMetadataBlock {
 #[derive(Debug, Deserialize)]
 pub struct RuleMeta {
     pub id: String,
+    #[serde(default)]
+    pub language: Option<String>,
     #[serde(default = "default_category")]
     pub category: String,
     /// Marks a rule as a "semantic rule" candidate: syntactically precise
@@ -144,13 +146,25 @@ pub fn list_builtin_rules() -> Vec<RuleCatalogEntry> {
             id: meta.id.clone(),
             kind: meta.kind.clone(),
             category: meta.category.clone(),
-            subcategories: meta.metadata.as_ref().map(|fields| fields.subcategory.clone()).unwrap_or_default(),
+            subcategories: meta
+                .metadata
+                .as_ref()
+                .map(|fields| fields.subcategory.clone())
+                .unwrap_or_default(),
         });
     });
     catalog.extend(framework_checks::catalog_entries());
-    catalog.extend(rust_review::rules().map(|rule| RuleCatalogEntry {
-        id: rule.id.into(), kind: "rust".into(), category: rule.category.into(),
-        subcategories: rule.subcategories().iter().map(|label| (*label).into()).collect(),
+    catalog.extend(rust_review::rules().map(|rule| {
+        RuleCatalogEntry {
+            id: rule.id.into(),
+            kind: "rust".into(),
+            category: rule.category.into(),
+            subcategories: rule
+                .subcategories()
+                .iter()
+                .map(|label| (*label).into())
+                .collect(),
+        }
     }));
     catalog.extend(artifact_policy::rules().map(artifact_policy::Rule::entry));
     catalog.sort_by(|left, right| left.id.cmp(&right.id));
@@ -164,7 +178,10 @@ pub fn find_rule_definition(
     if let Some(definition) = super::super::framework_checks::definition(rule_id) {
         return Some(definition);
     }
-    if let Some(definition) = super::super::artifact_policy::rules().find(|rule| rule.id == rule_id).and_then(super::super::artifact_policy::Rule::definition) {
+    if let Some(definition) = super::super::artifact_policy::rules()
+        .find(|rule| rule.id == rule_id)
+        .and_then(super::super::artifact_policy::Rule::definition)
+    {
         return Some(definition);
     }
     if let Some(rule) = super::super::rust_review::rust_review_rule(rule_id) {

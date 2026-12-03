@@ -1,0 +1,35 @@
+id: solidity-long-revert-message
+language: Solidity
+category: performance
+severity: info
+message: This revert reason exceeds 32 ASCII bytes. Consider a shorter message or a custom error while preserving useful diagnostics.
+metadata:
+  subcategory: [ blockchain.revert-cost ]
+  references:
+    - https://docs.soliditylang.org/en/latest/abi-spec.html
+note: >-
+  Keep enough information to diagnose the failure. Use a shorter reason or a
+  custom error if the supported compiler and callers can handle it.
+rule:
+  any:
+    - pattern:
+        context: 'contract Probe { function check() external { revert($MSG); } }'
+        selector: revert_statement
+    - all:
+        - pattern:
+            context: 'contract Probe { function check() external { require($CONDITION, $MSG); } }'
+            selector: call_expression
+        - not:
+            inside:
+              kind: source_file
+              stopBy: end
+              has:
+                stopBy: end
+                any:
+                  - kind: import_directive
+                  - kind: inheritance_specifier
+                  - kind: using_directive
+                  - has: {field: name, kind: identifier, regex: '^require$'}
+constraints:
+  MSG:
+    regex: '^("[\x20-\x21\x23-\x5b\x5d-\x7e]{33,}"|''[\x20-\x26\x28-\x5b\x5d-\x7e]{33,}'')$'

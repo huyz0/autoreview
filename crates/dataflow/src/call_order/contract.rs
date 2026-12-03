@@ -50,8 +50,14 @@ impl<'a> ApiMatcher<'a> {
             .last()
             .unwrap_or(function);
         let names = match contract.language {
-            ContractLanguage::Go => qualified_names(go_qualifiers(root, source, &contract.import), ".", contract),
-            ContractLanguage::Java => qualified_names(java_qualifiers(root, function, source, &contract.import), ".", contract),
+            ContractLanguage::Go => {
+                qualified_names(go_qualifiers(root, source, &contract.import), ".", contract)
+            }
+            ContractLanguage::Java => qualified_names(
+                java_qualifiers(root, function, source, &contract.import),
+                ".",
+                contract,
+            ),
             ContractLanguage::Kotlin => imports::kotlin_names(root, source, contract),
             ContractLanguage::Rust => imports::rust_names(function, source, contract),
             ContractLanguage::Web => imports::web_names(root, source, contract),
@@ -70,7 +76,10 @@ impl<'a> ApiMatcher<'a> {
         let owner = function.parent().and_then(|body| body.parent());
         let mut pending = vec![function];
         while let Some(node) = pending.pop() {
-            if may_store_handle(node, owner, source) || returns_tuple(node) || using_declaration(node) {
+            if may_store_handle(node, owner, source)
+                || returns_tuple(node)
+                || using_declaration(node)
+            {
                 return false;
             }
             pending.extend(children(node));
@@ -85,14 +94,27 @@ impl<'a> ApiMatcher<'a> {
     }
 }
 
-fn qualified_names(qualifiers: Vec<String>, separator: &str, contract: &ResultContract) -> Vec<String> {
-    qualifiers.into_iter().flat_map(|qualifier| {
-        contract.methods.iter().map(move |method| format!("{qualifier}{separator}{method}"))
-    }).collect()
+fn qualified_names(
+    qualifiers: Vec<String>,
+    separator: &str,
+    contract: &ResultContract,
+) -> Vec<String> {
+    qualifiers
+        .into_iter()
+        .flat_map(|qualifier| {
+            contract
+                .methods
+                .iter()
+                .map(move |method| format!("{qualifier}{separator}{method}"))
+        })
+        .collect()
 }
 
 fn using_declaration(node: Node<'_>) -> bool {
-    node.kind() == "using_declaration" || node.children(&mut node.walk()).any(|token| token.kind() == "using")
+    node.kind() == "using_declaration"
+        || node
+            .children(&mut node.walk())
+            .any(|token| token.kind() == "using")
 }
 
 fn returns_tuple(node: Node<'_>) -> bool {
@@ -124,7 +146,14 @@ fn may_store_handle(node: Node<'_>, owner: Option<Node<'_>>, source: &[u8]) -> b
 fn nonlocal_target(target: Node<'_>, owner: Option<Node<'_>>, source: &[u8]) -> bool {
     matches!(
         target.kind(),
-        "field_access" | "selector_expression" | "index_expression" | "array_access" | "member_expression" | "subscript_expression" | "field_expression" | "navigation_expression"
+        "field_access"
+            | "selector_expression"
+            | "index_expression"
+            | "array_access"
+            | "member_expression"
+            | "subscript_expression"
+            | "field_expression"
+            | "navigation_expression"
     ) || owner
         .zip(target.utf8_text(source).ok())
         .is_some_and(|(owner, name)| type_body_shadows(owner, source, name))

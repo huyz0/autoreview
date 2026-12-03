@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use autoreview_core::{plan_review, PlanOverrides, Usage};
 use autoreview_schema::{
-    AgentBackendKind, AnalysisCoverageIssue, CostEntry, CriterionResult, Finding, ReviewPlan, RunCosts, SkillManifest,
-    SuppressedFinding, Tier,
+    AgentBackendKind, AnalysisCoverageIssue, CostEntry, CriterionResult, Finding, ReviewPlan,
+    RunCosts, SkillManifest, SuppressedFinding, Tier,
 };
 
 use super::super::backend::{backend_available, build_backend};
@@ -132,10 +132,16 @@ pub(super) fn review(
         deadline,
     };
     let mut coverage = Vec::new();
-    let agent_findings = specialists::run_specialists(&model, &static_findings, &mut costs, &mut coverage);
+    let agent_findings =
+        specialists::run_specialists(&model, &static_findings, &mut costs, &mut coverage);
     let mut findings = static_findings;
-    findings.extend(agent_findings.into_iter().filter(|finding| run.matches_subcategory(finding.meta.as_ref())));
-    let (findings, suppressed) = judges::verify_findings(&model, findings, &mut costs, &mut coverage);
+    findings.extend(
+        agent_findings
+            .into_iter()
+            .filter(|finding| run.matches_subcategory(finding.meta.as_ref())),
+    );
+    let (findings, suppressed) =
+        judges::verify_findings(&model, findings, &mut costs, &mut coverage);
     let criteria = judges::verify_spec(&model, &mut costs, &mut coverage);
     let invariant_verdicts = invariants::verify(&model, &mut costs, &mut coverage);
     ModelReview {
@@ -149,11 +155,21 @@ pub(super) fn review(
     }
 }
 
-fn record_gap(coverage: &mut Vec<AnalysisCoverageIssue>, stage: &str, reason: &str, detail: String) {
+fn record_gap(
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+    stage: &str,
+    reason: &str,
+    detail: String,
+) {
     println!("  [warn] {stage}: {detail}");
     coverage.push(AnalysisCoverageIssue {
-        analyzer: stage.into(), reason: reason.into(), scope: "repository".into(),
-        path: None, line: None, rule: None, detail,
+        analyzer: stage.into(),
+        reason: reason.into(),
+        scope: "repository".into(),
+        path: None,
+        line: None,
+        rule: None,
+        detail,
     });
 }
 

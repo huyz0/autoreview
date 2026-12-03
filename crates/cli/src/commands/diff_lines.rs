@@ -29,11 +29,30 @@ struct HunkRange {
 impl ChangedLines {
     pub(super) fn load(repo: &Path, base: &str, head: &str) -> anyhow::Result<Self> {
         let output = Command::new("git")
-            .args(["-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative", "--find-renames"])
-            .args(["--src-prefix=a/", "--dst-prefix=b/", "--unified=0", &format!("{base}...{head}"), "--"])
+            .args([
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--no-relative",
+                "--find-renames",
+            ])
+            .args([
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+                "--unified=0",
+                &format!("{base}...{head}"),
+                "--",
+            ])
             .current_dir(repo)
             .output()?;
-        anyhow::ensure!(output.status.success(), "could not read changed lines: {}", String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::ensure!(
+            output.status.success(),
+            "could not read changed lines: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
         Self::parse(&output.stdout)
     }
 
@@ -53,15 +72,23 @@ impl ChangedLines {
                 reading_headers = false;
                 let header = std::str::from_utf8(header)?;
                 let mut sides = header.split_ascii_whitespace();
-                let old_range = sides.next().ok_or_else(|| anyhow::anyhow!("missing old-side range in Git diff"))?;
-                let new_range = sides.next().and_then(|range| range.strip_prefix('+'))
+                let old_range = sides
+                    .next()
+                    .ok_or_else(|| anyhow::anyhow!("missing old-side range in Git diff"))?;
+                let new_range = sides
+                    .next()
+                    .and_then(|range| range.strip_prefix('+'))
                     .ok_or_else(|| anyhow::anyhow!("invalid new-side range in Git diff"))?;
                 let old = HunkRange::parse(old_range)?;
                 let new = HunkRange::parse(new_range)?;
                 insert_range(&mut ranges.old, old_path.as_ref(), old);
                 insert_range(&mut ranges.new, path.as_ref(), new);
                 if let Some(path) = &path {
-                    ranges.edits.entry(path.clone()).or_default().push(Edit { old, new });
+                    ranges
+                        .edits
+                        .entry(path.clone())
+                        .or_default()
+                        .push(Edit { old, new });
                 }
             } else if reading_headers {
                 if let Some(new_path) = line.strip_prefix(b"+++ ") {
@@ -86,14 +113,16 @@ impl ChangedLines {
             })
     }
 
-
     /// Empty new ranges are positioned after the last line that precedes
     /// a deletion. Equal-width replacements can preserve an occurrence
     /// only when its normalized finding snippet also still matches.
     pub(super) fn baseline_line(&self, path: &str, line: u32) -> Option<u32> {
         let mut offset = 0;
         for edit in self.edits.get(path).into_iter().flatten() {
-            let next = edit.new.start.saturating_add(u32::from(edit.new.count == 0));
+            let next = edit
+                .new
+                .start
+                .saturating_add(u32::from(edit.new.count == 0));
             if line < next {
                 break;
             }
@@ -103,7 +132,9 @@ impl ChangedLines {
             }
             offset += i64::from(edit.old.count) - i64::from(edit.new.count);
         }
-        u32::try_from(i64::from(line) + offset).ok().filter(|line| *line > 0)
+        u32::try_from(i64::from(line) + offset)
+            .ok()
+            .filter(|line| *line > 0)
     }
 }
 
@@ -111,20 +142,28 @@ fn contains_location(ranges: &Ranges, location: &Location) -> bool {
     let start = location.range.start_line;
     let end = location.range.end_line.unwrap_or(start);
     ranges.get(&location.path).is_some_and(|ranges| {
-        ranges.iter().any(|range| *range.start() <= end && *range.end() >= start)
+        ranges
+            .iter()
+            .any(|range| *range.start() <= end && *range.end() >= start)
     })
 }
 
 impl HunkRange {
     fn parse(hunk: &str) -> anyhow::Result<Self> {
         let (start, count) = hunk.split_once(',').unwrap_or((hunk, "1"));
-        Ok(Self { start: start.parse()?, count: count.parse()? })
+        Ok(Self {
+            start: start.parse()?,
+            count: count.parse()?,
+        })
     }
 }
 
 fn insert_range(ranges: &mut Ranges, path: Option<&String>, hunk: HunkRange) {
     if let Some(path) = path.filter(|_| hunk.count > 0) {
-        ranges.entry(path.clone()).or_default().push(hunk.start..=hunk.start.saturating_add(hunk.count - 1));
+        ranges
+            .entry(path.clone())
+            .or_default()
+            .push(hunk.start..=hunk.start.saturating_add(hunk.count - 1));
     }
 }
 
@@ -133,10 +172,15 @@ fn decode_path(path: &[u8], prefix: &[u8]) -> anyhow::Result<Option<String>> {
         return Ok(None);
     }
     let path = path.strip_suffix(b"\t").unwrap_or(path);
-    let decoded = path.strip_prefix(b"\"").and_then(|p| p.strip_suffix(b"\""))
-        .map(decode_quoted_path).transpose()?;
+    let decoded = path
+        .strip_prefix(b"\"")
+        .and_then(|p| p.strip_suffix(b"\""))
+        .map(decode_quoted_path)
+        .transpose()?;
     let path = decoded.as_deref().unwrap_or(path);
-    let path = path.strip_prefix(prefix).ok_or_else(|| anyhow::anyhow!("invalid path in Git diff"))?;
+    let path = path
+        .strip_prefix(prefix)
+        .ok_or_else(|| anyhow::anyhow!("invalid path in Git diff"))?;
     Ok(Some(std::str::from_utf8(path)?.to_owned()))
 }
 
@@ -144,22 +188,40 @@ fn decode_quoted_path(path: &[u8]) -> anyhow::Result<Vec<u8>> {
     let mut bytes = path.iter().copied();
     let mut decoded = Vec::with_capacity(path.len());
     while let Some(byte) = bytes.next() {
-        decoded.push(if byte == b'\\' { decode_escape(&mut bytes)? } else { byte });
+        decoded.push(if byte == b'\\' {
+            decode_escape(&mut bytes)?
+        } else {
+            byte
+        });
     }
     Ok(decoded)
 }
 
 fn decode_escape(bytes: &mut impl Iterator<Item = u8>) -> anyhow::Result<u8> {
     const ESCAPES: &[(u8, u8)] = &[
-        (b'\\', b'\\'), (b'"', b'"'), (b'a', 7), (b'b', 8), (b't', b'\t'),
-        (b'n', b'\n'), (b'v', 11), (b'f', 12), (b'r', b'\r'),
+        (b'\\', b'\\'),
+        (b'"', b'"'),
+        (b'a', 7),
+        (b'b', 8),
+        (b't', b'\t'),
+        (b'n', b'\n'),
+        (b'v', 11),
+        (b'f', 12),
+        (b'r', b'\r'),
     ];
     let value = bytes.next().and_then(|first| match first {
         b'0'..=b'3' => {
-            let mut digit = || bytes.next().filter(|number| matches!(number, b'0'..=b'7')).map(|number| number - b'0');
+            let mut digit = || {
+                bytes
+                    .next()
+                    .filter(|number| matches!(number, b'0'..=b'7'))
+                    .map(|number| number - b'0')
+            };
             Some((first - b'0') * 64 + digit()? * 8 + digit()?)
         }
-        _ => ESCAPES.iter().find_map(|&(escaped, decoded)| (escaped == first).then_some(decoded)),
+        _ => ESCAPES
+            .iter()
+            .find_map(|&(escaped, decoded)| (escaped == first).then_some(decoded)),
     });
     value.ok_or_else(|| anyhow::anyhow!("invalid quoted Git path"))
 }

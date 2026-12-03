@@ -71,7 +71,11 @@ fn parse_line(line: &str) -> Option<Tier4Access> {
 /// Parses `tier4-go`'s JSONL stdout into records, skipping any line that
 /// doesn't parse cleanly (best-effort, not a hard failure).
 pub fn parse_jsonl(output: &str) -> Vec<Tier4Access> {
-    output.lines().filter(|l| !l.trim().is_empty()).filter_map(parse_line).collect()
+    output
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(parse_line)
+        .collect()
 }
 
 /// Path to the companion Go tool's source directory, embedded at compile
@@ -86,7 +90,13 @@ fn tool_dir() -> std::path::PathBuf {
 /// isn't available: no `go` on `PATH`, the tool fails to build/run, or the
 /// repo has no Go packages `go/packages` can load.
 pub fn run_tier4_go(repo_root: &Path) -> Option<Vec<Tier4Access>> {
-    let output = Command::new("go").arg("run").arg(tool_dir()).arg(repo_root).current_dir(repo_root).output().ok()?;
+    let output = Command::new("go")
+        .arg("run")
+        .arg(tool_dir())
+        .arg(repo_root)
+        .current_dir(repo_root)
+        .output()
+        .ok()?;
     if output.stdout.is_empty() {
         return None;
     }
@@ -128,14 +138,20 @@ pub fn confirm_feature_envy(records: &[Tier4Access], finding: &FeatureEnvyFindin
         // Tier 4 records direct method accesses. It has no call-site evidence for helpers.
         return Tier4Verdict::NoData;
     }
-    let for_method: Vec<&Tier4Access> =
-        records.iter().filter(|r| r.method == finding.method && type_matches(&r.receiver_type, &finding.owner_type)).collect();
+    let for_method: Vec<&Tier4Access> = records
+        .iter()
+        .filter(|r| {
+            r.method == finding.method && type_matches(&r.receiver_type, &finding.owner_type)
+        })
+        .collect();
 
     if for_method.is_empty() {
         return Tier4Verdict::NoData;
     }
 
-    let matches_envied = for_method.iter().any(|r| type_matches(&r.accessed_type, &finding.envied_type));
+    let matches_envied = for_method
+        .iter()
+        .any(|r| type_matches(&r.accessed_type, &finding.envied_type));
     if matches_envied {
         Tier4Verdict::Confirmed
     } else {
@@ -203,7 +219,10 @@ mod tests {
             accessed_type: "fixture/foo.SomethingElse".to_string(),
         }];
         let f = finding("Self", "Envious", "Other");
-        assert_eq!(confirm_feature_envy(&records, &f), Tier4Verdict::Contradicted);
+        assert_eq!(
+            confirm_feature_envy(&records, &f),
+            Tier4Verdict::Contradicted
+        );
     }
 
     #[test]

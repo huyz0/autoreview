@@ -16,25 +16,26 @@
 //! ast-grep's YAML rules made over hand-rolled Rust analyzers, applied
 //! here to the dataflow side.
 //!
-//! Matching is syntactic (name-based), same precision level as Semgrep's
-//! own pattern-based sink/source matching — there's no type resolution
-//! telling us `r`'s static type is `*http.Request`, so a source pattern
-//! like `"FormValue"` matches any call whose qualified name ends in
-//! `.FormValue` (see [`NamePattern`]), not specifically
-//! `http.Request.FormValue`. This is the same tradeoff Semgrep's own
-//! syntactic sink/source patterns make.
+//! Name selectors match the lowered call spelling. A proven-call selector
+//! uses evidence recorded during language-specific lowering, independently
+//! of the name used for helper resolution.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use regex::Regex;
 
-use crate::cfg::{CallSite, CallTarget, Cfg, CfgNode, NodeId, Stmt};
+use crate::cfg::{
+    CallSite, CallTarget, Cfg, CfgNode, IdentityOperand, NodeId, ProvenCall, ProvenRead, RhsShape,
+    Stmt,
+};
 use crate::lattice::Lattice;
 use crate::solver;
 
 mod helpers;
+mod values;
 pub(crate) use helpers::{has_direct_source, scan_helper_calls, TaintedCall};
+use values::Value;
 
 /// A name pattern for matching a `Stmt::Call`'s target name (as lowered
 /// by e.g. `lower::go::call_target_name`: `"name"` for a bare call,
@@ -53,6 +54,19 @@ pub enum NamePattern {
     /// (e.g. "any `db.Query*` variant"), matching how frequently
     /// Semgrep's own sink/source patterns are regex-shaped.
     Regex(Arc<Regex>),
+    /// A pattern that introduces taint at a resolved member read.
+    Read(Box<NamePattern>),
+    Parameter(ParameterSource),
+    ProvenCall(ProvenCall),
+    ProvenRead(ProvenRead),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParameterSource {
+    FlaskRoute,
+    AwsLambdaEvent,
+    DjangoRequest,
+    PyramidRequest,
 }
 
 impl NamePattern {
@@ -66,8 +80,17 @@ impl NamePattern {
 
     pub(crate) fn matches(&self, call_name: &str) -> bool {
         match self {
-            NamePattern::Suffix(name) => call_name == name || call_name.strip_suffix(name.as_str()).is_some_and(|prefix| prefix.ends_with('.')),
+            NamePattern::Suffix(name) => {
+                call_name == name
+                    || call_name
+                        .strip_suffix(name.as_str())
+                        .is_some_and(|prefix| prefix.ends_with('.'))
+            }
             NamePattern::Regex(re) => re.is_match(call_name),
+            NamePattern::Read(_)
+            | NamePattern::Parameter(_)
+            | NamePattern::ProvenCall(_)
+            | NamePattern::ProvenRead(_) => false,
         }
     }
 }
@@ -79,7 +102,50 @@ impl NamePattern {
 #[derive(Debug, Clone)]
 pub struct TaintSink {
     pub call: NamePattern,
+    pub tainted_receiver: bool,
     pub tainted_arg_positions: Option<Vec<usize>>,
+    pub tainted_arg_keywords: Option<Vec<String>>,
+    pub required_keywords: BTreeMap<String, bool>,
+    pub argument_shape: ArgumentShape,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ArgumentShape {
+    #[default]
+    Whole,
+    Scalar,
+    FirstSequenceElement,
+    Unbound,
+}
+
+impl TaintSink {
+    fn matches_call(&self, name: &str, site: Option<&CallSite>) -> bool {
+        matches_proven_call(&self.call, name, site)
+            && self.required_keywords.iter().all(|(name, expected)| {
+                site.is_some_and(|site| {
+                    site.named_arguments.iter().any(|arg| {
+                        arg.label == *name
+                            && arg.value.as_ref() == Some(&IdentityOperand::Boolean(*expected))
+                    })
+                })
+            })
+    }
+
+    fn accepts_argument(&self, index: usize, keyword: Option<&str>) -> bool {
+        if self.tainted_arg_positions.is_none() && self.tainted_arg_keywords.is_none() {
+            return true;
+        }
+        match keyword {
+            Some(name) => self
+                .tainted_arg_keywords
+                .as_ref()
+                .is_some_and(|keywords| keywords.iter().any(|keyword| keyword == name)),
+            None => self
+                .tainted_arg_positions
+                .as_ref()
+                .is_some_and(|positions| positions.contains(&index)),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -97,33 +163,103 @@ pub struct TaintSpec {
     /// arguments; matches this crate's "sanitizer wraps and reassigns"
     /// idiom (`clean := sanitize(dirty)`), not an in-place mutation.
     pub sanitizers: Vec<NamePattern>,
+    /// Approved call results that preserve taint from their receiver.
+    pub receiver_propagators: Vec<NamePattern>,
 }
 
 impl TaintSpec {
+    pub fn has_proven_call_source(&self) -> bool {
+        self.sources
+            .iter()
+            .any(|source| matches!(source, NamePattern::ProvenCall(_)))
+    }
+
+    fn matches_source_call(&self, call: &str, site: Option<&CallSite>) -> bool {
+        self.sources
+            .iter()
+            .any(|pattern| matches_proven_call(pattern, call, site))
+    }
+
+    pub fn has_call_sources(&self) -> bool {
+        self.sources.iter().any(|pattern| {
+            !matches!(
+                pattern,
+                NamePattern::Read(_) | NamePattern::Parameter(_) | NamePattern::ProvenRead(_)
+            )
+        })
+    }
+
+    pub fn has_expression_sources(&self) -> bool {
+        self.sources
+            .iter()
+            .any(|pattern| !matches!(pattern, NamePattern::Parameter(_)))
+    }
+
+    pub fn takes_parameters_from(&self, source: ParameterSource) -> bool {
+        self.sources
+            .iter()
+            .any(|pattern| matches!(pattern, NamePattern::Parameter(kind) if *kind == source))
+    }
+    pub fn matches_sink(&self, call: &str) -> bool {
+        self.sinks.iter().any(|sink| sink.call.matches(call))
+    }
+
+    pub fn matches_read(&self, read: &str) -> bool {
+        self.sources
+            .iter()
+            .any(|source| matches!(source, NamePattern::Read(pattern) if pattern.matches(read)))
+    }
+
     pub(crate) fn sanitizes(&self, call: &str) -> bool {
         self.sanitizers.iter().any(|pattern| pattern.matches(call))
     }
 }
 
+fn matches_proven_call(pattern: &NamePattern, name: &str, site: Option<&CallSite>) -> bool {
+    match pattern {
+        NamePattern::ProvenCall(kind) => site.and_then(|site| site.proven_call) == Some(*kind),
+        _ => pattern.matches(name),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
-struct TaintFacts(HashMap<String, bool>);
+struct TaintFacts(Option<HashMap<String, Value>>);
 
 impl Lattice for TaintFacts {
     fn bottom() -> Self {
-        TaintFacts(HashMap::new())
+        Self(None)
     }
     fn join(&self, other: &Self) -> Self {
-        let mut out = self.0.clone();
-        for (k, v) in &other.0 {
-            let entry = out.entry(k.clone()).or_insert(false);
-            *entry = *entry || *v;
+        let (Some(left), Some(right)) = (&self.0, &other.0) else {
+            return Self(self.0.as_ref().or(other.0.as_ref()).cloned());
+        };
+        let unbound = Value::default();
+        let mut out = left.clone();
+        for (name, value) in &mut out {
+            *value = value.join(right.get(name).unwrap_or(&unbound));
         }
-        TaintFacts(out)
+        for (name, value) in right {
+            if !left.contains_key(name) {
+                out.insert(name.clone(), unbound.join(value));
+            }
+        }
+        Self(Some(out))
     }
 }
 
 fn is_tainted(facts: &TaintFacts, var: &str) -> bool {
-    facts.0.get(var).copied().unwrap_or(false)
+    facts
+        .0
+        .as_ref()
+        .and_then(|values| values.get(var))
+        .is_some_and(Value::is_tainted)
+}
+
+fn is_aggregate(facts: &TaintFacts, var: &str) -> bool {
+    matches!(
+        facts.0.as_ref().and_then(|values| values.get(var)),
+        Some(Value::Aggregate(_))
+    )
 }
 
 /// `summaries`, when `Some`, maps a same-file/same-package/imported-
@@ -142,14 +278,28 @@ fn is_tainted(facts: &TaintFacts, var: &str) -> bool {
 /// in this crate already uses — not a general interprocedural fixpoint.
 /// `None` preserves this function's prior behavior exactly (existing
 /// intraprocedural-only callers are unaffected).
-fn apply(spec: &TaintSpec, facts: &TaintFacts, stmt: &Stmt, summaries: Option<&HashMap<String, bool>>) -> TaintFacts {
-    let mut out = facts.0.clone();
+fn apply(
+    spec: &TaintSpec,
+    facts: &TaintFacts,
+    stmt: &Stmt,
+    summaries: Option<&HashMap<String, bool>>,
+) -> TaintFacts {
+    let mut out = facts.0.clone().unwrap_or_default();
     match stmt {
-        Stmt::Call { target: crate::cfg::CallTarget::Named(name), args, assigned_to: Some(v), .. } => {
-            if spec.sanitizes(name) {
-                out.insert(v.clone(), false);
-            } else if spec.sources.iter().any(|p| p.matches(name)) {
-                out.insert(v.clone(), true);
+        Stmt::Call {
+            target: crate::cfg::CallTarget::Named(name),
+            args,
+            assigned_to: Some(v),
+            site,
+        } => {
+            if spec
+                .sanitizers
+                .iter()
+                .any(|pattern| matches_proven_call(pattern, name, site.as_deref()))
+            {
+                out.insert(v.clone(), Value::Opaque(false));
+            } else if spec.matches_source_call(name, site.as_deref()) {
+                out.insert(v.clone(), Value::Opaque(true));
             } else {
                 // Default auto-propagation: taint flows through an
                 // unrecognized call if any of its (identifier) arguments
@@ -157,30 +307,105 @@ fn apply(spec: &TaintSpec, facts: &TaintFacts, stmt: &Stmt, summaries: Option<&H
                 // taint-mode propagation through function calls. ORed
                 // with the interprocedural summary lookup: either one
                 // alone is enough to taint the result.
-                let propagated_from_args = args.iter().any(|a| out.get(a.trim_start_matches('&')).copied().unwrap_or(false));
-                let propagated_from_summary = summaries.and_then(|s| s.get(name)).copied().unwrap_or(false);
-                out.insert(v.clone(), propagated_from_args || propagated_from_summary);
+                let dependencies = site
+                    .as_ref()
+                    .and_then(|site| site.projected_return.as_deref())
+                    .unwrap_or(args);
+                let propagated_from_arguments = dependencies.iter().any(|input| {
+                    out.get(input.trim_start_matches('&'))
+                        .is_some_and(Value::is_tainted)
+                });
+                let propagated_from_summary = summaries
+                    .and_then(|s| s.get(name))
+                    .copied()
+                    .unwrap_or(false);
+                let propagated_from_receiver =
+                    site.as_deref()
+                        .and_then(|site| site.receiver_value.as_deref())
+                        .is_some_and(|receiver| {
+                            is_tainted(facts, receiver)
+                                && spec.receiver_propagators.iter().any(|pattern| {
+                                    matches_proven_call(pattern, name, site.as_deref())
+                                })
+                        });
+                out.insert(
+                    v.clone(),
+                    Value::Opaque(
+                        propagated_from_arguments
+                            || propagated_from_summary
+                            || propagated_from_receiver,
+                    ),
+                );
             }
         }
-        Stmt::Assign { lhs, rhs: crate::cfg::RhsShape::Var(rhs) } => {
-            let val = out.get(rhs).copied().unwrap_or(false);
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Var(rhs),
+        } => {
+            let val = out.get(rhs).cloned().unwrap_or_default();
             out.insert(lhs.clone(), val);
         }
-        Stmt::Assign { lhs, rhs: crate::cfg::RhsShape::Concat { parts } } => {
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Concat { parts },
+        } => {
             // A query/path/command string built by concatenating a
             // tainted part (`"SELECT ... " + userInput`) is itself
             // tainted — the classic indirect-injection shape none of
             // the direct source-to-sink rules above would catch on
             // their own.
-            let tainted = parts.iter().any(|p| out.get(p).copied().unwrap_or(false));
-            out.insert(lhs.clone(), tainted);
+            let tainted = parts
+                .iter()
+                .any(|part| out.get(part).is_some_and(Value::is_tainted));
+            out.insert(lhs.clone(), Value::Opaque(tainted));
+        }
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Read { name, receiver },
+        } => {
+            let source = spec.matches_read(name);
+            let propagated = receiver
+                .as_deref()
+                .is_some_and(|variable| is_tainted(facts, variable));
+            out.insert(lhs.clone(), Value::Opaque(source || propagated));
+        }
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::ProvenRead(kind),
+        } => {
+            let tainted = spec.sources.iter().any(
+                |source| matches!(source, NamePattern::ProvenRead(expected) if expected == kind),
+            );
+            out.insert(lhs.clone(), Value::Opaque(tainted));
+        }
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Aggregate(entries),
+        } => {
+            let value = Value::aggregate(entries, |name| out.get(name));
+            out.insert(lhs.clone(), value);
+        }
+        Stmt::Assign {
+            lhs,
+            rhs:
+                RhsShape::Projection {
+                    receiver,
+                    keys,
+                    fallback,
+                },
+        } => {
+            let value = out
+                .get(receiver)
+                .unwrap_or(&Value::default())
+                .project(keys, fallback.as_ref().and_then(|name| out.get(name)));
+            out.insert(lhs.clone(), value);
         }
         Stmt::Assign { lhs, .. } => {
-            out.insert(lhs.clone(), false);
+            out.insert(lhs.clone(), Value::Opaque(false));
         }
         _ => {}
     }
-    TaintFacts(out)
+    TaintFacts(Some(out))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,6 +414,7 @@ pub struct TaintHit {
     pub tainted_arg: String,
     pub node: NodeId,
     pub source_line: u32,
+    pub call_span: Option<(usize, usize)>,
 }
 
 /// Runs `spec` against one function's already-lowered CFG, purely
@@ -208,11 +434,17 @@ pub fn check(spec: &TaintSpec, cfg: &Cfg<Stmt>) -> Vec<TaintHit> {
 /// shape as `go_typed_nil_interface_return::compute_summary` and
 /// `java_kotlin_npe_risk::compute_summary`.
 pub fn compute_source_summary(spec: &TaintSpec, cfg: &Cfg<Stmt>) -> bool {
-    let out_facts = solver::solve(cfg, |_id, node: &CfgNode<Stmt>, in_fact: &TaintFacts| node.stmts.iter().fold(in_fact.clone(), |facts, stmt| apply(spec, &facts, stmt, None)));
+    let out_facts = solver::solve(cfg, |_id, node: &CfgNode<Stmt>, in_fact: &TaintFacts| {
+        node.stmts.iter().fold(in_fact.clone(), |facts, stmt| {
+            apply(spec, &facts, stmt, None)
+        })
+    });
 
     for (node_id, node) in cfg.nodes.iter().enumerate() {
         let preds = cfg.predecessors(node_id);
-        let mut facts = preds.iter().fold(TaintFacts::bottom(), |acc, &p| acc.join(&out_facts[p]));
+        let mut facts = preds
+            .iter()
+            .fold(TaintFacts::bottom(), |acc, &p| acc.join(&out_facts[p]));
         for stmt in &node.stmts {
             if let Stmt::Return { value: Some(v) } = stmt {
                 if is_tainted(&facts, v) {
@@ -229,10 +461,41 @@ pub fn compute_source_summary(spec: &TaintSpec, cfg: &Cfg<Stmt>) -> bool {
 /// unrecognized call's interprocedural taint against `summaries` (see
 /// `apply`'s own doc comment on exactly what gap this closes and how it
 /// stays scoped).
-pub fn check_with_summaries(spec: &TaintSpec, cfg: &Cfg<Stmt>, summaries: Option<&HashMap<String, bool>>) -> Vec<TaintHit> {
+pub fn check_with_summaries(
+    spec: &TaintSpec,
+    cfg: &Cfg<Stmt>,
+    summaries: Option<&HashMap<String, bool>>,
+) -> Vec<TaintHit> {
     let mut hits = Vec::new();
     visit_calls(spec, cfg, Inputs::Summaries(summaries), |call, facts| {
-        hits.extend(sink_arguments(spec, call.name, call.args, facts).map(|arg| call.hit(arg)));
+        hits.extend(sink_arguments(spec, &call, call.site, facts).map(|arg| call.hit(arg)));
+    });
+    hits
+}
+
+pub fn check_python(spec: &TaintSpec, cfg: &Cfg<Stmt>, parameters: &[&str]) -> Vec<TaintHit> {
+    check_with_parameters(spec, cfg, parameters, "#python:")
+}
+
+pub fn check_with_parameters(
+    spec: &TaintSpec,
+    cfg: &Cfg<Stmt>,
+    parameters: &[&str],
+    temporary_prefix: &str,
+) -> Vec<TaintHit> {
+    let mut hits = Vec::new();
+    visit_calls(spec, cfg, Inputs::Reachable(parameters), |call, facts| {
+        for arg in sink_arguments(spec, &call, call.site, facts) {
+            let display = if arg.starts_with(temporary_prefix) {
+                "expression"
+            } else {
+                arg
+            };
+            let hit = call.hit(display);
+            if !hits.contains(&hit) {
+                hits.push(hit);
+            }
+        }
     });
     hits
 }
@@ -247,13 +510,19 @@ struct Call<'a> {
 
 impl Call<'_> {
     fn hit(&self, arg: &str) -> TaintHit {
-        TaintHit { sink_call: self.name.to_owned(), tainted_arg: arg.to_owned(), node: self.node, source_line: self.line }
+        TaintHit {
+            sink_call: self.name.to_owned(),
+            tainted_arg: arg.to_owned(),
+            node: self.node,
+            source_line: self.line,
+            call_span: self.site.map(|site| (site.start, site.end)),
+        }
     }
 }
 
 enum Inputs<'a> {
     Summaries(Option<&'a HashMap<String, bool>>),
-    Helper(Option<&'a str>),
+    Reachable(&'a [&'a str]),
 }
 
 fn visit_calls<'a>(
@@ -262,44 +531,128 @@ fn visit_calls<'a>(
     inputs: Inputs<'_>,
     mut visit: impl FnMut(Call<'a>, &TaintFacts),
 ) {
-    let (summaries, seed, reachable) = match inputs {
-        Inputs::Summaries(summaries) => (summaries, None, None),
-        Inputs::Helper(seed) => (None, seed, Some(cfg.reachable())),
+    let (summaries, parameters, reachable) = match inputs {
+        Inputs::Summaries(summaries) => (summaries, &[][..], None),
+        Inputs::Reachable(parameters) => (None, parameters, Some(cfg.reachable())),
     };
     let is_reachable = |id: NodeId| reachable.as_ref().is_none_or(|nodes| nodes[id]);
     let seed_entry = |id, facts: &mut TaintFacts| {
-        if let Some(param) = seed.filter(|_| id == cfg.entry) {
-            facts.0.insert(param.to_owned(), true);
+        if id == cfg.entry {
+            facts.0.get_or_insert_with(HashMap::new).extend(
+                parameters
+                    .iter()
+                    .map(|param| ((*param).to_owned(), Value::Opaque(true))),
+            );
         }
     };
     let out_facts = solver::solve(cfg, |id, node, in_fact: &TaintFacts| {
-        if !is_reachable(id) {
+        if !is_reachable(id) || (reachable.is_some() && id != cfg.entry && in_fact.0.is_none()) {
             return TaintFacts::bottom();
         }
         let mut facts = in_fact.clone();
         seed_entry(id, &mut facts);
-        node.stmts.iter().fold(facts, |facts, stmt| apply(spec, &facts, stmt, summaries))
+        node.stmts
+            .iter()
+            .fold(facts, |facts, stmt| apply(spec, &facts, stmt, summaries))
     });
 
-    for (id, node) in cfg.nodes.iter().enumerate().filter(|(id, _)| is_reachable(*id)) {
-        let mut facts = cfg.predecessors(id).iter().fold(TaintFacts::bottom(), |acc, &prev| acc.join(&out_facts[prev]));
+    for (id, node) in cfg
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(id, _)| is_reachable(*id))
+    {
+        let mut facts = cfg
+            .predecessors(id)
+            .iter()
+            .fold(TaintFacts::bottom(), |acc, &prev| {
+                acc.join(&out_facts[prev])
+            });
         seed_entry(id, &mut facts);
         for (index, stmt) in node.stmts.iter().enumerate() {
-            if let Stmt::Call { target: CallTarget::Named(name), args, site, .. } = stmt {
-                visit(Call { name, args, site: site.as_deref(), node: id, line: node.statement_line(index) }, &facts);
+            if let Stmt::Call {
+                target: CallTarget::Named(name),
+                args,
+                site,
+                ..
+            } = stmt
+            {
+                visit(
+                    Call {
+                        name,
+                        args,
+                        site: site.as_deref(),
+                        node: id,
+                        line: node.statement_line(index),
+                    },
+                    &facts,
+                );
             }
             facts = apply(spec, &facts, stmt, summaries);
         }
     }
 }
 
-fn sink_arguments<'a>(spec: &'a TaintSpec, name: &'a str, args: &'a [String], facts: &'a TaintFacts) -> impl Iterator<Item = &'a str> {
-    spec.sinks.iter().filter(move |sink| sink.call.matches(name)).flat_map(move |sink| {
-        args.iter().enumerate()
-            .filter(move |(index, _)| sink.tainted_arg_positions.as_ref().is_none_or(|positions| positions.contains(index)))
-            .map(|(_, arg)| arg.trim_start_matches('&'))
-            .filter(move |arg| is_tainted(facts, arg))
-    })
+fn sink_arguments<'a>(
+    spec: &'a TaintSpec,
+    call: &Call<'a>,
+    site: Option<&'a CallSite>,
+    facts: &'a TaintFacts,
+) -> impl Iterator<Item = &'a str> {
+    let Call { name, args, .. } = *call;
+    let named = site.map_or(&[][..], |site| &site.named_arguments);
+    let positions = call
+        .site
+        .and_then(|site| site.argument_positions.as_deref());
+    let argument_position = move |index| {
+        positions
+            .and_then(|positions| positions.get(index))
+            .copied()
+            .unwrap_or(index)
+    };
+    spec.sinks
+        .iter()
+        .filter(move |sink| sink.matches_call(name, site))
+        .flat_map(move |sink| {
+            let receiver = site
+                .and_then(|site| site.receiver_value.as_deref())
+                .filter(|receiver| sink.tainted_receiver && is_tainted(facts, receiver));
+            let args = if sink.tainted_receiver { &[][..] } else { args };
+            let tainted_arguments = args
+                .iter()
+                .enumerate()
+                .filter(move |(index, _)| {
+                    let index = argument_position(*index);
+                    let keyword = named
+                        .iter()
+                        .find(|argument| argument.index == index)
+                        .map(|argument| argument.label.as_str());
+                    sink.accepts_argument(index, keyword)
+                })
+                .filter_map(move |(index, arg)| {
+                    let index = argument_position(index);
+                    if sink.argument_shape == ArgumentShape::Scalar && is_aggregate(facts, arg) {
+                        return None;
+                    }
+                    if sink.argument_shape == ArgumentShape::Unbound
+                        && site.is_some_and(|site| site.bound_arguments.contains(&index))
+                    {
+                        return None;
+                    }
+                    let sequence = site.and_then(|site| {
+                        site.first_sequence_elements
+                            .iter()
+                            .find(|(position, _)| *position == index)
+                    });
+                    match (sink.argument_shape, sequence) {
+                        (ArgumentShape::Scalar, Some(_)) => None,
+                        (ArgumentShape::FirstSequenceElement, Some((_, first))) => first.as_deref(),
+                        _ => Some(arg.trim_start_matches('&')),
+                    }
+                })
+                .filter(move |arg| is_tainted(facts, arg));
+            receiver.into_iter().chain(tainted_arguments)
+        })
 }
 
 #[cfg(test)]
@@ -310,17 +663,33 @@ mod tests {
         TaintSpec {
             rule_id: "test-taint".to_string(),
             sources: vec![NamePattern::suffix("FormValue")],
-            sinks: vec![TaintSink { call: NamePattern::suffix("exec.Command"), tainted_arg_positions: None }],
+            sinks: vec![all_arguments("exec.Command")],
             sanitizers: vec![NamePattern::suffix("sanitize")],
+            receiver_propagators: Vec::new(),
+        }
+    }
+
+    fn all_arguments(name: &str) -> TaintSink {
+        TaintSink {
+            call: NamePattern::suffix(name),
+            tainted_receiver: false,
+            tainted_arg_positions: None,
+            tainted_arg_keywords: None,
+            required_keywords: BTreeMap::new(),
+            argument_shape: ArgumentShape::Whole,
         }
     }
 
     fn lower(source: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
-        let fn_node = root.named_children(&mut cursor).find(|n| n.kind() == "function_declaration").expect("no function_declaration found");
+        let fn_node = root
+            .named_children(&mut cursor)
+            .find(|n| n.kind() == "function_declaration")
+            .expect("no function_declaration found");
         crate::lower::go::lower_function(source.as_bytes(), fn_node)
     }
 
@@ -356,7 +725,7 @@ mod tests {
     #[test]
     fn flags_a_source_reaching_an_exec_cmd_struct_literals_path_field() {
         let mut spec = spec();
-        spec.sinks.push(TaintSink { call: NamePattern::suffix("exec.Cmd{Path}"), tainted_arg_positions: None });
+        spec.sinks.push(all_arguments("exec.Cmd{Path}"));
         let cfg = lower("package p\nfunc f(r *Req) {\n\tcmd := r.FormValue(\"cmd\")\n\tc := &exec.Cmd{Path: cmd}\n\t_ = c\n}\n");
         let hits = check(&spec, &cfg);
         assert_eq!(hits.len(), 1, "got: {hits:#?}");
@@ -367,7 +736,7 @@ mod tests {
     #[test]
     fn does_not_flag_an_untainted_exec_cmd_struct_literals_path_field() {
         let mut spec = spec();
-        spec.sinks.push(TaintSink { call: NamePattern::suffix("exec.Cmd{Path}"), tainted_arg_positions: None });
+        spec.sinks.push(all_arguments("exec.Cmd{Path}"));
         let cfg = lower("package p\nfunc f() {\n\tc := &exec.Cmd{Path: \"/bin/ls\"}\n\t_ = c\n}\n");
         let hits = check(&spec, &cfg);
         assert!(hits.is_empty(), "got: {hits:#?}");
@@ -375,7 +744,9 @@ mod tests {
 
     #[test]
     fn does_not_flag_a_call_matching_neither_source_nor_sink_pattern() {
-        let cfg = lower("package p\nfunc f() {\n\tx := os.Getenv(\"PATH\")\n\texec.Command(\"echo\", x)\n}\n");
+        let cfg = lower(
+            "package p\nfunc f() {\n\tx := os.Getenv(\"PATH\")\n\texec.Command(\"echo\", x)\n}\n",
+        );
         // os.Getenv isn't a declared source, and taint-through-call
         // propagation only applies to *unrecognized* calls whose args
         // are already tainted — os.Getenv's result starts untainted, so
@@ -402,7 +773,9 @@ mod tests {
         // all, so the existing "unrecognized call auto-propagates from a
         // tainted argument" default has nothing to look at — only the
         // summary lookup can see that this call's *result* is tainted.
-        let cfg = lower("package p\nfunc f() {\n\tid := getUserID()\n\texec.Command(\"sh\", \"-c\", id)\n}\n");
+        let cfg = lower(
+            "package p\nfunc f() {\n\tid := getUserID()\n\texec.Command(\"sh\", \"-c\", id)\n}\n",
+        );
         let mut summaries = HashMap::new();
         summaries.insert("getUserID".to_string(), true);
         let hits = check_with_summaries(&spec(), &cfg, Some(&summaries));
@@ -416,14 +789,18 @@ mod tests {
         // exact prior behavior — this is the false negative that
         // motivated check_with_summaries, not something check itself
         // should start catching.
-        let cfg = lower("package p\nfunc f() {\n\tid := getUserID()\n\texec.Command(\"sh\", \"-c\", id)\n}\n");
+        let cfg = lower(
+            "package p\nfunc f() {\n\tid := getUserID()\n\texec.Command(\"sh\", \"-c\", id)\n}\n",
+        );
         let hits = check(&spec(), &cfg);
         assert!(hits.is_empty(), "got: {hits:#?}");
     }
 
     #[test]
     fn check_with_summaries_does_not_flag_a_call_to_an_unsummarized_function() {
-        let cfg = lower("package p\nfunc f() {\n\tid := getUserID()\n\texec.Command(\"sh\", \"-c\", id)\n}\n");
+        let cfg = lower(
+            "package p\nfunc f() {\n\tid := getUserID()\n\texec.Command(\"sh\", \"-c\", id)\n}\n",
+        );
         let summaries = HashMap::new();
         let hits = check_with_summaries(&spec(), &cfg, Some(&summaries));
         assert!(hits.is_empty(), "got: {hits:#?} — an empty/missing summaries entry is an unknown boundary, never flagged");

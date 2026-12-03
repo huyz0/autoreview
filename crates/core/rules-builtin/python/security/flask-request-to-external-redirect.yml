@@ -1,0 +1,22 @@
+id: python-flask-request-to-external-redirect
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Flask request value can select an external destination in a returned redirect. Map the requested destination to a local route or validate it against a fixed allowlist.
+note: >-
+  Prefer a fixed endpoint or map approved destination names to URLs generated
+  by the application. If a redirect needs an external URL, validate its
+  complete destination against a configured allowlist before returning it.
+metadata:
+  cwe: ["CWE-601"]
+  subcategory: ["network.redirect"]
+  references:
+    - https://flask.palletsprojects.com/en/stable/api/#flask.redirect
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.(globals\.)?request\.(args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get|get_json|get_data)$'
+  - readRegex: '^flask\.(globals\.)?request\.(args|form|values|cookies|headers|view_args|json|data|host|host_url|url|base_url|url_root|path|full_path|query_string)$'
+sinks:
+  - call: flask.response.redirect_location
+    argPositions: [0]

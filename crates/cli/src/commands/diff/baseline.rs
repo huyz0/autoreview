@@ -57,6 +57,19 @@ impl Baseline {
         if matches!(finding.location.side, Side::Old) {
             return false;
         }
+        // Credential snippets deliberately omit their values. Treat a
+        // detector on an edited line as reviewable even if the redacted
+        // snippet matches a baseline occurrence of that detector.
+        if matches!(
+            finding.source.rule_id.as_deref(),
+            Some(
+                autoreview_core::analyzers::gitleaks::RULE_ID
+                    | autoreview_core::analyzers::framework_checks::MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID
+            )
+        ) && changes.contains_finding(finding)
+        {
+            return false;
+        }
         let path = &finding.location.path;
         let old_path = self.renames.get(path).unwrap_or(path);
         changes
@@ -97,7 +110,10 @@ pub(super) fn review(
         }
     }
     println!("  baseline:       analyzing {base}");
-    let (findings, issues, gaps) = collect_static(run, baseline.path(), &files);
+    let scan = collect_static(run, baseline.path(), &files);
+    let findings = scan.findings;
+    let issues = scan.warnings;
+    let gaps = scan.coverage;
     // Structured gaps identify which rule cannot establish novelty.
     // An unclassified warning leaves the baseline unassessed.
     let has_unclassified_gap = issues

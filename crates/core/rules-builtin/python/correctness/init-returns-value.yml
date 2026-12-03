@@ -1,0 +1,57 @@
+id: python-init-returns-value
+language: Python
+category: correctness
+severity: error
+message: This __init__ returns a non-None value. Constructing the class will raise TypeError if this statement runs.
+metadata:
+  subcategory: [correctness.initialization]
+  references:
+    - https://docs.python.org/3/reference/datamodel.html#object.__init__
+rule:
+  kind: return_statement
+  has:
+    matches: non-none-expression
+    stopBy:
+      not:
+        kind: parenthesized_expression
+  matches: in-initializer
+utils:
+  non-none-expression:
+    any:
+      - kind: integer
+      - kind: float
+      - kind: "true"
+      - kind: "false"
+      - kind: string
+      - kind: concatenated_string
+      - kind: list
+      - kind: dictionary
+      - kind: set
+      - kind: tuple
+      - kind: expression_list
+      - kind: list_comprehension
+      - kind: dictionary_comprehension
+      - kind: set_comprehension
+      - kind: generator_expression
+      - kind: lambda
+      - kind: ellipsis
+  in-initializer:
+    inside:
+      kind: function_definition
+      has:
+        field: name
+        regex: ^__init__$
+      inside:
+        kind: class_definition
+        stopBy:
+          any:
+            - kind: class_definition
+            - kind: function_definition
+      stopBy:
+        any:
+          - kind: function_definition
+          - kind: class_definition
+          - kind: lambda
+note: >-
+  Initialize instance attributes in `__init__`. A bare return or `return None`
+  can end initialization early. Use a factory to return a different value.

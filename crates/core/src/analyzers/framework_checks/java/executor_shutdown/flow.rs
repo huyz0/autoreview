@@ -12,7 +12,8 @@ pub(super) fn unfinished(
     callback: Node<'_>,
     calls: &[ExecutorCall<'_>],
 ) -> Vec<usize> {
-    let cfg = lower::keyed_variant(Language::Java, java.source.as_bytes(), callback);
+    let cfg = lower::keyed_variant(Language::Java, java.source.as_bytes(), callback)
+        .expect("Java supports keyed dataflow");
     let calls_by_site: BTreeMap<_, _> = calls
         .iter()
         .map(|call| (call.node.start_byte(), call))

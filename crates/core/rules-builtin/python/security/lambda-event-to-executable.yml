@@ -1,0 +1,31 @@
+id: python-lambda-event-to-executable
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value selects the executable passed to {sink_call}. Dispatch approved executable paths by name and pass validated data as arguments.
+note: >-
+  Use an explicit mapping of permitted operation names to fixed executable
+  paths. Keep request values in the program's data arguments and validate them
+  according to that executable's interface.
+metadata:
+  cwe: ["CWE-78"]
+  subcategory: ["injection.command"]
+  references:
+    - https://docs.python.org/3/library/asyncio-subprocess.html#asyncio.create_subprocess_exec
+    - https://docs.python.org/3/library/os.html#os.execv
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - callRegex: '^asyncio\.(subprocess\.)?create_subprocess_exec$'
+    argPositions: [0]
+    argKeywords: [program]
+    argumentShape: scalar
+  - callRegex: '^asyncio\.loop\.subprocess_exec$'
+    argPositions: [1]
+    argKeywords: [program]
+    argumentShape: scalar
+  - callRegex: '^os\.(exec(l|le|lp|lpe|v|ve|vp|vpe)|posix_spawnp?)$'
+    argPositions: [0]
+  - callRegex: '^os\.spawn(l|le|lp|lpe|v|ve|vp|vpe)$'
+    argPositions: [1]

@@ -1,0 +1,27 @@
+id: python-django-request-to-shell
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Django request value controls the shell command in {sink_call}. Use a fixed executable and pass validated data as separate arguments.
+note: Keep shell execution disabled. Map requested operations to fixed executables and validate their arguments.
+metadata:
+  cwe: ["CWE-78"]
+  subcategory: ["injection.command"]
+  references:
+    - https://docs.python.org/3/library/os.html#os.system
+    - https://docs.python.org/3/library/subprocess.html#security-considerations
+sources:
+  - parameter: django-request
+sinks:
+  - call: os.system
+    argPositions: [0]
+  - call: os.popen
+    argPositions: [0]
+    argKeywords: [cmd]
+  - callRegex: '^subprocess\.(Popen|run|call|check_call|check_output)$'
+    argPositions: [0]
+    argKeywords: [args]
+    argumentShape: first-sequence-element
+    whenKeywords:
+      shell: true

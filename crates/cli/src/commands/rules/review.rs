@@ -1,5 +1,5 @@
-use autoreview_core::{run_bench, BenchVerdict, HistoryStore};
 use autoreview_core::rule_factory::{rule_store_directory, validate_rule_path_id};
+use autoreview_core::{run_bench, BenchVerdict, HistoryStore};
 
 use super::{resolved_packs_for_mining, validate_rule_file};
 use crate::commands::{diff::move_shadow_rule_file, history::history_dir_for};
@@ -7,17 +7,36 @@ use crate::commands::{diff::move_shadow_rule_file, history::history_dir_for};
 pub fn run_rules_bench(repo_root: &std::path::Path, cluster_id: &str) -> anyhow::Result<()> {
     let report = run_bench(repo_root, cluster_id)?;
 
-    if let Some(self_test) = &report.self_test {
+    if let Some(test) = &report.exact_self_test {
+        println!(
+            "  self-test: {} expected finding(s), {} actual ({})",
+            test.expected,
+            test.actual,
+            if test.passed() { "passed" } else { "failed" }
+        );
+        for (path, line) in &test.missing {
+            println!("    missing: {}:{line}", path.display());
+        }
+        for (path, line) in &test.unexpected {
+            println!("    unexpected: {}:{line}", path.display());
+        }
+    } else if let Some(self_test) = &report.self_test {
         println!(
             "  self-test: {}/{} positive matched, {}/{} negative matched ({})",
             self_test.positive_matched,
             self_test.positive_total,
             self_test.negative_matched,
             self_test.negative_total,
-            if self_test.passed() { "passed" } else { "failed" }
+            if self_test.passed() {
+                "passed"
+            } else {
+                "failed"
+            }
         );
     } else {
-        println!("  self-test: skipped — no tests/positive or tests/negative fixtures supplied yet");
+        println!(
+            "  self-test: skipped — add tests/expectations.yaml or positive and negative fixtures"
+        );
     }
 
     if let Some(fp_smoke) = &report.fp_smoke {
@@ -25,17 +44,24 @@ pub fn run_rules_bench(repo_root: &std::path::Path, cluster_id: &str) -> anyhow:
             "  fp-smoke:  {}/{} sampled repo file(s) matched ({})",
             fp_smoke.matched_files,
             fp_smoke.sampled_files,
-            if fp_smoke.passed() { "passed" } else { "failed" }
+            if fp_smoke.passed() {
+                "passed"
+            } else {
+                "failed"
+            }
         );
     } else {
         println!("  fp-smoke:  skipped — no sample files of this rule's language found in the current repo");
     }
 
-    println!("  historical-precision: skipped — {}", report.historical_precision_skipped_reason);
+    println!(
+        "  historical-precision: skipped — {}",
+        report.historical_precision_skipped_reason
+    );
 
     match report.verdict {
         BenchVerdict::Candidate => println!("\nverdict: candidate — ready for `autoreview rules review --approve <clusterId>`"),
-        BenchVerdict::NeedsFixtures => println!("\nverdict: needs-fixtures — add tests/positive/*, tests/negative/* under this candidate's directory, then re-run bench"),
+        BenchVerdict::NeedsFixtures => println!("\nverdict: needs-fixtures — add tests/expectations.yaml or positive and negative fixtures, then rerun bench"),
         BenchVerdict::SelfTestFailed => println!("\nverdict: self-test-failed — the drafted rule doesn't cleanly match its own fixtures yet"),
         BenchVerdict::FailedFpSmoke => println!("\nverdict: failed-fp-smoke — the rule matches too many unrelated files in this repo"),
     }
@@ -67,19 +93,36 @@ pub fn run_rules_shadow_log(repo_root: &std::path::Path, rule_id: &str) -> anyho
     }
     println!("\nrecent firings (most recent first):");
     for firing in &firings {
-        println!("  [{}] {}:{} (run {}, {}) — {}", firing.agreement, firing.location_path, firing.location_line, firing.run_id, firing.created_at, firing.fingerprint);
+        println!(
+            "  [{}] {}:{} (run {}, {}) — {}",
+            firing.agreement,
+            firing.location_path,
+            firing.location_line,
+            firing.run_id,
+            firing.created_at,
+            firing.fingerprint
+        );
     }
     println!("\n(use `autoreview feedback <id> --fp|--tp` on a finding's own id to feed the promotion/demotion gates — use --doesnt-apply instead of --fp if the rule is valid but just not relevant here, since that does NOT count toward demotion)");
     Ok(())
 }
 
 fn candidates_dir(repo_root: &std::path::Path) -> std::path::PathBuf {
-    repo_root.join(".autoreview").join("rules").join("candidates")
+    repo_root
+        .join(".autoreview")
+        .join("rules")
+        .join("candidates")
 }
 
 fn list_candidate_ids(repo_root: &std::path::Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(candidates_dir(repo_root)) else { return Vec::new() };
-    entries.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).filter_map(|e| e.file_name().into_string().ok()).collect()
+    let Ok(entries) = std::fs::read_dir(candidates_dir(repo_root)) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect()
 }
 
 /// `autoreview rules review` — the human-approval gate the plan calls for
@@ -90,7 +133,12 @@ fn list_candidate_ids(repo_root: &std::path::Path) -> Vec<String> {
 /// firings/agreement from the next `diff` run), and marks the candidate
 /// dir approved. `--reject <clusterId> --reason <text>`: records why,
 /// without deleting the candidate (kept for provenance, per the plan).
-pub fn run_rules_review(repo_root: &std::path::Path, approve: Option<String>, reject: Option<String>, reason: Option<String>) -> anyhow::Result<()> {
+pub fn run_rules_review(
+    repo_root: &std::path::Path,
+    approve: Option<String>,
+    reject: Option<String>,
+    reason: Option<String>,
+) -> anyhow::Result<()> {
     if let Some(cluster_id) = approve {
         return approve_candidate(repo_root, &cluster_id);
     }
@@ -132,12 +180,29 @@ fn approve_candidate(repo_root: &std::path::Path, cluster_id: &str) -> anyhow::R
     validate_rule_path_id(cluster_id)?;
     let dir = candidates_dir(repo_root).join(cluster_id);
     let rule_path = dir.join("rule.yaml");
-    anyhow::ensure!(dir.is_dir() && dir.canonicalize()?.starts_with(repo_root.canonicalize()?), "candidate directory must be inside the repository");
-    anyhow::ensure!(rule_path.symlink_metadata().is_ok_and(|meta| meta.is_file()), "no regular candidate rule found at {}", rule_path.display());
-    let contents = std::fs::read_to_string(&rule_path).map_err(|_| anyhow::anyhow!("no drafted rule found at {} — run `autoreview rules mine` first", rule_path.display()))?;
+    anyhow::ensure!(
+        dir.is_dir() && dir.canonicalize()?.starts_with(repo_root.canonicalize()?),
+        "candidate directory must be inside the repository"
+    );
+    anyhow::ensure!(
+        rule_path
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_file()),
+        "no regular candidate rule found at {}",
+        rule_path.display()
+    );
+    let contents = std::fs::read_to_string(&rule_path).map_err(|_| {
+        anyhow::anyhow!(
+            "no drafted rule found at {} — run `autoreview rules mine` first",
+            rule_path.display()
+        )
+    })?;
     let (id, kind) = validate_rule_file(&contents)?;
     validate_rule_path_id(&id)?;
-    anyhow::ensure!(kind == "pattern", "only pattern rules can use the learned rule lifecycle");
+    anyhow::ensure!(
+        kind == "pattern",
+        "only pattern rules can use the learned rule lifecycle"
+    );
     anyhow::ensure!(
         autoreview_core::find_rule_definition(&id, &resolved_packs_for_mining(repo_root)).is_none()
             && autoreview_core::rust_review_rule(&id).is_none(),
@@ -145,11 +210,17 @@ fn approve_candidate(repo_root: &std::path::Path, cluster_id: &str) -> anyhow::R
     );
     let bench = run_bench(repo_root, cluster_id)?;
     anyhow::ensure!(bench.verdict == BenchVerdict::Candidate, "candidate '{cluster_id}' failed its approval checks ({:?}). Run autoreview rules bench {cluster_id} for details", bench.verdict);
-    anyhow::ensure!(std::fs::read_to_string(&rule_path)? == contents, "candidate '{cluster_id}' changed during the benchmark. Retry approval");
+    anyhow::ensure!(
+        std::fs::read_to_string(&rule_path)? == contents,
+        "candidate '{cluster_id}' changed during the benchmark. Retry approval"
+    );
 
     let history_dir = history_dir_for(repo_root);
     let store = HistoryStore::open(&history_dir)?;
-    anyhow::ensure!(store.rule_state(&id)?.is_none(), "rule '{id}' is already tracked");
+    anyhow::ensure!(
+        store.rule_state(&id)?.is_none(),
+        "rule '{id}' is already tracked"
+    );
     let shadow_dir = rule_store_directory(repo_root, &["shadow"])?;
     let mut output = tempfile::NamedTempFile::new_in(&shadow_dir)?;
     std::io::Write::write_all(&mut output, contents.as_bytes())?;
@@ -161,21 +232,37 @@ fn approve_candidate(repo_root: &std::path::Path, cluster_id: &str) -> anyhow::R
     }
 
     let mut approval = tempfile::NamedTempFile::new_in(&dir)?;
-    serde_json::to_writer(&mut approval, &serde_json::json!({ "ruleId": id, "approvedAt": chrono::Utc::now().to_rfc3339() }))?;
+    serde_json::to_writer(
+        &mut approval,
+        &serde_json::json!({ "ruleId": id, "approvedAt": chrono::Utc::now().to_rfc3339() }),
+    )?;
     approval.persist(dir.join("approved.json"))?;
     println!("Approved '{cluster_id}' — rule '{id}' is now in shadow mode (see `autoreview rules shadow-log {id}`).");
     Ok(())
 }
 
-fn reject_candidate(repo_root: &std::path::Path, cluster_id: &str, reason: &str) -> anyhow::Result<()> {
+fn reject_candidate(
+    repo_root: &std::path::Path,
+    cluster_id: &str,
+    reason: &str,
+) -> anyhow::Result<()> {
     validate_rule_path_id(cluster_id)?;
     let dir = candidates_dir(repo_root).join(cluster_id);
     if !dir.exists() {
-        anyhow::bail!("no candidate '{cluster_id}' found under {}", candidates_dir(repo_root).display());
+        anyhow::bail!(
+            "no candidate '{cluster_id}' found under {}",
+            candidates_dir(repo_root).display()
+        );
     }
-    anyhow::ensure!(dir.canonicalize()?.starts_with(repo_root.canonicalize()?), "candidate directory is outside the repository");
+    anyhow::ensure!(
+        dir.canonicalize()?.starts_with(repo_root.canonicalize()?),
+        "candidate directory is outside the repository"
+    );
     let mut rejection = tempfile::NamedTempFile::new_in(&dir)?;
-    serde_json::to_writer(&mut rejection, &serde_json::json!({ "reason": reason, "rejectedAt": chrono::Utc::now().to_rfc3339() }))?;
+    serde_json::to_writer(
+        &mut rejection,
+        &serde_json::json!({ "reason": reason, "rejectedAt": chrono::Utc::now().to_rfc3339() }),
+    )?;
     rejection.persist(dir.join("rejected.json"))?;
     println!("Rejected '{cluster_id}': {reason}");
     Ok(())
@@ -238,7 +325,9 @@ mod tests {
         let repo = init_repo(&[("main.go", "package main\n\nfunc main() {}\n")]);
         write_rule_file(repo.path(), status, "go-example");
         let store = HistoryStore::open(&history_dir_for(repo.path())).unwrap();
-        store.ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z").unwrap();
+        store
+            .ensure_rule_tracked("go-example", "shadow", "2026-07-01T00:00:00Z")
+            .unwrap();
         store.set_rule_status("go-example", status).unwrap();
         repo
     }
@@ -271,7 +360,9 @@ mod tests {
         let repo = init_repo(&[("main.go", "package main\n\nfunc main() {}\n")]);
         let history_dir = history_dir_for(repo.path());
         let store = HistoryStore::open(&history_dir).unwrap();
-        store.ensure_rule_tracked("go-example", "rejected", "2026-07-01T00:00:00Z").unwrap();
+        store
+            .ensure_rule_tracked("go-example", "rejected", "2026-07-01T00:00:00Z")
+            .unwrap();
         drop(store);
 
         let err = run_rules_rollback(repo.path(), "go-example").unwrap_err();

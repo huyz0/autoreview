@@ -19,18 +19,27 @@ pub(super) fn covers_enum(node: Node<'_>, arms: &[Node<'_>], source: &[u8]) -> b
         return false;
     };
     let mut seen = BTreeSet::new();
-    arms.len() == variants.len() && arms.iter().all(|arm| {
-        let Some((path, name, pattern)) = variant_pattern(*arm, source) else { return false };
-        path == owner && seen.insert(name) && variants.iter().any(|(variant, payload)| {
-            name == *variant && covers_payload(pattern, payload)
+    arms.len() == variants.len()
+        && arms.iter().all(|arm| {
+            let Some((path, name, pattern)) = variant_pattern(*arm, source) else {
+                return false;
+            };
+            path == owner
+                && seen.insert(name)
+                && variants
+                    .iter()
+                    .any(|(variant, payload)| name == *variant && covers_payload(pattern, payload))
         })
-    })
 }
 
-fn variant_pattern<'tree, 'src>(arm: Node<'tree>, source: &'src [u8]) -> Option<(&'src str, &'src str, Node<'tree>)> {
+fn variant_pattern<'tree, 'src>(
+    arm: Node<'tree>,
+    source: &'src [u8],
+) -> Option<(&'src str, &'src str, Node<'tree>)> {
     let pattern = arm.child_by_field_name("pattern")?;
     if pattern.child_by_field_name("condition").is_some()
-        || children(arm).any(|node| matches!(node.kind(), "attribute_item" | "inner_attribute_item"))
+        || children(arm)
+            .any(|node| matches!(node.kind(), "attribute_item" | "inner_attribute_item"))
     {
         return None;
     }
@@ -50,17 +59,26 @@ fn variant_path<'src>(path: Node<'_>, source: &'src [u8]) -> Option<(&'src str, 
     Some((owner, name))
 }
 
-pub(in crate::lower::rust) fn tuple_constructor_arity(path: Node<'_>, source: &[u8]) -> Option<usize> {
+pub(in crate::lower::rust) fn tuple_constructor_arity(
+    path: Node<'_>,
+    source: &[u8],
+) -> Option<usize> {
     let (owner, name) = variant_path(path, source)?;
-    enum_variants(path, owner, source)?.into_iter().find_map(|(variant, payload)| {
-        if let Payload::Tuple(arity) = payload {
-            return (variant == name).then_some(arity);
-        }
-        None
-    })
+    enum_variants(path, owner, source)?
+        .into_iter()
+        .find_map(|(variant, payload)| {
+            if let Payload::Tuple(arity) = payload {
+                return (variant == name).then_some(arity);
+            }
+            None
+        })
 }
 
-fn enum_variants<'src>(node: Node<'_>, owner: &str, source: &'src [u8]) -> Option<Vec<(&'src str, Payload)>> {
+fn enum_variants<'src>(
+    node: Node<'_>,
+    owner: &str,
+    source: &'src [u8],
+) -> Option<Vec<(&'src str, Payload)>> {
     let module = std::iter::successors(node.parent(), |node| node.parent())
         .find(|scope| matches!(scope.kind(), "source_file" | "mod_item"))?;
     if module.end_byte() > source.len() {
@@ -69,7 +87,9 @@ fn enum_variants<'src>(node: Node<'_>, owner: &str, source: &'src [u8]) -> Optio
     let items = module.child_by_field_name("body").unwrap_or(module);
     let mut matching = children(items).filter(|item| {
         item.kind() == "enum_item"
-            && item.child_by_field_name("name").is_some_and(|name| name.utf8_text(source) == Ok(owner))
+            && item
+                .child_by_field_name("name")
+                .is_some_and(|name| name.utf8_text(source) == Ok(owner))
     });
     let declaration = matching.next()?;
     if matching.next().is_some() || declaration.has_error() || has_item_attributes(declaration) {
@@ -96,7 +116,10 @@ fn variant_decl<'src>(variant: Node<'_>, source: &'src [u8]) -> Option<(&'src st
     if variant.kind() != "enum_variant" {
         return None;
     }
-    let name = variant.child_by_field_name("name")?.utf8_text(source).ok()?;
+    let name = variant
+        .child_by_field_name("name")?
+        .utf8_text(source)
+        .ok()?;
     let payload = match variant.child_by_field_name("body") {
         None => Payload::Unit,
         Some(body) if body.kind() == "field_declaration_list" => Payload::Struct,
@@ -104,7 +127,10 @@ fn variant_decl<'src>(variant: Node<'_>, source: &'src [u8]) -> Option<(&'src st
             if children(body).any(|field| field.kind() == "attribute_item") {
                 return None;
             }
-            Payload::Tuple(body.children_by_field_name("type", &mut body.walk()).count())
+            Payload::Tuple(
+                body.children_by_field_name("type", &mut body.walk())
+                    .count(),
+            )
         }
         Some(_) => return None,
     };
@@ -114,14 +140,15 @@ fn variant_decl<'src>(variant: Node<'_>, source: &'src [u8]) -> Option<(&'src st
 fn covers_payload(pattern: Node<'_>, payload: &Payload) -> bool {
     let constructor = pattern.child_by_field_name("type");
     let mut cursor = pattern.walk();
-    let mut parts = pattern.children(&mut cursor)
+    let mut parts = pattern
+        .children(&mut cursor)
         .filter(|part| Some(*part) != constructor && !part.is_extra())
         .filter(|part| part.is_named() || part.kind() == "_");
     match (payload, pattern.kind()) {
         (Payload::Unit, "scoped_identifier") => true,
-        (Payload::Struct, "struct_pattern") => parts.next().is_some_and(|part| {
-            part.kind() == "remaining_field_pattern" && parts.next().is_none()
-        }),
+        (Payload::Struct, "struct_pattern") => parts
+            .next()
+            .is_some_and(|part| part.kind() == "remaining_field_pattern" && parts.next().is_none()),
         (Payload::Tuple(arity), "tuple_struct_pattern") => {
             let parts: Vec<_> = parts.collect();
             if let [part] = parts.as_slice() {
@@ -136,6 +163,9 @@ fn covers_payload(pattern: Node<'_>, payload: &Payload) -> bool {
 }
 
 fn wildcard_payload(part: Node<'_>) -> bool {
-    part.kind() == "_" || (part.kind() == "captured_pattern"
-        && part.children(&mut part.walk()).any(|child| child.kind() == "_"))
+    part.kind() == "_"
+        || (part.kind() == "captured_pattern"
+            && part
+                .children(&mut part.walk())
+                .any(|child| child.kind() == "_"))
 }

@@ -9,10 +9,26 @@ pub(in crate::analyzers::framework_checks) fn origin<'t>(
     fuel: usize,
     direct: &impl Fn(Node<'t>, usize) -> Option<Node<'t>>,
 ) -> Option<Node<'t>> {
+    origin_with_initializer(
+        expression,
+        fuel,
+        &|value| calls.const_initializer(value),
+        direct,
+    )
+}
+
+pub(in crate::analyzers::framework_checks) fn origin_with_initializer<'t>(
+    expression: Node<'t>,
+    fuel: usize,
+    initializer: &impl Fn(Node<'t>) -> Option<Node<'t>>,
+    direct: &impl Fn(Node<'t>, usize) -> Option<Node<'t>>,
+) -> Option<Node<'t>> {
     let remaining = fuel.checked_sub(1)?;
-    let trace = |part| origin(calls, part, remaining, direct);
+    let trace = |part| origin_with_initializer(part, remaining, initializer, direct);
     match expression.kind() {
-        "identifier" => trace(calls.const_initializer(expression)?),
+        "identifier" | "shorthand_property_identifier" => {
+            direct(expression, remaining).or_else(|| initializer(expression).and_then(trace))
+        }
         "parenthesized_expression" | "template_substitution" => {
             trace(meaningful_children(expression).next()?)
         }

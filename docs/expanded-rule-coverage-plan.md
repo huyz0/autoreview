@@ -141,8 +141,8 @@ artifactChecks:
   npmAdvisorySnapshot: ../review-data/npm-osv
 ```
 
-`immutableGithubActionRefs` reports unpinned external action steps and
-reusable workflows. `githubActionsScriptInputs` checks direct expressions
+`immutableGithubActionRefs` reports unpinned external actions, reusable workflows,
+and Docker images in workflow steps. `githubActionsScriptInputs` checks direct expressions
 for selected event fields in a step's `run` value. Use an environment
 variable to pass those values as data. `githubActionsLeastPrivilege`
 checks explicit `write-all` at the job level and workflow grants that at

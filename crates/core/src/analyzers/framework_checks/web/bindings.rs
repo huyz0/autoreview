@@ -12,7 +12,9 @@ impl<'t, 's> BindingScopes<'t, 's> {
         let mut scopes: HashMap<_, Vec<_>> = HashMap::new();
         for declaration in descendants(root) {
             for binding in binding_nodes(declaration) {
-                scopes.entry(text(binding, source)).or_default()
+                scopes
+                    .entry(text(binding, source))
+                    .or_default()
                     .push((binding_scope(binding, declaration), binding));
             }
         }
@@ -24,7 +26,17 @@ impl<'t, 's> BindingScopes<'t, 's> {
     }
 
     pub fn visible_binding(&self, name: &str, use_site: Node<'_>) -> Option<Node<'t>> {
-        self.visible_entry(name, use_site).map(|(_, binding)| binding)
+        self.visible_entry(name, use_site)
+            .map(|(_, binding)| binding)
+    }
+
+    pub fn unique_visible_binding(&self, name: &str, use_site: Node<'_>) -> Option<Node<'t>> {
+        let (scope, binding) = self.visible_entry(name, use_site)?;
+        self.scopes
+            .get(name)?
+            .iter()
+            .all(|(candidate_scope, candidate)| *candidate_scope != scope || *candidate == binding)
+            .then_some(binding)
     }
 
     fn visible_entry(&self, name: &str, use_site: Node<'_>) -> Option<(Node<'t>, Node<'t>)> {

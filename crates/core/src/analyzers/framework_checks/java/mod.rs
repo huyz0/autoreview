@@ -1,13 +1,38 @@
+mod apache;
+mod auth0_jwt;
+mod bindings;
+mod commons_net;
+mod conditions;
 mod constructor;
+mod digest;
 mod executor_shutdown;
+mod expression_evaluators;
 mod hibernate;
 mod hierarchy;
-mod otel;
+mod jca;
+mod jca_data;
+mod jdk;
+mod jdk_transport;
+mod jjwt;
+mod jsse;
+mod ldap;
+mod mongodb;
 mod nullability;
+mod otel;
 pub use nullability::run as run_nullability_regressions;
 pub(super) use nullability::RULE as NULLABILITY_REGRESSION_RULE;
 mod pagination;
+mod posix_permissions;
+mod raw_socket;
+mod regex;
+mod servlet_cookie;
+mod spel;
 mod spring;
+mod spring_transport;
+mod sql;
+mod transport;
+mod trust_callbacks;
+mod xml_factory;
 
 use std::{collections::HashMap, path::Path};
 
@@ -15,17 +40,73 @@ use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::AgentFinding;
 use tree_sitter::{Node, Tree};
 
+use crate::analyzers::sensitive_excerpts::SensitiveExcerpts;
+
 use super::{children, descendants, location, parse_source, text};
 use hierarchy::Hierarchy;
 
+pub(super) use apache::{
+    CLEARTEXT as APACHE_CLEARTEXT, DEPRECATED as APACHE_DEPRECATED,
+    OLD_PROTOCOL as APACHE_OLD_PROTOCOL,
+};
+pub(super) use auth0_jwt::RULES as AUTH0_JWT_RULES;
+pub(super) use commons_net::RULES as COMMONS_NET_RULES;
+pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
+pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
+pub(super) use digest::RULE as WEAK_HASH_RULE;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
+pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
+    &expression_evaluators::SCRIPT_RULE,
+    &expression_evaluators::EL_RULE,
+];
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
+pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
+pub(super) use jca::FIXED_PARAMETER_RULES;
+pub(super) use jca::{
+    CIPHER_DEFAULT_AES_RULE, CIPHER_ECB_RULE, CIPHER_WEAK_RULE, DESEDE_RULE, DES_RULE,
+    RSA_NO_PADDING_RULE, SSL_CONTEXT_OBSOLETE_RULE,
+};
+pub(super) use jca::{
+    KOTLIN_APACHE_DEPRECATED, KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER,
+    KOTLIN_RSA_KEY_SIZE,
+};
+pub(super) use jca_data::{
+    BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
+};
+pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
+pub(super) use jjwt::RULES as JJWT_RULES;
+pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
+pub(super) use ldap::RULE as JNDI_CONSTRUCTED_FILTER_RULE;
+pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
+pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
+pub(super) use raw_socket::RULES as JVM_PLAIN_SOCKET_RULES;
+pub(super) use servlet_cookie::{
+    HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
+};
+pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
+pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
+pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
+pub(in crate::analyzers) use trust_callbacks::TrustCallbacks;
+pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
 
+#[cfg(test)]
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    let mut sensitive = SensitiveExcerpts::default();
+    let mut findings = run_with_cookie_names(root, paths, &[], &mut sensitive);
+    sensitive.redact(&mut findings);
+    findings
+}
+
+pub(super) fn run_with_cookie_names(
+    root: &Path,
+    paths: &[String],
+    session_cookie_names: &[String],
+    sensitive: &mut SensitiveExcerpts,
+) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
     let Some(mut parser) = parser_for(Language::Java) else {
         return findings;
@@ -37,7 +118,77 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
             continue;
         };
         let java = Java::new(path, &source, &tree);
+        findings.extend(conditions::findings(&java));
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
+        if source.contains("org.apache.http") {
+            findings.extend(apache::findings(&java, types));
+        }
+        if source.contains("com.auth0.jwt") && source.contains("sign") {
+            findings.extend(auth0_jwt::findings(&java, types, sensitive));
+        }
+        if source.contains("io.jsonwebtoken")
+            && (source.contains("compact") || source.contains("unsecured"))
+        {
+            findings.extend(jjwt::findings(&java, types));
+        }
+        findings.extend(regex::findings(&java, types));
+        findings.extend(expression_evaluators::findings(&java));
+        if (source.contains("HttpClient") && source.contains("send"))
+            || source.contains("openConnection")
+        {
+            findings.extend(jdk_transport::findings(&java, types));
+        }
+        if source.contains("Socket")
+            && source.contains("getOutputStream")
+            && !source.contains("setSocketImplFactory")
+        {
+            findings.extend(raw_socket::java_findings(&java, types));
+        }
+        if source.contains("org.apache.commons.net") && source.contains("connect") {
+            findings.extend(commons_net::findings(&java, types));
+        }
+        if source.contains("RestTemplate") {
+            findings.extend(spring_transport::findings(&java, types));
+        }
+        if source.contains("setProperty") {
+            findings.extend(jsse::findings(&java, types));
+        }
+        if source.contains("getInstance") {
+            findings.extend(jca::findings(&java, types));
+            if source.contains("ENCRYPT_MODE")
+                && (source.contains("IvParameterSpec") || source.contains("GCMParameterSpec"))
+            {
+                findings.extend(jca::fixed_parameter_findings(&java, types));
+            }
+        }
+        if ["MessageDigest", "DigestUtils", "Hashing"]
+            .iter()
+            .any(|owner| source.contains(owner))
+        {
+            findings.extend(digest::findings(&java, types));
+        }
+        if source.contains("NullCipher")
+            || (source.contains("MessageDigest") && source.contains("toHexString"))
+            || (source.contains("init")
+                && (source.contains("KeyPairGenerator") || source.contains("KeyGenerator")))
+        {
+            findings.extend(jca_data::findings(&java, types));
+        }
+        if sql::candidate_source(&source) {
+            findings.extend(sql::findings(&java, types));
+        }
+        if source.contains("javax.naming") && source.contains("search") {
+            findings.extend(ldap::findings(&java, types));
+        }
+        if source.contains("com.mongodb") || source.contains("BasicDBObject") {
+            findings.extend(mongodb::findings(&java, types));
+        }
+        if source.contains("setPosixFilePermissions") {
+            findings.extend(posix_permissions::findings(&java, types));
+        }
+        if source.contains("addCookie") {
+            findings.extend(servlet_cookie::findings(&java, types, session_cookie_names));
+        }
         findings.extend(constructor::findings(&java, types));
         findings.extend(spring::findings(&java, types));
         if source.contains("addShutdownHook") {
@@ -49,6 +200,10 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         if source.contains("makeCurrent") {
             findings.extend(otel::findings(&java));
         }
+        if source.contains("parseExpression") {
+            findings.extend(spel::findings(&java));
+        }
+        findings.extend(xml_factory::findings(&java, types));
         if source.contains("getResultList") {
             let entities = entity_index.get_or_insert_with(|| hibernate::index(root));
             findings.extend(hibernate::findings(&java, entities));
@@ -90,11 +245,7 @@ impl<'a> Java<'a> {
     }
 
     fn import(&mut self, node: Node<'a>) {
-        let name = self
-            .text(node)
-            .trim_start_matches("import")
-            .trim_end_matches(';')
-            .trim();
+        let name = self.import_name(node);
         if name.starts_with("static ") {
             return;
         }
@@ -103,6 +254,13 @@ impl<'a> Java<'a> {
         } else if let Some((_, short)) = name.rsplit_once('.') {
             self.imports.insert(short, name);
         }
+    }
+
+    fn import_name(&self, node: Node<'_>) -> &'a str {
+        self.text(node)
+            .trim_start_matches("import")
+            .trim_end_matches(';')
+            .trim()
     }
 
     fn text(&self, node: Node<'_>) -> &'a str {
@@ -163,7 +321,10 @@ fn modifiers(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
         return Vec::new().into_iter();
     };
     let mut cursor = modifiers.walk();
-    modifiers.children(&mut cursor).collect::<Vec<_>>().into_iter()
+    modifiers
+        .children(&mut cursor)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 fn source_files(root: &Path) -> Vec<std::path::PathBuf> {

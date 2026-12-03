@@ -28,7 +28,11 @@ pub struct SkillTools {
 
 impl Default for SkillTools {
     fn default() -> Self {
-        Self { read: true, grep: true, bash: Vec::new() }
+        Self {
+            read: true,
+            grep: true,
+            bash: Vec::new(),
+        }
     }
 }
 

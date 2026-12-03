@@ -1,0 +1,8 @@
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Example:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: main.handle
+      CodeUri: .

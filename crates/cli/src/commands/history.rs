@@ -15,18 +15,32 @@ use autoreview_schema::Finding;
 /// artifacts, not the SQLite index, which only stores enough metadata to
 /// resolve an id back to its fingerprint. Shared by `apply` (needs the
 /// finding's suggestion patch) and `explain` (needs its source/rule info).
-pub fn find_finding_in_run_reports(history_dir: &Path, finding_id: &str) -> anyhow::Result<Option<Finding>> {
+pub fn find_finding_in_run_reports(
+    history_dir: &Path,
+    finding_id: &str,
+) -> anyhow::Result<Option<Finding>> {
     Ok(find_finding_with_target(history_dir, finding_id, None)?.map(|(finding, _, _)| finding))
 }
 
-pub(super) fn find_finding_with_target(history_dir: &Path, finding_id: &str, run_id: Option<&str>) -> anyhow::Result<Option<(Finding, autoreview_schema::ReviewTarget, String)>> {
+pub(super) fn find_finding_with_target(
+    history_dir: &Path,
+    finding_id: &str,
+    run_id: Option<&str>,
+) -> anyhow::Result<Option<(Finding, autoreview_schema::ReviewTarget, String)>> {
     let runs_dir = history_dir.join("runs");
     if let Some(run_id) = run_id {
         autoreview_core::rule_factory::validate_rule_path_id(run_id)?;
         let path = runs_dir.join(run_id).join("report.json");
-        let report: autoreview_schema::ReviewReport = serde_json::from_slice(&std::fs::read(path)?)?;
-        anyhow::ensure!(report.run_id == run_id, "saved report has a different run ID");
-        return Ok(report.findings.into_iter().find(|finding| finding.id == finding_id)
+        let report: autoreview_schema::ReviewReport =
+            serde_json::from_slice(&std::fs::read(path)?)?;
+        anyhow::ensure!(
+            report.run_id == run_id,
+            "saved report has a different run ID"
+        );
+        return Ok(report
+            .findings
+            .into_iter()
+            .find(|finding| finding.id == finding_id)
             .map(|finding| (finding, report.target, report.run_id)));
     }
     let mut run_dirs: Vec<_> = match std::fs::read_dir(&runs_dir) {
@@ -38,8 +52,12 @@ pub(super) fn find_finding_with_target(history_dir: &Path, finding_id: &str, run
 
     for run_dir in run_dirs {
         let report_path = run_dir.join("report.json");
-        let Ok(text) = std::fs::read_to_string(&report_path) else { continue };
-        let Ok(report) = serde_json::from_str::<autoreview_schema::ReviewReport>(&text) else { continue };
+        let Ok(text) = std::fs::read_to_string(&report_path) else {
+            continue;
+        };
+        let Ok(report) = serde_json::from_str::<autoreview_schema::ReviewReport>(&text) else {
+            continue;
+        };
         if let Some(finding) = report.findings.into_iter().find(|f| f.id == finding_id) {
             return Ok(Some((finding, report.target, report.run_id)));
         }
@@ -49,13 +67,21 @@ pub(super) fn find_finding_with_target(history_dir: &Path, finding_id: &str, run
 
 pub fn repo_fingerprint(repo_root: &Path, remote_url: Option<&str>) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(remote_url.unwrap_or(&repo_root.to_string_lossy()).as_bytes());
+    hasher.update(
+        remote_url
+            .unwrap_or(&repo_root.to_string_lossy())
+            .as_bytes(),
+    );
     let digest = hasher.finalize();
     format!("{digest:x}")[..16].to_string()
 }
 
 pub fn resolve_remote_url(repo_root: &Path) -> Option<String> {
-    let output = Command::new("git").args(["remote", "get-url", "origin"]).current_dir(repo_root).output().ok()?;
+    let output = Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .current_dir(repo_root)
+        .output()
+        .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -65,7 +91,10 @@ pub fn resolve_remote_url(repo_root: &Path) -> Option<String> {
 pub fn history_dir_for(repo_root: &Path) -> PathBuf {
     let remote_url = resolve_remote_url(repo_root);
     let fingerprint = repo_fingerprint(repo_root, remote_url.as_deref());
-    dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("autoreview").join(fingerprint)
+    dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("autoreview")
+        .join(fingerprint)
 }
 
 pub fn hostname() -> String {
@@ -94,7 +123,10 @@ pub fn run_history_costs(repo_root: &Path, since: Option<&str>) -> anyhow::Resul
     let history_dir = history_dir_for(repo_root);
     let records = autoreview_core::load_run_cost_records(&history_dir);
     if records.is_empty() {
-        println!("No local run history found under {} — run `autoreview diff` at least once first.", history_dir.display());
+        println!(
+            "No local run history found under {} — run `autoreview diff` at least once first.",
+            history_dir.display()
+        );
         return Ok(());
     }
 
@@ -103,7 +135,11 @@ pub fn run_history_costs(repo_root: &Path, since: Option<&str>) -> anyhow::Resul
         None => records.iter().collect(),
     };
     if filtered.is_empty() {
-        println!("No runs on or after {} (out of {} total run(s) in history).", since.unwrap_or(""), records.len());
+        println!(
+            "No runs on or after {} (out of {} total run(s) in history).",
+            since.unwrap_or(""),
+            records.len()
+        );
         return Ok(());
     }
 
@@ -120,8 +156,14 @@ pub fn run_history_costs(repo_root: &Path, since: Option<&str>) -> anyhow::Resul
     } else {
         println!("  total cost:       (no backend in this history reported USD pricing)");
     }
-    println!("  total tokens:     {} in / {} out", dashboard.total_input_tokens, dashboard.total_output_tokens);
-    println!("  total wall time:  {:.1}s", dashboard.total_wall_ms as f64 / 1000.0);
+    println!(
+        "  total tokens:     {} in / {} out",
+        dashboard.total_input_tokens, dashboard.total_output_tokens
+    );
+    println!(
+        "  total wall time:  {:.1}s",
+        dashboard.total_wall_ms as f64 / 1000.0
+    );
 
     if !dashboard.by_stage_usd.is_empty() {
         println!("\n  by stage:");
@@ -154,11 +196,22 @@ pub fn run_history_sync(repo_root: &Path) -> anyhow::Result<()> {
         }
         autoreview_schema::SyncMode::Git => {
             let pulled = autoreview_core::sync_pull(repo_root, &history_dir, &config.storage.sync)?;
-            println!("Pulled {pulled} event log file(s) from the team's sync branch ({}).", config.storage.sync.branch);
+            println!(
+                "Pulled {pulled} event log file(s) from the team's sync branch ({}).",
+                config.storage.sync.branch
+            );
         }
         autoreview_schema::SyncMode::Remote => {
             let pulled = autoreview_core::sync_pull(repo_root, &history_dir, &config.storage.sync)?;
-            println!("Pulled {pulled} event log file(s) from the shared directory ({}).", config.storage.sync.location.as_deref().unwrap_or("(none configured)"));
+            println!(
+                "Pulled {pulled} event log file(s) from the shared directory ({}).",
+                config
+                    .storage
+                    .sync
+                    .location
+                    .as_deref()
+                    .unwrap_or("(none configured)")
+            );
         }
     }
     Ok(())
@@ -167,19 +220,41 @@ pub fn run_history_sync(repo_root: &Path) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autoreview_schema::{FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+    use autoreview_schema::{
+        FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, Severity,
+        Side,
+    };
 
     fn make_finding(id: &str) -> Finding {
         Finding {
             id: id.to_string(),
-            fingerprints: FindingFingerprints { primary: format!("fp-{id}"), secondary: None },
-            source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "ast-grep".into(), rule_id: Some("go-no-self-comparison".into()), aspect: None, backend: None },
+            fingerprints: FindingFingerprints {
+                primary: format!("fp-{id}"),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind: FindingSourceKind::Analyzer,
+                tool: "ast-grep".into(),
+                rule_id: Some("go-no-self-comparison".into()),
+                aspect: None,
+                backend: None,
+            },
             category: "correctness".into(),
             severity: Severity::Medium,
             confidence: 1.0,
             title: "t".into(),
             message: "m".into(),
-            location: Location { path: "a.go".into(), range: LocationRange { start_line: 1, start_col: None, end_line: None, end_col: None }, snippet: "x".into(), side: Side::New },
+            location: Location {
+                path: "a.go".into(),
+                range: LocationRange {
+                    start_line: 1,
+                    start_col: None,
+                    end_line: None,
+                    end_col: None,
+                },
+                snippet: "x".into(),
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -191,9 +266,15 @@ mod tests {
         let run_dir = history_dir.join("runs").join(run_id);
         std::fs::create_dir_all(&run_dir).unwrap();
         let report = autoreview_schema::ReviewReport {
-            run_id: run_id.into(), findings, ..autoreview_test_support::sample_review_report()
+            run_id: run_id.into(),
+            findings,
+            ..autoreview_test_support::sample_review_report()
         };
-        std::fs::write(run_dir.join("report.json"), serde_json::to_string(&report).unwrap()).unwrap();
+        std::fs::write(
+            run_dir.join("report.json"),
+            serde_json::to_string(&report).unwrap(),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -208,12 +289,18 @@ mod tests {
     fn returns_none_for_an_unknown_id() {
         let dir = tempfile::tempdir().unwrap();
         write_report(dir.path(), "run-1", vec![make_finding("f-abc")]);
-        assert!(find_finding_in_run_reports(dir.path(), "f-nope").unwrap().is_none());
+        assert!(find_finding_in_run_reports(dir.path(), "f-nope")
+            .unwrap()
+            .is_none());
     }
 
     #[test]
     fn a_missing_history_dir_returns_none_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(find_finding_in_run_reports(&dir.path().join("nonexistent"), "f-abc").unwrap().is_none());
+        assert!(
+            find_finding_in_run_reports(&dir.path().join("nonexistent"), "f-abc")
+                .unwrap()
+                .is_none()
+        );
     }
 }

@@ -1,0 +1,386 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "6c6f5711e9a8c6c2c087b36cb0a5ec7e4508b904",
+  "cli_sha256": "9bc8829f7c4bd1ee7aa389009e5e304c381903e9552d1f8f7110f56946c635c5",
+  "cases": [
+    {
+      "name": "Policy declined for RDS",
+      "rule": {
+        "tool": "autoreview-terraform",
+        "id": "terraform-aws-rds-multi-az-required"
+      },
+      "before": {
+        "commit": "3e834618c3a9ac82e257e76df25167f0d48a54d4",
+        "path": "prod/main.tf",
+        "lines": [
+          1
+        ]
+      },
+      "after": {
+        "commit": "611f0abf3a341c231c2bafc88c003614029930d6",
+        "path": "prod/main.tf",
+        "lines": []
+      }
+    },
+    {
+      "name": "Policy declined for load balancer",
+      "rule": {
+        "tool": "autoreview-terraform",
+        "id": "terraform-aws-load-balancer-deletion-protection-required"
+      },
+      "before": {
+        "commit": "267bb21178c5f548e6b9fe63cdfa641719263917",
+        "path": "prod/main.tf",
+        "lines": [
+          1
+        ]
+      },
+      "after": {
+        "commit": "65051f6dd27c19d1b355820c277af9cb8a8867de",
+        "path": "prod/main.tf",
+        "lines": []
+      }
+    },
+    {
+      "name": "Policy declined for Cloud Storage",
+      "rule": {
+        "tool": "autoreview-terraform",
+        "id": "terraform-gcp-storage-bucket-versioning-required"
+      },
+      "before": {
+        "commit": "ed2180a0d152004f9c40c433b0b7a86a1fde6b62",
+        "path": "prod/main.tf",
+        "lines": [
+          1
+        ]
+      },
+      "after": {
+        "commit": "bd88125b4a8328ab42411a5862069d4ee60518ba",
+        "path": "prod/main.tf",
+        "lines": []
+      }
+    },
+    {
+      "name": "Cloud SQL PostgreSQL rejects an invalid explicit log level",
+      "rule": {
+        "tool": "autoreview-terraform",
+        "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
+      },
+      "before": {
+        "commit": "bddf2fa89b9f5d14429dedf45d96645d20267f56",
+        "path": "prod/main.tf",
+        "lines": [
+          25
+        ]
+      },
+      "after": {
+        "commit": "df099204dab0830c8c5f6c8f3f83ffec0bac5e8e",
+        "path": "prod/main.tf",
+        "lines": []
+      }
+    }
+  ],
+  "report": {
+    "rules": [
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-aws-load-balancer-deletion-protection-required"
+        },
+        "truePositives": 1,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "distinctFixPairs": 1
+      },
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-aws-rds-multi-az-required"
+        },
+        "truePositives": 1,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "distinctFixPairs": 1
+      },
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
+        },
+        "truePositives": 1,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "distinctFixPairs": 1
+      },
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-gcp-storage-bucket-versioning-required"
+        },
+        "truePositives": 1,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "distinctFixPairs": 1
+      }
+    ],
+    "languages": [
+      {
+        "language": "unknown",
+        "rules": [
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-aws-load-balancer-deletion-protection-required"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          },
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-aws-rds-multi-az-required"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          },
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          },
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-gcp-storage-bucket-versioning-required"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          }
+        ]
+      }
+    ],
+    "evidenceKinds": [
+      {
+        "kind": "unclassified",
+        "rules": [
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-aws-load-balancer-deletion-protection-required"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          },
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-aws-rds-multi-az-required"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          },
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          },
+          {
+            "rule": {
+              "tool": "autoreview-terraform",
+              "id": "terraform-gcp-storage-bucket-versioning-required"
+            },
+            "truePositives": 1,
+            "falsePositives": 0,
+            "falseNegatives": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "distinctFixPairs": 1
+          }
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-aws-load-balancer-deletion-protection-required"
+        },
+        "language": "unknown",
+        "attempted": 1,
+        "completed": 1,
+        "incomplete": 0,
+        "failed": 0
+      },
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-aws-rds-multi-az-required"
+        },
+        "language": "unknown",
+        "attempted": 1,
+        "completed": 1,
+        "incomplete": 0,
+        "failed": 0
+      },
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
+        },
+        "language": "unknown",
+        "attempted": 1,
+        "completed": 1,
+        "incomplete": 0,
+        "failed": 0
+      },
+      {
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-gcp-storage-bucket-versioning-required"
+        },
+        "language": "unknown",
+        "attempted": 1,
+        "completed": 1,
+        "incomplete": 0,
+        "failed": 0
+      }
+    ],
+    "cases": [
+      {
+        "name": "Policy declined for RDS",
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-aws-rds-multi-az-required"
+        },
+        "before": {
+          "commit": "3e834618c3a9ac82e257e76df25167f0d48a54d4",
+          "path": "prod/main.tf",
+          "matchedLines": [
+            1
+          ],
+          "unexpectedLines": [],
+          "missedLines": []
+        },
+        "after": {
+          "commit": "611f0abf3a341c231c2bafc88c003614029930d6",
+          "path": "prod/main.tf",
+          "matchedLines": [],
+          "unexpectedLines": [],
+          "missedLines": []
+        }
+      },
+      {
+        "name": "Policy declined for load balancer",
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-aws-load-balancer-deletion-protection-required"
+        },
+        "before": {
+          "commit": "267bb21178c5f548e6b9fe63cdfa641719263917",
+          "path": "prod/main.tf",
+          "matchedLines": [
+            1
+          ],
+          "unexpectedLines": [],
+          "missedLines": []
+        },
+        "after": {
+          "commit": "65051f6dd27c19d1b355820c277af9cb8a8867de",
+          "path": "prod/main.tf",
+          "matchedLines": [],
+          "unexpectedLines": [],
+          "missedLines": []
+        }
+      },
+      {
+        "name": "Policy declined for Cloud Storage",
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-gcp-storage-bucket-versioning-required"
+        },
+        "before": {
+          "commit": "ed2180a0d152004f9c40c433b0b7a86a1fde6b62",
+          "path": "prod/main.tf",
+          "matchedLines": [
+            1
+          ],
+          "unexpectedLines": [],
+          "missedLines": []
+        },
+        "after": {
+          "commit": "bd88125b4a8328ab42411a5862069d4ee60518ba",
+          "path": "prod/main.tf",
+          "matchedLines": [],
+          "unexpectedLines": [],
+          "missedLines": []
+        }
+      },
+      {
+        "name": "Cloud SQL PostgreSQL rejects an invalid explicit log level",
+        "rule": {
+          "tool": "autoreview-terraform",
+          "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
+        },
+        "before": {
+          "commit": "bddf2fa89b9f5d14429dedf45d96645d20267f56",
+          "path": "prod/main.tf",
+          "matchedLines": [
+            25
+          ],
+          "unexpectedLines": [],
+          "missedLines": []
+        },
+        "after": {
+          "commit": "df099204dab0830c8c5f6c8f3f83ffec0bac5e8e",
+          "path": "prod/main.tf",
+          "matchedLines": [],
+          "unexpectedLines": [],
+          "missedLines": []
+        }
+      }
+    ],
+    "failures": []
+  }
+}

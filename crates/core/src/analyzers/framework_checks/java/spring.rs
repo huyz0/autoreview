@@ -37,7 +37,8 @@ fn class_findings(
         .filter(|node| node.kind() == "method_declaration")
         .flat_map(|caller| {
             let declared = lookup.declared(java, caller);
-            let caller_transaction = declared.filter(|method| method.overridable())
+            let caller_transaction = declared
+                .filter(|method| method.overridable())
                 .and_then(|method| hierarchy.transaction(method));
             calls(caller).filter_map(move |call| {
                 let target = lookup.resolve(java, caller, call, true)?;
@@ -47,9 +48,8 @@ fn class_findings(
                     return None;
                 }
                 let transaction = hierarchy.transaction(target)?;
-                let same_defaults = caller_transaction.is_some_and(|caller| {
-                    caller.default_settings && transaction.default_settings
-                });
+                let same_defaults = caller_transaction
+                    .is_some_and(|caller| caller.default_settings && transaction.default_settings);
                 (!same_defaults)
                     .then(|| RULE.finding(java.location(call), vec![transaction.location.clone()]))
             })

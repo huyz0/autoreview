@@ -51,7 +51,9 @@ use serde::Deserialize;
 use crate::agents::claude_code::{AgentBackend, InvokeRequest};
 use crate::agents::contract::extract_last_fenced_block;
 use crate::rule_factory::mine::{CandidateSeed, RepresentativeSnippet};
-use crate::rule_factory::mine_from_code::{consistency_for_pair, source_files, CallPairConvention, SOURCE_EXTENSIONS};
+use crate::rule_factory::mine_from_code::{
+    consistency_for_pair, source_files, CallPairConvention, SOURCE_EXTENSIONS,
+};
 
 /// Bounds how much of one sampled file's content reaches the prompt —
 /// keeps token cost bounded regardless of how large the repo's biggest
@@ -79,7 +81,9 @@ fn select_representative_files(repo_root: &Path, max_files: usize) -> Vec<PathBu
     if let Some(module_path) = autoreview_archgraph::discover_go_module_path(repo_root) {
         let graph = autoreview_archgraph::build_go_import_graph(repo_root, &module_path);
         if !graph.edges.is_empty() {
-            let files = top_files_by_package_fan_in(repo_root, &graph, &["go"], max_files, |rel| autoreview_archgraph::go_package_for_file(rel, &module_path));
+            let files = top_files_by_package_fan_in(repo_root, &graph, &["go"], max_files, |rel| {
+                autoreview_archgraph::go_package_for_file(rel, &module_path)
+            });
             if !files.is_empty() {
                 return files;
             }
@@ -88,7 +92,13 @@ fn select_representative_files(repo_root: &Path, max_files: usize) -> Vec<PathBu
 
     let graph = autoreview_archgraph::build_java_kotlin_import_graph(repo_root);
     if !graph.edges.is_empty() {
-        let files = top_files_by_package_fan_in(repo_root, &graph, &["java", "kt", "kts"], max_files, |rel| autoreview_archgraph::java_kotlin_package_for_file(repo_root, rel));
+        let files = top_files_by_package_fan_in(
+            repo_root,
+            &graph,
+            &["java", "kt", "kts"],
+            max_files,
+            |rel| autoreview_archgraph::java_kotlin_package_for_file(repo_root, rel),
+        );
         if !files.is_empty() {
             return files;
         }
@@ -97,38 +107,72 @@ fn select_representative_files(repo_root: &Path, max_files: usize) -> Vec<PathBu
     largest_files_fallback(repo_root, max_files)
 }
 
-fn top_files_by_package_fan_in(repo_root: &Path, graph: &autoreview_archgraph::ImportGraph, extensions: &[&str], max_files: usize, package_for_file: impl Fn(&str) -> Option<String>) -> Vec<PathBuf> {
-    let mut largest_file_for_package: std::collections::HashMap<String, (PathBuf, u64)> = std::collections::HashMap::new();
+fn top_files_by_package_fan_in(
+    repo_root: &Path,
+    graph: &autoreview_archgraph::ImportGraph,
+    extensions: &[&str],
+    max_files: usize,
+    package_for_file: impl Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
+    let mut largest_file_for_package: std::collections::HashMap<String, (PathBuf, u64)> =
+        std::collections::HashMap::new();
     for path in source_files(repo_root, extensions) {
-        let Ok(rel) = path.strip_prefix(repo_root) else { continue };
+        let Ok(rel) = path.strip_prefix(repo_root) else {
+            continue;
+        };
         let rel_str = rel.to_string_lossy().replace('\\', "/");
-        let Some(package) = package_for_file(&rel_str) else { continue };
-        let Ok(metadata) = std::fs::metadata(&path) else { continue };
+        let Some(package) = package_for_file(&rel_str) else {
+            continue;
+        };
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            continue;
+        };
         let size = metadata.len();
-        largest_file_for_package.entry(package).and_modify(|(cur_path, cur_size)| {
-            if size > *cur_size {
-                *cur_path = path.clone();
-                *cur_size = size;
-            }
-        }).or_insert((path, size));
+        largest_file_for_package
+            .entry(package)
+            .and_modify(|(cur_path, cur_size)| {
+                if size > *cur_size {
+                    *cur_path = path.clone();
+                    *cur_size = size;
+                }
+            })
+            .or_insert((path, size));
     }
 
-    let mut ranked: Vec<(String, PathBuf)> = largest_file_for_package.into_iter().map(|(package, (path, _))| (package, path)).collect();
+    let mut ranked: Vec<(String, PathBuf)> = largest_file_for_package
+        .into_iter()
+        .map(|(package, (path, _))| (package, path))
+        .collect();
     // `Reverse` rather than a flipped comparator: clippy's
     // `unnecessary_sort_by` rejects the latter, and both sorts are stable
     // so packages with equal fan-in keep their existing relative order.
     ranked.sort_by_key(|(package, _)| std::cmp::Reverse(graph.fan_in(package)));
-    ranked.into_iter().take(max_files).map(|(_, path)| path).collect()
+    ranked
+        .into_iter()
+        .take(max_files)
+        .map(|(_, path)| path)
+        .collect()
 }
 
 fn largest_files_fallback(repo_root: &Path, max_files: usize) -> Vec<PathBuf> {
-    let mut files: Vec<(PathBuf, u64)> = source_files(repo_root, SOURCE_EXTENSIONS).into_iter().filter_map(|path| std::fs::metadata(&path).ok().map(|m| (path, m.len()))).collect();
+    let mut files: Vec<(PathBuf, u64)> = source_files(repo_root, SOURCE_EXTENSIONS)
+        .into_iter()
+        .filter_map(|path| std::fs::metadata(&path).ok().map(|m| (path, m.len())))
+        .collect();
     files.sort_by(|(_, a), (_, b)| b.cmp(a));
-    files.into_iter().take(max_files).map(|(path, _)| path).collect()
+    files
+        .into_iter()
+        .take(max_files)
+        .map(|(path, _)| path)
+        .collect()
 }
 
 fn build_propose_prompt(samples: &[(String, String)]) -> String {
-    let joined: String = samples.iter().map(|(rel_path, content)| format!("--- {rel_path} ---\n{content}\n")).collect::<Vec<_>>().join("\n");
+    let joined: String = samples
+        .iter()
+        .map(|(rel_path, content)| format!("--- {rel_path} ---\n{content}\n"))
+        .collect::<Vec<_>>()
+        .join("\n");
     format!(
         "You are looking for \"must-call-pair\" conventions in a codebase — cases where a call to method A is almost always followed nearby by a call to method B (e.g. a Lock() paired with an Unlock(), a Query(...) paired with a .Close() on its result). \
         Read the sampled files below and propose any such conventions you notice, based on the method names and context (not just brute counting — that mechanical check happens separately afterward). \
@@ -147,7 +191,14 @@ struct RawProposal {
 
 fn parse_llm_proposals(block: &str) -> anyhow::Result<Vec<LlmProposedConvention>> {
     let raw: Vec<RawProposal> = serde_json::from_str(block.trim())?;
-    Ok(raw.into_iter().map(|r| LlmProposedConvention { call_a: r.call_a, call_b: r.call_b, rationale: r.rationale }).collect())
+    Ok(raw
+        .into_iter()
+        .map(|r| LlmProposedConvention {
+            call_a: r.call_a,
+            call_b: r.call_b,
+            rationale: r.rationale,
+        })
+        .collect())
 }
 
 /// Samples representative files, asks `backend` once to propose
@@ -157,7 +208,13 @@ fn parse_llm_proposals(block: &str) -> anyhow::Result<Vec<LlmProposedConvention>
 /// invocation isn't a considered opinion" posture) rather than an error
 /// — an LLM declining to see a convention is a completely valid, common
 /// outcome, not a failure.
-pub fn propose_conventions_via_llm(backend: &dyn AgentBackend, repo_root: &Path, model: &str, max_turns: u32, max_sample_files: usize) -> Vec<LlmProposedConvention> {
+pub fn propose_conventions_via_llm(
+    backend: &dyn AgentBackend,
+    repo_root: &Path,
+    model: &str,
+    max_turns: u32,
+    max_sample_files: usize,
+) -> Vec<LlmProposedConvention> {
     let files = select_representative_files(repo_root, max_sample_files);
     if files.is_empty() {
         return Vec::new();
@@ -165,8 +222,14 @@ pub fn propose_conventions_via_llm(backend: &dyn AgentBackend, repo_root: &Path,
     let samples: Vec<(String, String)> = files
         .iter()
         .filter_map(|path| {
-            let rel = path.strip_prefix(repo_root).unwrap_or(path).to_string_lossy().replace('\\', "/");
-            std::fs::read_to_string(path).ok().map(|content| (rel, content.chars().take(MAX_SAMPLE_FILE_CHARS).collect()))
+            let rel = path
+                .strip_prefix(repo_root)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            std::fs::read_to_string(path)
+                .ok()
+                .map(|content| (rel, content.chars().take(MAX_SAMPLE_FILE_CHARS).collect()))
         })
         .collect();
     if samples.is_empty() {
@@ -181,8 +244,12 @@ pub fn propose_conventions_via_llm(backend: &dyn AgentBackend, repo_root: &Path,
         model: model.to_string(),
         cwd: repo_root.to_path_buf(),
     };
-    let Ok(result) = backend.invoke(&request) else { return Vec::new() };
-    let Some(block) = extract_last_fenced_block(&result.final_text) else { return Vec::new() };
+    let Ok(result) = backend.invoke(&request) else {
+        return Vec::new();
+    };
+    let Some(block) = extract_last_fenced_block(&result.final_text) else {
+        return Vec::new();
+    };
     parse_llm_proposals(block).unwrap_or_default()
 }
 
@@ -191,11 +258,17 @@ pub fn propose_conventions_via_llm(backend: &dyn AgentBackend, repo_root: &Path,
 /// `consistency_for_pair`; only what clears `min_occurrences`/
 /// `min_consistency` survives. No way to bypass this check exists in
 /// this module's own API on purpose.
-pub fn verify_proposed_conventions(repo_root: &Path, proposals: &[LlmProposedConvention], min_occurrences: usize, min_consistency: f64) -> Vec<CallPairConvention> {
+pub fn verify_proposed_conventions(
+    repo_root: &Path,
+    proposals: &[LlmProposedConvention],
+    min_occurrences: usize,
+    min_consistency: f64,
+) -> Vec<CallPairConvention> {
     proposals
         .iter()
         .filter_map(|p| {
-            let convention = consistency_for_pair(repo_root, &p.call_a, &p.call_b, min_occurrences)?;
+            let convention =
+                consistency_for_pair(repo_root, &p.call_a, &p.call_b, min_occurrences)?;
             (convention.consistency >= min_consistency).then_some(convention)
         })
         .collect()
@@ -240,10 +313,20 @@ fn verified_convention_to_seed(convention: &CallPairConvention) -> CandidateSeed
 /// Returns `(seeds, proposed_count)` so a caller can report "N proposed,
 /// M survived" — never drop the proposed count silently, per this
 /// session's own "no silent caps" discipline.
-pub fn mine_from_llm_patterns(backend: &dyn AgentBackend, repo_root: &Path, model: &str, max_turns: u32, max_sample_files: usize, min_occurrences: usize, min_consistency: f64) -> (Vec<CandidateSeed>, usize) {
-    let proposals = propose_conventions_via_llm(backend, repo_root, model, max_turns, max_sample_files);
+pub fn mine_from_llm_patterns(
+    backend: &dyn AgentBackend,
+    repo_root: &Path,
+    model: &str,
+    max_turns: u32,
+    max_sample_files: usize,
+    min_occurrences: usize,
+    min_consistency: f64,
+) -> (Vec<CandidateSeed>, usize) {
+    let proposals =
+        propose_conventions_via_llm(backend, repo_root, model, max_turns, max_sample_files);
     let proposed_count = proposals.len();
-    let verified = verify_proposed_conventions(repo_root, &proposals, min_occurrences, min_consistency);
+    let verified =
+        verify_proposed_conventions(repo_root, &proposals, min_occurrences, min_consistency);
     let seeds = verified.iter().map(verified_convention_to_seed).collect();
     (seeds, proposed_count)
 }
@@ -265,16 +348,32 @@ mod tests {
 
     impl AgentBackend for ScriptedBackend {
         fn invoke(&self, _req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
-            let text = self.response.borrow_mut().take().ok_or_else(|| anyhow::anyhow!("no scripted response left"))?;
-            Ok(InvokeResult { final_text: text.to_string(), usage: Usage::default(), wall_ms: 1 })
+            let text = self
+                .response
+                .borrow_mut()
+                .take()
+                .ok_or_else(|| anyhow::anyhow!("no scripted response left"))?;
+            Ok(InvokeResult {
+                final_text: text.to_string(),
+                usage: Usage::default(),
+                wall_ms: 1,
+            })
         }
     }
 
     #[test]
     fn parses_a_real_shaped_llm_proposal_block() {
-        let block = r#"[{"call_a": "Lock", "call_b": "Unlock", "rationale": "mutex critical section"}]"#;
+        let block =
+            r#"[{"call_a": "Lock", "call_b": "Unlock", "rationale": "mutex critical section"}]"#;
         let proposals = parse_llm_proposals(block).unwrap();
-        assert_eq!(proposals, vec![LlmProposedConvention { call_a: "Lock".to_string(), call_b: "Unlock".to_string(), rationale: "mutex critical section".to_string() }]);
+        assert_eq!(
+            proposals,
+            vec![LlmProposedConvention {
+                call_a: "Lock".to_string(),
+                call_b: "Unlock".to_string(),
+                rationale: "mutex critical section".to_string()
+            }]
+        );
     }
 
     #[test]
@@ -290,17 +389,29 @@ mod tests {
     #[test]
     fn propose_conventions_extracts_a_fenced_block_from_a_real_backend_response() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("main.go"), "package main\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
+        write(
+            &dir.path().join("main.go"),
+            "package main\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
         let backend = ScriptedBackend { response: RefCell::new(Some("```json\n[{\"call_a\": \"Lock\", \"call_b\": \"Unlock\", \"rationale\": \"mutex\"}]\n```")) };
         let proposals = propose_conventions_via_llm(&backend, dir.path(), "cheap-model", 2, 8);
-        assert_eq!(proposals, vec![LlmProposedConvention { call_a: "Lock".to_string(), call_b: "Unlock".to_string(), rationale: "mutex".to_string() }]);
+        assert_eq!(
+            proposals,
+            vec![LlmProposedConvention {
+                call_a: "Lock".to_string(),
+                call_b: "Unlock".to_string(),
+                rationale: "mutex".to_string()
+            }]
+        );
     }
 
     #[test]
     fn propose_conventions_fails_soft_on_a_broken_invocation() {
         let dir = tempfile::tempdir().unwrap();
         write(&dir.path().join("main.go"), "package main\n\nfunc f() {}\n");
-        let backend = ScriptedBackend { response: RefCell::new(None) };
+        let backend = ScriptedBackend {
+            response: RefCell::new(None),
+        };
         assert!(propose_conventions_via_llm(&backend, dir.path(), "cheap-model", 2, 8).is_empty());
     }
 
@@ -308,11 +419,24 @@ mod tests {
     fn verify_proposed_conventions_drops_a_fabricated_pair_and_keeps_a_real_one() {
         let dir = tempfile::tempdir().unwrap();
         for i in 0..5 {
-            write(&dir.path().join(format!("f{i}.go")), &format!("package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"));
+            write(
+                &dir.path().join(format!("f{i}.go")),
+                &format!(
+                    "package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"
+                ),
+            );
         }
         let proposals = vec![
-            LlmProposedConvention { call_a: "Lock".to_string(), call_b: "Unlock".to_string(), rationale: "real".to_string() },
-            LlmProposedConvention { call_a: "Lock".to_string(), call_b: "TotallyFabricated".to_string(), rationale: "hallucinated".to_string() },
+            LlmProposedConvention {
+                call_a: "Lock".to_string(),
+                call_b: "Unlock".to_string(),
+                rationale: "real".to_string(),
+            },
+            LlmProposedConvention {
+                call_a: "Lock".to_string(),
+                call_b: "TotallyFabricated".to_string(),
+                rationale: "hallucinated".to_string(),
+            },
         ];
         let verified = verify_proposed_conventions(dir.path(), &proposals, 3, 0.9);
         assert_eq!(verified.len(), 1, "got: {verified:#?}");
@@ -323,14 +447,20 @@ mod tests {
     fn mine_from_llm_patterns_reports_both_proposed_and_survived_counts() {
         let dir = tempfile::tempdir().unwrap();
         for i in 0..5 {
-            write(&dir.path().join(format!("f{i}.go")), &format!("package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"));
+            write(
+                &dir.path().join(format!("f{i}.go")),
+                &format!(
+                    "package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"
+                ),
+            );
         }
         let backend = ScriptedBackend {
             response: RefCell::new(Some(
                 "```json\n[{\"call_a\": \"Lock\", \"call_b\": \"Unlock\", \"rationale\": \"real\"}, {\"call_a\": \"Lock\", \"call_b\": \"Fabricated\", \"rationale\": \"hallucinated\"}]\n```",
             )),
         };
-        let (seeds, proposed_count) = mine_from_llm_patterns(&backend, dir.path(), "cheap-model", 2, 8, 3, 0.9);
+        let (seeds, proposed_count) =
+            mine_from_llm_patterns(&backend, dir.path(), "cheap-model", 2, 8, 3, 0.9);
         assert_eq!(proposed_count, 2);
         assert_eq!(seeds.len(), 1, "got: {seeds:#?}");
         assert_eq!(seeds[0].rule_id_or_aspect, "llm-proposed-call-pair");
@@ -340,14 +470,33 @@ mod tests {
     #[test]
     fn select_representative_files_ranks_a_real_go_repo_by_package_fan_in() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("go.mod"), "module example.com/app\n\ngo 1.22\n");
+        write(
+            &dir.path().join("go.mod"),
+            "module example.com/app\n\ngo 1.22\n",
+        );
         // hub is imported by both a and b; leaf imports nothing.
-        write(&dir.path().join("hub/hub.go"), "package hub\n\nfunc Do() {}\n");
-        write(&dir.path().join("a/a.go"), "package a\n\nimport \"example.com/app/hub\"\n\nfunc F() { hub.Do() }\n");
-        write(&dir.path().join("b/b.go"), "package b\n\nimport \"example.com/app/hub\"\n\nfunc F() { hub.Do() }\n");
-        write(&dir.path().join("leaf/leaf.go"), "package leaf\n\nfunc F() {}\n");
+        write(
+            &dir.path().join("hub/hub.go"),
+            "package hub\n\nfunc Do() {}\n",
+        );
+        write(
+            &dir.path().join("a/a.go"),
+            "package a\n\nimport \"example.com/app/hub\"\n\nfunc F() { hub.Do() }\n",
+        );
+        write(
+            &dir.path().join("b/b.go"),
+            "package b\n\nimport \"example.com/app/hub\"\n\nfunc F() { hub.Do() }\n",
+        );
+        write(
+            &dir.path().join("leaf/leaf.go"),
+            "package leaf\n\nfunc F() {}\n",
+        );
 
         let files = select_representative_files(dir.path(), 1);
-        assert_eq!(files, vec![dir.path().join("hub/hub.go")], "got: {files:#?}");
+        assert_eq!(
+            files,
+            vec![dir.path().join("hub/hub.go")],
+            "got: {files:#?}"
+        );
     }
 }

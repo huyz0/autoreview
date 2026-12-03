@@ -1,14 +1,18 @@
 mod basics;
 mod collections;
 mod design;
+mod manifest;
 mod mocking;
 mod panics;
+mod reqwest_headers;
 mod select_io;
 mod sql;
+pub(super) mod syntax;
 mod tasks;
 mod test_state;
 mod tls;
-pub(super) mod syntax;
+mod weak_prehash;
+mod weak_rsa;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -36,10 +40,19 @@ impl RustReviewRule {
     pub(super) fn subcategories(&self) -> &'static [&'static str] {
         match self.id {
             "rust-vec-set-len-before-initialization" => &["memory.initialization"],
-            "rust-timeout-consumes-join-handle" => &["reliability.cancellation", "concurrency.task-lifecycle"],
-            "rust-sqlx-pool-write-during-transaction" => &["persistence.transaction-boundaries", "persistence.data-integrity"],
+            "rust-timeout-consumes-join-handle" => {
+                &["reliability.cancellation", "concurrency.task-lifecycle"]
+            }
+            "rust-sqlx-pool-write-during-transaction" => &[
+                "persistence.transaction-boundaries",
+                "persistence.data-integrity",
+            ],
             "rust-tokio-select-restarts-read-exact" => &["concurrency.cancellation-safety"],
             "rust-tls-invalid-certificates" | "rust-tls-invalid-hostnames" => &["transport.tls"],
+            "rust-reqwest-authorization-header-not-sensitive" => &["secrets.redaction"],
+            "rust-rsa-signing-weak-digest" | "rust-weak-digest-for-prehash-signature" => {
+                &["cryptography.weak-algorithm"]
+            }
             _ => &[],
         }
     }
@@ -65,7 +78,12 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
         .chain(test_state::RULES)
         .chain(tls::RULES)
         .copied()
-        .chain(std::iter::once(&select_io::RULE))
+        .chain([
+            &select_io::RULE,
+            &reqwest_headers::RULE,
+            &weak_rsa::RULE,
+            &weak_prehash::RULE,
+        ])
 }
 
 struct Review<'tree, 'text> {
@@ -107,13 +125,26 @@ impl Review<'_, '_> {
         anchor: Node<'_>,
         related: &[Node<'_>],
     ) {
+        let locations = related.iter().map(|part| self.location(*part)).collect();
+        self.report_locations(rule, anchor, locations);
+    }
+
+    fn report_locations(
+        &mut self,
+        rule: &'static RustReviewRule,
+        anchor: Node<'_>,
+        related: Vec<Location>,
+    ) {
         let mut meta =
             HashMap::from([("references".to_owned(), serde_json::json!([rule.reference]))]);
         if let Some(cwe) = rule.cwe {
             meta.insert("cwe".to_owned(), serde_json::json!([cwe]));
         }
         if !rule.subcategories().is_empty() {
-            meta.insert("subcategory".to_owned(), serde_json::json!(rule.subcategories()));
+            meta.insert(
+                "subcategory".to_owned(),
+                serde_json::json!(rule.subcategories()),
+            );
         }
         self.findings.push(AgentFinding {
             source: FindingSource {
@@ -129,8 +160,7 @@ impl Review<'_, '_> {
             title: rule.title.to_owned(),
             message: rule.message.to_owned(),
             location: self.location(anchor),
-            related_locations: (!related.is_empty())
-                .then(|| related.iter().map(|part| self.location(*part)).collect()),
+            related_locations: (!related.is_empty()).then_some(related),
             suggestion: None,
             tags: None,
             meta: Some(meta),
@@ -139,7 +169,17 @@ impl Review<'_, '_> {
     }
 }
 
+#[cfg(test)]
 fn analyze_file(path: &str, text: &str) -> Vec<AgentFinding> {
+    analyze_with_manifest(path, text, None, true)
+}
+
+fn analyze_with_manifest(
+    path: &str,
+    text: &str,
+    manifest: Option<&manifest::Manifest>,
+    include_existing: bool,
+) -> Vec<AgentFinding> {
     let Some(tree) = parser_for(Language::Rust).and_then(|mut parser| parser.parse(text, None))
     else {
         return Vec::new();
@@ -150,22 +190,30 @@ fn analyze_file(path: &str, text: &str) -> Vec<AgentFinding> {
     if root.has_error() {
         return Vec::new();
     }
+    let manifest = manifest.filter(|_| !weak_rsa::has_unresolved_item_expansion(root));
     let mut review = Review {
         source: Source::new(root, text),
         path,
         findings: Vec::new(),
     };
     for node in descendants(root) {
-        basics::check(&mut review, node);
-        collections::check(&mut review, node);
-        sql::check(&mut review, node);
-        mocking::check(&mut review, node);
-        panics::check(&mut review, node);
-        design::check(&mut review, node);
-        tasks::check(&mut review, node);
-        select_io::check(&mut review, node);
-        test_state::check(&mut review, node);
-        tls::check(&mut review, node);
+        if include_existing {
+            basics::check(&mut review, node);
+            collections::check(&mut review, node);
+            sql::check(&mut review, node);
+            mocking::check(&mut review, node);
+            panics::check(&mut review, node);
+            design::check(&mut review, node);
+            tasks::check(&mut review, node);
+            select_io::check(&mut review, node);
+            test_state::check(&mut review, node);
+            tls::check(&mut review, node);
+            reqwest_headers::check(&mut review, node);
+        }
+        if let Some(manifest) = manifest {
+            weak_rsa::check(&mut review, node, manifest);
+            weak_prehash::check(&mut review, node, manifest);
+        }
     }
     review.findings
 }
@@ -175,8 +223,31 @@ pub fn run_rust_review(repo_root: &Path, changed_files: &[String]) -> Vec<AgentF
         return Vec::new();
     };
     let mut findings = Vec::new();
-    for path in changed_files.iter().filter(|path| path.ends_with(".rs")) {
-        let requested = repo_root.join(path);
+    let mut manifests = HashMap::new();
+    let mut paths: Vec<_> = changed_files
+        .iter()
+        .filter(|path| path.ends_with(".rs"))
+        .map(|path| (path.clone(), true))
+        .collect();
+    for manifest in changed_files.iter().map(Path::new) {
+        if !manifest
+            .file_name()
+            .is_some_and(|name| name == "Cargo.toml")
+        {
+            continue;
+        }
+        let Some(package) = manifest.parent() else {
+            continue;
+        };
+        for entry in ["src/lib.rs", "src/main.rs"] {
+            let source = package.join(entry).to_string_lossy().replace('\\', "/");
+            if !paths.iter().any(|(path, _)| *path == source) {
+                paths.push((source, false));
+            }
+        }
+    }
+    for (path, include_existing) in paths {
+        let requested = repo_root.join(&path);
         let Ok(source) = requested.canonicalize() else {
             continue;
         };
@@ -185,10 +256,31 @@ pub fn run_rust_review(repo_root: &Path, changed_files: &[String]) -> Vec<AgentF
                 .symlink_metadata()
                 .is_ok_and(|meta| meta.is_file())
         {
-            let Ok(text) = std::fs::read_to_string(source) else {
+            let Ok(text) = std::fs::read_to_string(&source) else {
                 continue;
             };
-            findings.extend(analyze_file(path, &text));
+            let package = if (text.contains("SigningKey") || text.contains("sign_prehash"))
+                && source == root.join(&path)
+            {
+                manifest::conventional_package(&source)
+            } else {
+                None
+            };
+            let manifest = match package {
+                Some(package) => manifests
+                    .entry(package.to_path_buf())
+                    .or_insert_with(|| manifest::Manifest::load(&root, package))
+                    .as_ref(),
+                None => None,
+            };
+            if include_existing || manifest.is_some() {
+                findings.extend(analyze_with_manifest(
+                    &path,
+                    &text,
+                    manifest,
+                    include_existing,
+                ));
+            }
         }
     }
     findings

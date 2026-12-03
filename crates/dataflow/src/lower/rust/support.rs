@@ -7,7 +7,9 @@ pub fn supports_function(function: Node<'_>) -> bool {
 
 /// Whether this function's body can be lowered using its source text.
 pub fn supports_function_with_source(function: Node<'_>, source: &[u8]) -> bool {
-    function.child_by_field_name("body").is_some_and(|body| supported(body, source))
+    function
+        .child_by_field_name("body")
+        .is_some_and(|body| supported(body, source))
 }
 
 pub(super) fn supported(node: Node<'_>, source: &[u8]) -> bool {
@@ -17,7 +19,10 @@ pub(super) fn supported(node: Node<'_>, source: &[u8]) -> bool {
     ) {
         return true;
     }
-    supported_node(node, source) && node.named_children(&mut node.walk()).all(|child| supported(child, source))
+    supported_node(node, source)
+        && node
+            .named_children(&mut node.walk())
+            .all(|child| supported(child, source))
 }
 
 fn supported_node(node: Node<'_>, source: &[u8]) -> bool {
@@ -56,12 +61,14 @@ fn supported_declaration(node: Node<'_>, source: &[u8]) -> bool {
         || destructuring::declaration_bindings(node, source).is_some()
 }
 
-pub(crate) fn lexical_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<'tree>>> {
+pub(crate) fn lexical_bindings<'tree>(
+    node: Node<'tree>,
+    source: &[u8],
+) -> Option<Vec<Node<'tree>>> {
     match node.kind() {
         "let_condition" => conditional::bindings(node, source),
-        "let_declaration" => {
-            let_else::bindings(node, source).or_else(|| destructuring::declaration_bindings(node, source))
-        }
+        "let_declaration" => let_else::bindings(node, source)
+            .or_else(|| destructuring::declaration_bindings(node, source)),
         "for_expression" => destructuring::iterator_bindings(node, source),
         "match_arm" => node
             .parent()
@@ -111,7 +118,11 @@ pub fn match_binding_lines_with_source(function: Node<'_>, source: &[u8]) -> Vec
     .collect()
 }
 
-pub(crate) fn pattern_projection_sites(function: Node<'_>, source: &[u8], unresolved_aggregate: impl Fn(Node<'_>) -> bool) -> Vec<(&'static str, u32)> {
+pub(crate) fn pattern_projection_sites(
+    function: Node<'_>,
+    source: &[u8],
+    unresolved_aggregate: impl Fn(Node<'_>) -> bool,
+) -> Vec<(&'static str, u32)> {
     binding_sites(function, |node| {
         if super::stages_aggregate(node) && unresolved_aggregate(node) {
             Some("rust_aggregate_element_projection")
@@ -122,8 +133,10 @@ pub(crate) fn pattern_projection_sites(function: Node<'_>, source: &[u8], unreso
 }
 
 fn projection_reason(node: Node<'_>, source: &[u8]) -> Option<&'static str> {
-    if matches!(node.kind(), "let_condition" | "let_declaration" | "match_expression")
-        && destructuring::value_projection(node, source).is_some()
+    if matches!(
+        node.kind(),
+        "let_condition" | "let_declaration" | "match_expression"
+    ) && destructuring::value_projection(node, source).is_some()
     {
         return None;
     }
@@ -137,7 +150,8 @@ fn projection_reason(node: Node<'_>, source: &[u8]) -> Option<&'static str> {
         "let_declaration" => declaration_projection(node, source),
         "for_expression" => (destructuring::iteration::plan(node, source).is_none())
             .then(|| destructuring::projected_bindings(node, source))
-            .flatten().map(|_| "rust_destructuring_binding_projection"),
+            .flatten()
+            .map(|_| "rust_destructuring_binding_projection"),
         _ => None,
     }
 }
@@ -146,7 +160,8 @@ fn declaration_projection(node: Node<'_>, source: &[u8]) -> Option<&'static str>
     if let_else::bindings(node, source).is_some_and(|names| !names.is_empty()) {
         return Some("rust_let_else_binding_projection");
     }
-    destructuring::declaration_bindings(node, source).map(|_| "rust_destructuring_binding_projection")
+    destructuring::declaration_bindings(node, source)
+        .map(|_| "rust_destructuring_binding_projection")
 }
 
 fn binding_sites<Tag: Ord>(
@@ -176,8 +191,10 @@ fn statement_position(node: Node<'_>) -> bool {
     node.parent().is_some_and(|parent| match parent.kind() {
         "block" | "expression_statement" | "else_clause" => true,
         "match_arm" => {
-            matches!(node.kind(), "return_expression" | "break_expression" | "continue_expression")
-                && parent.child_by_field_name("value") == Some(node)
+            matches!(
+                node.kind(),
+                "return_expression" | "break_expression" | "continue_expression"
+            ) && parent.child_by_field_name("value") == Some(node)
         }
         _ => false,
     })

@@ -30,7 +30,10 @@ mod budgets;
 
 use globset::Glob;
 
-use autoreview_schema::{AgentFinding, ArchitectureConfig, ArchitectureLayer, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, ArchitectureConfig, ArchitectureLayer, FindingSource, FindingSourceKind,
+    Location, LocationRange, Severity, Side,
+};
 
 /// Reads and parses `.autoreview/architecture.yaml`. Returns `None` (not an
 /// error) when the file doesn't exist — this feature is opt-in.
@@ -48,9 +51,20 @@ pub fn load_architecture_config(path: &Path) -> anyhow::Result<Option<Architectu
 /// Resolves which declared layer a path belongs to (file path or,
 /// normalized, an import target) — first matching layer in declaration
 /// order wins. Returns `None` if no layer's globs match.
-pub(super) fn layer_for_path<'a>(path: &str, layers: &'a [autoreview_schema::ArchitectureLayer]) -> Option<&'a str> {
+pub(super) fn layer_for_path<'a>(
+    path: &str,
+    layers: &'a [autoreview_schema::ArchitectureLayer],
+) -> Option<&'a str> {
     layers.iter().find_map(|layer| {
-        layer.match_globs.iter().any(|pattern| Glob::new(pattern).map(|g| g.compile_matcher().is_match(path)).unwrap_or(false)).then_some(layer.name.as_str())
+        layer
+            .match_globs
+            .iter()
+            .any(|pattern| {
+                Glob::new(pattern)
+                    .map(|g| g.compile_matcher().is_match(path))
+                    .unwrap_or(false)
+            })
+            .then_some(layer.name.as_str())
     })
 }
 
@@ -65,7 +79,8 @@ fn language_for_file(path: &str) -> Option<ImportLanguage> {
     match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("go") => Some(ImportLanguage::Go),
         Some("java") | Some("kt") | Some("kts") => Some(ImportLanguage::JavaOrKotlin),
-        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx") | Some("mjs") | Some("cjs") => Some(ImportLanguage::JavaScriptOrTypeScript),
+        Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx")
+        | Some("mjs") | Some("cjs") => Some(ImportLanguage::JavaScriptOrTypeScript),
         _ => None,
     }
 }
@@ -105,7 +120,9 @@ fn extract_imports(content: &str, language: ImportLanguage) -> Vec<(u32, String)
                 }
             }
             ImportLanguage::JavaOrKotlin => {
-                let rest = line.strip_prefix("import ").map(|r| r.strip_prefix("static ").unwrap_or(r));
+                let rest = line
+                    .strip_prefix("import ")
+                    .map(|r| r.strip_prefix("static ").unwrap_or(r));
                 if let Some(rest) = rest {
                     let path = rest.trim_end_matches(';').trim();
                     if !path.is_empty() {
@@ -182,12 +199,29 @@ fn normalize_import(import_path: &str, language: ImportLanguage) -> String {
 /// precision-over-recall stance: one confirmed, concrete chain beats
 /// attempting exhaustive multi-path enumeration with more surface for
 /// bugs), not an oversight.
-fn check_transitive_violation(graph: &autoreview_archgraph::ImportGraph, own_package: &str, language: ImportLanguage, layers: &[ArchitectureLayer], forbidden_targets: &[&str]) -> Option<(Vec<String>, String)> {
-    let path = autoreview_archgraph::shortest_path_to(graph, own_package, |pkg| layer_for_path(&normalize_import(pkg, language), layers).is_some_and(|l| forbidden_targets.contains(&l)))?;
+fn check_transitive_violation(
+    graph: &autoreview_archgraph::ImportGraph,
+    own_package: &str,
+    language: ImportLanguage,
+    layers: &[ArchitectureLayer],
+    forbidden_targets: &[&str],
+) -> Option<(Vec<String>, String)> {
+    let path = autoreview_archgraph::shortest_path_to(graph, own_package, |pkg| {
+        layer_for_path(&normalize_import(pkg, language), layers)
+            .is_some_and(|l| forbidden_targets.contains(&l))
+    })?;
     if path.len() <= 2 {
         return None;
     }
-    let target_layer = layer_for_path(&normalize_import(path.last().expect("shortest_path_to never returns an empty path"), language), layers)?.to_string();
+    let target_layer = layer_for_path(
+        &normalize_import(
+            path.last()
+                .expect("shortest_path_to never returns an empty path"),
+            language,
+        ),
+        layers,
+    )?
+    .to_string();
     Some((path, target_layer))
 }
 
@@ -200,7 +234,11 @@ fn check_transitive_violation(graph: &autoreview_archgraph::ImportGraph, own_pac
 /// reaches a forbidden layer with no single import along the way looking
 /// forbidden on its own (see this module's own doc comment and
 /// `check_transitive_violation`'s).
-pub fn run_architecture_check(repo_root: &Path, changed_files: &[String], config: &ArchitectureConfig) -> Vec<AgentFinding> {
+pub fn run_architecture_check(
+    repo_root: &Path,
+    changed_files: &[String],
+    config: &ArchitectureConfig,
+) -> Vec<AgentFinding> {
     // Built lazily, at most once each, only if some changed file of that
     // language has a package budget or a forbidden target.
     let mut go_graph: Option<(String, autoreview_archgraph::ImportGraph)> = None;
@@ -217,21 +255,44 @@ pub fn run_architecture_check(repo_root: &Path, changed_files: &[String], config
     }
 
     for file in changed_files {
-        let Some(language) = language_for_file(file) else { continue };
-        let Some(layer) = layer_for_path(file, &config.layers) else { continue };
-        let targets: Vec<_> = config.rules.iter().filter(|rule| rule.forbid.from == layer)
-            .flat_map(|rule| rule.forbid.to.iter().map(String::as_str)).collect();
+        let Some(language) = language_for_file(file) else {
+            continue;
+        };
+        let Some(layer) = layer_for_path(file, &config.layers) else {
+            continue;
+        };
+        let targets: Vec<_> = config
+            .rules
+            .iter()
+            .filter(|rule| rule.forbid.from == layer)
+            .flat_map(|rule| rule.forbid.to.iter().map(String::as_str))
+            .collect();
         if targets.is_empty() {
             continue;
         }
-        let Ok(content) = std::fs::read_to_string(repo_root.join(file)) else { continue };
-        let policy = LayerPolicy { name: layer, layers: &config.layers, targets: &targets };
-        findings.extend(policy.direct_findings(file, language, extract_imports(&content, language)));
+        let Ok(content) = std::fs::read_to_string(repo_root.join(file)) else {
+            continue;
+        };
+        let policy = LayerPolicy {
+            name: layer,
+            layers: &config.layers,
+            targets: &targets,
+        };
+        findings.extend(policy.direct_findings(
+            file,
+            language,
+            extract_imports(&content, language),
+        ));
         let package = graph_package(
-            repo_root, file, language, &mut go_graph, &mut java_kotlin_graph,
+            repo_root,
+            file,
+            language,
+            &mut go_graph,
+            &mut java_kotlin_graph,
         );
         findings.extend(package.and_then(|(name, graph)| {
-            let (path, target) = check_transitive_violation(graph, &name, language, policy.layers, policy.targets)?;
+            let (path, target) =
+                check_transitive_violation(graph, &name, language, policy.layers, policy.targets)?;
             Some(transitive_layer_finding(file, policy.name, &target, &path))
         }));
     }
@@ -254,10 +315,14 @@ fn graph_package<'a>(
                 *go = Some((module, graph));
             }
             let (module, graph) = go.as_ref()?;
-            Some((autoreview_archgraph::go_package_for_file(file, module)?, graph))
+            Some((
+                autoreview_archgraph::go_package_for_file(file, module)?,
+                graph,
+            ))
         }
         ImportLanguage::JavaOrKotlin => {
-            let graph = jvm.get_or_insert_with(|| autoreview_archgraph::build_java_kotlin_import_graph(root));
+            let graph = jvm
+                .get_or_insert_with(|| autoreview_archgraph::build_java_kotlin_import_graph(root));
             let name = autoreview_archgraph::java_kotlin_package_for_file(root, file)?;
             Some((name, graph))
         }
@@ -298,7 +363,12 @@ impl<'a> LayerPolicy<'a> {
     }
 }
 
-fn transitive_layer_finding(file: &str, layer: &str, target: &str, path: &[String]) -> AgentFinding {
+fn transitive_layer_finding(
+    file: &str,
+    layer: &str,
+    target: &str,
+    path: &[String],
+) -> AgentFinding {
     let chain = path.join(" -> ");
     architecture_finding(
         "transitive-layer-violation",
@@ -317,7 +387,13 @@ fn architecture_finding(
     location: Location,
 ) -> AgentFinding {
     AgentFinding {
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-architecture".into(), rule_id: Some(id.into()), aspect: None, backend: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "autoreview-architecture".into(),
+            rule_id: Some(id.into()),
+            aspect: None,
+            backend: None,
+        },
         category: "architecture".into(),
         severity,
         confidence: 1.0,
@@ -353,13 +429,32 @@ mod tests {
     fn make_config() -> ArchitectureConfig {
         ArchitectureConfig {
             layers: vec![
-                ArchitectureLayer { name: "handler".to_string(), match_globs: vec!["**/handler/**".to_string()] },
-                ArchitectureLayer { name: "repository".to_string(), match_globs: vec!["**/repository/**".to_string()] },
-                ArchitectureLayer { name: "service".to_string(), match_globs: vec!["**/service/**".to_string()] },
+                ArchitectureLayer {
+                    name: "handler".to_string(),
+                    match_globs: vec!["**/handler/**".to_string()],
+                },
+                ArchitectureLayer {
+                    name: "repository".to_string(),
+                    match_globs: vec!["**/repository/**".to_string()],
+                },
+                ArchitectureLayer {
+                    name: "service".to_string(),
+                    match_globs: vec!["**/service/**".to_string()],
+                },
             ],
             rules: vec![
-                ArchitectureRuleEntry { forbid: ArchitectureForbidRule { from: "repository".to_string(), to: vec!["handler".to_string(), "service".to_string()] } },
-                ArchitectureRuleEntry { forbid: ArchitectureForbidRule { from: "handler".to_string(), to: vec!["repository".to_string()] } },
+                ArchitectureRuleEntry {
+                    forbid: ArchitectureForbidRule {
+                        from: "repository".to_string(),
+                        to: vec!["handler".to_string(), "service".to_string()],
+                    },
+                },
+                ArchitectureRuleEntry {
+                    forbid: ArchitectureForbidRule {
+                        from: "handler".to_string(),
+                        to: vec!["repository".to_string()],
+                    },
+                },
             ],
             ..ArchitectureConfig::default()
         }
@@ -368,9 +463,18 @@ mod tests {
     #[test]
     fn layer_for_path_matches_declared_globs() {
         let config = make_config();
-        assert_eq!(layer_for_path("internal/handler/login.go", &config.layers), Some("handler"));
-        assert_eq!(layer_for_path("internal/repository/user_repo.go", &config.layers), Some("repository"));
-        assert_eq!(layer_for_path("internal/util/strings.go", &config.layers), None);
+        assert_eq!(
+            layer_for_path("internal/handler/login.go", &config.layers),
+            Some("handler")
+        );
+        assert_eq!(
+            layer_for_path("internal/repository/user_repo.go", &config.layers),
+            Some("repository")
+        );
+        assert_eq!(
+            layer_for_path("internal/util/strings.go", &config.layers),
+            None
+        );
     }
 
     #[test]
@@ -384,53 +488,104 @@ mod tests {
     fn extract_imports_finds_go_import_blocks() {
         let content = "package main\n\nimport (\n\t\"fmt\"\n\t\"myapp/internal/repository\"\n)\n\nfunc main() {}\n";
         let imports = extract_imports(content, ImportLanguage::Go);
-        assert_eq!(imports, vec![(4, "fmt".to_string()), (5, "myapp/internal/repository".to_string())]);
+        assert_eq!(
+            imports,
+            vec![
+                (4, "fmt".to_string()),
+                (5, "myapp/internal/repository".to_string())
+            ]
+        );
     }
 
     #[test]
     fn extract_imports_finds_java_imports_including_static() {
         let content = "package com.example;\n\nimport com.example.repository.UserRepository;\nimport static java.util.Objects.requireNonNull;\n\npublic class S {}\n";
         let imports = extract_imports(content, ImportLanguage::JavaOrKotlin);
-        assert_eq!(imports, vec![(3, "com.example.repository.UserRepository".to_string()), (4, "java.util.Objects.requireNonNull".to_string())]);
+        assert_eq!(
+            imports,
+            vec![
+                (3, "com.example.repository.UserRepository".to_string()),
+                (4, "java.util.Objects.requireNonNull".to_string())
+            ]
+        );
     }
 
     #[test]
     fn extract_imports_finds_typescript_es_module_and_commonjs_imports() {
         let content = "import { UserRepository } from \"../repository/UserRepository\";\nimport \"./side-effect\";\nconst legacy = require(\"../handler/LoginHandler\");\n\nexport function f(): void {}\n";
         let imports = extract_imports(content, ImportLanguage::JavaScriptOrTypeScript);
-        assert_eq!(imports, vec![(1, "../repository/UserRepository".to_string()), (2, "./side-effect".to_string()), (3, "../handler/LoginHandler".to_string())]);
+        assert_eq!(
+            imports,
+            vec![
+                (1, "../repository/UserRepository".to_string()),
+                (2, "./side-effect".to_string()),
+                (3, "../handler/LoginHandler".to_string())
+            ]
+        );
     }
 
     #[test]
     fn normalize_import_converts_dots_to_slashes_for_java_and_kotlin() {
-        assert_eq!(normalize_import("com.example.repository.UserRepo", ImportLanguage::JavaOrKotlin), "com/example/repository/UserRepo/_");
-        assert_eq!(normalize_import("myapp/internal/repository", ImportLanguage::Go), "myapp/internal/repository/_");
+        assert_eq!(
+            normalize_import(
+                "com.example.repository.UserRepo",
+                ImportLanguage::JavaOrKotlin
+            ),
+            "com/example/repository/UserRepo/_"
+        );
+        assert_eq!(
+            normalize_import("myapp/internal/repository", ImportLanguage::Go),
+            "myapp/internal/repository/_"
+        );
     }
 
     #[test]
     fn normalize_import_does_not_touch_slashes_for_typescript() {
-        assert_eq!(normalize_import("../repository/UserRepo", ImportLanguage::JavaScriptOrTypeScript), "../repository/UserRepo/_");
+        assert_eq!(
+            normalize_import(
+                "../repository/UserRepo",
+                ImportLanguage::JavaScriptOrTypeScript
+            ),
+            "../repository/UserRepo/_"
+        );
     }
 
     #[test]
-    fn normalize_import_appends_a_trailing_segment_so_bare_directory_imports_match_file_style_globs() {
+    fn normalize_import_appends_a_trailing_segment_so_bare_directory_imports_match_file_style_globs(
+    ) {
         // Regression test: a real bug found via the Go layer-violation test
         // failing — `**/repository/**` does not match the literal string
         // `myapp/internal/repository` (no trailing segment), only
         // `myapp/internal/repository/<anything>`.
-        let glob = globset::Glob::new("**/repository/**").unwrap().compile_matcher();
-        assert!(!glob.is_match("myapp/internal/repository"), "sanity check: bare directory path should NOT match on its own");
-        assert!(glob.is_match(normalize_import("myapp/internal/repository", ImportLanguage::Go)));
+        let glob = globset::Glob::new("**/repository/**")
+            .unwrap()
+            .compile_matcher();
+        assert!(
+            !glob.is_match("myapp/internal/repository"),
+            "sanity check: bare directory path should NOT match on its own"
+        );
+        assert!(glob.is_match(normalize_import(
+            "myapp/internal/repository",
+            ImportLanguage::Go
+        )));
     }
 
     #[test]
     fn detects_a_direct_layer_violation_in_go() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("internal/handler")).unwrap();
-        std::fs::write(dir.path().join("internal/handler/login.go"), "package handler\n\nimport \"myapp/internal/repository\"\n\nfunc Login() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/handler/login.go"),
+            "package handler\n\nimport \"myapp/internal/repository\"\n\nfunc Login() {}\n",
+        )
+        .unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["internal/handler/login.go".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["internal/handler/login.go".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].category, "architecture");
         assert_eq!(findings[0].location.range.start_line, 3);
@@ -442,11 +597,22 @@ mod tests {
     fn does_not_flag_an_allowed_dependency() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("internal/handler")).unwrap();
-        std::fs::write(dir.path().join("internal/handler/login.go"), "package handler\n\nimport \"myapp/internal/service\"\n\nfunc Login() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/handler/login.go"),
+            "package handler\n\nimport \"myapp/internal/service\"\n\nfunc Login() {}\n",
+        )
+        .unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["internal/handler/login.go".to_string()], &config);
-        assert!(findings.is_empty(), "handler -> service is not forbidden in this config");
+        let findings = run_architecture_check(
+            dir.path(),
+            &["internal/handler/login.go".to_string()],
+            &config,
+        );
+        assert!(
+            findings.is_empty(),
+            "handler -> service is not forbidden in this config"
+        );
     }
 
     #[test]
@@ -459,19 +625,46 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("go.mod"), "module myapp\n\ngo 1.22\n").unwrap();
         std::fs::create_dir_all(dir.path().join("internal/handler")).unwrap();
-        std::fs::write(dir.path().join("internal/handler/login.go"), "package handler\n\nimport \"myapp/internal/util\"\n\nfunc Login() { util.Do() }\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/handler/login.go"),
+            "package handler\n\nimport \"myapp/internal/util\"\n\nfunc Login() { util.Do() }\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(dir.path().join("internal/util")).unwrap();
         std::fs::write(dir.path().join("internal/util/helper.go"), "package util\n\nimport \"myapp/internal/repository\"\n\nfunc Do() { repository.Get() }\n").unwrap();
         std::fs::create_dir_all(dir.path().join("internal/repository")).unwrap();
-        std::fs::write(dir.path().join("internal/repository/user_repo.go"), "package repository\n\nfunc Get() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/repository/user_repo.go"),
+            "package repository\n\nfunc Get() {}\n",
+        )
+        .unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["internal/handler/login.go".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["internal/handler/login.go".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("transitive-layer-violation"));
-        assert!(findings[0].message.contains("handler"), "got: {}", findings[0].message);
-        assert!(findings[0].message.contains("repository"), "got: {}", findings[0].message);
-        assert!(findings[0].message.contains("util"), "the chain itself should be visible in the message, got: {}", findings[0].message);
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("transitive-layer-violation")
+        );
+        assert!(
+            findings[0].message.contains("handler"),
+            "got: {}",
+            findings[0].message
+        );
+        assert!(
+            findings[0].message.contains("repository"),
+            "got: {}",
+            findings[0].message
+        );
+        assert!(
+            findings[0].message.contains("util"),
+            "the chain itself should be visible in the message, got: {}",
+            findings[0].message
+        );
     }
 
     #[test]
@@ -481,12 +674,23 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("internal/handler")).unwrap();
         std::fs::write(dir.path().join("internal/handler/login.go"), "package handler\n\nimport \"myapp/internal/repository\"\n\nfunc Login() { repository.Get() }\n").unwrap();
         std::fs::create_dir_all(dir.path().join("internal/repository")).unwrap();
-        std::fs::write(dir.path().join("internal/repository/user_repo.go"), "package repository\n\nfunc Get() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/repository/user_repo.go"),
+            "package repository\n\nfunc Get() {}\n",
+        )
+        .unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["internal/handler/login.go".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["internal/handler/login.go".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1, "a direct 1-hop violation must be reported once (by the direct check), not also duplicated by the transitive check — got: {findings:#?}");
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("layer-violation"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("layer-violation")
+        );
     }
 
     #[test]
@@ -494,13 +698,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("go.mod"), "module myapp\n\ngo 1.22\n").unwrap();
         std::fs::create_dir_all(dir.path().join("internal/handler")).unwrap();
-        std::fs::write(dir.path().join("internal/handler/login.go"), "package handler\n\nimport \"myapp/internal/util\"\n\nfunc Login() { util.Do() }\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/handler/login.go"),
+            "package handler\n\nimport \"myapp/internal/util\"\n\nfunc Login() { util.Do() }\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(dir.path().join("internal/util")).unwrap();
-        std::fs::write(dir.path().join("internal/util/helper.go"), "package util\n\nfunc Do() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/util/helper.go"),
+            "package util\n\nfunc Do() {}\n",
+        )
+        .unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["internal/handler/login.go".to_string()], &config);
-        assert!(findings.is_empty(), "util never reaches repository, got: {findings:#?}");
+        let findings = run_architecture_check(
+            dir.path(),
+            &["internal/handler/login.go".to_string()],
+            &config,
+        );
+        assert!(
+            findings.is_empty(),
+            "util never reaches repository, got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -511,14 +730,33 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("util")).unwrap();
         std::fs::write(dir.path().join("util/Helper.java"), "package com.example.util;\n\nimport com.example.repository.UserRepository;\n\npublic class Helper {}\n").unwrap();
         std::fs::create_dir_all(dir.path().join("repository")).unwrap();
-        std::fs::write(dir.path().join("repository/UserRepository.java"), "package com.example.repository;\n\npublic class UserRepository {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("repository/UserRepository.java"),
+            "package com.example.repository;\n\npublic class UserRepository {}\n",
+        )
+        .unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["handler/LoginHandler.java".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["handler/LoginHandler.java".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("transitive-layer-violation"));
-        assert!(findings[0].message.contains("handler"), "got: {}", findings[0].message);
-        assert!(findings[0].message.contains("repository"), "got: {}", findings[0].message);
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("transitive-layer-violation")
+        );
+        assert!(
+            findings[0].message.contains("handler"),
+            "got: {}",
+            findings[0].message
+        );
+        assert!(
+            findings[0].message.contains("repository"),
+            "got: {}",
+            findings[0].message
+        );
     }
 
     #[test]
@@ -528,7 +766,11 @@ mod tests {
         std::fs::write(dir.path().join("repository/UserRepository.java"), "package com.example.repository;\n\nimport com.example.handler.LoginHandler;\n\npublic class UserRepository {}\n").unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["repository/UserRepository.java".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["repository/UserRepository.java".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1);
         assert!(findings[0].message.contains("repository"));
         assert!(findings[0].message.contains("handler"));
@@ -545,7 +787,11 @@ mod tests {
         std::fs::write(dir.path().join("repository/UserRepository.kt"), "package com.example.repository\n\nimport com.example.handler.LoginHandler\n\nclass UserRepository\n").unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["repository/UserRepository.kt".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["repository/UserRepository.kt".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
         assert!(findings[0].message.contains("repository"));
         assert!(findings[0].message.contains("handler"));
@@ -558,7 +804,11 @@ mod tests {
         std::fs::write(dir.path().join("repository/UserRepository.ts"), "import { LoginHandler } from \"../handler/LoginHandler\";\n\nexport class UserRepository {}\n").unwrap();
 
         let config = make_config();
-        let findings = run_architecture_check(dir.path(), &["repository/UserRepository.ts".to_string()], &config);
+        let findings = run_architecture_check(
+            dir.path(),
+            &["repository/UserRepository.ts".to_string()],
+            &config,
+        );
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
         assert!(findings[0].message.contains("repository"));
         assert!(findings[0].message.contains("handler"));
@@ -568,9 +818,17 @@ mod tests {
     fn returns_empty_when_no_layers_are_configured() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("internal/handler")).unwrap();
-        std::fs::write(dir.path().join("internal/handler/login.go"), "package handler\n\nimport \"myapp/internal/repository\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("internal/handler/login.go"),
+            "package handler\n\nimport \"myapp/internal/repository\"\n",
+        )
+        .unwrap();
 
-        let findings = run_architecture_check(dir.path(), &["internal/handler/login.go".to_string()], &ArchitectureConfig::default());
+        let findings = run_architecture_check(
+            dir.path(),
+            &["internal/handler/login.go".to_string()],
+            &ArchitectureConfig::default(),
+        );
         assert!(findings.is_empty());
     }
 
@@ -602,7 +860,10 @@ architecture:
         let config = load_architecture_config(&path).unwrap().unwrap();
         assert_eq!(config.layers.len(), 2);
         assert_eq!(config.layers[0].name, "handler");
-        assert_eq!(config.layers[0].match_globs, vec!["**/handler/**", "**/controller/**"]);
+        assert_eq!(
+            config.layers[0].match_globs,
+            vec!["**/handler/**", "**/controller/**"]
+        );
         assert_eq!(config.rules[0].forbid.from, "repository");
         assert_eq!(config.rules[0].forbid.to, vec!["handler"]);
     }

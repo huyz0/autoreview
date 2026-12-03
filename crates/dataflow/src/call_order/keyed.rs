@@ -10,14 +10,21 @@ use super::{CallOrderHit, CallOrderSpec, EntryHit};
 
 mod contracts;
 mod coverage;
-pub use coverage::{check_keyed_units, check_keyed_units_with_coverage, check_keyed_units_with_verified_sources, check_keyed_units_with_verified_components, keyed_flow_exhausted, KeyedCheckResult, KeyedLimitation};
+pub use coverage::{
+    check_keyed_units, check_keyed_units_with_coverage, check_keyed_units_with_verified_components,
+    check_keyed_units_with_verified_sources, keyed_flow_exhausted, KeyedCheckResult,
+    KeyedLimitation,
+};
 mod helpers;
 mod taint;
 pub use taint::{check_jvm_taint_helpers, HelperTaintHit};
 pub(super) mod program;
 mod state;
 use program::Program;
-pub use program::{has_rust_attributes, resolve_declaration_import, DeclarationResolution, KeyedDeclaration, KeyedExport, KeyedFunction, KeyedImport, KeyedUnit};
+pub use program::{
+    has_rust_attributes, resolve_declaration_import, DeclarationResolution, KeyedDeclaration,
+    KeyedExport, KeyedFunction, KeyedImport, KeyedUnit,
+};
 use state::{Deferred, Registration, State};
 
 const PATH_BUDGET: usize = 16_384;
@@ -59,23 +66,54 @@ pub fn check_keyed_file(
     )
 }
 
-fn check_with_budget(spec: &CallOrderSpec, units: &[KeyedUnit<'_, '_, '_>], budget: usize) -> KeyedCheckResult {
-    if spec.contract.as_ref().is_some_and(|contract| contract.typed_go_error) {
-        return KeyedCheckResult { hits: Vec::new(), limitations: vec![KeyedLimitation { reason: "typed_go_error_source_unavailable", path: None, line: None }] };
+fn check_with_budget(
+    spec: &CallOrderSpec,
+    units: &[KeyedUnit<'_, '_, '_>],
+    budget: usize,
+) -> KeyedCheckResult {
+    if spec
+        .contract
+        .as_ref()
+        .is_some_and(|contract| contract.typed_go_error)
+    {
+        return KeyedCheckResult {
+            hits: Vec::new(),
+            limitations: vec![KeyedLimitation {
+                reason: "typed_go_error_source_unavailable",
+                path: None,
+                line: None,
+            }],
+        };
     }
-    if spec.contract.as_ref().is_some_and(|contract| contract.typed_promise_factory || contract.typed_promise) {
-        return KeyedCheckResult { hits: Vec::new(), limitations: vec![KeyedLimitation { reason: "typed_promise_source_unavailable", path: None, line: None }] };
+    if spec
+        .contract
+        .as_ref()
+        .is_some_and(|contract| contract.typed_promise_factory || contract.typed_promise)
+    {
+        return KeyedCheckResult {
+            hits: Vec::new(),
+            limitations: vec![KeyedLimitation {
+                reason: "typed_promise_source_unavailable",
+                path: None,
+                line: None,
+            }],
+        };
     }
     if spec.tracks_result_use() {
         let (hits, exhausted, mut limitations) = super::result_use::check_units(spec, units);
         limitations.extend(exhausted.then_some(KeyedLimitation {
-            reason: "helper_summary_limit", path: None, line: None,
+            reason: "helper_summary_limit",
+            path: None,
+            line: None,
         }));
         return KeyedCheckResult { hits, limitations };
     }
     let program = Program::new(spec, units);
     if !program.has_registration() {
-        return KeyedCheckResult { hits: Vec::new(), limitations: program.resolution_limitations() };
+        return KeyedCheckResult {
+            hits: Vec::new(),
+            limitations: program.resolution_limitations(),
+        };
     }
     let mut hits = Vec::new();
     let mut limitations = Vec::new();
@@ -83,15 +121,28 @@ fn check_with_budget(spec: &CallOrderSpec, units: &[KeyedUnit<'_, '_, '_>], budg
         if program.frames[root].plan.is_none() {
             continue;
         }
-        let mut engine = Engine { program: &program, active: vec![root], remaining: budget, hits: Vec::new() };
+        let mut engine = Engine {
+            program: &program,
+            active: vec![root],
+            remaining: budget,
+            hits: Vec::new(),
+        };
         match engine.check(root) {
             Some(found) => hits.extend(found),
             None => {
                 let frame = &program.frames[root];
                 limitations.push(KeyedLimitation {
-                    reason: if engine.remaining == 0 { "path_budget" } else { "unmodeled_path" },
+                    reason: if engine.remaining == 0 {
+                        "path_budget"
+                    } else {
+                        "unmodeled_path"
+                    },
                     path: program.path(frame.unit),
-                    line: frame.graph.nodes.get(frame.graph.entry).map(|node| node.source_line),
+                    line: frame
+                        .graph
+                        .nodes
+                        .get(frame.graph.entry)
+                        .map(|node| node.source_line),
                 });
             }
         }
@@ -126,13 +177,22 @@ impl<'graph> Engine<'_, '_, '_, 'graph> {
         let spec = root.plan.as_ref()?.spec;
         let mut reported_handles = HashSet::new();
         for exit in self.paths(frame, root.graph, State::default())? {
-            let location = StatementLocation { node: exit.node, line: exit.line };
+            let location = StatementLocation {
+                node: exit.node,
+                line: exit.line,
+            };
             for mut state in self.unwind(frame, exit.state)? {
                 if spec.contract.is_some() {
                     state.transfer_returned_handle();
                 }
                 if spec.check_before_return {
-                    self.record_pending(frame, exit.trigger, location, &state, &mut reported_handles);
+                    self.record_pending(
+                        frame,
+                        exit.trigger,
+                        location,
+                        &state,
+                        &mut reported_handles,
+                    );
                 }
             }
         }
@@ -334,8 +394,12 @@ fn exit_kind(stmt: &Stmt) -> Option<&'static str> {
 
 impl Engine<'_, '_, '_, '_> {
     fn record_pending(
-        &mut self, frame: usize, trigger: &str, location: StatementLocation,
-        state: &State<'_>, handles: &mut HashSet<(usize, usize)>,
+        &mut self,
+        frame: usize,
+        trigger: &str,
+        location: StatementLocation,
+        state: &State<'_>,
+        handles: &mut HashSet<(usize, usize)>,
     ) {
         for (entry, &registration) in &state.pending {
             if entry.key.is_none() {
@@ -394,19 +458,39 @@ mod coverage_tests {
         let mut parser = autoreview_langsupport::parser_for(Language::JavaScript).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let function = tree.root_node().named_child(0).unwrap();
-        let graph = crate::lower::keyed_variant(Language::JavaScript, source.as_bytes(), function);
-        let functions = [KeyedFunction { node: function, graph: &graph }];
-        let units = [KeyedUnit { path: "main.js", source: source.as_bytes(), functions: &functions, imports: &[], exports: &[], entry: true }];
+        let graph =
+            crate::lower::keyed_variant(Language::JavaScript, source.as_bytes(), function).unwrap();
+        let functions = [KeyedFunction {
+            node: function,
+            graph: &graph,
+        }];
+        let units = [KeyedUnit {
+            path: "main.js",
+            source: source.as_bytes(),
+            functions: &functions,
+            imports: &[],
+            exports: &[],
+            entry: true,
+        }];
         let spec = CallOrderSpec {
-            rule_id: "test".into(), after: vec![NamePattern::suffix("set")],
-            unless: vec![NamePattern::suffix("delete")], before: vec![], check_before_return: true,
-            identity: Some(EntryIdentity { collection: CollectionSelector::Receiver, key_argument: 0 }), contract: None,
+            rule_id: "test".into(),
+            after: vec![NamePattern::suffix("set")],
+            unless: vec![NamePattern::suffix("delete")],
+            before: vec![],
+            check_before_return: true,
+            identity: Some(EntryIdentity {
+                collection: CollectionSelector::Receiver,
+                key_argument: 0,
+            }),
+            contract: None,
         };
         let result = check_with_budget(&spec, &units, 0);
         assert!(result.hits.is_empty());
         assert_eq!(result.limitations.len(), 1);
         assert_eq!(result.limitations[0].reason, "path_budget");
         assert_eq!(result.limitations[0].path.as_deref(), Some("main.js"));
-        assert!(check_with_budget(&spec, &units, PATH_BUDGET).limitations.is_empty());
+        assert!(check_with_budget(&spec, &units, PATH_BUDGET)
+            .limitations
+            .is_empty());
     }
 }

@@ -1,0 +1,140 @@
+{
+  "detector_commit": "1395d33f8ff9b0f89ee9ef9de2638a04409be179",
+  "detector_sha256": "a473efb443a28f8aed3c7b21e622822c5ebec58aafefb7d87e09410ce9f1a7f8",
+  "pinned_semgrep": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "fixture_commit": "974d4cf032ca859cdf8f970273fce52e33206126",
+  "source_adjustment": "One illustrative payload comment per pinned fixture replaced; every executable line and line number preserved.",
+  "native_rule_id": "php-request-to-html-output",
+  "native_fixture": {
+    "positive": [
+      5
+    ],
+    "clean": []
+  },
+  "upstream_fixtures": {
+    "echoed-request": {
+      "upstream_positive_lines": [
+        7,
+        9,
+        21,
+        26,
+        33,
+        39,
+        44,
+        51,
+        59
+      ],
+      "upstream_clean_lines": [
+        15,
+        65,
+        71,
+        77,
+        82,
+        88,
+        94,
+        100,
+        105,
+        111
+      ],
+      "native_lines": [
+        7,
+        9,
+        21,
+        26,
+        33,
+        39,
+        44,
+        51,
+        59
+      ],
+      "missed_upstream_positives": [],
+      "reported_upstream_clean_controls": [],
+      "reported_framework_escape_controls": [],
+      "other_native_lines": []
+    },
+    "printed-request": {
+      "upstream_positive_lines": [
+        7,
+        9,
+        21,
+        26,
+        33,
+        39,
+        44,
+        51,
+        59
+      ],
+      "upstream_clean_lines": [
+        15,
+        65,
+        71,
+        77,
+        82,
+        88,
+        94,
+        100,
+        105,
+        111
+      ],
+      "native_lines": [
+        7,
+        9,
+        21,
+        26,
+        33,
+        39,
+        44,
+        51,
+        59
+      ],
+      "missed_upstream_positives": [],
+      "reported_upstream_clean_controls": [],
+      "reported_framework_escape_controls": [],
+      "other_native_lines": []
+    }
+  },
+  "report_sha256": "4c0ac830cdd19f3086922501a5c9dc7e54479dc29a073fdd050aa4cf91fccc41",
+  "coverage": [
+    {
+      "analyzer": "dataflow",
+      "reason": "unsupported_php_flow",
+      "scope": "file",
+      "path": "pinned/php/lang/security/injection/echoed-request.php",
+      "line": 82,
+      "rule": "php-request-to-html-output",
+      "detail": "PHP dataflow could not analyze this statement or a later value on its path."
+    },
+    {
+      "analyzer": "dataflow",
+      "reason": "unsupported_php_flow",
+      "scope": "file",
+      "path": "pinned/php/lang/security/injection/echoed-request.php",
+      "line": 86,
+      "rule": "php-request-to-html-output",
+      "detail": "PHP dataflow could not analyze this statement or a later value on its path."
+    },
+    {
+      "analyzer": "dataflow",
+      "reason": "unsupported_php_flow",
+      "scope": "file",
+      "path": "pinned/php/lang/security/injection/printed-request.php",
+      "line": 82,
+      "rule": "php-request-to-html-output",
+      "detail": "PHP dataflow could not analyze this statement or a later value on its path."
+    },
+    {
+      "analyzer": "dataflow",
+      "reason": "unsupported_php_flow",
+      "scope": "file",
+      "path": "pinned/php/lang/security/injection/printed-request.php",
+      "line": 86,
+      "rule": "php-request-to-html-output",
+      "detail": "PHP dataflow could not analyze this statement or a later value on its path."
+    }
+  ],
+  "checks_skipped": [
+    "No PHP runtime execution.",
+    "No live model calls.",
+    "Pinned annotations used for upstream expectations."
+  ]
+}

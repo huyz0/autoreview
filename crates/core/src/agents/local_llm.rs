@@ -55,9 +55,17 @@ struct ChatUsage {
 /// unlike the hosted backends, a local server has no dollar cost to report.
 pub fn parse_chat_completion_response(body: &str) -> anyhow::Result<(String, Usage)> {
     let parsed: ChatCompletionResponse = serde_json::from_str(body)?;
-    let text = parsed.choices.first().and_then(|c| c.message.content.clone()).unwrap_or_default();
+    let text = parsed
+        .choices
+        .first()
+        .and_then(|c| c.message.content.clone())
+        .unwrap_or_default();
     let usage = match parsed.usage {
-        Some(u) => Usage { input_tokens: u.prompt_tokens, output_tokens: u.completion_tokens, usd: None },
+        Some(u) => Usage {
+            input_tokens: u.prompt_tokens,
+            output_tokens: u.completion_tokens,
+            usd: None,
+        },
         None => Usage::default(),
     };
     Ok((text, usage))
@@ -72,7 +80,10 @@ pub struct LocalLlmBackend {
 
 impl Default for LocalLlmBackend {
     fn default() -> Self {
-        Self { base_url: "http://localhost:8080/v1".to_string(), curl_binary: "curl".to_string() }
+        Self {
+            base_url: "http://localhost:8080/v1".to_string(),
+            curl_binary: "curl".to_string(),
+        }
     }
 }
 
@@ -90,7 +101,18 @@ impl AgentBackend for LocalLlmBackend {
 
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
         let output = Command::new(&self.curl_binary)
-            .args(["-sS", "-X", "POST", &url, "--max-time", REQUEST_TIMEOUT_SECONDS, "-H", "Content-Type: application/json", "-d", "@-"])
+            .args([
+                "-sS",
+                "-X",
+                "POST",
+                &url,
+                "--max-time",
+                REQUEST_TIMEOUT_SECONDS,
+                "-H",
+                "Content-Type: application/json",
+                "-d",
+                "@-",
+            ])
             .current_dir(&req.cwd)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -108,13 +130,24 @@ impl AgentBackend for LocalLlmBackend {
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("local-llm request failed: {}", if stderr.trim().is_empty() { "(no stderr captured)" } else { stderr.trim() });
+            anyhow::bail!(
+                "local-llm request failed: {}",
+                if stderr.trim().is_empty() {
+                    "(no stderr captured)"
+                } else {
+                    stderr.trim()
+                }
+            );
         }
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let (final_text, usage) = parse_chat_completion_response(&stdout)
             .map_err(|err| anyhow::anyhow!("local-llm response did not match the OpenAI chat-completions contract: {err}\nraw response: {}", super::claude_code::truncate(&stdout, 500)))?;
-        Ok(InvokeResult { final_text, usage, wall_ms })
+        Ok(InvokeResult {
+            final_text,
+            usage,
+            wall_ms,
+        })
     }
 }
 
@@ -130,9 +163,19 @@ pub fn local_llm_available(base_url: &str, curl_binary: &str) -> bool {
     models_endpoint_available(&mut Command::new(curl_binary), base_url, "2")
 }
 
-pub(super) fn models_endpoint_available(command: &mut Command, base_url: &str, timeout_seconds: &str) -> bool {
+pub(super) fn models_endpoint_available(
+    command: &mut Command,
+    base_url: &str,
+    timeout_seconds: &str,
+) -> bool {
     command
-        .args(["-sS", "-f", "--max-time", timeout_seconds, &format!("{}/models", base_url.trim_end_matches('/'))])
+        .args([
+            "-sS",
+            "-f",
+            "--max-time",
+            timeout_seconds,
+            &format!("{}/models", base_url.trim_end_matches('/')),
+        ])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -150,7 +193,10 @@ mod tests {
         assert!(text.contains("findings"));
         assert_eq!(usage.input_tokens, 120);
         assert_eq!(usage.output_tokens, 30);
-        assert_eq!(usage.usd, None, "local server responses have no dollar cost");
+        assert_eq!(
+            usage.usd, None,
+            "local server responses have no dollar cost"
+        );
     }
 
     #[test]
@@ -173,7 +219,10 @@ mod tests {
 
     #[test]
     fn local_llm_available_is_false_when_curl_itself_is_missing() {
-        assert!(!local_llm_available("http://localhost:8080/v1", "definitely-not-a-real-binary-xyz"));
+        assert!(!local_llm_available(
+            "http://localhost:8080/v1",
+            "definitely-not-a-real-binary-xyz"
+        ));
     }
 
     /// Regression test for a real bug caught by hand: an unrelated dev
@@ -185,12 +234,16 @@ mod tests {
     /// 404, exactly reproducing that shape.
     #[test]
     fn local_llm_available_is_false_against_a_server_that_only_returns_404() {
-        assert!(!probe_models(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"));
+        assert!(!probe_models(
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"
+        ));
     }
 
     #[test]
     fn local_llm_available_accepts_a_successful_response_with_a_body() {
-        assert!(probe_models(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"data\":[]}"));
+        assert!(probe_models(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"data\":[]}"
+        ));
     }
 
     fn probe_models(response: &'static [u8]) -> bool {

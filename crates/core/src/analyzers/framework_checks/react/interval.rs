@@ -9,27 +9,43 @@ pub(super) fn findings<'t>(body: Node<'t>, source: &str) -> Vec<(Node<'t>, Node<
     if body.kind() != "statement_block" {
         return Vec::new();
     }
-    statements.iter().enumerate().filter_map(|(index, &statement)| {
-        let (name, call) = initialized_const(statement, source)?;
-        if !called(call, source, "setInterval") {
-            return None;
-        }
-        let mut check = Check { source, missing: None };
-        let state = State { aliases: HashSet::from([name]), active: true };
-        let end = check.statements(statements[index + 1..].iter().copied(), state, Phase::Setup)?;
-        if end.is_some_and(|state| state.active) {
-            check.missing.get_or_insert(body);
-        }
-        Some((call, check.missing?))
-    }).collect()
+    statements
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &statement)| {
+            let (name, call) = initialized_const(statement, source)?;
+            if !called(call, source, "setInterval") {
+                return None;
+            }
+            let mut check = Check {
+                source,
+                missing: None,
+            };
+            let state = State {
+                aliases: HashSet::from([name]),
+                active: true,
+            };
+            let end =
+                check.statements(statements[index + 1..].iter().copied(), state, Phase::Setup)?;
+            if end.is_some_and(|state| state.active) {
+                check.missing.get_or_insert(body);
+            }
+            Some((call, check.missing?))
+        })
+        .collect()
 }
 
 fn initialized_const<'s, 't>(node: Node<'t>, source: &'s str) -> Option<(&'s str, Node<'t>)> {
     let declaration = node.named_child(0)?;
     let name = declaration.child_by_field_name("name")?;
-    (node.kind() == "lexical_declaration" && node.named_child_count() == 1
-        && node.child(0)?.kind() == "const" && name.kind() == "identifier")
-        .then_some((text(name, source), declaration.child_by_field_name("value")?))
+    (node.kind() == "lexical_declaration"
+        && node.named_child_count() == 1
+        && node.child(0)?.kind() == "const"
+        && name.kind() == "identifier")
+        .then_some((
+            text(name, source),
+            declaration.child_by_field_name("value")?,
+        ))
 }
 
 #[derive(Clone)]
@@ -53,16 +69,26 @@ impl<'s, 't> Check<'s, 't> {
     // None means the path contains an operation whose effect on the timer is unknown.
     // Some(None) means execution left the current callback.
     fn statements(
-        &mut self, statements: impl IntoIterator<Item = Node<'t>>, mut state: State<'s>, phase: Phase,
+        &mut self,
+        statements: impl IntoIterator<Item = Node<'t>>,
+        mut state: State<'s>,
+        phase: Phase,
     ) -> Option<Option<State<'s>>> {
         for node in statements {
-            let Some(next) = self.statement(node, state, phase)? else { return Some(None) };
+            let Some(next) = self.statement(node, state, phase)? else {
+                return Some(None);
+            };
             state = next;
         }
         Some(Some(state))
     }
 
-    fn statement(&mut self, node: Node<'t>, mut state: State<'s>, phase: Phase) -> Option<Option<State<'s>>> {
+    fn statement(
+        &mut self,
+        node: Node<'t>,
+        mut state: State<'s>,
+        phase: Phase,
+    ) -> Option<Option<State<'s>>> {
         match node.kind() {
             "if_statement" => return self.branch(node, state, phase),
             "statement_block" => return self.scoped_block(node, state, phase),
@@ -91,15 +117,32 @@ impl<'s, 't> Check<'s, 't> {
         Some(Some(state))
     }
 
-    fn scoped_block(&mut self, node: Node<'t>, state: State<'s>, phase: Phase) -> Option<Option<State<'s>>> {
+    fn scoped_block(
+        &mut self,
+        node: Node<'t>,
+        state: State<'s>,
+        phase: Phase,
+    ) -> Option<Option<State<'s>>> {
         let outer = state.aliases.clone();
         let result = self.statements(children(node), state, phase)?;
-        Some(result.map(|path| State { aliases: outer, active: path.active }))
+        Some(result.map(|path| State {
+            aliases: outer,
+            active: path.active,
+        }))
     }
 
-    fn branch(&mut self, node: Node<'t>, state: State<'s>, phase: Phase) -> Option<Option<State<'s>>> {
+    fn branch(
+        &mut self,
+        node: Node<'t>,
+        state: State<'s>,
+        phase: Phase,
+    ) -> Option<Option<State<'s>>> {
         self.opaque(node.child_by_field_name("condition")?, &state)?;
-        let yes = self.statement(node.child_by_field_name("consequence")?, state.clone(), phase)?;
+        let yes = self.statement(
+            node.child_by_field_name("consequence")?,
+            state.clone(),
+            phase,
+        )?;
         let no = match node.child_by_field_name("alternative") {
             Some(other) => self.statement(other.named_child(0)?, state, phase)?,
             None => Some(state),
@@ -122,10 +165,14 @@ impl<'s, 't> Check<'s, 't> {
                     return Some(());
                 }
                 match expression {
-                    Some(value) if matches!(value.kind(), "arrow_function" | "function_expression") => {
+                    Some(value)
+                        if matches!(value.kind(), "arrow_function" | "function_expression") =>
+                    {
                         return self.cleanup(callback_body(value)?, state);
                     }
-                    Some(value) if !matches!(text(value, self.source), "undefined" | "null") => return None,
+                    Some(value) if !matches!(text(value, self.source), "undefined" | "null") => {
+                        return None
+                    }
                     Some(_) => {}
                     None => {}
                 }
@@ -145,7 +192,10 @@ impl<'s, 't> Check<'s, 't> {
 
     fn cleanup(&mut self, body: Node<'t>, mut state: State<'s>) -> Option<()> {
         if body.kind() == "statement_block" {
-            if self.statements(children(body), state, Phase::Cleanup)?.is_some_and(|state| state.active) {
+            if self
+                .statements(children(body), state, Phase::Cleanup)?
+                .is_some_and(|state| state.active)
+            {
                 self.missing.get_or_insert(body);
             }
         } else {
@@ -181,7 +231,7 @@ impl<'s, 't> Check<'s, 't> {
 
 fn called(node: Node<'_>, source: &str, name: &str) -> bool {
     node.kind() == "call_expression"
-        && node.child_by_field_name("function").is_some_and(|callee| {
-            callee.kind() == "identifier" && text(callee, source) == name
-        })
+        && node
+            .child_by_field_name("function")
+            .is_some_and(|callee| callee.kind() == "identifier" && text(callee, source) == name)
 }

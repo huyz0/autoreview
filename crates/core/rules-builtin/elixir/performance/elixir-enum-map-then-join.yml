@@ -1,0 +1,29 @@
+id: elixir-enum-map-then-join
+language: Elixir
+category: performance
+severity: info
+message: >-
+  Consider Enum.map_join/3 to join transformed values without an intermediate list. Check callback and error ordering before changing it.
+metadata:
+  subcategory: [collection.intermediate]
+  references:
+    - https://elixir.hexdocs.pm/Enum.html#map_join/3
+note: >-
+  Consider Enum.map_join(items, separator, transform). Verify that the change preserves when the transform and string conversion run, especially if either has side effects or can raise.
+rule:
+  all:
+    - any:
+        - pattern: Enum.join(Enum.map($SOURCE, $CALLBACK), $SEPARATOR)
+        - pattern: Enum.map($SOURCE, $CALLBACK) |> Enum.join($SEPARATOR)
+        - pattern: $SOURCE |> Enum.map($CALLBACK) |> Enum.join($SEPARATOR)
+    - not:
+        inside:
+          kind: source
+          stopBy: end
+          has:
+            stopBy: end
+            kind: call
+            has:
+              field: target
+              regex: '^(alias|defmodule)$'
+            regex: '\bEnum\b'

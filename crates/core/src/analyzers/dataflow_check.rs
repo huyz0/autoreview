@@ -44,9 +44,14 @@ mod cache;
 mod dispatch;
 mod dsl;
 mod functions;
-mod keyed_imports;
-mod jvm_index;
 mod go_practices;
+mod jvm_index;
+mod keyed_imports;
+mod php;
+mod python;
+mod ruby;
+pub(super) use ruby::RequestSources as RailsRequestSources;
+mod sam;
 mod source;
 
 pub use dsl::DataflowRuleDef;
@@ -57,24 +62,49 @@ use tree_sitter::{Node, Tree};
 
 use autoreview_dataflow::cfg::{Cfg, Stmt};
 use autoreview_dataflow::rules::go_typed_nil_interface_return;
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
-use cache::{content_hash, ParseCache, ParsedFile, PersistentSummaryCache, SummaryCaches};
-use functions::{function_declarations, go_functions, java_functions};
-use source::SummarySource;
 use super::call_order_rules;
 use super::taint_rules;
 use crate::rule_packs::ResolvedRulePack;
+use cache::{content_hash, ParseCache, ParsedFile, PersistentSummaryCache, SummaryCaches};
+use functions::{function_declarations, go_functions, java_functions};
+use source::SummarySource;
 
-fn make_finding(rule_id: &str, category: &str, severity: Severity, path: &str, line: u32, title: String, message: String) -> AgentFinding {
+fn make_finding(
+    rule_id: &str,
+    category: &str,
+    severity: Severity,
+    path: &str,
+    line: u32,
+    title: String,
+    message: String,
+) -> AgentFinding {
     AgentFinding {
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-dataflow".to_string(), rule_id: Some(rule_id.to_string()), aspect: None, backend: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "autoreview-dataflow".to_string(),
+            rule_id: Some(rule_id.to_string()),
+            aspect: None,
+            backend: None,
+        },
         category: category.to_string(),
         severity,
         confidence: 1.0,
         title,
         message,
-        location: Location { path: path.to_string(), range: LocationRange { start_line: line, end_line: Some(line), ..Default::default() }, snippet: String::new(), side: Side::New },
+        location: Location {
+            path: path.to_string(),
+            range: LocationRange {
+                start_line: line,
+                end_line: Some(line),
+                ..Default::default()
+            },
+            snippet: String::new(),
+            side: Side::New,
+        },
         related_locations: None,
         suggestion: None,
         tags: None,
@@ -93,10 +123,18 @@ fn make_finding(rule_id: &str, category: &str, severity: Severity, path: &str, l
 /// builtin call-sequence rules declared CWE mappings that were parsed and
 /// then dropped on the floor, so a real XXE or unreleased-lock finding
 /// reached the report with no CWE at all.
-fn rule_meta(pack_id: Option<&String>, metadata: Option<&super::ast_grep::RuleMetadataBlock>) -> Option<HashMap<String, serde_json::Value>> {
-    let mut meta = metadata.and_then(super::ast_grep::metadata_to_meta_map).unwrap_or_default();
+fn rule_meta(
+    pack_id: Option<&String>,
+    metadata: Option<&super::ast_grep::RuleMetadataBlock>,
+) -> Option<HashMap<String, serde_json::Value>> {
+    let mut meta = metadata
+        .and_then(super::ast_grep::metadata_to_meta_map)
+        .unwrap_or_default();
     if let Some(pack_id) = pack_id {
-        meta.insert("rulePackId".to_string(), serde_json::Value::String(pack_id.clone()));
+        meta.insert(
+            "rulePackId".to_string(),
+            serde_json::Value::String(pack_id.clone()),
+        );
     }
     (!meta.is_empty()).then_some(meta)
 }
@@ -124,8 +162,13 @@ struct LanguageAdapter {
     lower_function: fn(&[u8], Node) -> Cfg<Stmt>,
 }
 
-const GO_ADAPTER: LanguageAdapter =
-    LanguageAdapter { language: autoreview_langsupport::Language::Go, extensions: &["go"], extract_functions: go_functions, function_name: autoreview_dataflow::lower::go::function_name, lower_function: autoreview_dataflow::lower::go::lower_function };
+const GO_ADAPTER: LanguageAdapter = LanguageAdapter {
+    language: autoreview_langsupport::Language::Go,
+    extensions: &["go"],
+    extract_functions: go_functions,
+    function_name: autoreview_dataflow::lower::go::function_name,
+    lower_function: autoreview_dataflow::lower::go::lower_function,
+};
 
 const JAVA_ADAPTER: LanguageAdapter = LanguageAdapter {
     language: autoreview_langsupport::Language::Java,
@@ -184,9 +227,15 @@ fn scan_dir_for_summaries(
     caches: &SummaryCaches,
 ) -> HashMap<String, bool> {
     let mut summaries = HashMap::new();
-    let Some(entries) = summary_directory(dir, rule_id, caches) else { return summaries };
+    let Some(entries) = summary_directory(dir, rule_id, caches) else {
+        return summaries;
+    };
     for candidate_path in entries.filter_map(|entry| summary_entry(entry, dir, rule_id, caches)) {
-        let Some(cached) = summary_candidate(&candidate_path, adapter, package_filter, rule_id, caches) else { continue };
+        let Some(cached) =
+            summary_candidate(&candidate_path, adapter, package_filter, rule_id, caches)
+        else {
+            continue;
+        };
         let (content, tree) = cached.as_ref();
         let hash = content_hash(content);
         if let Some(cached_summaries) = caches.persistent.get(rule_id, &candidate_path, &hash) {
@@ -204,16 +253,26 @@ fn scan_dir_for_summaries(
                 file_summaries.insert(name, compute_summary(&cfg));
             }
         }
-        caches.persistent.put(rule_id, &candidate_path, hash, file_summaries.clone());
+        caches
+            .persistent
+            .put(rule_id, &candidate_path, hash, file_summaries.clone());
         summaries.extend(file_summaries);
     }
     summaries
 }
 
-fn summary_entry(entry: std::io::Result<std::fs::DirEntry>, dir: &Path, rule: &str, caches: &SummaryCaches) -> Option<std::path::PathBuf> {
+fn summary_entry(
+    entry: std::io::Result<std::fs::DirEntry>,
+    dir: &Path,
+    rule: &str,
+    caches: &SummaryCaches,
+) -> Option<std::path::PathBuf> {
     match entry {
         Ok(entry) => Some(entry.path()),
-        Err(_) => { report_summary_unavailable(caches, dir, rule); None }
+        Err(_) => {
+            report_summary_unavailable(caches, dir, rule);
+            None
+        }
     }
 }
 
@@ -221,15 +280,25 @@ fn summary_directory(dir: &Path, rule: &str, caches: &SummaryCaches) -> Option<s
     match std::fs::read_dir(dir) {
         Ok(entries) => Some(entries),
         Err(error) => {
-            if error.kind() != std::io::ErrorKind::NotFound { report_summary_unavailable(caches, dir, rule); }
+            if error.kind() != std::io::ErrorKind::NotFound {
+                report_summary_unavailable(caches, dir, rule);
+            }
             None
         }
     }
 }
 
-fn summary_candidate(path: &Path, adapter: &LanguageAdapter, package: Option<&str>, rule: &str, caches: &SummaryCaches) -> Option<ParsedFile> {
+fn summary_candidate(
+    path: &Path,
+    adapter: &LanguageAdapter,
+    package: Option<&str>,
+    rule: &str,
+    caches: &SummaryCaches,
+) -> Option<ParsedFile> {
     let ext = path.extension().and_then(|ext| ext.to_str())?;
-    if !adapter.extensions.contains(&ext) || path.is_dir() { return None; }
+    if !adapter.extensions.contains(&ext) || path.is_dir() {
+        return None;
+    }
     let Some(parsed) = caches.parse.get(path, adapter.language) else {
         report_summary_unavailable(caches, path, rule);
         return None;
@@ -238,22 +307,38 @@ fn summary_candidate(path: &Path, adapter: &LanguageAdapter, package: Option<&st
     if let Some(want) = package {
         let declared = summary_package(&parsed, adapter.language, path, rule, caches)?;
         if declared.as_deref() != Some(want) {
-            if declared.is_none() && malformed { report_summary_syntax(caches, path, rule); }
+            if declared.is_none() && malformed {
+                report_summary_syntax(caches, path, rule);
+            }
             return None;
         }
     }
-    if malformed { report_summary_syntax(caches, path, rule); }
+    if malformed {
+        report_summary_syntax(caches, path, rule);
+    }
     Some(parsed)
 }
 
-fn summary_package(parsed: &ParsedFile, language: autoreview_langsupport::Language, path: &Path, rule: &str, caches: &SummaryCaches) -> Option<Option<String>> {
-    if !matches!(language, autoreview_langsupport::Language::Java | autoreview_langsupport::Language::Kotlin) {
+fn summary_package(
+    parsed: &ParsedFile,
+    language: autoreview_langsupport::Language,
+    path: &Path,
+    rule: &str,
+    caches: &SummaryCaches,
+) -> Option<Option<String>> {
+    if !matches!(
+        language,
+        autoreview_langsupport::Language::Java | autoreview_langsupport::Language::Kotlin
+    ) {
         return Some(autoreview_archgraph::declared_package(&parsed.0));
     }
     match jvm_index::package(parsed.1.root_node(), &parsed.0) {
         jvm_index::Package::Named(name) => Some(Some(name)),
         jvm_index::Package::Default => Some(None),
-        jvm_index::Package::Unknown => { report_summary_syntax(caches, path, rule); None }
+        jvm_index::Package::Unknown => {
+            report_summary_syntax(caches, path, rule);
+            None
+        }
         jvm_index::Package::Unresolved => {
             caches.report_summary_issue(path, rule, "summary_dependency_package_unresolved", "A candidate helper's package could not be resolved safely; interprocedural summaries may be incomplete.");
             None
@@ -280,9 +365,22 @@ fn go_package_summaries(
     caches: &SummaryCaches,
 ) -> HashMap<String, bool> {
     let full_path = repo_root.join(file_path);
-    let Some(dir) = full_path.parent().map(Path::to_path_buf) else { return HashMap::new() };
-    let own_package = caches.parse.get(&full_path, autoreview_langsupport::Language::Go).and_then(|cached| autoreview_archgraph::declared_package(&cached.0));
-    scan_dir_for_summaries(&dir, &GO_ADAPTER, own_package.as_deref(), should_summarize, compute_summary, rule_id, caches)
+    let Some(dir) = full_path.parent().map(Path::to_path_buf) else {
+        return HashMap::new();
+    };
+    let own_package = caches
+        .parse
+        .get(&full_path, autoreview_langsupport::Language::Go)
+        .and_then(|cached| autoreview_archgraph::declared_package(&cached.0));
+    scan_dir_for_summaries(
+        &dir,
+        &GO_ADAPTER,
+        own_package.as_deref(),
+        should_summarize,
+        compute_summary,
+        rule_id,
+        caches,
+    )
 }
 
 /// Generalizes same-package resolution to the module's *other* internal
@@ -313,36 +411,66 @@ fn go_imported_package_summaries(
     caches: &SummaryCaches,
 ) -> HashMap<String, bool> {
     let mut summaries = HashMap::new();
-    let Some(module_path) = autoreview_archgraph::discover_go_module_path(repo_root) else { return summaries };
-    let Some(cached) = caches.parse.get(&repo_root.join(file_path), autoreview_langsupport::Language::Go) else { return summaries };
+    let Some(module_path) = autoreview_archgraph::discover_go_module_path(repo_root) else {
+        return summaries;
+    };
+    let Some(cached) = caches.parse.get(
+        &repo_root.join(file_path),
+        autoreview_langsupport::Language::Go,
+    ) else {
+        return summaries;
+    };
     let content = &cached.0;
     for import in autoreview_archgraph::extract_go_imports(content) {
-        let Some(suffix) = import.strip_prefix(&module_path) else { continue };
+        let Some(suffix) = import.strip_prefix(&module_path) else {
+            continue;
+        };
         let suffix = suffix.trim_start_matches('/');
         if suffix.is_empty() {
             continue;
         }
-        let Some(pkg_name) = suffix.rsplit('/').next() else { continue };
-        for (name, summary) in scan_dir_for_summaries(&repo_root.join(suffix), &GO_ADAPTER, None, should_summarize, compute_summary, rule_id, caches) {
+        let Some(pkg_name) = suffix.rsplit('/').next() else {
+            continue;
+        };
+        for (name, summary) in scan_dir_for_summaries(
+            &repo_root.join(suffix),
+            &GO_ADAPTER,
+            None,
+            should_summarize,
+            compute_summary,
+            rule_id,
+            caches,
+        ) {
             summaries.insert(format!("{pkg_name}.{name}"), summary);
         }
     }
     summaries
 }
 
-fn run_typed_nil_interface_return(file: &SummarySource, lowered: &[(Node, Cfg<Stmt>)]) -> Vec<AgentFinding> {
+fn run_typed_nil_interface_return(
+    file: &SummarySource,
+    lowered: &[(Node, Cfg<Stmt>)],
+) -> Vec<AgentFinding> {
     // Pass 1: same-package summaries plus every other in-module package
     // this file imports — see `go_package_summaries`/
     // `go_imported_package_summaries` above.
-    let returns_pointer: Option<fn(Node) -> bool> = Some(autoreview_dataflow::lower::go::function_returns_pointer);
+    let returns_pointer: Option<fn(Node) -> bool> =
+        Some(autoreview_dataflow::lower::go::function_returns_pointer);
     let rule_id = "typed-nil-interface-return";
-    let summaries = file.go_summaries(returns_pointer, &go_typed_nil_interface_return::compute_summary, rule_id);
+    let summaries = file.go_summaries(
+        returns_pointer,
+        &go_typed_nil_interface_return::compute_summary,
+        rule_id,
+    );
 
     // Pass 2: check every function declaring an `error` return against
     // those summaries.
     let mut findings = Vec::new();
     for (fn_node, cfg) in lowered {
-        if !autoreview_dataflow::lower::go::function_returns_error(*fn_node, file.content.as_bytes()) {
+        if !autoreview_dataflow::lower::go::function_returns_error(
+            *fn_node,
+            file.content.as_bytes(),
+        ) {
             continue;
         }
         for hit in go_typed_nil_interface_return::check(cfg, &summaries) {
@@ -374,7 +502,13 @@ fn run_typed_nil_interface_return(file: &SummarySource, lowered: &[(Node, Cfg<St
 /// concrete file list (from `find_java_kotlin_files_declaring_package`)
 /// is already in hand rather than a directory to scan, so it can't go
 /// through `scan_dir_for_summaries` directly.
-fn add_java_kotlin_summaries_from_file(path: &Path, summaries: &mut HashMap<String, bool>, compute_summary: &dyn Fn(&Cfg<Stmt>) -> bool, rule_id: &str, caches: &SummaryCaches) {
+fn add_java_kotlin_summaries_from_file(
+    path: &Path,
+    summaries: &mut HashMap<String, bool>,
+    compute_summary: &dyn Fn(&Cfg<Stmt>) -> bool,
+    rule_id: &str,
+    caches: &SummaryCaches,
+) {
     let adapter = match path.extension().and_then(|e| e.to_str()) {
         Some("java") => &JAVA_ADAPTER,
         Some("kt") | Some("kts") => &KOTLIN_ADAPTER,
@@ -385,7 +519,9 @@ fn add_java_kotlin_summaries_from_file(path: &Path, summaries: &mut HashMap<Stri
         return;
     };
     let (content, tree) = cached.as_ref();
-    if tree.root_node().has_error() { report_summary_syntax(caches, path, rule_id); }
+    if tree.root_node().has_error() {
+        report_summary_syntax(caches, path, rule_id);
+    }
     let hash = content_hash(content);
     if let Some(cached_summaries) = caches.persistent.get(rule_id, path, &hash) {
         summaries.extend(cached_summaries);
@@ -399,7 +535,9 @@ fn add_java_kotlin_summaries_from_file(path: &Path, summaries: &mut HashMap<Stri
             file_summaries.insert(name, compute_summary(&cfg));
         }
     }
-    caches.persistent.put(rule_id, path, hash, file_summaries.clone());
+    caches
+        .persistent
+        .put(rule_id, path, hash, file_summaries.clone());
     summaries.extend(file_summaries);
 }
 
@@ -409,8 +547,12 @@ fn report_summary_unavailable(caches: &SummaryCaches, path: &Path, rule: &str) {
 }
 
 fn report_summary_syntax(caches: &SummaryCaches, path: &Path, rule: &str) {
-    caches.report_summary_issue(path, rule, "summary_dependency_syntax_errors",
-        "A candidate helper source has syntax errors; interprocedural summaries may be incomplete.");
+    caches.report_summary_issue(
+        path,
+        rule,
+        "summary_dependency_syntax_errors",
+        "A candidate helper source has syntax errors; interprocedural summaries may be incomplete.",
+    );
 }
 
 /// Same-package summaries for `file_path`, feeding pass 1 of both
@@ -434,9 +576,27 @@ fn java_kotlin_package_summaries(
     rule_id: &str,
     caches: &SummaryCaches,
 ) -> HashMap<String, bool> {
-    let Some(dir) = repo_root.join(file_path).parent().map(Path::to_path_buf) else { return HashMap::new() };
-    let mut summaries = scan_dir_for_summaries(&dir, &JAVA_ADAPTER, Some(own_package), None, compute_summary, rule_id, caches);
-    summaries.extend(scan_dir_for_summaries(&dir, &KOTLIN_ADAPTER, Some(own_package), None, compute_summary, rule_id, caches));
+    let Some(dir) = repo_root.join(file_path).parent().map(Path::to_path_buf) else {
+        return HashMap::new();
+    };
+    let mut summaries = scan_dir_for_summaries(
+        &dir,
+        &JAVA_ADAPTER,
+        Some(own_package),
+        None,
+        compute_summary,
+        rule_id,
+        caches,
+    );
+    summaries.extend(scan_dir_for_summaries(
+        &dir,
+        &KOTLIN_ADAPTER,
+        Some(own_package),
+        None,
+        compute_summary,
+        rule_id,
+        caches,
+    ));
     summaries
 }
 
@@ -468,7 +628,13 @@ fn java_kotlin_imported_package_summaries(
             caches.report_summary_issue(path, rule_id, "package_index_unresolved", "A package declaration could not be resolved safely; imported helper summaries may be incomplete.");
         }
         for path in index.packages.get(&pkg).into_iter().flatten() {
-            add_java_kotlin_summaries_from_file(path, &mut summaries, compute_summary, rule_id, caches);
+            add_java_kotlin_summaries_from_file(
+                path,
+                &mut summaries,
+                compute_summary,
+                rule_id,
+                caches,
+            );
         }
     }
     summaries
@@ -483,13 +649,21 @@ fn java_kotlin_imported_package_summaries(
 /// at all (Java's default/unnamed package) falls back to summarizing just
 /// its own functions, so same-file resolution still works even without
 /// cross-file scope.
-fn run_npe_risk(file: &SummarySource, lowered: &[(Node, Cfg<Stmt>)], null_safe_methods: &[&str]) -> Vec<AgentFinding> {
+fn run_npe_risk(
+    file: &SummarySource,
+    lowered: &[(Node, Cfg<Stmt>)],
+    null_safe_methods: &[&str],
+) -> Vec<AgentFinding> {
     let compute = &autoreview_dataflow::rules::java_kotlin_npe_risk::compute_summary;
     let rule_id = "npe-risk-from-helper-return";
     let summaries = file.java_kotlin_summaries(compute, rule_id);
     let mut findings = Vec::new();
     for (_, cfg) in lowered {
-        for hit in autoreview_dataflow::rules::java_kotlin_npe_risk::check(cfg, &summaries, null_safe_methods) {
+        for hit in autoreview_dataflow::rules::java_kotlin_npe_risk::check(
+            cfg,
+            &summaries,
+            null_safe_methods,
+        ) {
             findings.push(make_finding(
                 "npe-risk-from-helper-return",
                 "correctness",
@@ -514,7 +688,12 @@ fn run_npe_risk(file: &SummarySource, lowered: &[(Node, Cfg<Stmt>)], null_safe_m
 /// dependency of another changed file in the same diff is only read and
 /// parsed once across the whole `run_dataflow_check` call, not once per
 /// role it plays.
-fn read_and_parse(repo_root: &Path, path: &str, language: autoreview_langsupport::Language, cache: &ParseCache) -> Option<ParsedFile> {
+fn read_and_parse(
+    repo_root: &Path,
+    path: &str,
+    language: autoreview_langsupport::Language,
+    cache: &ParseCache,
+) -> Option<ParsedFile> {
     cache.get(&repo_root.join(path), language)
 }
 
@@ -530,11 +709,20 @@ fn read_and_parse(repo_root: &Path, path: &str, language: autoreview_langsupport
 /// independently — and, via `ParseCache`, shared across every
 /// interprocedural rule's own same-package/cross-package resolution too
 /// (rule engine roadmap item 1, see `RULE_ENGINE_RESEARCH.md`).
-pub fn run_dataflow_check(repo_root: &Path, changed_files: &[String], registered_packs: &[ResolvedRulePack]) -> Vec<AgentFinding> {
+pub fn run_dataflow_check(
+    repo_root: &Path,
+    changed_files: &[String],
+    registered_packs: &[ResolvedRulePack],
+) -> Vec<AgentFinding> {
     run_dataflow_check_for_snapshot(repo_root, repo_root, changed_files, registered_packs)
 }
 
-pub fn run_dataflow_check_for_snapshot(repo: &Path, repo_root: &Path, changed_files: &[String], registered_packs: &[ResolvedRulePack]) -> Vec<AgentFinding> {
+pub fn run_dataflow_check_for_snapshot(
+    repo: &Path,
+    repo_root: &Path,
+    changed_files: &[String],
+    registered_packs: &[ResolvedRulePack],
+) -> Vec<AgentFinding> {
     run_dataflow_check_with_coverage(repo, repo_root, changed_files, registered_packs).findings
 }
 
@@ -543,56 +731,162 @@ pub struct DataflowReviewResult {
     pub coverage: Vec<autoreview_schema::AnalysisCoverageIssue>,
 }
 
-pub fn run_dataflow_check_with_coverage(repo: &Path, repo_root: &Path, changed_files: &[String], registered_packs: &[ResolvedRulePack]) -> DataflowReviewResult {
+pub fn run_dataflow_check_with_coverage(
+    repo: &Path,
+    repo_root: &Path,
+    changed_files: &[String],
+    registered_packs: &[ResolvedRulePack],
+) -> DataflowReviewResult {
     dispatch::run(repo, repo_root, changed_files, registered_packs)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
     use super::cache::summary_cache_path;
     use super::*;
+    use std::rc::Rc;
 
     #[test]
     fn reports_unreadable_source_and_invalid_imported_syntax() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("invalid.go"), [0xff, 0xfe]).unwrap();
-        let unreadable = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["invalid.go".into()], &[]);
-        assert!(unreadable.coverage.iter().any(|item| item.reason == "source_unavailable" && item.path.as_deref() == Some("invalid.go")));
-        let missing = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["missing.go".into()], &[]);
-        assert!(missing.coverage.iter().any(|item| item.reason == "source_unavailable" && item.path.as_deref() == Some("missing.go")));
-        std::fs::write(dir.path().join("main.ts"), "import { helper } from './dep';\nexport function run() { helper(); }\n").unwrap();
+        let unreadable =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["invalid.go".into()], &[]);
+        assert!(unreadable
+            .coverage
+            .iter()
+            .any(|item| item.reason == "source_unavailable"
+                && item.path.as_deref() == Some("invalid.go")));
+        let missing =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["missing.go".into()], &[]);
+        assert!(missing
+            .coverage
+            .iter()
+            .any(|item| item.reason == "source_unavailable"
+                && item.path.as_deref() == Some("missing.go")));
+        std::fs::write(
+            dir.path().join("main.ts"),
+            "import { helper } from './dep';\nexport function run() { helper(); }\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("dep.ts"), "export function helper( {\n").unwrap();
-        let imported = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
-        assert!(imported.coverage.iter().any(|item| item.reason == "dependency_syntax_errors" && item.path.as_deref() == Some("dep.ts")), "{:?}", imported.coverage);
+        let imported =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
+        assert!(
+            imported
+                .coverage
+                .iter()
+                .any(|item| item.reason == "dependency_syntax_errors"
+                    && item.path.as_deref() == Some("dep.ts")),
+            "{:?}",
+            imported.coverage
+        );
     }
 
     #[test]
     fn helper_summary_failures_report_rule_scoped_coverage() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package example\nfunc main() {}\n").unwrap();
-        std::fs::write(dir.path().join("second.go"), "package example\nfunc second() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package example\nfunc main() {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("second.go"),
+            "package example\nfunc second() {}\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("unreadable.go"), [0xff, 0xfe]).unwrap();
-        std::fs::write(dir.path().join("broken.go"), "package example\nfunc broken( {\n").unwrap();
-        std::fs::write(dir.path().join("other.go"), "package other\nfunc broken( {\n").unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into(), "second.go".into()], &[]);
-        let issues: Vec<_> = result.coverage.iter().filter(|issue| issue.rule.as_deref() == Some("typed-nil-interface-return")).collect();
-        for (path, reason) in [("unreadable.go", "summary_dependency_unavailable"), ("broken.go", "summary_dependency_syntax_errors")] {
-            assert_eq!(issues.iter().filter(|issue| issue.path.as_deref() == Some(path) && issue.reason == reason && issue.scope == "dependency").count(), 1, "{issues:?}");
+        std::fs::write(
+            dir.path().join("broken.go"),
+            "package example\nfunc broken( {\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("other.go"),
+            "package other\nfunc broken( {\n",
+        )
+        .unwrap();
+        let result = run_dataflow_check_with_coverage(
+            dir.path(),
+            dir.path(),
+            &["main.go".into(), "second.go".into()],
+            &[],
+        );
+        let issues: Vec<_> = result
+            .coverage
+            .iter()
+            .filter(|issue| issue.rule.as_deref() == Some("typed-nil-interface-return"))
+            .collect();
+        for (path, reason) in [
+            ("unreadable.go", "summary_dependency_unavailable"),
+            ("broken.go", "summary_dependency_syntax_errors"),
+        ] {
+            assert_eq!(
+                issues
+                    .iter()
+                    .filter(|issue| issue.path.as_deref() == Some(path)
+                        && issue.reason == reason
+                        && issue.scope == "dependency")
+                    .count(),
+                1,
+                "{issues:?}"
+            );
         }
-        assert!(!issues.iter().any(|issue| issue.path.as_deref() == Some("other.go")), "{issues:?}");
-        std::fs::write(dir.path().join("Main.java"), "package sample;\nclass Main { void run() {} }\n").unwrap();
-        std::fs::write(dir.path().join("Bad.java"), "package sample;\nclass Bad { void run( {\n").unwrap();
-        let java = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["Main.java".into()], &[]);
-        assert!(java.coverage.iter().any(|issue| issue.rule.as_deref() == Some("npe-risk-from-helper-return") && issue.path.as_deref() == Some("Bad.java") && issue.reason == "summary_dependency_syntax_errors"), "{:?}", java.coverage);
-        std::fs::write(dir.path().join("Main.kt"), "package sample\nfun main() {}\n").unwrap();
+        assert!(
+            !issues
+                .iter()
+                .any(|issue| issue.path.as_deref() == Some("other.go")),
+            "{issues:?}"
+        );
+        std::fs::write(
+            dir.path().join("Main.java"),
+            "package sample;\nclass Main { void run() {} }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("Bad.java"),
+            "package sample;\nclass Bad { void run( {\n",
+        )
+        .unwrap();
+        let java =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["Main.java".into()], &[]);
+        assert!(
+            java.coverage.iter().any(|issue| issue.rule.as_deref()
+                == Some("npe-risk-from-helper-return")
+                && issue.path.as_deref() == Some("Bad.java")
+                && issue.reason == "summary_dependency_syntax_errors"),
+            "{:?}",
+            java.coverage
+        );
+        std::fs::write(
+            dir.path().join("Main.kt"),
+            "package sample\nfun main() {}\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("Bad.kt"), "package sample\nfun bad( {\n").unwrap();
-        let kotlin = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["Main.kt".into()], &[]);
-        assert!(kotlin.coverage.iter().any(|issue| issue.rule.as_deref() == Some("npe-risk-from-helper-return") && issue.path.as_deref() == Some("Bad.kt") && issue.reason == "summary_dependency_syntax_errors"), "{:?}", kotlin.coverage);
+        let kotlin =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["Main.kt".into()], &[]);
+        assert!(
+            kotlin.coverage.iter().any(|issue| issue.rule.as_deref()
+                == Some("npe-risk-from-helper-return")
+                && issue.path.as_deref() == Some("Bad.kt")
+                && issue.reason == "summary_dependency_syntax_errors"),
+            "{:?}",
+            kotlin.coverage
+        );
         std::fs::remove_file(dir.path().join("unreadable.go")).unwrap();
         std::fs::remove_file(dir.path().join("broken.go")).unwrap();
-        let clean = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into()], &[]);
-        assert!(!clean.coverage.iter().any(|issue| issue.reason.starts_with("summary_dependency_")), "{:?}", clean.coverage);
+        let clean =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into()], &[]);
+        assert!(
+            !clean
+                .coverage
+                .iter()
+                .any(|issue| issue.reason.starts_with("summary_dependency_")),
+            "{:?}",
+            clean.coverage
+        );
     }
 
     #[test]
@@ -602,34 +896,131 @@ mod tests {
         std::fs::create_dir(dir.path().join("unknown")).unwrap();
         std::fs::write(dir.path().join("unknown/Hidden.java"), [0xff, 0xfe]).unwrap();
         std::fs::write(dir.path().join("unknown/Broken.kt"), "fun broken( {\n").unwrap();
-        std::fs::write(dir.path().join("unknown/Escaped.kt"), "package `when`\nclass Escaped\n").unwrap();
-        std::fs::write(dir.path().join("unknown/Default.java"), "class Default {}\n").unwrap();
-        std::fs::write(dir.path().join("Main.java"), "package caller;\nimport target.Helper;\nclass Main { void run() {} }\n").unwrap();
-        std::fs::write(dir.path().join("Main.kt"), "package kcaller\nimport target.helper\nfun run() {}\n").unwrap();
-        std::fs::write(dir.path().join("main.go"), "package example\nfunc main() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("unknown/Escaped.kt"),
+            "package `when`\nclass Escaped\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("unknown/Default.java"),
+            "class Default {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("Main.java"),
+            "package caller;\nimport target.Helper;\nclass Main { void run() {} }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("Main.kt"),
+            "package kcaller\nimport target.helper\nfun run() {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package example\nfunc main() {}\n",
+        )
+        .unwrap();
         std::fs::write(pack.path().join("java.yml"), "id: java-resource-test\nkind: call-sequence\nlanguage: Java\ncategory: correctness\nseverity: warning\nmessage: cleanup\nafter: [{call: open}]\nunless: [{call: close}]\ncheckBeforeReturn: true\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
         std::fs::write(pack.path().join("kotlin.yml"), "id: kotlin-resource-test\nkind: call-sequence\nlanguage: Kotlin\ncategory: correctness\nseverity: warning\nmessage: cleanup\nafter: [{call: open}]\nunless: [{call: close}]\ncheckBeforeReturn: true\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
-        let packs = [ResolvedRulePack { id: "test".into(), local_path: pack.path().into(), trust: autoreview_schema::RulePackTrust::Full }];
-        let paths = ["Main.java".to_owned(), "Main.kt".to_owned(), "main.go".to_owned()];
+        let packs = [ResolvedRulePack {
+            id: "test".into(),
+            local_path: pack.path().into(),
+            trust: autoreview_schema::RulePackTrust::Full,
+        }];
+        let paths = [
+            "Main.java".to_owned(),
+            "Main.kt".to_owned(),
+            "main.go".to_owned(),
+        ];
         let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &paths, &packs);
-        for rule in ["npe-risk-from-helper-return", "java-resource-test", "kotlin-resource-test"] {
-            assert!(result.coverage.iter().any(|issue| issue.reason == "package_index_unavailable" && issue.rule.as_deref() == Some(rule) && issue.path.as_deref() == Some("unknown/Hidden.java")), "{rule}: {:?}", result.coverage);
-            assert!(result.coverage.iter().any(|issue| issue.reason == "package_index_syntax_errors" && issue.rule.as_deref() == Some(rule) && issue.path.as_deref() == Some("unknown/Broken.kt")), "{rule}: {:?}", result.coverage);
-            assert!(result.coverage.iter().any(|issue| issue.reason == "package_index_unresolved" && issue.rule.as_deref() == Some(rule) && issue.path.as_deref() == Some("unknown/Escaped.kt")), "{rule}: {:?}", result.coverage);
+        for rule in [
+            "npe-risk-from-helper-return",
+            "java-resource-test",
+            "kotlin-resource-test",
+        ] {
+            assert!(
+                result
+                    .coverage
+                    .iter()
+                    .any(|issue| issue.reason == "package_index_unavailable"
+                        && issue.rule.as_deref() == Some(rule)
+                        && issue.path.as_deref() == Some("unknown/Hidden.java")),
+                "{rule}: {:?}",
+                result.coverage
+            );
+            assert!(
+                result
+                    .coverage
+                    .iter()
+                    .any(|issue| issue.reason == "package_index_syntax_errors"
+                        && issue.rule.as_deref() == Some(rule)
+                        && issue.path.as_deref() == Some("unknown/Broken.kt")),
+                "{rule}: {:?}",
+                result.coverage
+            );
+            assert!(
+                result
+                    .coverage
+                    .iter()
+                    .any(|issue| issue.reason == "package_index_unresolved"
+                        && issue.rule.as_deref() == Some(rule)
+                        && issue.path.as_deref() == Some("unknown/Escaped.kt")),
+                "{rule}: {:?}",
+                result.coverage
+            );
         }
-        assert!(!result.coverage.iter().any(|issue| issue.path.as_deref() == Some("unknown/Default.java") && issue.reason.starts_with("package_index_")), "{:?}", result.coverage);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "package_index_unavailable" && issue.rule.as_deref() == Some("typed-nil-interface-return")), "{:?}", result.coverage);
+        assert!(
+            !result.coverage.iter().any(|issue| issue.path.as_deref()
+                == Some("unknown/Default.java")
+                && issue.reason.starts_with("package_index_")),
+            "{:?}",
+            result.coverage
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "package_index_unavailable"
+                    && issue.rule.as_deref() == Some("typed-nil-interface-return")),
+            "{:?}",
+            result.coverage
+        );
         std::fs::remove_file(dir.path().join("unknown/Hidden.java")).unwrap();
         std::fs::remove_file(dir.path().join("unknown/Broken.kt")).unwrap();
         std::fs::remove_file(dir.path().join("unknown/Escaped.kt")).unwrap();
         let clean = run_dataflow_check_with_coverage(dir.path(), dir.path(), &paths, &packs);
-        assert!(!clean.coverage.iter().any(|issue| issue.reason.starts_with("package_index_")), "{:?}", clean.coverage);
+        assert!(
+            !clean
+                .coverage
+                .iter()
+                .any(|issue| issue.reason.starts_with("package_index_")),
+            "{:?}",
+            clean.coverage
+        );
         std::fs::write(dir.path().join("Main.kt"), "package `when`\nfun run() {}\n").unwrap();
         let unresolved = run_dataflow_check_with_coverage(dir.path(), dir.path(), &paths, &packs);
         for rule in ["npe-risk-from-helper-return", "kotlin-resource-test"] {
-            assert!(unresolved.coverage.iter().any(|issue| issue.reason == "entry_package_unresolved" && issue.rule.as_deref() == Some(rule) && issue.path.as_deref() == Some("Main.kt")), "{rule}: {:?}", unresolved.coverage);
+            assert!(
+                unresolved
+                    .coverage
+                    .iter()
+                    .any(|issue| issue.reason == "entry_package_unresolved"
+                        && issue.rule.as_deref() == Some(rule)
+                        && issue.path.as_deref() == Some("Main.kt")),
+                "{rule}: {:?}",
+                unresolved.coverage
+            );
         }
-        assert!(!unresolved.coverage.iter().any(|issue| issue.reason == "entry_package_unresolved" && issue.rule.as_deref() == Some("typed-nil-interface-return")), "{:?}", unresolved.coverage);
+        assert!(
+            !unresolved
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "entry_package_unresolved"
+                    && issue.rule.as_deref() == Some("typed-nil-interface-return")),
+            "{:?}",
+            unresolved.coverage
+        );
     }
 
     #[test]
@@ -637,9 +1028,26 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Caller.kt"), "/*\npackage misleading\n*/\npackage actual\nfun run() {\n val value = risky()\n value.hashCode()\n}\n").unwrap();
         std::fs::write(dir.path().join("Helper.kt"), "/*\npackage another\n*/\npackage actual\nfun risky(): String? {\n val value: String? = null\n return value\n}\n").unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["Caller.kt".into()], &[]);
-        assert!(result.findings.iter().any(|finding| finding.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "{:?}", result.findings);
-        assert!(!result.coverage.iter().any(|issue| issue.reason == "entry_package_unresolved" || issue.reason == "summary_dependency_package_unresolved"), "{:?}", result.coverage);
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["Caller.kt".into()], &[]);
+        assert!(
+            result
+                .findings
+                .iter()
+                .any(|finding| finding.source.rule_id.as_deref()
+                    == Some("npe-risk-from-helper-return")),
+            "{:?}",
+            result.findings
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "entry_package_unresolved"
+                    || issue.reason == "summary_dependency_package_unresolved"),
+            "{:?}",
+            result.coverage
+        );
     }
 
     #[test]
@@ -649,8 +1057,25 @@ mod tests {
         std::fs::write(pack.path().join("pending.yml"), "id: pending-entry\nkind: call-sequence\nlanguage: JavaScript\ncategory: correctness\nseverity: warning\nmessage: Pending entry\nafter: [{call: register}]\nunless: [{call: remove}]\ncheckBeforeReturn: true\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
         for argument in ["flag ? choose(key) : key", "unknown(key)"] {
             std::fs::write(dir.path().join("main.js"), format!("function choose(key) {{ return key; }}\nfunction pending(root, key, flag) {{ root.register(key); root.remove({argument}); }}\n")).unwrap();
-            let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.js".into()], &[ResolvedRulePack { id: "test".into(), local_path: pack.path().into(), trust: autoreview_schema::RulePackTrust::Full }]);
-            assert!(result.coverage.iter().any(|item| item.reason == "unmodeled_path" && item.rule.as_deref() == Some("pending-entry")), "{argument}: {:?}", result.coverage);
+            let result = run_dataflow_check_with_coverage(
+                dir.path(),
+                dir.path(),
+                &["main.js".into()],
+                &[ResolvedRulePack {
+                    id: "test".into(),
+                    local_path: pack.path().into(),
+                    trust: autoreview_schema::RulePackTrust::Full,
+                }],
+            );
+            assert!(
+                result
+                    .coverage
+                    .iter()
+                    .any(|item| item.reason == "unmodeled_path"
+                        && item.rule.as_deref() == Some("pending-entry")),
+                "{argument}: {:?}",
+                result.coverage
+            );
         }
     }
 
@@ -660,56 +1085,156 @@ mod tests {
         let pack = tempfile::tempdir().unwrap();
         std::fs::write(pack.path().join("pending.yml"), "id: pending-entry\nkind: call-sequence\nlanguage: JavaScript\ncategory: correctness\nseverity: warning\nmessage: Pending entry\nafter: [{call: register}]\nunless: [{call: remove}]\ncheckBeforeReturn: true\nidentity: {receiver: true, keyArgument: 0}\n").unwrap();
         std::fs::write(dir.path().join("main.js"), "import { choose } from './index';\nfunction pending(root, key) { root.register(key); root.remove(choose(key)); }\n").unwrap();
-        std::fs::write(dir.path().join("a.js"), "export function choose(key) { return 'wrong'; }\n").unwrap();
-        std::fs::write(dir.path().join("b.js"), "export function choose(key) { return key; }\n").unwrap();
+        std::fs::write(
+            dir.path().join("a.js"),
+            "export function choose(key) { return 'wrong'; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("b.js"),
+            "export function choose(key) { return key; }\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("c.js"), "export const choose = 1;\n").unwrap();
-        std::fs::write(dir.path().join("d.js"), "export function choose(first, second) { return second; }\n").unwrap();
-        let packs = [ResolvedRulePack { id: "test".into(), local_path: pack.path().into(), trust: autoreview_schema::RulePackTrust::Full }];
+        std::fs::write(
+            dir.path().join("d.js"),
+            "export function choose(first, second) { return second; }\n",
+        )
+        .unwrap();
+        let packs = [ResolvedRulePack {
+            id: "test".into(),
+            local_path: pack.path().into(),
+            trust: autoreview_schema::RulePackTrust::Full,
+        }];
         for (barrel, incomplete, finding) in [
             ("export * from './a'; export * from './b';", true, false),
             ("export * from './a'; export * from './c';", true, false),
             ("export * from './a'; export * from './d';", true, false),
-            ("export * from './a'; export { choose } from './b';", false, false),
-            ("export * from './b'; export { choose } from './a';", false, true),
+            (
+                "export * from './a'; export { choose } from './b';",
+                false,
+                false,
+            ),
+            (
+                "export * from './b'; export { choose } from './a';",
+                false,
+                true,
+            ),
             ("export * from './a'; export const choose = 1;", true, false),
             ("export const choose = key => 'wrong';", false, true),
-            ("const choose = key => 'wrong'; export const other = 1;", true, false),
+            (
+                "const choose = key => 'wrong'; export const other = 1;",
+                true,
+                false,
+            ),
             ("export let choose = key => 'wrong';", true, false),
             ("export const choose = async key => 'wrong';", true, false),
-            ("export const choose = async function(key) { return 'wrong'; };", true, false),
-            ("export * from './a'; export const { choose } = source;", true, false),
-            ("export * from './a'; export * as choose from './b';", true, false),
-            ("export * from './a'; export * from './missing';", true, false),
-            ("export * from './a'; export * from 'external-package';", true, false),
+            (
+                "export const choose = async function(key) { return 'wrong'; };",
+                true,
+                false,
+            ),
+            (
+                "export * from './a'; export const { choose } = source;",
+                true,
+                false,
+            ),
+            (
+                "export * from './a'; export * as choose from './b';",
+                true,
+                false,
+            ),
+            (
+                "export * from './a'; export * from './missing';",
+                true,
+                false,
+            ),
+            (
+                "export * from './a'; export * from 'external-package';",
+                true,
+                false,
+            ),
         ] {
             std::fs::write(dir.path().join("index.js"), barrel).unwrap();
-            let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.js".into()], &packs);
-            assert_eq!(result.coverage.iter().any(|item| item.reason == "unmodeled_path" && item.rule.as_deref() == Some("pending-entry")), incomplete, "{barrel}: {:?}", result.coverage);
-            assert_eq!(result.findings.iter().any(|item| item.source.rule_id.as_deref() == Some("pending-entry")), finding, "{barrel}: {:?}", result.findings);
+            let result = run_dataflow_check_with_coverage(
+                dir.path(),
+                dir.path(),
+                &["main.js".into()],
+                &packs,
+            );
+            assert_eq!(
+                result
+                    .coverage
+                    .iter()
+                    .any(|item| item.reason == "unmodeled_path"
+                        && item.rule.as_deref() == Some("pending-entry")),
+                incomplete,
+                "{barrel}: {:?}",
+                result.coverage
+            );
+            assert_eq!(
+                result
+                    .findings
+                    .iter()
+                    .any(|item| item.source.rule_id.as_deref() == Some("pending-entry")),
+                finding,
+                "{barrel}: {:?}",
+                result.findings
+            );
         }
         for level in 0..15 {
             let body = if level == 14 {
                 "export { choose } from './a';".to_owned()
             } else {
-                format!("export * from './deep_a{}'; export * from './deep_b{}';", level + 1, level + 1)
+                format!(
+                    "export * from './deep_a{}'; export * from './deep_b{}';",
+                    level + 1,
+                    level + 1
+                )
             };
             for side in ["a", "b"] {
                 std::fs::write(dir.path().join(format!("deep_{side}{level}.js")), &body).unwrap();
             }
         }
-        std::fs::write(dir.path().join("index.js"), "export * from './deep_a0'; export * from './deep_b0';").unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.js".into()], &packs);
-        assert!(result.coverage.iter().any(|item| item.reason == "reexport_resolution_limit" && item.rule.as_deref() == Some("pending-entry")), "{:?}", result.coverage);
-        assert!(!result.findings.iter().any(|item| item.source.rule_id.as_deref() == Some("pending-entry")));
+        std::fs::write(
+            dir.path().join("index.js"),
+            "export * from './deep_a0'; export * from './deep_b0';",
+        )
+        .unwrap();
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.js".into()], &packs);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "reexport_resolution_limit"
+                    && item.rule.as_deref() == Some("pending-entry")),
+            "{:?}",
+            result.coverage
+        );
+        assert!(!result
+            .findings
+            .iter()
+            .any(|item| item.source.rule_id.as_deref() == Some("pending-entry")));
     }
 
     #[test]
     fn reports_unresolved_local_web_imports_without_flagging_packages_or_assets() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("present.ts"), "export function helper() {}\n").unwrap();
-        std::fs::write(dir.path().join("component.jsx"), "export function component() {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("present.ts"),
+            "export function helper() {}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("component.jsx"),
+            "export function component() {}\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("types.ts"), "import { helper } from './missing-type-dependency';\nexport type Shape = typeof helper;\n").unwrap();
-        std::fs::write(dir.path().join("main.ts"), r#"import { helper } from './present.js';
+        std::fs::write(
+            dir.path().join("main.ts"),
+            r#"import { helper } from './present.js';
 import { missing } from './missing';
 import { absent } from '../absent';
 import { external } from 'some-package';
@@ -720,25 +1245,74 @@ import { type Other } from './other-types';
 import { type Data, work } from './mixed';
 import { component } from './component';
 export function run() { helper(); missing(); absent(); external(); }
-"#).unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
-        let unresolved: Vec<_> = result.coverage.iter().filter(|item| item.reason == "unresolved_local_import").collect();
+"#,
+        )
+        .unwrap();
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
+        let unresolved: Vec<_> = result
+            .coverage
+            .iter()
+            .filter(|item| item.reason == "unresolved_local_import")
+            .collect();
         assert_eq!(unresolved.len(), 3, "{:?}", result.coverage);
-        assert!(unresolved.iter().any(|item| item.path.as_deref() == Some("main.ts") && item.line == Some(2) && item.detail.contains("./missing")));
-        assert!(unresolved.iter().any(|item| item.path.as_deref() == Some("main.ts") && item.line == Some(3) && item.detail.contains("../absent")));
-        assert!(unresolved.iter().any(|item| item.path.as_deref() == Some("main.ts") && item.line == Some(9) && item.detail.contains("./mixed")));
+        assert!(unresolved
+            .iter()
+            .any(|item| item.path.as_deref() == Some("main.ts")
+                && item.line == Some(2)
+                && item.detail.contains("./missing")));
+        assert!(unresolved
+            .iter()
+            .any(|item| item.path.as_deref() == Some("main.ts")
+                && item.line == Some(3)
+                && item.detail.contains("../absent")));
+        assert!(unresolved
+            .iter()
+            .any(|item| item.path.as_deref() == Some("main.ts")
+                && item.line == Some(9)
+                && item.detail.contains("./mixed")));
     }
 
     #[test]
     fn reports_unresolved_and_unsupported_runtime_reexports() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.ts"), "import { run } from './index';\nfunction main() { run(); }\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.ts"),
+            "import { run } from './index';\nfunction main() { run(); }\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("index.ts"), "export * from './missing';\nexport type { Shape } from './types';\nexport * as nested from './present';\n").unwrap();
         std::fs::write(dir.path().join("present.ts"), "export function run() {}\n").unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
-        assert!(result.coverage.iter().any(|item| item.reason == "unresolved_reexport" && item.path.as_deref() == Some("index.ts") && item.line == Some(1)), "{:?}", result.coverage);
-        assert!(result.coverage.iter().any(|item| item.reason == "unsupported_reexport" && item.path.as_deref() == Some("index.ts") && item.line == Some(3)), "{:?}", result.coverage);
-        assert!(!result.coverage.iter().any(|item| item.path.as_deref() == Some("index.ts") && item.line == Some(2)), "{:?}", result.coverage);
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "unresolved_reexport"
+                    && item.path.as_deref() == Some("index.ts")
+                    && item.line == Some(1)),
+            "{:?}",
+            result.coverage
+        );
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "unsupported_reexport"
+                    && item.path.as_deref() == Some("index.ts")
+                    && item.line == Some(3)),
+            "{:?}",
+            result.coverage
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|item| item.path.as_deref() == Some("index.ts") && item.line == Some(2)),
+            "{:?}",
+            result.coverage
+        );
     }
 
     #[test]
@@ -746,48 +1320,130 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         for index in 0..67 {
             let source = if index < 66 {
-                format!("import {{ helper }} from './f{}';\nexport function run() {{ helper(); }}\n", index + 1)
+                format!(
+                    "import {{ helper }} from './f{}';\nexport function run() {{ helper(); }}\n",
+                    index + 1
+                )
             } else {
                 "export function helper() {}\n".to_owned()
             };
             std::fs::write(dir.path().join(format!("f{index}.ts")), source).unwrap();
         }
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["f0.ts".into()], &[]);
-        assert!(result.coverage.iter().any(|item| item.reason == "dependency_limit" && item.scope == "dependency"), "{:?}", result.coverage);
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["f2.ts".into()], &[]);
-        assert!(!result.coverage.iter().any(|item| item.reason == "dependency_limit"));
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["f0.ts".into()], &[]);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "dependency_limit" && item.scope == "dependency"),
+            "{:?}",
+            result.coverage
+        );
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["f2.ts".into()], &[]);
+        assert!(!result
+            .coverage
+            .iter()
+            .any(|item| item.reason == "dependency_limit"));
     }
 
     #[test]
     fn go_helper_filter_keeps_unparseable_dependencies_and_avoids_unrelated_files() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package app\nfunc run() { helper() }\n").unwrap();
-        std::fs::write(dir.path().join("broken.go"), "package app\nfunc broken( {\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package app\nfunc run() { helper() }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("broken.go"),
+            "package app\nfunc broken( {\n",
+        )
+        .unwrap();
         for index in 0..80 {
-            std::fs::write(dir.path().join(format!("unused_{index:03}.go")), format!("package app\nfunc unused_{index:03}() {{}}\n")).unwrap();
+            std::fs::write(
+                dir.path().join(format!("unused_{index:03}.go")),
+                format!("package app\nfunc unused_{index:03}() {{}}\n"),
+            )
+            .unwrap();
         }
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into()], &[]);
-        assert!(result.coverage.iter().any(|item| item.reason == "dependency_syntax_errors" && item.path.as_deref() == Some("broken.go")), "{:?}", result.coverage);
-        assert!(!result.coverage.iter().any(|item| item.reason == "dependency_limit"), "{:?}", result.coverage);
-        let calls = (0..80).map(|index| format!("unused_{index:03}();")).collect::<String>();
-        std::fs::write(dir.path().join("main.go"), format!("package app\nfunc run() {{ {calls} }}\n")).unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into()], &[]);
-        assert!(result.coverage.iter().any(|item| item.reason == "dependency_limit"), "{:?}", result.coverage);
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into()], &[]);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "dependency_syntax_errors"
+                    && item.path.as_deref() == Some("broken.go")),
+            "{:?}",
+            result.coverage
+        );
+        assert!(
+            !result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "dependency_limit"),
+            "{:?}",
+            result.coverage
+        );
+        let calls = (0..80)
+            .map(|index| format!("unused_{index:03}();"))
+            .collect::<String>();
+        std::fs::write(
+            dir.path().join("main.go"),
+            format!("package app\nfunc run() {{ {calls} }}\n"),
+        )
+        .unwrap();
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into()], &[]);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "dependency_limit"),
+            "{:?}",
+            result.coverage
+        );
     }
 
     #[test]
     fn reports_go_dependencies_when_the_package_cannot_be_determined() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("lib")).unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.test/project\n\ngo 1.22\n").unwrap();
-        std::fs::write(dir.path().join("main.go"), "package app\nimport \"example.test/project/lib\"\nfunc run() { lib.Work() }\n").unwrap();
-        std::fs::write(dir.path().join("second.go"), "package app\nimport \"example.test/project/lib\"\nfunc next() { lib.Work() }\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.test/project\n\ngo 1.22\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package app\nimport \"example.test/project/lib\"\nfunc run() { lib.Work() }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("second.go"),
+            "package app\nimport \"example.test/project/lib\"\nfunc next() { lib.Work() }\n",
+        )
+        .unwrap();
         std::fs::write(dir.path().join("unreadable.go"), [0xff, 0xfe]).unwrap();
         std::fs::write(dir.path().join("lib/unreadable.go"), [0xff, 0xfe]).unwrap();
         std::fs::write(dir.path().join("missing_package.go"), "func broken( {\n").unwrap();
-        std::fs::write(dir.path().join("lib/missing_package.go"), "func broken( {\n").unwrap();
-        std::fs::write(dir.path().join("lib/empty.go"), "// package declaration is missing\n").unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.go".into(), "second.go".into()], &[]);
+        std::fs::write(
+            dir.path().join("lib/missing_package.go"),
+            "func broken( {\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("lib/empty.go"),
+            "// package declaration is missing\n",
+        )
+        .unwrap();
+        let result = run_dataflow_check_with_coverage(
+            dir.path(),
+            dir.path(),
+            &["main.go".into(), "second.go".into()],
+            &[],
+        );
         for (path, reason) in [
             ("unreadable.go", "dependency_unavailable"),
             ("lib/unreadable.go", "dependency_unavailable"),
@@ -795,7 +1451,16 @@ export function run() { helper(); missing(); absent(); external(); }
             ("lib/missing_package.go", "dependency_syntax_errors"),
             ("lib/empty.go", "dependency_package_unavailable"),
         ] {
-            assert_eq!(result.coverage.iter().filter(|item| item.path.as_deref() == Some(path) && item.reason == reason).count(), 1, "expected one {reason} for {path}: {:?}", result.coverage);
+            assert_eq!(
+                result
+                    .coverage
+                    .iter()
+                    .filter(|item| item.path.as_deref() == Some(path) && item.reason == reason)
+                    .count(),
+                1,
+                "expected one {reason} for {path}: {:?}",
+                result.coverage
+            );
         }
     }
 
@@ -808,9 +1473,18 @@ export function run() { helper(); missing(); absent(); external(); }
         }
         source.push_str("} finally { cleanup(); } }\n");
         std::fs::write(dir.path().join("main.ts"), source).unwrap();
-        let result = run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
-        assert!(result.coverage.iter().any(|item| item.reason == "control_flow_limit"
-            && item.path.as_deref() == Some("main.ts") && item.line == Some(1)), "{:?}", result.coverage);
+        let result =
+            run_dataflow_check_with_coverage(dir.path(), dir.path(), &["main.ts".into()], &[]);
+        assert!(
+            result
+                .coverage
+                .iter()
+                .any(|item| item.reason == "control_flow_limit"
+                    && item.path.as_deref() == Some("main.ts")
+                    && item.line == Some(1)),
+            "{:?}",
+            result.coverage
+        );
     }
 
     #[test]
@@ -820,8 +1494,12 @@ export function run() { helper(); missing(); absent(); external(); }
         std::fs::write(&path, "package main\n\nfunc f() {}\n").unwrap();
 
         let cache = ParseCache::new();
-        let first = cache.get(&path, autoreview_langsupport::Language::Go).unwrap();
-        let second = cache.get(&path, autoreview_langsupport::Language::Go).unwrap();
+        let first = cache
+            .get(&path, autoreview_langsupport::Language::Go)
+            .unwrap();
+        let second = cache
+            .get(&path, autoreview_langsupport::Language::Go)
+            .unwrap();
         assert!(Rc::ptr_eq(&first, &second), "a second lookup of the same path must reuse the cached parse, not re-read/re-parse the file");
     }
 
@@ -829,14 +1507,24 @@ export function run() { helper(); missing(); absent(); external(); }
     fn parse_cache_caches_a_miss_too_so_a_missing_file_is_not_retried() {
         let dir = tempfile::tempdir().unwrap();
         let cache = ParseCache::new();
-        assert!(cache.get(&dir.path().join("nonexistent.go"), autoreview_langsupport::Language::Go).is_none());
+        assert!(cache
+            .get(
+                &dir.path().join("nonexistent.go"),
+                autoreview_langsupport::Language::Go
+            )
+            .is_none());
         // A second lookup of the same missing path must also cleanly return
         // None (not panic on a stale cache entry, and not attempt a second
         // real filesystem read — verified indirectly: this only matters if
         // some other assertion about the cache's internal HashMap.len()
         // would be relevant, which it isn't here; the contract under test
         // is just "repeated misses stay misses, no panic").
-        assert!(cache.get(&dir.path().join("nonexistent.go"), autoreview_langsupport::Language::Go).is_none());
+        assert!(cache
+            .get(
+                &dir.path().join("nonexistent.go"),
+                autoreview_langsupport::Language::Go
+            )
+            .is_none());
     }
 
     #[test]
@@ -851,14 +1539,29 @@ export function run() { helper(); missing(); absent(); external(); }
         {
             let cache = PersistentSummaryCache::load(dir.path(), dir.path());
             assert!(cache.get("rule-a", &file, "hash1").is_none());
-            cache.put("rule-a", &file, "hash1".to_string(), HashMap::from([("f".to_string(), true)]));
+            cache.put(
+                "rule-a",
+                &file,
+                "hash1".to_string(),
+                HashMap::from([("f".to_string(), true)]),
+            );
             cache.save();
         }
 
         let reloaded = PersistentSummaryCache::load(dir.path(), next_snapshot.path());
-        assert_eq!(reloaded.get("rule-a", &same_file, "hash1"), Some(HashMap::from([("f".to_string(), true)])), "a matching content hash must return the persisted summary in a new snapshot");
-        assert!(reloaded.get("rule-a", &same_file, "hash2").is_none(), "a different content hash must miss");
-        assert!(reloaded.get("rule-b", &same_file, "hash1").is_none(), "a different rule id must miss");
+        assert_eq!(
+            reloaded.get("rule-a", &same_file, "hash1"),
+            Some(HashMap::from([("f".to_string(), true)])),
+            "a matching content hash must return the persisted summary in a new snapshot"
+        );
+        assert!(
+            reloaded.get("rule-a", &same_file, "hash2").is_none(),
+            "a different content hash must miss"
+        );
+        assert!(
+            reloaded.get("rule-b", &same_file, "hash1").is_none(),
+            "a different rule id must miss"
+        );
 
         let _ = std::fs::remove_file(&cache_path);
     }
@@ -871,7 +1574,12 @@ export function run() { helper(); missing(); absent(); external(); }
         std::fs::write(&cache_path, "not valid json").unwrap();
 
         let cache = PersistentSummaryCache::load(dir.path(), dir.path());
-        assert!(cache.get("rule-a", Path::new("/tmp/f.go"), "hash1").is_none(), "a corrupt cache file must degrade to an empty cache, not panic or propagate an error");
+        assert!(
+            cache
+                .get("rule-a", Path::new("/tmp/f.go"), "hash1")
+                .is_none(),
+            "a corrupt cache file must degrade to an empty cache, not panic or propagate an error"
+        );
 
         let _ = std::fs::remove_file(&cache_path);
     }
@@ -883,10 +1591,19 @@ export function run() { helper(); missing(); absent(); external(); }
         let _ = std::fs::remove_file(&cache_path);
 
         std::fs::write(dir.path().join("helper.go"), "package main\n\nfunc mightFail() *Thing {\n\tvar t *Thing\n\treturn t\n}\n\ntype Thing struct{}\n").unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\nfunc f() error {\n\tt := mightFail()\n\treturn t\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\nfunc f() error {\n\tt := mightFail()\n\treturn t\n}\n",
+        )
+        .unwrap();
 
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
+            "got: {findings:#?}"
+        );
 
         // A second, entirely separate invocation (fresh ParseCache, as a
         // real second CLI run would have) must reuse the persisted
@@ -896,13 +1613,26 @@ export function run() { helper(); missing(); absent(); external(); }
         // *findings* are identical either way.
         let helper_content = std::fs::read_to_string(dir.path().join("helper.go")).unwrap();
         let persisted = PersistentSummaryCache::load(dir.path(), dir.path());
-        let cached = persisted.get("typed-nil-interface-return", &dir.path().join("helper.go"), &content_hash(&helper_content));
-        assert_eq!(cached.as_ref().and_then(|s| s.get("mightFail")), Some(&true), "got: {cached:#?}");
+        let cached = persisted.get(
+            "typed-nil-interface-return",
+            &dir.path().join("helper.go"),
+            &content_hash(&helper_content),
+        );
+        assert_eq!(
+            cached.as_ref().and_then(|s| s.get("mightFail")),
+            Some(&true),
+            "got: {cached:#?}"
+        );
 
         // A second invocation must still find the same finding, sourced
         // from the persisted cache this time.
         let findings2 = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings2.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")), "got: {findings2:#?}");
+        assert!(
+            findings2
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
+            "got: {findings2:#?}"
+        );
 
         let _ = std::fs::remove_file(&cache_path);
     }
@@ -913,7 +1643,10 @@ export function run() { helper(); missing(); absent(); external(); }
         std::fs::write(dir.path().join("main.go"), "package main\n\nfunc f(full []int) []int {\n\tsub := full[2:4]\n\tsub = append(sub, 9)\n\tprintln(full[0])\n\treturn sub\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
-        assert_eq!(findings[0].source.rule_id.as_deref(), Some("append-shared-backing-array"));
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("append-shared-backing-array")
+        );
     }
 
     #[test]
@@ -937,7 +1670,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -950,7 +1688,9 @@ export function run() { helper(); missing(); absent(); external(); }
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
         assert!(
-            findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
             "got: {findings:#?} — same-function-only heuristic couldn't have caught this"
         );
     }
@@ -958,8 +1698,16 @@ export function run() { helper(); missing(); absent(); external(); }
     #[test]
     fn flags_an_interprocedural_typed_nil_return_across_two_files_in_the_same_package() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("helper.go"), "package main\n\nfunc helper() *myError {\n\tvar e *myError\n\treturn e\n}\n").unwrap();
-        std::fs::write(dir.path().join("caller.go"), "package main\n\nfunc Do() error {\n\te := helper()\n\treturn e\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("helper.go"),
+            "package main\n\nfunc helper() *myError {\n\tvar e *myError\n\treturn e\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("caller.go"),
+            "package main\n\nfunc Do() error {\n\te := helper()\n\treturn e\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["caller.go".to_string()], &[]);
         assert!(
             findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
@@ -977,8 +1725,16 @@ export function run() { helper(); missing(); absent(); external(); }
         // declared in the *test* package must not resolve for the real
         // package's own same-package summary lookup.
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("helper_test.go"), "package main_test\n\nfunc helper() *myError {\n\tvar e *myError\n\treturn e\n}\n").unwrap();
-        std::fs::write(dir.path().join("caller.go"), "package main\n\nfunc Do() error {\n\te := helper()\n\treturn e\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("helper_test.go"),
+            "package main_test\n\nfunc helper() *myError {\n\tvar e *myError\n\treturn e\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("caller.go"),
+            "package main\n\nfunc Do() error {\n\te := helper()\n\treturn e\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["caller.go".to_string()], &[]);
         assert!(
             !findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
@@ -989,9 +1745,17 @@ export function run() { helper(); missing(); absent(); external(); }
     #[test]
     fn flags_an_interprocedural_typed_nil_return_across_two_different_packages() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/x\n\ngo 1.22\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/x\n\ngo 1.22\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(dir.path().join("helper")).unwrap();
-        std::fs::write(dir.path().join("helper/helper.go"), "package helper\n\nfunc Helper() *myError {\n\tvar e *myError\n\treturn e\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("helper/helper.go"),
+            "package helper\n\nfunc Helper() *myError {\n\tvar e *myError\n\treturn e\n}\n",
+        )
+        .unwrap();
         std::fs::write(
             dir.path().join("caller.go"),
             "package main\n\nimport \"example.com/x/helper\"\n\nfunc Do() error {\n\te := helper.Helper()\n\treturn e\n}\n",
@@ -1013,7 +1777,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typed-nil-interface-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1021,7 +1790,12 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Foo.java"), "class Foo {\n    void f() {\n        Object e = null;\n        e.toString();\n    }\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["Foo.java".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1029,7 +1803,12 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Foo.java"), "class Foo {\n    void f() {\n        Object e = null;\n        if (e != null) {\n            e.toString();\n        }\n    }\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["Foo.java".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1073,8 +1852,21 @@ export function run() { helper(); missing(); absent(); external(); }
         std::fs::write(dir.path().join("KotlinHelper.kt"), "package com.example\n\nfun riskyKt(): String? {\n    val e: String? = null\n    return e\n}\n").unwrap();
         let cache = ParseCache::new();
         let persistent = PersistentSummaryCache::load(dir.path(), dir.path());
-        let caches = SummaryCaches { parse: &cache, persistent: &persistent, java_kotlin_packages: Default::default(), summary_issues: Default::default(), entries: Default::default() };
-        let summaries = java_kotlin_package_summaries(dir.path(), "Caller.java", "com.example", &autoreview_dataflow::rules::java_kotlin_npe_risk::compute_summary, "npe-risk-from-helper-return", &caches);
+        let caches = SummaryCaches {
+            parse: &cache,
+            persistent: &persistent,
+            java_kotlin_packages: Default::default(),
+            summary_issues: Default::default(),
+            entries: Default::default(),
+        };
+        let summaries = java_kotlin_package_summaries(
+            dir.path(),
+            "Caller.java",
+            "com.example",
+            &autoreview_dataflow::rules::java_kotlin_npe_risk::compute_summary,
+            "npe-risk-from-helper-return",
+            &caches,
+        );
         assert_eq!(summaries.get("risky"), Some(&true), "got: {summaries:#?}");
         assert_eq!(summaries.get("riskyKt"), Some(&true), "got: {summaries:#?}");
     }
@@ -1094,7 +1886,12 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Foo.kt"), "class Foo {\n    fun f() {\n        val e: String? = null\n        e.hashCode()\n    }\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["Foo.kt".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1105,7 +1902,12 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Foo.kt"), "class Foo {\n    fun f() {\n        val e: String? = null\n        e.toString()\n    }\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["Foo.kt".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1117,7 +1919,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["Foo.kt".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1128,7 +1935,11 @@ export function run() { helper(); missing(); absent(); external(); }
         // machinery actually earns its keep for Kotlin.
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Helper.kt"), "package com.example\n\nfun risky(): String? {\n    val e: String? = null\n    return e\n}\n").unwrap();
-        std::fs::write(dir.path().join("Caller.kt"), "package com.example\n\nfun f() {\n    val e = risky()\n    e.hashCode()\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("Caller.kt"),
+            "package com.example\n\nfun f() {\n    val e = risky()\n    e.hashCode()\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["Caller.kt".to_string()], &[]);
         assert!(
             findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
@@ -1147,54 +1958,88 @@ export function run() { helper(); missing(); absent(); external(); }
             "package com.example.app\n\nimport com.example.helper.risky\n\nfun f() {\n    val e = risky()\n    e.hashCode()\n}\n",
         )
         .unwrap();
-        let findings = run_dataflow_check(dir.path(), &["com/example/app/Caller.kt".to_string()], &[]);
+        let findings =
+            run_dataflow_check(dir.path(), &["com/example/app/Caller.kt".to_string()], &[]);
         assert!(
             findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
             "got: {findings:#?} — same-package-only resolution couldn't have caught this, risky() is declared in a different package entirely"
         );
         let caller = dir.path().join("com/example/app/Caller.kt");
         std::fs::write(caller, "package com.example.app\n\nimport misleading.comment.risky\n\nfun f() {\n    val e = risky()\n    e.hashCode()\n}\n").unwrap();
-        let findings = run_dataflow_check(dir.path(), &["com/example/app/Caller.kt".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")), "commented package was treated as real: {findings:#?}");
+        let findings =
+            run_dataflow_check(dir.path(), &["com/example/app/Caller.kt".to_string()], &[]);
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("npe-risk-from-helper-return")),
+            "commented package was treated as real: {findings:#?}"
+        );
     }
 
     #[test]
     fn flags_a_loopvar_capture_when_go_mod_targets_pre_1_22() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/x\n\ngo 1.20\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/x\n\ngo 1.20\n",
+        )
+        .unwrap();
         std::fs::write(
             dir.path().join("main.go"),
             "package main\n\nfunc f(items []string) {\n\tfor _, item := range items {\n\t\tgo func() {\n\t\t\tprintln(item)\n\t\t}()\n\t}\n}\n",
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("loopvar-capture-pre-1.22")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("loopvar-capture-pre-1.22")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn flags_a_loopvar_address_capture_when_go_mod_targets_pre_1_22() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/x\n\ngo 1.20\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/x\n\ngo 1.20\n",
+        )
+        .unwrap();
         std::fs::write(
             dir.path().join("main.go"),
             "package main\n\nfunc f(items []string) []*string {\n\tvar out []*string\n\tfor _, item := range items {\n\t\tout = append(out, &item)\n\t}\n\treturn out\n}\n",
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("loopvar-address-pre-1.22")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("loopvar-address-pre-1.22")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_loopvar_capture_when_go_mod_targets_1_22_or_later() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module example.com/x\n\ngo 1.23\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module example.com/x\n\ngo 1.23\n",
+        )
+        .unwrap();
         std::fs::write(
             dir.path().join("main.go"),
             "package main\n\nfunc f(items []string) {\n\tfor _, item := range items {\n\t\tgo func() {\n\t\t\tprintln(item)\n\t\t}()\n\t}\n}\n",
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("loopvar-capture-pre-1.22")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("loopvar-capture-pre-1.22")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1206,7 +2051,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("loopvar-capture-pre-1.22")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("loopvar-capture-pre-1.22")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1218,7 +2068,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1245,9 +2100,18 @@ export function run() { helper(); missing(); absent(); external(); }
     #[test]
     fn does_not_flag_a_literal_only_exec_command_end_to_end() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\nfunc f() {\n\texec.Command(\"ls\", \"-la\")\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\nfunc f() {\n\texec.Command(\"ls\", \"-la\")\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1259,15 +2123,29 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_an_exec_cmd_struct_literal_with_only_a_literal_path_end_to_end() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.go"), "package main\n\nfunc f() {\n\tc := &exec.Cmd{Path: \"/bin/ls\"}\n\tc.Run()\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.go"),
+            "package main\n\nfunc f() {\n\tc := &exec.Cmd{Path: \"/bin/ls\"}\n\tc.Run()\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1279,7 +2157,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1291,7 +2174,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1303,7 +2191,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-path-traversal-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("go-path-traversal-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1315,7 +2208,13 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("go-sql-injection-taint") || f.source.rule_id.as_deref() == Some("go-path-traversal-taint")), "got: {findings:#?}");
+        assert!(
+            !findings.iter().any(
+                |f| f.source.rule_id.as_deref() == Some("go-sql-injection-taint")
+                    || f.source.rule_id.as_deref() == Some("go-path-traversal-taint")
+            ),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1333,18 +2232,35 @@ export function run() { helper(); missing(); absent(); external(); }
 
         let pack_dir = dir.path().join("pack");
         std::fs::create_dir_all(&pack_dir).unwrap();
-        std::fs::write(pack_dir.join("rulepack.yaml"), "id: acme-taint\nversion: \"1.0.0\"\n").unwrap();
+        std::fs::write(
+            pack_dir.join("rulepack.yaml"),
+            "id: acme-taint\nversion: \"1.0.0\"\n",
+        )
+        .unwrap();
         std::fs::write(
             pack_dir.join("env-taint.yml"),
             "id: acme-env-taint\nkind: taint\nlanguage: Go\ncategory: security\nseverity: error\nmessage: m\nsources:\n  - call: Getenv\nsinks:\n  - call: Println\nsanitizers: []\n",
         )
         .unwrap();
-        let packs = vec![crate::rule_packs::ResolvedRulePack { id: "acme-taint".to_string(), local_path: pack_dir, trust: autoreview_schema::RulePackTrust::Full }];
+        let packs = vec![crate::rule_packs::ResolvedRulePack {
+            id: "acme-taint".to_string(),
+            local_path: pack_dir,
+            trust: autoreview_schema::RulePackTrust::Full,
+        }];
 
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &packs);
-        let finding = findings.iter().find(|f| f.source.rule_id.as_deref() == Some("acme-env-taint")).unwrap_or_else(|| panic!("got: {findings:#?}"));
-        let meta = finding.meta.as_ref().expect("expected meta to carry rulePackId");
-        assert_eq!(meta.get("rulePackId").and_then(|v| v.as_str()), Some("acme-taint"));
+        let finding = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some("acme-env-taint"))
+            .unwrap_or_else(|| panic!("got: {findings:#?}"));
+        let meta = finding
+            .meta
+            .as_ref()
+            .expect("expected meta to carry rulePackId");
+        assert_eq!(
+            meta.get("rulePackId").and_then(|v| v.as_str()),
+            Some("acme-taint")
+        );
     }
 
     /// The counterpart to the pack test above: a *builtin* rule must not
@@ -1361,10 +2277,22 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.go".to_string()], &[]);
-        let finding = findings.iter().find(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint")).unwrap_or_else(|| panic!("got: {findings:#?}"));
-        let meta = finding.meta.as_ref().expect("go-command-injection-taint declares cwe metadata, so its finding carries meta");
-        assert!(!meta.contains_key("rulePackId"), "a builtin rule must not claim a pack id, got: {meta:?}");
-        assert_eq!(meta.get("cwe"), Some(&serde_json::json!(["CWE-78"])), "the rule's declared CWE must reach the finding, got: {meta:?}");
+        let finding = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some("go-command-injection-taint"))
+            .unwrap_or_else(|| panic!("got: {findings:#?}"));
+        let meta = finding.meta.as_ref().expect(
+            "go-command-injection-taint declares cwe metadata, so its finding carries meta",
+        );
+        assert!(
+            !meta.contains_key("rulePackId"),
+            "a builtin rule must not claim a pack id, got: {meta:?}"
+        );
+        assert_eq!(
+            meta.get("cwe"),
+            Some(&serde_json::json!(["CWE-78"])),
+            "the rule's declared CWE must reach the finding, got: {meta:?}"
+        );
     }
 
     #[test]
@@ -1376,7 +2304,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["Main.java".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("java-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("java-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1384,7 +2317,12 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Main.java"), "class Main {\n    void handle(Statement stmt) {\n        stmt.executeQuery(\"SELECT 1\");\n    }\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["Main.java".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("java-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("java-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1396,7 +2334,12 @@ export function run() { helper(); missing(); absent(); external(); }
         )
         .unwrap();
         let findings = run_dataflow_check(dir.path(), &["Main.kt".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("kotlin-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("kotlin-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1404,23 +2347,46 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Main.kt"), "class Main {\n    fun handle(stmt: Statement) {\n        stmt.executeQuery(\"SELECT 1\")\n    }\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["Main.kt".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("kotlin-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("kotlin-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn flags_a_request_parameter_reaching_a_javascript_command_injection_sink_end_to_end() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.js"), "function handle(req, cp) {\n  const cmd = req.param(\"cmd\");\n  cp.exec(cmd);\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.js"),
+            "function handle(req, cp) {\n  const cmd = req.param(\"cmd\");\n  cp.exec(cmd);\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.js".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("javascript-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("javascript-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
     fn does_not_flag_a_javascript_sink_reached_with_a_literal_argument() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("main.js"), "function handle(cp) {\n  cp.exec(\"ls -la\");\n}\n").unwrap();
+        std::fs::write(
+            dir.path().join("main.js"),
+            "function handle(cp) {\n  cp.exec(\"ls -la\");\n}\n",
+        )
+        .unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.js".to_string()], &[]);
-        assert!(!findings.iter().any(|f| f.source.rule_id.as_deref() == Some("javascript-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("javascript-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1428,7 +2394,12 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("main.ts"), "function handle(req: any, db: any) {\n  const q: string = req.param(\"q\");\n  db.query(q);\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.ts".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typescript-sql-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typescript-sql-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 
     #[test]
@@ -1436,6 +2407,11 @@ export function run() { helper(); missing(); absent(); external(); }
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("main.tsx"), "function handle(req: any, cp: any) {\n  const cmd: string = req.param(\"cmd\");\n  cp.execSync(cmd);\n}\n").unwrap();
         let findings = run_dataflow_check(dir.path(), &["main.tsx".to_string()], &[]);
-        assert!(findings.iter().any(|f| f.source.rule_id.as_deref() == Some("typescript-command-injection-taint")), "got: {findings:#?}");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.source.rule_id.as_deref() == Some("typescript-command-injection-taint")),
+            "got: {findings:#?}"
+        );
     }
 }

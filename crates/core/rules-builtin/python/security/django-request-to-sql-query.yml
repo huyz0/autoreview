@@ -1,0 +1,28 @@
+id: python-django-request-to-sql-query
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Django request value reaches SQL query text in {sink_call}. Use a fixed query and pass the value separately as a bound parameter.
+note: Use fixed SQL placeholders and bind values through params. Choose table or column names from an explicit allowlist.
+metadata:
+  cwe: ["CWE-89"]
+  subcategory: ["injection.sql"]
+  references:
+    - https://docs.djangoproject.com/en/5.2/topics/db/sql/
+    - https://docs.djangoproject.com/en/5.2/ref/models/expressions/#raw-sql-expressions
+sources:
+  - parameter: django-request
+sinks:
+  - callRegex: '^django\.db\.models\.(expressions\.)?RawSQL$'
+    argPositions: [0]
+    argKeywords: [sql]
+  - callRegex: '^django\.db\.cursor\.(execute|executemany)$'
+    argPositions: [0]
+    argKeywords: [sql]
+  - call: django.db.models.query.QuerySet.raw
+    argPositions: [0]
+    argKeywords: [raw_query]
+  - call: django.db.models.query.QuerySet.extra
+    argPositions: [1]
+    argKeywords: [where]

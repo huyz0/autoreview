@@ -1,0 +1,17 @@
+id: ruby-openssl-tls-verify-none
+language: Ruby
+category: security
+severity: warning
+message: This TLS configuration disables certificate verification. Use VERIFY_PEER and configure the trust store for the certificates this connection should accept.
+metadata:
+  cwe: [CWE-295]
+  confidence: HIGH
+  references:
+    - https://docs.ruby-lang.org/en/master/OpenSSL/SSL/SSLContext.html
+rule:
+  any:
+    - pattern: $TRANSPORT.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    - pattern: $TRANSPORT.verify_mode = ::OpenSSL::SSL::VERIFY_NONE
+note: >-
+  Set the client verify mode to OpenSSL::SSL::VERIFY_PEER and configure its CA
+  store to include the authority that issued the server certificate.

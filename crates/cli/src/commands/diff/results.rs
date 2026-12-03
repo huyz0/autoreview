@@ -6,11 +6,12 @@ use autoreview_core::{
     to_finding, AgentFindingRef, DedupeResult, HistoryStore, ShadowFinding,
 };
 use autoreview_schema::{
-    DiffStats, Finding, FindingSourceKind, Gate, ReviewReport, ReviewSummary, ReviewTarget,
-    SuppressedFinding, SuppressedReason,
+    AnalysisCoverageIssue, DiffStats, Finding, FindingSourceKind, Gate, ReviewReport,
+    ReviewSummary, ReviewTarget, SuppressedFinding, SuppressedReason,
 };
 
 use super::super::history::{history_dir_for, hostname};
+use super::super::static_review::CredentialRedaction;
 use super::{model::ModelReview, ReviewRun, StaticFindings};
 
 struct RunIdentity {
@@ -30,10 +31,26 @@ pub(super) fn finish(
     };
     let mut findings = reconcile(&mut model, static_results.suppressed);
     let mut analyzer_warnings = static_results.warnings;
-    if let Err(err) = collect_shadow_rules(run, &history, &identity, &mut findings) {
-        let warning = format!("shadow rules run failed: {err}");
-        println!("  [warn] {warning}");
-        analyzer_warnings.push(warning);
+    let mut coverage = static_results.coverage;
+    match collect_shadow_rules(
+        run,
+        &history,
+        &identity,
+        &mut findings,
+        &static_results.credential_redaction,
+    ) {
+        Ok(issues) => {
+            for issue in issues {
+                println!("  [warn] {}", issue.detail);
+                analyzer_warnings.push(issue.detail.clone());
+                coverage.push(issue);
+            }
+        }
+        Err(err) => {
+            let warning = format!("shadow rules run failed: {err}");
+            println!("  [warn] {warning}");
+            analyzer_warnings.push(warning);
+        }
     }
     if run.options.incremental {
         suppress_baseline(&history, &mut findings);
@@ -42,11 +59,14 @@ pub(super) fn finish(
         suppress_similar_false_positives(run, &history, &mut findings);
     }
     if run.options.no_finding_details {
-        println!("  findings: {} | suppressed: {}", findings.findings.len(), findings.suppressed.len());
+        println!(
+            "  findings: {} | suppressed: {}",
+            findings.findings.len(),
+            findings.suppressed.len()
+        );
     } else {
         print_findings(&findings.findings);
     }
-    let mut coverage = static_results.coverage;
     coverage.append(&mut model.coverage);
     let gate = review_gate(run, !coverage.is_empty() || !analyzer_warnings.is_empty());
     if !gate.passed {
@@ -54,11 +74,27 @@ pub(super) fn finish(
             println!("  [review incomplete] {condition}");
         }
     }
-    let report = build_report(run, &identity, model, findings, analyzer_warnings, coverage, gate);
+    let report = build_report(
+        run,
+        &identity,
+        model,
+        findings,
+        analyzer_warnings,
+        coverage,
+        gate,
+    );
     persist(run, &history, &report)?;
     if run.options.require_complete || run.options.expected_head.is_some() {
-        let gate = report.summary.gate.as_ref().expect("diff report includes a gate");
-        anyhow::ensure!(gate.passed, "review incomplete: {}", gate.failed_conditions.join(". "));
+        let gate = report
+            .summary
+            .gate
+            .as_ref()
+            .expect("diff report includes a gate");
+        anyhow::ensure!(
+            gate.passed,
+            "review incomplete: {}",
+            gate.failed_conditions.join(". ")
+        );
     }
     Ok(())
 }
@@ -66,7 +102,9 @@ pub(super) fn finish(
 fn review_gate(run: &ReviewRun<'_>, incomplete: bool) -> Gate {
     let mut failed_conditions = Vec::new();
     if incomplete {
-        failed_conditions.push("Analysis coverage is incomplete. See analysisCoverage and analyzerWarnings.".into());
+        failed_conditions.push(
+            "Analysis coverage is incomplete. See analysisCoverage and analyzerWarnings.".into(),
+        );
     }
     let reviewed = &run.facts.head_ref;
     if let Some(expected) = &run.options.expected_head {
@@ -74,8 +112,15 @@ fn review_gate(run: &ReviewRun<'_>, incomplete: bool) -> Gate {
             failed_conditions.push(format!("Expected head {expected}, reviewed {reviewed}."));
         }
     }
-    failed_conditions.extend(stale_head(&run.options.repo_root, &run.options.head_ref, reviewed));
-    Gate { passed: failed_conditions.is_empty(), failed_conditions }
+    failed_conditions.extend(stale_head(
+        &run.options.repo_root,
+        &run.options.head_ref,
+        reviewed,
+    ));
+    Gate {
+        passed: failed_conditions.is_empty(),
+        failed_conditions,
+    }
 }
 
 fn stale_head(repo: &Path, reference: &str, reviewed: &str) -> Option<String> {
@@ -84,7 +129,9 @@ fn stale_head(repo: &Path, reference: &str, reviewed: &str) -> Option<String> {
     }
     match super::resolve_commit(repo, reference) {
         Ok(live) if live == reviewed => None,
-        Ok(live) => Some(format!("Head changed from {reviewed} to {live} during review.")),
+        Ok(live) => Some(format!(
+            "Head changed from {reviewed} to {live} during review."
+        )),
         Err(err) => Some(format!("Could not recheck head after review: {err}")),
     }
 }
@@ -122,27 +169,36 @@ fn collect_shadow_rules(
     history: &Path,
     identity: &RunIdentity,
     result: &mut DedupeResult,
-) -> anyhow::Result<()> {
-    let shadow = autoreview_core::run_shadow_rules_for_snapshot(
-        &run.options.repo_root,
-        run.source_root,
-        run.changed_files,
-    )?;
-    if shadow.is_empty() {
-        return Ok(());
+    credential_redaction: &CredentialRedaction,
+) -> anyhow::Result<Vec<AnalysisCoverageIssue>> {
+    let shadow =
+        autoreview_core::analyzers::shadow_rules::run_shadow_rules_for_snapshot_with_coverage(
+            &run.options.repo_root,
+            run.source_root,
+            run.changed_files,
+        )?;
+    if shadow.findings.is_empty() {
+        return Ok(shadow.coverage);
     }
     let store = match HistoryStore::open(history) {
         Ok(store) => store,
         Err(err) => {
             println!("  [warn] shadow rules: failed to open history store: {err}");
-            return Ok(());
+            return Ok(shadow.coverage);
         }
     };
-    let fired = record_shadow_matches(run, &store, identity, shadow, result);
+    let fired = record_shadow_matches(
+        run,
+        &store,
+        identity,
+        shadow.findings,
+        result,
+        credential_redaction,
+    );
     for rule in fired {
         update_rule_state(&store, &run.options.repo_root, &rule);
     }
-    Ok(())
+    Ok(shadow.coverage)
 }
 
 fn record_shadow_matches(
@@ -151,6 +207,7 @@ fn record_shadow_matches(
     identity: &RunIdentity,
     shadow: Vec<ShadowFinding>,
     result: &mut DedupeResult,
+    credential_redaction: &CredentialRedaction,
 ) -> HashSet<String> {
     let originals = result
         .findings
@@ -176,8 +233,9 @@ fn record_shadow_matches(
     let raw = shadow
         .into_iter()
         .filter(|match_| run.in_scope(&match_.finding))
-        .map(|match_| {
+        .map(|mut match_| {
             statuses.insert(match_.rule_id, match_.status);
+            credential_redaction.redact_excerpts(std::slice::from_mut(&mut match_.finding));
             match_.finding
         })
         .collect();

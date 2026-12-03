@@ -1,0 +1,20 @@
+id: python-django-request-to-html-response
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Django request value reaches the body of an HTML response. Render it through a template with context-appropriate escaping or return it as data.
+note: Use Django template escaping for HTML. For a JSON response, use JsonResponse.
+metadata:
+  cwe: ["CWE-79"]
+  subcategory: ["output.html"]
+  references:
+    - https://docs.djangoproject.com/en/5.2/topics/security/#cross-site-scripting-xss-protection
+    - https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.HttpResponse
+sources:
+  - parameter: django-request
+sinks:
+  - callRegex: '^django\.http\.(response\.)?HttpResponse(BadRequest|Forbidden|NotFound|Gone|ServerError)?$'
+    argPositions: [0]
+    argKeywords: [content]
+    argumentShape: unbound

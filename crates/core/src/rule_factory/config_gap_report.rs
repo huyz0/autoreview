@@ -62,7 +62,15 @@ pub struct ConfigGapReport {
 }
 
 fn normalize_for_matching(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { ' ' }).collect()
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                ' '
+            }
+        })
+        .collect()
 }
 
 fn best_rule_match(check_name: &str, existing: &[ExistingRuleSummary]) -> Option<DisabledMatch> {
@@ -71,12 +79,25 @@ fn best_rule_match(check_name: &str, existing: &[ExistingRuleSummary]) -> Option
         .iter()
         .filter_map(|rule| {
             let similarity = title_similarity(&normalized_check, &normalize_for_matching(&rule.id));
-            (similarity >= GAP_REPORT_SIMILARITY_THRESHOLD).then_some(DisabledMatch { linter_check: check_name.to_string(), autoreview_rule_id: rule.id.clone(), similarity })
+            (similarity >= GAP_REPORT_SIMILARITY_THRESHOLD).then_some(DisabledMatch {
+                linter_check: check_name.to_string(),
+                autoreview_rule_id: rule.id.clone(),
+                similarity,
+            })
         })
-        .max_by(|a, b| a.similarity.partial_cmp(&b.similarity).unwrap_or(std::cmp::Ordering::Equal))
+        .max_by(|a, b| {
+            a.similarity
+                .partial_cmp(&b.similarity)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
 }
 
-fn build_report(tool: &str, config_path: &Path, checks: &[LinterCheckStatus], existing: &[ExistingRuleSummary]) -> ConfigGapReport {
+fn build_report(
+    tool: &str,
+    config_path: &Path,
+    checks: &[LinterCheckStatus],
+    existing: &[ExistingRuleSummary],
+) -> ConfigGapReport {
     let mut disabled_matches = Vec::new();
     let mut uncovered_checks = Vec::new();
     for check in checks {
@@ -87,8 +108,17 @@ fn build_report(tool: &str, config_path: &Path, checks: &[LinterCheckStatus], ex
             None => {}
         }
     }
-    disabled_matches.sort_by(|a, b| b.similarity.partial_cmp(&a.similarity).unwrap_or(std::cmp::Ordering::Equal));
-    ConfigGapReport { tool: tool.to_string(), config_path: config_path.to_path_buf(), disabled_matches, uncovered_checks }
+    disabled_matches.sort_by(|a, b| {
+        b.similarity
+            .partial_cmp(&a.similarity)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    ConfigGapReport {
+        tool: tool.to_string(),
+        config_path: config_path.to_path_buf(),
+        disabled_matches,
+        uncovered_checks,
+    }
 }
 
 // --- golangci-lint (.golangci.yml, v2 shape: linters.enable/linters.disable) ---
@@ -116,13 +146,27 @@ struct GolangciConfig {
 /// this report's job — an explicit `enable`/`disable` list is exactly the
 /// team's own stated intent, the actual signal this report cares about.
 fn parse_golangci_config(yaml: &str) -> Vec<LinterCheckStatus> {
-    let Ok(config) = serde_yaml::from_str::<GolangciConfig>(yaml) else { return Vec::new() };
+    let Ok(config) = serde_yaml::from_str::<GolangciConfig>(yaml) else {
+        return Vec::new();
+    };
     config
         .linters
         .enable
         .into_iter()
-        .map(|name| LinterCheckStatus { name, enabled: true })
-        .chain(config.linters.disable.into_iter().map(|name| LinterCheckStatus { name, enabled: false }))
+        .map(|name| LinterCheckStatus {
+            name,
+            enabled: true,
+        })
+        .chain(
+            config
+                .linters
+                .disable
+                .into_iter()
+                .map(|name| LinterCheckStatus {
+                    name,
+                    enabled: false,
+                }),
+        )
         .collect()
 }
 
@@ -165,9 +209,22 @@ struct EslintConfig {
 }
 
 fn parse_eslintrc(contents: &str, is_yaml: bool) -> Vec<LinterCheckStatus> {
-    let parsed: Result<EslintConfig, _> = if is_yaml { serde_yaml::from_str(contents).map_err(|e| e.to_string()) } else { serde_json::from_str(contents).map_err(|e| e.to_string()) };
-    let Ok(config) = parsed else { return Vec::new() };
-    config.rules.into_iter().map(|(name, severity)| LinterCheckStatus { enabled: !severity.is_off(), name }).collect()
+    let parsed: Result<EslintConfig, _> = if is_yaml {
+        serde_yaml::from_str(contents).map_err(|e| e.to_string())
+    } else {
+        serde_json::from_str(contents).map_err(|e| e.to_string())
+    };
+    let Ok(config) = parsed else {
+        return Vec::new();
+    };
+    config
+        .rules
+        .into_iter()
+        .map(|(name, severity)| LinterCheckStatus {
+            enabled: !severity.is_off(),
+            name,
+        })
+        .collect()
 }
 
 // --- Checkstyle (checkstyle.xml) ---
@@ -179,7 +236,9 @@ fn parse_eslintrc(contents: &str, is_yaml: bool) -> Vec<LinterCheckStatus> {
 /// therefore treated as `enabled: true` — this source only ever
 /// contributes to `uncovered_checks`, never `disabled_matches`.
 fn parse_checkstyle_config(xml: &str) -> Vec<LinterCheckStatus> {
-    let Ok(doc) = roxmltree::Document::parse(xml) else { return Vec::new() };
+    let Ok(doc) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
     doc.descendants()
         .filter(|n| n.has_tag_name("module"))
         .filter_map(|n| n.attribute("name"))
@@ -188,7 +247,10 @@ fn parse_checkstyle_config(xml: &str) -> Vec<LinterCheckStatus> {
         // avoids two guaranteed, meaningless "uncovered" lines on every
         // real checkstyle config.
         .filter(|name| !matches!(*name, "Checker" | "TreeWalker"))
-        .map(|name| LinterCheckStatus { name: name.to_string(), enabled: true })
+        .map(|name| LinterCheckStatus {
+            name: name.to_string(),
+            enabled: true,
+        })
         .collect()
 }
 
@@ -209,18 +271,37 @@ fn default_true() -> bool {
 /// carried through, since autoreview's own rule ids don't encode a
 /// detekt rule-set concept to match against either).
 fn parse_detekt_config(yaml: &str) -> Vec<LinterCheckStatus> {
-    let Ok(top): Result<std::collections::HashMap<String, std::collections::HashMap<String, DetektRuleConfig>>, _> = serde_yaml::from_str(yaml) else { return Vec::new() };
-    top.into_values().flat_map(|rules| rules.into_iter().map(|(name, cfg)| LinterCheckStatus { name, enabled: cfg.active })).collect()
+    let Ok(top): Result<
+        std::collections::HashMap<String, std::collections::HashMap<String, DetektRuleConfig>>,
+        _,
+    > = serde_yaml::from_str(yaml) else {
+        return Vec::new();
+    };
+    top.into_values()
+        .flat_map(|rules| {
+            rules.into_iter().map(|(name, cfg)| LinterCheckStatus {
+                name,
+                enabled: cfg.active,
+            })
+        })
+        .collect()
 }
 
 /// `(relative config path, tool label, parser)` — one entry per
 /// supported linter config file.
-type LinterConfigCandidate = (&'static str, &'static str, fn(&str) -> Vec<LinterCheckStatus>);
+type LinterConfigCandidate = (
+    &'static str,
+    &'static str,
+    fn(&str) -> Vec<LinterCheckStatus>,
+);
 
 /// Locates and parses whichever supported linter config files exist
 /// under `repo_root`, returning one `ConfigGapReport` per file found —
 /// a repo with no such files at all gets an empty `Vec`, not an error.
-pub fn compare_linter_configs_to_rule_catalog(repo_root: &Path, existing: &[ExistingRuleSummary]) -> Vec<ConfigGapReport> {
+pub fn compare_linter_configs_to_rule_catalog(
+    repo_root: &Path,
+    existing: &[ExistingRuleSummary],
+) -> Vec<ConfigGapReport> {
     let mut reports = Vec::new();
 
     let candidates: &[LinterConfigCandidate] = &[
@@ -229,7 +310,11 @@ pub fn compare_linter_configs_to_rule_catalog(repo_root: &Path, existing: &[Exis
         (".eslintrc.json", "eslint", |s| parse_eslintrc(s, false)),
         (".eslintrc.yml", "eslint", |s| parse_eslintrc(s, true)),
         (".eslintrc.yaml", "eslint", |s| parse_eslintrc(s, true)),
-        ("config/checkstyle/checkstyle.xml", "checkstyle", parse_checkstyle_config),
+        (
+            "config/checkstyle/checkstyle.xml",
+            "checkstyle",
+            parse_checkstyle_config,
+        ),
         ("checkstyle.xml", "checkstyle", parse_checkstyle_config),
         ("config/detekt/detekt.yml", "detekt", parse_detekt_config),
         ("detekt.yml", "detekt", parse_detekt_config),
@@ -237,7 +322,9 @@ pub fn compare_linter_configs_to_rule_catalog(repo_root: &Path, existing: &[Exis
 
     for (rel_path, tool, parse) in candidates {
         let config_path = repo_root.join(rel_path);
-        let Ok(contents) = std::fs::read_to_string(&config_path) else { continue };
+        let Ok(contents) = std::fs::read_to_string(&config_path) else {
+            continue;
+        };
         let checks = parse(&contents);
         if checks.is_empty() {
             continue;
@@ -252,38 +339,69 @@ mod tests {
     use super::*;
 
     fn rule(id: &str) -> ExistingRuleSummary {
-        ExistingRuleSummary { id: id.to_string(), category: "correctness".to_string(), message: String::new() }
+        ExistingRuleSummary {
+            id: id.to_string(),
+            category: "correctness".to_string(),
+            message: String::new(),
+        }
     }
 
     #[test]
     fn parses_a_real_golangci_v2_config() {
         let yaml = "version: \"2\"\nlinters:\n  enable:\n    - unused\n    - gocyclo\n  disable:\n    - errcheck\n";
         let checks = parse_golangci_config(yaml);
-        assert!(checks.contains(&LinterCheckStatus { name: "unused".to_string(), enabled: true }));
-        assert!(checks.contains(&LinterCheckStatus { name: "errcheck".to_string(), enabled: false }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "unused".to_string(),
+            enabled: true
+        }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "errcheck".to_string(),
+            enabled: false
+        }));
     }
 
     #[test]
     fn parses_eslint_bare_off_and_error_severities() {
         let json = r#"{"rules": {"no-unused-vars": "error", "eqeqeq": "off", "no-console": 0}}"#;
         let checks = parse_eslintrc(json, false);
-        assert!(checks.contains(&LinterCheckStatus { name: "no-unused-vars".to_string(), enabled: true }));
-        assert!(checks.contains(&LinterCheckStatus { name: "eqeqeq".to_string(), enabled: false }));
-        assert!(checks.contains(&LinterCheckStatus { name: "no-console".to_string(), enabled: false }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "no-unused-vars".to_string(),
+            enabled: true
+        }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "eqeqeq".to_string(),
+            enabled: false
+        }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "no-console".to_string(),
+            enabled: false
+        }));
     }
 
     #[test]
     fn parses_eslint_array_with_options_severity() {
         let json = r#"{"rules": {"quotes": ["error", "single"]}}"#;
         let checks = parse_eslintrc(json, false);
-        assert_eq!(checks, vec![LinterCheckStatus { name: "quotes".to_string(), enabled: true }]);
+        assert_eq!(
+            checks,
+            vec![LinterCheckStatus {
+                name: "quotes".to_string(),
+                enabled: true
+            }]
+        );
     }
 
     #[test]
     fn parses_eslintrc_yaml_form() {
         let yaml = "rules:\n  no-var: error\n";
         let checks = parse_eslintrc(yaml, true);
-        assert_eq!(checks, vec![LinterCheckStatus { name: "no-var".to_string(), enabled: true }]);
+        assert_eq!(
+            checks,
+            vec![LinterCheckStatus {
+                name: "no-var".to_string(),
+                enabled: true
+            }]
+        );
     }
 
     #[test]
@@ -301,41 +419,79 @@ mod tests {
         assert!(names.contains(&"EmptyBlock"), "got: {names:?}");
         assert!(!names.contains(&"Checker"), "got: {names:?}");
         assert!(!names.contains(&"TreeWalker"), "got: {names:?}");
-        assert!(checks.iter().all(|c| c.enabled), "every checkstyle module is treated as enabled");
+        assert!(
+            checks.iter().all(|c| c.enabled),
+            "every checkstyle module is treated as enabled"
+        );
     }
 
     #[test]
     fn parses_detekt_nested_ruleset_config() {
-        let yaml = "style:\n  MagicNumber:\n    active: false\n  ForbiddenComment:\n    active: true\n";
+        let yaml =
+            "style:\n  MagicNumber:\n    active: false\n  ForbiddenComment:\n    active: true\n";
         let checks = parse_detekt_config(yaml);
-        assert!(checks.contains(&LinterCheckStatus { name: "MagicNumber".to_string(), enabled: false }));
-        assert!(checks.contains(&LinterCheckStatus { name: "ForbiddenComment".to_string(), enabled: true }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "MagicNumber".to_string(),
+            enabled: false
+        }));
+        assert!(checks.contains(&LinterCheckStatus {
+            name: "ForbiddenComment".to_string(),
+            enabled: true
+        }));
     }
 
     #[test]
     fn detekt_check_defaults_to_active_when_the_field_is_absent() {
         let yaml = "style:\n  MagicNumber: {}\n";
         let checks = parse_detekt_config(yaml);
-        assert_eq!(checks, vec![LinterCheckStatus { name: "MagicNumber".to_string(), enabled: true }]);
+        assert_eq!(
+            checks,
+            vec![LinterCheckStatus {
+                name: "MagicNumber".to_string(),
+                enabled: true
+            }]
+        );
     }
 
     #[test]
     fn build_report_surfaces_a_disabled_check_matching_an_existing_rule() {
-        let checks = vec![LinterCheckStatus { name: "weak-random-for-tokens".to_string(), enabled: false }];
+        let checks = vec![LinterCheckStatus {
+            name: "weak-random-for-tokens".to_string(),
+            enabled: false,
+        }];
         let existing = vec![rule("go-weak-random-for-tokens")];
-        let report = build_report("golangci-lint", Path::new(".golangci.yml"), &checks, &existing);
+        let report = build_report(
+            "golangci-lint",
+            Path::new(".golangci.yml"),
+            &checks,
+            &existing,
+        );
         assert_eq!(report.disabled_matches.len(), 1, "got: {report:#?}");
-        assert_eq!(report.disabled_matches[0].autoreview_rule_id, "go-weak-random-for-tokens");
+        assert_eq!(
+            report.disabled_matches[0].autoreview_rule_id,
+            "go-weak-random-for-tokens"
+        );
         assert!(report.uncovered_checks.is_empty());
     }
 
     #[test]
     fn build_report_surfaces_an_enabled_check_with_no_match_as_uncovered() {
-        let checks = vec![LinterCheckStatus { name: "completely-unrelated-xyz".to_string(), enabled: true }];
+        let checks = vec![LinterCheckStatus {
+            name: "completely-unrelated-xyz".to_string(),
+            enabled: true,
+        }];
         let existing = vec![rule("go-weak-random-for-tokens")];
-        let report = build_report("golangci-lint", Path::new(".golangci.yml"), &checks, &existing);
+        let report = build_report(
+            "golangci-lint",
+            Path::new(".golangci.yml"),
+            &checks,
+            &existing,
+        );
         assert!(report.disabled_matches.is_empty());
-        assert_eq!(report.uncovered_checks, vec!["completely-unrelated-xyz".to_string()]);
+        assert_eq!(
+            report.uncovered_checks,
+            vec!["completely-unrelated-xyz".to_string()]
+        );
     }
 
     #[test]
@@ -347,7 +503,11 @@ mod tests {
     #[test]
     fn compare_linter_configs_finds_and_reports_a_real_golangci_config() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(".golangci.yml"), "version: \"2\"\nlinters:\n  disable:\n    - weak-random-for-tokens\n").unwrap();
+        std::fs::write(
+            dir.path().join(".golangci.yml"),
+            "version: \"2\"\nlinters:\n  disable:\n    - weak-random-for-tokens\n",
+        )
+        .unwrap();
         let existing = vec![rule("go-weak-random-for-tokens")];
         let reports = compare_linter_configs_to_rule_catalog(dir.path(), &existing);
         assert_eq!(reports.len(), 1, "got: {reports:#?}");

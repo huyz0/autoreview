@@ -53,7 +53,10 @@ fn apply(facts: &ActiveLoopVars, stmt: &Stmt) -> ActiveLoopVars {
         // address-of case (it gives `item` a fresh per-iteration binding
         // before `&item` is taken). Remove it from the active set so a
         // subsequent `&item` in the same scope isn't flagged.
-        Stmt::Assign { lhs, rhs: RhsShape::Var(rhs) } if lhs == rhs && facts.0.contains(lhs) => {
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Var(rhs),
+        } if lhs == rhs && facts.0.contains(lhs) => {
             let mut out = facts.0.clone();
             out.remove(lhs);
             ActiveLoopVars(out)
@@ -63,7 +66,14 @@ fn apply(facts: &ActiveLoopVars, stmt: &Stmt) -> ActiveLoopVars {
 }
 
 fn solve_active_vars(cfg: &Cfg<Stmt>) -> Vec<ActiveLoopVars> {
-    solver::solve(cfg, |_id, node: &CfgNode<Stmt>, in_fact: &ActiveLoopVars| node.stmts.iter().fold(in_fact.clone(), |facts, stmt| apply(&facts, stmt)))
+    solver::solve(
+        cfg,
+        |_id, node: &CfgNode<Stmt>, in_fact: &ActiveLoopVars| {
+            node.stmts
+                .iter()
+                .fold(in_fact.clone(), |facts, stmt| apply(&facts, stmt))
+        },
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,11 +91,18 @@ pub fn check_capture(cfg: &Cfg<Stmt>) -> Vec<LoopVarCaptureHit> {
     let mut hits = Vec::new();
     for (node_id, node) in cfg.nodes.iter().enumerate() {
         let preds = cfg.predecessors(node_id);
-        let mut facts = preds.iter().fold(ActiveLoopVars::bottom(), |acc, &p| acc.join(&out_facts[p]));
+        let mut facts = preds
+            .iter()
+            .fold(ActiveLoopVars::bottom(), |acc, &p| acc.join(&out_facts[p]));
         for stmt in &node.stmts {
             if let Stmt::ClosureCapture { captured, kind } = stmt {
                 if let Some(var) = captured.iter().find(|v| facts.0.contains(*v)) {
-                    hits.push(LoopVarCaptureHit { var: var.clone(), kind: *kind, node: node_id, source_line: node.source_line });
+                    hits.push(LoopVarCaptureHit {
+                        var: var.clone(),
+                        kind: *kind,
+                        node: node_id,
+                        source_line: node.source_line,
+                    });
                 }
             }
             facts = apply(&facts, stmt);
@@ -110,15 +127,28 @@ pub fn check_address(cfg: &Cfg<Stmt>) -> Vec<LoopVarAddressHit> {
     let mut hits = Vec::new();
     for (node_id, node) in cfg.nodes.iter().enumerate() {
         let preds = cfg.predecessors(node_id);
-        let mut facts = preds.iter().fold(ActiveLoopVars::bottom(), |acc, &p| acc.join(&out_facts[p]));
+        let mut facts = preds
+            .iter()
+            .fold(ActiveLoopVars::bottom(), |acc, &p| acc.join(&out_facts[p]));
         for stmt in &node.stmts {
             let found = match stmt {
-                Stmt::Assign { rhs: RhsShape::AddressOf { of }, .. } if facts.0.contains(of) => Some(of.clone()),
-                Stmt::Call { args, .. } => args.iter().find_map(|a| a.strip_prefix('&').filter(|v| facts.0.contains(*v)).map(|v| v.to_string())),
+                Stmt::Assign {
+                    rhs: RhsShape::AddressOf { of },
+                    ..
+                } if facts.0.contains(of) => Some(of.clone()),
+                Stmt::Call { args, .. } => args.iter().find_map(|a| {
+                    a.strip_prefix('&')
+                        .filter(|v| facts.0.contains(*v))
+                        .map(|v| v.to_string())
+                }),
                 _ => None,
             };
             if let Some(var) = found {
-                hits.push(LoopVarAddressHit { var, node: node_id, source_line: node.source_line });
+                hits.push(LoopVarAddressHit {
+                    var,
+                    node: node_id,
+                    source_line: node.source_line,
+                });
             }
             facts = apply(&facts, stmt);
         }
@@ -132,11 +162,15 @@ mod tests {
     use crate::lower::go::lower_function;
 
     fn lower(source: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
-        let fn_node = root.named_children(&mut cursor).find(|n| n.kind() == "function_declaration").expect("no function_declaration found");
+        let fn_node = root
+            .named_children(&mut cursor)
+            .find(|n| n.kind() == "function_declaration")
+            .expect("no function_declaration found");
         lower_function(source.as_bytes(), fn_node)
     }
 
@@ -163,7 +197,8 @@ mod tests {
 
     #[test]
     fn does_not_flag_a_closure_outside_any_loop() {
-        let cfg = lower("package p\nfunc f() {\n\tx := 1\n\tgo func() {\n\t\tprintln(x)\n\t}()\n}\n");
+        let cfg =
+            lower("package p\nfunc f() {\n\tx := 1\n\tgo func() {\n\t\tprintln(x)\n\t}()\n}\n");
         assert!(check_capture(&cfg).is_empty());
     }
 
@@ -202,6 +237,10 @@ mod tests {
     #[test]
     fn does_not_flag_a_shadowed_address_of_a_loop_variable() {
         let cfg = lower("package p\nfunc f(items []string) []*string {\n\tvar out []*string\n\tfor _, item := range items {\n\t\titem := item\n\t\tout = append(out, &item)\n\t}\n\treturn out\n}\n");
-        assert!(check_address(&cfg).is_empty(), "got: {:#?}", check_address(&cfg));
+        assert!(
+            check_address(&cfg).is_empty(),
+            "got: {:#?}",
+            check_address(&cfg)
+        );
     }
 }

@@ -4,7 +4,8 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::Rule;
-use super::{children, class_members, containing, descendants, Java};
+use super::bindings::{declared_field, visible_declaration};
+use super::{children, descendants, Java};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "java-executor-shutdown-hook-without-await",
@@ -163,85 +164,6 @@ fn receiver_identity<'t>(java: &Java<'t>, receiver: Node<'t>) -> Option<usize> {
         _ => None,
     }?;
     executor_type(java, declaration).then_some(declaration.0.start_byte())
-}
-
-fn visible_declaration<'t>(
-    java: &Java<'t>,
-    receiver: Node<'t>,
-    name: &str,
-) -> Option<(Node<'t>, Node<'t>)> {
-    let callable = std::iter::successors(receiver.parent(), |node| node.parent()).find(|node| {
-        matches!(
-            node.kind(),
-            "method_declaration" | "constructor_declaration" | "static_initializer"
-        )
-    });
-    let locals = callable
-        .into_iter()
-        .flat_map(descendants)
-        .filter(|node| {
-            matches!(
-                node.kind(),
-                "local_variable_declaration" | "formal_parameter"
-            )
-        })
-        .filter_map(|declaration| local_binding(java, receiver, declaration, name))
-        .max_by_key(|(binding, _)| binding.start_byte());
-    locals.or_else(|| declared_field(java, receiver, name))
-}
-
-fn local_binding<'t>(
-    java: &Java<'t>,
-    receiver: Node<'t>,
-    declaration: Node<'t>,
-    name: &str,
-) -> Option<(Node<'t>, Node<'t>)> {
-    if declaration.start_byte() > receiver.start_byte() {
-        return None;
-    }
-    let scope = std::iter::successors(declaration.parent(), |node| node.parent()).find(|node| {
-        matches!(
-            node.kind(),
-            "block"
-                | "method_declaration"
-                | "constructor_declaration"
-                | "lambda_expression"
-                | "for_statement"
-                | "catch_clause"
-        )
-    })?;
-    if !(scope.start_byte() <= receiver.start_byte() && receiver.end_byte() <= scope.end_byte()) {
-        return None;
-    }
-    declared_variable(java, declaration, name)
-}
-
-fn declared_field<'t>(
-    java: &Java<'t>,
-    receiver: Node<'t>,
-    name: &str,
-) -> Option<(Node<'t>, Node<'t>)> {
-    let class = containing(receiver, "class_declaration")?;
-    class_members(class)
-        .filter(|field| field.kind() == "field_declaration")
-        .find_map(|field| declared_variable(java, field, name))
-}
-
-fn declared_variable<'t>(
-    java: &Java<'t>,
-    declaration: Node<'t>,
-    name: &str,
-) -> Option<(Node<'t>, Node<'t>)> {
-    let key = if declaration.kind() == "formal_parameter" {
-        declaration
-            .child_by_field_name("name")
-            .filter(|node| java.text(*node) == name)
-    } else {
-        children(declaration).find(|node| {
-            node.kind() == "variable_declarator" && java.field(*node, "name") == Some(name)
-        })
-    }?;
-    Some((key, declaration.child_by_field_name("type")?))
 }
 
 fn executor_type(java: &Java<'_>, (declaration, ty): (Node<'_>, Node<'_>)) -> bool {

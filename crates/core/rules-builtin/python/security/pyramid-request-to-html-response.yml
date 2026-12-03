@@ -1,0 +1,22 @@
+id: python-pyramid-request-to-html-response
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Pyramid request value reaches an HTML response body. Use context-appropriate escaping or return the content as data.
+note: Use an autoescaping HTML renderer. For non-HTML output, set an explicit media type such as text/plain or application/json.
+metadata:
+  cwe: ["CWE-79"]
+  subcategory: ["output.html"]
+  references:
+    - https://docs.pylonsproject.org/projects/pyramid/en/latest/api/response.html
+    - https://docs.pylonsproject.org/projects/pyramid/en/latest/narr/views.html
+sources:
+  - parameter: pyramid-request
+sinks:
+  - callRegex: '^(pyramid\.(request|response)\.Response|webob(\.response)?\.Response)$'
+    argPositions: [0]
+    argKeywords: [body]
+    argumentShape: unbound
+  - call: pyramid.request.response.html_body
+    argPositions: [0]

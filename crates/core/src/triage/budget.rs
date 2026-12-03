@@ -13,7 +13,11 @@
 /// a cost ceiling can't be honestly enforced against a number nothing has
 /// measured, so quiet non-enforcement beats a false "over budget" stop
 /// from a stale `0.0`.
-pub fn should_stop_for_budget(total_usd_spent: f64, any_usd_reported: bool, max_usd: Option<f64>) -> bool {
+pub fn should_stop_for_budget(
+    total_usd_spent: f64,
+    any_usd_reported: bool,
+    max_usd: Option<f64>,
+) -> bool {
     match max_usd {
         Some(max_usd) => any_usd_reported && total_usd_spent >= max_usd,
         None => false,
@@ -41,6 +45,9 @@ mod tests {
 
     #[test]
     fn fails_open_when_no_backend_has_reported_a_real_cost_yet() {
-        assert!(!should_stop_for_budget(0.0, false, Some(1.0)), "unmeasured cost can't be honestly compared to a ceiling");
+        assert!(
+            !should_stop_for_budget(0.0, false, Some(1.0)),
+            "unmeasured cost can't be honestly compared to a ceiling"
+        );
     }
 }

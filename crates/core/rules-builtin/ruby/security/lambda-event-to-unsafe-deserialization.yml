@@ -1,0 +1,22 @@
+id: ruby-lambda-event-to-unsafe-deserialization
+language: Ruby
+kind: taint
+category: security
+severity: error
+message: A value from the configured AWS Lambda event reaches the serialized data argument of {sink_call}. Decode a data-only format and validate the resulting fields.
+note: >-
+  For untrusted input, use JSON parsing or Psych.safe_load with a restrictive
+  type list, then validate the decoded data. Reserve Marshal and unsafe YAML
+  loading for data produced and controlled by a trusted process.
+metadata:
+  cwe: [CWE-502]
+  subcategory: [deserialization.unsafe]
+  references:
+    - https://docs.ruby-lang.org/en/master/Marshal.html
+    - https://docs.ruby-lang.org/en/master/Psych.html
+    - https://docs.aws.amazon.com/lambda/latest/dg/ruby-handler.html
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - callRegex: '^(Marshal\.(load|restore)|(Psych|YAML)\.unsafe_load)$'
+    argPositions: [0]

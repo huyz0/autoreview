@@ -88,12 +88,11 @@ whether a pattern is real, which `autoreview rules mine --from-*` cannot.
      checks the manifest, every rule's required fields for its declared
      `kind`, and catches duplicate ids within the pack. Fix everything it
      reports; it will not register something malformed.
-   - Candidate: there's no standalone validate command for a single
-     candidate — `autoreview rules bench <clusterId>` implicitly requires
-     the rule to parse. For a bench self-test to run for real (not report
-     "skipped — no fixtures"), add fixture files: at least one match under
-     `.autoreview/rules/candidates/<id>/tests/positive/`, at least one
-     clean file under `.../tests/negative/`, in the rule's language.
+   - Candidate: run `autoreview rules bench <clusterId>`. Prefer a
+     `tests/expectations.yaml` mapping fixture paths to expected finding
+     lines. Put a violation and a nearby clean case in one file so the
+     bench can catch an overbroad match. Existing candidates can use
+     `tests/positive/` and `tests/negative/` for file-level checks.
 
 6. **Put it to work.**
    - Rule pack: `autoreview rules packs add <path>` registers it in

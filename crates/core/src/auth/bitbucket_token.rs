@@ -34,7 +34,10 @@ pub struct BitbucketUser {
 fn run_curl(curl_binary: &str, args: &[&str]) -> anyhow::Result<(u32, String)> {
     let output = Command::new(curl_binary).args(args).output()?;
     if !output.status.success() {
-        anyhow::bail!("curl failed to run: {}", String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "curl failed to run: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     // The last line is the status code, appended by `-w '\n%{http_code}'`
@@ -58,20 +61,41 @@ pub(crate) fn parse_bitbucket_user(body: &str) -> anyhow::Result<BitbucketUser> 
 /// `agents::embedding` (which have their own, looser bounds): this is one
 /// small API round-trip, not model inference, so it has no business
 /// taking longer.
-pub fn verify_bitbucket_token(email: &str, api_token: &str, curl_binary: &str) -> anyhow::Result<BitbucketUser> {
-    let auth_config = super::curl_config::CurlAuthConfig::basic(email, api_token).map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?;
+pub fn verify_bitbucket_token(
+    email: &str,
+    api_token: &str,
+    curl_binary: &str,
+) -> anyhow::Result<BitbucketUser> {
+    let auth_config = super::curl_config::CurlAuthConfig::basic(email, api_token)
+        .map_err(|err| anyhow::anyhow!("failed to stage curl credentials: {err}"))?;
     let config_path = auth_config.path().display().to_string();
-    let (status, body) = run_curl(curl_binary, &["-sS", "--config", &config_path, "-w", "\n%{http_code}", "--max-time", "15", "https://api.bitbucket.org/2.0/user"])
-        .map_err(|err| anyhow::anyhow!("failed to reach Bitbucket ({curl_binary} error): {err}"))?;
+    let (status, body) = run_curl(
+        curl_binary,
+        &[
+            "-sS",
+            "--config",
+            &config_path,
+            "-w",
+            "\n%{http_code}",
+            "--max-time",
+            "15",
+            "https://api.bitbucket.org/2.0/user",
+        ],
+    )
+    .map_err(|err| anyhow::anyhow!("failed to reach Bitbucket ({curl_binary} error): {err}"))?;
 
     if status == 401 || status == 403 {
         anyhow::bail!("Bitbucket rejected this email/API token combination (HTTP {status}) — check the token was created for {email} and hasn't expired");
     }
     if status != 200 {
-        anyhow::bail!("Bitbucket returned an unexpected status (HTTP {status}) while verifying the token");
+        anyhow::bail!(
+            "Bitbucket returned an unexpected status (HTTP {status}) while verifying the token"
+        );
     }
 
-    parse_bitbucket_user(&body).map_err(|err| anyhow::anyhow!("Bitbucket's response didn't look like the expected user shape: {err}"))
+    parse_bitbucket_user(&body).map_err(|err| {
+        anyhow::anyhow!("Bitbucket's response didn't look like the expected user shape: {err}")
+    })
 }
 
 #[cfg(test)]
@@ -88,8 +112,13 @@ mod tests {
 
     #[test]
     fn errors_clearly_on_a_response_missing_expected_fields() {
-        let err = parse_bitbucket_user(r#"{"error":{"message":"Invalid credentials"}}"#).unwrap_err();
-        assert!(err.to_string().to_lowercase().contains("missing field") || err.to_string().contains("account_id"), "got: {err}");
+        let err =
+            parse_bitbucket_user(r#"{"error":{"message":"Invalid credentials"}}"#).unwrap_err();
+        assert!(
+            err.to_string().to_lowercase().contains("missing field")
+                || err.to_string().contains("account_id"),
+            "got: {err}"
+        );
     }
 
     #[test]
@@ -105,9 +134,20 @@ mod tests {
     /// time.
     #[test]
     fn the_configured_curl_binary_is_actually_invoked() {
-        let err = verify_bitbucket_token("fake@example.com", "irrelevant", "definitely-not-a-real-binary-xyz").unwrap_err();
-        assert!(err.to_string().contains("failed to reach Bitbucket"), "got: {err}");
-        assert!(err.to_string().contains("definitely-not-a-real-binary-xyz"), "got: {err}");
+        let err = verify_bitbucket_token(
+            "fake@example.com",
+            "irrelevant",
+            "definitely-not-a-real-binary-xyz",
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("failed to reach Bitbucket"),
+            "got: {err}"
+        );
+        assert!(
+            err.to_string().contains("definitely-not-a-real-binary-xyz"),
+            "got: {err}"
+        );
     }
 
     #[test]

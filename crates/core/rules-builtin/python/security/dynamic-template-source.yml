@@ -1,0 +1,32 @@
+id: python-dynamic-template-source
+language: Python
+category: security
+severity: warning
+kind: taint
+message: A request value or a dynamically constructed string reaches the template source in {sink_call}. Use a fixed template and pass values separately as context.
+note: >-
+  Keep template directives in a fixed string or a template file. Pass request
+  values as named render arguments. HTML escaping protects an output context
+  and leaves template syntax meaningful when applied to the source.
+metadata:
+  cwe: ["CWE-1336"]
+  subcategory: ["injection.template"]
+  references:
+    - https://flask.palletsprojects.com/en/stable/api/#flask.render_template_string
+    - https://jinja.palletsprojects.com/en/stable/api/#jinja2.Environment.from_string
+sources:
+  - parameter: flask-route
+  - parameter: aws-lambda-event
+  - read: python.string.dynamic
+  - callRegex: '^flask\.request\.(get_data|get_json|args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get)$'
+  - readRegex: '^flask\.request\.(args|form|values|cookies|headers|view_args|json|data|query_string|path|full_path|url)$'
+sinks:
+  - callRegex: '^flask\.(templating\.)?(render_template_string|stream_template_string)$'
+    argPositions: [0]
+    argKeywords: [source]
+  - callRegex: '^flask\.(app|current_app)\.jinja_env\.from_string$'
+    argPositions: [0]
+    argKeywords: [source]
+  - callRegex: '^jinja2\.(Template|environment\.(Template|from_string))$'
+    argPositions: [0]
+    argKeywords: [source]

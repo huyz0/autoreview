@@ -17,18 +17,61 @@ pub(super) struct File {
 }
 
 pub(super) fn package_alias<'a>(file: &'a File, path: &str, default: &'a str) -> Option<&'a str> {
+    import_alias(file.root(), &file.source, path, default)
+}
+
+pub(super) fn package_dot_import(file: &File, path: &str) -> bool {
     descendants(file.root())
         .filter(|node| node.kind() == "import_spec")
+        .any(|node| {
+            node.child_by_field_name("name")
+                .is_some_and(|name| text(name, &file.source) == ".")
+                && node.child_by_field_name("path").is_some_and(|import| {
+                    text(import, &file.source).trim_matches(['"', '`']) == path
+                })
+        })
+}
+
+pub(super) fn import_alias<'a>(
+    root: Node<'_>,
+    source: &'a str,
+    path: &str,
+    default: &'a str,
+) -> Option<&'a str> {
+    descendants(root)
+        .filter(|node| node.kind() == "import_spec")
         .find_map(|import| {
-            let value = text(import.child_by_field_name("path")?, &file.source);
+            let value = text(import.child_by_field_name("path")?, source);
             if value.trim_matches(['"', '`']) != path {
                 return None;
             }
             let alias = import
                 .child_by_field_name("name")
-                .map_or(default, |name| text(name, &file.source));
+                .map_or(default, |name| text(name, source));
             (!matches!(alias, "." | "_")).then_some(alias)
         })
+}
+
+pub(super) fn unsigned_integer(mut node: Node<'_>, source: &str) -> Option<u64> {
+    while node.kind() == "parenthesized_expression" {
+        node = children(node).find(|part| part.kind() != "comment")?;
+    }
+    if node.kind() != "int_literal" {
+        return None;
+    }
+    let digits = text(node, source).replace('_', "").to_ascii_lowercase();
+    let (digits, radix) = if let Some(hex) = digits.strip_prefix("0x") {
+        (hex, 16)
+    } else if let Some(octal) = digits.strip_prefix("0o") {
+        (octal, 8)
+    } else if let Some(binary) = digits.strip_prefix("0b") {
+        (binary, 2)
+    } else if digits.len() > 1 && digits.starts_with('0') {
+        (digits.as_str(), 8)
+    } else {
+        (digits.as_str(), 10)
+    };
+    u64::from_str_radix(digits, radix).ok()
 }
 
 pub(super) fn load(root: &Path, directory: &Path) -> Vec<File> {
@@ -315,11 +358,65 @@ fn acquisition<'tree, 'src>(
         .then_some((binding, Some(name)))
 }
 
+pub(super) fn declaration_names(node: Node<'_>) -> Vec<Node<'_>> {
+    descendants(node)
+        .filter(|node| {
+            matches!(
+                node.kind(),
+                "var_spec"
+                    | "const_spec"
+                    | "type_spec"
+                    | "type_alias"
+                    | "type_parameter_declaration"
+            )
+        })
+        .flat_map(|node| {
+            let mut cursor = node.walk();
+            node.children_by_field_name("name", &mut cursor)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+pub(super) fn package_declares_nil(file: &File) -> bool {
+    package_declares(file, "nil")
+}
+
+pub(super) fn package_declares(file: &File, target: &str) -> bool {
+    children(file.root()).any(|item| match item.kind() {
+        "var_declaration" | "const_declaration" | "type_declaration" => declaration_names(item)
+            .iter()
+            .any(|name| text(*name, &file.source) == target),
+        "function_declaration" => item
+            .child_by_field_name("name")
+            .is_some_and(|name| text(name, &file.source) == target),
+        _ => false,
+    })
+}
+
+pub(super) fn item_declares_nil(item: Node<'_>, source: &str) -> bool {
+    local_names(item, source).contains("nil")
+        || declaration_names(item)
+            .iter()
+            .any(|name| text(*name, source) == "nil")
+        || descendants(item)
+            .filter(|node| matches!(node.kind(), "short_var_declaration" | "range_clause"))
+            .filter_map(|node| node.child_by_field_name("left"))
+            .any(|left| children(left).any(|binding| text(binding, source) == "nil"))
+}
+
 pub(super) fn local_names<'src>(function: Node<'_>, source: &'src str) -> HashSet<&'src str> {
     descendants(function)
         .flat_map(|node| {
             match node.kind() {
                 "short_var_declaration" | "range_clause" => node.child_by_field_name("left"),
+                "receive_statement"
+                    if node
+                        .children(&mut node.walk())
+                        .any(|token| token.kind() == ":=") =>
+                {
+                    node.child_by_field_name("left")
+                }
                 "type_switch_statement" => node.child_by_field_name("alias"),
                 "parameter_declaration"
                 | "variadic_parameter_declaration"

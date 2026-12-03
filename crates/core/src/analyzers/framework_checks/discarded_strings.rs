@@ -1,8 +1,8 @@
 mod bindings;
 
-use std::path::Path;
-
-use autoreview_langsupport::Language::{self, Go, Java, JavaScript, Kotlin, Rust, Tsx, TypeScript};
+use autoreview_langsupport::Language::{
+    self, Go, Java, JavaScript, Kotlin, Python, Rust, Tsx, TypeScript,
+};
 use tree_sitter::Node;
 
 use super::{children, descendants, location, text, web::field_text, AgentFinding, Rule};
@@ -26,11 +26,12 @@ pub(super) const RULES: &[Rule] = &[
     Rule { id: "rust-discarded-string-transformation", reference: "https://doc.rust-lang.org/std/primitive.str.html", ..BASE },
 ];
 
-pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
-    super::run_sources(root, paths, |_| true, inspect)
-}
-
-fn inspect(path: &str, source: &str, root: Node<'_>, language: Language) -> Vec<AgentFinding> {
+pub(super) fn inspect(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    language: Language,
+) -> Vec<AgentFinding> {
     let analyzer = bindings::Strings::new(language, root, source);
     let rule = &RULES[match language {
         Go => 0,
@@ -39,6 +40,15 @@ fn inspect(path: &str, source: &str, root: Node<'_>, language: Language) -> Vec<
         JavaScript => 3,
         TypeScript | Tsx => 4,
         Rust => 5,
+        Python
+        | Language::Ruby
+        | Language::Php
+        | Language::CSharp
+        | Language::C
+        | Language::Elixir
+        | Language::Solidity
+        | Language::Ocaml
+        | Language::OcamlInterface => return Vec::new(),
     }];
     descendants(root)
         .filter(|node| discarded(*node, language))

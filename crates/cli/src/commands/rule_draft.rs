@@ -243,11 +243,12 @@ fn prepare(yaml: &str, finding: &Finding, language: Language) -> anyhow::Result<
         "rule '{id}' is already built in"
     );
     let rule: Value = serde_yaml::from_str(yaml)?;
-    let expected_language = if language == Language::Tsx && matches!(kind.as_str(), "taint" | "call-sequence") {
-        Language::TypeScript
-    } else {
-        language
-    };
+    let expected_language =
+        if language == Language::Tsx && matches!(kind.as_str(), "taint" | "call-sequence") {
+            Language::TypeScript
+        } else {
+            language
+        };
     ensure!(
         string_field(&rule, "language")? == format!("{expected_language:?}"),
         "proposal language does not match the finding"

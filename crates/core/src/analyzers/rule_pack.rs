@@ -16,7 +16,10 @@ pub(crate) const TSX_EXPORT_PREFIX: &str = "__autoreview_tsx__";
 pub(crate) fn write_rule_file(dest_path: &Path, contents: &str) -> anyhow::Result<()> {
     let mut rule: serde_yaml::Mapping = serde_yaml::from_str(contents)?;
     let language = serde_yaml::Value::String("language".to_owned());
-    let typescript_only = rule.remove("typescriptOnly").and_then(|value| value.as_bool()).unwrap_or(false);
+    let typescript_only = rule
+        .remove("typescriptOnly")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
     for key in ["category", "semantic", "kind"] {
         rule.remove(serde_yaml::Value::String(key.to_string()));
     }
@@ -24,8 +27,12 @@ pub(crate) fn write_rule_file(dest_path: &Path, contents: &str) -> anyhow::Resul
         std::fs::create_dir_all(parent)?;
     }
     let mut yaml = serde_yaml::to_string(&rule)?;
-    if !typescript_only && rule.get(&language).and_then(serde_yaml::Value::as_str) == Some("TypeScript") {
-        let id = rule.get("id").and_then(serde_yaml::Value::as_str)
+    if !typescript_only
+        && rule.get(&language).and_then(serde_yaml::Value::as_str) == Some("TypeScript")
+    {
+        let id = rule
+            .get("id")
+            .and_then(serde_yaml::Value::as_str)
             .ok_or_else(|| anyhow::anyhow!("TypeScript pattern rule requires an id"))?;
         let variant_id = serde_yaml::Value::String(format!("{TSX_EXPORT_PREFIX}{id}"));
         rule.insert("id".into(), variant_id);
@@ -43,7 +50,11 @@ pub(crate) fn write_rule_file(dest_path: &Path, contents: &str) -> anyhow::Resul
 /// PATH — the caller's graceful-degradation signal, matching both
 /// `run_ast_grep` and `run_shadow_rules`'s existing contract of returning
 /// an empty finding list (not an error) in that case.
-pub(crate) fn run_ast_grep_scan(temp_dir: &Path, repo_root: &Path, relevant: &[&str]) -> anyhow::Result<Option<Vec<serde_json::Value>>> {
+pub(crate) fn run_ast_grep_scan(
+    temp_dir: &Path,
+    repo_root: &Path,
+    relevant: &[&str],
+) -> anyhow::Result<Option<Vec<serde_json::Value>>> {
     // sgconfig.yml must live outside `rules/` — ruleDirs scans every YAML
     // file in that directory recursively, so a config file placed inside it
     // gets misinterpreted as a rule file too.
@@ -59,7 +70,9 @@ pub(crate) fn run_ast_grep_scan(temp_dir: &Path, repo_root: &Path, relevant: &[&
     for path in relevant {
         let path_size = path.len() + 3;
         if size + path_size > PATH_BUDGET && !batch.is_empty() {
-            let Some(found) = scan_batch(&sgconfig_path, repo_root, &batch)? else { return Ok(None) };
+            let Some(found) = scan_batch(&sgconfig_path, repo_root, &batch)? else {
+                return Ok(None);
+            };
             matches.extend(found);
             batch.clear();
             size = 0;
@@ -68,14 +81,29 @@ pub(crate) fn run_ast_grep_scan(temp_dir: &Path, repo_root: &Path, relevant: &[&
         size += path_size;
     }
     if !batch.is_empty() {
-        let Some(found) = scan_batch(&sgconfig_path, repo_root, &batch)? else { return Ok(None) };
+        let Some(found) = scan_batch(&sgconfig_path, repo_root, &batch)? else {
+            return Ok(None);
+        };
         matches.extend(found);
     }
     Ok(Some(matches))
 }
 
-fn scan_batch(sgconfig_path: &Path, repo_root: &Path, relevant: &[&str]) -> anyhow::Result<Option<Vec<serde_json::Value>>> {
-    let output = match Command::new("ast-grep").arg("scan").arg("--config").arg(sgconfig_path).arg("--json").arg("--").args(relevant).current_dir(repo_root).output() {
+fn scan_batch(
+    sgconfig_path: &Path,
+    repo_root: &Path,
+    relevant: &[&str],
+) -> anyhow::Result<Option<Vec<serde_json::Value>>> {
+    let output = match Command::new("ast-grep")
+        .arg("scan")
+        .arg("--config")
+        .arg(sgconfig_path)
+        .arg("--json")
+        .arg("--")
+        .args(relevant)
+        .current_dir(repo_root)
+        .output()
+    {
         Ok(output) => output,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(err.into()),
@@ -90,7 +118,10 @@ fn scan_batch(sgconfig_path: &Path, repo_root: &Path, relevant: &[&str]) -> anyh
             restore_pattern_rule_ids(&mut matches);
             Ok(Some(matches))
         }
-        Err(err) => anyhow::bail!("ast-grep produced unparsable output: {err}. stderr: {}", String::from_utf8_lossy(&output.stderr)),
+        Err(err) => anyhow::bail!(
+            "ast-grep produced unparsable output: {err}. stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ),
     }
 }
 
@@ -99,7 +130,11 @@ fn restore_pattern_rule_ids(matches: &mut [serde_json::Value]) {
         if hit.get("language").and_then(serde_json::Value::as_str) != Some("Tsx") {
             continue;
         }
-        if let Some(id) = hit.get("ruleId").and_then(serde_json::Value::as_str).and_then(|id| id.strip_prefix(TSX_EXPORT_PREFIX)) {
+        if let Some(id) = hit
+            .get("ruleId")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|id| id.strip_prefix(TSX_EXPORT_PREFIX))
+        {
             hit["ruleId"] = serde_json::Value::String(id.to_owned());
         }
     }

@@ -4,7 +4,9 @@ use autoreview_core::run_framework_checks;
 fn database_sql_follows_live_transactions_and_receiver_aliases() {
     let repo = tempfile::tempdir().unwrap();
     let path = "orders.go";
-    std::fs::write(repo.path().join(path), r#"
+    std::fs::write(
+        repo.path().join(path),
+        r#"
 package main
 import sq "database/sql"
 
@@ -56,14 +58,25 @@ func switched(db, other *sq.DB, yes bool) {
     }
     db.Exec("after")
 }
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     let findings = run_framework_checks(repo.path(), &[path.into()]);
     assert_eq!(findings.len(), 1, "{findings:#?}");
-    assert_eq!(findings[0].source.rule_id.as_deref(), Some("go-sql-db-write-during-transaction"));
+    assert_eq!(
+        findings[0].source.rule_id.as_deref(),
+        Some("go-sql-db-write-during-transaction")
+    );
     assert_eq!(findings[0].location.snippet, "primary.Exec(\"outside\")");
-    assert_eq!(findings[0].related_locations.as_ref().unwrap()[0].snippet, "primary.Begin()");
+    assert_eq!(
+        findings[0].related_locations.as_ref().unwrap()[0].snippet,
+        "primary.Begin()"
+    );
     assert_eq!(
         findings[0].meta.as_ref().unwrap()["subcategory"],
-        serde_json::json!(["persistence.transaction-boundaries", "persistence.data-integrity"])
+        serde_json::json!([
+            "persistence.transaction-boundaries",
+            "persistence.data-integrity"
+        ])
     );
 }

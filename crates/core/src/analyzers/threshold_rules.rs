@@ -48,7 +48,8 @@ pub struct ThresholdRuleDef {
     pub id: String,
     pub metric: String,
     pub threshold: usize,
-    #[allow(dead_code)] // not yet consumed — complexity.rs's own make_finding still hardcodes category/severity, matching this phase's stated scope (threshold value only)
+    #[allow(dead_code)]
+    // not yet consumed — complexity.rs's own make_finding still hardcodes category/severity, matching this phase's stated scope (threshold value only)
     pub category: String,
     #[allow(dead_code)]
     pub severity: Severity,
@@ -66,7 +67,14 @@ fn parse_threshold_rule(contents: &str) -> Option<ThresholdRuleDef> {
     if yaml.common.kind != "threshold" {
         return None;
     }
-    Some(ThresholdRuleDef { id: yaml.common.id.clone(), metric: yaml.metric, threshold: yaml.threshold, category: yaml.common.category, severity: severity_from_str(&yaml.severity), pack_id: None })
+    Some(ThresholdRuleDef {
+        id: yaml.common.id.clone(),
+        metric: yaml.metric,
+        threshold: yaml.threshold,
+        category: yaml.common.category,
+        severity: severity_from_str(&yaml.severity),
+        pack_id: None,
+    })
 }
 
 /// Every `kind: threshold` rule declared in `rules-builtin/` plus any
@@ -90,7 +98,9 @@ pub fn load_threshold_rules(registered_packs: &[ResolvedRulePack]) -> Vec<Thresh
 /// or leaves a threshold unset. Also returns a `metric -> packId` map for
 /// provenance tagging (only present for metrics a registered pack, not
 /// the builtin tree, overrode).
-pub fn resolve_complexity_thresholds_with_provenance(registered_packs: &[ResolvedRulePack]) -> (ComplexityThresholds, HashMap<String, String>) {
+pub fn resolve_complexity_thresholds_with_provenance(
+    registered_packs: &[ResolvedRulePack],
+) -> (ComplexityThresholds, HashMap<String, String>) {
     let mut thresholds = ComplexityThresholds::default();
     let mut pack_ids_by_metric = HashMap::new();
     for rule in load_threshold_rules(registered_packs) {
@@ -105,7 +115,9 @@ pub fn resolve_complexity_thresholds_with_provenance(registered_packs: &[Resolve
 /// `resolve_complexity_thresholds_with_provenance` without the provenance
 /// map, for callers (most existing tests, and any caller not tagging
 /// findings with pack ids) that only need the resolved thresholds.
-pub fn resolve_complexity_thresholds(registered_packs: &[ResolvedRulePack]) -> ComplexityThresholds {
+pub fn resolve_complexity_thresholds(
+    registered_packs: &[ResolvedRulePack],
+) -> ComplexityThresholds {
     resolve_complexity_thresholds_with_provenance(registered_packs).0
 }
 
@@ -117,7 +129,17 @@ mod tests {
     fn loads_the_builtin_threshold_rules() {
         let rules = load_threshold_rules(&[]);
         let ids: Vec<&str> = rules.iter().map(|r| r.id.as_str()).collect();
-        for expected in ["cyclomatic-complexity", "too-many-returns", "cognitive-complexity", "long-method", "long-parameter-list", "deep-nesting", "god-class", "large-switch", "complex-interface"] {
+        for expected in [
+            "cyclomatic-complexity",
+            "too-many-returns",
+            "cognitive-complexity",
+            "long-method",
+            "long-parameter-list",
+            "deep-nesting",
+            "god-class",
+            "large-switch",
+            "complex-interface",
+        ] {
             assert!(ids.contains(&expected), "got: {ids:?}");
         }
     }
@@ -125,7 +147,10 @@ mod tests {
     #[test]
     fn a_taint_kind_rule_is_not_loaded_as_a_threshold_rule() {
         let rules = load_threshold_rules(&[]);
-        assert!(!rules.iter().any(|r| r.id == "go-command-injection-taint"), "a kind: taint rule must not parse as kind: threshold");
+        assert!(
+            !rules.iter().any(|r| r.id == "go-command-injection-taint"),
+            "a kind: taint rule must not parse as kind: threshold"
+        );
     }
 
     #[test]
@@ -143,7 +168,10 @@ mod tests {
     #[test]
     fn a_builtin_threshold_rule_has_no_pack_id() {
         let rules = load_threshold_rules(&[]);
-        let rule = rules.iter().find(|r| r.id == "cyclomatic-complexity").expect("rule should load");
+        let rule = rules
+            .iter()
+            .find(|r| r.id == "cyclomatic-complexity")
+            .expect("rule should load");
         assert!(rule.pack_id.is_none());
     }
 
@@ -155,16 +183,33 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let pack_dir = root.path().join("pack");
         std::fs::create_dir_all(&pack_dir).unwrap();
-        std::fs::write(pack_dir.join("rulepack.yaml"), "id: acme-thresholds\nversion: \"1.0.0\"\n").unwrap();
+        std::fs::write(
+            pack_dir.join("rulepack.yaml"),
+            "id: acme-thresholds\nversion: \"1.0.0\"\n",
+        )
+        .unwrap();
         std::fs::write(
             pack_dir.join("tight.yml"),
             "id: acme-tight-cyclomatic-complexity\nkind: threshold\nlanguage: Go\ncategory: correctness\nseverity: warning\nmetric: cyclomatic-complexity\nthreshold: 2\nmessage: m\n",
         )
         .unwrap();
-        let packs = vec![crate::rule_packs::ResolvedRulePack { id: "acme-thresholds".to_string(), local_path: pack_dir, trust: autoreview_schema::RulePackTrust::Full }];
+        let packs = vec![crate::rule_packs::ResolvedRulePack {
+            id: "acme-thresholds".to_string(),
+            local_path: pack_dir,
+            trust: autoreview_schema::RulePackTrust::Full,
+        }];
 
-        let (thresholds, pack_ids_by_metric) = resolve_complexity_thresholds_with_provenance(&packs);
-        assert_eq!(thresholds.cyclomatic_complexity, 2, "the pack's threshold value should win");
-        assert_eq!(pack_ids_by_metric.get("cyclomatic-complexity").map(String::as_str), Some("acme-thresholds"));
+        let (thresholds, pack_ids_by_metric) =
+            resolve_complexity_thresholds_with_provenance(&packs);
+        assert_eq!(
+            thresholds.cyclomatic_complexity, 2,
+            "the pack's threshold value should win"
+        );
+        assert_eq!(
+            pack_ids_by_metric
+                .get("cyclomatic-complexity")
+                .map(String::as_str),
+            Some("acme-thresholds")
+        );
     }
 }

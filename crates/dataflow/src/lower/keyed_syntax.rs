@@ -32,7 +32,10 @@ fn write(node: Node<'_>, source: &[u8]) -> Option<BindingWrite> {
         .ok()?
         .to_owned();
     let value = simple(value).and_then(|value| {
-        if matches!(value.kind(), "new_expression" | "object_creation_expression") {
+        if matches!(
+            value.kind(),
+            "new_expression" | "object_creation_expression"
+        ) {
             Some(IdentityOperand::Fresh {
                 name: name.clone(),
                 start: value.start_byte(),
@@ -46,11 +49,16 @@ fn write(node: Node<'_>, source: &[u8]) -> Option<BindingWrite> {
     if !assignment && value.is_none() {
         return None;
     }
-    Some(BindingWrite { name, start: node.start_byte(), value })
+    Some(BindingWrite {
+        name,
+        start: node.start_byte(),
+        value,
+    })
 }
 
 pub(crate) fn assignment_parts<'tree>(
-    node: Node<'tree>, source: &[u8],
+    node: Node<'tree>,
+    source: &[u8],
 ) -> Option<(Node<'tree>, Option<Node<'tree>>, bool)> {
     let (target, value, assignment) = match node.kind() {
         "assignment" | "assignment_expression" | "assignment_statement" => (
@@ -85,7 +93,9 @@ pub(crate) fn assignment_parts<'tree>(
         _ => return None,
     };
     if assignment
-        && !node.children(&mut node.walk()).any(|token| token.utf8_text(source) == Ok("="))
+        && !node
+            .children(&mut node.walk())
+            .any(|token| token.utf8_text(source) == Ok("="))
     {
         return None;
     }

@@ -5,13 +5,14 @@ mod results;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
 use autoreview_core::{
     assign_fingerprints, collect_diff_facts, discover_manifests, load_config, to_finding,
     DiffFacts, ResolvedRulePack,
 };
 use autoreview_schema::{
-    AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding, RulePackTrust, SuppressedFinding,
-    Side, SuppressedReason, Tier,
+    AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding,
+    RulePackTrust, Side, SuppressedFinding, SuppressedReason, Tier,
 };
 
 use super::diff_lines::ChangedLines;
@@ -49,6 +50,7 @@ struct ReviewRun<'a> {
     source_root: &'a Path,
     external_context: &'a [autoreview_core::ContextItem],
     packs: &'a [ResolvedRulePack],
+    semgrep: Option<&'a anyhow::Result<SemgrepConfig>>,
     changed_files: &'a [String],
     changed_lines: Option<&'a ChangedLines>,
 }
@@ -57,10 +59,18 @@ impl ReviewRun<'_> {
     fn in_scope(&self, finding: &AgentFinding) -> bool {
         self.matches_selection(finding)
             && (!self.options.changed_lines
-                || finding.source.rule_id.as_deref() == Some(autoreview_core::analyzers::openapi_contract::RULE_ID)
-                || self.changed_lines.is_none_or(|lines| lines.contains_finding(finding)
-                    || finding.source.rule_id.as_deref() == Some(autoreview_core::WORKFLOW_CONTRACT_RULE_ID)
-                        && finding.related_locations.iter().flatten().any(|location| matches!(location.side, Side::Old))))
+                || finding.source.rule_id.as_deref()
+                    == Some(autoreview_core::analyzers::openapi_contract::RULE_ID)
+                || self.changed_lines.is_none_or(|lines| {
+                    lines.contains_finding(finding)
+                        || finding.source.rule_id.as_deref()
+                            == Some(autoreview_core::WORKFLOW_CONTRACT_RULE_ID)
+                            && finding
+                                .related_locations
+                                .iter()
+                                .flatten()
+                                .any(|location| matches!(location.side, Side::Old))
+                }))
     }
 
     fn matches_selection(&self, finding: &AgentFinding) -> bool {
@@ -80,9 +90,14 @@ impl ReviewRun<'_> {
                 .and_then(|fields| fields.get("subcategory"))
                 .and_then(serde_json::Value::as_array)
                 .is_some_and(|labels| {
-                    labels.iter().filter_map(serde_json::Value::as_str).any(|label| {
-                        selected.iter().any(|value| super::rule_catalog::subcategory_matches(label, value))
-                    })
+                    labels
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .any(|label| {
+                            selected
+                                .iter()
+                                .any(|value| super::rule_catalog::subcategory_matches(label, value))
+                        })
                 })
         })
     }
@@ -92,6 +107,7 @@ struct StaticFindings {
     suppressed: Vec<SuppressedFinding>,
     warnings: Vec<String>,
     coverage: Vec<autoreview_schema::AnalysisCoverageIssue>,
+    credential_redaction: super::static_review::CredentialRedaction,
 }
 
 pub fn run_diff(options: DiffCommandOptions) -> anyhow::Result<()> {
@@ -116,6 +132,11 @@ fn run_diff_at_revisions(
     print_header(options, &facts);
     let changed_files: Vec<_> = facts.files.iter().map(|f| f.path.clone()).collect();
     let (packs, pack_warnings) = load_registered_packs(&options.repo_root);
+    let semgrep = config
+        .artifact_checks
+        .semgrep_config
+        .as_deref()
+        .map(|path| SemgrepConfig::load(&options.repo_root, path));
     let run = ReviewRun {
         options,
         config: &config,
@@ -123,6 +144,7 @@ fn run_diff_at_revisions(
         source_root: snapshot.path(),
         external_context: &external_context,
         packs: &packs,
+        semgrep: semgrep.as_ref(),
         changed_files: &changed_files,
         changed_lines: changed_lines.as_ref(),
     };
@@ -180,14 +202,27 @@ fn load_registered_packs(repo: &Path) -> (Vec<ResolvedRulePack>, Vec<String>) {
 }
 
 fn collect_static(
-    run: &ReviewRun<'_>, source_root: &Path, changed_files: &[String],
-) -> (Vec<AgentFinding>, Vec<String>, Vec<AnalysisCoverageIssue>) {
+    run: &ReviewRun<'_>,
+    source_root: &Path,
+    changed_files: &[String],
+) -> super::static_review::Collected {
     // Other static analyzers use head-side Git paths. Workflow callers can
     // still reference the old name of a renamed workflow.
-    let workflow_paths = (source_root == run.source_root && run.config.artifact_checks.github_actions_workflow_contracts
-        && run.options.aspects.as_ref().is_none_or(|aspects| aspects.iter().any(|aspect| aspect == "correctness")))
-        .then(|| super::revision::changed_workflow_paths(&run.options.repo_root, &run.facts.base_ref, &run.facts.head_ref));
-    let (findings, mut warnings, mut coverage) = super::static_review::collect(
+    let workflow_paths = (source_root == run.source_root
+        && run.config.artifact_checks.github_actions_workflow_contracts
+        && run
+            .options
+            .aspects
+            .as_ref()
+            .is_none_or(|aspects| aspects.iter().any(|aspect| aspect == "correctness")))
+    .then(|| {
+        super::revision::changed_workflow_paths(
+            &run.options.repo_root,
+            &run.facts.base_ref,
+            &run.facts.head_ref,
+        )
+    });
+    let mut collected = super::static_review::collect(
         super::static_review::ReviewInput {
             repo_root: &run.options.repo_root,
             source_root,
@@ -195,20 +230,33 @@ fn collect_static(
             audit_rust_deps: run.options.audit_rust_deps,
             tier4_go: run.config.symindex.tier4_go,
             artifact_checks: &run.config.artifact_checks,
-            workflow_paths: workflow_paths.as_ref().map(|result| result.as_deref().unwrap_or(&[])),
+            semgrep: run.semgrep,
+            workflow_paths: workflow_paths
+                .as_ref()
+                .map(|result| result.as_deref().unwrap_or(&[])),
         },
         changed_files,
         run.packs,
     );
     if let Some(Err(error)) = workflow_paths {
-        super::static_review::record_tool_issue(&mut warnings, &mut coverage, "actionlint", "scope_unavailable",
-            format!("Cannot find changed workflow paths: {error:#}"));
+        super::static_review::record_tool_issue(
+            &mut collected.warnings,
+            &mut collected.coverage,
+            "actionlint",
+            "scope_unavailable",
+            format!("Cannot find changed workflow paths: {error:#}"),
+        );
     }
-    (findings, warnings, coverage)
+    collected
 }
 
 fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
-    let (mut findings, mut warnings, mut coverage) = collect_static(run, run.source_root, run.changed_files);
+    let super::static_review::Collected {
+        mut findings,
+        mut warnings,
+        mut coverage,
+        credential_redaction,
+    } = collect_static(run, run.source_root, run.changed_files);
     let mut baseline = if run.options.new_findings && !findings.is_empty() {
         match baseline::review(run, &mut warnings, &mut coverage) {
             Ok(baseline) => baseline,
@@ -227,15 +275,23 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     append_postgres_required_columns(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_openapi_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
+    credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
-        if baseline.as_ref().is_some_and(|baseline| baseline.covers(finding)) {
+        if baseline
+            .as_ref()
+            .is_some_and(|baseline| baseline.covers(finding))
+        {
             run.matches_selection(finding)
         } else {
             run.in_scope(finding)
         }
     });
     let snapshot_count = findings.len();
-    findings.extend(diff_findings.into_iter().filter(|finding| run.in_scope(finding)));
+    findings.extend(
+        diff_findings
+            .into_iter()
+            .filter(|finding| run.in_scope(finding)),
+    );
     let shadow: HashSet<_> = run
         .packs
         .iter()
@@ -245,15 +301,24 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     let mut reported = Vec::new();
     let mut suppressed = Vec::new();
     let mark_baseline = |finding: &AgentFinding, baseline: &mut Option<baseline::Baseline>| {
-        baseline.as_mut().zip(run.changed_lines).is_some_and(|(baseline, lines)|
-            baseline.covers(finding) && baseline.take_match(finding, lines))
+        baseline
+            .as_mut()
+            .zip(run.changed_lines)
+            .is_some_and(|(baseline, lines)| {
+                baseline.covers(finding) && baseline.take_match(finding, lines)
+            })
     };
     // Snapshot and comparison rules have distinct IDs. Only the snapshot
     // rules can have been reported by the same analyzer at the merge base.
     let comparisons = findings.split_off(snapshot_count);
     for (batch, is_snapshot) in [(findings, true), (comparisons, false)] {
         for item in assign_fingerprints(batch) {
-            let pack_id = item.finding.meta.as_ref().and_then(|meta| meta.get("rulePackId")).and_then(|value| value.as_str());
+            let pack_id = item
+                .finding
+                .meta
+                .as_ref()
+                .and_then(|meta| meta.get("rulePackId"))
+                .and_then(|value| value.as_str());
             let reason = if pack_id.is_some_and(|pack| shadow.contains(pack)) {
                 Some(SuppressedReason::ShadowRulePack)
             } else if is_snapshot && mark_baseline(&item.finding, &mut baseline) {
@@ -279,63 +344,129 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
             suppressed,
             warnings,
             coverage,
+            credential_redaction,
         },
     )
 }
 
 fn append_postgres_required_columns(
-    run: &ReviewRun<'_>, findings: &mut Vec<AgentFinding>, warnings: &mut Vec<String>,
+    run: &ReviewRun<'_>,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) {
-    let Some(config) = &run.config.artifact_checks.postgres_required_columns else { return };
-    if run.options.aspects.as_ref().is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "correctness")) {
+    let Some(config) = &run.config.artifact_checks.postgres_required_columns else {
+        return;
+    };
+    if run
+        .options
+        .aspects
+        .as_ref()
+        .is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "correctness"))
+    {
         return;
     }
     match super::revision::compare_postgres_required_columns(
-        &run.options.repo_root, run.source_root, &run.facts.base_ref, &run.facts.head_ref, run.changed_files, config,
+        &run.options.repo_root,
+        run.source_root,
+        &run.facts.base_ref,
+        &run.facts.head_ref,
+        run.changed_files,
+        config,
     ) {
         Ok(detected) => findings.extend(detected),
-        Err(error) => super::static_review::record_tool_issue(warnings, coverage, "autoreview-postgres-required-columns",
-            "policy_failed", format!("PostgreSQL required-column check unavailable: {error:#}")),
+        Err(error) => super::static_review::record_tool_issue(
+            warnings,
+            coverage,
+            "autoreview-postgres-required-columns",
+            "policy_failed",
+            format!("PostgreSQL required-column check unavailable: {error:#}"),
+        ),
     }
 }
 
 fn append_openapi_findings(
-    run: &ReviewRun<'_>, findings: &mut Vec<AgentFinding>, warnings: &mut Vec<String>,
+    run: &ReviewRun<'_>,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) {
     let patterns = &run.config.artifact_checks.open_api_compatibility;
-    if patterns.is_empty() || !run.options.aspects.as_ref().is_none_or(|aspects| aspects.iter().any(|aspect| aspect == "correctness")) {
+    if patterns.is_empty()
+        || !run
+            .options
+            .aspects
+            .as_ref()
+            .is_none_or(|aspects| aspects.iter().any(|aspect| aspect == "correctness"))
+    {
         return;
     }
-    match super::revision::compare_openapi(&run.options.repo_root, run.source_root, &run.facts.base_ref, &run.facts.head_ref, patterns) {
+    match super::revision::compare_openapi(
+        &run.options.repo_root,
+        run.source_root,
+        &run.facts.base_ref,
+        &run.facts.head_ref,
+        patterns,
+    ) {
         Ok(comparison) => {
             findings.extend(comparison.findings);
             warnings.extend(comparison.coverage.iter().map(|issue| issue.detail.clone()));
             coverage.extend(comparison.coverage);
         }
-        Err(error) => super::static_review::record_tool_issue(warnings, coverage, "oasdiff",
-            "scope_unavailable", format!("OpenAPI contract scope could not be checked: {error:#}")),
+        Err(error) => super::static_review::record_tool_issue(
+            warnings,
+            coverage,
+            "oasdiff",
+            "scope_unavailable",
+            format!("OpenAPI contract scope could not be checked: {error:#}"),
+        ),
     }
 }
 
-fn append_protobuf_findings(run: &ReviewRun<'_>, findings: &mut Vec<AgentFinding>, warnings: &mut Vec<String>) {
+fn append_protobuf_findings(
+    run: &ReviewRun<'_>,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
+) {
     let globs = &run.config.artifact_checks.protobuf_compatibility;
-    if globs.is_empty() || run.options.aspects.as_ref().is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "correctness")) {
+    if globs.is_empty()
+        || run
+            .options
+            .aspects
+            .as_ref()
+            .is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "correctness"))
+    {
         return;
     }
     let result = super::revision::compare_protobuf(
-        &run.options.repo_root, run.source_root, &run.facts.base_ref, &run.facts.head_ref, globs,
+        &run.options.repo_root,
+        run.source_root,
+        &run.facts.base_ref,
+        &run.facts.head_ref,
+        globs,
     );
     append_comparison("Protobuf compatibility policy", result, findings, warnings);
 }
 
-fn append_java_nullability_findings(run: &ReviewRun<'_>, findings: &mut Vec<AgentFinding>, warnings: &mut Vec<String>) {
-    if run.options.aspects.as_ref().is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "correctness")) {
+fn append_java_nullability_findings(
+    run: &ReviewRun<'_>,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
+) {
+    if run
+        .options
+        .aspects
+        .as_ref()
+        .is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "correctness"))
+    {
         return;
     }
     let result = super::revision::compare_java_nullability(
-        &run.options.repo_root, run.source_root, &run.facts.base_ref, &run.facts.head_ref, run.changed_files,
+        &run.options.repo_root,
+        run.source_root,
+        &run.facts.base_ref,
+        &run.facts.head_ref,
+        run.changed_files,
     );
     append_comparison("Java nullability comparison", result, findings, warnings);
 }

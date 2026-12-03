@@ -38,7 +38,9 @@ impl SummarySource<'_> {
     ) -> HashMap<String, bool> {
         let parsed = autoreview_langsupport::language_for_path(Path::new(self.path))
             .and_then(|language| self.caches.parse.get(&self.root.join(self.path), language));
-        let package = parsed.as_ref().map(|parsed| super::jvm_index::package(parsed.1.root_node(), self.content));
+        let package = parsed
+            .as_ref()
+            .map(|parsed| super::jvm_index::package(parsed.1.root_node(), self.content));
         let mut summaries = match package {
             Some(super::jvm_index::Package::Named(package)) => java_kotlin_package_summaries(
                 self.root,

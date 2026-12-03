@@ -1,0 +1,38 @@
+{
+  "head": "b64d66994193c1a4f63ff0b652c00d328b7f4ebd",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_commit": "3fa2ccca64d5e9bb27b06b3e86eeb0a5efd47d7c",
+  "inputs": {"dangerous-asyncio-create-exec/handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-create-exec.py", "handler"], "dangerous-asyncio-create-exec/lambda_handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-create-exec.py", "lambda_handler"], "dangerous-asyncio-create-exec/ok_handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-create-exec.py", "ok_handler"], "dangerous-asyncio-exec/handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-exec.py", "handler"], "dangerous-asyncio-exec/lambda_handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-exec.py", "lambda_handler"], "dangerous-asyncio-exec/ok_handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-exec.py", "ok_handler"], "dangerous-asyncio-shell/handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-shell.py", "handler"], "dangerous-asyncio-shell/other_handler/main.py": ["python/aws-lambda/security/dangerous-asyncio-shell.py", "other_handler"], "dangerous-spawn-process/handler/main.py": ["python/aws-lambda/security/dangerous-spawn-process.py", "handler"], "dangerous-subprocess-use/handler/main.py": ["python/aws-lambda/security/dangerous-subprocess-use.py", "handler"], "dangerous-system-call/handler/main.py": ["python/aws-lambda/security/dangerous-system-call.py", "handler"], "dynamodb-filter-injection/handler/main.py": ["python/aws-lambda/security/dynamodb-filter-injection.py", "handler"], "dynamodb-filter-injection/new_handler/main.py": ["python/aws-lambda/security/dynamodb-filter-injection.py", "new_handler"], "mysql-sqli/lambda_handler/main.py": ["python/aws-lambda/security/mysql-sqli.py", "lambda_handler"], "psycopg-sqli/lambda_handler/main.py": ["python/aws-lambda/security/psycopg-sqli.py", "lambda_handler"], "pymssql-sqli/lambda_handler/main.py": ["python/aws-lambda/security/pymssql-sqli.py", "lambda_handler"], "pymysql-sqli/lambda_handler/main.py": ["python/aws-lambda/security/pymysql-sqli.py", "lambda_handler"], "sqlalchemy-sqli/handler/main.py": ["python/aws-lambda/security/sqlalchemy-sqli.py", "handler"], "tainted-code-exec/handler/main.py": ["python/aws-lambda/security/tainted-code-exec.py", "handler"], "tainted-html-response/lambda_handler/main.py": ["python/aws-lambda/security/tainted-html-response.py", "lambda_handler"], "tainted-html-string/lambda_handler/main.py": ["python/aws-lambda/security/tainted-html-string.py", "lambda_handler"], "tainted-pickle-deserialization/lambda_handler/main.py": ["python/aws-lambda/security/tainted-pickle-deserialization.py", "lambda_handler"], "tainted-sql-string/lambda_handler/main.py": ["python/aws-lambda/security/tainted-sql-string.py", "lambda_handler"]},
+  "findings": [
+    {"fixture": "python/aws-lambda/security/dangerous-spawn-process.py", "handler": "handler", "id": "python-lambda-event-to-executable", "line": 19},
+    {"fixture": "python/aws-lambda/security/dangerous-spawn-process.py", "handler": "handler", "id": "python-lambda-event-to-executable", "line": 22},
+    {"fixture": "python/aws-lambda/security/dangerous-spawn-process.py", "handler": "handler", "id": "python-lambda-event-to-executable", "line": 25},
+    {"fixture": "python/aws-lambda/security/dangerous-spawn-process.py", "handler": "handler", "id": "python-lambda-event-to-executable", "line": 28},
+    {"fixture": "python/aws-lambda/security/dangerous-subprocess-use.py", "handler": "handler", "id": "python-lambda-event-to-shell", "line": 13},
+    {"fixture": "python/aws-lambda/security/dangerous-subprocess-use.py", "handler": "handler", "id": "python-lambda-event-to-shell", "line": 23},
+    {"fixture": "python/aws-lambda/security/dangerous-subprocess-use.py", "handler": "handler", "id": "python-lambda-event-to-shell", "line": 26},
+    {"fixture": "python/aws-lambda/security/dangerous-subprocess-use.py", "handler": "handler", "id": "python-lambda-event-to-shell", "line": 29},
+    {"fixture": "python/aws-lambda/security/dangerous-system-call.py", "handler": "handler", "id": "python-lambda-event-to-shell", "line": 11},
+    {"fixture": "python/aws-lambda/security/dynamodb-filter-injection.py", "handler": "handler", "id": "python-lambda-event-to-dynamodb-filter", "line": 6},
+    {"fixture": "python/aws-lambda/security/dynamodb-filter-injection.py", "handler": "handler", "id": "python-lambda-event-to-dynamodb-filter", "line": 12},
+    {"fixture": "python/aws-lambda/security/dynamodb-filter-injection.py", "handler": "new_handler", "id": "python-lambda-event-to-dynamodb-filter", "line": 21},
+    {"fixture": "python/aws-lambda/security/dynamodb-filter-injection.py", "handler": "new_handler", "id": "python-lambda-event-to-dynamodb-filter", "line": 27},
+    {"fixture": "python/aws-lambda/security/mysql-sqli.py", "handler": "lambda_handler", "id": "python-lambda-event-to-sql-query", "line": 14},
+    {"fixture": "python/aws-lambda/security/pymssql-sqli.py", "handler": "lambda_handler", "id": "python-lambda-event-to-sql-query", "line": 27},
+    {"fixture": "python/aws-lambda/security/pymysql-sqli.py", "handler": "lambda_handler", "id": "python-lambda-event-to-sql-query", "line": 51},
+    {"fixture": "python/aws-lambda/security/sqlalchemy-sqli.py", "handler": "handler", "id": "python-lambda-event-to-sql-query", "line": 46},
+    {"fixture": "python/aws-lambda/security/tainted-code-exec.py", "handler": "handler", "id": "python-lambda-event-to-dynamic-code", "line": 11},
+    {"fixture": "python/aws-lambda/security/tainted-code-exec.py", "handler": "handler", "id": "python-lambda-event-to-dynamic-code", "line": 22},
+    {"fixture": "python/aws-lambda/security/tainted-html-response.py", "handler": "lambda_handler", "id": "python-lambda-event-to-html-response", "line": 13},
+    {"fixture": "python/aws-lambda/security/tainted-pickle-deserialization.py", "handler": "lambda_handler", "id": "python-lambda-event-to-unsafe-deserialization", "line": 10},
+    {"fixture": "python/aws-lambda/security/tainted-pickle-deserialization.py", "handler": "lambda_handler", "id": "python-lambda-event-to-unsafe-deserialization", "line": 16},
+    {"fixture": "python/aws-lambda/security/tainted-sql-string.py", "handler": "lambda_handler", "id": "python-lambda-event-to-sql-query", "line": 18}
+  ],
+  "coverage": [
+    {"analyzer": "dataflow", "reason": "unsupported_python_flow", "scope": "function", "path": "dangerous-asyncio-create-exec/handler/main.py", "line": 15, "rule": "python-lambda-event-to-executable", "detail": "Python dataflow cannot analyze with_statement in this function."},
+    {"analyzer": "dataflow", "reason": "unsupported_python_flow", "scope": "function", "path": "dangerous-asyncio-shell/handler/main.py", "line": 20, "rule": "python-lambda-event-to-shell", "detail": "Python dataflow cannot analyze with_statement in this function."},
+    {"analyzer": "dataflow", "reason": "unsupported_python_flow", "scope": "function", "path": "dangerous-asyncio-shell/other_handler/main.py", "line": 34, "rule": "python-lambda-event-to-shell", "detail": "Python dataflow cannot analyze with_statement in this function."},
+    {"analyzer": "dataflow", "reason": "unsupported_python_flow", "scope": "function", "path": "pymysql-sqli/lambda_handler/main.py", "line": 58, "rule": "python-lambda-event-to-sql-query", "detail": "Python dataflow cannot analyze list_comprehension in this function."}
+  ],
+  "status": 1
+}

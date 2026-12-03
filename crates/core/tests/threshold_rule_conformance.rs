@@ -24,7 +24,10 @@ fn rules_dir() -> PathBuf {
 }
 
 fn fixtures_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("rules")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("rules")
 }
 
 fn discover_threshold_rules() -> Vec<RuleMeta> {
@@ -36,7 +39,9 @@ fn discover_threshold_rules() -> Vec<RuleMeta> {
 }
 
 fn walk(dir: &Path, out: &mut Vec<RuleMeta>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -46,8 +51,11 @@ fn walk(dir: &Path, out: &mut Vec<RuleMeta>) {
         if path.extension().and_then(|e| e.to_str()) != Some("yml") {
             continue;
         }
-        let contents = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-        let Ok(meta) = serde_yaml::from_str::<RuleMeta>(&contents) else { continue };
+        let contents = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+        let Ok(meta) = serde_yaml::from_str::<RuleMeta>(&contents) else {
+            continue;
+        };
         out.push(meta);
     }
 }
@@ -79,7 +87,11 @@ fn write_single_file(filename: &str, contents: &str) -> tempfile::TempDir {
 #[test]
 fn every_threshold_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_negative_fixture() {
     let rules = discover_threshold_rules();
-    assert!(!rules.is_empty(), "expected to discover at least one kind: threshold rule under {}", rules_dir().display());
+    assert!(
+        !rules.is_empty(),
+        "expected to discover at least one kind: threshold rule under {}",
+        rules_dir().display()
+    );
 
     let mut failures = Vec::new();
 
@@ -90,37 +102,69 @@ fn every_threshold_rule_fires_on_its_positive_fixture_and_stays_silent_on_its_ne
         let positive_path = fixture_dir.join(format!("positive.{ext}"));
         let negative_path = fixture_dir.join(format!("negative.{ext}"));
 
-        let (Ok(positive), Ok(negative)) = (std::fs::read_to_string(&positive_path), std::fs::read_to_string(&negative_path)) else {
-            failures.push(format!("{}: missing fixture files (expected {} and {})", rule.id, positive_path.display(), negative_path.display()));
+        let (Ok(positive), Ok(negative)) = (
+            std::fs::read_to_string(&positive_path),
+            std::fs::read_to_string(&negative_path),
+        ) else {
+            failures.push(format!(
+                "{}: missing fixture files (expected {} and {})",
+                rule.id,
+                positive_path.display(),
+                negative_path.display()
+            ));
             continue;
         };
 
         let positive_dir = write_single_file(filename, &positive);
-        let positive_findings = run_complexity_check(positive_dir.path(), &[filename.to_string()], &[]);
-        let positive_matches: Vec<_> = positive_findings.iter().filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str())).collect();
+        let positive_findings =
+            run_complexity_check(positive_dir.path(), &[filename.to_string()], &[]);
+        let positive_matches: Vec<_> = positive_findings
+            .iter()
+            .filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str()))
+            .collect();
         if positive_matches.len() != 1 {
             failures.push(format!(
                 "{}: expected exactly 1 match on positive fixture, got {} (all findings: {:?})",
                 rule.id,
                 positive_matches.len(),
-                positive_findings.iter().map(|f| f.source.rule_id.clone()).collect::<Vec<_>>()
+                positive_findings
+                    .iter()
+                    .map(|f| f.source.rule_id.clone())
+                    .collect::<Vec<_>>()
             ));
         }
 
         let negative_dir = write_single_file(filename, &negative);
-        let negative_findings = run_complexity_check(negative_dir.path(), &[filename.to_string()], &[]);
-        let negative_matches: Vec<_> = negative_findings.iter().filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str())).collect();
+        let negative_findings =
+            run_complexity_check(negative_dir.path(), &[filename.to_string()], &[]);
+        let negative_matches: Vec<_> = negative_findings
+            .iter()
+            .filter(|f| f.source.rule_id.as_deref() == Some(rule.id.as_str()))
+            .collect();
         if !negative_matches.is_empty() {
-            failures.push(format!("{}: expected 0 matches on negative fixture, got {}", rule.id, negative_matches.len()));
+            failures.push(format!(
+                "{}: expected 0 matches on negative fixture, got {}",
+                rule.id,
+                negative_matches.len()
+            ));
         }
     }
 
-    assert!(failures.is_empty(), "threshold rule conformance failures ({} rule(s) checked):\n{}", rules.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "threshold rule conformance failures ({} rule(s) checked):\n{}",
+        rules.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
 fn every_threshold_rule_declares_a_category() {
     for rule in discover_threshold_rules() {
-        assert!(!rule.category.is_empty(), "{}: kind: threshold rule has no category field", rule.id);
+        assert!(
+            !rule.category.is_empty(),
+            "{}: kind: threshold rule has no category field",
+            rule.id
+        );
     }
 }

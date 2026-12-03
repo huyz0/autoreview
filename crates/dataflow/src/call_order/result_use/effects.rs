@@ -63,13 +63,19 @@ pub(super) fn lower<'src>(
     }
 }
 
-pub(super) fn evaluation<'tree>(function: Node<'tree>, evaluation: &Evaluation) -> Option<Node<'tree>> {
+pub(super) fn evaluation<'tree>(
+    function: Node<'tree>,
+    evaluation: &Evaluation,
+) -> Option<Node<'tree>> {
     syntax_at(function, &evaluation.span, evaluation.syntax_kind)
 }
 
-fn syntax_at<'tree>(function: Node<'tree>, span: &std::ops::Range<usize>, syntax_kind: u16) -> Option<Node<'tree>> {
-    let inner =
-        function.named_descendant_for_byte_range(span.start, span.end)?;
+fn syntax_at<'tree>(
+    function: Node<'tree>,
+    span: &std::ops::Range<usize>,
+    syntax_kind: u16,
+) -> Option<Node<'tree>> {
+    let inner = function.named_descendant_for_byte_range(span.start, span.end)?;
     // A wrapper and its only child can have identical spans.
     std::iter::successors(Some(inner), Node::parent)
         .take_while(|node| *node != function && node.byte_range() == *span)
@@ -99,30 +105,55 @@ impl Lower<'_, '_, '_> {
                 let mut effects = Vec::new();
                 if reached {
                     for range in &node.evaluations {
-                        let Some(syntax) = evaluation(function, range) else { continue; };
-                        if site::identifier(syntax) && site::discarded_conditional_arm(syntax) { continue; }
+                        let Some(syntax) = evaluation(function, range) else {
+                            continue;
+                        };
+                        if site::identifier(syntax) && site::discarded_conditional_arm(syntax) {
+                            continue;
+                        }
                         if let Some(slot) = &range.pattern_slot {
                             let target = self.place(syntax, true);
                             let value = Value::Copy(Place::Operand(slot.start, slot.end));
                             effects.push(Effect::Write(vec![Write { target, value }]));
                         } else if let Some(operand) = &range.operand {
-                            if operand.projection_owner.is_some_and(|start| !self.plan.rust_elements.tracks_aggregate(start)) {
+                            if operand.projection_owner.is_some_and(|start| {
+                                !self.plan.rust_elements.tracks_aggregate(start)
+                            }) {
                                 continue;
                             }
-                            let value = if operand.has_value { self.value(syntax, &mut effects) } else { Value::Other };
+                            let value = if operand.has_value {
+                                self.value(syntax, &mut effects)
+                            } else {
+                                Value::Other
+                            };
                             effects.push(Effect::Write(vec![Write {
-                                target: Some(Place::Operand(operand.slot.start, operand.slot.end)), value,
+                                target: Some(Place::Operand(operand.slot.start, operand.slot.end)),
+                                value,
                             }]));
                         } else if let Some((span, kind)) = &range.assignment {
-                            if let Some((owner, target, reassign)) = syntax_at(function, span, *kind)
-                                .and_then(|owner| assignment_parts(owner, self.source).map(|(target, _, reassign)| (owner, target, reassign))) {
-                                self.assignment(owner, target, Some(syntax), reassign, &mut effects);
+                            if let Some((owner, target, reassign)) =
+                                syntax_at(function, span, *kind).and_then(|owner| {
+                                    assignment_parts(owner, self.source)
+                                        .map(|(target, _, reassign)| (owner, target, reassign))
+                                })
+                            {
+                                self.assignment(
+                                    owner,
+                                    target,
+                                    Some(syntax),
+                                    reassign,
+                                    &mut effects,
+                                );
                             }
-                        } else if range.returned && (self.returns_to_caller || self.inside.is_some()) {
+                        } else if range.returned
+                            && (self.returns_to_caller || self.inside.is_some())
+                        {
                             self.returned(syntax, &mut effects);
                         } else if range.returned && self.staged_aggregate(transparent(syntax)) {
                             self.observe_elements(transparent(syntax), &mut effects);
-                        } else if range.returned && crate::lower::rust::is_labeled_block(transparent(syntax)) {
+                        } else if range.returned
+                            && crate::lower::rust::is_labeled_block(transparent(syntax))
+                        {
                             self.reads(syntax, &mut effects);
                         } else {
                             self.statement(syntax, &mut effects);
@@ -137,7 +168,10 @@ impl Lower<'_, '_, '_> {
 
     fn returned(&self, value: Node<'_>, effects: &mut Vec<Effect>) {
         let value = self.value(value, effects);
-        effects.push(Effect::Write(vec![Write { target: Some(Place::Return), value }]));
+        effects.push(Effect::Write(vec![Write {
+            target: Some(Place::Return),
+            value,
+        }]));
     }
 
     fn assignment(
@@ -156,15 +190,21 @@ impl Lower<'_, '_, '_> {
         {
             return;
         }
-        let (targets, values) = if let Some(tuple) = crate::lower::rust::literal_projection(node, self.source)
-            .filter(|_| self.language == ContractLanguage::Rust)
+        let (targets, values) = if let Some(tuple) =
+            crate::lower::rust::literal_projection(node, self.source)
+                .filter(|_| self.language == ContractLanguage::Rust)
         {
             tuple.into_iter().unzip()
         } else {
-            (assignment_targets(node, target), value.map_or_else(Vec::new, assignment_items))
+            (
+                assignment_targets(node, target),
+                value.map_or_else(Vec::new, assignment_items),
+            )
         };
         if let Some(call) = (values.len() == 1).then(|| transparent(values[0])) {
-            if self.component_assignment(&targets, call, reassignment, effects) { return; }
+            if self.component_assignment(&targets, call, reassignment, effects) {
+                return;
+            }
         }
         // A tuple-valued expression can be consumed, but its component
         // identities are outside this single-result contract.
@@ -192,20 +232,36 @@ impl Lower<'_, '_, '_> {
         effects.push(Effect::Write(writes));
     }
 
-    fn component_assignment(&self, targets: &[Node<'_>], call: Node<'_>, reassignment: bool, effects: &mut Vec<Effect>) -> bool {
-        let Some(shape) = self.plan.result_components.get(&call.start_byte()) else { return false; };
-        if shape.count != targets.len() { return false; }
-        let Some(origin) = self.origin(call) else { return false; };
+    fn component_assignment(
+        &self,
+        targets: &[Node<'_>],
+        call: Node<'_>,
+        reassignment: bool,
+        effects: &mut Vec<Effect>,
+    ) -> bool {
+        let Some(shape) = self.plan.result_components.get(&call.start_byte()) else {
+            return false;
+        };
+        if shape.count != targets.len() {
+            return false;
+        }
+        let Some(origin) = self.origin(call) else {
+            return false;
+        };
         self.reads(call, effects);
-        let writes = targets.iter().enumerate().filter_map(|(index, target)| {
-            let mut write = self.write(*target, None, reassignment, effects)?;
-            if shape.indices.contains(&index) {
-                let mut component = origin.clone();
-                component.component = Some(index);
-                write.value = Value::Source(component);
-            }
-            Some(write)
-        }).collect();
+        let writes = targets
+            .iter()
+            .enumerate()
+            .filter_map(|(index, target)| {
+                let mut write = self.write(*target, None, reassignment, effects)?;
+                if shape.indices.contains(&index) {
+                    let mut component = origin.clone();
+                    component.component = Some(index);
+                    write.value = Value::Source(component);
+                }
+                Some(write)
+            })
+            .collect();
         effects.push(Effect::Write(writes));
         true
     }
@@ -219,7 +275,8 @@ impl Lower<'_, '_, '_> {
     ) -> Option<Write> {
         let name = target.utf8_text(self.source).ok()?;
         let wildcard = (name == "_" && self.language != ContractLanguage::Web)
-            || (self.language == ContractLanguage::Rust && target.kind() == "remaining_field_pattern");
+            || (self.language == ContractLanguage::Rust
+                && target.kind() == "remaining_field_pattern");
         let binding = self.place(target, !reassignment);
         if !wildcard && binding.is_none() {
             if reassignment {
@@ -284,7 +341,9 @@ impl Lower<'_, '_, '_> {
 
     fn expression(&self, node: Node<'_>, effects: &mut Vec<Effect>) {
         let call = transparent(node);
-        if self.aggregate_expression(node, effects) { return; }
+        if self.aggregate_expression(node, effects) {
+            return;
+        }
         if self.place(call, false).is_some()
             && node
                 .parent()
@@ -313,7 +372,6 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-
     fn origin(&self, node: Node<'_>) -> Option<Origin> {
         if !matches!(
             node.kind(),
@@ -322,7 +380,8 @@ impl Lower<'_, '_, '_> {
             return None;
         }
         let call = site::name(node, self.source)?;
-        self.plan.source_mode_at(&call, node.start_byte(), node.end_byte())?;
+        self.plan
+            .source_mode_at(&call, node.start_byte(), node.end_byte())?;
         Some(Origin {
             call,
             start: node.start_byte(),

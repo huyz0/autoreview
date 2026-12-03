@@ -24,7 +24,11 @@ use autoreview_schema::{StorageSyncConfig, SyncMode};
 pub(crate) fn run_git(cwd: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = Command::new("git").args(args).current_dir(cwd).output()?;
     if !output.status.success() {
-        anyhow::bail!("git {} failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim());
+        anyhow::bail!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
     }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
@@ -38,17 +42,26 @@ fn resolve_location(repo_root: &Path, location: &str) -> String {
     if location.contains('/') || location.contains(':') {
         return location.to_string();
     }
-    run_git(repo_root, &["remote", "get-url", "--", location]).unwrap_or_else(|_| location.to_string())
+    run_git(repo_root, &["remote", "get-url", "--", location])
+        .unwrap_or_else(|_| location.to_string())
 }
 
 /// Ensures a local git working copy of the sync branch exists at
 /// `sync_repo`, checked out to `branch` — creating an orphan branch if the
 /// remote doesn't have one yet (first sync ever for this team).
-fn ensure_sync_repo(repo_root: &Path, sync_repo: &Path, location: &str, branch: &str) -> anyhow::Result<()> {
+fn ensure_sync_repo(
+    repo_root: &Path,
+    sync_repo: &Path,
+    location: &str,
+    branch: &str,
+) -> anyhow::Result<()> {
     if !sync_repo.join(".git").exists() {
         std::fs::create_dir_all(sync_repo)?;
         run_git(sync_repo, &["init", "-q"])?;
-        run_git(sync_repo, &["config", "user.email", "autoreview-sync@localhost"])?;
+        run_git(
+            sync_repo,
+            &["config", "user.email", "autoreview-sync@localhost"],
+        )?;
         run_git(sync_repo, &["config", "user.name", "autoreview-sync"])?;
         let url = resolve_location(repo_root, location);
         // `--` stops git from treating a `location` starting with `-`
@@ -124,7 +137,10 @@ pub fn sync_push(repo_root: &Path, history_dir: &Path, sync: &StorageSyncConfig)
                 run_git(&sync_repo, &["add", "-A"])?;
                 // A no-op commit (nothing changed since last push) is expected and
                 // fine to swallow — that's not a sync failure, just nothing new.
-                let _ = run_git(&sync_repo, &["commit", "-q", "-m", "sync: update event logs"]);
+                let _ = run_git(
+                    &sync_repo,
+                    &["commit", "-q", "-m", "sync: update event logs"],
+                );
                 run_git(&sync_repo, &["push", "-q", "origin", &sync.branch])?;
                 Ok(())
             })();
@@ -143,7 +159,11 @@ pub fn sync_push(repo_root: &Path, history_dir: &Path, sync: &StorageSyncConfig)
 /// git branch doesn't exist yet, or the remote/mount is unreachable, so
 /// callers can report "nothing synced" without treating it as a hard
 /// failure. See `sync_push`'s docs for what `Remote` mode actually does.
-pub fn sync_pull(repo_root: &Path, history_dir: &Path, sync: &StorageSyncConfig) -> anyhow::Result<usize> {
+pub fn sync_pull(
+    repo_root: &Path,
+    history_dir: &Path,
+    sync: &StorageSyncConfig,
+) -> anyhow::Result<usize> {
     match sync.mode {
         SyncMode::None => Ok(0),
         SyncMode::Git => {
@@ -164,7 +184,11 @@ mod tests {
     use super::*;
 
     fn init_bare_remote(dir: &Path) {
-        Command::new("git").args(["init", "--bare", "-q"]).current_dir(dir).status().unwrap();
+        Command::new("git")
+            .args(["init", "--bare", "-q"])
+            .current_dir(dir)
+            .status()
+            .unwrap();
     }
 
     fn write_event_file(events_dir: &Path, name: &str, content: &str) {
@@ -173,14 +197,22 @@ mod tests {
     }
 
     fn sync_config(location: &str) -> StorageSyncConfig {
-        StorageSyncConfig { mode: SyncMode::Git, location: Some(location.to_string()), branch: "autoreview-history".to_string() }
+        StorageSyncConfig {
+            mode: SyncMode::Git,
+            location: Some(location.to_string()),
+            branch: "autoreview-history".to_string(),
+        }
     }
 
     #[test]
     fn sync_push_is_a_no_op_when_mode_is_none() {
         let repo_root = tempfile::tempdir().unwrap();
         let history_dir = tempfile::tempdir().unwrap();
-        let sync = StorageSyncConfig { mode: SyncMode::None, location: None, branch: "x".to_string() };
+        let sync = StorageSyncConfig {
+            mode: SyncMode::None,
+            location: None,
+            branch: "x".to_string(),
+        };
         sync_push(repo_root.path(), history_dir.path(), &sync);
         assert!(!sync_repo_dir(history_dir.path()).exists());
     }
@@ -194,23 +226,47 @@ mod tests {
         // "Machine A" pushes its own event file.
         let repo_root_a = tempfile::tempdir().unwrap();
         let history_dir_a = tempfile::tempdir().unwrap();
-        write_event_file(&history_dir_a.path().join("events"), "2026-07-14-hostA.jsonl", "{\"host\":\"hostA\"}\n");
-        sync_push(repo_root_a.path(), history_dir_a.path(), &sync_config(&remote_url));
+        write_event_file(
+            &history_dir_a.path().join("events"),
+            "2026-07-14-hostA.jsonl",
+            "{\"host\":\"hostA\"}\n",
+        );
+        sync_push(
+            repo_root_a.path(),
+            history_dir_a.path(),
+            &sync_config(&remote_url),
+        );
 
         // "Machine B" pulls and should see hostA's file even though it never wrote it.
         let repo_root_b = tempfile::tempdir().unwrap();
         let history_dir_b = tempfile::tempdir().unwrap();
-        let pulled = sync_pull(repo_root_b.path(), history_dir_b.path(), &sync_config(&remote_url)).unwrap();
+        let pulled = sync_pull(
+            repo_root_b.path(),
+            history_dir_b.path(),
+            &sync_config(&remote_url),
+        )
+        .unwrap();
         assert_eq!(pulled, 1);
-        assert!(history_dir_b.path().join("events").join("2026-07-14-hostA.jsonl").exists());
+        assert!(history_dir_b
+            .path()
+            .join("events")
+            .join("2026-07-14-hostA.jsonl")
+            .exists());
     }
 
     #[test]
     fn sync_pull_is_zero_when_mode_is_none() {
         let repo_root = tempfile::tempdir().unwrap();
         let history_dir = tempfile::tempdir().unwrap();
-        let sync = StorageSyncConfig { mode: SyncMode::None, location: None, branch: "x".to_string() };
-        assert_eq!(sync_pull(repo_root.path(), history_dir.path(), &sync).unwrap(), 0);
+        let sync = StorageSyncConfig {
+            mode: SyncMode::None,
+            location: None,
+            branch: "x".to_string(),
+        };
+        assert_eq!(
+            sync_pull(repo_root.path(), history_dir.path(), &sync).unwrap(),
+            0
+        );
     }
 
     #[test]
@@ -221,24 +277,57 @@ mod tests {
 
         let repo_root_a = tempfile::tempdir().unwrap();
         let history_dir_a = tempfile::tempdir().unwrap();
-        write_event_file(&history_dir_a.path().join("events"), "2026-07-14-hostA.jsonl", "{\"host\":\"hostA\"}\n");
-        sync_push(repo_root_a.path(), history_dir_a.path(), &sync_config(&remote_url));
+        write_event_file(
+            &history_dir_a.path().join("events"),
+            "2026-07-14-hostA.jsonl",
+            "{\"host\":\"hostA\"}\n",
+        );
+        sync_push(
+            repo_root_a.path(),
+            history_dir_a.path(),
+            &sync_config(&remote_url),
+        );
 
         let repo_root_b = tempfile::tempdir().unwrap();
         let history_dir_b = tempfile::tempdir().unwrap();
-        write_event_file(&history_dir_b.path().join("events"), "2026-07-14-hostB.jsonl", "{\"host\":\"hostB\"}\n");
+        write_event_file(
+            &history_dir_b.path().join("events"),
+            "2026-07-14-hostB.jsonl",
+            "{\"host\":\"hostB\"}\n",
+        );
         // B must pull first (to not push a divergent history), then push its own file.
-        sync_pull(repo_root_b.path(), history_dir_b.path(), &sync_config(&remote_url)).unwrap();
-        sync_push(repo_root_b.path(), history_dir_b.path(), &sync_config(&remote_url));
+        sync_pull(
+            repo_root_b.path(),
+            history_dir_b.path(),
+            &sync_config(&remote_url),
+        )
+        .unwrap();
+        sync_push(
+            repo_root_b.path(),
+            history_dir_b.path(),
+            &sync_config(&remote_url),
+        );
 
         let repo_root_c = tempfile::tempdir().unwrap();
         let history_dir_c = tempfile::tempdir().unwrap();
-        let pulled = sync_pull(repo_root_c.path(), history_dir_c.path(), &sync_config(&remote_url)).unwrap();
-        assert_eq!(pulled, 2, "machine C should see both hostA's and hostB's event files");
+        let pulled = sync_pull(
+            repo_root_c.path(),
+            history_dir_c.path(),
+            &sync_config(&remote_url),
+        )
+        .unwrap();
+        assert_eq!(
+            pulled, 2,
+            "machine C should see both hostA's and hostB's event files"
+        );
     }
 
     fn remote_sync_config(location: &str) -> StorageSyncConfig {
-        StorageSyncConfig { mode: SyncMode::Remote, location: Some(location.to_string()), branch: "unused-for-remote-mode".to_string() }
+        StorageSyncConfig {
+            mode: SyncMode::Remote,
+            location: Some(location.to_string()),
+            branch: "unused-for-remote-mode".to_string(),
+        }
     }
 
     #[test]
@@ -247,14 +336,31 @@ mod tests {
 
         let repo_root_a = tempfile::tempdir().unwrap();
         let history_dir_a = tempfile::tempdir().unwrap();
-        write_event_file(&history_dir_a.path().join("events"), "2026-07-14-hostA.jsonl", "{\"host\":\"hostA\"}\n");
-        sync_push(repo_root_a.path(), history_dir_a.path(), &remote_sync_config(&shared_dir.path().to_string_lossy()));
+        write_event_file(
+            &history_dir_a.path().join("events"),
+            "2026-07-14-hostA.jsonl",
+            "{\"host\":\"hostA\"}\n",
+        );
+        sync_push(
+            repo_root_a.path(),
+            history_dir_a.path(),
+            &remote_sync_config(&shared_dir.path().to_string_lossy()),
+        );
 
         let repo_root_b = tempfile::tempdir().unwrap();
         let history_dir_b = tempfile::tempdir().unwrap();
-        let pulled = sync_pull(repo_root_b.path(), history_dir_b.path(), &remote_sync_config(&shared_dir.path().to_string_lossy())).unwrap();
+        let pulled = sync_pull(
+            repo_root_b.path(),
+            history_dir_b.path(),
+            &remote_sync_config(&shared_dir.path().to_string_lossy()),
+        )
+        .unwrap();
         assert_eq!(pulled, 1);
-        assert!(history_dir_b.path().join("events").join("2026-07-14-hostA.jsonl").exists());
+        assert!(history_dir_b
+            .path()
+            .join("events")
+            .join("2026-07-14-hostA.jsonl")
+            .exists());
     }
 
     #[test]
@@ -264,8 +370,16 @@ mod tests {
         let shared_dir = tempfile::tempdir().unwrap();
         let repo_root = tempfile::tempdir().unwrap();
         let history_dir = tempfile::tempdir().unwrap();
-        write_event_file(&history_dir.path().join("events"), "2026-07-14-hostA.jsonl", "{\"host\":\"hostA\"}\n");
-        sync_push(repo_root.path(), history_dir.path(), &remote_sync_config(&shared_dir.path().to_string_lossy()));
+        write_event_file(
+            &history_dir.path().join("events"),
+            "2026-07-14-hostA.jsonl",
+            "{\"host\":\"hostA\"}\n",
+        );
+        sync_push(
+            repo_root.path(),
+            history_dir.path(),
+            &remote_sync_config(&shared_dir.path().to_string_lossy()),
+        );
         assert!(!sync_repo_dir(history_dir.path()).exists());
         assert!(shared_dir.path().join("2026-07-14-hostA.jsonl").exists());
     }
@@ -274,7 +388,11 @@ mod tests {
     fn remote_mode_pull_errors_clearly_when_no_location_is_configured() {
         let repo_root = tempfile::tempdir().unwrap();
         let history_dir = tempfile::tempdir().unwrap();
-        let sync = StorageSyncConfig { mode: SyncMode::Remote, location: None, branch: "x".to_string() };
+        let sync = StorageSyncConfig {
+            mode: SyncMode::Remote,
+            location: None,
+            branch: "x".to_string(),
+        };
         let err = sync_pull(repo_root.path(), history_dir.path(), &sync).unwrap_err();
         assert!(err.to_string().contains("location"), "got: {err}");
     }
@@ -283,8 +401,16 @@ mod tests {
     fn remote_mode_push_is_a_silent_no_op_when_no_location_is_configured() {
         let repo_root = tempfile::tempdir().unwrap();
         let history_dir = tempfile::tempdir().unwrap();
-        write_event_file(&history_dir.path().join("events"), "2026-07-14-hostA.jsonl", "{\"host\":\"hostA\"}\n");
-        let sync = StorageSyncConfig { mode: SyncMode::Remote, location: None, branch: "x".to_string() };
+        write_event_file(
+            &history_dir.path().join("events"),
+            "2026-07-14-hostA.jsonl",
+            "{\"host\":\"hostA\"}\n",
+        );
+        let sync = StorageSyncConfig {
+            mode: SyncMode::Remote,
+            location: None,
+            branch: "x".to_string(),
+        };
         sync_push(repo_root.path(), history_dir.path(), &sync); // must not panic
     }
 
@@ -294,7 +420,12 @@ mod tests {
         let missing_location = root.path().join("not-created-yet");
         let repo_root = tempfile::tempdir().unwrap();
         let history_dir = tempfile::tempdir().unwrap();
-        let pulled = sync_pull(repo_root.path(), history_dir.path(), &remote_sync_config(&missing_location.to_string_lossy())).unwrap();
+        let pulled = sync_pull(
+            repo_root.path(),
+            history_dir.path(),
+            &remote_sync_config(&missing_location.to_string_lossy()),
+        )
+        .unwrap();
         assert_eq!(pulled, 0);
     }
 }

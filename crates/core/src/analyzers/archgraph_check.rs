@@ -14,8 +14,14 @@ pub(super) mod web;
 use std::collections::HashSet;
 use std::path::Path;
 
-use autoreview_archgraph::{build_go_import_graph, build_java_kotlin_import_graph, detect_cycles, discover_go_module_path, go_imports_with_lines, go_package_for_file, java_kotlin_imports_with_lines, java_kotlin_package_for_file, ImportGraph};
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_archgraph::{
+    build_go_import_graph, build_java_kotlin_import_graph, detect_cycles, discover_go_module_path,
+    go_imports_with_lines, go_package_for_file, java_kotlin_imports_with_lines,
+    java_kotlin_package_for_file, ImportGraph,
+};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 /// Renders a cycle with the specific import(s) crossing each edge —
 /// rule engine roadmap item 3 (`RULE_ENGINE_RESEARCH.md`): `ImportGraph`
@@ -35,7 +41,11 @@ fn describe_cycle_with_symbols(cycle: &[String], graph: &ImportGraph) -> String 
                 Some(symbols) if !symbols.is_empty() => {
                     let mut symbols: Vec<&String> = symbols.iter().collect();
                     symbols.sort();
-                    let symbols_text = symbols.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+                    let symbols_text = symbols
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     out.push_str(&format!(" --[{symbols_text}]--> "));
                 }
                 _ => out.push_str(" -> "),
@@ -63,11 +73,14 @@ fn report_cycles_touching_changed_files(
         return Vec::new();
     }
 
-    let changed_imports: Vec<_> = changed_files.iter().filter_map(|path| {
-        let package = package_for_file(path)?;
-        let source = std::fs::read_to_string(repo_root.join(path)).ok()?;
-        Some((path, package, imports_with_lines(&source)))
-    }).collect();
+    let changed_imports: Vec<_> = changed_files
+        .iter()
+        .filter_map(|path| {
+            let package = package_for_file(path)?;
+            let source = std::fs::read_to_string(repo_root.join(path)).ok()?;
+            Some((path, package, imports_with_lines(&source)))
+        })
+        .collect();
 
     let mut findings = Vec::new();
     let mut reported: HashSet<Vec<String>> = HashSet::new();
@@ -76,23 +89,40 @@ fn report_cycles_touching_changed_files(
         let mut locations = Vec::new();
         for (file, package, imports) in &changed_imports {
             for edge in cycle.windows(2).filter(|edge| edge[0] == *package) {
-                let Some(symbols) = graph.symbols_crossing(&edge[0], &edge[1]) else { continue };
-                locations.extend(imports.iter().filter(|(target, _)| symbols.contains(target)).map(|(target, line)| Location {
-                    path: (**file).to_string(),
-                    range: LocationRange { start_line: *line, ..Default::default() },
-                    snippet: target.clone(),
-                    side: Side::New,
-                }));
+                let Some(symbols) = graph.symbols_crossing(&edge[0], &edge[1]) else {
+                    continue;
+                };
+                locations.extend(
+                    imports
+                        .iter()
+                        .filter(|(target, _)| symbols.contains(target))
+                        .map(|(target, line)| Location {
+                            path: (**file).to_string(),
+                            range: LocationRange {
+                                start_line: *line,
+                                ..Default::default()
+                            },
+                            snippet: target.clone(),
+                            side: Side::New,
+                        }),
+                );
             }
         }
-        let Some((location, related)) = locations.split_first() else { continue };
+        let Some((location, related)) = locations.split_first() else {
+            continue;
+        };
         // Cycles are reported starting from whichever node the DFS visited
         // first, which can differ run to run if edge iteration order
         // changes — normalize by rotating to start at the lexicographically
         // smallest package before dedup-checking, so the same real cycle
         // doesn't get reported twice under two different rotations.
         let mut canonical = cycle[..cycle.len() - 1].to_vec();
-        let min_idx = canonical.iter().enumerate().min_by_key(|(_, s)| s.as_str()).map(|(i, _)| i).unwrap_or(0);
+        let min_idx = canonical
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, s)| s.as_str())
+            .map(|(i, _)| i)
+            .unwrap_or(0);
         canonical.rotate_left(min_idx);
         canonical.push(canonical[0].clone());
         let cycle_description = describe_cycle_with_symbols(&canonical, graph);
@@ -128,17 +158,35 @@ pub fn run_archgraph_check(repo_root: &Path, changed_files: &[String]) -> Vec<Ag
     let mut findings = Vec::new();
 
     if let Some(module_path) = discover_go_module_path(repo_root) {
-        let changed_go_files: Vec<&String> = changed_files.iter().filter(|f| f.ends_with(".go")).collect();
+        let changed_go_files: Vec<&String> = changed_files
+            .iter()
+            .filter(|f| f.ends_with(".go"))
+            .collect();
         if !changed_go_files.is_empty() {
             let graph = build_go_import_graph(repo_root, &module_path);
-            findings.extend(report_cycles_touching_changed_files(repo_root, &graph, &changed_go_files, |f| go_package_for_file(f, &module_path), go_imports_with_lines));
+            findings.extend(report_cycles_touching_changed_files(
+                repo_root,
+                &graph,
+                &changed_go_files,
+                |f| go_package_for_file(f, &module_path),
+                go_imports_with_lines,
+            ));
         }
     }
 
-    let changed_java_kotlin_files: Vec<&String> = changed_files.iter().filter(|f| f.ends_with(".java") || f.ends_with(".kt")).collect();
+    let changed_java_kotlin_files: Vec<&String> = changed_files
+        .iter()
+        .filter(|f| f.ends_with(".java") || f.ends_with(".kt"))
+        .collect();
     if !changed_java_kotlin_files.is_empty() {
         let graph = build_java_kotlin_import_graph(repo_root);
-        findings.extend(report_cycles_touching_changed_files(repo_root, &graph, &changed_java_kotlin_files, |f| java_kotlin_package_for_file(repo_root, f), java_kotlin_imports_with_lines));
+        findings.extend(report_cycles_touching_changed_files(
+            repo_root,
+            &graph,
+            &changed_java_kotlin_files,
+            |f| java_kotlin_package_for_file(repo_root, f),
+            java_kotlin_imports_with_lines,
+        ));
     }
 
     findings.extend(web::run(repo_root, changed_files));
@@ -166,7 +214,11 @@ mod tests {
     #[test]
     fn returns_empty_when_no_go_files_changed() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module github.com/example/myapp\n").unwrap();
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module github.com/example/myapp\n",
+        )
+        .unwrap();
         let findings = run_archgraph_check(dir.path(), &["README.md".to_string()]);
         assert!(findings.is_empty());
     }
@@ -174,9 +226,21 @@ mod tests {
     #[test]
     fn reports_a_cycle_that_touches_a_changed_package() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module github.com/example/myapp\n").unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n");
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module github.com/example/myapp\n",
+        )
+        .unwrap();
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["internal/a/a.go".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
@@ -192,35 +256,91 @@ mod tests {
         // actual import that established each edge, not just the two
         // package names.
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module github.com/example/myapp\n").unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n");
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module github.com/example/myapp\n",
+        )
+        .unwrap();
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["internal/a/a.go".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
-        assert!(findings[0].message.contains("github.com/example/myapp/internal/b"), "got: {}", findings[0].message);
-        assert!(findings[0].message.contains("github.com/example/myapp/internal/a"), "got: {}", findings[0].message);
+        assert!(
+            findings[0]
+                .message
+                .contains("github.com/example/myapp/internal/b"),
+            "got: {}",
+            findings[0].message
+        );
+        assert!(
+            findings[0]
+                .message
+                .contains("github.com/example/myapp/internal/a"),
+            "got: {}",
+            findings[0].message
+        );
     }
 
     #[test]
     fn reports_the_specific_java_class_crossing_each_edge_in_the_cycle() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["src/com/example/a/A.java".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
-        assert!(findings[0].message.contains("com.example.b.B"), "must name the specific class, not just the package — got: {}", findings[0].message);
-        assert!(findings[0].message.contains("com.example.a.A"), "got: {}", findings[0].message);
+        assert!(
+            findings[0].message.contains("com.example.b.B"),
+            "must name the specific class, not just the package — got: {}",
+            findings[0].message
+        );
+        assert!(
+            findings[0].message.contains("com.example.a.A"),
+            "got: {}",
+            findings[0].message
+        );
     }
 
     #[test]
     fn does_not_report_a_cycle_the_diff_never_touches() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module github.com/example/myapp\n").unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
-        write_go_file(dir.path(), "internal/b/b.go", "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n");
-        write_go_file(dir.path(), "internal/unrelated/u.go", "package unrelated\n\nfunc H() {}\n");
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module github.com/example/myapp\n",
+        )
+        .unwrap();
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/b/b.go",
+            "package b\n\nimport \"github.com/example/myapp/internal/a\"\n\nfunc G() { a.F() }\n",
+        );
+        write_go_file(
+            dir.path(),
+            "internal/unrelated/u.go",
+            "package unrelated\n\nfunc H() {}\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["internal/unrelated/u.go".to_string()]);
         assert!(findings.is_empty());
@@ -229,8 +349,16 @@ mod tests {
     #[test]
     fn does_not_report_anything_for_an_acyclic_graph() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("go.mod"), "module github.com/example/myapp\n").unwrap();
-        write_go_file(dir.path(), "internal/a/a.go", "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n");
+        std::fs::write(
+            dir.path().join("go.mod"),
+            "module github.com/example/myapp\n",
+        )
+        .unwrap();
+        write_go_file(
+            dir.path(),
+            "internal/a/a.go",
+            "package a\n\nimport \"github.com/example/myapp/internal/b\"\n\nfunc F() { b.G() }\n",
+        );
         write_go_file(dir.path(), "internal/b/b.go", "package b\n\nfunc G() {}\n");
 
         let findings = run_archgraph_check(dir.path(), &["internal/a/a.go".to_string()]);
@@ -253,8 +381,16 @@ mod tests {
     #[test]
     fn reports_a_java_cycle_that_touches_a_changed_package() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["src/com/example/a/A.java".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
@@ -267,7 +403,11 @@ mod tests {
     fn reports_a_kotlin_to_java_cycle_that_touches_a_changed_package() {
         let dir = tempfile::tempdir().unwrap();
         write_source_file(dir.path(), "src/com/example/a/A.kt", "package com.example.a\n\nimport com.example.b.B\n\nclass A {\n    val b: B? = null\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["src/com/example/a/A.kt".to_string()]);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
@@ -276,9 +416,21 @@ mod tests {
     #[test]
     fn does_not_report_a_java_cycle_the_diff_never_touches() {
         let dir = tempfile::tempdir().unwrap();
-        write_source_file(dir.path(), "src/com/example/a/A.java", "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n");
-        write_source_file(dir.path(), "src/com/example/b/B.java", "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n");
-        write_source_file(dir.path(), "src/com/example/a/U.java", "package com.example.a;\n\nclass U {}\n");
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/A.java",
+            "package com.example.a;\n\nimport com.example.b.B;\n\nclass A {\n    B b;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/b/B.java",
+            "package com.example.b;\n\nimport com.example.a.A;\n\nclass B {\n    A a;\n}\n",
+        );
+        write_source_file(
+            dir.path(),
+            "src/com/example/a/U.java",
+            "package com.example.a;\n\nclass U {}\n",
+        );
 
         let findings = run_archgraph_check(dir.path(), &["src/com/example/a/U.java".to_string()]);
         assert!(findings.is_empty());

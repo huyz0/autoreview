@@ -1,0 +1,30 @@
+id: python-lambda-event-to-dynamodb-filter
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value controls the DynamoDB filter in {sink_call}. Build the filter in code and bind the event value separately.
+note: >-
+  Use a fixed expression and pass request values through ExpressionAttributeValues.
+  For table resource condition builders, keep the attribute name and operator fixed
+  and pass the request value to the comparison.
+metadata:
+  cwe: ["CWE-943"]
+  subcategory: ["injection.nosql"]
+  references:
+    - https://docs.aws.amazon.com/boto3/latest/reference/services/dynamodb/client/query.html
+    - https://docs.aws.amazon.com/boto3/latest/reference/services/dynamodb/table/scan.html
+    - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ExpressionAttributeValues.html
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - call: boto3.dynamodb.query
+    argKeywords: [QueryFilter, KeyConditions]
+    argumentShape: unbound
+  - call: boto3.dynamodb.scan
+    argKeywords: [ScanFilter]
+    argumentShape: unbound
+  - call: boto3.dynamodb.query
+    argKeywords: [KeyConditionExpression]
+  - callRegex: '^boto3\.dynamodb\.(query|scan)$'
+    argKeywords: [FilterExpression, ExpressionAttributeNames, ConditionalOperator]

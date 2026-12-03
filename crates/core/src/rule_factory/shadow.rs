@@ -54,12 +54,22 @@ const LINE_PROXIMITY: u32 = 3;
 /// didn't flag this spot; `NoSignal` if the aspect wasn't summoned at all
 /// this run (no agent findings in this category anywhere), since a
 /// specialist that never looked shouldn't count as disagreement.
-pub fn classify_agreement(category: &str, path: &str, line: u32, agent_findings_this_run: &[AgentFindingRef]) -> Agreement {
-    let same_category: Vec<&AgentFindingRef> = agent_findings_this_run.iter().filter(|f| f.category == category).collect();
+pub fn classify_agreement(
+    category: &str,
+    path: &str,
+    line: u32,
+    agent_findings_this_run: &[AgentFindingRef],
+) -> Agreement {
+    let same_category: Vec<&AgentFindingRef> = agent_findings_this_run
+        .iter()
+        .filter(|f| f.category == category)
+        .collect();
     if same_category.is_empty() {
         return Agreement::NoSignal;
     }
-    let agrees = same_category.iter().any(|f| f.path == path && f.line.abs_diff(line) <= LINE_PROXIMITY);
+    let agrees = same_category
+        .iter()
+        .any(|f| f.path == path && f.line.abs_diff(line) <= LINE_PROXIMITY);
     if agrees {
         Agreement::Agreed
     } else {
@@ -117,7 +127,14 @@ mod tests {
     use super::*;
 
     fn passing_inputs() -> PromotionInputs {
-        PromotionInputs { firings: 20, distinct_runs: 5, agent_agreed: 18, agent_disagreed: 2, user_fp_count: 0, days_since_valid_from: 7 }
+        PromotionInputs {
+            firings: 20,
+            distinct_runs: 5,
+            agent_agreed: 18,
+            agent_disagreed: 2,
+            user_fp_count: 0,
+            days_since_valid_from: 7,
+        }
     }
 
     #[test]
@@ -177,30 +194,61 @@ mod tests {
 
     #[test]
     fn classifies_agreement_when_agent_flags_the_same_spot() {
-        let agents = vec![AgentFindingRef { category: "correctness", path: "a.go", line: 12 }];
-        assert_eq!(classify_agreement("correctness", "a.go", 10, &agents), Agreement::Agreed);
+        let agents = vec![AgentFindingRef {
+            category: "correctness",
+            path: "a.go",
+            line: 12,
+        }];
+        assert_eq!(
+            classify_agreement("correctness", "a.go", 10, &agents),
+            Agreement::Agreed
+        );
     }
 
     #[test]
     fn classifies_disagreement_when_agent_ran_but_missed_the_spot() {
-        let agents = vec![AgentFindingRef { category: "correctness", path: "a.go", line: 100 }];
-        assert_eq!(classify_agreement("correctness", "a.go", 10, &agents), Agreement::Disagreed);
+        let agents = vec![AgentFindingRef {
+            category: "correctness",
+            path: "a.go",
+            line: 100,
+        }];
+        assert_eq!(
+            classify_agreement("correctness", "a.go", 10, &agents),
+            Agreement::Disagreed
+        );
     }
 
     #[test]
     fn classifies_disagreement_when_agent_flagged_a_different_file() {
-        let agents = vec![AgentFindingRef { category: "correctness", path: "b.go", line: 10 }];
-        assert_eq!(classify_agreement("correctness", "a.go", 10, &agents), Agreement::Disagreed);
+        let agents = vec![AgentFindingRef {
+            category: "correctness",
+            path: "b.go",
+            line: 10,
+        }];
+        assert_eq!(
+            classify_agreement("correctness", "a.go", 10, &agents),
+            Agreement::Disagreed
+        );
     }
 
     #[test]
     fn classifies_no_signal_when_the_category_never_ran_this_turn() {
-        let agents = vec![AgentFindingRef { category: "design", path: "a.go", line: 10 }];
-        assert_eq!(classify_agreement("correctness", "a.go", 10, &agents), Agreement::NoSignal);
+        let agents = vec![AgentFindingRef {
+            category: "design",
+            path: "a.go",
+            line: 10,
+        }];
+        assert_eq!(
+            classify_agreement("correctness", "a.go", 10, &agents),
+            Agreement::NoSignal
+        );
     }
 
     #[test]
     fn classifies_no_signal_when_no_agents_ran_at_all() {
-        assert_eq!(classify_agreement("correctness", "a.go", 10, &[]), Agreement::NoSignal);
+        assert_eq!(
+            classify_agreement("correctness", "a.go", 10, &[]),
+            Agreement::NoSignal
+        );
     }
 }

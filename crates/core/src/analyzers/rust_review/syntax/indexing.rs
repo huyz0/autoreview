@@ -111,13 +111,16 @@ impl<'tree, 'text> Source<'tree, 'text> {
                 }
             }
             "use_wildcard" => {
-                if !conditional && prefix.parts.is_empty() && !prefix.absolute
-                    && self.text(node).split_whitespace().collect::<String>() == "super::*" {
+                if !conditional
+                    && prefix.parts.is_empty()
+                    && !prefix.absolute
+                    && self.text(node).split_whitespace().collect::<String>() == "super::*"
+                {
                     scope.parent_glob = true;
                 } else {
                     scope.glob = true;
                 }
-            },
+            }
             _ => self.index_import_leaf(node, prefix, conditional, scope),
         }
     }

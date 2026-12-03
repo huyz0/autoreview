@@ -1,0 +1,22 @@
+id: python-django-request-to-outbound-path
+language: Python
+category: security
+severity: warning
+kind: taint
+message: A Django request value is inserted directly into the path of an outbound HTTP request. Check which downstream routes the caller is allowed to select.
+note: >-
+  Map request-selected actions to approved paths. When the value is an
+  identifier, validate its permitted values and encode it as one path
+  segment. Encoding does not establish authorization.
+metadata:
+  cwe: ["CWE-20"]
+  subcategory: ["validation.runtime-boundaries"]
+  references:
+    - https://docs.python.org/3/library/urllib.parse.html#urllib.parse.quote
+    - https://docs.python.org/3/library/urllib.request.html#urllib.request.urlopen
+    - https://requests.readthedocs.io/en/latest/api/#requests.request
+sources:
+  - parameter: django-request
+sinks:
+  - call: python.http_outbound.path
+    argPositions: [0]

@@ -24,9 +24,19 @@ pub(super) struct Allocations<'tree, 'src> {
 }
 
 impl<'tree, 'src> Allocations<'tree, 'src> {
-    pub(super) fn new(function: Node<'tree>, source: &'src [u8], language: ContractLanguage) -> Self {
-        let root = std::iter::successors(Some(function), Node::parent).last().unwrap_or(function);
-        Self { root, source, language }
+    pub(super) fn new(
+        function: Node<'tree>,
+        source: &'src [u8],
+        language: ContractLanguage,
+    ) -> Self {
+        let root = std::iter::successors(Some(function), Node::parent)
+            .last()
+            .unwrap_or(function);
+        Self {
+            root,
+            source,
+            language,
+        }
     }
 
     pub(super) fn members(&self, value: Node<'_>) -> Option<Members<'src>> {
@@ -52,7 +62,8 @@ impl<'tree, 'src> Allocations<'tree, 'src> {
             .filter(|node| node.kind() == kind)
             .filter(|node| declaration_visible(*node, at))
             .filter(|node| {
-                node.child_by_field_name("name").is_some_and(|part| part.utf8_text(self.source) == Ok(name))
+                node.child_by_field_name("name")
+                    .is_some_and(|part| part.utf8_text(self.source) == Ok(name))
             });
         let first = candidates.next()?;
         candidates.next().is_none().then_some(first)
@@ -62,23 +73,35 @@ impl<'tree, 'src> Allocations<'tree, 'src> {
     where
         'tree: 'node,
     {
-        let literal = if value.kind() == "unary_expression" && value.child(0).is_some_and(|op| op.kind() == "&") {
+        let literal = if value.kind() == "unary_expression"
+            && value.child(0).is_some_and(|op| op.kind() == "&")
+        {
             value.child_by_field_name("operand")?
         } else {
             value
         };
-        let ty = literal.child_by_field_name("type").filter(|_| literal.kind() == "composite_literal")?;
+        let ty = literal
+            .child_by_field_name("type")
+            .filter(|_| literal.kind() == "composite_literal")?;
         let structure = match ty.kind() {
             "struct_type" => ty,
             "type_identifier" => self
-                .declaration("type_spec", ty.utf8_text(self.source).ok()?, value.start_byte())?
+                .declaration(
+                    "type_spec",
+                    ty.utf8_text(self.source).ok()?,
+                    value.start_byte(),
+                )?
                 .child_by_field_name("type")?,
             _ => return None,
         };
         let fields = children(structure).find(|node| node.kind() == "field_declaration_list")?;
         Some(
             children(fields)
-                .flat_map(|field| field.children_by_field_name("name", &mut field.walk()).collect::<Vec<_>>())
+                .flat_map(|field| {
+                    field
+                        .children_by_field_name("name", &mut field.walk())
+                        .collect::<Vec<_>>()
+                })
                 .collect(),
         )
     }
@@ -97,16 +120,26 @@ impl<'tree, 'src> Allocations<'tree, 'src> {
                     .child_by_field_name("type")
                     .filter(|ty| ty.kind() == "type_identifier" && args.named_child_count() == 0)?
             }
-            ContractLanguage::Kotlin if value.kind() == "call_expression" => kotlin_constructor(value)?,
+            ContractLanguage::Kotlin if value.kind() == "call_expression" => {
+                kotlin_constructor(value)?
+            }
             _ => return None,
         };
-        let declaration = self.declaration("class_declaration", ty.utf8_text(self.source).ok()?, value.start_byte())?;
+        let declaration = self.declaration(
+            "class_declaration",
+            ty.utf8_text(self.source).ok()?,
+            value.start_byte(),
+        )?;
         class_fields(declaration, self.language)
     }
 
     fn rust_fields<'node>(&self, value: Node<'node>) -> Option<Vec<Node<'node>>> {
-        let body = value.child_by_field_name("body").filter(|_| value.kind() == "struct_expression")?;
-        let ty = value.child_by_field_name("name").filter(|ty| ty.kind() == "type_identifier")?;
+        let body = value
+            .child_by_field_name("body")
+            .filter(|_| value.kind() == "struct_expression")?;
+        let ty = value
+            .child_by_field_name("name")
+            .filter(|ty| ty.kind() == "type_identifier")?;
         let name = ty.utf8_text(self.source).ok()?;
         self.declaration("struct_item", name, value.start_byte())?;
         if descendants(self.root).any(|node| implements_drop(node, name, self.source)) {
@@ -124,7 +157,12 @@ impl<'tree, 'src> Allocations<'tree, 'src> {
 
 fn declaration_visible(node: Node<'_>, at: usize) -> bool {
     std::iter::successors(node.parent(), Node::parent)
-        .find(|scope| matches!(scope.kind(), "program" | "source_file" | "class_body" | "block"))
+        .find(|scope| {
+            matches!(
+                scope.kind(),
+                "program" | "source_file" | "class_body" | "block"
+            )
+        })
         .is_some_and(|scope| scope.byte_range().contains(&at))
 }
 
@@ -137,7 +175,10 @@ fn implements_drop(node: Node<'_>, name: &str, source: &[u8]) -> bool {
         && node
             .child_by_field_name("type")
             .and_then(|part| part.utf8_text(source).ok())
-            .is_some_and(|ty| ty.split(|c: char| c != '_' && !c.is_alphanumeric()).any(|part| part == name))
+            .is_some_and(|ty| {
+                ty.split(|c: char| c != '_' && !c.is_alphanumeric())
+                    .any(|part| part == name)
+            })
 }
 
 fn web_fields(value: Node<'_>) -> Option<Vec<Node<'_>>> {
@@ -146,7 +187,9 @@ fn web_fields(value: Node<'_>) -> Option<Vec<Node<'_>>> {
     }
     children(value)
         .map(|item| match item.kind() {
-            "pair" => item.child_by_field_name("key").filter(|key| key.kind() == "property_identifier"),
+            "pair" => item
+                .child_by_field_name("key")
+                .filter(|key| key.kind() == "property_identifier"),
             "shorthand_property_identifier" => Some(item),
             _ => None,
         })
@@ -156,13 +199,16 @@ fn web_fields(value: Node<'_>) -> Option<Vec<Node<'_>>> {
 fn kotlin_constructor(node: Node<'_>) -> Option<Node<'_>> {
     let mut parts = children(node);
     let name = parts.next().filter(|node| node.kind() == "identifier")?;
-    let args = parts.next().filter(|node| node.kind() == "value_arguments")?;
+    let args = parts
+        .next()
+        .filter(|node| node.kind() == "value_arguments")?;
     (args.named_child_count() == 0 && parts.next().is_none()).then_some(name)
 }
 
 fn class_fields(node: Node<'_>, language: ContractLanguage) -> Option<Vec<Node<'_>>> {
     let body = children(node).find(|node| node.kind() == "class_body")?;
-    if children(node).any(|part| !matches!(part.kind(), "class_body" | "identifier" | "modifiers")) {
+    if children(node).any(|part| !matches!(part.kind(), "class_body" | "identifier" | "modifiers"))
+    {
         return None;
     }
     let mut names = Vec::new();
@@ -183,7 +229,11 @@ fn class_fields(node: Node<'_>, language: ContractLanguage) -> Option<Vec<Node<'
 fn java_members(node: Node<'_>) -> Option<Vec<Node<'_>>> {
     let static_member = children(node)
         .filter(|child| child.kind() == "modifiers")
-        .any(|modifiers| modifiers.children(&mut modifiers.walk()).any(|modifier| modifier.kind() == "static"));
+        .any(|modifiers| {
+            modifiers
+                .children(&mut modifiers.walk())
+                .any(|modifier| modifier.kind() == "static")
+        });
     if static_member {
         return Some(Vec::new());
     }
@@ -191,14 +241,17 @@ fn java_members(node: Node<'_>) -> Option<Vec<Node<'_>>> {
         .filter(|part| part.kind() == "variable_declarator")
         .map(|decl| {
             let name = decl.child_by_field_name("name")?;
-            decl.child_by_field_name("value").is_none_or(plain_literal).then_some(name)
+            decl.child_by_field_name("value")
+                .is_none_or(plain_literal)
+                .then_some(name)
         })
         .collect()
 }
 
 fn kotlin_member(node: Node<'_>) -> Option<Node<'_>> {
     let target = children(node).find(|node| node.kind() == "variable_declaration")?;
-    let plain = children(node).all(|child| child == target || child.kind() == "modifiers" || plain_literal(child));
+    let plain = children(node)
+        .all(|child| child == target || child.kind() == "modifiers" || plain_literal(child));
     // A custom accessor or delegate can observe a store directly.
     plain.then(|| target.named_child(0)).flatten()
 }

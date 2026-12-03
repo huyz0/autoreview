@@ -74,7 +74,10 @@ enum SkillFiles {
 impl SkillFiles {
     fn read(&self, relative: &str) -> Option<String> {
         match self {
-            SkillFiles::Embedded(id) => BUILTIN_SKILLS.get_file(format!("{id}/{relative}")).and_then(|f| f.contents_utf8()).map(|s| s.to_string()),
+            SkillFiles::Embedded(id) => BUILTIN_SKILLS
+                .get_file(format!("{id}/{relative}"))
+                .and_then(|f| f.contents_utf8())
+                .map(|s| s.to_string()),
             SkillFiles::Disk(base) => std::fs::read_to_string(base.join(relative)).ok(),
         }
     }
@@ -85,7 +88,9 @@ fn find_skill_files(repo_root: &Path, id: &str) -> Option<SkillFiles> {
     if disk_dir.join("skill.yaml").exists() {
         return Some(SkillFiles::Disk(disk_dir));
     }
-    BUILTIN_SKILLS.get_dir(id).map(|_| SkillFiles::Embedded(id.to_string()))
+    BUILTIN_SKILLS
+        .get_dir(id)
+        .map(|_| SkillFiles::Embedded(id.to_string()))
 }
 
 /// Materializes a builtin skill's files onto disk under
@@ -96,12 +101,17 @@ fn find_skill_files(repo_root: &Path, id: &str) -> Option<SkillFiles> {
 /// A no-op (returns the existing dir, doesn't overwrite) if an override is
 /// already there, so re-approving a second proposal for the same aspect
 /// doesn't clobber the first one's edits.
-pub fn materialize_builtin_skill_to_disk(repo_root: &Path, id: &str) -> anyhow::Result<std::path::PathBuf> {
+pub fn materialize_builtin_skill_to_disk(
+    repo_root: &Path,
+    id: &str,
+) -> anyhow::Result<std::path::PathBuf> {
     let disk_dir = repo_root.join(".autoreview").join("skills").join(id);
     if disk_dir.join("skill.yaml").exists() {
         return Ok(disk_dir);
     }
-    let builtin_dir = BUILTIN_SKILLS.get_dir(id).ok_or_else(|| anyhow::anyhow!("no builtin skill '{id}' to materialize"))?;
+    let builtin_dir = BUILTIN_SKILLS
+        .get_dir(id)
+        .ok_or_else(|| anyhow::anyhow!("no builtin skill '{id}' to materialize"))?;
     std::fs::create_dir_all(&disk_dir)?;
     copy_dir_recursive(builtin_dir, &disk_dir)?;
     Ok(disk_dir)
@@ -127,7 +137,12 @@ fn copy_dir_recursive(dir: &Dir, dest: &Path) -> anyhow::Result<()> {
 pub fn discover_skill_ids(repo_root: &Path) -> Vec<String> {
     let mut ids: Vec<String> = BUILTIN_SKILLS
         .dirs()
-        .filter_map(|d| d.path().file_name().and_then(|n| n.to_str()).map(str::to_string))
+        .filter_map(|d| {
+            d.path()
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(str::to_string)
+        })
         .collect();
 
     let local_skills_dir = repo_root.join(".autoreview").join("skills");
@@ -147,21 +162,34 @@ pub fn discover_skill_ids(repo_root: &Path) -> Vec<String> {
 }
 
 pub fn load_manifest(repo_root: &Path, id: &str) -> anyhow::Result<SkillManifest> {
-    let files = find_skill_files(repo_root, id).ok_or_else(|| anyhow::anyhow!("skill '{id}' not found (checked .autoreview/skills/ and builtins)"))?;
-    let yaml = files.read("skill.yaml").ok_or_else(|| anyhow::anyhow!("skill '{id}' has no skill.yaml"))?;
+    let files = find_skill_files(repo_root, id).ok_or_else(|| {
+        anyhow::anyhow!("skill '{id}' not found (checked .autoreview/skills/ and builtins)")
+    })?;
+    let yaml = files
+        .read("skill.yaml")
+        .ok_or_else(|| anyhow::anyhow!("skill '{id}' has no skill.yaml"))?;
     Ok(serde_yaml::from_str(&yaml)?)
 }
 
 pub fn discover_manifests(repo_root: &Path) -> anyhow::Result<Vec<SkillManifest>> {
-    discover_skill_ids(repo_root).iter().map(|id| load_manifest(repo_root, id)).collect()
+    discover_skill_ids(repo_root)
+        .iter()
+        .map(|id| load_manifest(repo_root, id))
+        .collect()
 }
 
 pub fn compile_skill(repo_root: &Path, id: &str, tier: Tier) -> anyhow::Result<CompiledSkill> {
-    let files = find_skill_files(repo_root, id).ok_or_else(|| anyhow::anyhow!("skill '{id}' not found (checked .autoreview/skills/ and builtins)"))?;
-    let yaml = files.read("skill.yaml").ok_or_else(|| anyhow::anyhow!("skill '{id}' has no skill.yaml"))?;
+    let files = find_skill_files(repo_root, id).ok_or_else(|| {
+        anyhow::anyhow!("skill '{id}' not found (checked .autoreview/skills/ and builtins)")
+    })?;
+    let yaml = files
+        .read("skill.yaml")
+        .ok_or_else(|| anyhow::anyhow!("skill '{id}' has no skill.yaml"))?;
     let manifest: SkillManifest = serde_yaml::from_str(&yaml)?;
 
-    let instructions = files.read("instructions.md").ok_or_else(|| anyhow::anyhow!("skill '{id}' has no instructions.md"))?;
+    let instructions = files
+        .read("instructions.md")
+        .ok_or_else(|| anyhow::anyhow!("skill '{id}' has no instructions.md"))?;
 
     let mut system_prompt = instructions;
     if let Some(depth_file) = depth_filename(tier) {
@@ -173,7 +201,10 @@ pub fn compile_skill(repo_root: &Path, id: &str, tier: Tier) -> anyhow::Result<C
     system_prompt.push_str("\n\n");
     system_prompt.push_str(OUTPUT_CONTRACT);
 
-    Ok(CompiledSkill { manifest, system_prompt })
+    Ok(CompiledSkill {
+        manifest,
+        system_prompt,
+    })
 }
 
 #[cfg(test)]
@@ -183,7 +214,15 @@ mod tests {
     #[test]
     fn discovers_all_builtin_skills() {
         let ids = discover_skill_ids(Path::new("/nonexistent-repo-root"));
-        assert_eq!(ids, vec!["correctness".to_string(), "design".to_string(), "performance".to_string(), "security".to_string()]);
+        assert_eq!(
+            ids,
+            vec![
+                "correctness".to_string(),
+                "design".to_string(),
+                "performance".to_string(),
+                "security".to_string()
+            ]
+        );
     }
 
     #[test]
@@ -196,7 +235,12 @@ mod tests {
 
     #[test]
     fn compiles_skill_with_quick_depth_overlay() {
-        let compiled = compile_skill(Path::new("/nonexistent-repo-root"), "correctness", Tier::Quick).unwrap();
+        let compiled = compile_skill(
+            Path::new("/nonexistent-repo-root"),
+            "correctness",
+            Tier::Quick,
+        )
+        .unwrap();
         assert!(compiled.system_prompt.contains("Quick-tier depth"));
         assert!(compiled.system_prompt.contains("Output contract"));
         assert!(!compiled.system_prompt.contains("Deep-tier depth"));
@@ -204,14 +248,20 @@ mod tests {
 
     #[test]
     fn compiles_skill_with_deep_depth_overlay() {
-        let compiled = compile_skill(Path::new("/nonexistent-repo-root"), "security", Tier::Deep).unwrap();
+        let compiled =
+            compile_skill(Path::new("/nonexistent-repo-root"), "security", Tier::Deep).unwrap();
         assert!(compiled.system_prompt.contains("Deep-tier depth"));
         assert!(!compiled.system_prompt.contains("Quick-tier depth"));
     }
 
     #[test]
     fn standard_tier_has_no_depth_overlay() {
-        let compiled = compile_skill(Path::new("/nonexistent-repo-root"), "design", Tier::Standard).unwrap();
+        let compiled = compile_skill(
+            Path::new("/nonexistent-repo-root"),
+            "design",
+            Tier::Standard,
+        )
+        .unwrap();
         assert!(!compiled.system_prompt.contains("Quick-tier depth"));
         assert!(!compiled.system_prompt.contains("Deep-tier depth"));
     }
@@ -229,7 +279,12 @@ mod tests {
         assert!(disk_dir.join("skill.yaml").exists());
         assert!(disk_dir.join("instructions.md").exists());
 
-        let builtin = compile_skill(Path::new("/nonexistent-repo-root"), "correctness", Tier::Standard).unwrap();
+        let builtin = compile_skill(
+            Path::new("/nonexistent-repo-root"),
+            "correctness",
+            Tier::Standard,
+        )
+        .unwrap();
         let materialized = compile_skill(dir.path(), "correctness", Tier::Standard).unwrap();
         assert_eq!(builtin.system_prompt, materialized.system_prompt);
     }
@@ -238,11 +293,22 @@ mod tests {
     fn materialize_builtin_skill_to_disk_is_a_no_op_when_an_override_already_exists() {
         let dir = tempfile::tempdir().unwrap();
         materialize_builtin_skill_to_disk(dir.path(), "correctness").unwrap();
-        let disk_dir = dir.path().join(".autoreview").join("skills").join("correctness");
-        std::fs::write(disk_dir.join("instructions.md"), "custom edited instructions").unwrap();
+        let disk_dir = dir
+            .path()
+            .join(".autoreview")
+            .join("skills")
+            .join("correctness");
+        std::fs::write(
+            disk_dir.join("instructions.md"),
+            "custom edited instructions",
+        )
+        .unwrap();
 
         materialize_builtin_skill_to_disk(dir.path(), "correctness").unwrap();
         let contents = std::fs::read_to_string(disk_dir.join("instructions.md")).unwrap();
-        assert_eq!(contents, "custom edited instructions", "a second materialize call must not overwrite an existing override");
+        assert_eq!(
+            contents, "custom edited instructions",
+            "a second materialize call must not overwrite an existing override"
+        );
     }
 }

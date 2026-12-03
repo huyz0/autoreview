@@ -17,10 +17,14 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use autoreview_langsupport::Language;
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Side};
+use autoreview_schema::{
+    AgentFinding, AnalysisCoverageIssue, FindingSource, FindingSourceKind, Location, LocationRange,
+    Side,
+};
 
-use super::ast_grep::{is_relevant_source_file, map_severity, title_from_rule_id};
+use super::ast_grep::{
+    is_relevant_source_file, map_severity, pattern_language_applies, title_from_rule_id,
+};
 use super::rule_pack::{run_ast_grep_scan, write_rule_file};
 
 fn default_category() -> String {
@@ -42,24 +46,6 @@ struct RuleIdMeta {
     language: Option<String>,
 }
 
-/// Maps ast-grep's own `language:` string value to the `Language`(s) it can
-/// match against — same convention as `ast_grep.rs`'s `RULE_DIR_LANGUAGES`:
-/// `"TypeScript"` covers both `.ts` and `.tsx` through shared rule export.
-/// `"Tsx"` is accepted too for a rule author
-/// who writes it explicitly.
-fn languages_from_str(value: &str) -> Option<&'static [Language]> {
-    match value {
-        "Go" => Some(&[Language::Go]),
-        "Java" => Some(&[Language::Java]),
-        "Kotlin" => Some(&[Language::Kotlin]),
-        "TypeScript" => Some(&[Language::TypeScript, Language::Tsx]),
-        "Tsx" => Some(&[Language::Tsx]),
-        "JavaScript" => Some(&[Language::JavaScript]),
-        "Rust" => Some(&[Language::Rust]),
-        _ => None,
-    }
-}
-
 /// One discovered shadow/promoted rule file and the lifecycle status
 /// implied by which directory it was found in.
 pub struct ShadowRuleFile {
@@ -68,10 +54,16 @@ pub struct ShadowRuleFile {
 }
 
 fn collect_rule_files(dir: &Path, status: &'static str, out: &mut Vec<ShadowRuleFile>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.filter_map(|e| e.ok()) {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()).is_some_and(|ext| ext == "yml" || ext == "yaml") {
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext == "yml" || ext == "yaml")
+        {
             out.push(ShadowRuleFile { path, status });
         }
     }
@@ -82,8 +74,16 @@ fn collect_rule_files(dir: &Path, status: &'static str, out: &mut Vec<ShadowRule
 /// neither directory exists — shadow mode is entirely opt-in.
 pub fn discover_shadow_rule_files(repo_root: &Path) -> Vec<ShadowRuleFile> {
     let mut files = Vec::new();
-    collect_rule_files(&repo_root.join(".autoreview").join("rules").join("shadow"), "shadow", &mut files);
-    collect_rule_files(&repo_root.join(".autoreview").join("rules").join("promoted"), "promoted", &mut files);
+    collect_rule_files(
+        &repo_root.join(".autoreview").join("rules").join("shadow"),
+        "shadow",
+        &mut files,
+    );
+    collect_rule_files(
+        &repo_root.join(".autoreview").join("rules").join("promoted"),
+        "promoted",
+        &mut files,
+    );
     files
 }
 
@@ -96,24 +96,52 @@ pub struct ShadowFinding {
     pub status: &'static str,
 }
 
+#[derive(Default)]
+pub struct ShadowReview {
+    pub findings: Vec<ShadowFinding>,
+    pub coverage: Vec<AnalysisCoverageIssue>,
+}
+
 /// Runs every discovered shadow/promoted rule file against the changed
 /// files. Returns an empty list (not an error) if no rule files are
 /// discovered, no changed file matches a supported language, or `ast-grep`
 /// isn't on PATH — matches `run_ast_grep`'s own graceful-degradation
 /// contract, since shadow mode should never be able to break Stage 1.
-pub fn run_shadow_rules(repo_root: &Path, changed_files: &[String]) -> anyhow::Result<Vec<ShadowFinding>> {
+pub fn run_shadow_rules(
+    repo_root: &Path,
+    changed_files: &[String],
+) -> anyhow::Result<Vec<ShadowFinding>> {
     run_shadow_rules_for_snapshot(repo_root, repo_root, changed_files)
 }
 
-pub fn run_shadow_rules_for_snapshot(repo_root: &Path, source_root: &Path, changed_files: &[String]) -> anyhow::Result<Vec<ShadowFinding>> {
+pub fn run_shadow_rules_for_snapshot(
+    repo_root: &Path,
+    source_root: &Path,
+    changed_files: &[String],
+) -> anyhow::Result<Vec<ShadowFinding>> {
+    Ok(
+        run_shadow_rules_for_snapshot_with_coverage(repo_root, source_root, changed_files)?
+            .findings,
+    )
+}
+
+pub fn run_shadow_rules_for_snapshot_with_coverage(
+    repo_root: &Path,
+    source_root: &Path,
+    changed_files: &[String],
+) -> anyhow::Result<ShadowReview> {
     let rule_files = discover_shadow_rule_files(repo_root);
     if rule_files.is_empty() {
-        return Ok(vec![]);
+        return Ok(ShadowReview::default());
     }
 
-    let relevant: Vec<&str> = changed_files.iter().map(String::as_str).filter(|p| is_relevant_source_file(p) && source_root.join(p).is_file()).collect();
+    let relevant: Vec<&str> = changed_files
+        .iter()
+        .map(String::as_str)
+        .filter(|p| is_relevant_source_file(p) && source_root.join(p).is_file())
+        .collect();
     if relevant.is_empty() {
-        return Ok(vec![]);
+        return Ok(ShadowReview::default());
     }
     let languages_present = autoreview_langsupport::languages_present(relevant.iter().copied());
 
@@ -123,55 +151,128 @@ pub fn run_shadow_rules_for_snapshot(repo_root: &Path, source_root: &Path, chang
 
     let mut meta_by_rule_id: HashMap<String, (&'static str, String)> = HashMap::new();
     for (idx, rule_file) in rule_files.iter().enumerate() {
-        let Ok(contents) = std::fs::read_to_string(&rule_file.path) else { continue };
-        let Ok(meta) = serde_yaml::from_str::<RuleIdMeta>(&contents) else { continue };
+        let Ok(contents) = std::fs::read_to_string(&rule_file.path) else {
+            continue;
+        };
+        let Ok(meta) = serde_yaml::from_str::<RuleIdMeta>(&contents) else {
+            continue;
+        };
         // Rule-group apply condition, fail-open: only skip when the
         // declared language is both present AND resolves to a known
         // Language with none of it in this diff — an unparseable/absent
         // `language:` value means "don't gate," not "exclude."
-        if let Some(langs) = meta.language.as_deref().and_then(languages_from_str) {
-            if !langs.iter().any(|l| languages_present.contains(l)) {
-                continue;
-            }
+        if !pattern_language_applies(meta.language.as_deref(), &languages_present) {
+            continue;
         }
         meta_by_rule_id.insert(meta.id, (rule_file.status, meta.category));
         write_rule_file(&rules_dir.join(format!("rule-{idx}.yml")), &contents)?;
     }
     if meta_by_rule_id.is_empty() {
-        return Ok(vec![]);
+        return Ok(ShadowReview::default());
     }
 
     let matches = match run_ast_grep_scan(temp_dir.path(), source_root, &relevant)? {
         Some(matches) => matches,
-        None => return Ok(vec![]),
+        None => {
+            let mut promoted = meta_by_rule_id
+                .iter()
+                .filter(|(_, (status, _))| *status == "promoted")
+                .map(|(rule_id, _)| rule_id)
+                .collect::<Vec<_>>();
+            promoted.sort_unstable();
+            let coverage = promoted
+                .into_iter()
+                .map(|rule_id| AnalysisCoverageIssue {
+                    analyzer: "ast-grep-local-rules".into(),
+                    reason: "tool_unavailable".into(),
+                    scope: "rule".into(),
+                    path: None,
+                    line: None,
+                    rule: Some(rule_id.clone()),
+                    detail: format!(
+                        "ast-grep is unavailable. Promoted rule {rule_id} was skipped."
+                    ),
+                })
+                .collect();
+            return Ok(ShadowReview {
+                findings: vec![],
+                coverage,
+            });
+        }
     };
 
-    Ok(matches.iter().filter_map(|m| match_to_shadow_finding(m, &meta_by_rule_id)).collect())
+    let findings = matches
+        .iter()
+        .filter_map(|m| match_to_shadow_finding(m, &meta_by_rule_id))
+        .collect();
+    Ok(ShadowReview {
+        findings,
+        coverage: vec![],
+    })
 }
 
-fn match_to_shadow_finding(m: &serde_json::Value, meta_by_rule_id: &HashMap<String, (&'static str, String)>) -> Option<ShadowFinding> {
+fn match_to_shadow_finding(
+    m: &serde_json::Value,
+    meta_by_rule_id: &HashMap<String, (&'static str, String)>,
+) -> Option<ShadowFinding> {
     let rule_id = m.get("ruleId")?.as_str()?.to_string();
     let (status, category) = meta_by_rule_id.get(&rule_id)?.clone();
     let file = m.get("file")?.as_str()?.to_string();
-    let message = m.get("message").and_then(|v| v.as_str()).unwrap_or("(no message provided by rule)").to_string();
-    let severity = map_severity(m.get("severity").and_then(|v| v.as_str()).unwrap_or("warning"));
-    let snippet = m.get("lines").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let message = m
+        .get("message")
+        .and_then(|v| v.as_str())
+        .unwrap_or("(no message provided by rule)")
+        .to_string();
+    let severity = map_severity(
+        m.get("severity")
+            .and_then(|v| v.as_str())
+            .unwrap_or("warning"),
+    );
+    let snippet = m
+        .get("lines")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
 
     let range = m.get("range")?;
     let start_line = range.get("start")?.get("line")?.as_u64()? as u32 + 1;
-    let start_col = range.get("start")?.get("column").and_then(|v| v.as_u64()).map(|c| c as u32 + 1);
+    let start_col = range
+        .get("start")?
+        .get("column")
+        .and_then(|v| v.as_u64())
+        .map(|c| c as u32 + 1);
     let end_line = range.get("end")?.get("line")?.as_u64()? as u32 + 1;
-    let end_col = range.get("end")?.get("column").and_then(|v| v.as_u64()).map(|c| c as u32 + 1);
+    let end_col = range
+        .get("end")?
+        .get("column")
+        .and_then(|v| v.as_u64())
+        .map(|c| c as u32 + 1);
 
     Some(ShadowFinding {
         finding: AgentFinding {
-            source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-shadow-rule".to_string(), rule_id: Some(rule_id.clone()), aspect: None, backend: None },
+            source: FindingSource {
+                kind: FindingSourceKind::Analyzer,
+                tool: "autoreview-shadow-rule".to_string(),
+                rule_id: Some(rule_id.clone()),
+                aspect: None,
+                backend: None,
+            },
             category,
             severity,
             confidence: 1.0,
             title: title_from_rule_id(&rule_id),
             message,
-            location: Location { path: file, range: LocationRange { start_line, start_col, end_line: Some(end_line), end_col }, snippet, side: Side::New },
+            location: Location {
+                path: file,
+                range: LocationRange {
+                    start_line,
+                    start_col,
+                    end_line: Some(end_line),
+                    end_col,
+                },
+                snippet,
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -189,7 +290,11 @@ mod tests {
     use std::process::Command;
 
     fn ast_grep_available() -> bool {
-        Command::new("ast-grep").arg("--version").output().map(|o| o.status.success()).unwrap_or(false)
+        Command::new("ast-grep")
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
     }
 
     fn write(path: &Path, content: &str) {
@@ -199,13 +304,6 @@ mod tests {
 
     const SELF_COMPARISON_RULE: &str = "id: go-self-comparison-shadow-test\nlanguage: Go\ncategory: correctness\nseverity: warning\nmessage: self comparison\nrule:\n  pattern: $A == $A\n";
     const JAVA_ONLY_RULE: &str = "id: java-only-shadow-test\nlanguage: Java\ncategory: correctness\nseverity: warning\nmessage: java thing\nrule:\n  pattern: $A == $A\n";
-
-    #[test]
-    fn languages_from_str_maps_known_ast_grep_language_values() {
-        assert_eq!(languages_from_str("Go"), Some(&[Language::Go][..]));
-        assert_eq!(languages_from_str("TypeScript"), Some(&[Language::TypeScript, Language::Tsx][..]));
-        assert_eq!(languages_from_str("Unknown"), None);
-    }
 
     #[test]
     fn rule_id_meta_language_field_is_optional_for_fail_open_behavior() {
@@ -219,17 +317,30 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join(".autoreview/rules/shadow/rule.yaml"), JAVA_ONLY_RULE);
-        write(&dir.path().join("main.go"), "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n");
+        write(
+            &dir.path().join(".autoreview/rules/shadow/rule.yaml"),
+            JAVA_ONLY_RULE,
+        );
+        write(
+            &dir.path().join("main.go"),
+            "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n",
+        );
 
         let findings = run_shadow_rules(dir.path(), &["main.go".to_string()]).unwrap();
-        assert!(findings.is_empty(), "a Java-only shadow rule should not be considered for a Go-only diff, got: {:#?}", findings.iter().map(|f| &f.rule_id).collect::<Vec<_>>());
+        assert!(
+            findings.is_empty(),
+            "a Java-only shadow rule should not be considered for a Go-only diff, got: {:#?}",
+            findings.iter().map(|f| &f.rule_id).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn returns_empty_when_no_shadow_or_promoted_directories_exist() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("main.go"), "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n");
+        write(
+            &dir.path().join("main.go"),
+            "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n",
+        );
         let findings = run_shadow_rules(dir.path(), &["main.go".to_string()]).unwrap();
         assert!(findings.is_empty());
     }
@@ -240,13 +351,47 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join(".autoreview/rules/shadow/rule.yaml"), SELF_COMPARISON_RULE);
-        write(&dir.path().join("main.go"), "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n");
+        write(
+            &dir.path().join(".autoreview/rules/shadow/rule.yaml"),
+            SELF_COMPARISON_RULE,
+        );
+        write(
+            &dir.path().join("main.go"),
+            "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n",
+        );
 
         let findings = run_shadow_rules(dir.path(), &["main.go".to_string()]).unwrap();
-        assert_eq!(findings.len(), 1, "got: {:#?}", findings.iter().map(|f| &f.rule_id).collect::<Vec<_>>());
+        assert_eq!(
+            findings.len(),
+            1,
+            "got: {:#?}",
+            findings.iter().map(|f| &f.rule_id).collect::<Vec<_>>()
+        );
         assert_eq!(findings[0].status, "shadow");
         assert_eq!(findings[0].rule_id, "go-self-comparison-shadow-test");
+    }
+
+    #[test]
+    fn dispatches_a_python_shadow_rule_on_python_changes() {
+        if !ast_grep_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            &dir.path().join(".autoreview/rules/shadow/rule.yaml"),
+            "id: python-shadow-test\nlanguage: Python\ncategory: correctness\nseverity: warning\nmessage: sample\nrule:\n  pattern: value()\n",
+        );
+        write(&dir.path().join("main.py"), "value()\n");
+        write(
+            &dir.path().join("main.go"),
+            "package main\nfunc f() { value() }\n",
+        );
+
+        let findings = run_shadow_rules(dir.path(), &["main.go".into(), "main.py".into()]).unwrap();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "python-shadow-test");
+        assert_eq!(findings[0].finding.location.path, "main.py");
+        assert_eq!(findings[0].status, "shadow");
     }
 
     #[test]
@@ -255,8 +400,14 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join(".autoreview/rules/promoted/rule.yaml"), SELF_COMPARISON_RULE);
-        write(&dir.path().join("main.go"), "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n");
+        write(
+            &dir.path().join(".autoreview/rules/promoted/rule.yaml"),
+            SELF_COMPARISON_RULE,
+        );
+        write(
+            &dir.path().join("main.go"),
+            "package main\n\nfunc f(x int) bool {\n\treturn x == x\n}\n",
+        );
 
         let findings = run_shadow_rules(dir.path(), &["main.go".to_string()]).unwrap();
         assert_eq!(findings.len(), 1);
@@ -269,8 +420,14 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join(".autoreview/rules/shadow/rule.yaml"), SELF_COMPARISON_RULE);
-        write(&dir.path().join("main.go"), "package main\n\nfunc f(x, y int) bool {\n\treturn x == y\n}\n");
+        write(
+            &dir.path().join(".autoreview/rules/shadow/rule.yaml"),
+            SELF_COMPARISON_RULE,
+        );
+        write(
+            &dir.path().join("main.go"),
+            "package main\n\nfunc f(x, y int) bool {\n\treturn x == y\n}\n",
+        );
 
         let findings = run_shadow_rules(dir.path(), &["main.go".to_string()]).unwrap();
         assert!(findings.is_empty());

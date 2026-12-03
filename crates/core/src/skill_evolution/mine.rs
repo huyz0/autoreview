@@ -45,9 +45,13 @@ struct Cluster {
 /// so a human reviewing a proposal can see why its members were grouped).
 /// Pure — no I/O, directly testable.
 pub fn mine_negative_guidance(rows: Vec<FpFeedbackRow>) -> Vec<NegativeGuidanceSeed> {
-    let mut by_category: std::collections::HashMap<String, Vec<FpFeedbackRow>> = std::collections::HashMap::new();
+    let mut by_category: std::collections::HashMap<String, Vec<FpFeedbackRow>> =
+        std::collections::HashMap::new();
     for row in rows {
-        by_category.entry(row.category.clone()).or_default().push(row);
+        by_category
+            .entry(row.category.clone())
+            .or_default()
+            .push(row);
     }
 
     let mut seeds = Vec::new();
@@ -61,7 +65,10 @@ pub fn mine_negative_guidance(rows: Vec<FpFeedbackRow>) -> Vec<NegativeGuidanceS
             });
             match existing {
                 Some(cluster) => cluster.members.push(row),
-                None => clusters.push(Cluster { representative: row.clone(), members: vec![row] }),
+                None => clusters.push(Cluster {
+                    representative: row.clone(),
+                    members: vec![row],
+                }),
             }
         }
 
@@ -84,7 +91,12 @@ pub fn mine_negative_guidance(rows: Vec<FpFeedbackRow>) -> Vec<NegativeGuidanceS
 }
 
 fn build_prompt(seed: &NegativeGuidanceSeed) -> String {
-    let notes: String = seed.notes.iter().map(|n| format!("- {n}")).collect::<Vec<_>>().join("\n");
+    let notes: String = seed
+        .notes
+        .iter()
+        .map(|n| format!("- {n}"))
+        .collect::<Vec<_>>()
+        .join("\n");
     format!(
         "A code-review skill for category '{}' keeps getting reported as a false positive on a recurring pattern. \
         Example finding: title \"{}\", message \"{}\". \
@@ -100,7 +112,13 @@ fn build_prompt(seed: &NegativeGuidanceSeed) -> String {
 /// `None` (not an error) if the backend fails to invoke or the response
 /// doesn't contain a fenced block — fail-soft, since a broken draft attempt
 /// shouldn't crash `skills mine` for every other seed.
-pub fn draft_negative_guidance(backend: &dyn AgentBackend, seed: &NegativeGuidanceSeed, model: &str, max_turns: u32, cwd: &Path) -> (Option<String>, Usage) {
+pub fn draft_negative_guidance(
+    backend: &dyn AgentBackend,
+    seed: &NegativeGuidanceSeed,
+    model: &str,
+    max_turns: u32,
+    cwd: &Path,
+) -> (Option<String>, Usage) {
     let request = InvokeRequest {
         prompt: build_prompt(seed),
         system_prompt: "You are a precise editor of code-review skill instructions. You write exactly one clear, specific line, not a paragraph.".to_string(),
@@ -125,12 +143,25 @@ pub fn draft_negative_guidance(backend: &dyn AgentBackend, seed: &NegativeGuidan
 /// document with the drafted line plus its supporting evidence, which
 /// `skills review` lists and `--approve` appends to the skill's own
 /// `instructions.md`.
-pub fn write_proposal_file(repo_root: &Path, seed: &NegativeGuidanceSeed, drafted_line: Option<&str>) -> anyhow::Result<std::path::PathBuf> {
-    let dir = repo_root.join(".autoreview").join("skills").join(&seed.category).join("proposals");
+pub fn write_proposal_file(
+    repo_root: &Path,
+    seed: &NegativeGuidanceSeed,
+    drafted_line: Option<&str>,
+) -> anyhow::Result<std::path::PathBuf> {
+    let dir = repo_root
+        .join(".autoreview")
+        .join("skills")
+        .join(&seed.category)
+        .join("proposals");
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{}.md", seed.cluster_id));
 
-    let notes: String = seed.notes.iter().map(|n| format!("- {n}")).collect::<Vec<_>>().join("\n");
+    let notes: String = seed
+        .notes
+        .iter()
+        .map(|n| format!("- {n}"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let body = format!(
         "# Negative-guidance proposal {}\n\ncategory: {}\nsource: fp-feedback\nmembers: {}\n\n## Representative finding\n\ntitle: {}\nmessage: {}\n\n## Reviewer notes\n\n{}\n\n## Drafted instruction line\n\n{}\n",
         seed.cluster_id,
@@ -150,15 +181,36 @@ mod tests {
     use super::*;
 
     fn row(category: &str, title: &str, message: &str, note: &str) -> FpFeedbackRow {
-        FpFeedbackRow { category: category.to_string(), rule_id_or_aspect: "correctness-specialist".to_string(), title: title.to_string(), message: message.to_string(), note: note.to_string() }
+        FpFeedbackRow {
+            category: category.to_string(),
+            rule_id_or_aspect: "correctness-specialist".to_string(),
+            title: title.to_string(),
+            message: message.to_string(),
+            note: note.to_string(),
+        }
     }
 
     #[test]
     fn clusters_recurring_fp_feedback_by_category_and_similarity() {
         let rows = vec![
-            row("correctness", "Missing null check", "Parameter x is not null-checked before use", "validation happens at the boundary"),
-            row("correctness", "Missing null check", "Parameter y is not null-checked before use", "we always validate upstream"),
-            row("correctness", "Missing null-check", "Parameter z lacks a null check before use", "boundary validation covers this"),
+            row(
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked before use",
+                "validation happens at the boundary",
+            ),
+            row(
+                "correctness",
+                "Missing null check",
+                "Parameter y is not null-checked before use",
+                "we always validate upstream",
+            ),
+            row(
+                "correctness",
+                "Missing null-check",
+                "Parameter z lacks a null check before use",
+                "boundary validation covers this",
+            ),
         ];
         let seeds = mine_negative_guidance(rows);
         assert_eq!(seeds.len(), 1, "got: {seeds:#?}");
@@ -167,16 +219,34 @@ mod tests {
 
     #[test]
     fn does_not_form_a_seed_below_the_minimum_member_count() {
-        let rows = vec![row("correctness", "Missing null check", "m1", "n1"), row("correctness", "Missing null check", "m2", "n2")];
+        let rows = vec![
+            row("correctness", "Missing null check", "m1", "n1"),
+            row("correctness", "Missing null check", "m2", "n2"),
+        ];
         assert!(mine_negative_guidance(rows).is_empty());
     }
 
     #[test]
     fn does_not_cluster_dissimilar_findings_together() {
         let rows = vec![
-            row("correctness", "Missing null check", "Parameter x is not null-checked", "n1"),
-            row("correctness", "SQL injection risk", "raw query built from input", "n2"),
-            row("correctness", "Hardcoded credential", "password literal assigned", "n3"),
+            row(
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked",
+                "n1",
+            ),
+            row(
+                "correctness",
+                "SQL injection risk",
+                "raw query built from input",
+                "n2",
+            ),
+            row(
+                "correctness",
+                "Hardcoded credential",
+                "password literal assigned",
+                "n3",
+            ),
         ];
         assert!(mine_negative_guidance(rows).is_empty());
     }
@@ -191,7 +261,12 @@ mod tests {
             representative_message: "Parameter x is not null-checked".to_string(),
             notes: vec!["validation happens at the boundary".to_string()],
         };
-        let path = write_proposal_file(dir.path(), &seed, Some("Do not flag missing null checks on validated boundary parameters.")).unwrap();
+        let path = write_proposal_file(
+            dir.path(),
+            &seed,
+            Some("Do not flag missing null checks on validated boundary parameters."),
+        )
+        .unwrap();
         let contents = std::fs::read_to_string(&path).unwrap();
         assert!(contents.contains("Do not flag missing null checks"));
         assert!(contents.contains("validation happens at the boundary"));

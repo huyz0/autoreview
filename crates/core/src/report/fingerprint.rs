@@ -1,7 +1,9 @@
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
-use autoreview_schema::{AgentFinding, Finding, FindingFingerprints, FindingSourceKind, FingerprintedFinding};
+use autoreview_schema::{
+    AgentFinding, Finding, FindingFingerprints, FindingSourceKind, FingerprintedFinding,
+};
 
 /// Finds the byte offset of a trailing `//` or `#` line-comment start,
 /// ignoring any `//`/`#` that appears inside a `"..."` or `'...'` string
@@ -22,7 +24,9 @@ fn trailing_comment_start(line: &str) -> Option<usize> {
             }
             None => match c {
                 '"' | '\'' => in_string = Some(c),
-                '/' if chars.get(i + 1).is_some_and(|&(_, next)| next == '/') => return Some(byte_idx),
+                '/' if chars.get(i + 1).is_some_and(|&(_, next)| next == '/') => {
+                    return Some(byte_idx)
+                }
                 '#' => return Some(byte_idx),
                 _ => {}
             },
@@ -52,21 +56,47 @@ pub fn normalize_snippet(snippet: &str) -> String {
 /// agent findings have no ruleId, so they key off (aspect, category, normalizedTitle)
 /// instead — fuzzy by design, exact-dedupe only needs to survive re-runs of the
 /// same tool/agent on the same code, not cross-tool matching.
-pub fn rule_key_for(source_kind: FindingSourceKind, tool: &str, rule_id: Option<&str>, aspect: Option<&str>, category: &str, title: &str) -> String {
-    let _ = source_kind;
+pub fn rule_key_for(
+    source_kind: FindingSourceKind,
+    tool: &str,
+    rule_id: Option<&str>,
+    aspect: Option<&str>,
+    category: &str,
+    title: &str,
+) -> String {
     if let Some(rule_id) = rule_id {
-        return format!("{tool}:{rule_id}");
+        // The bound Java analyzers replaced the original ast-grep rules under the same IDs.
+        let namespace = match (source_kind, tool, rule_id) {
+            (
+                FindingSourceKind::Analyzer,
+                "autoreview-frameworks",
+                "java-weak-hash" | "java-sql-string-concat",
+            ) => "ast-grep",
+            _ => tool,
+        };
+        return format!("{namespace}:{rule_id}");
     }
     let normalized_title: String = title
         .to_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c.is_whitespace() { c } else { ' ' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c.is_whitespace() {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect::<String>()
         .split_whitespace()
         .take(6)
         .collect::<Vec<_>>()
         .join("-");
-    format!("{}:{}:{}", aspect.unwrap_or(tool), category, normalized_title)
+    format!(
+        "{}:{}:{}",
+        aspect.unwrap_or(tool),
+        category,
+        normalized_title
+    )
 }
 
 pub struct FingerprintInput<'a> {
@@ -112,7 +142,10 @@ pub fn assign_fingerprints(findings: Vec<AgentFinding>) -> Vec<FingerprintedFind
             &finding.title,
         );
         let normalized_snippet = normalize_snippet(&finding.location.snippet);
-        let occurrence_key = format!("{rule_key}\0{}\0{normalized_snippet}", finding.location.path);
+        let occurrence_key = format!(
+            "{rule_key}\0{}\0{normalized_snippet}",
+            finding.location.path
+        );
         let occurrence = *seen.get(&occurrence_key).unwrap_or(&0);
         seen.insert(occurrence_key, occurrence + 1);
 
@@ -125,7 +158,10 @@ pub fn assign_fingerprints(findings: Vec<AgentFinding>) -> Vec<FingerprintedFind
 
         result.push(FingerprintedFinding {
             id: finding_id_from_fingerprint(&primary),
-            fingerprints: FindingFingerprints { primary, secondary: None },
+            fingerprints: FindingFingerprints {
+                primary,
+                secondary: None,
+            },
             finding,
         });
     }
@@ -161,13 +197,28 @@ mod tests {
 
     fn make_finding(start_line: u32, snippet: &str, title: &str) -> AgentFinding {
         AgentFinding {
-            source: FindingSource { kind: FindingSourceKind::Agent, tool: "claude-code".into(), rule_id: None, aspect: Some("security".into()), backend: None },
+            source: FindingSource {
+                kind: FindingSourceKind::Agent,
+                tool: "claude-code".into(),
+                rule_id: None,
+                aspect: Some("security".into()),
+                backend: None,
+            },
             category: "security".into(),
             severity: autoreview_schema::Severity::High,
             confidence: 0.8,
             title: title.into(),
             message: "The redirect target comes from user input without validation.".into(),
-            location: Location { path: "src/redirect.ts".into(), range: LocationRange { start_line, end_line: Some(start_line + 2), ..Default::default() }, snippet: snippet.into(), side: Side::New },
+            location: Location {
+                path: "src/redirect.ts".into(),
+                range: LocationRange {
+                    start_line,
+                    end_line: Some(start_line + 2),
+                    ..Default::default()
+                },
+                snippet: snippet.into(),
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -187,14 +238,20 @@ mod tests {
 
     #[test]
     fn normalize_snippet_does_not_collapse_different_code() {
-        assert_ne!(normalize_snippet("if (x) { doThing(); }"), normalize_snippet("if (y) { doThing(); }"));
+        assert_ne!(
+            normalize_snippet("if (x) { doThing(); }"),
+            normalize_snippet("if (y) { doThing(); }")
+        );
     }
 
     #[test]
     fn normalize_snippet_does_not_treat_a_url_slash_as_a_comment() {
         let a = normalize_snippet(r#"res.redirect("http://a.com");"#);
         let b = normalize_snippet(r#"res.redirect("http://b.com");"#);
-        assert_ne!(a, b, "different URLs must not collapse to the same fingerprint");
+        assert_ne!(
+            a, b,
+            "different URLs must not collapse to the same fingerprint"
+        );
         assert!(a.contains("http://a.com"));
     }
 
@@ -220,12 +277,19 @@ mod tests {
     #[test]
     fn fingerprint_changes_when_code_changes() {
         let original = make_finding(10, SNIPPET, "Unvalidated redirect target");
-        let changed = make_finding(10, "  if (target) {\n    res.redirect(sanitize(target));\n  }", "Unvalidated redirect target");
+        let changed = make_finding(
+            10,
+            "  if (target) {\n    res.redirect(sanitize(target));\n  }",
+            "Unvalidated redirect target",
+        );
 
         let fp_original = assign_fingerprints(vec![original]);
         let fp_changed = assign_fingerprints(vec![changed]);
 
-        assert_ne!(fp_original[0].fingerprints.primary, fp_changed[0].fingerprints.primary);
+        assert_ne!(
+            fp_original[0].fingerprints.primary,
+            fp_changed[0].fingerprints.primary
+        );
     }
 
     #[test]
@@ -234,19 +298,41 @@ mod tests {
         let second = make_finding(50, SNIPPET, "Unvalidated redirect target");
 
         let assigned = assign_fingerprints(vec![first, second]);
-        assert_ne!(assigned[0].fingerprints.primary, assigned[1].fingerprints.primary);
+        assert_ne!(
+            assigned[0].fingerprints.primary,
+            assigned[1].fingerprints.primary
+        );
     }
 
     #[test]
     fn rule_key_uses_tool_and_rule_id_for_analyzer_findings() {
-        let key_a = rule_key_for(FindingSourceKind::Analyzer, "eslint", Some("no-unused-vars"), None, "style", "unused variable x");
-        let key_b = rule_key_for(FindingSourceKind::Analyzer, "eslint", Some("no-unused-vars"), None, "style", "unused variable y");
+        let key_a = rule_key_for(
+            FindingSourceKind::Analyzer,
+            "eslint",
+            Some("no-unused-vars"),
+            None,
+            "style",
+            "unused variable x",
+        );
+        let key_b = rule_key_for(
+            FindingSourceKind::Analyzer,
+            "eslint",
+            Some("no-unused-vars"),
+            None,
+            "style",
+            "unused variable y",
+        );
         assert_eq!(key_a, key_b);
     }
 
     #[test]
     fn compute_fingerprint_is_pure() {
-        let input = FingerprintInput { rule_key: "security:unvalidated-redirect", path: "a.ts", normalized_snippet: "if (x) { y(); }", occurrence: 0 };
+        let input = FingerprintInput {
+            rule_key: "security:unvalidated-redirect",
+            path: "a.ts",
+            normalized_snippet: "if (x) { y(); }",
+            occurrence: 0,
+        };
         assert_eq!(compute_fingerprint(&input), compute_fingerprint(&input));
     }
 }

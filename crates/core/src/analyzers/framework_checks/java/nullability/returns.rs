@@ -9,10 +9,10 @@ use tree_sitter::{Node, Parser};
 
 use super::super::{
     children, class_members, descendants,
-    hierarchy::{Method, type_key},
+    hierarchy::{type_key, Method},
     parse_source,
 };
-use super::{Java, classes, comment};
+use super::{classes, comment, Java};
 
 #[derive(Hash, Eq, PartialEq)]
 struct MethodKey {

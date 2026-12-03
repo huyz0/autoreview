@@ -22,10 +22,16 @@ include_dir = "0.7"
 tempfile = "3"
 rusqlite = { version = "0.41", features = ["bundled"] }
 tree-sitter.workspace = true
+tree-sitter-bash = "0.25.1"
+tree-sitter-dockerfile-updated = "0.2.0"
+tree-sitter-hcl = "1.1.0"
+tree-sitter-html = "0.23.2"
+tree-sitter-json = "0.24.8"
 keyring = { version = "4.1.5", features = ["apple-native-keyring-store"] }
 roxmltree = "0.21.1"
 yaml-rust2 = { version = "0.13.2", default-features = false }
 semver = "1.0.28"
+jiff = { version = "=0.2.38", default-features = false, features = ["std"] }
 
 [build-dependencies]
 serde_yaml = "0.9"

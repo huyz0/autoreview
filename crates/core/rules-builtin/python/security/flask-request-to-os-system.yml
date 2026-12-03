@@ -1,0 +1,22 @@
+id: python-flask-request-to-os-system
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Flask request value reaches the shell command in os.system. Use a fixed executable and pass validated data in a separate argument list.
+note: >-
+  Map operation names to fixed executables and call subprocess.run with an argument
+  list and shell disabled. Apply the command's own input validation as well.
+metadata:
+  cwe: ["CWE-78"]
+  subcategory: ["injection.command"]
+  references:
+    - https://docs.python.org/3/library/os.html#os.system
+    - https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.request\.(get_json|args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get)$'
+  - readRegex: '^flask\.request\.(args|form|values|cookies|headers|view_args|json|data|query_string|path|full_path|url)$'
+sinks:
+  - callRegex: '^os\.system$'
+    argPositions: [0]

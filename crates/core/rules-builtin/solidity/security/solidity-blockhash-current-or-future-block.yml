@@ -1,0 +1,52 @@
+id: solidity-blockhash-current-or-future-block
+language: Solidity
+category: security
+severity: warning
+message: This blockhash lookup requests the current block or a future block, outside the available block-hash window.
+metadata:
+  cwe: [CWE-341]
+  subcategory: [ blockchain.block-hash ]
+  references:
+    - https://docs.soliditylang.org/en/latest/units-and-global-variables.html#block-and-transaction-properties
+note: >-
+  If the intended value is the previous block's hash, request block.number - 1.
+  When choosing a different block, verify that it is within the available window.
+rule:
+  all:
+    - kind: call_expression
+    - any:
+        - pattern:
+            context: 'contract Probe { function observe() external view returns (bytes32) { return blockhash(block.number); } }'
+            selector: call_expression
+        - all:
+            - any:
+                - pattern:
+                    context: 'contract Probe { function observe() external view returns (bytes32) { return blockhash(block.number + $OFFSET); } }'
+                    selector: call_expression
+                - pattern:
+                    context: 'contract Probe { function observe() external view returns (bytes32) { return blockhash(block.number * $OFFSET); } }'
+                    selector: call_expression
+            - regex: '^blockhash\s*\(\s*block\s*\.\s*number\s*(?:\+\s*(?:0|[1-9][0-9]{0,76})|\*\s*[1-9][0-9]{0,76})\s*\)$'
+            - inside:
+                kind: source_file
+                stopBy: end
+                has:
+                  kind: solidity_pragma_token
+                  stopBy: end
+                  regex: '^solidity\s*(?:(?:[=^~]\s*)?0\.8\.[0-9]+|>=\s*0\.8\.[0-9]+\s*<=?\s*0\.(?:8\.[0-9]+|9\.0))\s*$'
+            - not:
+                inside:
+                  kind: block_statement
+                  stopBy: end
+                  regex: '^unchecked\b'
+    - not:
+        inside:
+          kind: source_file
+          stopBy: end
+          has:
+            stopBy: end
+            any:
+              - kind: import_directive
+              - kind: inheritance_specifier
+              - kind: using_directive
+              - has: {field: name, kind: identifier, regex: '^(?:block|blockhash)$'}

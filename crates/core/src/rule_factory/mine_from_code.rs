@@ -111,7 +111,10 @@ fn call_sites_in_file(content: &str) -> Vec<CallSite> {
                     // identifier, would only match on malformed input) and
                     // empty matches.
                     if !name.is_empty() && !name.as_bytes()[0].is_ascii_digit() {
-                        sites.push(CallSite { name: name.to_string(), line: idx + 1 });
+                        sites.push(CallSite {
+                            name: name.to_string(),
+                            line: idx + 1,
+                        });
                     }
                 }
                 i = j;
@@ -129,20 +132,31 @@ fn call_sites_in_file(content: &str) -> Vec<CallSite> {
 /// analyzer) and returns every call-pair convention meeting
 /// `min_occurrences`/`min_consistency`, most-consistent first. Scans
 /// `SOURCE_EXTENSIONS`.
-pub fn mine_call_pair_conventions(repo_root: &Path, min_occurrences: usize, min_consistency: f64) -> Vec<CallPairConvention> {
+pub fn mine_call_pair_conventions(
+    repo_root: &Path,
+    min_occurrences: usize,
+    min_consistency: f64,
+) -> Vec<CallPairConvention> {
     let mut occurrences_of: HashMap<String, usize> = HashMap::new();
     let mut co_occurrences: HashMap<(String, String), usize> = HashMap::new();
     let mut example_location: HashMap<(String, String), String> = HashMap::new();
 
     for path in source_files(repo_root, SOURCE_EXTENSIONS) {
-        let Ok(content) = std::fs::read_to_string(&path) else { continue };
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
         let sites = call_sites_in_file(&content);
-        let rel_path = path.strip_prefix(repo_root).unwrap_or(&path).display().to_string();
+        let rel_path = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
 
         for (i, site) in sites.iter().enumerate() {
             *occurrences_of.entry(site.name.clone()).or_insert(0) += 1;
 
-            let mut seen_partners: std::collections::HashSet<&str> = std::collections::HashSet::new();
+            let mut seen_partners: std::collections::HashSet<&str> =
+                std::collections::HashSet::new();
             for other in &sites[i + 1..] {
                 if other.line > site.line + WINDOW_LINES {
                     break;
@@ -152,7 +166,9 @@ pub fn mine_call_pair_conventions(repo_root: &Path, min_occurrences: usize, min_
                 }
                 let key = (site.name.clone(), other.name.clone());
                 *co_occurrences.entry(key.clone()).or_insert(0) += 1;
-                example_location.entry(key).or_insert_with(|| format!("{rel_path}:{}", site.line));
+                example_location
+                    .entry(key)
+                    .or_insert_with(|| format!("{rel_path}:{}", site.line));
             }
         }
     }
@@ -169,11 +185,23 @@ pub fn mine_call_pair_conventions(repo_root: &Path, min_occurrences: usize, min_
                 return None;
             }
             let example = example_location.get(&(a.clone(), b.clone()))?.clone();
-            Some(CallPairConvention { call_a: a, call_b: b, occurrences_of_a: total_a, co_occurrences: co_count, consistency, example_location: example })
+            Some(CallPairConvention {
+                call_a: a,
+                call_b: b,
+                occurrences_of_a: total_a,
+                co_occurrences: co_count,
+                consistency,
+                example_location: example,
+            })
         })
         .collect();
 
-    conventions.sort_by(|x, y| y.consistency.partial_cmp(&x.consistency).unwrap_or(std::cmp::Ordering::Equal).then_with(|| y.occurrences_of_a.cmp(&x.occurrences_of_a)));
+    conventions.sort_by(|x, y| {
+        y.consistency
+            .partial_cmp(&x.consistency)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| y.occurrences_of_a.cmp(&x.occurrences_of_a))
+    });
     conventions
 }
 
@@ -184,15 +212,26 @@ pub fn mine_call_pair_conventions(repo_root: &Path, min_occurrences: usize, min_
 /// `None` when `call_a` doesn't appear at all, or appears fewer than
 /// `min_occurrences` times — a pair with too little real evidence either
 /// way, not something to report a (possibly wildly noisy) ratio for.
-pub fn consistency_for_pair(repo_root: &Path, call_a: &str, call_b: &str, min_occurrences: usize) -> Option<CallPairConvention> {
+pub fn consistency_for_pair(
+    repo_root: &Path,
+    call_a: &str,
+    call_b: &str,
+    min_occurrences: usize,
+) -> Option<CallPairConvention> {
     let mut total_a = 0usize;
     let mut co_count = 0usize;
     let mut example: Option<String> = None;
 
     for path in source_files(repo_root, SOURCE_EXTENSIONS) {
-        let Ok(content) = std::fs::read_to_string(&path) else { continue };
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
         let sites = call_sites_in_file(&content);
-        let rel_path = path.strip_prefix(repo_root).unwrap_or(&path).display().to_string();
+        let rel_path = path
+            .strip_prefix(repo_root)
+            .unwrap_or(&path)
+            .display()
+            .to_string();
 
         for (i, site) in sites.iter().enumerate() {
             if site.name != call_a {
@@ -200,7 +239,10 @@ pub fn consistency_for_pair(repo_root: &Path, call_a: &str, call_b: &str, min_oc
             }
             total_a += 1;
 
-            let paired = sites[i + 1..].iter().take_while(|other| other.line <= site.line + WINDOW_LINES).any(|other| other.name == call_b);
+            let paired = sites[i + 1..]
+                .iter()
+                .take_while(|other| other.line <= site.line + WINDOW_LINES)
+                .any(|other| other.name == call_b);
             if paired {
                 co_count += 1;
                 example.get_or_insert_with(|| format!("{rel_path}:{}", site.line));
@@ -233,18 +275,39 @@ pub fn consistency_for_pair(repo_root: &Path, call_a: &str, call_b: &str, min_oc
 /// available evidence for "what does this codebase do on purpose": it is
 /// full of intentional anti-patterns, and its conventions differ from
 /// production code's even when it isn't.
-const SKIP_DIRS: &[&str] = &[".git", "vendor", "node_modules", "target", "dist", "build", "out", ".autoreview", "tests", "test", "testdata", "__tests__", "spec", "fixtures", "__fixtures__", "testFixtures"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    "vendor",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "out",
+    ".autoreview",
+    "tests",
+    "test",
+    "testdata",
+    "__tests__",
+    "spec",
+    "fixtures",
+    "__fixtures__",
+    "testFixtures",
+];
 
 /// Go and JS/TS put tests *beside* the code they test rather than under a
 /// test directory, so a directory-name filter alone would miss them.
 fn is_test_file(path: &Path) -> bool {
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return false };
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
     name.ends_with("_test.go")
         || name.ends_with("Test.java")
         || name.ends_with("Tests.java")
         || name.ends_with("Test.kt")
         || name.ends_with("Tests.kt")
-        || [".test.", ".spec."].iter().any(|marker| name.contains(marker))
+        || [".test.", ".spec."]
+            .iter()
+            .any(|marker| name.contains(marker))
 }
 
 /// `pub(crate)` — reused by `mine_from_llm_patterns`'s representative-file
@@ -257,15 +320,27 @@ pub(crate) fn source_files(repo_root: &Path, extensions: &[&str]) -> Vec<PathBuf
 }
 
 fn collect_source_files(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.filter_map(|e| e.ok()) {
         let path = entry.path();
         if path.is_dir() {
-            if path.file_name().and_then(|n| n.to_str()).map(|n| SKIP_DIRS.contains(&n)).unwrap_or(false) {
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| SKIP_DIRS.contains(&n))
+                .unwrap_or(false)
+            {
                 continue;
             }
             collect_source_files(&path, extensions, out);
-        } else if path.extension().and_then(|e| e.to_str()).is_some_and(|ext| extensions.contains(&ext)) && !is_test_file(&path) {
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| extensions.contains(&ext))
+            && !is_test_file(&path)
+        {
             out.push(path);
         }
     }
@@ -293,11 +368,16 @@ mod tests {
         for i in 0..5 {
             write(
                 &dir.path().join(format!("f{i}.go")),
-                &format!("package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"),
+                &format!(
+                    "package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"
+                ),
             );
         }
         let conventions = mine_call_pair_conventions(dir.path(), 3, 0.9);
-        let lock_unlock = conventions.iter().find(|c| c.call_a == "Lock" && c.call_b == "Unlock").expect("expected a Lock -> Unlock convention");
+        let lock_unlock = conventions
+            .iter()
+            .find(|c| c.call_a == "Lock" && c.call_b == "Unlock")
+            .expect("expected a Lock -> Unlock convention");
         assert_eq!(lock_unlock.occurrences_of_a, 5);
         assert_eq!(lock_unlock.co_occurrences, 5);
         assert_eq!(lock_unlock.consistency, 1.0);
@@ -306,23 +386,46 @@ mod tests {
     #[test]
     fn an_inconsistent_pairing_is_not_reported() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("f0.go"), "package main\n\nfunc f0() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
-        write(&dir.path().join("f1.go"), "package main\n\nfunc f1() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
+        write(
+            &dir.path().join("f0.go"),
+            "package main\n\nfunc f0() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
+        write(
+            &dir.path().join("f1.go"),
+            "package main\n\nfunc f1() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
         // Two more Lock() calls with no accompanying Unlock() nearby —
         // consistency drops to 50%, below the 90% threshold.
-        write(&dir.path().join("f2.go"), "package main\n\nfunc f2() {\n\tmu.Lock()\n\tdoWork()\n}\n");
-        write(&dir.path().join("f3.go"), "package main\n\nfunc f3() {\n\tmu.Lock()\n\tdoWork()\n}\n");
+        write(
+            &dir.path().join("f2.go"),
+            "package main\n\nfunc f2() {\n\tmu.Lock()\n\tdoWork()\n}\n",
+        );
+        write(
+            &dir.path().join("f3.go"),
+            "package main\n\nfunc f3() {\n\tmu.Lock()\n\tdoWork()\n}\n",
+        );
 
         let conventions = mine_call_pair_conventions(dir.path(), 3, 0.9);
-        assert!(!conventions.iter().any(|c| c.call_a == "Lock" && c.call_b == "Unlock"), "got: {conventions:#?}");
+        assert!(
+            !conventions
+                .iter()
+                .any(|c| c.call_a == "Lock" && c.call_b == "Unlock"),
+            "got: {conventions:#?}"
+        );
     }
 
     #[test]
     fn below_min_occurrences_is_not_reported_even_if_perfectly_consistent() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("f0.go"), "package main\n\nfunc f0() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
+        write(
+            &dir.path().join("f0.go"),
+            "package main\n\nfunc f0() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
         let conventions = mine_call_pair_conventions(dir.path(), 3, 0.9);
-        assert!(conventions.is_empty(), "1 occurrence should be below the min_occurrences=3 floor, got: {conventions:#?}");
+        assert!(
+            conventions.is_empty(),
+            "1 occurrence should be below the min_occurrences=3 floor, got: {conventions:#?}"
+        );
     }
 
     #[test]
@@ -334,14 +437,28 @@ mod tests {
         }
         body.push_str("\tmu.Unlock()\n}\n");
         write(&dir.path().join("f0.go"), &body);
-        write(&dir.path().join("f1.go"), "package main\n\nfunc f1() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
-        write(&dir.path().join("f2.go"), "package main\n\nfunc f2() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
-        write(&dir.path().join("f3.go"), "package main\n\nfunc f3() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
+        write(
+            &dir.path().join("f1.go"),
+            "package main\n\nfunc f1() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
+        write(
+            &dir.path().join("f2.go"),
+            "package main\n\nfunc f2() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
+        write(
+            &dir.path().join("f3.go"),
+            "package main\n\nfunc f3() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
 
         let conventions = mine_call_pair_conventions(dir.path(), 4, 0.9);
         // 4 Lock() occurrences total, only 3 have Unlock() within the
         // window -> 75% consistency, below the 90% threshold.
-        assert!(!conventions.iter().any(|c| c.call_a == "Lock" && c.call_b == "Unlock"), "got: {conventions:#?}");
+        assert!(
+            !conventions
+                .iter()
+                .any(|c| c.call_a == "Lock" && c.call_b == "Unlock"),
+            "got: {conventions:#?}"
+        );
     }
 
     /// Regression test for the defect this filter exists to prevent: run
@@ -351,22 +468,55 @@ mod tests {
     #[test]
     fn skips_test_directories_and_test_named_files() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("internal/service.go"), "package internal\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
-        write(&dir.path().join("tests/fixtures/bad.kt"), "class Main { fun f() { Runtime.getRuntime().exec(cmd) } }");
-        write(&dir.path().join("testdata/sample.go"), "package testdata\n\nfunc f() {\n\tmu.Lock()\n}\n");
-        write(&dir.path().join("internal/service_test.go"), "package internal\n\nfunc TestF(t *testing.T) {\n\tmu.Lock()\n}\n");
-        write(&dir.path().join("web/app.spec.ts"), "describe('x', () => { runtime.exec(cmd); });");
+        write(
+            &dir.path().join("internal/service.go"),
+            "package internal\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
+        write(
+            &dir.path().join("tests/fixtures/bad.kt"),
+            "class Main { fun f() { Runtime.getRuntime().exec(cmd) } }",
+        );
+        write(
+            &dir.path().join("testdata/sample.go"),
+            "package testdata\n\nfunc f() {\n\tmu.Lock()\n}\n",
+        );
+        write(
+            &dir.path().join("internal/service_test.go"),
+            "package internal\n\nfunc TestF(t *testing.T) {\n\tmu.Lock()\n}\n",
+        );
+        write(
+            &dir.path().join("web/app.spec.ts"),
+            "describe('x', () => { runtime.exec(cmd); });",
+        );
 
         let files = source_files(dir.path(), SOURCE_EXTENSIONS);
-        let names: Vec<String> = files.iter().map(|p| p.strip_prefix(dir.path()).unwrap().to_string_lossy().replace('\\', "/")).collect();
-        assert_eq!(names, vec!["internal/service.go"], "only real production source should be mined for conventions, got: {names:?}");
+        let names: Vec<String> = files
+            .iter()
+            .map(|p| {
+                p.strip_prefix(dir.path())
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec!["internal/service.go"],
+            "only real production source should be mined for conventions, got: {names:?}"
+        );
     }
 
     #[test]
     fn skips_vendor_and_git_directories() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("vendor/pkg/f.go"), "package pkg\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
-        write(&dir.path().join(".git/f.go"), "package pkg\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
+        write(
+            &dir.path().join("vendor/pkg/f.go"),
+            "package pkg\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
+        write(
+            &dir.path().join(".git/f.go"),
+            "package pkg\n\nfunc f() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
         let files = source_files(dir.path(), SOURCE_EXTENSIONS);
         assert!(files.is_empty(), "got: {files:#?}");
     }
@@ -374,7 +524,10 @@ mod tests {
     #[test]
     fn scans_java_and_kotlin_files_too_not_just_go() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("A.java"), "class A { void f() { mu.lock(); doWork(); mu.unlock(); } }");
+        write(
+            &dir.path().join("A.java"),
+            "class A { void f() { mu.lock(); doWork(); mu.unlock(); } }",
+        );
         let files = source_files(dir.path(), SOURCE_EXTENSIONS);
         assert_eq!(files.len(), 1, "got: {files:#?}");
     }
@@ -385,7 +538,9 @@ mod tests {
         for i in 0..5 {
             write(
                 &dir.path().join(format!("f{i}.go")),
-                &format!("package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"),
+                &format!(
+                    "package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n\tmu.Unlock()\n}}\n"
+                ),
             );
         }
         let result = consistency_for_pair(dir.path(), "Lock", "Unlock", 3).unwrap();
@@ -398,7 +553,10 @@ mod tests {
     #[test]
     fn consistency_for_pair_returns_none_below_min_occurrences() {
         let dir = tempfile::tempdir().unwrap();
-        write(&dir.path().join("f0.go"), "package main\n\nfunc f0() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n");
+        write(
+            &dir.path().join("f0.go"),
+            "package main\n\nfunc f0() {\n\tmu.Lock()\n\tmu.Unlock()\n}\n",
+        );
         assert!(consistency_for_pair(dir.path(), "Lock", "Unlock", 3).is_none());
     }
 
@@ -406,9 +564,13 @@ mod tests {
     fn consistency_for_pair_reports_a_real_fabricated_pairs_low_consistency() {
         let dir = tempfile::tempdir().unwrap();
         for i in 0..5 {
-            write(&dir.path().join(format!("f{i}.go")), &format!("package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n}}\n"));
+            write(
+                &dir.path().join(format!("f{i}.go")),
+                &format!("package main\n\nfunc f{i}() {{\n\tmu.Lock()\n\tdoWork()\n}}\n"),
+            );
         }
-        let result = consistency_for_pair(dir.path(), "Lock", "SomethingThatNeverHappens", 3).unwrap();
+        let result =
+            consistency_for_pair(dir.path(), "Lock", "SomethingThatNeverHappens", 3).unwrap();
         assert_eq!(result.co_occurrences, 0);
         assert_eq!(result.consistency, 0.0);
     }

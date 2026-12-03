@@ -14,30 +14,51 @@
 pub mod go;
 pub mod java;
 pub mod javascript;
-pub mod kotlin;
-pub mod rust;
-pub(crate) mod site;
 pub(crate) mod keyed_flow;
 pub(crate) mod keyed_syntax;
+pub mod kotlin;
+pub mod php;
+pub mod python;
+pub mod ruby;
+pub mod rust;
+pub(crate) mod site;
 
 use autoreview_langsupport::Language;
 use tree_sitter::Node;
 
 use crate::cfg::{Cfg, EdgeKind, Evaluation, NodeId, Stmt};
 
-pub(crate) fn result_closure(language: Language, source: &[u8], node: Node<'_>) -> Option<Cfg<Stmt>> {
-    let body = if node.kind() == "lambda_literal" { node } else { node.child_by_field_name("body")? };
+pub(crate) fn result_closure(
+    language: Language,
+    source: &[u8],
+    node: Node<'_>,
+) -> Option<Cfg<Stmt>> {
+    let body = if node.kind() == "lambda_literal" {
+        node
+    } else {
+        node.child_by_field_name("body")?
+    };
+    if body == node {
+        return Some(function(
+            keyed_graph(language),
+            source,
+            node,
+            Some(body),
+            kotlin::lower_block,
+        ));
+    }
     if matches!(body.kind(), "block" | "statement_block" | "lambda_literal") {
-        return Some(if body == node {
-            function(keyed_graph(language), source, node, Some(body), kotlin::lower_block)
-        } else {
-            keyed_variant(language, source, node)
-        });
+        return keyed_variant(language, source, node);
     }
     Some(expression_graph(language, source, node, body))
 }
 
-fn expression_graph(language: Language, source: &[u8], node: Node<'_>, expr: Node<'_>) -> Cfg<Stmt> {
+fn expression_graph(
+    language: Language,
+    source: &[u8],
+    node: Node<'_>,
+    expr: Node<'_>,
+) -> Cfg<Stmt> {
     let mut cfg = keyed_graph(language);
     cfg.entry = cfg.push_node(line(node));
     cfg.exit = cfg.push_node(node.end_position().row as u32 + 1);
@@ -53,16 +74,32 @@ fn keyed_graph(language: Language) -> Cfg<Stmt> {
     cfg
 }
 
-/// Lower control flow used exclusively by keyed call-sequence rules.
-pub fn keyed_variant(language: Language, source: &[u8], node: Node<'_>) -> Cfg<Stmt> {
+/// Lower a function for keyed call-sequence analysis when its language has
+/// a control-flow lowerer.
+pub fn keyed_variant(language: Language, source: &[u8], node: Node<'_>) -> Option<Cfg<Stmt>> {
     let lower: StatementLowerer = match language {
         Language::Go => go::lower_block,
         Language::Java => java::lower_block,
         Language::Kotlin => kotlin::lower_block,
         Language::JavaScript | Language::TypeScript | Language::Tsx => javascript::lower_block,
-        Language::Rust => return rust::lower_keyed(source, node),
+        Language::Rust => return Some(rust::lower_keyed(source, node)),
+        Language::Python
+        | Language::Ruby
+        | Language::Php
+        | Language::CSharp
+        | Language::C
+        | Language::Elixir
+        | Language::Solidity
+        | Language::Ocaml
+        | Language::OcamlInterface => {
+            return None;
+        }
     };
-    let body = if language == Language::Kotlin { kotlin::function_body(node) } else { node.child_by_field_name("body") };
+    let body = if language == Language::Kotlin {
+        kotlin::function_body(node)
+    } else {
+        node.child_by_field_name("body")
+    };
     let expr = if node.kind() == "arrow_function" {
         body.filter(|body| body.kind() != "statement_block")
     } else if language == Language::Kotlin && body.is_none() {
@@ -71,14 +108,20 @@ pub fn keyed_variant(language: Language, source: &[u8], node: Node<'_>) -> Cfg<S
         None
     };
     if let Some(expr) = expr {
-        return expression_graph(language, source, node, expr);
+        return Some(expression_graph(language, source, node, expr));
     }
-    function(keyed_graph(language), source, node, body, lower)
+    Some(function(keyed_graph(language), source, node, body, lower))
 }
 
 type StatementLowerer = fn(&mut Cfg<Stmt>, Node<'_>, &[u8], NodeId) -> NodeId;
 
-fn function(mut cfg: Cfg<Stmt>, source: &[u8], node: Node<'_>, body: Option<Node<'_>>, lower_body: StatementLowerer) -> Cfg<Stmt> {
+fn function(
+    mut cfg: Cfg<Stmt>,
+    source: &[u8],
+    node: Node<'_>,
+    body: Option<Node<'_>>,
+    lower_body: StatementLowerer,
+) -> Cfg<Stmt> {
     let entry = cfg.push_node(node.start_position().row as u32 + 1);
     cfg.entry = entry;
     cfg.exit = cfg.push_node(node.end_position().row as u32 + 1);
@@ -87,7 +130,13 @@ fn function(mut cfg: Cfg<Stmt>, source: &[u8], node: Node<'_>, body: Option<Node
     cfg
 }
 
-fn lower_block(cfg: &mut Cfg<Stmt>, block: Node<'_>, source: &[u8], mut current: NodeId, lower: StatementLowerer) -> NodeId {
+fn lower_block(
+    cfg: &mut Cfg<Stmt>,
+    block: Node<'_>,
+    source: &[u8],
+    mut current: NodeId,
+    lower: StatementLowerer,
+) -> NodeId {
     let mut cursor = block.walk();
     for stmt in block.named_children(&mut cursor) {
         current = lower_statement(cfg, stmt, source, current, lower);
@@ -95,7 +144,13 @@ fn lower_block(cfg: &mut Cfg<Stmt>, block: Node<'_>, source: &[u8], mut current:
     current
 }
 
-fn lower_statement(cfg: &mut Cfg<Stmt>, stmt: Node<'_>, source: &[u8], current: NodeId, lower: StatementLowerer) -> NodeId {
+fn lower_statement(
+    cfg: &mut Cfg<Stmt>,
+    stmt: Node<'_>,
+    source: &[u8],
+    current: NodeId,
+    lower: StatementLowerer,
+) -> NodeId {
     if cfg.keyed_flow.is_some() {
         return keyed_flow::lower(cfg, stmt, source, current, lower);
     }
@@ -111,6 +166,13 @@ fn line(node: Node<'_>) -> u32 {
 
 fn record_evaluation(cfg: &mut Cfg<Stmt>, at: NodeId, node: Node<'_>) {
     if cfg.keyed_flow.is_some() {
-        cfg.nodes[at].evaluations.push(Evaluation { span: node.byte_range(), syntax_kind: node.kind_id(), returned: false, assignment: None, operand: None, pattern_slot: None });
+        cfg.nodes[at].evaluations.push(Evaluation {
+            span: node.byte_range(),
+            syntax_kind: node.kind_id(),
+            returned: false,
+            assignment: None,
+            operand: None,
+            pattern_slot: None,
+        });
     }
 }

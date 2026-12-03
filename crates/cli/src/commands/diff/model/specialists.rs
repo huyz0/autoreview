@@ -5,8 +5,8 @@ use autoreview_core::{
     to_finding, AgentBackend, InvokeRequest, SpecialistResult, SpecialistStatus,
 };
 use autoreview_schema::{
-    AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding, FindingSource, FindingSourceKind,
-    PatchSafety, SpecialistPlanEntry, Suggestion, Tier,
+    AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding,
+    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, Tier,
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
@@ -37,9 +37,16 @@ pub(super) fn run_specialists(
             .iter()
             .map(|s| s.aspect.as_str())
             .collect::<Vec<_>>();
-        record_gap(coverage, "specialists", "backend_unavailable", format!(
-            "Backend '{}' unavailable. Skipped specialists: {}.", backend_label(run.kind), aspects.join(", ")
-        ));
+        record_gap(
+            coverage,
+            "specialists",
+            "backend_unavailable",
+            format!(
+                "Backend '{}' unavailable. Skipped specialists: {}.",
+                backend_label(run.kind),
+                aspects.join(", ")
+            ),
+        );
         return Vec::new();
     }
     println!(
@@ -114,8 +121,15 @@ fn collect_specialist_batches(
                 .skip(index * max_concurrency.max(1))
                 .map(|s| s.aspect.as_str())
                 .collect::<Vec<_>>();
-            record_gap(coverage, "specialists", "budget_exhausted",
-                format!("Skipped specialists: {}. Budget {reason}.", skipped.join(", ")));
+            record_gap(
+                coverage,
+                "specialists",
+                "budget_exhausted",
+                format!(
+                    "Skipped specialists: {}. Budget {reason}.",
+                    skipped.join(", ")
+                ),
+            );
             break;
         }
         for (aspect, result) in dispatch_batch(inputs, backend, chunk) {
@@ -179,7 +193,12 @@ fn record_specialist(
     let mut specialist = match result {
         Ok(specialist) => specialist,
         Err(err) => {
-            record_gap(coverage, &format!("agent:{aspect}"), "specialist_failed", err.to_string());
+            record_gap(
+                coverage,
+                &format!("agent:{aspect}"),
+                "specialist_failed",
+                err.to_string(),
+            );
             return;
         }
     };
@@ -189,7 +208,12 @@ fn record_specialist(
         specialist.wall_ms,
     );
     if let SpecialistStatus::Failed { reason } = &specialist.status {
-        record_gap(coverage, &format!("agent:{aspect}"), "specialist_failed", reason.clone());
+        record_gap(
+            coverage,
+            &format!("agent:{aspect}"),
+            "specialist_failed",
+            reason.clone(),
+        );
         return;
     }
     for finding in &mut specialist.findings {

@@ -1,0 +1,25 @@
+id: python-test-discarded-equality
+language: Python
+category: correctness
+severity: warning
+files:
+  - "**/test*.py"
+  - "**/*_test.py"
+message: This equality comparison discards its result. Assert the comparison if the test needs it to pass.
+metadata:
+  subcategory: [correctness.test-assertions]
+  references:
+    - https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement
+rule:
+  kind: comparison_operator
+  has:
+    field: operators
+    regex: '^==$'
+  inside:
+    kind: expression_statement
+    stopBy:
+      not:
+        kind: parenthesized_expression
+note: >-
+  A bare comparison such as `result == expected` leaves the test outcome unchanged.
+  Write `assert result == expected` when the comparison is the verification.

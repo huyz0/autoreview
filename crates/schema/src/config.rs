@@ -47,10 +47,14 @@ pub struct TriageTiers {
 }
 
 fn default_quick_tier() -> TriageTierScoreConfig {
-    TriageTierScoreConfig { max_score: Some(20.0) }
+    TriageTierScoreConfig {
+        max_score: Some(20.0),
+    }
 }
 fn default_standard_tier() -> TriageTierScoreConfig {
-    TriageTierScoreConfig { max_score: Some(60.0) }
+    TriageTierScoreConfig {
+        max_score: Some(60.0),
+    }
 }
 
 impl Default for TriageTiers {
@@ -83,14 +87,66 @@ pub fn default_sensitive_paths() -> Vec<String> {
 
 pub fn default_signal_weights() -> HashMap<String, TriageSignalWeight> {
     let mut m = HashMap::new();
-    m.insert("linesChanged".to_string(), TriageSignalWeight { per_line: Some(0.15), cap: Some(30.0), ..Default::default() });
-    m.insert("filesChanged".to_string(), TriageSignalWeight { per_file: Some(1.0), cap: Some(15.0), ..Default::default() });
-    m.insert("sensitivePathHit".to_string(), TriageSignalWeight { points: Some(25.0), ..Default::default() });
-    m.insert("dependencyChange".to_string(), TriageSignalWeight { points: Some(15.0), ..Default::default() });
-    m.insert("ciOrInfraChange".to_string(), TriageSignalWeight { points: Some(15.0), ..Default::default() });
-    m.insert("complexityDelta".to_string(), TriageSignalWeight { per_branch: Some(0.5), cap: Some(15.0), ..Default::default() });
-    m.insert("analyzerDensity".to_string(), TriageSignalWeight { per_finding_per_kloc: Some(2.0), cap: Some(10.0), ..Default::default() });
-    m.insert("noTestsWithSource".to_string(), TriageSignalWeight { points: Some(10.0), ..Default::default() });
+    m.insert(
+        "linesChanged".to_string(),
+        TriageSignalWeight {
+            per_line: Some(0.15),
+            cap: Some(30.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "filesChanged".to_string(),
+        TriageSignalWeight {
+            per_file: Some(1.0),
+            cap: Some(15.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "sensitivePathHit".to_string(),
+        TriageSignalWeight {
+            points: Some(25.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "dependencyChange".to_string(),
+        TriageSignalWeight {
+            points: Some(15.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "ciOrInfraChange".to_string(),
+        TriageSignalWeight {
+            points: Some(15.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "complexityDelta".to_string(),
+        TriageSignalWeight {
+            per_branch: Some(0.5),
+            cap: Some(15.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "analyzerDensity".to_string(),
+        TriageSignalWeight {
+            per_finding_per_kloc: Some(2.0),
+            cap: Some(10.0),
+            ..Default::default()
+        },
+    );
+    m.insert(
+        "noTestsWithSource".to_string(),
+        TriageSignalWeight {
+            points: Some(10.0),
+            ..Default::default()
+        },
+    );
     m
 }
 
@@ -149,7 +205,11 @@ pub struct ModelsConfig {
 
 impl Default for ModelsConfig {
     fn default() -> Self {
-        Self { cheap: "haiku".into(), standard: "sonnet".into(), deep: "opus".into() }
+        Self {
+            cheap: "haiku".into(),
+            standard: "sonnet".into(),
+            deep: "opus".into(),
+        }
     }
 }
 
@@ -167,21 +227,33 @@ impl Default for BudgetTiers {
             quick: TierBudget {
                 max_agents: 1,
                 max_concurrency: 1,
-                per_agent: PerAgentBudget { max_turns: 4, model: ModelAlias::Cheap, escalation_model: None },
+                per_agent: PerAgentBudget {
+                    max_turns: 4,
+                    model: ModelAlias::Cheap,
+                    escalation_model: None,
+                },
                 total_token_cap: 80_000,
                 wall_clock_sec: 120,
             },
             standard: TierBudget {
                 max_agents: 3,
                 max_concurrency: 3,
-                per_agent: PerAgentBudget { max_turns: 10, model: ModelAlias::Standard, escalation_model: None },
+                per_agent: PerAgentBudget {
+                    max_turns: 10,
+                    model: ModelAlias::Standard,
+                    escalation_model: None,
+                },
                 total_token_cap: 400_000,
                 wall_clock_sec: 480,
             },
             deep: TierBudget {
                 max_agents: 6,
                 max_concurrency: 3,
-                per_agent: PerAgentBudget { max_turns: 25, model: ModelAlias::Standard, escalation_model: Some(ModelAlias::Deep) },
+                per_agent: PerAgentBudget {
+                    max_turns: 25,
+                    model: ModelAlias::Standard,
+                    escalation_model: Some(ModelAlias::Deep),
+                },
                 total_token_cap: 1_500_000,
                 wall_clock_sec: 1800,
             },
@@ -233,7 +305,10 @@ pub struct LocalLlmConfig {
 
 impl Default for LocalLlmConfig {
     fn default() -> Self {
-        Self { base_url: default_local_llm_base_url(), model: default_local_llm_model() }
+        Self {
+            base_url: default_local_llm_base_url(),
+            model: default_local_llm_model(),
+        }
     }
 }
 
@@ -264,7 +339,10 @@ pub struct OpenAiCompatibleConfig {
 
 impl Default for OpenAiCompatibleConfig {
     fn default() -> Self {
-        Self { base_url: default_openai_compatible_base_url(), model: default_openai_compatible_model() }
+        Self {
+            base_url: default_openai_compatible_base_url(),
+            model: default_openai_compatible_model(),
+        }
     }
 }
 
@@ -297,7 +375,12 @@ pub struct EmbeddingConfig {
 
 impl Default for EmbeddingConfig {
     fn default() -> Self {
-        Self { enabled: false, base_url: default_embedding_base_url(), model: default_embedding_model(), curl_binary: default_embedding_curl_binary() }
+        Self {
+            enabled: false,
+            base_url: default_embedding_base_url(),
+            model: default_embedding_model(),
+            curl_binary: default_embedding_curl_binary(),
+        }
     }
 }
 
@@ -331,7 +414,9 @@ pub struct BudgetsConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ContextProviderConfig {
-    Docs { paths: Vec<String> },
+    Docs {
+        paths: Vec<String>,
+    },
     GitHistory,
     Command {
         run: String,
@@ -382,7 +467,11 @@ pub struct StorageSyncConfig {
 
 impl Default for StorageSyncConfig {
     fn default() -> Self {
-        Self { mode: SyncMode::None, location: None, branch: default_sync_branch() }
+        Self {
+            mode: SyncMode::None,
+            location: None,
+            branch: default_sync_branch(),
+        }
     }
 }
 
@@ -405,7 +494,12 @@ pub struct StorageConfig {
 
 impl Default for StorageConfig {
     fn default() -> Self {
-        Self { history_dir: None, sync: StorageSyncConfig::default(), fp_block_threshold: 3, tp_override_threshold: 3 }
+        Self {
+            history_dir: None,
+            sync: StorageSyncConfig::default(),
+            fp_block_threshold: 3,
+            tp_override_threshold: 3,
+        }
     }
 }
 
@@ -415,7 +509,11 @@ fn default_noisy_categories() -> Vec<String> {
     // object-in-loop rules — the pack's first non-type-resolved,
     // higher-false-positive-rate deterministic rules, so they get a
     // cheap-model double-check by default rather than only on request.
-    vec!["style".to_string(), "design".to_string(), "performance".to_string()]
+    vec![
+        "style".to_string(),
+        "design".to_string(),
+        "performance".to_string(),
+    ]
 }
 
 /// Config for the Stage-3.5 judge pass (see the plan's prior-art research
@@ -441,7 +539,10 @@ fn default_true() -> bool {
 
 impl Default for VerifyConfig {
     fn default() -> Self {
-        Self { enabled: true, noisy_categories: default_noisy_categories() }
+        Self {
+            enabled: true,
+            noisy_categories: default_noisy_categories(),
+        }
     }
 }
 
@@ -500,7 +601,11 @@ pub struct MineFromCommentsConfig {
 
 impl Default for MineFromCommentsConfig {
     fn default() -> Self {
-        Self { enabled: false, lookback_prs: default_lookback_prs(), gh_binary: default_gh_binary() }
+        Self {
+            enabled: false,
+            lookback_prs: default_lookback_prs(),
+            gh_binary: default_gh_binary(),
+        }
     }
 }
 

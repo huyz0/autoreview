@@ -1,0 +1,24 @@
+id: python-flask-request-to-subprocess-shell
+language: Python
+kind: taint
+category: security
+severity: error
+message: A Flask request value reaches the command operand in shell-enabled {sink_call}. Use a fixed executable and pass validated data as separate arguments.
+note: Keep shell execution disabled and map requested operations to fixed executables with validated arguments. List and tuple checks model the first element as the command string, as on POSIX.
+metadata:
+  cwe: ["CWE-78"]
+  subcategory: ["injection.command"]
+  references:
+    - https://docs.python.org/3/library/subprocess.html#security-considerations
+    - https://flask.palletsprojects.com/en/stable/quickstart/#variable-rules
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.(globals\.)?request\.(args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get|get_json)$'
+  - readRegex: '^flask\.(globals\.)?request\.(args|form|values|cookies|headers|view_args|json|path|full_path)$'
+sinks:
+  - callRegex: '^subprocess\.(Popen|run|call|check_call|check_output)$'
+    argPositions: [0]
+    argKeywords: [args]
+    argumentShape: first-sequence-element
+    whenKeywords:
+      shell: true

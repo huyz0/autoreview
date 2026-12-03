@@ -1,8 +1,13 @@
-use super::{branch_value::{self, Mode}, line, match_flow, Bindings, EdgeKind, Lower, Node, NodeId};
+use super::{
+    branch_value::{self, Mode},
+    line, match_flow, Bindings, EdgeKind, Lower, Node, NodeId,
+};
 use crate::lower::site::children;
 
 pub(crate) fn bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<'tree>>> {
-    supports(node, source).then(|| pattern_bindings(node, source)).flatten()
+    supports(node, source)
+        .then(|| pattern_bindings(node, source))
+        .flatten()
 }
 
 fn pattern_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<'tree>>> {
@@ -14,9 +19,10 @@ fn pattern_bindings<'tree>(node: Node<'tree>, source: &[u8]) -> Option<Vec<Node<
 
 pub(super) fn supports(node: Node<'_>, source: &[u8]) -> bool {
     pattern_bindings(node, source).is_some()
-        && (super::destructuring::value_projection(node, source).is_some() || node
-            .child_by_field_name("value")
-            .is_some_and(|value| supported_initializer(value, source)))
+        && (super::destructuring::value_projection(node, source).is_some()
+            || node
+                .child_by_field_name("value")
+                .is_some_and(|value| supported_initializer(value, source)))
         && node
             .child_by_field_name("alternative")
             .is_some_and(|fallback| diverges(fallback, source))
@@ -46,8 +52,11 @@ fn diverges(node: Node<'_>, source: &[u8]) -> bool {
         "block" => children(node).last().is_some_and(diverges),
         "expression_statement" | "else_clause" => children(node).next().is_some_and(diverges),
         "if_expression" => {
-            node.child_by_field_name("consequence").is_some_and(diverges)
-                && node.child_by_field_name("alternative").is_some_and(diverges)
+            node.child_by_field_name("consequence")
+                .is_some_and(diverges)
+                && node
+                    .child_by_field_name("alternative")
+                    .is_some_and(diverges)
         }
         "match_expression" => diverging_match(node, source),
         _ => false,
@@ -55,9 +64,13 @@ fn diverges(node: Node<'_>, source: &[u8]) -> bool {
 }
 
 fn diverging_match(node: Node<'_>, source: &[u8]) -> bool {
-    match_flow::supports(node, source) && node.child_by_field_name("body").is_some_and(|body| {
-        children(body).all(|arm| arm.child_by_field_name("value").is_some_and(|value| diverges(value, source)))
-    })
+    match_flow::supports(node, source)
+        && node.child_by_field_name("body").is_some_and(|body| {
+            children(body).all(|arm| {
+                arm.child_by_field_name("value")
+                    .is_some_and(|value| diverges(value, source))
+            })
+        })
 }
 
 impl Lower<'_> {
@@ -79,7 +92,10 @@ impl Lower<'_> {
             self.evaluate(Some(value), at, names)?
         };
         let unmatched = self.cfg.push_node(line(otherwise));
-        if node.child_by_field_name("pattern").is_none_or(|pattern| pattern.kind() != "_") {
+        if node
+            .child_by_field_name("pattern")
+            .is_none_or(|pattern| pattern.kind() != "_")
+        {
             self.edge(tested, unmatched, EdgeKind::False);
         }
         self.block(otherwise, unmatched, names);

@@ -16,8 +16,8 @@
 //! fixtures before it can be benched. Attaching the original snippet to the
 //! mined finding row is a natural follow-up once bench needs it.
 
-use std::path::Path;
 use serde_yaml::{Mapping, Value};
+use std::path::Path;
 
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
@@ -33,7 +33,10 @@ pub enum DraftOutcome {
     /// on the same parsed rule, ignoring its ID and message.
     /// Carries one representative attempt's raw text (not normalized) as
     /// the actual candidate rule YAML.
-    Drafted { rule_yaml: String, agreement_count: usize },
+    Drafted {
+        rule_yaml: String,
+        agreement_count: usize,
+    },
     /// Fewer than `MIN_AGREEMENT` attempts agreed on any single pattern, or
     /// a majority of attempts themselves declared the cluster inexpressible
     /// as a single-file syntactic rule (e.g. needs cross-file type info).
@@ -66,10 +69,16 @@ fn pattern_vote(text: &str, expected_category: &str) -> Option<Mapping> {
     let id = rule.get("id")?.as_str()?;
     super::validate_rule_path_id(id).ok()?;
     let kind = rule.get("kind").map_or(Some("pattern"), Value::as_str);
-    if kind != Some("pattern") || rule.get("category")?.as_str()? != expected_category
-        || !rule.get("rule")?.is_mapping() || rule.get("fix").is_some()
-        || rule.get("language")?.as_str()?.trim().is_empty() || rule.get("message")?.as_str()?.trim().is_empty()
-        || !matches!(rule.get("severity")?.as_str()?, "error" | "warning" | "info" | "hint")
+    if kind != Some("pattern")
+        || rule.get("category")?.as_str()? != expected_category
+        || !rule.get("rule")?.is_mapping()
+        || rule.get("fix").is_some()
+        || rule.get("language")?.as_str()?.trim().is_empty()
+        || rule.get("message")?.as_str()?.trim().is_empty()
+        || !matches!(
+            rule.get("severity")?.as_str()?,
+            "error" | "warning" | "info" | "hint"
+        )
     {
         return None;
     }
@@ -84,7 +93,13 @@ fn pattern_vote(text: &str, expected_category: &str) -> Option<Mapping> {
 /// to invoke or produces no fenced block is simply dropped from the
 /// agreement count (fail-soft) — it does not itself count as a vote either
 /// way, since a broken invocation isn't a considered opinion.
-pub fn draft_candidate(backend: &dyn AgentBackend, seed: &CandidateSeed, model: &str, max_turns: u32, cwd: &Path) -> (DraftOutcome, Usage) {
+pub fn draft_candidate(
+    backend: &dyn AgentBackend,
+    seed: &CandidateSeed,
+    model: &str,
+    max_turns: u32,
+    cwd: &Path,
+) -> (DraftOutcome, Usage) {
     let prompt = build_draft_prompt(seed);
     let mut total_usage = Usage::default();
     let mut yaml_attempts: Vec<String> = Vec::new();
@@ -99,9 +114,13 @@ pub fn draft_candidate(backend: &dyn AgentBackend, seed: &CandidateSeed, model: 
             model: model.to_string(),
             cwd: cwd.to_path_buf(),
         };
-        let Ok(result) = backend.invoke(&request) else { continue };
+        let Ok(result) = backend.invoke(&request) else {
+            continue;
+        };
         total_usage.add(&result.usage);
-        let Some(block) = extract_last_fenced_block(&result.final_text) else { continue };
+        let Some(block) = extract_last_fenced_block(&result.final_text) else {
+            continue;
+        };
         if block.trim_start().starts_with(INEXPRESSIBLE_MARKER) {
             inexpressible_count += 1;
         } else {
@@ -113,10 +132,16 @@ pub fn draft_candidate(backend: &dyn AgentBackend, seed: &CandidateSeed, model: 
     (outcome, total_usage)
 }
 
-fn best_agreement(yaml_attempts: &[String], inexpressible_count: usize, category: &str) -> DraftOutcome {
+fn best_agreement(
+    yaml_attempts: &[String],
+    inexpressible_count: usize,
+    category: &str,
+) -> DraftOutcome {
     let mut groups: Vec<(Mapping, Vec<usize>)> = Vec::new();
     for (idx, attempt) in yaml_attempts.iter().enumerate() {
-        let Some(key) = pattern_vote(attempt, category) else { continue };
+        let Some(key) = pattern_vote(attempt, category) else {
+            continue;
+        };
         match groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, members)) => members.push(idx),
             None => groups.push((key, vec![idx])),
@@ -126,7 +151,10 @@ fn best_agreement(yaml_attempts: &[String], inexpressible_count: usize, category
     let best = groups.iter().max_by_key(|(_, members)| members.len());
     if let Some((_, members)) = best {
         if members.len() >= MIN_AGREEMENT {
-            return DraftOutcome::Drafted { rule_yaml: yaml_attempts[members[0]].clone(), agreement_count: members.len() };
+            return DraftOutcome::Drafted {
+                rule_yaml: yaml_attempts[members[0]].clone(),
+                agreement_count: members.len(),
+            };
         }
     }
 
@@ -134,7 +162,11 @@ fn best_agreement(yaml_attempts: &[String], inexpressible_count: usize, category
         return DraftOutcome::Inexpressible { rationale: "a majority of drafting attempts judged this cluster inexpressible as a syntactic rule".to_string() };
     }
 
-    DraftOutcome::Inexpressible { rationale: format!("fewer than {MIN_AGREEMENT} of {ATTEMPTS} drafting attempts agreed on a single pattern") }
+    DraftOutcome::Inexpressible {
+        rationale: format!(
+            "fewer than {MIN_AGREEMENT} of {ATTEMPTS} drafting attempts agreed on a single pattern"
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -151,7 +183,11 @@ mod tests {
             rule_id_or_aspect: "correctness-specialist".to_string(),
             member_fingerprints: vec!["a".to_string(), "b".to_string(), "c".to_string()],
             distinct_run_count: 3,
-            representative_snippets: vec![RepresentativeSnippet { fingerprint: "a".to_string(), title: "Missing null check".to_string(), message: "Parameter x is not null-checked".to_string() }],
+            representative_snippets: vec![RepresentativeSnippet {
+                fingerprint: "a".to_string(),
+                title: "Missing null check".to_string(),
+                message: "Parameter x is not null-checked".to_string(),
+            }],
         }
     }
 
@@ -166,7 +202,11 @@ mod tests {
                 anyhow::bail!("no more scripted responses");
             }
             let text = responses.remove(0);
-            Ok(InvokeResult { final_text: text.to_string(), usage: Usage::default(), wall_ms: 1 })
+            Ok(InvokeResult {
+                final_text: text.to_string(),
+                usage: Usage::default(),
+                wall_ms: 1,
+            })
         }
     }
 
@@ -177,25 +217,48 @@ mod tests {
 
     #[test]
     fn drafts_a_rule_when_a_majority_of_attempts_agree() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![YAML_A, YAML_A_REWRAPPED, YAML_A, YAML_B, INEXPRESSIBLE]) };
-        let (outcome, _usage) = draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![
+                YAML_A,
+                YAML_A_REWRAPPED,
+                YAML_A,
+                YAML_B,
+                INEXPRESSIBLE,
+            ]),
+        };
+        let (outcome, _usage) =
+            draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
         match outcome {
-            DraftOutcome::Drafted { agreement_count, .. } => assert_eq!(agreement_count, 3),
+            DraftOutcome::Drafted {
+                agreement_count, ..
+            } => assert_eq!(agreement_count, 3),
             other => panic!("expected Drafted, got {other:?}"),
         }
     }
 
     #[test]
     fn marks_inexpressible_when_no_pattern_reaches_majority_agreement() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![YAML_A, YAML_B, INEXPRESSIBLE, INEXPRESSIBLE, INEXPRESSIBLE]) };
-        let (outcome, _usage) = draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![
+                YAML_A,
+                YAML_B,
+                INEXPRESSIBLE,
+                INEXPRESSIBLE,
+                INEXPRESSIBLE,
+            ]),
+        };
+        let (outcome, _usage) =
+            draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
         assert!(matches!(outcome, DraftOutcome::Inexpressible { .. }));
     }
 
     #[test]
     fn marks_inexpressible_when_attempts_are_split_with_no_majority() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![YAML_A, YAML_B, YAML_A, YAML_B, INEXPRESSIBLE]) };
-        let (outcome, _usage) = draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![YAML_A, YAML_B, YAML_A, YAML_B, INEXPRESSIBLE]),
+        };
+        let (outcome, _usage) =
+            draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
         assert!(matches!(outcome, DraftOutcome::Inexpressible { .. }));
     }
 
@@ -204,10 +267,15 @@ mod tests {
         // Only 3 of 5 "attempts" actually succeed (backend errors on the
         // rest, having run out of scripted responses); all 3 agree, which
         // still clears the majority bar.
-        let backend = ScriptedBackend { responses: RefCell::new(vec![YAML_A, YAML_A, YAML_A]) };
-        let (outcome, _usage) = draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![YAML_A, YAML_A, YAML_A]),
+        };
+        let (outcome, _usage) =
+            draft_candidate(&backend, &make_seed(), "cheap-model", 4, Path::new("/tmp"));
         match outcome {
-            DraftOutcome::Drafted { agreement_count, .. } => assert_eq!(agreement_count, 3),
+            DraftOutcome::Drafted {
+                agreement_count, ..
+            } => assert_eq!(agreement_count, 3),
             other => panic!("expected Drafted, got {other:?}"),
         }
     }
@@ -218,7 +286,10 @@ mod tests {
         let two_spaces = YAML_A.replace("foo($X)", "foo(\"a  b\")");
         let raw = |source: &str| extract_last_fenced_block(source).unwrap().to_owned();
         let votes = [raw(&one_space), raw(&two_spaces), raw(&two_spaces)];
-        assert!(matches!(best_agreement(&votes, 0, "correctness"), DraftOutcome::Inexpressible { .. }));
+        assert!(matches!(
+            best_agreement(&votes, 0, "correctness"),
+            DraftOutcome::Inexpressible { .. }
+        ));
     }
 
     #[test]

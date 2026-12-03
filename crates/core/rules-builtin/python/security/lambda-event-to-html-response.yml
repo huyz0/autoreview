@@ -1,0 +1,21 @@
+id: python-lambda-event-to-html-response
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value reaches the body of a returned HTML response. Render it with context-appropriate escaping or return it as data.
+note: >-
+  Use a template that escapes values for their HTML context.
+  For plain text inside an HTML element, use html.escape before inserting the value.
+metadata:
+  cwe: ["CWE-79"]
+  subcategory: ["output.html"]
+  references:
+    - https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-lambda-proxy-integrations.html
+    - https://docs.python.org/3/library/html.html#html.escape
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - call: aws.lambda.proxy_response.html_body
+    argPositions: [0]

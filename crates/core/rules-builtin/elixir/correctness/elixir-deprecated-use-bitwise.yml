@@ -1,0 +1,33 @@
+id: elixir-deprecated-use-bitwise
+language: Elixir
+category: correctness
+severity: info
+message: >-
+  Replace plain use Bitwise with import Bitwise.
+metadata:
+  subcategory: [language.deprecation]
+  references:
+    - https://elixir.hexdocs.pm/compatibility-and-deprecations.html
+    - https://elixir.hexdocs.pm/Bitwise.html
+note: >-
+  Change an option-free use Bitwise directive to import Bitwise in the same lexical scope.
+rule:
+  all:
+    - has:
+        kind: arguments
+        regex: '^(?:\(\s*)?(?:Elixir\.)?Bitwise\s*\)?$'
+    - any:
+        - pattern: use Elixir.Bitwise
+        - all:
+            - pattern: use Bitwise
+            - not:
+                inside:
+                  kind: source
+                  stopBy: end
+                  has:
+                    stopBy: end
+                    kind: call
+                    has:
+                      field: target
+                      regex: '^(alias|defmodule)$'
+                    regex: '\bBitwise\b'

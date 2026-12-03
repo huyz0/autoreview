@@ -1,3 +1,10 @@
+mod transport;
+pub(super) use transport::findings as transport_findings;
+pub(super) use transport::third_party_findings as third_party_transport_findings;
+pub(in crate::analyzers::framework_checks) use transport::{
+    CONSTRUCT as CLEARTEXT_CONSTRUCTOR, SEND as CLEARTEXT_SEND, THIRD_PARTY_SEND,
+};
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -43,20 +50,32 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         .collect()
 }
 
-fn handler_request<'tree>(function: Node<'tree>, source: &str, http: &str) -> Option<Node<'tree>> {
+pub(super) fn handler_request<'tree>(
+    function: Node<'tree>,
+    source: &str,
+    http: &str,
+) -> Option<Node<'tree>> {
     let mut params = children(function.child_by_field_name("parameters")?);
     let writer = params.next()?.child_by_field_name("type")?;
     let request = params.next()?;
-    let ty = request.child_by_field_name("type")?;
     if params.next().is_some() || !qualified(writer, source, http, "ResponseWriter") {
         return None;
     }
+    request_parameter(request, source, http)
+}
+
+pub(super) fn request_parameter<'tree>(
+    request: Node<'tree>,
+    source: &str,
+    http: &str,
+) -> Option<Node<'tree>> {
+    let ty = request.child_by_field_name("type")?;
     let named_type = ty.named_child(0).filter(|_| ty.kind() == "pointer_type")?;
     let name = request.child_by_field_name("name")?;
     (qualified(named_type, source, http, "Request") && text(name, source) != "_").then_some(name)
 }
 
-fn qualified(node: Node<'_>, source: &str, package: &str, name: &str) -> bool {
+pub(super) fn qualified(node: Node<'_>, source: &str, package: &str, name: &str) -> bool {
     text(node, source).split_once('.') == Some((package, name))
 }
 

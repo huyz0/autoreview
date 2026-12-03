@@ -15,6 +15,8 @@ use tree_sitter::Node;
 
 use crate::cfg::{Cfg, EdgeKind, NodeId, RhsShape, Stmt};
 
+mod proven_calls;
+
 fn text<'a>(node: Node, source: &'a [u8]) -> &'a str {
     node.utf8_text(source).unwrap_or("").trim()
 }
@@ -25,7 +27,9 @@ fn classify_rhs(node: Node, source: &[u8]) -> RhsShape {
     match node.kind() {
         "slice_expression" => {
             if let Some(operand) = node.child_by_field_name("operand") {
-                RhsShape::Reslice { of: text(operand, source).to_string() }
+                RhsShape::Reslice {
+                    of: text(operand, source).to_string(),
+                }
             } else {
                 RhsShape::Unknown
             }
@@ -40,11 +44,18 @@ fn classify_rhs(node: Node, source: &[u8]) -> RhsShape {
         "unary_expression" => {
             let full = text(node, source);
             match node.child_by_field_name("operand") {
-                Some(operand) if operand.kind() == "identifier" && full.starts_with('&') => RhsShape::AddressOf { of: text(operand, source).to_string() },
+                Some(operand) if operand.kind() == "identifier" && full.starts_with('&') => {
+                    RhsShape::AddressOf {
+                        of: text(operand, source).to_string(),
+                    }
+                }
                 _ => RhsShape::Unknown,
             }
         }
         "binary_expression" => classify_binary_expression(node, source),
+        "selector_expression" if proven_calls::is_lambda_body(node, source) => {
+            RhsShape::ProvenRead(crate::cfg::ProvenRead::GoLambdaApiGatewayBody)
+        }
         _ => RhsShape::Unknown,
     }
 }
@@ -57,10 +68,13 @@ fn classify_rhs(node: Node, source: &[u8]) -> RhsShape {
 /// stays `Unknown` here — this crate's other binary-expression handling
 /// (`recognize_nil_guard`) covers the comparison case separately.
 fn classify_binary_expression(node: Node, source: &[u8]) -> RhsShape {
-    let (Some(left), Some(right)) = (node.child_by_field_name("left"), node.child_by_field_name("right")) else { return RhsShape::Unknown };
-    let mut cursor = node.walk();
-    let is_plus = node.children(&mut cursor).any(|c| c.id() != left.id() && c.id() != right.id() && text(c, source) == "+");
-    if !is_plus {
+    let (Some(left), Some(right)) = (
+        node.child_by_field_name("left"),
+        node.child_by_field_name("right"),
+    ) else {
+        return RhsShape::Unknown;
+    };
+    if !is_plus_expression(node, left, right, source) {
         return RhsShape::Unknown;
     }
     let mut parts = Vec::new();
@@ -71,34 +85,90 @@ fn classify_binary_expression(node: Node, source: &[u8]) -> RhsShape {
     RhsShape::Concat { parts }
 }
 
-/// Lowers a call expression's arguments to the flat identifier list
-/// `Stmt::Call` carries. A bare identifier argument lowers to its name;
-/// an address-of argument (`&x`) lowers to `"&x"` — a pragmatic encoding
-/// (rather than a second `Vec` field on `Stmt::Call`) that keeps this
-/// variant's shape stable for the rules that don't care about the
-/// distinction, while still letting `go_loopvar_address_capture` check
-/// for it via a simple prefix match. Anything else (literals, nested
-/// expressions) is omitted.
-fn call_arg_identifiers(call: Node, source: &[u8]) -> Vec<String> {
-    call.child_by_field_name("arguments")
-        .map(|args| {
-            let mut cursor = args.walk();
-            args.named_children(&mut cursor)
-                .filter_map(|n| match n.kind() {
-                    "identifier" => Some(text(n, source).to_string()),
-                    "unary_expression" if text(n, source).starts_with('&') => n.child_by_field_name("operand").filter(|o| o.kind() == "identifier").map(|o| format!("&{}", text(o, source))),
-                    // `full[0]` — indexing into a variable still "uses"
-                    // it (relevant both to append-shared-backing-array's
-                    // "is this variable still used" check and to taint
-                    // propagation), so surface the indexed variable's own
-                    // name rather than dropping it because the argument
-                    // as a whole isn't a bare identifier.
-                    "index_expression" => n.child_by_field_name("operand").filter(|o| o.kind() == "identifier").map(|o| text(o, source).to_string()),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+fn is_plus_expression(node: Node, left: Node, right: Node, source: &[u8]) -> bool {
+    node.children(&mut node.walk())
+        .any(|child| child != left && child != right && text(child, source) == "+")
+}
+
+/// Preserves source argument positions when one Go argument is represented by
+/// several dependencies or when a literal contributes no dependency.
+fn call_argument_dependencies(call: Node, source: &[u8]) -> (Vec<String>, Box<[usize]>) {
+    let mut args = Vec::new();
+    let mut positions = Vec::new();
+    if let Some(arguments) = call.child_by_field_name("arguments") {
+        let mut cursor = arguments.walk();
+        for (index, argument) in arguments
+            .named_children(&mut cursor)
+            .filter(|n| !n.is_extra())
+            .enumerate()
+        {
+            let mut dependencies = Vec::new();
+            argument_dependencies(argument, source, &mut dependencies);
+            let mut seen = std::collections::HashSet::new();
+            dependencies.retain(|dependency| seen.insert(dependency.clone()));
+            positions.extend(std::iter::repeat_n(index, dependencies.len()));
+            args.extend(dependencies);
+        }
+    }
+    (args, positions.into_boxed_slice())
+}
+
+fn argument_dependencies(node: Node, source: &[u8], out: &mut Vec<String>) {
+    match node.kind() {
+        "identifier" => out.push(text(node, source).to_owned()),
+        "unary_expression" if text(node, source).starts_with('&') => {
+            if let Some(operand) = node
+                .child_by_field_name("operand")
+                .filter(|n| n.kind() == "identifier")
+            {
+                out.push(format!("&{}", text(operand, source)));
+            }
+        }
+        "index_expression" => {
+            if let Some(operand) = node
+                .child_by_field_name("operand")
+                .filter(|n| n.kind() == "identifier")
+            {
+                out.push(text(operand, source).to_owned());
+            }
+        }
+        "parenthesized_expression" => {
+            if let Some(value) = node
+                .named_children(&mut node.walk())
+                .find(|child| !child.is_extra())
+            {
+                argument_dependencies(value, source, out);
+            }
+        }
+        "binary_expression" => {
+            if let (Some(left), Some(right)) = (
+                node.child_by_field_name("left"),
+                node.child_by_field_name("right"),
+            ) {
+                if is_plus_expression(node, left, right, source) {
+                    argument_dependencies(left, source, out);
+                    argument_dependencies(right, source, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn named_go_call(name: String, assigned_to: Option<String>, call: Node<'_>, source: &[u8]) -> Stmt {
+    let (args, positions) = call_argument_dependencies(call, source);
+    let mut statement = super::site::named(name, args, assigned_to, call, source);
+    if let Stmt::Call {
+        site: Some(site), ..
+    } = &mut statement
+    {
+        site.argument_positions = Some(positions);
+        site.proven_call = proven_calls::classify(call, source);
+        if let Some((builder, "String")) = proven_calls::local_builder(call, source) {
+            site.projected_return = Some(vec![builder.to_owned()].into_boxed_slice());
+        }
+    }
+    statement
 }
 
 /// Lowers a `left := right` / `left = right` shaped statement (both
@@ -138,7 +208,9 @@ pub(super) fn call_target_name(call: Node, source: &[u8]) -> Option<String> {
 fn composite_literal_operand(rhs_node: Node) -> Option<Node> {
     match rhs_node.kind() {
         "composite_literal" => Some(rhs_node),
-        "unary_expression" => rhs_node.child_by_field_name("operand").filter(|o| o.kind() == "composite_literal"),
+        "unary_expression" => rhs_node
+            .child_by_field_name("operand")
+            .filter(|o| o.kind() == "composite_literal"),
         _ => None,
     }
 }
@@ -156,16 +228,25 @@ fn composite_literal_operand(rhs_node: Node) -> Option<Node> {
 /// identifier (a literal, a nested expression) are skipped — same
 /// precision-over-generality tradeoff as `call_arg_identifiers`.
 fn lower_composite_literal_fields(composite: Node, source: &[u8]) -> Vec<Stmt> {
-    let Some(type_node) = composite.child_by_field_name("type") else { return Vec::new() };
+    let Some(type_node) = composite.child_by_field_name("type") else {
+        return Vec::new();
+    };
     let type_name = match type_node.kind() {
         "qualified_type" => {
-            let (Some(pkg), Some(name)) = (type_node.child_by_field_name("package"), type_node.child_by_field_name("name")) else { return Vec::new() };
+            let (Some(pkg), Some(name)) = (
+                type_node.child_by_field_name("package"),
+                type_node.child_by_field_name("name"),
+            ) else {
+                return Vec::new();
+            };
             format!("{}.{}", text(pkg, source), text(name, source))
         }
         "type_identifier" => text(type_node, source).to_string(),
         _ => return Vec::new(),
     };
-    let Some(body) = composite.child_by_field_name("body") else { return Vec::new() };
+    let Some(body) = composite.child_by_field_name("body") else {
+        return Vec::new();
+    };
     let mut cursor = body.walk();
     body.named_children(&mut cursor)
         .filter(|n| n.kind() == "keyed_element")
@@ -174,7 +255,10 @@ fn lower_composite_literal_fields(composite: Node, source: &[u8]) -> Vec<Stmt> {
             let value = kv.child_by_field_name("value")?;
             let value_ident = value.named_child(0).filter(|n| n.kind() == "identifier")?;
             Some(Stmt::Call {
-                target: crate::cfg::CallTarget::Named(format!("{type_name}{{{}}}", text(key, source))),
+                target: crate::cfg::CallTarget::Named(format!(
+                    "{type_name}{{{}}}",
+                    text(key, source)
+                )),
                 args: vec![text(value_ident, source).to_string()],
                 assigned_to: None,
                 site: None,
@@ -184,7 +268,10 @@ fn lower_composite_literal_fields(composite: Node, source: &[u8]) -> Vec<Stmt> {
 }
 
 fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
-    let (Some(left), Some(right)) = (node.child_by_field_name("left"), node.child_by_field_name("right")) else {
+    let (Some(left), Some(right)) = (
+        node.child_by_field_name("left"),
+        node.child_by_field_name("right"),
+    ) else {
         return vec![Stmt::Other(text(node, source).to_string())];
     };
     if right.named_child_count() != 1 {
@@ -200,10 +287,14 @@ fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
     // isn't general tuple-assignment support, just this one shape.
     if left.named_child_count() == 2 && rhs_node.kind() == "call_expression" {
         let primary = left.named_child(0).unwrap();
-        if primary.kind() == "identifier" && text(primary, source) != "_" {
+        if primary.kind() == "identifier" {
             if let Some(name) = call_target_name(rhs_node, source) {
-                let args = call_arg_identifiers(rhs_node, source);
-                return vec![super::site::named(name, args, Some(text(primary, source).to_string()), rhs_node, source)];
+                return vec![named_go_call(
+                    name,
+                    (text(primary, source) != "_").then(|| text(primary, source).to_owned()),
+                    rhs_node,
+                    source,
+                )];
             }
         }
         return vec![Stmt::Other(text(node, source).to_string())];
@@ -218,10 +309,21 @@ fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
     }
     let lhs = text(lhs_node, source).to_string();
 
+    if node
+        .child_by_field_name("operator")
+        .is_some_and(|op| text(op, source) == "+=")
+    {
+        let mut parts = vec![lhs.clone()];
+        argument_dependencies(rhs_node, source, &mut parts);
+        return vec![Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Concat { parts },
+        }];
+    }
+
     if rhs_node.kind() == "call_expression" {
         if let Some(name) = call_target_name(rhs_node, source) {
-            let args = call_arg_identifiers(rhs_node, source);
-            return vec![super::site::named(name, args, Some(lhs), rhs_node, source)];
+            return vec![named_go_call(name, Some(lhs), rhs_node, source)];
         }
     }
 
@@ -232,34 +334,61 @@ fn lower_assign_like(node: Node, source: &[u8]) -> Vec<Stmt> {
         }
     }
 
-    vec![Stmt::Assign { lhs, rhs: classify_rhs(rhs_node, source) }]
+    vec![Stmt::Assign {
+        lhs,
+        rhs: classify_rhs(rhs_node, source),
+    }]
 }
 
-/// Lowers `var x *T` (no initializer — starts out nil) or `var x *T =
-/// expr` into a `Stmt`. Only the single-spec, single-name case is
-/// modeled, same precision-over-generality tradeoff as
-/// `lower_assign_like`.
+/// Lowers a single variable declaration, including inferred types when
+/// the declaration has one initializer.
 fn lower_var_declaration(node: Node, source: &[u8]) -> Stmt {
     let mut cursor = node.walk();
-    let specs: Vec<Node> = node.named_children(&mut cursor).filter(|n| n.kind() == "var_spec").collect();
+    let specs: Vec<Node> = node
+        .named_children(&mut cursor)
+        .filter(|n| n.kind() == "var_spec")
+        .collect();
     if specs.len() != 1 {
         return Stmt::Other(text(node, source).to_string());
     }
     let spec = specs[0];
-    let (Some(name_node), Some(type_node)) = (spec.child_by_field_name("name"), spec.child_by_field_name("type")) else {
+    let mut spec_cursor = spec.walk();
+    let mut names = spec.children_by_field_name("name", &mut spec_cursor);
+    let (Some(name_node), None) = (names.next(), names.next()) else {
         return Stmt::Other(text(node, source).to_string());
     };
     let lhs = text(name_node, source).to_string();
 
     if let Some(value) = spec.child_by_field_name("value") {
-        return Stmt::Assign { lhs, rhs: classify_rhs(value, source) };
+        let mut value_cursor = value.walk();
+        let mut values = value
+            .named_children(&mut value_cursor)
+            .filter(|node| !node.is_extra());
+        let (Some(value), None) = (values.next(), values.next()) else {
+            return Stmt::Other(text(node, source).to_string());
+        };
+        if value.kind() == "call_expression" {
+            if let Some(name) = call_target_name(value, source) {
+                return named_go_call(name, (lhs != "_").then_some(lhs), value, source);
+            }
+        }
+        return Stmt::Assign {
+            lhs,
+            rhs: classify_rhs(value, source),
+        };
     }
 
     // No initializer: a declared-but-unassigned pointer starts out nil;
     // anything else (a slice, a struct, an int, ...) starts out its
     // zero value, which this rule set doesn't currently need to model.
-    if type_node.kind() == "pointer_type" {
-        Stmt::Assign { lhs, rhs: RhsShape::NilLiteral }
+    if spec
+        .child_by_field_name("type")
+        .is_some_and(|node| node.kind() == "pointer_type")
+    {
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::NilLiteral,
+        }
     } else {
         Stmt::Other(text(node, source).to_string())
     }
@@ -271,7 +400,9 @@ fn lower_var_declaration(node: Node, source: &[u8]) -> Stmt {
 /// `result: type_identifier`; a multi-value result is `result:
 /// parameter_list` with one `parameter_declaration` per value.
 pub fn function_returns_error(fn_node: Node, source: &[u8]) -> bool {
-    let Some(result) = fn_node.child_by_field_name("result") else { return false };
+    let Some(result) = fn_node.child_by_field_name("result") else {
+        return false;
+    };
     match result.kind() {
         "type_identifier" => text(result, source) == "error",
         "parameter_list" => {
@@ -292,34 +423,50 @@ pub fn function_returns_error(fn_node: Node, source: &[u8]) -> bool {
 /// if so — used to key `FunctionSummary`s by the function's own name for
 /// same-file/same-package interprocedural lookups.
 pub fn function_returns_pointer(fn_node: Node) -> bool {
-    fn_node.child_by_field_name("result").is_some_and(|r| r.kind() == "pointer_type")
+    fn_node
+        .child_by_field_name("result")
+        .is_some_and(|r| r.kind() == "pointer_type")
 }
 
 /// The function's own name (`func Name(...) ...`).
 pub fn function_name(fn_node: Node, source: &[u8]) -> Option<String> {
-    fn_node.child_by_field_name("name").map(|n| text(n, source).to_string())
+    fn_node
+        .child_by_field_name("name")
+        .map(|n| text(n, source).to_string())
 }
 
 /// Lowers one function/method body into a `Cfg`. `fn_node` must be a
 /// `function_declaration` or `method_declaration` with a `body` field.
 pub fn lower_function(source: &[u8], fn_node: Node) -> Cfg<Stmt> {
-    super::function(Cfg::new_empty(), source, fn_node, fn_node.child_by_field_name("body"), lower_block)
+    super::function(
+        Cfg::new_empty(),
+        source,
+        fn_node,
+        fn_node.child_by_field_name("body"),
+        lower_block,
+    )
 }
-
 
 /// Lowers a `block` node's `statement_list`, threading the "current open
 /// node" through sequentially and returning the node execution falls
 /// through to after the block. `current`'s stmts get appended to directly
 /// for straight-line statements; control-flow statements close it out and
 /// open fresh nodes for their branches/loop bodies.
-pub(super) fn lower_block(cfg: &mut Cfg<Stmt>, block: Node, source: &[u8], current: NodeId) -> NodeId {
+pub(super) fn lower_block(
+    cfg: &mut Cfg<Stmt>,
+    block: Node,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     // `statement_list` is a positional child of `block`, not a named
     // field (confirmed via `--debug-query=ast`: it has no `field:`
     // prefix in the dump) — find it by kind rather than
     // `child_by_field_name`. An empty block has no `statement_list` child
     // at all.
     let mut cursor = block.walk();
-    let list = block.named_children(&mut cursor).find(|n| n.kind() == "statement_list");
+    let list = block
+        .named_children(&mut cursor)
+        .find(|n| n.kind() == "statement_list");
     let Some(list) = list else { return current };
 
     super::lower_block(cfg, list, source, current, lower_statement_inner)
@@ -329,14 +476,23 @@ fn lower_statement(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: Node
     super::lower_statement(cfg, stmt, source, current, lower_statement_inner)
 }
 
-fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> NodeId {
+fn lower_statement_inner(
+    cfg: &mut Cfg<Stmt>,
+    stmt: Node,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     match stmt.kind() {
         "short_var_declaration" | "assignment_statement" => {
-            cfg.nodes[current].stmts.extend(lower_assign_like(stmt, source));
+            cfg.nodes[current]
+                .stmts
+                .extend(lower_assign_like(stmt, source));
             current
         }
         "var_declaration" => {
-            cfg.nodes[current].stmts.push(lower_var_declaration(stmt, source));
+            cfg.nodes[current]
+                .stmts
+                .push(lower_var_declaration(stmt, source));
             current
         }
         "return_statement" => {
@@ -349,8 +505,29 @@ fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current
                 .named_child(0)
                 .filter(|list| list.kind() == "expression_list" && list.named_child_count() == 1)
                 .and_then(|list| list.named_child(0))
-                .filter(|n| n.kind() == "identifier")
-                .map(|n| text(n, source).to_string());
+                .and_then(|value| {
+                    if value.kind() == "identifier" {
+                        return Some(text(value, source).to_string());
+                    }
+                    if value.kind() != "call_expression"
+                        || (proven_calls::classify(value, source).is_none()
+                            && !matches!(
+                                proven_calls::local_builder(value, source),
+                                Some((_, "String"))
+                            ))
+                    {
+                        return None;
+                    }
+                    let target = call_target_name(value, source)?;
+                    let result = format!("@go-return:{}", value.start_byte());
+                    cfg.nodes[current].stmts.push(named_go_call(
+                        target,
+                        Some(result.clone()),
+                        value,
+                        source,
+                    ));
+                    Some(result)
+                });
             cfg.nodes[current].stmts.push(Stmt::Return { value });
             cfg.edges.push((current, cfg.exit, EdgeKind::Fallthrough));
             // Anything textually after a `return` in the same block is
@@ -361,26 +538,67 @@ fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current
         "if_statement" => lower_if(cfg, stmt, source, current),
         "for_statement" => lower_for(cfg, stmt, source, current),
         "go_statement" => {
-            cfg.nodes[current].stmts.push(lower_closure_capture(stmt, source, crate::cfg::ClosureKind::Goroutine));
+            cfg.nodes[current].stmts.push(lower_closure_capture(
+                stmt,
+                source,
+                crate::cfg::ClosureKind::Goroutine,
+            ));
             current
         }
         "defer_statement" => {
-            cfg.nodes[current].stmts.push(lower_closure_capture(stmt, source, crate::cfg::ClosureKind::Deferred));
+            cfg.nodes[current].stmts.push(lower_closure_capture(
+                stmt,
+                source,
+                crate::cfg::ClosureKind::Deferred,
+            ));
             current
         }
         "expression_statement" => {
             let lowered = stmt
                 .named_child(0)
                 .filter(|n| n.kind() == "call_expression")
-                .and_then(|call| call_target_name(call, source).map(|name| super::site::named(name, call_arg_identifiers(call, source), None, call, source)))
+                .and_then(|call| {
+                    if let Some(effect) = builder_effect(call, source) {
+                        return Some(effect);
+                    }
+                    call_target_name(call, source)
+                        .map(|name| named_go_call(name, None, call, source))
+                })
                 .unwrap_or_else(|| Stmt::Other(text(stmt, source).to_string()));
             cfg.nodes[current].stmts.push(lowered);
             current
         }
         _ => {
-            cfg.nodes[current].stmts.push(Stmt::Other(text(stmt, source).to_string()));
+            cfg.nodes[current]
+                .stmts
+                .push(Stmt::Other(text(stmt, source).to_string()));
             current
         }
+    }
+}
+
+fn builder_effect(call: Node<'_>, source: &[u8]) -> Option<Stmt> {
+    let (builder, method) = proven_calls::local_builder(call, source)?;
+    let lhs = builder.to_owned();
+    let arguments = call.child_by_field_name("arguments")?;
+    let mut args = arguments
+        .named_children(&mut arguments.walk())
+        .filter(|node| !node.is_extra())
+        .collect::<Vec<_>>();
+    match (method, args.len()) {
+        ("Reset", 0) => Some(Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Unknown,
+        }),
+        ("WriteString", 1) => {
+            let mut parts = vec![lhs.clone()];
+            argument_dependencies(args.pop()?, source, &mut parts);
+            Some(Stmt::Assign {
+                lhs,
+                rhs: RhsShape::Concat { parts },
+            })
+        }
+        _ => None,
     }
 }
 
@@ -393,7 +611,10 @@ fn recognize_nil_guard(cond: Node, source: &[u8]) -> Option<(String, crate::cfg:
     if cond.kind() != "binary_expression" {
         return None;
     }
-    let (left, right) = (cond.child_by_field_name("left")?, cond.child_by_field_name("right")?);
+    let (left, right) = (
+        cond.child_by_field_name("left")?,
+        cond.child_by_field_name("right")?,
+    );
     let (var_node, op_text) = match (left.kind(), right.kind()) {
         ("identifier", "nil") => (left, text(cond, source)),
         ("nil", "identifier") => (right, text(cond, source)),
@@ -415,27 +636,45 @@ fn lower_if(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> 
     // `initializer` field, separate from `condition` — without lowering
     // it, any source/assign captured only there (a taint source, a
     // nil-check target) was silently invisible to the CFG.
-    let current = if let Some(initializer) = stmt.child_by_field_name("initializer") { lower_statement(cfg, initializer, source, current) } else { current };
+    let current = if let Some(initializer) = stmt.child_by_field_name("initializer") {
+        lower_statement(cfg, initializer, source, current)
+    } else {
+        current
+    };
 
     // The condition expression itself isn't modeled as a `Stmt` beyond
     // the nil-guard case below — recorded as `Other` text on the branch
     // point for line-number/debug fidelity regardless.
     let nil_guard = stmt.child_by_field_name("condition").and_then(|cond| {
-        cfg.nodes[current].stmts.push(Stmt::Other(format!("if {}", text(cond, source))));
+        cfg.nodes[current]
+            .stmts
+            .push(Stmt::Other(format!("if {}", text(cond, source))));
         recognize_nil_guard(cond, source)
     });
 
     let true_start = cfg.push_node(stmt.start_position().row as u32 + 1);
     cfg.edges.push((current, true_start, EdgeKind::True));
     if let Some((var, op)) = &nil_guard {
-        cfg.nodes[true_start].stmts.push(Stmt::Guard { var: var.clone(), op: *op, against: crate::cfg::GuardAgainst::Nil });
+        cfg.nodes[true_start].stmts.push(Stmt::Guard {
+            var: var.clone(),
+            op: *op,
+            against: crate::cfg::GuardAgainst::Nil,
+        });
     }
-    let true_end = if let Some(consequence) = stmt.child_by_field_name("consequence") { lower_block(cfg, consequence, source, true_start) } else { true_start };
+    let true_end = if let Some(consequence) = stmt.child_by_field_name("consequence") {
+        lower_block(cfg, consequence, source, true_start)
+    } else {
+        true_start
+    };
 
     let false_end = if let Some(alt) = stmt.child_by_field_name("alternative") {
         let false_start = cfg.push_node(stmt.start_position().row as u32 + 1);
         cfg.edges.push((current, false_start, EdgeKind::False));
-        if alt.kind() == "block" { lower_block(cfg, alt, source, false_start) } else { lower_statement(cfg, alt, source, false_start) }
+        if alt.kind() == "block" {
+            lower_block(cfg, alt, source, false_start)
+        } else {
+            lower_statement(cfg, alt, source, false_start)
+        }
     } else {
         current
     };
@@ -461,10 +700,21 @@ fn lower_if(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> 
 /// applies to range loops (matches the old heuristic's own scope).
 fn range_clause_vars(stmt: Node, source: &[u8]) -> Vec<String> {
     let mut cursor = stmt.walk();
-    let Some(range_clause) = stmt.named_children(&mut cursor).find(|n| n.kind() == "range_clause") else { return Vec::new() };
-    let Some(left) = range_clause.child_by_field_name("left") else { return Vec::new() };
+    let Some(range_clause) = stmt
+        .named_children(&mut cursor)
+        .find(|n| n.kind() == "range_clause")
+    else {
+        return Vec::new();
+    };
+    let Some(left) = range_clause.child_by_field_name("left") else {
+        return Vec::new();
+    };
     let mut cursor = left.walk();
-    left.named_children(&mut cursor).filter(|n| n.kind() == "identifier").map(|n| text(n, source).to_string()).filter(|t| t != "_").collect()
+    left.named_children(&mut cursor)
+        .filter(|n| n.kind() == "identifier")
+        .map(|n| text(n, source).to_string())
+        .filter(|t| t != "_")
+        .collect()
 }
 
 fn lower_for(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> NodeId {
@@ -474,10 +724,16 @@ fn lower_for(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) ->
 
     let loop_vars = range_clause_vars(stmt, source);
     if !loop_vars.is_empty() {
-        cfg.nodes[body_start].stmts.push(Stmt::LoopVarBind { vars: loop_vars });
+        cfg.nodes[body_start]
+            .stmts
+            .push(Stmt::LoopVarBind { vars: loop_vars });
     }
 
-    let body_end = if let Some(body) = stmt.child_by_field_name("body") { lower_block(cfg, body, source, body_start) } else { body_start };
+    let body_end = if let Some(body) = stmt.child_by_field_name("body") {
+        lower_block(cfg, body, source, body_start)
+    } else {
+        body_start
+    };
     cfg.edges.push((body_end, header, EdgeKind::Loop));
 
     let after = cfg.push_node(stmt.end_position().row as u32 + 1);
@@ -512,13 +768,28 @@ fn collect_identifiers(node: Node, source: &[u8], out: &mut Vec<String>) {
 /// semantics and lowers to `Stmt::Other` instead.
 fn lower_closure_capture(stmt: Node, source: &[u8], kind: crate::cfg::ClosureKind) -> Stmt {
     let fallback = || Stmt::Other(text(stmt, source).to_string());
-    let Some(call) = stmt.named_child(0).filter(|n| n.kind() == "call_expression") else { return fallback() };
-    let Some(func) = call.child_by_field_name("function").filter(|n| n.kind() == "func_literal") else { return fallback() };
-    let is_bare = func.child_by_field_name("parameters").map(|p| p.named_child_count() == 0).unwrap_or(true);
+    let Some(call) = stmt
+        .named_child(0)
+        .filter(|n| n.kind() == "call_expression")
+    else {
+        return fallback();
+    };
+    let Some(func) = call
+        .child_by_field_name("function")
+        .filter(|n| n.kind() == "func_literal")
+    else {
+        return fallback();
+    };
+    let is_bare = func
+        .child_by_field_name("parameters")
+        .map(|p| p.named_child_count() == 0)
+        .unwrap_or(true);
     if !is_bare {
         return fallback();
     }
-    let Some(body) = func.child_by_field_name("body") else { return fallback() };
+    let Some(body) = func.child_by_field_name("body") else {
+        return fallback();
+    };
 
     let mut captured = Vec::new();
     collect_identifiers(body, source, &mut captured);
@@ -528,10 +799,17 @@ fn lower_closure_capture(stmt: Node, source: &[u8], kind: crate::cfg::ClosureKin
     // that way from `captured` so the rule doesn't flag an
     // already-fixed closure.
     let mut cursor = body.walk();
-    if let Some(list) = body.named_children(&mut cursor).find(|n| n.kind() == "statement_list") {
+    if let Some(list) = body
+        .named_children(&mut cursor)
+        .find(|n| n.kind() == "statement_list")
+    {
         if let Some(first) = list.named_child(0) {
             if first.kind() == "short_var_declaration" {
-                if let [Stmt::Assign { lhs, rhs: RhsShape::Var(rhs) }] = lower_assign_like(first, source).as_slice() {
+                if let [Stmt::Assign {
+                    lhs,
+                    rhs: RhsShape::Var(rhs),
+                }] = lower_assign_like(first, source).as_slice()
+                {
                     if lhs == rhs {
                         captured.retain(|v| v != lhs);
                     }
@@ -550,11 +828,15 @@ mod tests {
     use super::*;
 
     fn lower(source: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
-        let fn_node = root.named_children(&mut cursor).find(|n| n.kind() == "function_declaration").expect("no function_declaration found");
+        let fn_node = root
+            .named_children(&mut cursor)
+            .find(|n| n.kind() == "function_declaration")
+            .expect("no function_declaration found");
         lower_function(source.as_bytes(), fn_node)
     }
 
@@ -562,7 +844,10 @@ mod tests {
     fn lowers_a_straight_line_function() {
         let cfg = lower("package p\nfunc f() {\n\tx := 1\n\treturn\n}\n");
         // entry -> (single straight-line node with the assign+return) -> exit
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Assign { lhs, .. } if lhs == "x"))));
+        assert!(cfg.nodes.iter().any(|n| n
+            .stmts
+            .iter()
+            .any(|s| matches!(s, Stmt::Assign { lhs, .. } if lhs == "x"))));
         assert!(cfg.edges.iter().any(|(_, to, _)| *to == cfg.exit));
     }
 
@@ -570,7 +855,10 @@ mod tests {
     fn lowers_an_if_else_into_true_false_edges() {
         let cfg = lower("package p\nfunc f(x int) {\n\tif x > 0 {\n\t\ty := 1\n\t\t_ = y\n\t} else {\n\t\tz := 2\n\t\t_ = z\n\t}\n}\n");
         assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::True));
-        assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::False));
+        assert!(cfg
+            .edges
+            .iter()
+            .any(|(_, _, kind)| *kind == EdgeKind::False));
     }
 
     #[test]
@@ -586,7 +874,9 @@ mod tests {
 
     #[test]
     fn lowers_a_for_loop_with_a_back_edge() {
-        let cfg = lower("package p\nfunc f() {\n\tfor i := 0; i < 3; i++ {\n\t\tx := i\n\t\t_ = x\n\t}\n}\n");
+        let cfg = lower(
+            "package p\nfunc f() {\n\tfor i := 0; i < 3; i++ {\n\t\tx := i\n\t\t_ = x\n\t}\n}\n",
+        );
         assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::Loop));
     }
 
@@ -596,7 +886,14 @@ mod tests {
         // `expression_list` child, not directly as the identifier — an
         // earlier version of this lowering always produced `value: None`.
         let cfg = lower("package p\nfunc f() int {\n\tx := 1\n\treturn x\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Return { value: Some(v) } if v == "x"))), "got: {:#?}", cfg.nodes);
+        assert!(
+            cfg.nodes.iter().any(|n| n
+                .stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::Return { value: Some(v) } if v == "x"))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
@@ -607,7 +904,10 @@ mod tests {
         // carries) was invisible to the CFG.
         let cfg = lower("package p\nfunc f() {\n\tif v := g(); v != nil {\n\t\t_ = v\n\t}\n}\n");
         assert!(
-            cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Call { assigned_to: Some(a), .. } if a == "v") || matches!(s, Stmt::Assign { lhs, .. } if lhs == "v"))),
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::Call { assigned_to: Some(a), .. } if a == "v")
+                    || matches!(s, Stmt::Assign { lhs, .. } if lhs == "v")
+            )),
             "got: {:#?}",
             cfg.nodes
         );
@@ -616,7 +916,13 @@ mod tests {
     #[test]
     fn lowers_an_uninitialized_pointer_var_declaration_as_nil() {
         let cfg = lower("package p\nfunc f() *T {\n\tvar e *T\n\treturn e\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } if lhs == "e"))), "got: {:#?}", cfg.nodes);
+        assert!(
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } if lhs == "e")
+            )),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
@@ -641,12 +947,16 @@ mod tests {
 
     #[test]
     fn function_metadata_helpers_recognize_error_and_pointer_returns() {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
         let src = "package p\nfunc a() error { return nil }\nfunc b() (int, error) { return 0, nil }\nfunc c() *T { return nil }\nfunc d() int { return 0 }\n";
         let tree = parser.parse(src, None).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
-        let fns: Vec<_> = root.named_children(&mut cursor).filter(|n| n.kind() == "function_declaration").collect();
+        let fns: Vec<_> = root
+            .named_children(&mut cursor)
+            .filter(|n| n.kind() == "function_declaration")
+            .collect();
         assert!(function_returns_error(fns[0], src.as_bytes()));
         assert!(function_returns_error(fns[1], src.as_bytes()));
         assert!(!function_returns_error(fns[2], src.as_bytes()));
@@ -658,13 +968,27 @@ mod tests {
     #[test]
     fn range_loop_binds_its_own_variables() {
         let cfg = lower("package p\nfunc f(items []string) {\n\tfor _, item := range items {\n\t\tprintln(item)\n\t}\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::LoopVarBind { vars } if vars == &vec!["item".to_string()]))), "got: {:#?}", cfg.nodes);
+        assert!(
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::LoopVarBind { vars } if vars == &vec!["item".to_string()])
+            )),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
     fn a_three_clause_for_loop_does_not_bind_loop_vars() {
-        let cfg = lower("package p\nfunc f() {\n\tfor i := 0; i < 3; i++ {\n\t\tprintln(i)\n\t}\n}\n");
-        assert!(!cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::LoopVarBind { .. }))), "got: {:#?}", cfg.nodes);
+        let cfg =
+            lower("package p\nfunc f() {\n\tfor i := 0; i < 3; i++ {\n\t\tprintln(i)\n\t}\n}\n");
+        assert!(
+            !cfg.nodes.iter().any(|n| n
+                .stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::LoopVarBind { .. }))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
@@ -690,14 +1014,23 @@ mod tests {
     #[test]
     fn a_closure_with_parameters_is_not_treated_as_a_capture() {
         let cfg = lower("package p\nfunc f(items []string) {\n\tfor _, item := range items {\n\t\tgo func(x string) {\n\t\t\tprintln(x)\n\t\t}(item)\n\t}\n}\n");
-        assert!(!cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::ClosureCapture { .. }))), "got: {:#?}", cfg.nodes);
+        assert!(
+            !cfg.nodes.iter().any(|n| n
+                .stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::ClosureCapture { .. }))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
     fn recognizes_an_address_of_argument_in_an_append_call() {
         let cfg = lower("package p\nfunc f(items []string) []*string {\n\tvar out []*string\n\tfor _, item := range items {\n\t\tout = append(out, &item)\n\t}\n\treturn out\n}\n");
         assert!(
-            cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Call { args, .. } if args.contains(&"&item".to_string())))),
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::Call { args, .. } if args.contains(&"&item".to_string()))
+            )),
             "got: {:#?}",
             cfg.nodes
         );
@@ -761,7 +1094,9 @@ mod tests {
     fn indexing_into_a_variable_as_a_call_argument_still_counts_as_a_use() {
         let cfg = lower("package p\nfunc f(full []int) {\n\tprintln(full[0])\n}\n");
         assert!(
-            cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Call { args, .. } if args.contains(&"full".to_string())))),
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::Call { args, .. } if args.contains(&"full".to_string()))
+            )),
             "got: {:#?}",
             cfg.nodes
         );

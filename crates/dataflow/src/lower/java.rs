@@ -43,7 +43,9 @@ fn text<'a>(node: Node, source: &'a [u8]) -> &'a str {
 /// package already conflate in Go's own summary map, an accepted
 /// imprecision this mirrors rather than improves on).
 pub fn function_name(fn_node: Node, source: &[u8]) -> Option<String> {
-    fn_node.child_by_field_name("name").map(|n| text(n, source).to_string())
+    fn_node
+        .child_by_field_name("name")
+        .map(|n| text(n, source).to_string())
 }
 
 fn classify_rhs(node: Node, source: &[u8]) -> RhsShape {
@@ -58,7 +60,10 @@ fn call_arg_identifiers(call: Node, source: &[u8]) -> Vec<String> {
     call.child_by_field_name("arguments")
         .map(|args| {
             let mut cursor = args.walk();
-            args.named_children(&mut cursor).filter(|n| n.kind() == "identifier").map(|n| text(n, source).to_string()).collect()
+            args.named_children(&mut cursor)
+                .filter(|n| n.kind() == "identifier")
+                .map(|n| text(n, source).to_string())
+                .collect()
         })
         .unwrap_or_default()
 }
@@ -78,7 +83,9 @@ fn call_arg_identifiers(call: Node, source: &[u8]) -> Vec<String> {
 pub(super) fn method_invocation_target_name(call: Node, source: &[u8]) -> Option<String> {
     let name = call.child_by_field_name("name")?;
     match call.child_by_field_name("object") {
-        Some(obj) if matches!(obj.kind(), "identifier" | "field_access") => Some(format!("{}.{}", text(obj, source), text(name, source))),
+        Some(obj) if matches!(obj.kind(), "identifier" | "field_access") => {
+            Some(format!("{}.{}", text(obj, source), text(name, source)))
+        }
         _ => Some(text(name, source).to_string()),
     }
 }
@@ -88,31 +95,56 @@ pub(super) fn method_invocation_target_name(call: Node, source: &[u8]) -> Option
 /// generality tradeoff as the Go lowering.
 fn lower_local_variable_declaration(node: Node, source: &[u8]) -> Stmt {
     let mut cursor = node.walk();
-    let declarators: Vec<Node> = node.named_children(&mut cursor).filter(|n| n.kind() == "variable_declarator").collect();
+    let declarators: Vec<Node> = node
+        .named_children(&mut cursor)
+        .filter(|n| n.kind() == "variable_declarator")
+        .collect();
     if declarators.len() != 1 {
         return Stmt::Other(text(node, source).to_string());
     }
-    let Some(name_node) = declarators[0].child_by_field_name("name") else { return Stmt::Other(text(node, source).to_string()) };
+    let Some(name_node) = declarators[0].child_by_field_name("name") else {
+        return Stmt::Other(text(node, source).to_string());
+    };
     let lhs = text(name_node, source).to_string();
     match declarators[0].child_by_field_name("value") {
-        Some(value) if value.kind() == "method_invocation" => match method_invocation_target_name(value, source) {
-            Some(name) => super::site::named(name, call_arg_identifiers(value, source), Some(lhs), value, source),
-            None => Stmt::Assign { lhs, rhs: RhsShape::Unknown },
+        Some(value) if value.kind() == "method_invocation" => {
+            match method_invocation_target_name(value, source) {
+                Some(name) => super::site::named(
+                    name,
+                    call_arg_identifiers(value, source),
+                    Some(lhs),
+                    value,
+                    source,
+                ),
+                None => Stmt::Assign {
+                    lhs,
+                    rhs: RhsShape::Unknown,
+                },
+            }
+        }
+        Some(value) => Stmt::Assign {
+            lhs,
+            rhs: classify_rhs(value, source),
         },
-        Some(value) => Stmt::Assign { lhs, rhs: classify_rhs(value, source) },
         // No initializer: Java zero-initializes (0/false/null depending
         // on type), but this lowering doesn't currently track a
         // variable's declared type well enough to distinguish those —
         // left as `Unknown` rather than guessing `NilLiteral` the way
         // Go's `var x *T` case safely can (Go's shape unambiguously
         // means "starts nil"; Java's doesn't without type resolution).
-        None => Stmt::Assign { lhs, rhs: RhsShape::Unknown },
+        None => Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Unknown,
+        },
     }
 }
 
 /// Lowers `x = expr;` (`expression_statement -> assignment_expression`).
 fn lower_assignment_expression(node: Node, source: &[u8]) -> Stmt {
-    let (Some(left), Some(right)) = (node.child_by_field_name("left"), node.child_by_field_name("right")) else {
+    let (Some(left), Some(right)) = (
+        node.child_by_field_name("left"),
+        node.child_by_field_name("right"),
+    ) else {
         return Stmt::Other(text(node, source).to_string());
     };
     if left.kind() != "identifier" {
@@ -121,22 +153,41 @@ fn lower_assignment_expression(node: Node, source: &[u8]) -> Stmt {
     let lhs = text(left, source).to_string();
     if right.kind() == "method_invocation" {
         if let Some(name) = method_invocation_target_name(right, source) {
-            return super::site::named(name, call_arg_identifiers(right, source), Some(lhs), right, source);
+            return super::site::named(
+                name,
+                call_arg_identifiers(right, source),
+                Some(lhs),
+                right,
+                source,
+            );
         }
     }
-    Stmt::Assign { lhs, rhs: classify_rhs(right, source) }
+    Stmt::Assign {
+        lhs,
+        rhs: classify_rhs(right, source),
+    }
 }
 
 /// Lowers one method/constructor body into a `Cfg`. `fn_node` must be a
 /// `method_declaration` or `constructor_declaration` with a `body` field.
 pub fn lower_function(source: &[u8], fn_node: Node) -> Cfg<Stmt> {
-    super::function(Cfg::new_empty(), source, fn_node, fn_node.child_by_field_name("body"), lower_block)
+    super::function(
+        Cfg::new_empty(),
+        source,
+        fn_node,
+        fn_node.child_by_field_name("body"),
+        lower_block,
+    )
 }
-
 
 /// Lowers a `block`'s statements, which — unlike Go's `block` — are
 /// direct named children with no `statement_list` wrapper.
-pub(super) fn lower_block(cfg: &mut Cfg<Stmt>, block: Node, source: &[u8], current: NodeId) -> NodeId {
+pub(super) fn lower_block(
+    cfg: &mut Cfg<Stmt>,
+    block: Node,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     super::lower_block(cfg, block, source, current, lower_statement_inner)
 }
 
@@ -144,10 +195,17 @@ fn lower_statement(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: Node
     super::lower_statement(cfg, stmt, source, current, lower_statement_inner)
 }
 
-fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> NodeId {
+fn lower_statement_inner(
+    cfg: &mut Cfg<Stmt>,
+    stmt: Node,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     match stmt.kind() {
         "local_variable_declaration" => {
-            cfg.nodes[current].stmts.push(lower_local_variable_declaration(stmt, source));
+            cfg.nodes[current]
+                .stmts
+                .push(lower_local_variable_declaration(stmt, source));
             current
         }
         "expression_statement" => {
@@ -158,9 +216,13 @@ fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current
         "return_statement" => lower_return_statement(cfg, stmt, source, current),
         "throw_statement" => end_flow(cfg, stmt, current, EdgeKind::Exceptional),
         "if_statement" => lower_if(cfg, stmt, source, current),
-        "for_statement" | "while_statement" | "enhanced_for_statement" => lower_loop(cfg, stmt, source, current),
+        "for_statement" | "while_statement" | "enhanced_for_statement" => {
+            lower_loop(cfg, stmt, source, current)
+        }
         _ => {
-            cfg.nodes[current].stmts.push(Stmt::Other(text(stmt, source).to_string()));
+            cfg.nodes[current]
+                .stmts
+                .push(Stmt::Other(text(stmt, source).to_string()));
             current
         }
     }
@@ -172,7 +234,13 @@ fn lower_expression_statement(stmt: Node<'_>, source: &[u8]) -> Stmt {
             "assignment_expression" => return lower_assignment_expression(expression, source),
             "method_invocation" => {
                 if let Some(name) = method_invocation_target_name(expression, source) {
-                    return super::site::named(name, call_arg_identifiers(expression, source), None, expression, source);
+                    return super::site::named(
+                        name,
+                        call_arg_identifiers(expression, source),
+                        None,
+                        expression,
+                        source,
+                    );
                 }
             }
             _ => {}
@@ -181,12 +249,19 @@ fn lower_expression_statement(stmt: Node<'_>, source: &[u8]) -> Stmt {
     Stmt::Other(text(stmt, source).to_string())
 }
 
-fn lower_return_statement(cfg: &mut Cfg<Stmt>, stmt: Node<'_>, source: &[u8], current: NodeId) -> NodeId {
+fn lower_return_statement(
+    cfg: &mut Cfg<Stmt>,
+    stmt: Node<'_>,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     let expression = stmt.named_child(0);
     let value = expression
         .filter(|node| node.kind() == "identifier")
         .map(|node| text(node, source).to_owned());
-    if let Some(call) = expression.filter(|node| cfg.keyed_flow.is_none() && node.kind() == "method_invocation") {
+    if let Some(call) =
+        expression.filter(|node| cfg.keyed_flow.is_none() && node.kind() == "method_invocation")
+    {
         lower_return_call(cfg, current, call, source, None);
     }
     cfg.nodes[current].return_start = Some(stmt.start_byte());
@@ -200,15 +275,34 @@ fn end_flow(cfg: &mut Cfg<Stmt>, stmt: Node<'_>, current: NodeId, kind: EdgeKind
 }
 
 fn lower_return_call(
-    cfg: &mut Cfg<Stmt>, current: NodeId, call: Node<'_>, source: &[u8], assigned_to: Option<String>,
+    cfg: &mut Cfg<Stmt>,
+    current: NodeId,
+    call: Node<'_>,
+    source: &[u8],
+    assigned_to: Option<String>,
 ) {
-    let Some(mut target) = method_invocation_target_name(call, source) else { return };
-    if let Some(receiver) = call.child_by_field_name("object").filter(|node| node.kind() == "method_invocation") {
+    let Some(mut target) = method_invocation_target_name(call, source) else {
+        return;
+    };
+    if let Some(receiver) = call
+        .child_by_field_name("object")
+        .filter(|node| node.kind() == "method_invocation")
+    {
         let temp = format!("$result@{}", receiver.start_byte());
         lower_return_call(cfg, current, receiver, source, Some(temp.clone()));
         target = format!("{temp}.{target}");
     }
-    cfg.emit(current, super::site::named(target, call_arg_identifiers(call, source), assigned_to, call, source), super::line(call));
+    cfg.emit(
+        current,
+        super::site::named(
+            target,
+            call_arg_identifiers(call, source),
+            assigned_to,
+            call,
+            source,
+        ),
+        super::line(call),
+    );
 }
 
 /// Recognizes `x != null` / `null != x` (and the `==` counterpart) — the
@@ -223,7 +317,10 @@ fn recognize_null_guard(cond: Node, source: &[u8]) -> Option<(String, crate::cfg
     if cond.kind() != "binary_expression" {
         return None;
     }
-    let (left, right) = (cond.child_by_field_name("left")?, cond.child_by_field_name("right")?);
+    let (left, right) = (
+        cond.child_by_field_name("left")?,
+        cond.child_by_field_name("right")?,
+    );
     let var_node = match (left.kind(), right.kind()) {
         ("identifier", "null_literal") => left,
         ("null_literal", "identifier") => right,
@@ -240,7 +337,8 @@ fn recognize_null_guard(cond: Node, source: &[u8]) -> Option<(String, crate::cfg
 fn unwrap_condition(mut node: Node<'_>) -> Option<Node<'_>> {
     while node.kind() == "parenthesized_expression" {
         let mut cursor = node.walk();
-        let expression = node.named_children(&mut cursor)
+        let expression = node
+            .named_children(&mut cursor)
             .find(|child| !matches!(child.kind(), "line_comment" | "block_comment"))?;
         node = expression;
     }
@@ -249,21 +347,34 @@ fn unwrap_condition(mut node: Node<'_>) -> Option<Node<'_>> {
 
 fn lower_if(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> NodeId {
     let null_guard = stmt.child_by_field_name("condition").and_then(|cond| {
-        cfg.nodes[current].stmts.push(Stmt::Other(format!("if {}", text(cond, source))));
+        cfg.nodes[current]
+            .stmts
+            .push(Stmt::Other(format!("if {}", text(cond, source))));
         cfg.nodes[current].condition_span = Some(cond.byte_range());
         recognize_null_guard(cond, source)
     });
 
     let true_start = cfg.push_node(stmt.start_position().row as u32 + 1);
-    let condition = stmt.child_by_field_name("condition").and_then(unwrap_condition);
+    let condition = stmt
+        .child_by_field_name("condition")
+        .and_then(unwrap_condition);
     let literal = condition.map(|node| node.kind());
     if literal != Some("false") {
         cfg.edges.push((current, true_start, EdgeKind::True));
     }
     if let Some((var, op)) = &null_guard {
-        cfg.nodes[true_start].stmts.push(Stmt::Guard { var: var.clone(), op: *op, against: crate::cfg::GuardAgainst::Nil });
+        cfg.nodes[true_start].stmts.push(Stmt::Guard {
+            var: var.clone(),
+            op: *op,
+            against: crate::cfg::GuardAgainst::Nil,
+        });
     }
-    let true_end = lower_arm(cfg, stmt.child_by_field_name("consequence"), source, true_start);
+    let true_end = lower_arm(
+        cfg,
+        stmt.child_by_field_name("consequence"),
+        source,
+        true_start,
+    );
 
     let false_start = cfg.push_node(stmt.start_position().row as u32 + 1);
     if literal != Some("true") {
@@ -271,10 +382,22 @@ fn lower_if(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> 
     }
     if let Some((var, op)) = null_guard {
         use crate::cfg::GuardOp::{Equal, NotEqual};
-        let opposite = match op { Equal => NotEqual, NotEqual => Equal };
-        cfg.nodes[false_start].stmts.push(Stmt::Guard { var, op: opposite, against: crate::cfg::GuardAgainst::Nil });
+        let opposite = match op {
+            Equal => NotEqual,
+            NotEqual => Equal,
+        };
+        cfg.nodes[false_start].stmts.push(Stmt::Guard {
+            var,
+            op: opposite,
+            against: crate::cfg::GuardAgainst::Nil,
+        });
     }
-    let false_end = lower_arm(cfg, stmt.child_by_field_name("alternative"), source, false_start);
+    let false_end = lower_arm(
+        cfg,
+        stmt.child_by_field_name("alternative"),
+        source,
+        false_start,
+    );
 
     let join = cfg.push_node(stmt.end_position().row as u32 + 1);
     cfg.edges.push((true_end, join, EdgeKind::Fallthrough));
@@ -298,7 +421,11 @@ fn lower_loop(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -
     let header = current;
     let body_start = cfg.push_node(stmt.start_position().row as u32 + 1);
     cfg.edges.push((header, body_start, EdgeKind::True));
-    let body_end = if let Some(body) = stmt.child_by_field_name("body") { lower_block(cfg, body, source, body_start) } else { body_start };
+    let body_end = if let Some(body) = stmt.child_by_field_name("body") {
+        lower_block(cfg, body, source, body_start)
+    } else {
+        body_start
+    };
     cfg.edges.push((body_end, header, EdgeKind::Loop));
 
     let after = cfg.push_node(stmt.end_position().row as u32 + 1);
@@ -311,7 +438,8 @@ mod tests {
     use super::*;
 
     fn lower(source: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Java).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Java).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         fn find_method(node: Node) -> Option<Node> {
@@ -332,7 +460,8 @@ mod tests {
 
     #[test]
     fn function_name_reads_the_methods_own_name() {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Java).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Java).unwrap();
         let source = "class Foo {\n    int doWork() {\n        return 1;\n    }\n}\n";
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
@@ -349,27 +478,46 @@ mod tests {
             None
         }
         let fn_node = find_method(root).unwrap();
-        assert_eq!(function_name(fn_node, source.as_bytes()), Some("doWork".to_string()));
+        assert_eq!(
+            function_name(fn_node, source.as_bytes()),
+            Some("doWork".to_string())
+        );
     }
 
     #[test]
     fn lowers_a_straight_line_method() {
-        let cfg = lower("class Foo {\n    int f() {\n        int x = 1;\n        return x;\n    }\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Assign { lhs, .. } if lhs == "x"))));
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Return { value: Some(v) } if v == "x"))));
+        let cfg =
+            lower("class Foo {\n    int f() {\n        int x = 1;\n        return x;\n    }\n}\n");
+        assert!(cfg.nodes.iter().any(|n| n
+            .stmts
+            .iter()
+            .any(|s| matches!(s, Stmt::Assign { lhs, .. } if lhs == "x"))));
+        assert!(cfg.nodes.iter().any(|n| n
+            .stmts
+            .iter()
+            .any(|s| matches!(s, Stmt::Return { value: Some(v) } if v == "x"))));
     }
 
     #[test]
     fn lowers_an_if_else_into_true_false_edges() {
         let cfg = lower("class Foo {\n    void f(int x) {\n        int y = 0;\n        if (x > 0) {\n            y = 1;\n        } else {\n            y = 2;\n        }\n    }\n}\n");
         assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::True));
-        assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::False));
+        assert!(cfg
+            .edges
+            .iter()
+            .any(|(_, _, kind)| *kind == EdgeKind::False));
     }
 
     #[test]
     fn lowers_a_null_assignment() {
         let cfg = lower("class Foo {\n    Object f() {\n        Object o = null;\n        return o;\n    }\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } if lhs == "o"))), "got: {:#?}", cfg.nodes);
+        assert!(
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } if lhs == "o")
+            )),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
@@ -386,7 +534,9 @@ mod tests {
 
     #[test]
     fn recognizes_a_bare_method_call_statement_with_no_assignment() {
-        let cfg = lower("class Foo {\n    void f(String sql) {\n        stmt.executeUpdate(sql);\n    }\n}\n");
+        let cfg = lower(
+            "class Foo {\n    void f(String sql) {\n        stmt.executeUpdate(sql);\n    }\n}\n",
+        );
         assert!(
             cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Call { target: crate::cfg::CallTarget::Named(name), assigned_to: None, args, .. } if name == "stmt.executeUpdate" && args.contains(&"sql".to_string())))),
             "got: {:#?}",
@@ -447,6 +597,12 @@ mod tests {
     #[test]
     fn a_non_null_condition_produces_no_guard() {
         let cfg = lower("class Foo {\n    void f(int x) {\n        if (x > 0) {\n            int y = 1;\n        }\n    }\n}\n");
-        assert!(!cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Guard { .. }))), "got: {:#?}", cfg.nodes);
+        assert!(
+            !cfg.nodes
+                .iter()
+                .any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Guard { .. }))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 }

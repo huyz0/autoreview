@@ -73,7 +73,10 @@ impl Lattice for Facts {
 fn apply(facts: &Facts, stmt: &Stmt) -> Facts {
     let mut out = facts.0.clone();
     match stmt {
-        Stmt::Assign { lhs, rhs: RhsShape::Reslice { of } } => {
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::Reslice { of },
+        } => {
             out.insert(lhs.clone(), Binding::Reslice(of.clone()));
         }
         Stmt::Assign { lhs, .. } => {
@@ -85,8 +88,14 @@ fn apply(facts: &Facts, stmt: &Stmt) -> Facts {
         // (including `append` assigned to something other than one of
         // its own arguments, which isn't the self-append shape) kills
         // the binding same as a generic reassignment would.
-        Stmt::Call { assigned_to: Some(v), .. } if is_self_append(stmt) == Some(v.as_str()) => {}
-        Stmt::Call { assigned_to: Some(v), .. } => {
+        Stmt::Call {
+            assigned_to: Some(v),
+            ..
+        } if is_self_append(stmt) == Some(v.as_str()) => {}
+        Stmt::Call {
+            assigned_to: Some(v),
+            ..
+        } => {
             out.insert(v.clone(), Binding::Ambiguous);
         }
         _ => {}
@@ -95,7 +104,13 @@ fn apply(facts: &Facts, stmt: &Stmt) -> Facts {
 }
 
 fn is_self_append(stmt: &Stmt) -> Option<&str> {
-    if let Stmt::Call { target: crate::cfg::CallTarget::Named(name), args, assigned_to: Some(v), .. } = stmt {
+    if let Stmt::Call {
+        target: crate::cfg::CallTarget::Named(name),
+        args,
+        assigned_to: Some(v),
+        ..
+    } = stmt
+    {
         if name == "append" && args.iter().any(|a| a == v) {
             return Some(v.as_str());
         }
@@ -105,8 +120,14 @@ fn is_self_append(stmt: &Stmt) -> Option<&str> {
 
 fn mentions(stmt: &Stmt, var: &str) -> bool {
     match stmt {
-        Stmt::Assign { rhs: RhsShape::Var(v), .. } => v == var,
-        Stmt::Assign { rhs: RhsShape::Reslice { of }, .. } => of == var,
+        Stmt::Assign {
+            rhs: RhsShape::Var(v),
+            ..
+        } => v == var,
+        Stmt::Assign {
+            rhs: RhsShape::Reslice { of },
+            ..
+        } => of == var,
         Stmt::Return { value: Some(v) } => v == var,
         Stmt::Call { args, .. } => args.iter().any(|a| a == var),
         Stmt::Other(text) => contains_whole_word(text, var),
@@ -148,14 +169,27 @@ fn contains_whole_word(haystack: &str, word: &str) -> bool {
 /// node reachable from it? A plain forward BFS/DFS over CFG successors —
 /// no liveness/must-reach refinement, matching this rule's MAY-analysis
 /// stance throughout.
-fn used_after(cfg: &Cfg<Stmt>, node: NodeId, from_stmt_index: usize, var: &str, visited: &mut HashSet<NodeId>) -> bool {
+fn used_after(
+    cfg: &Cfg<Stmt>,
+    node: NodeId,
+    from_stmt_index: usize,
+    var: &str,
+    visited: &mut HashSet<NodeId>,
+) -> bool {
     if !visited.insert(node) {
         return false;
     }
-    if cfg.nodes[node].stmts.iter().skip(from_stmt_index).any(|s| mentions(s, var)) {
+    if cfg.nodes[node]
+        .stmts
+        .iter()
+        .skip(from_stmt_index)
+        .any(|s| mentions(s, var))
+    {
         return true;
     }
-    cfg.successors(node).into_iter().any(|succ| used_after(cfg, succ, 0, var, visited))
+    cfg.successors(node)
+        .into_iter()
+        .any(|succ| used_after(cfg, succ, 0, var, visited))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,13 +203,17 @@ pub struct AppendSharedBackingArrayHit {
 /// Runs the rewritten check against an already-lowered function CFG.
 pub fn check(cfg: &Cfg<Stmt>) -> Vec<AppendSharedBackingArrayHit> {
     let out_facts = solver::solve(cfg, |_id, node: &CfgNode<Stmt>, in_fact: &Facts| {
-        node.stmts.iter().fold(in_fact.clone(), |acc, stmt| apply(&acc, stmt))
+        node.stmts
+            .iter()
+            .fold(in_fact.clone(), |acc, stmt| apply(&acc, stmt))
     });
 
     let mut hits = Vec::new();
     for (node_id, node) in cfg.nodes.iter().enumerate() {
         let preds = cfg.predecessors(node_id);
-        let mut facts = preds.iter().fold(Facts::bottom(), |acc, &p| acc.join(&out_facts[p]));
+        let mut facts = preds
+            .iter()
+            .fold(Facts::bottom(), |acc, &p| acc.join(&out_facts[p]));
 
         for (stmt_idx, stmt) in node.stmts.iter().enumerate() {
             if let Some(sub) = is_self_append(stmt) {
@@ -183,7 +221,12 @@ pub fn check(cfg: &Cfg<Stmt>) -> Vec<AppendSharedBackingArrayHit> {
                     let full = full.clone();
                     let mut visited = HashSet::new();
                     if used_after(cfg, node_id, stmt_idx + 1, &full, &mut visited) {
-                        hits.push(AppendSharedBackingArrayHit { sub: sub.to_string(), full, node: node_id, source_line: node.source_line });
+                        hits.push(AppendSharedBackingArrayHit {
+                            sub: sub.to_string(),
+                            full,
+                            node: node_id,
+                            source_line: node.source_line,
+                        });
                     }
                 }
             }
@@ -199,11 +242,15 @@ mod tests {
     use crate::lower::go::lower_function;
 
     fn lower(source: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Go).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         let mut cursor = root.walk();
-        let fn_node = root.named_children(&mut cursor).find(|n| n.kind() == "function_declaration").expect("no function_declaration found");
+        let fn_node = root
+            .named_children(&mut cursor)
+            .find(|n| n.kind() == "function_declaration")
+            .expect("no function_declaration found");
         lower_function(source.as_bytes(), fn_node)
     }
 

@@ -1,0 +1,24 @@
+id: python-django-request-to-outbound-origin
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Django request value can select the origin of an outbound request. Use a server-controlled destination or validate the complete origin against an allowlist.
+note: >-
+  Keep the scheme, host, and port under application control. Map any
+  request-selected service to an approved destination and handle redirects
+  separately when the client follows them.
+metadata:
+  cwe: ["CWE-918"]
+  subcategory: ["network.ssrf"]
+  references:
+    - https://docs.djangoproject.com/en/stable/ref/request-response/#httprequest-objects
+    - https://requests.readthedocs.io/en/latest/api/#requests.request
+    - https://docs.python.org/3/library/urllib.request.html#urllib.request.urlopen
+sources:
+  - parameter: django-request
+sinks:
+  - call: requests.outbound.origin
+    argPositions: [0]
+  - call: urllib.outbound.origin
+    argPositions: [0]

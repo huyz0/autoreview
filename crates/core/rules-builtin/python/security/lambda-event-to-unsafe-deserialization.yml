@@ -1,0 +1,31 @@
+id: python-lambda-event-to-unsafe-deserialization
+language: Python
+kind: taint
+category: security
+severity: error
+message: An AWS Lambda event value reaches the serialized data or file argument of {sink_call}. Use a format designed for untrusted data and validate the decoded value.
+note: >-
+  Decode a data-only format such as JSON and validate against the expected
+  schema. Pickle and dill are appropriate only when the serialized input and
+  the process that produced it are trusted.
+metadata:
+  cwe: ["CWE-502"]
+  subcategory: ["deserialization.unsafe"]
+  references:
+    - https://docs.python.org/3/library/pickle.html
+    - https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html
+sources:
+  - parameter: aws-lambda-event
+sinks:
+  - callRegex: '^(pickle|_pickle|dill)\.loads?$'
+    argPositions: [0]
+  - callRegex: '^dill\.load$'
+    argKeywords: [file]
+  - callRegex: '^dill\.loads$'
+    argKeywords: [str]
+  - callRegex: '^jsonpickle\.decode$'
+    argPositions: [0]
+    argKeywords: [string]
+  - callRegex: '^yaml\.unsafe_load(_all)?$'
+    argPositions: [0]
+    argKeywords: [stream]

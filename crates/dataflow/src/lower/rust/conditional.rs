@@ -10,7 +10,8 @@ pub(super) fn test(owner: Node<'_>) -> Option<Node<'_>> {
 pub(super) fn control_test<'tree>(owner: Node<'tree>, source: &[u8]) -> Option<Node<'tree>> {
     test(owner).or_else(|| {
         owner.child_by_field_name("condition").filter(|condition| {
-            match_flow::guard::has_control_flow(*condition) && match_flow::guard::supported(*condition, source)
+            match_flow::guard::has_control_flow(*condition)
+                && match_flow::guard::supported(*condition, source)
         })
     })
 }
@@ -25,10 +26,11 @@ pub(super) fn supported(node: Node<'_>, source: &[u8]) -> bool {
     match node.kind() {
         "let_chain" => children(node).all(|part| supported(part, source)),
         "let_condition" => {
-            super::destructuring::value_projection(node, source).is_some() || (bindings(node, source).is_some()
-                && node
-                    .child_by_field_name("value")
-                    .is_some_and(|value| match_flow::simple_value(value, source)))
+            super::destructuring::value_projection(node, source).is_some()
+                || (bindings(node, source).is_some()
+                    && node
+                        .child_by_field_name("value")
+                        .is_some_and(|value| match_flow::simple_value(value, source)))
         }
         _ => match_flow::guard::supported(node, source),
     }
@@ -130,7 +132,12 @@ impl Lower<'_> {
         Some(join)
     }
 
-    pub(super) fn tested_loop(&mut self, test: Node<'_>, at: NodeId, names: &Bindings) -> Option<NodeId> {
+    pub(super) fn tested_loop(
+        &mut self,
+        test: Node<'_>,
+        at: NodeId,
+        names: &Bindings,
+    ) -> Option<NodeId> {
         let expr = test.parent()?;
         let body = expr.child_by_field_name("body")?;
         let head = self.cfg.push_node(line(expr));
@@ -170,7 +177,14 @@ impl Lower<'_> {
         }
     }
 
-    fn lower_binding_test(&mut self, node: Node<'_>, at: NodeId, targets: (NodeId, NodeId), names: &mut Bindings, bindings: Vec<Node<'_>>) {
+    fn lower_binding_test(
+        &mut self,
+        node: Node<'_>,
+        at: NodeId,
+        targets: (NodeId, NodeId),
+        names: &mut Bindings,
+        bindings: Vec<Node<'_>>,
+    ) {
         let (passed, failed) = targets;
         if let Some(projection) = self.keyed_projection(node) {
             if let Some(end) = self.lower_pattern_projection(node, at, names, projection) {
@@ -178,10 +192,15 @@ impl Lower<'_> {
             }
             return;
         }
-        let Some(evaluated) = self.evaluate(node.child_by_field_name("value"), at, names) else { return };
+        let Some(evaluated) = self.evaluate(node.child_by_field_name("value"), at, names) else {
+            return;
+        };
         let matched = self.cfg.push_node(line(node));
         self.edge(evaluated, matched, EdgeKind::True);
-        if node.child_by_field_name("pattern").is_none_or(|pattern| pattern.kind() != "_") {
+        if node
+            .child_by_field_name("pattern")
+            .is_none_or(|pattern| pattern.kind() != "_")
+        {
             self.edge(evaluated, failed, EdgeKind::False);
         }
         for binding in bindings {

@@ -14,7 +14,11 @@ fn sarif_level(severity: Severity) -> &'static str {
 }
 
 fn rule_id_for(finding: &autoreview_schema::Finding) -> String {
-    finding.source.rule_id.clone().unwrap_or_else(|| format!("{}/{}", finding.source.tool, finding.category))
+    finding
+        .source
+        .rule_id
+        .clone()
+        .unwrap_or_else(|| format!("{}/{}", finding.source.tool, finding.category))
 }
 
 pub fn render_sarif(report: &ReviewReport) -> String {
@@ -78,19 +82,39 @@ pub fn render_sarif(report: &ReviewReport) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autoreview_schema::{Finding, FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, Side};
+    use autoreview_schema::{
+        Finding, FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange,
+        Side,
+    };
 
     fn make_finding(severity: Severity, rule_id: Option<&str>, path: &str, line: u32) -> Finding {
         Finding {
             id: "f-abc".into(),
-            fingerprints: FindingFingerprints { primary: "abc123".into(), secondary: None },
-            source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "ast-grep".into(), rule_id: rule_id.map(String::from), aspect: None, backend: None },
+            fingerprints: FindingFingerprints {
+                primary: "abc123".into(),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind: FindingSourceKind::Analyzer,
+                tool: "ast-grep".into(),
+                rule_id: rule_id.map(String::from),
+                aspect: None,
+                backend: None,
+            },
             category: "correctness".into(),
             severity,
             confidence: 1.0,
             title: "t".into(),
             message: "self comparison is always true".into(),
-            location: Location { path: path.into(), range: LocationRange { start_line: line, ..Default::default() }, snippet: "x == x".into(), side: Side::New },
+            location: Location {
+                path: path.into(),
+                range: LocationRange {
+                    start_line: line,
+                    ..Default::default()
+                },
+                snippet: "x == x".into(),
+                side: Side::New,
+            },
             related_locations: None,
             suggestion: None,
             tags: None,
@@ -99,21 +123,43 @@ mod tests {
     }
 
     fn make_report(findings: Vec<Finding>) -> ReviewReport {
-        ReviewReport { created_at: "2026-01-01T00:00:00Z".into(), findings, ..autoreview_test_support::sample_review_report() }
+        ReviewReport {
+            created_at: "2026-01-01T00:00:00Z".into(),
+            findings,
+            ..autoreview_test_support::sample_review_report()
+        }
     }
 
     #[test]
     fn produces_valid_json_with_the_sarif_2_1_0_shape() {
-        let report = make_report(vec![make_finding(Severity::High, Some("go-no-self-comparison"), "main.go", 5)]);
+        let report = make_report(vec![make_finding(
+            Severity::High,
+            Some("go-no-self-comparison"),
+            "main.go",
+            5,
+        )]);
         let sarif = render_sarif(&report);
         let doc: serde_json::Value = serde_json::from_str(&sarif).unwrap();
         assert_eq!(doc["version"], "2.1.0");
         assert_eq!(doc["runs"][0]["tool"]["driver"]["name"], "autoreview");
-        assert_eq!(doc["runs"][0]["results"][0]["ruleId"], "go-no-self-comparison");
+        assert_eq!(
+            doc["runs"][0]["results"][0]["ruleId"],
+            "go-no-self-comparison"
+        );
         assert_eq!(doc["runs"][0]["results"][0]["level"], "error");
-        assert_eq!(doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], "main.go");
-        assert_eq!(doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"]["startLine"], 5);
-        assert_eq!(doc["runs"][0]["results"][0]["partialFingerprints"]["primaryLocationLineHash"], "abc123");
+        assert_eq!(
+            doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]
+                ["uri"],
+            "main.go"
+        );
+        assert_eq!(
+            doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+            5
+        );
+        assert_eq!(
+            doc["runs"][0]["results"][0]["partialFingerprints"]["primaryLocationLineHash"],
+            "abc123"
+        );
     }
 
     #[test]
@@ -130,7 +176,10 @@ mod tests {
         let report = make_report(vec![make_finding(Severity::Medium, None, "a.ts", 1)]);
         let sarif = render_sarif(&report);
         let doc: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        assert_eq!(doc["runs"][0]["results"][0]["ruleId"], "ast-grep/correctness");
+        assert_eq!(
+            doc["runs"][0]["results"][0]["ruleId"],
+            "ast-grep/correctness"
+        );
     }
 
     #[test]
@@ -141,7 +190,13 @@ mod tests {
         ]);
         let sarif = render_sarif(&report);
         let doc: serde_json::Value = serde_json::from_str(&sarif).unwrap();
-        assert_eq!(doc["runs"][0]["tool"]["driver"]["rules"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            doc["runs"][0]["tool"]["driver"]["rules"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(doc["runs"][0]["results"].as_array().unwrap().len(), 2);
     }
 

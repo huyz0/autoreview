@@ -57,17 +57,25 @@ fn extract_error_detail(stdout: &str) -> Option<String> {
         if line.is_empty() {
             continue;
         }
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
         if value.get("type").and_then(|v| v.as_str()) != Some("result") {
             continue;
         }
         if let Some(errors) = value.get("errors").and_then(|v| v.as_array()) {
-            let joined: Vec<String> = errors.iter().filter_map(|e| e.as_str().map(str::to_string)).collect();
+            let joined: Vec<String> = errors
+                .iter()
+                .filter_map(|e| e.as_str().map(str::to_string))
+                .collect();
             if !joined.is_empty() {
                 return Some(joined.join("; "));
             }
         }
-        return value.get("subtype").and_then(|v| v.as_str()).map(str::to_string);
+        return value
+            .get("subtype")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
     }
     None
 }
@@ -97,10 +105,20 @@ pub fn parse_stream_json(stdout: &str) -> (String, Usage) {
         };
 
         if let Some(usage_obj) = value.get("usage") {
-            let input = usage_obj.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-            let output = usage_obj.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+            let input = usage_obj
+                .get("input_tokens")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let output = usage_obj
+                .get("output_tokens")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             let usd = value.get("total_cost_usd").and_then(|v| v.as_f64());
-            usage.add(&Usage { input_tokens: input, output_tokens: output, usd });
+            usage.add(&Usage {
+                input_tokens: input,
+                output_tokens: output,
+                usd,
+            });
         }
 
         if let Some(result) = value.get("result").and_then(|v| v.as_str()) {
@@ -136,7 +154,9 @@ pub struct ClaudeCodeBackend {
 
 impl Default for ClaudeCodeBackend {
     fn default() -> Self {
-        Self { binary: "claude".to_string() }
+        Self {
+            binary: "claude".to_string(),
+        }
     }
 }
 
@@ -169,12 +189,18 @@ impl AgentBackend for ClaudeCodeBackend {
         let stdout = String::from_utf8_lossy(&output.stdout);
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            let detail = extract_error_detail(&stdout).or_else(|| (!stderr.trim().is_empty()).then(|| stderr.trim().to_string())).unwrap_or_else(|| "(no error detail captured)".to_string());
+            let detail = extract_error_detail(&stdout)
+                .or_else(|| (!stderr.trim().is_empty()).then(|| stderr.trim().to_string()))
+                .unwrap_or_else(|| "(no error detail captured)".to_string());
             anyhow::bail!("claude exited with error: {detail}");
         }
 
         let (final_text, usage) = parse_stream_json(&stdout);
-        Ok(InvokeResult { final_text, usage, wall_ms })
+        Ok(InvokeResult {
+            final_text,
+            usage,
+            wall_ms,
+        })
     }
 }
 
@@ -197,29 +223,54 @@ pub struct SpecialistResult {
 /// the validation error and the agent's own prior output) before giving up
 /// and marking the specialist failed. A failed specialist never aborts the
 /// overall review — the caller folds an empty finding list in and moves on.
-pub fn run_specialist(backend: &dyn AgentBackend, aspect: &str, base_request: InvokeRequest, task_prompt: &str) -> SpecialistResult {
+pub fn run_specialist(
+    backend: &dyn AgentBackend,
+    aspect: &str,
+    base_request: InvokeRequest,
+    task_prompt: &str,
+) -> SpecialistResult {
     let mut usage_total = Usage::default();
     let mut wall_ms_total = 0u64;
 
-    let first_request = InvokeRequest { prompt: task_prompt.to_string(), ..clone_request(&base_request) };
+    let first_request = InvokeRequest {
+        prompt: task_prompt.to_string(),
+        ..clone_request(&base_request)
+    };
 
     let first = match backend.invoke(&first_request) {
         Ok(result) => result,
         Err(err) => {
-            return SpecialistResult { aspect: aspect.to_string(), findings: vec![], status: SpecialistStatus::Failed { reason: err.to_string() }, usage: usage_total, wall_ms: wall_ms_total };
+            return SpecialistResult {
+                aspect: aspect.to_string(),
+                findings: vec![],
+                status: SpecialistStatus::Failed {
+                    reason: err.to_string(),
+                },
+                usage: usage_total,
+                wall_ms: wall_ms_total,
+            };
         }
     };
     usage_total.add(&first.usage);
     wall_ms_total += first.wall_ms;
 
     match parse_agent_output(&first.final_text) {
-        Ok(output) => SpecialistResult { aspect: aspect.to_string(), findings: output.findings, status: SpecialistStatus::Ok, usage: usage_total, wall_ms: wall_ms_total },
+        Ok(output) => SpecialistResult {
+            aspect: aspect.to_string(),
+            findings: output.findings,
+            status: SpecialistStatus::Ok,
+            usage: usage_total,
+            wall_ms: wall_ms_total,
+        },
         Err(first_err) => {
             let repair_prompt = format!(
                 "Your previous response failed output-contract validation: {first_err}\n\nYour previous response was:\n{}\n\nRe-emit ONLY the corrected fenced ```json block now, matching the findings-json-v1 contract exactly.",
                 truncate(&first.final_text, 2000)
             );
-            let repair_request = InvokeRequest { prompt: repair_prompt, ..clone_request(&base_request) };
+            let repair_request = InvokeRequest {
+                prompt: repair_prompt,
+                ..clone_request(&base_request)
+            };
 
             match backend.invoke(&repair_request) {
                 Ok(repair) => {
@@ -263,7 +314,10 @@ pub(crate) fn truncate(s: &str, max_chars: usize) -> String {
     if s.chars().count() <= max_chars {
         s.to_string()
     } else {
-        format!("{}... [truncated]", s.chars().take(max_chars).collect::<String>())
+        format!(
+            "{}... [truncated]",
+            s.chars().take(max_chars).collect::<String>()
+        )
     }
 }
 
@@ -300,13 +354,19 @@ mod tests {
         let stdout = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read"}]}}
 {"type":"result","subtype":"error_max_turns","is_error":true,"errors":["Reached maximum number of turns (1)"]}
 "#;
-        assert_eq!(extract_error_detail(stdout).as_deref(), Some("Reached maximum number of turns (1)"));
+        assert_eq!(
+            extract_error_detail(stdout).as_deref(),
+            Some("Reached maximum number of turns (1)")
+        );
     }
 
     #[test]
     fn extract_error_detail_falls_back_to_subtype_when_no_errors_array() {
         let stdout = r#"{"type":"result","subtype":"error_during_execution","is_error":true}"#;
-        assert_eq!(extract_error_detail(stdout).as_deref(), Some("error_during_execution"));
+        assert_eq!(
+            extract_error_detail(stdout).as_deref(),
+            Some("error_during_execution")
+        );
     }
 
     #[test]
@@ -358,7 +418,11 @@ mod tests {
                 anyhow::bail!("no more scripted responses");
             }
             let next = responses.remove(0);
-            next.map(|text| InvokeResult { final_text: text, usage: Usage::default(), wall_ms: 1 })
+            next.map(|text| InvokeResult {
+                final_text: text,
+                usage: Usage::default(),
+                wall_ms: 1,
+            })
         }
     }
 
@@ -366,7 +430,9 @@ mod tests {
 
     #[test]
     fn succeeds_on_first_valid_response_without_a_repair_turn() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok(VALID_FINDING.to_string())]) };
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![Ok(VALID_FINDING.to_string())]),
+        };
         let result = run_specialist(&backend, "security", make_request(), "review this diff");
         assert!(matches!(result.status, SpecialistStatus::Ok));
         assert_eq!(result.findings.len(), 1);
@@ -374,7 +440,12 @@ mod tests {
 
     #[test]
     fn recovers_via_one_repair_turn_after_an_invalid_first_response() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok("no json here, oops".to_string()), Ok(VALID_FINDING.to_string())]) };
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![
+                Ok("no json here, oops".to_string()),
+                Ok(VALID_FINDING.to_string()),
+            ]),
+        };
         let result = run_specialist(&backend, "security", make_request(), "review this diff");
         assert!(matches!(result.status, SpecialistStatus::Ok));
         assert_eq!(result.findings.len(), 1);
@@ -382,7 +453,12 @@ mod tests {
 
     #[test]
     fn marks_failed_after_two_contract_failures_without_aborting() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![Ok("still no json".to_string()), Ok("still no json after repair".to_string())]) };
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![
+                Ok("still no json".to_string()),
+                Ok("still no json after repair".to_string()),
+            ]),
+        };
         let result = run_specialist(&backend, "security", make_request(), "review this diff");
         assert!(matches!(result.status, SpecialistStatus::Failed { .. }));
         assert_eq!(result.findings.len(), 0);
@@ -390,7 +466,9 @@ mod tests {
 
     #[test]
     fn marks_failed_gracefully_when_the_process_itself_fails_to_invoke() {
-        let backend = ScriptedBackend { responses: RefCell::new(vec![]) };
+        let backend = ScriptedBackend {
+            responses: RefCell::new(vec![]),
+        };
         let result = run_specialist(&backend, "security", make_request(), "review this diff");
         assert!(matches!(result.status, SpecialistStatus::Failed { .. }));
     }

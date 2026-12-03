@@ -1,0 +1,21 @@
+id: python-django-request-to-external-redirect
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Django request value can select an external destination in a returned redirect. Map it to an approved destination or validate the same value with url_has_allowed_host_and_scheme.
+note: >-
+  Map destination names to routes or check the exact URL passed to the
+  redirect with url_has_allowed_host_and_scheme. Supply an approved set of
+  hosts and choose a fixed local fallback when validation fails.
+metadata:
+  cwe: ["CWE-601"]
+  subcategory: ["network.redirect"]
+  references:
+    - https://docs.djangoproject.com/en/stable/topics/http/shortcuts/#redirect
+    - https://github.com/django/django/blob/stable/5.2.x/django/utils/http.py
+sources:
+  - parameter: django-request
+sinks:
+  - call: django.response.redirect_location
+    argPositions: [0]

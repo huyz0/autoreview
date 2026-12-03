@@ -36,11 +36,16 @@ fn language_for_extension(extension: &str) -> Option<tree_sitter::Language> {
 /// Stage 1 analyzer treats an unreadable/irrelevant file: skip, don't fail
 /// the run.
 pub fn extract_file(file: &Path, content: &str) -> Vec<TypeDecl> {
-    let Some((extension, tree)) = parse_file(file, content) else { return Vec::new() };
+    let Some((extension, tree)) = parse_file(file, content) else {
+        return Vec::new();
+    };
     extract_parsed_file(file, content, extension, &tree)
 }
 
-pub(crate) fn parse_file<'a>(file: &'a Path, content: &str) -> Option<(&'a str, tree_sitter::Tree)> {
+pub(crate) fn parse_file<'a>(
+    file: &'a Path,
+    content: &str,
+) -> Option<(&'a str, tree_sitter::Tree)> {
     let extension = file.extension()?.to_str()?;
     let language = language_for_extension(extension)?;
     let mut parser = tree_sitter::Parser::new();
@@ -48,12 +53,19 @@ pub(crate) fn parse_file<'a>(file: &'a Path, content: &str) -> Option<(&'a str, 
     Some((extension, parser.parse(content, None)?))
 }
 
-pub(crate) fn extract_parsed_file(file: &Path, content: &str, extension: &str, tree: &tree_sitter::Tree) -> Vec<TypeDecl> {
+pub(crate) fn extract_parsed_file(
+    file: &Path,
+    content: &str,
+    extension: &str,
+    tree: &tree_sitter::Tree,
+) -> Vec<TypeDecl> {
     match extension {
         "go" => go::extract_types(tree, content.as_bytes(), file),
         "java" => java::extract_types(tree, content.as_bytes(), file),
         "kt" | "kts" => kotlin::extract_types(tree, content.as_bytes(), file),
-        "ts" | "mts" | "cts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => typescript::extract_types(tree, content.as_bytes(), file),
+        "ts" | "mts" | "cts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => {
+            typescript::extract_types(tree, content.as_bytes(), file)
+        }
         _ => Vec::new(),
     }
 }
@@ -65,35 +77,50 @@ mod tests {
 
     #[test]
     fn extracts_java_types_by_extension() {
-        let types = extract_file(&PathBuf::from("Widget.java"), "class Widget {\n    int x;\n}\n");
+        let types = extract_file(
+            &PathBuf::from("Widget.java"),
+            "class Widget {\n    int x;\n}\n",
+        );
         assert_eq!(types.len(), 1);
         assert_eq!(types[0].name, "Widget");
     }
 
     #[test]
     fn extracts_go_types_by_extension() {
-        let types = extract_file(&PathBuf::from("widget.go"), "package main\n\ntype Widget struct {\n\tX int\n}\n");
+        let types = extract_file(
+            &PathBuf::from("widget.go"),
+            "package main\n\ntype Widget struct {\n\tX int\n}\n",
+        );
         assert_eq!(types.len(), 1);
         assert_eq!(types[0].name, "Widget");
     }
 
     #[test]
     fn extracts_kotlin_types_by_extension() {
-        let types = extract_file(&PathBuf::from("Widget.kt"), "class Widget {\n    var x: Int = 0\n}\n");
+        let types = extract_file(
+            &PathBuf::from("Widget.kt"),
+            "class Widget {\n    var x: Int = 0\n}\n",
+        );
         assert_eq!(types.len(), 1);
         assert_eq!(types[0].name, "Widget");
     }
 
     #[test]
     fn extracts_typescript_types_by_extension() {
-        let types = extract_file(&PathBuf::from("Widget.ts"), "class Widget {\n    x: number = 0;\n}\n");
+        let types = extract_file(
+            &PathBuf::from("Widget.ts"),
+            "class Widget {\n    x: number = 0;\n}\n",
+        );
         assert_eq!(types.len(), 1);
         assert_eq!(types[0].name, "Widget");
     }
 
     #[test]
     fn extracts_javascript_types_by_extension() {
-        let types = extract_file(&PathBuf::from("Widget.js"), "class Widget {\n    constructor() {\n        this.x = 0;\n    }\n}\n");
+        let types = extract_file(
+            &PathBuf::from("Widget.js"),
+            "class Widget {\n    constructor() {\n        this.x = 0;\n    }\n}\n",
+        );
         assert_eq!(types.len(), 1);
         assert_eq!(types[0].name, "Widget");
     }

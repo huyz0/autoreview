@@ -20,7 +20,7 @@ rules are vendored there) — copy the shape, not just the idea.
 
 ```yaml
 id: go-example-rule-id       # unique across loaded rules; use a project prefix for custom rules
-language: Go                 # Go | Java | Kotlin | JavaScript | TypeScript | Tsx | Rust
+language: Go                 # Go | Java | Kotlin | JavaScript | TypeScript | Tsx | Rust | Python
 category: correctness        # see taxonomy below
 severity: warning            # error | warning | info
 kind: pattern                 # pattern (default, omit if pattern) | taint | threshold | call-sequence
@@ -74,6 +74,26 @@ dataflow or call-ordering question attached.
 TypeScript patterns run in both grammars. Set `typescriptOnly: true` for
 patterns that require syntax TSX cannot parse, such as angle-bracket assertions.
 
+Use `language: Python` for Python pattern rules. The engine dispatches
+`.py` and `.pyi` files to ast-grep.
+
+Use `language: Ruby` for Ruby pattern rules. ERB templates use the
+template analyzer and need fixtures that preserve both markup and Ruby output tags.
+Use `language: Php` for PHP syntax patterns. Use structural nodes and
+fields for PHP calls and operands, with a `<?php` header in fixture files.
+
+Use `language: CSharp` for C# syntax patterns. Include positive and clean
+controls for import scope and local type shadowing when matching .NET APIs.
+
+Use `language: C` for C syntax patterns on `.c` files. Check argument
+roles and same-named macros or local callables before treating a match as a
+standard-library call.
+
+Use `language: Elixir` on `.ex` or `.exs` files and include pipe, alias,
+and same-name module controls for library-call patterns. Use
+`language: Solidity` on `.sol` files and include the contract or function
+context when parsing expression patterns.
+
 For Rust, qualify standard-library and crate API paths in patterns where
 an unqualified name could refer to a different type. Add negative fixtures
 for nearby valid uses, such as retaining an owner or checking a child
@@ -116,7 +136,75 @@ needs real interprocedural tracing (`crates/dataflow`), not something a bare
 `pattern` rule can express.
 
 Supported source languages are Go, Java, Kotlin, JavaScript, TypeScript,
-TSX, and Rust. Use `language: TypeScript` for rules shared by TypeScript and
+TSX, Rust, Python, and Ruby. Python taint rules run within function bodies in
+`.py` files. Use source and sink patterns for resolved call names. A
+Python source can also use `read` or `readRegex` for a resolved member read.
+For Ruby Rails reflection calls, use `taintedReceiver: true` to match taint
+on the receiver. This selector stands on its own. Add `receiverPropagators`
+to a rule to preserve receiver taint through its listed call results.
+Go sources can use `go-http-request-query-get` for `URL.Query().Get` and
+`go-http-request-form-get` for `Form.Get` or `PostForm.Get` on a resolved
+`*net/http.Request` parameter. Use
+`provenCall: go-strconv-atoi` as a sanitizer for the first result of the
+resolved standard-library conversion. A `provenCall` entry selects one
+analyzer-supported call shape and stands on its own. A Go source can use
+`provenRead: go-lambda-api-gateway-body` for the `Body` field of a typed
+API Gateway event parameter in a locally registered Lambda handler.
+Use `provenCall: go-template-parse` with `argPositions: [0]` for template
+source passed to a proven standard-library HTML or text template.
+Go SQL sinks can select
+`go-database-sql-query` with `argPositions: [0]` or
+`go-database-sql-query-context` with `argPositions: [1]` for typed
+`*sql.DB` and `*sql.Tx` receivers.
+
+`read: python.string.dynamic` models string construction from variable
+operands. It covers supported interpolation, formatting, concatenation and
+string append shapes in function bodies and at module scope.
+Use `parameter: flask-route` for named string parameters on resolved Flask
+route decorators. Use `parameter: aws-lambda-event` for Python and Ruby
+handlers bound by a local AWS SAM template. Ruby seeds only the declared
+`event:` keyword in the resolved handler method. Ruby taint rules use
+`argPositions` for sink operands and resolved constant call targets such as
+`Marshal.load`.
+Ruby rules can use `read` or `readRegex` for resolved Rails sources. The
+available read names are `rails.params`, `rails.cookies`, and
+`rails.request.env`.
+Ruby sinks can use `argKeywords` for simple keyword labels, with
+`whenKeywords` for literal Boolean options. `argumentShape: scalar`
+skips known aggregate values. Rails `render` also recognizes options
+from a trailing literal hash, keeping template selectors separate from
+response data and locals.
+Use `parameter: django-request` for request data on a resolved Django
+`HttpRequest` or Django REST Framework `Request` annotation, or the
+first argument of a function registered in a resolved Django URL pattern.
+The source covers selected request fields and host or path readers.
+Use `parameter: pyramid-request` for selected client-controlled fields on
+a Pyramid `Request` annotation or a resolved `view_config` function.
+`pyramid.request.response.html_body` identifies a modeled assignment to a
+request's HTML response body.
+`argPositions` selects zero-based positional arguments. Python sinks can
+also use `argKeywords` to select named arguments and `whenKeywords` to
+require literal Boolean options, such as `whenKeywords: {shell: true}`.
+When both selectors are supplied, a match can come from either. A sink
+with neither selector examines all arguments.
+For APIs that use the first item of a sequence as the command, set
+`argumentShape: first-sequence-element`. A direct list or tuple is projected
+to that item. Use `argumentShape: scalar` to exclude direct list and tuple
+arguments at a scalar-only parameter. Unresolved values keep their original
+taint.
+
+Use `argumentShape: unbound` when a Python API model can prove that an
+argument contributes data inside a fixed structure. The analyzer checks the
+whole argument when it has no such proof. DynamoDB legacy filter mappings
+use this option to distinguish comparison values from attribute and operator
+selection.
+
+For Python SAM handlers, `aws.lambda.proxy_response.html_body` models the
+body value in a returned proxy response with a proven HTML content type.
+The synthetic sink receives that value as argument zero and fires only
+when control reaches the return.
+
+Use `language: TypeScript` for rules shared by TypeScript and
 TSX. Use `language: Tsx` for TSX-only rules.
 
 ```yaml

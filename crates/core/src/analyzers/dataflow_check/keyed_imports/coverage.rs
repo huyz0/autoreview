@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use super::{CallOrderRuleDef, LoweredFile, Source};
+use autoreview_dataflow::call_order::keyed_flow_exhausted;
 use autoreview_langsupport::{language_for_path, Language};
 use autoreview_schema::AnalysisCoverageIssue;
-use autoreview_dataflow::call_order::keyed_flow_exhausted;
-use super::{CallOrderRuleDef, LoweredFile, Source};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 pub(super) fn record_flow_limits(
     sources: &BTreeMap<String, Source>,
@@ -12,7 +12,10 @@ pub(super) fn record_flow_limits(
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) {
     for ((path, file), (_, graphs)) in sources.iter().zip(lowered) {
-        if !rules.iter().any(|(_, language)| file.language.matches_rule_language(*language)) {
+        if !rules
+            .iter()
+            .any(|(_, language)| file.language.matches_rule_language(*language))
+        {
             continue;
         }
         for (node, graph) in graphs {
@@ -25,12 +28,20 @@ pub(super) fn record_flow_limits(
     }
 }
 
-pub(super) fn record_rule_limits(coverage: &mut Vec<AnalysisCoverageIssue>, rule_id: &str, limitations: Vec<autoreview_dataflow::call_order::KeyedLimitation>) {
+pub(super) fn record_rule_limits(
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+    rule_id: &str,
+    limitations: Vec<autoreview_dataflow::call_order::KeyedLimitation>,
+) {
     for limitation in limitations {
         let detail = limitation_detail(limitation.reason);
-        let scope = if limitation.path.is_none() { "rule" }
-            else if super::package_coverage::is_package_reason(limitation.reason) { "package" }
-            else { "function" };
+        let scope = if limitation.path.is_none() {
+            "rule"
+        } else if super::package_coverage::is_package_reason(limitation.reason) {
+            "package"
+        } else {
+            "function"
+        };
         let mut record = issue(limitation.path.as_deref(), limitation.reason, scope, detail);
         record.line = limitation.line.filter(|line| *line > 0);
         record.rule = Some(rule_id.to_owned());
@@ -131,32 +142,74 @@ fn promise_detail(reason: &str) -> Option<&'static str> {
     })
 }
 
-
 pub(super) fn scope_coverage(
-    coverage: Vec<AnalysisCoverageIssue>, rules: &[(&CallOrderRuleDef, Language)], entries: &BTreeSet<String>,
+    coverage: Vec<AnalysisCoverageIssue>,
+    rules: &[(&CallOrderRuleDef, Language)],
+    entries: &BTreeSet<String>,
 ) -> Vec<AnalysisCoverageIssue> {
-    let applicable: Vec<_> = rules.iter().filter(|(_, declared)| {
-        entries.iter().any(|path| language_for_path(Path::new(path)).is_some_and(|language| language.matches_rule_language(*declared)))
-    }).map(|(rule, _)| rule.id.as_str()).collect();
-    let jvm_applicable: Vec<_> = rules.iter().filter(|(_, declared)| matches!(declared, Language::Java | Language::Kotlin)
-        && entries.iter().any(|path| language_for_path(Path::new(path)).is_some_and(|language| language.matches_rule_language(*declared))))
-        .map(|(rule, _)| rule.id.as_str()).collect();
-    coverage.into_iter().flat_map(|issue| {
-        if issue.rule.is_some() || !matches!(issue.reason.as_str(), "dependency_limit" | "entry_package_unresolved") { return vec![issue]; }
-        let relevant = if issue.reason == "entry_package_unresolved" { &jvm_applicable } else { &applicable };
-        relevant.iter().map(|rule| {
-            let mut scoped = issue.clone();
-            scoped.rule = Some((*rule).to_owned());
-            scoped
-        }).collect()
-    }).collect()
+    let applicable: Vec<_> = rules
+        .iter()
+        .filter(|(_, declared)| {
+            entries.iter().any(|path| {
+                language_for_path(Path::new(path))
+                    .is_some_and(|language| language.matches_rule_language(*declared))
+            })
+        })
+        .map(|(rule, _)| rule.id.as_str())
+        .collect();
+    let jvm_applicable: Vec<_> = rules
+        .iter()
+        .filter(|(_, declared)| {
+            matches!(declared, Language::Java | Language::Kotlin)
+                && entries.iter().any(|path| {
+                    language_for_path(Path::new(path))
+                        .is_some_and(|language| language.matches_rule_language(*declared))
+                })
+        })
+        .map(|(rule, _)| rule.id.as_str())
+        .collect();
+    coverage
+        .into_iter()
+        .flat_map(|issue| {
+            if issue.rule.is_some()
+                || !matches!(
+                    issue.reason.as_str(),
+                    "dependency_limit" | "entry_package_unresolved"
+                )
+            {
+                return vec![issue];
+            }
+            let relevant = if issue.reason == "entry_package_unresolved" {
+                &jvm_applicable
+            } else {
+                &applicable
+            };
+            relevant
+                .iter()
+                .map(|rule| {
+                    let mut scoped = issue.clone();
+                    scoped.rule = Some((*rule).to_owned());
+                    scoped
+                })
+                .collect()
+        })
+        .collect()
 }
 
-
-pub(super) fn issue(path: Option<&str>, reason: &str, scope: &str, detail: &str) -> AnalysisCoverageIssue {
+pub(super) fn issue(
+    path: Option<&str>,
+    reason: &str,
+    scope: &str,
+    detail: &str,
+) -> AnalysisCoverageIssue {
     AnalysisCoverageIssue {
-        analyzer: "call-sequence".into(), reason: reason.into(), scope: scope.into(),
-        path: path.map(str::to_owned), line: None, rule: None, detail: detail.into(),
+        analyzer: "call-sequence".into(),
+        reason: reason.into(),
+        scope: scope.into(),
+        path: path.map(str::to_owned),
+        line: None,
+        rule: None,
+        detail: detail.into(),
     }
 }
 
@@ -168,14 +221,25 @@ mod tests {
     #[test]
     fn go_package_issues_keep_package_scope_and_rule() {
         let mut coverage = Vec::new();
-        record_rule_limits(&mut coverage, "rule", vec![
-            KeyedLimitation { reason: "go_error_package_load_incomplete", path: Some("pkg/worker".into()), line: None },
-            KeyedLimitation { reason: "go_error_checker_incomplete", path: None, line: None },
-        ]);
+        record_rule_limits(
+            &mut coverage,
+            "rule",
+            vec![
+                KeyedLimitation {
+                    reason: "go_error_package_load_incomplete",
+                    path: Some("pkg/worker".into()),
+                    line: None,
+                },
+                KeyedLimitation {
+                    reason: "go_error_checker_incomplete",
+                    path: None,
+                    line: None,
+                },
+            ],
+        );
         assert_eq!(coverage[0].scope, "package");
         assert_eq!(coverage[0].path.as_deref(), Some("pkg/worker"));
         assert_eq!(coverage[0].rule.as_deref(), Some("rule"));
         assert_eq!(coverage[1].scope, "rule");
     }
 }
-

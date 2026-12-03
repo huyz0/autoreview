@@ -36,7 +36,9 @@ fn text<'a>(node: Node, source: &'a [u8]) -> &'a str {
 /// same-name-conflates-across-classes imprecision as Java's `function_name`
 /// (see that doc comment) and Go's own `function_name`.
 pub fn function_name(fn_node: Node, source: &[u8]) -> Option<String> {
-    fn_node.child_by_field_name("name").map(|n| text(n, source).to_string())
+    fn_node
+        .child_by_field_name("name")
+        .map(|n| text(n, source).to_string())
 }
 
 fn first_child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
@@ -47,7 +49,9 @@ fn first_child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
 
 fn children_of_kind<'a>(node: Node<'a>, kind: &str) -> Vec<Node<'a>> {
     let mut cursor = node.walk();
-    node.children(&mut cursor).filter(|c| c.kind() == kind).collect()
+    node.children(&mut cursor)
+        .filter(|c| c.kind() == kind)
+        .collect()
 }
 
 fn classify_rhs(node: Node, source: &[u8]) -> RhsShape {
@@ -74,14 +78,26 @@ pub(super) fn call_target_name(call: Node, source: &[u8]) -> Option<String> {
         "navigation_expression" => {
             let receiver = callee.named_child(0)?;
             let method = callee.named_child(1).filter(|n| n.kind() == "identifier")?;
-            Some(format!("{}.{}", text(receiver, source), text(method, source)))
+            Some(format!(
+                "{}.{}",
+                text(receiver, source),
+                text(method, source)
+            ))
         }
         _ => None,
     }
 }
 
 fn call_arg_identifiers(call: Node, source: &[u8]) -> Vec<String> {
-    first_child_of_kind(call, "value_arguments").map(|a| children_of_kind(a, "value_argument").iter().filter_map(|va| first_child_of_kind(*va, "identifier")).map(|n| text(n, source).to_string()).collect()).unwrap_or_default()
+    first_child_of_kind(call, "value_arguments")
+        .map(|a| {
+            children_of_kind(a, "value_argument")
+                .iter()
+                .filter_map(|va| first_child_of_kind(*va, "identifier"))
+                .map(|n| text(n, source).to_string())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Lowers `val x = expr` / `var x = expr`
@@ -91,13 +107,22 @@ fn call_arg_identifiers(call: Node, source: &[u8]) -> Vec<String> {
 /// has-an-initializer case is modeled.
 fn lower_property_declaration(node: Node, source: &[u8]) -> Stmt {
     let fallback = || Stmt::Other(text(node, source).to_string());
-    let Some(var_decl) = first_child_of_kind(node, "variable_declaration") else { return fallback() };
-    let Some(name_node) = first_child_of_kind(var_decl, "identifier") else { return fallback() };
+    let Some(var_decl) = first_child_of_kind(node, "variable_declaration") else {
+        return fallback();
+    };
+    let Some(name_node) = first_child_of_kind(var_decl, "identifier") else {
+        return fallback();
+    };
     let lhs = text(name_node, source).to_string();
 
     let mut cursor = node.walk();
-    let value = node.children(&mut cursor).filter(|c| c.kind() != "variable_declaration" && c.is_named()).last();
-    let Some(value) = value else { return fallback() };
+    let value = node
+        .children(&mut cursor)
+        .filter(|c| c.kind() != "variable_declaration" && c.is_named())
+        .last();
+    let Some(value) = value else {
+        return fallback();
+    };
     lower_binding(lhs, value, source)
 }
 
@@ -113,17 +138,32 @@ fn lower_assignment(node: Node, source: &[u8]) -> Stmt {
 fn lower_binding(lhs: String, value: Node, source: &[u8]) -> Stmt {
     if value.kind() == "call_expression" {
         if let Some(name) = call_target_name(value, source) {
-            return super::site::named(name, call_arg_identifiers(value, source), Some(lhs), value, source);
+            return super::site::named(
+                name,
+                call_arg_identifiers(value, source),
+                Some(lhs),
+                value,
+                source,
+            );
         }
     }
 
-    Stmt::Assign { lhs, rhs: classify_rhs(value, source) }
+    Stmt::Assign {
+        lhs,
+        rhs: classify_rhs(value, source),
+    }
 }
 
 /// Lowers one function body into a `Cfg`. `fn_node` must be a
 /// `function_declaration` with a `function_body` child.
 pub fn lower_function(source: &[u8], fn_node: Node) -> Cfg<Stmt> {
-    super::function(Cfg::new_empty(), source, fn_node, function_body(fn_node), lower_block)
+    super::function(
+        Cfg::new_empty(),
+        source,
+        fn_node,
+        function_body(fn_node),
+        lower_block,
+    )
 }
 
 pub(crate) fn expression_body(node: Node<'_>) -> Option<Node<'_>> {
@@ -135,23 +175,39 @@ pub(super) fn function_body(node: Node<'_>) -> Option<Node<'_>> {
     first_child_of_kind(node, "function_body").and_then(|body| first_child_of_kind(body, "block"))
 }
 
-
-pub(super) fn lower_block(cfg: &mut Cfg<Stmt>, block: Node, source: &[u8], current: NodeId) -> NodeId {
+pub(super) fn lower_block(
+    cfg: &mut Cfg<Stmt>,
+    block: Node,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     super::lower_block(cfg, block, source, current, lower_statement_inner)
 }
 
-fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> NodeId {
+fn lower_statement_inner(
+    cfg: &mut Cfg<Stmt>,
+    stmt: Node,
+    source: &[u8],
+    current: NodeId,
+) -> NodeId {
     match stmt.kind() {
         "property_declaration" => {
-            cfg.nodes[current].stmts.push(lower_property_declaration(stmt, source));
+            cfg.nodes[current]
+                .stmts
+                .push(lower_property_declaration(stmt, source));
             current
         }
         "assignment" => {
-            cfg.nodes[current].stmts.push(lower_assignment(stmt, source));
+            cfg.nodes[current]
+                .stmts
+                .push(lower_assignment(stmt, source));
             current
         }
         "return_expression" => {
-            let value = stmt.named_child(0).filter(|n| n.kind() == "identifier").map(|n| text(n, source).to_string());
+            let value = stmt
+                .named_child(0)
+                .filter(|n| n.kind() == "identifier")
+                .map(|n| text(n, source).to_string());
             cfg.nodes[current].stmts.push(Stmt::Return { value });
             cfg.edges.push((current, cfg.exit, EdgeKind::Fallthrough));
             cfg.push_node(stmt.start_position().row as u32 + 1)
@@ -165,13 +221,17 @@ fn lower_statement_inner(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current
         // invisible to the taint engine, which only inspects `Stmt::Call`.
         "call_expression" => {
             let lowered = call_target_name(stmt, source)
-                .map(|name| super::site::named(name, call_arg_identifiers(stmt, source), None, stmt, source))
+                .map(|name| {
+                    super::site::named(name, call_arg_identifiers(stmt, source), None, stmt, source)
+                })
                 .unwrap_or_else(|| Stmt::Other(text(stmt, source).to_string()));
             cfg.nodes[current].stmts.push(lowered);
             current
         }
         _ => {
-            cfg.nodes[current].stmts.push(Stmt::Other(text(stmt, source).to_string()));
+            cfg.nodes[current]
+                .stmts
+                .push(Stmt::Other(text(stmt, source).to_string()));
             current
         }
     }
@@ -191,7 +251,10 @@ fn recognize_null_guard(cond: Node, source: &[u8]) -> Option<(String, crate::cfg
     if cond.kind() != "binary_expression" {
         return None;
     }
-    let (left, right) = (cond.child_by_field_name("left")?, cond.child_by_field_name("right")?);
+    let (left, right) = (
+        cond.child_by_field_name("left")?,
+        cond.child_by_field_name("right")?,
+    );
     let is_null = |n: Node| n.kind() == "identifier" && text(n, source) == "null";
     let var_node = if is_null(right) && !is_null(left) {
         left
@@ -215,17 +278,27 @@ fn recognize_null_guard(cond: Node, source: &[u8]) -> Option<(String, crate::cfg
 /// (no wrapper the way some grammars use) — verified against the real
 /// crate, see this module's doc comment.
 fn lower_if(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -> NodeId {
-    cfg.nodes[current].stmts.push(Stmt::Other(format!("if {}", text(stmt, source))));
-    let null_guard = stmt.child_by_field_name("condition").and_then(|cond| recognize_null_guard(cond, source));
+    cfg.nodes[current]
+        .stmts
+        .push(Stmt::Other(format!("if {}", text(stmt, source))));
+    let null_guard = stmt
+        .child_by_field_name("condition")
+        .and_then(|cond| recognize_null_guard(cond, source));
 
     let [consequence, alternative] = if_branches(stmt);
 
     let true_start = cfg.push_node(stmt.start_position().row as u32 + 1);
     cfg.edges.push((current, true_start, EdgeKind::True));
     if let Some((var, op)) = &null_guard {
-        cfg.nodes[true_start].stmts.push(Stmt::Guard { var: var.clone(), op: *op, against: crate::cfg::GuardAgainst::Nil });
+        cfg.nodes[true_start].stmts.push(Stmt::Guard {
+            var: var.clone(),
+            op: *op,
+            against: crate::cfg::GuardAgainst::Nil,
+        });
     }
-    let true_end = consequence.map_or(true_start, |branch| lower_branch(cfg, branch, source, true_start));
+    let true_end = consequence.map_or(true_start, |branch| {
+        lower_branch(cfg, branch, source, true_start)
+    });
 
     let false_end = if let Some(alternative) = alternative {
         let false_start = cfg.push_node(stmt.start_position().row as u32 + 1);
@@ -271,7 +344,11 @@ fn lower_loop(cfg: &mut Cfg<Stmt>, stmt: Node, source: &[u8], current: NodeId) -
     let header = current;
     let body_start = cfg.push_node(stmt.start_position().row as u32 + 1);
     cfg.edges.push((header, body_start, EdgeKind::True));
-    let body_end = if let Some(block) = first_child_of_kind(stmt, "block") { lower_block(cfg, block, source, body_start) } else { body_start };
+    let body_end = if let Some(block) = first_child_of_kind(stmt, "block") {
+        lower_block(cfg, block, source, body_start)
+    } else {
+        body_start
+    };
     cfg.edges.push((body_end, header, EdgeKind::Loop));
 
     let after = cfg.push_node(stmt.end_position().row as u32 + 1);
@@ -284,7 +361,8 @@ mod tests {
     use super::*;
 
     fn lower(source: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
         fn find_fn(node: Node) -> Option<Node> {
@@ -305,7 +383,8 @@ mod tests {
 
     #[test]
     fn function_name_reads_the_functions_own_name() {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
         let source = "class Foo {\n    fun doWork(): Int {\n        return 1\n    }\n}\n";
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
@@ -322,27 +401,55 @@ mod tests {
             None
         }
         let fn_node = find_fn(root).unwrap();
-        assert_eq!(function_name(fn_node, source.as_bytes()), Some("doWork".to_string()));
+        assert_eq!(
+            function_name(fn_node, source.as_bytes()),
+            Some("doWork".to_string())
+        );
     }
 
     #[test]
     fn lowers_a_straight_line_function() {
-        let cfg = lower("class Foo {\n    fun f(): Int {\n        val x = 1\n        return x\n    }\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Assign { lhs, .. } if lhs == "x"))), "got: {:#?}", cfg.nodes);
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Return { value: Some(v) } if v == "x"))), "got: {:#?}", cfg.nodes);
+        let cfg = lower(
+            "class Foo {\n    fun f(): Int {\n        val x = 1\n        return x\n    }\n}\n",
+        );
+        assert!(
+            cfg.nodes.iter().any(|n| n
+                .stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::Assign { lhs, .. } if lhs == "x"))),
+            "got: {:#?}",
+            cfg.nodes
+        );
+        assert!(
+            cfg.nodes.iter().any(|n| n
+                .stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::Return { value: Some(v) } if v == "x"))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
     fn lowers_an_if_else_into_true_false_edges() {
         let cfg = lower("class Foo {\n    fun f(x: Int): Int {\n        if (x > 0) {\n            return x\n        } else {\n            return 0\n        }\n    }\n}\n");
         assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::True));
-        assert!(cfg.edges.iter().any(|(_, _, kind)| *kind == EdgeKind::False));
+        assert!(cfg
+            .edges
+            .iter()
+            .any(|(_, _, kind)| *kind == EdgeKind::False));
     }
 
     #[test]
     fn lowers_a_null_assignment() {
         let cfg = lower("class Foo {\n    fun f(): String? {\n        val e: String? = null\n        return e\n    }\n}\n");
-        assert!(cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } if lhs == "e"))), "got: {:#?}", cfg.nodes);
+        assert!(
+            cfg.nodes.iter().any(|n| n.stmts.iter().any(
+                |s| matches!(s, Stmt::Assign { lhs, rhs: RhsShape::NilLiteral } if lhs == "e")
+            )),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
@@ -414,7 +521,13 @@ mod tests {
     #[test]
     fn a_non_null_condition_produces_no_guard() {
         let cfg = lower("class Foo {\n    fun f(x: Int) {\n        if (x > 0) {\n            val y = 1\n        }\n    }\n}\n");
-        assert!(!cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Guard { .. }))), "got: {:#?}", cfg.nodes);
+        assert!(
+            !cfg.nodes
+                .iter()
+                .any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Guard { .. }))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 
     #[test]
@@ -424,6 +537,12 @@ mod tests {
         // (identifier) without also checking the text, which would
         // wrongly treat any two-identifier comparison as a null guard.
         let cfg = lower("class Foo {\n    fun f(a: String, b: String) {\n        if (a != b) {\n            val y = 1\n        }\n    }\n}\n");
-        assert!(!cfg.nodes.iter().any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Guard { .. }))), "got: {:#?}", cfg.nodes);
+        assert!(
+            !cfg.nodes
+                .iter()
+                .any(|n| n.stmts.iter().any(|s| matches!(s, Stmt::Guard { .. }))),
+            "got: {:#?}",
+            cfg.nodes
+        );
     }
 }

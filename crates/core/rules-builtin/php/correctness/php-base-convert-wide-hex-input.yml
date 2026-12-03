@@ -1,0 +1,45 @@
+id: php-base-convert-wide-hex-input
+language: Php
+category: correctness
+severity: warning
+message: base_convert can round this wide hexadecimal value and produce collisions.
+metadata:
+  subcategory: [correctness.runtime]
+  references:
+    - https://www.php.net/manual/en/function.base-convert.php
+note: Keep the hexadecimal encoding, use a byte-preserving encoding, or use an arbitrary-precision conversion when another radix is required.
+rule:
+  all:
+    - kind: function_call_expression
+    - not:
+        inside:
+          kind: program
+          stopBy: end
+          has:
+            stopBy: end
+            any:
+              - kind: namespace_definition
+              - all:
+                  - kind: function_definition
+                  - has:
+                      field: name
+                      regex: '^(?i:base_convert|bin2hex|md5|sha1|hash|hash_hmac|random_bytes|openssl_random_pseudo_bytes)$'
+              - all:
+                  - kind: namespace_use_declaration
+                  - regex: '(?is)^use\b.*\bfunction\b.*\b(?:base_convert|bin2hex|md5|sha1|hash|hash_hmac|random_bytes|openssl_random_pseudo_bytes)\b'
+    - any:
+        - pattern: base_convert(md5($INPUT), 16, $RADIX)
+        - pattern: base_convert(sha1($INPUT), 16, $RADIX)
+        - pattern: base_convert(hash($ALGO, $INPUT), 16, $RADIX)
+        - pattern: base_convert(hash_hmac($ALGO, $INPUT, $KEY), 16, $RADIX)
+        - pattern: base_convert(bin2hex(hash($ALGO, $INPUT, true)), 16, $RADIX)
+        - pattern: base_convert(bin2hex(random_bytes($BYTECOUNT)), 16, $RADIX)
+        - pattern: base_convert(bin2hex(openssl_random_pseudo_bytes($BYTECOUNT)), 16, $RADIX)
+constraints:
+  ALGO:
+    regex: >-
+      ^(?i:"(?:md5|sha1|sha224|sha256|sha384|sha512)"|'(?:md5|sha1|sha224|sha256|sha384|sha512)')$
+  BYTECOUNT:
+    regex: '^(?:[89]|[1-9][0-9]{1,8})$'
+  RADIX:
+    regex: '^(?:[2-9]|[12][0-9]|3[0-6])$'

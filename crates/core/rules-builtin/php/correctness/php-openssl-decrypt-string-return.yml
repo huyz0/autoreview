@@ -1,0 +1,63 @@
+id: php-openssl-decrypt-string-return
+language: Php
+category: correctness
+severity: warning
+message: openssl_decrypt can return false, which a strict string return type rejects.
+metadata:
+  subcategory: [correctness.runtime]
+  references:
+    - https://www.php.net/manual/en/function.openssl-decrypt.php
+    - https://www.php.net/manual/en/language.types.declarations.php
+note: Handle a false result before returning the plaintext, or declare a return type that lets callers handle decryption failure.
+rule:
+  all:
+    - kind: return_statement
+    - inside:
+        kind: compound_statement
+        inside:
+          field: body
+          any:
+            - kind: function_definition
+            - kind: method_declaration
+          has:
+            field: return_type
+            regex: '^(?i:string)$'
+    - inside:
+        kind: program
+        stopBy: end
+        has:
+          kind: declare_statement
+          regex: '^declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;$'
+    - has:
+        kind: function_call_expression
+        not:
+          has:
+            field: arguments
+            has:
+              kind: variadic_placeholder
+        any:
+          - has:
+              field: function
+              kind: qualified_name
+              regex: '^(?i:\\openssl_decrypt)$'
+          - all:
+              - has:
+                  field: function
+                  kind: name
+                  regex: '^(?i:openssl_decrypt)$'
+              - not:
+                  inside:
+                    kind: program
+                    stopBy: end
+                    has:
+                      stopBy: end
+                      any:
+                        - kind: namespace_definition
+                        - all:
+                            - kind: function_definition
+                            - has:
+                                field: name
+                                regex: '^(?i:openssl_decrypt)$'
+                        - all:
+                            - kind: namespace_use_declaration
+                            - regex: '(?is)^use\b.*\bfunction\b.*\bopenssl_decrypt\b'

@@ -1,32 +1,39 @@
 //! Intraprocedural lowering for Rust functions, including inherent and trait methods.
 //! Names are syntactic. Macros and independently executed closures are opaque.
 
-mod values;
-mod match_flow;
-mod let_else;
-mod conditional;
-mod support;
-mod branch_value;
-mod destructuring;
-mod patterns;
 mod argument_flow;
-mod loops;
+mod branch_value;
+mod conditional;
+mod destructuring;
 pub(crate) mod element_access;
+mod let_else;
+mod loops;
+mod match_flow;
+mod patterns;
+mod support;
+mod values;
 
-use support::{simple_binding, supported};
-pub(crate) use destructuring::{iterator_bindings, literal_projection, projects_constructor_argument};
-pub use support::{match_arm_bindings, match_binding_lines, supports_function, supports_match};
-pub use support::{match_arm_bindings_with_source, match_binding_lines_with_source, supports_function_with_source, supports_match_with_source};
-pub(crate) use support::{discards_match, lexical_bindings, pattern_projection_sites};
-pub(crate) use argument_flow::{aggregate_result_operands, stages_aggregate, stages_call, OPERAND_TEMPORARY};
+pub(crate) use argument_flow::{
+    aggregate_result_operands, stages_aggregate, stages_call, OPERAND_TEMPORARY,
+};
 pub(crate) use branch_value::is_returned as value_is_returned;
+pub(crate) use destructuring::{
+    iterator_bindings, literal_projection, projects_constructor_argument,
+};
 pub(crate) use loops::{block_binding, is_labeled_block, supports_label};
+pub(crate) use support::{discards_match, lexical_bindings, pattern_projection_sites};
+pub use support::{match_arm_bindings, match_binding_lines, supports_function, supports_match};
+pub use support::{
+    match_arm_bindings_with_source, match_binding_lines_with_source, supports_function_with_source,
+    supports_match_with_source,
+};
+use support::{simple_binding, supported};
 
 use std::collections::HashMap;
 use tree_sitter::Node;
 
-use crate::cfg::{Cfg, EdgeKind, NodeId, Stmt};
 use super::line;
+use crate::cfg::{Cfg, EdgeKind, NodeId, Stmt};
 use values::unwrap_value;
 
 pub fn lower_function(source: &[u8], function: Node<'_>) -> Cfg<Stmt> {
@@ -96,7 +103,10 @@ impl Lower<'_> {
     }
 
     fn statement_in_sequence<'tree>(
-        &mut self, stmt: Node<'tree>, at: NodeId, names: &mut Bindings,
+        &mut self,
+        stmt: Node<'tree>,
+        at: NodeId,
+        names: &mut Bindings,
         remaining: &mut impl Iterator<Item = Node<'tree>>,
     ) -> Option<NodeId> {
         let end = self.statement(stmt, at, names);
@@ -112,7 +122,9 @@ impl Lower<'_> {
                 self.lower_let_else(stmt, at, names)
             }
             "let_declaration" => self.lower_local(stmt, at, names),
-            "expression_statement" => self.statement(super::site::children(stmt).next()?, at, names),
+            "expression_statement" => {
+                self.statement(super::site::children(stmt).next()?, at, names)
+            }
             "return_expression" => self.explicit_return(stmt, at, names),
             "break_expression" | "continue_expression" => {
                 self.jump(stmt, at, names);

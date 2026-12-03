@@ -8,7 +8,9 @@
 //! cross-file/whole-repo matching, which would need hashing the entire
 //! codebase on every review rather than just the diff.
 
-use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side};
+use autoreview_schema::{
+    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 /// A duplicate block shorter than this is far more likely to be
 /// coincidental structure (e.g. a run of closing braces) than a real
@@ -48,9 +50,14 @@ pub fn detect_duplication_in_file(path: &str, content: &str) -> Vec<AgentFinding
             None => {
                 first_seen.insert(key, start);
             }
-            Some(&first_start) if start >= covered_until && first_start + MIN_DUPLICATE_LINES <= start => {
-                let length = lines[first_start..start].iter().zip(&lines[start..])
-                    .take_while(|(first, second)| first.trim() == second.trim()).count();
+            Some(&first_start)
+                if start >= covered_until && first_start + MIN_DUPLICATE_LINES <= start =>
+            {
+                let length = lines[first_start..start]
+                    .iter()
+                    .zip(&lines[start..])
+                    .take_while(|(first, second)| first.trim() == second.trim())
+                    .count();
                 findings.push(AgentFinding {
                     source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-duplication".to_string(), rule_id: Some("duplicate-code-block".to_string()), aspect: None, backend: None },
                     category: "duplication".to_string(),
@@ -78,12 +85,17 @@ pub fn detect_duplication_in_file(path: &str, content: &str) -> Vec<AgentFinding
 /// exist on disk (deleted files can't be read) — same "scope to what
 /// changed, skip what's gone" pattern as the ast-grep/golangci-lint
 /// adapters.
-pub fn run_duplication_check(repo_root: &std::path::Path, changed_files: &[String]) -> Vec<AgentFinding> {
+pub fn run_duplication_check(
+    repo_root: &std::path::Path,
+    changed_files: &[String],
+) -> Vec<AgentFinding> {
     changed_files
         .iter()
         .filter_map(|path| {
             let full_path = repo_root.join(path);
-            std::fs::read_to_string(&full_path).ok().map(|content| detect_duplication_in_file(path, &content))
+            std::fs::read_to_string(&full_path)
+                .ok()
+                .map(|content| detect_duplication_in_file(path, &content))
         })
         .flatten()
         .collect()
@@ -104,11 +116,16 @@ pub fn run_duplication_check(repo_root: &std::path::Path, changed_files: &[Strin
 /// is exactly the scope blow-up the plan's own duplication section already
 /// ruled out for the single-file detector.
 pub fn detect_cross_file_duplication(files: &[(String, String)]) -> Vec<AgentFinding> {
-    let mut first_seen: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
-    let mut covered_until: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut first_seen: std::collections::HashMap<String, (usize, usize)> =
+        std::collections::HashMap::new();
+    let mut covered_until: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
     let mut findings = Vec::new();
 
-    let file_lines: Vec<Vec<&str>> = files.iter().map(|(_, content)| content.lines().collect()).collect();
+    let file_lines: Vec<Vec<&str>> = files
+        .iter()
+        .map(|(_, content)| content.lines().collect())
+        .collect();
     for (file_index, ((path, _), lines)) in files.iter().zip(&file_lines).enumerate() {
         if lines.len() < MIN_DUPLICATE_LINES {
             continue;
@@ -126,10 +143,14 @@ pub fn detect_cross_file_duplication(files: &[(String, String)]) -> Vec<AgentFin
                     first_seen.insert(key, (file_index, start));
                 }
                 Some(&(first_index, first_start)) if first_index != file_index => {
-                    let already_covered = covered_until.get(path).is_some_and(|&until| start < until);
+                    let already_covered =
+                        covered_until.get(path).is_some_and(|&until| start < until);
                     if !already_covered {
-                        let length = file_lines[first_index][first_start..].iter().zip(&lines[start..])
-                            .take_while(|(first, second)| first.trim() == second.trim()).count();
+                        let length = file_lines[first_index][first_start..]
+                            .iter()
+                            .zip(&lines[start..])
+                            .take_while(|(first, second)| first.trim() == second.trim())
+                            .count();
                         let first_path = &files[first_index].0;
                         findings.push(AgentFinding {
                             source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-duplication".to_string(), rule_id: Some("duplicate-code-block-cross-file".to_string()), aspect: None, backend: None },
@@ -158,12 +179,17 @@ pub fn detect_cross_file_duplication(files: &[(String, String)]) -> Vec<AgentFin
 
 /// Runs cross-file duplication detection across the changed files that
 /// still exist on disk — the multi-file counterpart to `run_duplication_check`.
-pub fn run_cross_file_duplication_check(repo_root: &std::path::Path, changed_files: &[String]) -> Vec<AgentFinding> {
+pub fn run_cross_file_duplication_check(
+    repo_root: &std::path::Path,
+    changed_files: &[String],
+) -> Vec<AgentFinding> {
     let files: Vec<(String, String)> = changed_files
         .iter()
         .filter_map(|path| {
             let full_path = repo_root.join(path);
-            std::fs::read_to_string(&full_path).ok().map(|content| (path.clone(), content))
+            std::fs::read_to_string(&full_path)
+                .ok()
+                .map(|content| (path.clone(), content))
         })
         .collect();
     detect_cross_file_duplication(&files)
@@ -182,20 +208,31 @@ mod tests {
         let block = repeated_block();
         let content = format!("fn one() {{\n{block}}}\n\nfn two() {{\n{block}}}\n");
         let findings = detect_duplication_in_file("a.rs", &content);
-        assert_eq!(findings.len(), 1, "expected exactly one finding for the second occurrence, got: {findings:#?}");
+        assert_eq!(
+            findings.len(),
+            1,
+            "expected exactly one finding for the second occurrence, got: {findings:#?}"
+        );
         assert_eq!(findings[0].category, "duplication");
         assert!(findings[0].message.contains("a.rs:"));
     }
 
     #[test]
     fn combines_adjacent_duplicate_windows_into_one_span() {
-        let block: String = (0..15).map(|index| format!("    execute_operation_{index}();\n")).collect();
+        let block: String = (0..15)
+            .map(|index| format!("    execute_operation_{index}();\n"))
+            .collect();
         let content = format!("fn one() {{\n{block}}}\n\nfn two() {{\n{block}}}\n");
         let findings = detect_duplication_in_file("a.rs", &content);
         assert_eq!(findings.len(), 1);
         let range = &findings[0].location.range;
         assert!(range.end_line.unwrap() - range.start_line >= 14);
-        assert_eq!(findings[0].related_locations.as_ref().unwrap()[0].range.start_line, 2);
+        assert_eq!(
+            findings[0].related_locations.as_ref().unwrap()[0]
+                .range
+                .start_line,
+            2
+        );
     }
 
     #[test]
@@ -209,7 +246,10 @@ mod tests {
     fn does_not_flag_blocks_shorter_than_the_minimum() {
         let content = "if x {\n    y();\n}\nif x {\n    y();\n}\n";
         let findings = detect_duplication_in_file("a.rs", content);
-        assert!(findings.is_empty(), "2-line repeats are below the minimum duplicate length");
+        assert!(
+            findings.is_empty(),
+            "2-line repeats are below the minimum duplicate length"
+        );
     }
 
     #[test]
@@ -252,7 +292,10 @@ mod tests {
     #[test]
     fn detect_cross_file_duplication_finds_a_block_shared_across_two_files() {
         let block = repeated_block();
-        let files = vec![("a.rs".to_string(), format!("fn one() {{\n{block}}}\n")), ("b.rs".to_string(), format!("fn two() {{\n{block}}}\n"))];
+        let files = vec![
+            ("a.rs".to_string(), format!("fn one() {{\n{block}}}\n")),
+            ("b.rs".to_string(), format!("fn two() {{\n{block}}}\n")),
+        ];
         let findings = detect_cross_file_duplication(&files);
         assert_eq!(findings.len(), 1, "got: {findings:#?}");
         assert_eq!(findings[0].location.path, "b.rs");
@@ -265,12 +308,24 @@ mod tests {
         let content = format!("fn one() {{\n{block}}}\n\nfn two() {{\n{block}}}\n");
         let files = vec![("a.rs".to_string(), content)];
         let findings = detect_cross_file_duplication(&files);
-        assert!(findings.is_empty(), "same-file repeats are detect_duplication_in_file's job, not this one's");
+        assert!(
+            findings.is_empty(),
+            "same-file repeats are detect_duplication_in_file's job, not this one's"
+        );
     }
 
     #[test]
     fn detect_cross_file_duplication_does_not_flag_distinct_files() {
-        let files = vec![("a.rs".to_string(), "fn one() {\n    println(\"a\");\n}\n".to_string()), ("b.rs".to_string(), "fn two() {\n    println(\"b\");\n}\n".to_string())];
+        let files = vec![
+            (
+                "a.rs".to_string(),
+                "fn one() {\n    println(\"a\");\n}\n".to_string(),
+            ),
+            (
+                "b.rs".to_string(),
+                "fn two() {\n    println(\"b\");\n}\n".to_string(),
+            ),
+        ];
         let findings = detect_cross_file_duplication(&files);
         assert!(findings.is_empty());
     }
@@ -281,7 +336,8 @@ mod tests {
         let block = repeated_block();
         std::fs::write(dir.path().join("a.rs"), format!("fn one() {{\n{block}}}\n")).unwrap();
         std::fs::write(dir.path().join("b.rs"), format!("fn two() {{\n{block}}}\n")).unwrap();
-        let findings = run_cross_file_duplication_check(dir.path(), &["a.rs".to_string(), "b.rs".to_string()]);
+        let findings =
+            run_cross_file_duplication_check(dir.path(), &["a.rs".to_string(), "b.rs".to_string()]);
         assert_eq!(findings.len(), 1);
     }
 

@@ -57,10 +57,27 @@ pub(in crate::analyzers) fn attributes(node: Node<'_>) -> impl Iterator<Item = N
 pub(in crate::analyzers) fn is_test_item(node: Node<'_>, text: &str) -> bool {
     attributes(node).any(|attribute| {
         let name: String = text[attribute.byte_range()].split_whitespace().collect();
-        matches!(name.as_str(), "cfg(test)" | "test" | "tokio::test" | "async_std::test")
-            || name.starts_with("tokio::test(")
+        matches!(
+            name.as_str(),
+            "cfg(test)" | "test" | "tokio::test" | "async_std::test"
+        ) || name.starts_with("tokio::test(")
             || name.starts_with("async_std::test(")
     })
+}
+
+pub(super) fn direct_result_call<'t>(source: &Source<'t, '_>, node: Node<'t>) -> Option<Node<'t>> {
+    match node.kind() {
+        "try_expression" => node.named_child(0),
+        "call_expression" => {
+            let (receiver, method) = method_call(node)?;
+            matches!(
+                (source.text(method), arguments(node).count()),
+                ("unwrap", 0) | ("expect", 1)
+            )
+            .then_some(receiver)
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn arguments(call: Node<'_>) -> impl Iterator<Item = Node<'_>> {
@@ -167,36 +184,75 @@ impl<'tree, 'text> Source<'tree, 'text> {
     }
 
     pub(super) fn external_path(&self, node: Node<'tree>) -> Option<String> {
+        self.external_path_with(node, known_crate)
+    }
+
+    pub(super) fn external_path_with(
+        &self,
+        node: Node<'tree>,
+        is_external: impl Fn(&str) -> bool + Copy,
+    ) -> Option<String> {
         let reference = self.path(node)?;
         let head = reference.parts.first()?;
         if reference.absolute {
-            return known_crate(head).then(|| reference.parts.join("::"));
+            return is_external(head).then(|| reference.parts.join("::"));
         }
         let mut locals_visible = true;
         for scope_node in ancestors(node) {
-            if let Some(result) = self.scope_path(scope_node, node, &reference, locals_visible) { return result; }
-            if scope_node.kind() == "function_item" { locals_visible = false; }
-            if is_module_boundary(scope_node) { break; }
+            if let Some(result) =
+                self.scope_path(scope_node, node, &reference, locals_visible, is_external)
+            {
+                return result;
+            }
+            if scope_node.kind() == "function_item" {
+                locals_visible = false;
+            }
+            if is_module_boundary(scope_node) {
+                break;
+            }
         }
-        (reference.parts.len() > 1 && known_crate(head)).then(|| reference.parts.join("::"))
+        (reference.parts.len() > 1 && is_external(head)).then(|| reference.parts.join("::"))
     }
 
-    fn scope_path(&self, scope_node: Node<'tree>, node: Node<'tree>, reference: &Path, locals: bool) -> Option<Option<String>> {
+    fn scope_path(
+        &self,
+        scope_node: Node<'tree>,
+        node: Node<'tree>,
+        reference: &Path,
+        locals: bool,
+        is_external: impl Fn(&str) -> bool + Copy,
+    ) -> Option<Option<String>> {
         let head = reference.parts.first()?;
-        if self.binds_type_parameter(scope_node, head) || locals && self.binds_in_context(scope_node, node, head) {
+        if self.binds_type_parameter(scope_node, head)
+            || locals && self.binds_in_context(scope_node, node, head)
+        {
             return Some(None);
         }
         let scope = self.scopes.get(&scope_node.id())?;
-        if scope.items.contains(head) || locals && visible_local(scope, head, node).is_some() { return Some(None); }
+        if scope.items.contains(head) || locals && visible_local(scope, head, node).is_some() {
+            return Some(None);
+        }
         if let Some(imported) = scope.imports.get(head) {
-            return Some(imported.as_ref().and_then(|imported| self.imported_path(scope_node, reference, imported)));
+            return Some(imported.as_ref().and_then(|imported| {
+                self.imported_path(scope_node, reference, imported, is_external)
+            }));
         }
         self.glob_may_shadow(scope_node, head).then_some(None)
     }
 
-    fn imported_path(&self, scope_node: Node<'tree>, reference: &Path, imported: &Path) -> Option<String> {
+    fn imported_path(
+        &self,
+        scope_node: Node<'tree>,
+        reference: &Path,
+        imported: &Path,
+        is_external: impl Fn(&str) -> bool + Copy,
+    ) -> Option<String> {
         let root = imported.parts.first()?;
-        if !known_crate(root) || !imported.absolute && self.crate_root_is_ambiguous(scope_node, root, imported) { return None; }
+        if !is_external(root)
+            || !imported.absolute && self.crate_root_is_ambiguous(scope_node, root, imported)
+        {
+            return None;
+        }
         let mut parts = reference.parts.clone();
         parts.splice(..1, imported.parts.iter().cloned());
         Some(parts.join("::"))
@@ -248,12 +304,20 @@ impl<'tree, 'text> Source<'tree, 'text> {
         match self.scopes.get(&scope_node.id()) {
             None => true,
             Some(scope) if scope.glob => true,
-            Some(scope) if scope.parent_glob => std::iter::once(scope_node).chain(ancestors(scope_node))
+            Some(scope) if scope.parent_glob => std::iter::once(scope_node)
+                .chain(ancestors(scope_node))
                 .find(|node| is_module_boundary(*node))
-                .and_then(|module| ancestors(module).find(|node| node.kind() == "source_file" || is_module_boundary(*node)))
+                .and_then(|module| {
+                    ancestors(module)
+                        .find(|node| node.kind() == "source_file" || is_module_boundary(*node))
+                })
                 .and_then(|parent| self.scopes.get(&parent.id()).map(|scope| (parent, scope)))
-                .is_none_or(|(parent, scope)| scope.items.contains(name) || scope.imports.contains_key(name)
-                    || scope.opaque_macros || self.glob_may_shadow(parent, name)),
+                .is_none_or(|(parent, scope)| {
+                    scope.items.contains(name)
+                        || scope.imports.contains_key(name)
+                        || scope.opaque_macros
+                        || self.glob_may_shadow(parent, name)
+                }),
             Some(_) => false,
         }
     }
@@ -267,20 +331,25 @@ impl<'tree, 'text> Source<'tree, 'text> {
             .any(|parameter| identifier(self.text(parameter)) == name)
     }
 
-    fn crate_root_is_ambiguous(&self, scope_node: Node<'tree>, name: &str, imported: &Path) -> bool {
+    fn crate_root_is_ambiguous(
+        &self,
+        scope_node: Node<'tree>,
+        name: &str,
+        imported: &Path,
+    ) -> bool {
         for node in std::iter::once(scope_node).chain(ancestors(scope_node)) {
             if self.scopes.get(&node.id()).is_some_and(|scope| {
                 scope.items.contains(name)
                     || self.glob_may_shadow(node, name)
-                    || scope
-                        .imports
-                        .get(name)
-                        .is_some_and(|root| root.as_ref().is_none_or(|root| {
+                    || scope.imports.get(name).is_some_and(|root| {
+                        root.as_ref().is_none_or(|root| {
                             let same_test_macro = node.id() == scope_node.id()
                                 && matches!(name, "test_case" | "rstest")
-                                && root.parts == [name, name] && root.parts == imported.parts;
+                                && root.parts == [name, name]
+                                && root.parts == imported.parts;
                             root.parts != [name] && !same_test_macro
-                        }))
+                        })
+                    })
             }) {
                 return true;
             }
@@ -290,7 +359,6 @@ impl<'tree, 'text> Source<'tree, 'text> {
         }
         false
     }
-
 }
 
 fn identifier(name: &str) -> &str {
@@ -310,6 +378,7 @@ fn known_crate(name: &str) -> bool {
             | "mockall"
             | "reqwest"
             | "native_tls"
+            | "openssl"
             | "tracing"
             | "tempfile"
             | "rustls"

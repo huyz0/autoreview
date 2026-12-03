@@ -41,26 +41,40 @@ fn escape(value: &str) -> String {
 
 impl CurlAuthConfig {
     fn write(contents: &str) -> std::io::Result<Self> {
-        let dir = dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("autoreview").join("curl");
+        let dir = dirs::cache_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("autoreview")
+            .join("curl");
         std::fs::create_dir_all(&dir)?;
         harden_dir(&dir);
         sweep_stale(&dir);
 
         // Unique per call: concurrent requests (a paginated Bitbucket scan
         // racing anything else) must not share or clobber one file.
-        let path = dir.join(format!("auth-{}-{}.conf", std::process::id(), next_sequence()));
+        let path = dir.join(format!(
+            "auth-{}-{}.conf",
+            std::process::id(),
+            next_sequence()
+        ));
         write_private_file(&path, contents)?;
         Ok(CurlAuthConfig { path })
     }
 
     /// HTTP Basic auth — curl's `user = "name:password"`.
     pub fn basic(user: &str, password: &str) -> std::io::Result<Self> {
-        Self::write(&format!("user = \"{}:{}\"\n", escape(user), escape(password)))
+        Self::write(&format!(
+            "user = \"{}:{}\"\n",
+            escape(user),
+            escape(password)
+        ))
     }
 
     /// A bearer token — curl's `header = "Authorization: Bearer ..."`.
     pub fn bearer(token: &str) -> std::io::Result<Self> {
-        Self::write(&format!("header = \"Authorization: Bearer {}\"\n", escape(token)))
+        Self::write(&format!(
+            "header = \"Authorization: Bearer {}\"\n",
+            escape(token)
+        ))
     }
 
     pub fn path(&self) -> &Path {
@@ -94,15 +108,22 @@ const STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(600);
 /// directly so tests can exercise both branches deterministically,
 /// without backdating file mtimes (which would need another dependency).
 fn sweep_stale_older_than(dir: &Path, stale_after: std::time::Duration) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     let now = std::time::SystemTime::now();
     for entry in entries.filter_map(|e| e.ok()) {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("conf") {
             continue;
         }
-        let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else { continue };
-        if now.duration_since(modified).is_ok_and(|age| age > stale_after) {
+        let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else {
+            continue;
+        };
+        if now
+            .duration_since(modified)
+            .is_ok_and(|age| age > stale_after)
+        {
             let _ = std::fs::remove_file(&path);
         }
     }
@@ -194,7 +215,10 @@ mod tests {
     fn quotes_and_backslashes_in_a_secret_are_escaped() {
         let config = CurlAuthConfig::bearer(r#"we"ird\token"#).unwrap();
         let contents = std::fs::read_to_string(config.path()).unwrap();
-        assert_eq!(contents, "header = \"Authorization: Bearer we\\\"ird\\\\token\"\n");
+        assert_eq!(
+            contents,
+            "header = \"Authorization: Bearer we\\\"ird\\\\token\"\n"
+        );
     }
 
     #[test]
@@ -204,7 +228,10 @@ mod tests {
             assert!(config.path().exists());
             config.path().to_path_buf()
         };
-        assert!(!path.exists(), "the config file must not outlive the guard that owns it");
+        assert!(
+            !path.exists(),
+            "the config file must not outlive the guard that owns it"
+        );
     }
 
     #[test]
@@ -212,8 +239,14 @@ mod tests {
         let a = CurlAuthConfig::bearer("token-a").unwrap();
         let b = CurlAuthConfig::bearer("token-b").unwrap();
         assert_ne!(a.path(), b.path());
-        assert_eq!(std::fs::read_to_string(a.path()).unwrap(), "header = \"Authorization: Bearer token-a\"\n");
-        assert_eq!(std::fs::read_to_string(b.path()).unwrap(), "header = \"Authorization: Bearer token-b\"\n");
+        assert_eq!(
+            std::fs::read_to_string(a.path()).unwrap(),
+            "header = \"Authorization: Bearer token-a\"\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(b.path()).unwrap(),
+            "header = \"Authorization: Bearer token-b\"\n"
+        );
     }
 
     #[cfg(unix)]
@@ -221,7 +254,10 @@ mod tests {
     fn the_config_file_is_owner_only_from_the_moment_it_exists() {
         use std::os::unix::fs::PermissionsExt;
         let config = CurlAuthConfig::bearer("sk-abc123").unwrap();
-        let mode = std::fs::metadata(config.path()).unwrap().permissions().mode();
+        let mode = std::fs::metadata(config.path())
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o600, "got {:o}", mode & 0o777);
     }
 
@@ -239,7 +275,10 @@ mod tests {
 
         sweep_stale_older_than(dir.path(), std::time::Duration::ZERO);
 
-        assert!(!abandoned.exists(), "an abandoned config file must be swept");
+        assert!(
+            !abandoned.exists(),
+            "an abandoned config file must be swept"
+        );
     }
 
     /// The other half of the same guarantee: sweeping must never delete a
@@ -252,7 +291,10 @@ mod tests {
 
         sweep_stale_older_than(dir.path(), std::time::Duration::from_secs(3600));
 
-        assert!(fresh.exists(), "a config file a live request may still be using must be spared");
+        assert!(
+            fresh.exists(),
+            "a config file a live request may still be using must be spared"
+        );
     }
 
     #[test]
@@ -264,7 +306,10 @@ mod tests {
 
         sweep_stale_older_than(dir.path(), std::time::Duration::ZERO);
 
-        assert!(other.exists(), "sweeping must be scoped to this module's own .conf files");
+        assert!(
+            other.exists(),
+            "sweeping must be scoped to this module's own .conf files"
+        );
     }
 
     #[cfg(unix)]
@@ -276,7 +321,10 @@ mod tests {
         write_private_file(&path, "{\"secret\":\"x\"}").unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600, "got {:o}", mode & 0o777);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"secret\":\"x\"}");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{\"secret\":\"x\"}"
+        );
     }
 
     /// Overwriting an existing credential must not silently widen its
@@ -292,6 +340,11 @@ mod tests {
 
         write_private_file(&path, "new").unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "an existing world-readable file must be re-hardened, got {:o}", mode & 0o777);
+        assert_eq!(
+            mode & 0o777,
+            0o600,
+            "an existing world-readable file must be re-hardened, got {:o}",
+            mode & 0o777
+        );
     }
 }

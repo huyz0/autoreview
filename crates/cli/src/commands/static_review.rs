@@ -2,6 +2,9 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
+use autoreview_core::analyzers::framework_checks::{review_framework_checks, FrameworkReview};
+use autoreview_core::analyzers::gitleaks;
+use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
 use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig};
@@ -13,6 +16,7 @@ pub(super) struct ReviewInput<'a> {
     pub audit_rust_deps: bool,
     pub tier4_go: bool,
     pub artifact_checks: &'a ArtifactChecksConfig,
+    pub semgrep: Option<&'a anyhow::Result<SemgrepConfig>>,
     pub workflow_paths: Option<&'a [String]>,
 }
 
@@ -23,11 +27,32 @@ impl ReviewInput<'_> {
     }
 }
 
+pub(super) struct Collected {
+    pub findings: Vec<AgentFinding>,
+    pub warnings: Vec<String>,
+    pub coverage: Vec<AnalysisCoverageIssue>,
+    pub credential_redaction: CredentialRedaction,
+}
+
+pub(super) struct CredentialRedaction {
+    framework: FrameworkReview,
+    gitleaks: Option<gitleaks::Review>,
+}
+
+impl CredentialRedaction {
+    pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
+        self.framework.redact_excerpts(findings);
+        if let Some(scan) = &self.gitleaks {
+            scan.redact_excerpts(findings);
+        }
+    }
+}
+
 pub(super) fn collect(
     input: ReviewInput<'_>,
     changed_files: &[String],
     packs: &[ResolvedRulePack],
-) -> (Vec<AgentFinding>, Vec<String>, Vec<AnalysisCoverageIssue>) {
+) -> Collected {
     let languages =
         autoreview_langsupport::languages_present(changed_files.iter().map(String::as_str));
     let mut warnings = Vec::new();
@@ -39,6 +64,38 @@ pub(super) fn collect(
         &mut warnings,
         &mut coverage,
     );
+    if input.wants("security") {
+        findings.extend(autoreview_core::analyzers::agent_instruction_unicode::run(
+            input.source_root,
+            changed_files,
+        ));
+    }
+    match input.semgrep {
+        Some(Ok(config)) => match config.scan(input.source_root, changed_files) {
+            Ok(scan) => {
+                findings.extend(scan.findings);
+                for issue in scan.coverage {
+                    record_warning(&mut warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                &mut warnings,
+                &mut coverage,
+                "semgrep",
+                "tool_failed",
+                format!("Semgrep scan failed: {error:#}"),
+            ),
+        },
+        Some(Err(error)) => record_tool_issue(
+            &mut warnings,
+            &mut coverage,
+            "semgrep",
+            "policy_invalid",
+            format!("Semgrep configuration failed: {error:#}"),
+        ),
+        None => {}
+    }
     if input.audit_rust_deps && input.wants("security") {
         findings.extend(audit_dependencies(
             input.source_root,
@@ -47,12 +104,26 @@ pub(super) fn collect(
             &mut coverage,
         ));
     }
-    if let Some(snapshot) = input.artifact_checks.npm_advisory_snapshot.as_deref()
+    if let Some(snapshot) = input
+        .artifact_checks
+        .npm_advisory_snapshot
+        .as_deref()
         .filter(|_| input.wants("security"))
     {
-        findings.extend(audit_npm(&input, changed_files, snapshot, &mut warnings, &mut coverage));
+        findings.extend(audit_npm(
+            &input,
+            changed_files,
+            snapshot,
+            &mut warnings,
+            &mut coverage,
+        ));
     }
-    findings.extend(artifact_findings(&input, changed_files, &mut warnings, &mut coverage));
+    findings.extend(artifact_findings(
+        &input,
+        changed_files,
+        &mut warnings,
+        &mut coverage,
+    ));
     findings.extend(structural(
         input.source_root,
         changed_files,
@@ -66,8 +137,98 @@ pub(super) fn collect(
         changed_files,
         &mut warnings,
     ));
-    findings.extend(cross_file(&input, changed_files, packs, &mut warnings, &mut coverage));
-    (findings, warnings, coverage)
+    findings.extend(cross_file(
+        &input,
+        changed_files,
+        packs,
+        &mut warnings,
+        &mut coverage,
+    ));
+    match autoreview_core::analyzers::terraform::run_with_config(
+        input.source_root,
+        changed_files,
+        |category| input.wants(category),
+        input.artifact_checks,
+    ) {
+        Ok(review) => {
+            review.redact_excerpts(&mut findings);
+            findings.extend(review.findings);
+            for issue in review.coverage {
+                record_warning(&mut warnings, issue.detail.clone());
+                coverage.push(issue);
+            }
+        }
+        Err(error) => record_tool_issue(
+            &mut warnings,
+            &mut coverage,
+            "autoreview-terraform",
+            "parser_unavailable",
+            format!("Terraform checks failed: {error:#}"),
+        ),
+    }
+    match autoreview_core::analyzers::kubernetes::run(input.source_root, changed_files) {
+        Ok(review) => {
+            review.redact_excerpts(&mut findings);
+            findings.extend(
+                review
+                    .findings
+                    .into_iter()
+                    .filter(|finding| input.wants(&finding.category)),
+            );
+            for issue in review.coverage {
+                let argo = issue.rule.as_deref()
+                    == Some(autoreview_core::analyzers::kubernetes::ARGO_EVENT_KEY_RULE_ID);
+                if input.wants(if argo { "correctness" } else { "security" }) {
+                    record_warning(&mut warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+        }
+        Err(error) => record_tool_issue(
+            &mut warnings,
+            &mut coverage,
+            "autoreview-kubernetes",
+            "snapshot_unavailable",
+            format!("Kubernetes checks failed: {error:#}"),
+        ),
+    }
+    let mut framework = review_framework_checks(
+        input.source_root,
+        changed_files,
+        &input.artifact_checks.java_servlet_session_cookie_names,
+    );
+    framework.redact_excerpts(&mut findings);
+    findings.append(&mut framework.findings);
+    let mut gitleaks_redaction = None;
+    if input.artifact_checks.gitleaks && input.wants("security") {
+        match gitleaks::run(input.repo_root, input.source_root, changed_files) {
+            Ok(mut scan) => {
+                scan.redact_excerpts(&mut findings);
+                findings.append(&mut scan.findings);
+                for issue in scan.coverage.drain(..) {
+                    record_warning(&mut warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+                gitleaks_redaction = Some(scan);
+            }
+            Err(error) => record_tool_issue(
+                &mut warnings,
+                &mut coverage,
+                "gitleaks",
+                "tool_failed",
+                format!("Gitleaks scan failed: {error:#}"),
+            ),
+        }
+    }
+    Collected {
+        findings,
+        warnings,
+        coverage,
+        credential_redaction: CredentialRedaction {
+            framework,
+            gitleaks: gitleaks_redaction,
+        },
+    }
 }
 
 fn record_warning(warnings: &mut Vec<String>, message: String) {
@@ -75,10 +236,12 @@ fn record_warning(warnings: &mut Vec<String>, message: String) {
     warnings.push(message);
 }
 
-
 pub(super) fn record_tool_issue(
-    warnings: &mut Vec<String>, coverage: &mut Vec<AnalysisCoverageIssue>,
-    tool: &str, reason: &str, message: String,
+    warnings: &mut Vec<String>,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+    tool: &str,
+    reason: &str,
+    message: String,
 ) {
     record_coverage_issue(warnings, coverage, (tool, reason), None, message);
 }
@@ -93,9 +256,13 @@ fn record_coverage_issue(
     record_warning(warnings, message.clone());
     let (tool, reason) = tool_and_reason;
     coverage.push(AnalysisCoverageIssue {
-        analyzer: tool.into(), reason: reason.into(),
+        analyzer: tool.into(),
+        reason: reason.into(),
         scope: if path.is_some() { "file" } else { "analyzer" }.into(),
-        path: path.map(str::to_owned), line: None, rule: None, detail: message,
+        path: path.map(str::to_owned),
+        line: None,
+        rule: None,
+        detail: message,
     });
 }
 
@@ -108,17 +275,245 @@ fn artifact_findings(
     let checks = input.artifact_checks;
     let root = input.source_root;
     let mut findings = Vec::new();
+    if input.wants("correctness") || input.wants("performance") {
+        findings.extend(
+            autoreview_core::analyzers::semgrep_config_checks::run(root, paths)
+                .into_iter()
+                .filter(|finding| input.wants(&finding.category)),
+        );
+    }
+    if input.wants("correctness") {
+        findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
+    }
+    if input.wants("security") || input.wants("correctness") {
+        use autoreview_core::analyzers::templates;
+        let documents = paths
+            .iter()
+            .filter(|path| templates::is_html_document(path) && !deleted_in_snapshot(root, path))
+            .cloned()
+            .collect::<Vec<_>>();
+        match templates::run_html(
+            root,
+            &documents,
+            input.wants("correctness"),
+            input.wants("security"),
+        ) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-templates",
+                "parser_unavailable",
+                format!("HTML document checks failed: {error:#}"),
+            ),
+        }
+        match autoreview_core::analyzers::dockerfile::run(
+            root,
+            paths,
+            checks.dockerfile_image_digests,
+        ) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-dockerfile",
+                "parser_unavailable",
+                format!("Dockerfile checks failed: {error:#}"),
+            ),
+        }
+    }
     if input.wants("security") {
+        findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
+        findings.extend(autoreview_core::analyzers::renovate::run(root, paths));
+        findings.extend(autoreview_core::analyzers::yarn::run(root, paths));
+        findings.extend(autoreview_core::analyzers::package_release_age::run(root, paths));
+        findings.extend(autoreview_core::analyzers::aws_json::run(root, paths));
+        findings.extend(autoreview_core::analyzers::nginx::run(root, paths));
+        findings.extend(autoreview_core::analyzers::openapi_security::run(
+            root, paths,
+        ));
+        use autoreview_core::analyzers::aspnet_web_config;
+        let web_configs = paths
+            .iter()
+            .filter(|path| aspnet_web_config::is_target(path) && !deleted_in_snapshot(root, path))
+            .cloned()
+            .collect::<Vec<_>>();
+        match aspnet_web_config::run(root, &web_configs) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-aspnet-web-config",
+                "snapshot_unavailable",
+                format!("ASP.NET Web.config checks failed: {error:#}"),
+            ),
+        }
+        match autoreview_core::analyzers::android_xml::run(root, paths) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-android-config",
+                "snapshot_unavailable",
+                format!("Android XML checks failed: {error:#}"),
+            ),
+        }
+        match autoreview_core::analyzers::servlet_descriptor::run(root, paths) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-servlet-descriptor",
+                "snapshot_unavailable",
+                format!("Servlet descriptor checks failed: {error:#}"),
+            ),
+        }
+        match autoreview_core::analyzers::docker_compose::run(root, paths) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-docker-compose",
+                "snapshot_unavailable",
+                format!("Docker Compose checks failed: {error:#}"),
+            ),
+        }
+        match autoreview_core::analyzers::templates::run(root, paths) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-templates",
+                "parser_unavailable",
+                format!("Template checks failed: {error:#}"),
+            ),
+        }
+        if let Some(minimum) = checks.go_tls_minimum_version {
+            findings.extend(autoreview_core::run_go_tls_minimum_policy(
+                root, paths, minimum,
+            ));
+        }
         findings.extend(autoreview_core::run_spring_session_policy(root, paths));
-        match autoreview_core::run_express_route_policy(root, paths, &checks.express_route_policies) {
+        findings
+            .extend(autoreview_core::analyzers::spring_actuator::run_spring_actuator(root, paths));
+        match autoreview_core::run_express_route_policy(root, paths, &checks.express_route_policies)
+        {
             Ok(items) => findings.extend(items),
-            Err(error) => record_tool_issue(warnings, coverage, "autoreview-express-route-policy",
-                "policy_invalid", format!("Express route policy failed: {error}")),
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-express-route-policy",
+                "policy_invalid",
+                format!("Express route policy failed: {error}"),
+            ),
         }
         if checks.immutable_github_action_refs {
             findings.extend(autoreview_core::run_workflow_policy(root, paths));
         }
         findings.extend(autoreview_core::run_workflow_security(root, paths, checks));
+    }
+    if input.wants("correctness")
+        || input.wants("performance")
+        || input.wants("maintainability")
+        || input.wants("security")
+    {
+        let ocaml_paths = paths
+            .iter()
+            .filter(|path| {
+                autoreview_core::analyzers::ocaml::is_target(path)
+                    && !deleted_in_snapshot(root, path)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        match autoreview_core::analyzers::ocaml::run(root, &ocaml_paths) {
+            Ok(review) => {
+                findings.extend(
+                    review
+                        .findings
+                        .into_iter()
+                        .filter(|finding| input.wants(&finding.category)),
+                );
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-ocaml",
+                "parser_unavailable",
+                format!("OCaml syntax checks failed: {error:#}"),
+            ),
+        }
+    }
+    if !input.wants("correctness") && !input.wants("security") {
+        return findings;
+    }
+    let bash_paths = paths
+        .iter()
+        .filter(|path| {
+            autoreview_core::analyzers::bash::is_target(path) && !deleted_in_snapshot(root, path)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    match autoreview_core::analyzers::bash::run(root, &bash_paths) {
+        Ok((results, issues)) => {
+            findings.extend(results.into_iter().filter(|finding| input.wants(&finding.category)));
+            for issue in issues {
+                record_warning(warnings, issue.detail.clone());
+                coverage.push(issue);
+            }
+        }
+        Err(error) => record_tool_issue(
+            warnings,
+            coverage,
+            "autoreview-bash",
+            "parser_unavailable",
+            format!("Bash syntax checks failed: {error:#}"),
+        ),
     }
     if !input.wants("correctness") {
         return findings;
@@ -132,11 +527,20 @@ fn artifact_findings(
                     coverage.push(issue);
                 }
             }
-            Err(error) => record_tool_issue(warnings, coverage, "actionlint", "tool_failed",
-                format!("GitHub Actions workflow contract check unavailable: {error:#}")),
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "actionlint",
+                "tool_failed",
+                format!("GitHub Actions workflow contract check unavailable: {error:#}"),
+            ),
         }
     }
-    match autoreview_core::run_npm_package_completeness(root, paths, &checks.npm_package_completeness) {
+    match autoreview_core::run_npm_package_completeness(
+        root,
+        paths,
+        &checks.npm_package_completeness,
+    ) {
         Ok(result) => {
             findings.extend(result.findings);
             for issue in result.coverage {
@@ -144,22 +548,46 @@ fn artifact_findings(
                 coverage.push(issue);
             }
         }
-        Err(error) => record_tool_issue(warnings, coverage, "autoreview-npm-package",
-            "policy_failed", format!("npm package completeness failed: {error:#}")),
+        Err(error) => record_tool_issue(
+            warnings,
+            coverage,
+            "autoreview-npm-package",
+            "policy_failed",
+            format!("npm package completeness failed: {error:#}"),
+        ),
     }
     findings.extend(autoreview_core::run_locale_catalog_policy(
-        root, paths, &checks.locale_catalogs,
+        root,
+        paths,
+        &checks.locale_catalogs,
     ));
-    match autoreview_core::run_mybatis_mapper_policy(root, paths, &checks.mybatis_named_record_arguments) {
+    match autoreview_core::run_mybatis_mapper_policy(
+        root,
+        paths,
+        &checks.mybatis_named_record_arguments,
+    ) {
         Ok(items) => findings.extend(items),
-        Err(error) => record_tool_issue(warnings, coverage, "autoreview-mybatis",
-            "policy_failed", format!("MyBatis mapper policy failed: {error:#}")),
+        Err(error) => record_tool_issue(
+            warnings,
+            coverage,
+            "autoreview-mybatis",
+            "policy_failed",
+            format!("MyBatis mapper policy failed: {error:#}"),
+        ),
     }
     for (name, result) in [
-        ("PostgreSQL migration", autoreview_core::run_postgres_migration_policy(
-            root, paths, &checks.transactional_postgres_migrations,
-        )),
-        ("Outbox", autoreview_core::run_outbox_policy(root, paths, &checks.outbox_operations)),
+        (
+            "PostgreSQL migration",
+            autoreview_core::run_postgres_migration_policy(
+                root,
+                paths,
+                &checks.transactional_postgres_migrations,
+            ),
+        ),
+        (
+            "Outbox",
+            autoreview_core::run_outbox_policy(root, paths, &checks.outbox_operations),
+        ),
     ] {
         match result {
             Ok(result) => findings.extend(result),
@@ -183,30 +611,57 @@ fn lint(
     warnings: &mut Vec<String>,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<AgentFinding> {
-    let languages = autoreview_langsupport::languages_present(files.iter()
-        .filter(|path| root.join(path).is_file()).map(String::as_str));
-    if !languages.is_empty() && !binary_available("ast-grep") {
-        record_tool_issue(warnings, coverage, "ast-grep", "tool_unavailable",
-            "ast-grep is unavailable. Pattern rules were skipped.".into());
-    }
+    let languages = autoreview_langsupport::languages_present(
+        files
+            .iter()
+            .filter(|path| root.join(path).is_file())
+            .map(String::as_str),
+    );
     if languages.contains(&Language::Go) && !binary_available("golangci-lint") {
-        record_tool_issue(warnings, coverage, "golangci-lint", "tool_unavailable",
-            "golangci-lint is unavailable. Go linter checks were skipped.".into());
+        record_tool_issue(
+            warnings,
+            coverage,
+            "golangci-lint",
+            "tool_unavailable",
+            "golangci-lint is unavailable. Go linter checks were skipped.".into(),
+        );
     }
     let mut findings = Vec::new();
     match run_ast_grep_with_coverage(root, files, packs) {
         Ok(result) => {
             findings.extend(result.findings);
             for issue in result.coverage {
-                record_warning(warnings, format!("{} [{}]: {}", issue.path.as_deref().unwrap_or("ast-grep"), issue.rule.as_deref().unwrap_or("pattern"), issue.detail));
+                let warning = if issue.scope == "analyzer" {
+                    issue.detail.clone()
+                } else {
+                    format!(
+                        "{} [{}]: {}",
+                        issue.path.as_deref().unwrap_or("ast-grep"),
+                        issue.rule.as_deref().unwrap_or("pattern"),
+                        issue.detail
+                    )
+                };
+                record_warning(warnings, warning);
                 coverage.push(issue);
             }
         }
-        Err(err) => record_tool_issue(warnings, coverage, "ast-grep", "tool_failed", format!("ast-grep run failed: {err}")),
+        Err(err) => record_tool_issue(
+            warnings,
+            coverage,
+            "ast-grep",
+            "tool_failed",
+            format!("ast-grep run failed: {err}"),
+        ),
     }
     match run_golangci_lint(root, files) {
         Ok(items) => findings.extend(items),
-        Err(err) => record_tool_issue(warnings, coverage, "golangci-lint", "tool_failed", format!("golangci-lint run failed: {err}")),
+        Err(err) => record_tool_issue(
+            warnings,
+            coverage,
+            "golangci-lint",
+            "tool_failed",
+            format!("golangci-lint run failed: {err}"),
+        ),
     }
     match autoreview_core::run_clippy_with_status(root, files) {
         Ok(result) => {
@@ -215,7 +670,13 @@ fn lint(
                 record_tool_issue(warnings, coverage, "clippy", "tool_failed", failure);
             }
         }
-        Err(error) => record_tool_issue(warnings, coverage, "clippy", "tool_failed", format!("clippy run failed: {error}")),
+        Err(error) => record_tool_issue(
+            warnings,
+            coverage,
+            "clippy",
+            "tool_failed",
+            format!("clippy run failed: {error}"),
+        ),
     }
     findings.extend(autoreview_core::run_rust_review(root, files));
     findings
@@ -235,8 +696,13 @@ fn audit_dependencies(
     }) {
         match autoreview_core::run_cargo_audit(root, path) {
             Ok(items) => findings.extend(items),
-            Err(err) => record_coverage_issue(warnings, coverage, ("cargo-audit", "tool_failed"),
-                Some(path), format!("cargo audit failed for {path}: {err:#}")),
+            Err(err) => record_coverage_issue(
+                warnings,
+                coverage,
+                ("cargo-audit", "tool_failed"),
+                Some(path),
+                format!("cargo audit failed for {path}: {err:#}"),
+            ),
         }
     }
     findings
@@ -250,17 +716,27 @@ fn audit_npm(
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<AgentFinding> {
     let tool = "autoreview-npm-osv";
-    let paths: Vec<_> = paths.iter().filter(|path| {
-        Path::new(path).file_name().is_some_and(|name| name == "package-lock.json")
-    }).collect();
+    let paths: Vec<_> = paths
+        .iter()
+        .filter(|path| {
+            Path::new(path)
+                .file_name()
+                .is_some_and(|name| name == "package-lock.json")
+        })
+        .collect();
     if paths.is_empty() {
         return Vec::new();
     }
     let advisories = match autoreview_core::NpmAdvisories::load(&input.repo_root.join(snapshot)) {
         Ok(advisories) => advisories,
         Err(error) => {
-            record_tool_issue(warnings, coverage, tool, "advisory_snapshot_unavailable",
-                format!("npm advisory coverage unavailable: {error:#}"));
+            record_tool_issue(
+                warnings,
+                coverage,
+                tool,
+                "advisory_snapshot_unavailable",
+                format!("npm advisory coverage unavailable: {error:#}"),
+            );
             return Vec::new();
         }
     };
@@ -268,8 +744,13 @@ fn audit_npm(
     for path in paths {
         match autoreview_core::audit_npm_lock(input.source_root, path, &advisories) {
             Ok(items) => findings.extend(items),
-            Err(error) => record_coverage_issue(warnings, coverage, (tool, "lockfile_unavailable"),
-                Some(path), format!("npm advisory coverage unavailable for {path}: {error:#}")),
+            Err(error) => record_coverage_issue(
+                warnings,
+                coverage,
+                (tool, "lockfile_unavailable"),
+                Some(path),
+                format!("npm advisory coverage unavailable for {path}: {error:#}"),
+            ),
         }
     }
     findings
@@ -384,7 +865,11 @@ fn cross_file(
         changed_files,
         tier4_go,
     ));
-    let dataflow_files: Vec<_> = changed_files.iter().filter(|path| !deleted_in_snapshot(source_root, path)).cloned().collect();
+    let dataflow_files: Vec<_> = changed_files
+        .iter()
+        .filter(|path| !deleted_in_snapshot(source_root, path))
+        .cloned()
+        .collect();
     let dataflow = autoreview_core::run_dataflow_check_with_coverage(
         repo_root,
         source_root,
@@ -394,11 +879,13 @@ fn cross_file(
     findings.extend(dataflow.findings);
     for issue in dataflow.coverage {
         let location = issue.path.as_deref().unwrap_or("dataflow");
-        let rule = issue.rule.as_deref().map_or(String::new(), |rule| format!(" [{rule}]"));
+        let rule = issue
+            .rule
+            .as_deref()
+            .map_or(String::new(), |rule| format!(" [{rule}]"));
         record_warning(warnings, format!("{location}{rule}: {}", issue.detail));
         coverage.push(issue);
     }
-    findings.extend(autoreview_core::run_framework_checks(source_root, changed_files));
     findings.extend(autoreview_core::run_divergent_change_check(
         source_root,
         changed_files,
@@ -414,19 +901,84 @@ fn cross_file(
 // exclude a missing path when the review snapshot's own HEAD confirms that
 // it is absent; an unavailable Git state must not silently hide a skip.
 fn deleted_in_snapshot(root: &Path, path: &str) -> bool {
-    if root.join(path).symlink_metadata().is_ok() || !root.join(".git").exists() { return false; }
-    Command::new("git").current_dir(root)
+    if root.join(path).symlink_metadata().is_ok() || !root.join(".git").exists() {
+        return false;
+    }
+    Command::new("git")
+        .current_dir(root)
         .args(["--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", path])
-        .output().is_ok_and(|result| result.status.success() && result.stdout.is_empty())
+        .output()
+        .is_ok_and(|result| result.status.success() && result.stdout.is_empty())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::deleted_in_snapshot;
+    use super::{artifact_findings, deleted_in_snapshot, ArtifactChecksConfig, ReviewInput};
+
+    #[test]
+    fn routes_semgrep_authoring_checks_by_their_category() {
+        let repo = autoreview_test_support::init_repo(&[(
+            "rules.yaml",
+            r#"rules:
+  - id: broad
+    languages: [javascript]
+    message: Check
+    severity: INFO
+    pattern: $EXPR
+  - id: duplicated
+    languages: [javascript]
+    message: Check
+    severity: INFO
+    pattern-either:
+      - pattern: run($ITEM)
+      - pattern: run($ITEM)
+  - id: scalar-proof
+    languages: [javascript]
+    message: Check
+    severity: INFO
+    patterns:
+      - pattern: |-
+          1
+      - pattern-not: '1'
+"#,
+        )]);
+        let checks = ArtifactChecksConfig::default();
+        let path = "rules.yaml".to_owned();
+        for (category, rule) in [
+            ("performance", "semgrep-config-bare-metavariable"),
+            ("correctness", "semgrep-config-duplicate-pattern"),
+        ] {
+            let aspects = [category.to_owned()];
+            let input = ReviewInput {
+                repo_root: repo.path(),
+                source_root: repo.path(),
+                aspects: Some(&aspects),
+                audit_rust_deps: false,
+                tier4_go: false,
+                artifact_checks: &checks,
+                semgrep: None,
+                workflow_paths: None,
+            };
+            let hits = artifact_findings(
+                &input,
+                std::slice::from_ref(&path),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            );
+            let rules: Vec<_> = hits
+                .iter()
+                .filter_map(|hit| hit.source.rule_id.as_deref())
+                .collect();
+            assert_eq!(rules, [rule]);
+        }
+    }
 
     #[test]
     fn deleted_snapshot_paths_are_distinguished_from_missing_tracked_sources() {
-        let repo = autoreview_test_support::init_repo(&[("tracked.go", "package example\n"), ("present.go", "package example\n")]);
+        let repo = autoreview_test_support::init_repo(&[
+            ("tracked.go", "package example\n"),
+            ("present.go", "package example\n"),
+        ]);
         assert!(!deleted_in_snapshot(repo.path(), "present.go"));
         std::fs::remove_file(repo.path().join("tracked.go")).unwrap();
         assert!(!deleted_in_snapshot(repo.path(), "tracked.go"));

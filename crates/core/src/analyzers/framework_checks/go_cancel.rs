@@ -1,10 +1,22 @@
 mod archive;
+mod conditions;
+mod cookie;
+mod crypto;
+mod decompression;
+mod filesystem_path;
 mod flow;
+mod grpc;
 mod http;
 mod jwt;
+mod loop_closure;
+mod narrowing;
 mod package;
+mod package_calls;
+mod sql_format;
 mod range_assert;
+mod reverse_proxy;
 mod span;
+mod template;
 mod tls;
 mod transactions;
 
@@ -14,14 +26,36 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
+use super::super::sensitive_excerpts::SensitiveExcerpts;
 use super::{location, Rule};
-pub(super) use http::RULE as HTTP_RULE;
 pub(super) use archive::RULE as ARCHIVE_RULE;
+pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE_IF};
+pub(super) use cookie::GORILLA_RULE;
+pub(super) use cookie::RULE as COOKIE_RULE;
+pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
+pub(super) use decompression::RULE as HTTP_REQUEST_DECOMPRESSION_RULE;
+pub(super) use filesystem_path::RULE as FILESYSTEM_PATH_RULE;
+pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
+pub(super) use http::RULE as HTTP_RULE;
+pub(super) use http::{CLEARTEXT_CONSTRUCTOR, CLEARTEXT_SEND, THIRD_PARTY_SEND};
 pub(super) use jwt::RULE as JWT_RULE;
+pub(super) use jwt::SIGNING_RULES as JWT_SIGNING_RULES;
+pub(super) use jwt::UNVERIFIED as JWT_PARSE_UNVERIFIED_RULE;
+pub(super) use loop_closure::RULE as LOOP_CLOSURE_RULE;
+pub(super) use narrowing::RULE as NARROWING_RULE;
+pub(super) use package_calls::{
+    FTP_CLEARTEXT, LIBXML2_ENTITY_SUBSTITUTION, PPROF_RULE, SSH_RULE, TELNET_CLEARTEXT, TEMP_RULE,
+};
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
+pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
+pub(super) use sql_format::RULE as SQL_FORMAT_RULE;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
+pub(super) use template::RULE as TEMPLATE_RULE;
+pub use tls::run_minimum_policy as run_go_tls_minimum_policy;
+pub(in crate::analyzers) use tls::MINIMUM_POLICY as GO_TLS_MINIMUM_POLICY;
 pub(super) use tls::RULE as TLS_RULE;
+pub(super) use tls::{CIPHER_RULE, PROTOCOL_RULE};
 pub(super) use transactions::RULE as TRANSACTION_RULE;
 
 pub(super) const RULE: Rule = Rule {
@@ -33,7 +67,19 @@ pub(super) const RULE: Rule = Rule {
     reference: "https://go.dev/doc/database/cancel-operations",
 };
 
-pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+#[cfg(test)]
+fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    let mut sensitive = SensitiveExcerpts::default();
+    let mut findings = run_with_sensitive_excerpts(root, paths, &mut sensitive);
+    sensitive.redact(&mut findings);
+    findings
+}
+
+pub(super) fn run_with_sensitive_excerpts(
+    root: &Path,
+    paths: &[String],
+    sensitive: &mut SensitiveExcerpts,
+) -> Vec<AgentFinding> {
     let directories: BTreeSet<_> = paths
         .iter()
         .filter(|path| path.ends_with(".go"))
@@ -43,27 +89,61 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         .into_iter()
         .flat_map(|directory| {
             let files = package::load(root, directory);
+            let go_version = directory
+                .ancestors()
+                .map(|ancestor| root.join(ancestor))
+                .find(|ancestor| ancestor.join("go.mod").is_file())
+                .and_then(|module| {
+                    crate::analyzers::practices::go_module_language_version(&module)
+                });
             let names: BTreeSet<_> = files.iter().map(|file| &file.package).collect();
             let mut findings = Vec::new();
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
-                findings.extend(package_findings(&peers, paths));
+                findings.extend(package_findings(&peers, paths, go_version, sensitive));
             }
             findings
         })
         .collect()
 }
 
-fn package_findings(peers: &[&package::File], paths: &[String]) -> Vec<AgentFinding> {
+fn package_findings(
+    peers: &[&package::File],
+    paths: &[String],
+    go_version: Option<(u32, u32)>,
+    sensitive: &mut SensitiveExcerpts,
+) -> Vec<AgentFinding> {
+    let pre_1_22 = go_version.is_some_and(|version| version < (1, 22));
+    let supports_rewrite = go_version.is_none_or(|version| version >= (1, 20));
     let helpers = package::summaries(peers);
     let mut findings = Vec::new();
     for &file in peers {
         if paths.contains(&file.path) {
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
+            findings.extend(http::transport_findings(file, peers));
+            findings.extend(http::third_party_transport_findings(file, peers));
+            findings.extend(decompression::findings(file, peers));
+            findings.extend(filesystem_path::findings(file));
+            if supports_rewrite {
+                findings.extend(reverse_proxy::findings(file, peers));
+            }
+            findings.extend(grpc::findings(file, peers));
+            findings.extend(template::findings(file));
+            findings.extend(conditions::findings(file, peers));
+            findings.extend(narrowing::findings(file, peers));
+            findings.extend(loop_closure::findings(file, peers, pre_1_22));
             findings.extend(archive::findings(file));
+            findings.extend(cookie::findings(file, peers));
+            findings.extend(cookie::gorilla_findings(file, peers));
+            findings.extend(crypto::findings(file));
             findings.extend(jwt::findings(file));
+            findings.extend(jwt::unverified_findings(file, peers));
+            findings.extend(jwt::signing_findings(file, peers, sensitive));
+            findings.extend(package_calls::findings(file));
+            findings.extend(sql_format::findings(file));
             findings.extend(tls::findings(file, peers));
+            findings.extend(tls::hardening_findings(file));
             findings.extend(transactions::findings(file));
             findings.extend(range_assert::findings(file, peers));
         }

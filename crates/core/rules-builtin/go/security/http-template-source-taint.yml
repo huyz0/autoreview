@@ -1,0 +1,21 @@
+id: go-http-input-to-template-source
+language: Go
+category: security
+severity: error
+kind: taint
+semantic: true
+message: "`{tainted_arg}` carries an HTTP request value into the template source passed to `{sink_call}`"
+metadata:
+  cwe: ["CWE-1336"]
+  owasp: ["A03:2021"]
+  confidence: HIGH
+  references:
+    - "https://pkg.go.dev/html/template#hdr-Security_Model"
+sources:
+  - provenCall: go-http-request-query-get
+  - provenCall: go-http-request-form-get
+sinks:
+  - provenCall: go-template-parse
+    argPositions: [0]
+note: >-
+  Parse a fixed template and pass request values as data to Execute.

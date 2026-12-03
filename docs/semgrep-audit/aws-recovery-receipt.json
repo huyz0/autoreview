@@ -1,0 +1,73 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "72e5554dfc7c0a94f40c2b9d682e3dfd861bc1160d44f5f87e10f74eb3d49a71",
+  "fixture_base": "0e3c6e047e154bf6fe86ff085d6e432c01efcb99",
+  "cases": [
+    {
+      "case": "Pinned missing CloudWatch retention best practice",
+      "fixture_path": "terraform/aws/best-practice/missing-cloudwatch-log-group-retention.tf",
+      "fixture_commit": "98add12b3b33847f8307211ea966c3ceecbdd06b",
+      "fixture_bytes_sha256": "60b0fd97e693906bbe5f5e7cc54776d404d78dd55c3eadd7ca507078eadcd63b",
+      "exact_native_hits": {
+        "terraform-aws-cloudwatch-log-group-retention-unbounded": [
+          2
+        ]
+      }
+    },
+    {
+      "case": "Pinned missing CloudWatch retention security",
+      "fixture_path": "terraform/aws/security/aws-cloudwatch-log-group-no-retention.tf",
+      "fixture_commit": "1bea47d58ab860ac4ed5dce304d39650eadda2bd",
+      "fixture_bytes_sha256": "ee91a87d3ee7674e83aaf7ae70669b54da732e9449d1225fdd91e7b04587f37f",
+      "exact_native_hits": {
+        "terraform-aws-cloudwatch-log-group-retention-unbounded": [
+          5
+        ]
+      }
+    },
+    {
+      "case": "Pinned DynamoDB omitted and disabled PITR",
+      "fixture_path": "terraform/aws/security/aws-dynamodb-point-in-time-recovery-disabled.tf",
+      "fixture_commit": "ea4962a3334b9be992856b966f61c757586536ea",
+      "fixture_bytes_sha256": "a0d0d3bfb67bdceb41aeaec4a4f36b31ee7ab8944c0c0a7f3de403f9bbd3c0c0",
+      "exact_native_hits": {
+        "terraform-aws-dynamodb-point-in-time-recovery-disabled": [
+          17,
+          38
+        ]
+      }
+    },
+    {
+      "case": "Repaired CloudWatch retention best practice",
+      "fixture_path": "terraform/aws/best-practice/missing-cloudwatch-log-group-retention.tf",
+      "fixture_commit": "d8ba3554469ca0c23b72d63ba6ad475abe89b13b",
+      "fixture_bytes_sha256": "fb171b7af144d179e881db00ab501ef214a1e697a09af5246e8eba2aa8a19f7e",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "Repaired CloudWatch retention security",
+      "fixture_path": "terraform/aws/security/aws-cloudwatch-log-group-no-retention.tf",
+      "fixture_commit": "09506ee0af4256d6bd6d6673363d74845c3d1b29",
+      "fixture_bytes_sha256": "db1f5ee3570cf32dcb390770f471f0b1e57d2ab8c898207a2c6d43c139c106ff",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "Repaired DynamoDB omitted and disabled PITR",
+      "fixture_path": "terraform/aws/security/aws-dynamodb-point-in-time-recovery-disabled.tf",
+      "fixture_commit": "30dc2c4be97b96e8264cedb8f11bdc10650b500e",
+      "fixture_bytes_sha256": "71c2a3685ffd6246ac32499fd326546c764381691e83dda0317d0aa29ce1ca4c",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "CloudWatch zero and DELIVERY control",
+      "fixture_path": "controls/logs.tf.json",
+      "fixture_commit": "1d735fd31ecb24e03d42133cc09b4258a063aec4",
+      "fixture_bytes_sha256": "ffc73a8f36ac53d9d3a931f98bdfdb77282afff82134fdbce5793c708bf9bb60",
+      "exact_native_hits": {
+        "terraform-aws-cloudwatch-log-group-retention-unbounded": [
+          6
+        ]
+      }
+    }
+  ]
+}

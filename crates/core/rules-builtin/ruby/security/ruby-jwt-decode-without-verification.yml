@@ -1,0 +1,29 @@
+id: ruby-jwt-decode-without-verification
+language: Ruby
+category: security
+severity: warning
+message: This ruby-jwt call disables signature verification. Verify the token with the expected key and an explicitly allowed signing algorithm before using its claims.
+metadata:
+  cwe: [CWE-345]
+  confidence: HIGH
+  references:
+    - https://github.com/jwt/ruby-jwt
+rule:
+  all:
+    - any:
+        - pattern:
+            context: JWT.decode($TOKEN, $KEY, false, $$$OPTIONS)
+            strictness: ast
+        - pattern:
+            context: ::JWT.decode($TOKEN, $KEY, false, $$$OPTIONS)
+            strictness: ast
+    - inside:
+        kind: program
+        has:
+          kind: call
+          regex: '^require\s*(?:\(\s*)?[''"]jwt[''"]\s*\)?$'
+          stopBy: end
+        stopBy: end
+note: >-
+  If an unverified decode is needed to select the verification key, treat its
+  output as untrusted until signature verification succeeds.

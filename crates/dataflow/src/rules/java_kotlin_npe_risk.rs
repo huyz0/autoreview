@@ -52,7 +52,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::cfg::{CallSite, CallTarget, Cfg, CfgNode, GuardAgainst, GuardOp, NodeId, RhsShape, Stmt};
+use crate::cfg::{
+    CallSite, CallTarget, Cfg, CfgNode, GuardAgainst, GuardOp, NodeId, RhsShape, Stmt,
+};
 use crate::lattice::Lattice;
 use crate::solver;
 
@@ -74,7 +76,10 @@ impl Lattice for NilFacts {
             (Some(left), Some(right)) => Some(left.intersection(right).cloned().collect()),
             (left, right) => left.as_ref().or(right.as_ref()).cloned(),
         };
-        Self { possible: self.possible.union(&other.possible).cloned().collect(), source_aliases }
+        Self {
+            possible: self.possible.union(&other.possible).cloned().collect(),
+            source_aliases,
+        }
     }
 }
 
@@ -87,7 +92,9 @@ impl NilFacts {
     }
 
     fn is_source_alias(&self, name: &str) -> bool {
-        self.source_aliases.as_ref().is_some_and(|aliases| aliases.contains(name))
+        self.source_aliases
+            .as_ref()
+            .is_some_and(|aliases| aliases.contains(name))
     }
 }
 
@@ -117,19 +124,35 @@ fn apply(facts: &NilFacts, stmt: &Stmt, sources: &NullSources<'_>) -> NilFacts {
             };
             out.bind(lhs, possible, aliases_source);
         }
-        Stmt::Call { target: CallTarget::Named(name), assigned_to: Some(var), site, .. } => {
+        Stmt::Call {
+            target: CallTarget::Named(name),
+            assigned_to: Some(var),
+            site,
+            ..
+        } => {
             let risky = (sources.call)(name, site.as_deref());
             out.bind(var, risky, risky);
         }
-        Stmt::Call { assigned_to: Some(var), .. } => out.bind(var, false, false),
-        Stmt::Guard { var, op: GuardOp::NotEqual, against: GuardAgainst::Nil } => {
+        Stmt::Call {
+            assigned_to: Some(var),
+            ..
+        } => out.bind(var, false, false),
+        Stmt::Guard {
+            var,
+            op: GuardOp::NotEqual,
+            against: GuardAgainst::Nil,
+        } => {
             if facts.is_source_alias(var) {
                 out.possible.clear();
             } else {
                 out.possible.remove(var);
             }
         }
-        Stmt::Guard { var, op: GuardOp::Equal, against: GuardAgainst::Nil } if sources.include_literals => {
+        Stmt::Guard {
+            var,
+            op: GuardOp::Equal,
+            against: GuardAgainst::Nil,
+        } if sources.include_literals => {
             out.possible.insert(var.clone());
         }
         _ => {}
@@ -146,7 +169,9 @@ fn solve(cfg: &Cfg<Stmt>, sources: &NullSources<'_>, reachable: &[bool]) -> Vec<
         if id == cfg.entry && !sources.include_literals {
             facts.source_aliases = Some(HashSet::new());
         }
-        node.stmts.iter().fold(facts, |acc, stmt| apply(&acc, stmt, sources))
+        node.stmts
+            .iter()
+            .fold(facts, |acc, stmt| apply(&acc, stmt, sources))
     })
 }
 
@@ -157,8 +182,16 @@ fn visit_statements(
 ) {
     let reachable = cfg.reachable();
     let out_facts = solve(cfg, sources, &reachable);
-    for (id, node) in cfg.nodes.iter().enumerate().filter(|(id, _)| reachable[*id]) {
-        let mut facts = cfg.predecessors(id).iter().fold(NilFacts::bottom(), |acc, &p| acc.join(&out_facts[p]));
+    for (id, node) in cfg
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(id, _)| reachable[*id])
+    {
+        let mut facts = cfg
+            .predecessors(id)
+            .iter()
+            .fold(NilFacts::bottom(), |acc, &p| acc.join(&out_facts[p]));
         for (index, stmt) in node.stmts.iter().enumerate() {
             visit(id, index, stmt, &facts);
             facts = apply(&facts, stmt, sources);
@@ -167,23 +200,46 @@ fn visit_statements(
 }
 
 fn risky_use(
-    stmt: &Stmt, facts: &NilFacts, null_safe_methods: &[&str], node: NodeId, source_line: u32,
+    stmt: &Stmt,
+    facts: &NilFacts,
+    null_safe_methods: &[&str],
+    node: NodeId,
+    source_line: u32,
 ) -> Option<NpeRiskHit> {
-    let Stmt::Call { target: CallTarget::Named(name), site, .. } = stmt else { return None };
+    let Stmt::Call {
+        target: CallTarget::Named(name),
+        site,
+        ..
+    } = stmt
+    else {
+        return None;
+    };
     let (receiver, method) = name.split_once('.')?;
-    (facts.possible.contains(receiver) && !null_safe_methods.contains(&method)).then(|| NpeRiskHit {
-        var: receiver.to_owned(),
-        call_name: name.clone(),
-        node,
-        source_line,
-        use_span: site.as_ref().map(|site| (site.start, site.end)),
+    (facts.possible.contains(receiver) && !null_safe_methods.contains(&method)).then(|| {
+        NpeRiskHit {
+            var: receiver.to_owned(),
+            call_name: name.clone(),
+            node,
+            source_line,
+            use_span: site.as_ref().map(|site| (site.start, site.end)),
+        }
     })
 }
 
-fn walk_risky_dereferences(cfg: &Cfg<Stmt>, sources: &NullSources<'_>, null_safe_methods: &[&str]) -> Vec<NpeRiskHit> {
+fn walk_risky_dereferences(
+    cfg: &Cfg<Stmt>,
+    sources: &NullSources<'_>,
+    null_safe_methods: &[&str],
+) -> Vec<NpeRiskHit> {
     let mut hits = Vec::new();
     visit_statements(cfg, sources, |node, index, stmt, facts| {
-        hits.extend(risky_use(stmt, facts, null_safe_methods, node, cfg.nodes[node].statement_line(index)));
+        hits.extend(risky_use(
+            stmt,
+            facts,
+            null_safe_methods,
+            node,
+            cfg.nodes[node].statement_line(index),
+        ));
     });
     hits
 }
@@ -193,7 +249,10 @@ fn walk_risky_dereferences(cfg: &Cfg<Stmt>, sources: &NullSources<'_>, null_safe
 /// 2's interprocedural lookup.
 pub fn compute_summary(cfg: &Cfg<Stmt>) -> bool {
     let mut nullable = false;
-    let sources = NullSources { call: &|_, _| false, include_literals: true };
+    let sources = NullSources {
+        call: &|_, _| false,
+        include_literals: true,
+    };
     visit_statements(cfg, &sources, |_, _, stmt, facts| {
         if let Stmt::Return { value: Some(var) } = stmt {
             nullable |= facts.possible.contains(var);
@@ -217,9 +276,20 @@ pub struct NpeRiskHit {
 /// literal dereferenced directly. Pass `null_safe_methods` per
 /// empty for Java or `&["toString"]` for Kotlin, where the nullable receiver
 /// extension returns the literal string "null".
-pub fn check(cfg: &Cfg<Stmt>, summaries: &HashMap<String, bool>, null_safe_methods: &[&str]) -> Vec<NpeRiskHit> {
+pub fn check(
+    cfg: &Cfg<Stmt>,
+    summaries: &HashMap<String, bool>,
+    null_safe_methods: &[&str],
+) -> Vec<NpeRiskHit> {
     let call = |name: &str, _: Option<&CallSite>| summaries.get(name).copied().unwrap_or(false);
-    walk_risky_dereferences(cfg, &NullSources { call: &call, include_literals: true }, null_safe_methods)
+    walk_risky_dereferences(
+        cfg,
+        &NullSources {
+            call: &call,
+            include_literals: true,
+        },
+        null_safe_methods,
+    )
 }
 
 /// Follows null only from the resolved call site. Other nullable values
@@ -227,8 +297,16 @@ pub fn check(cfg: &Cfg<Stmt>, summaries: &HashMap<String, bool>, null_safe_metho
 /// Its call site must execute at most once on a path so all tracked aliases
 /// refer to the same result.
 pub fn check_call_source(cfg: &Cfg<Stmt>, span: (usize, usize)) -> Vec<NpeRiskHit> {
-    let call = |_: &str, site: Option<&CallSite>| site.is_some_and(|site| (site.start, site.end) == span);
-    walk_risky_dereferences(cfg, &NullSources { call: &call, include_literals: false }, &[])
+    let call =
+        |_: &str, site: Option<&CallSite>| site.is_some_and(|site| (site.start, site.end) == span);
+    walk_risky_dereferences(
+        cfg,
+        &NullSources {
+            call: &call,
+            include_literals: false,
+        },
+        &[],
+    )
 }
 
 #[cfg(test)]
@@ -236,11 +314,20 @@ mod tests {
     use super::*;
 
     fn lower_java(source: &str, fn_name: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Java).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Java).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
-        fn find<'a>(node: tree_sitter::Node<'a>, name: &str, source: &[u8]) -> Option<tree_sitter::Node<'a>> {
-            if node.kind() == "method_declaration" && node.child_by_field_name("name").is_some_and(|n| n.utf8_text(source).unwrap() == name) {
+        fn find<'a>(
+            node: tree_sitter::Node<'a>,
+            name: &str,
+            source: &[u8],
+        ) -> Option<tree_sitter::Node<'a>> {
+            if node.kind() == "method_declaration"
+                && node
+                    .child_by_field_name("name")
+                    .is_some_and(|n| n.utf8_text(source).unwrap() == name)
+            {
                 return Some(node);
             }
             let mut cursor = node.walk();
@@ -251,16 +338,26 @@ mod tests {
             }
             None
         }
-        let fn_node = find(root, fn_name, source.as_bytes()).unwrap_or_else(|| panic!("no method named {fn_name} found"));
+        let fn_node = find(root, fn_name, source.as_bytes())
+            .unwrap_or_else(|| panic!("no method named {fn_name} found"));
         crate::lower::java::lower_function(source.as_bytes(), fn_node)
     }
 
     fn lower_kotlin(source: &str, fn_name: &str) -> Cfg<Stmt> {
-        let mut parser = autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
+        let mut parser =
+            autoreview_langsupport::parser_for(autoreview_langsupport::Language::Kotlin).unwrap();
         let tree = parser.parse(source, None).unwrap();
         let root = tree.root_node();
-        fn find<'a>(node: tree_sitter::Node<'a>, name: &str, source: &[u8]) -> Option<tree_sitter::Node<'a>> {
-            if node.kind() == "function_declaration" && node.child_by_field_name("name").is_some_and(|n| n.utf8_text(source).unwrap() == name) {
+        fn find<'a>(
+            node: tree_sitter::Node<'a>,
+            name: &str,
+            source: &[u8],
+        ) -> Option<tree_sitter::Node<'a>> {
+            if node.kind() == "function_declaration"
+                && node
+                    .child_by_field_name("name")
+                    .is_some_and(|n| n.utf8_text(source).unwrap() == name)
+            {
                 return Some(node);
             }
             let mut cursor = node.walk();
@@ -271,7 +368,8 @@ mod tests {
             }
             None
         }
-        let fn_node = find(root, fn_name, source.as_bytes()).unwrap_or_else(|| panic!("no function named {fn_name} found"));
+        let fn_node = find(root, fn_name, source.as_bytes())
+            .unwrap_or_else(|| panic!("no function named {fn_name} found"));
         crate::lower::kotlin::lower_function(source.as_bytes(), fn_node)
     }
 
@@ -297,13 +395,20 @@ mod tests {
     fn java_flags_the_interprocedural_case_a_risky_helper_dereferenced() {
         let src = "class C {\n    Object helper() {\n        Object e = null;\n        return e;\n    }\n    void f() {\n        Object e = helper();\n        e.toString();\n    }\n}\n";
         let helper_cfg = lower_java(src, "helper");
-        assert!(compute_summary(&helper_cfg), "helper's own summary should be risky");
+        assert!(
+            compute_summary(&helper_cfg),
+            "helper's own summary should be risky"
+        );
 
         let mut summaries = HashMap::new();
         summaries.insert("helper".to_string(), true);
         let f_cfg = lower_java(src, "f");
         let hits = check(&f_cfg, &summaries, &[]);
-        assert_eq!(hits.len(), 1, "got: {hits:#?} — same-function heuristic structurally couldn't see this");
+        assert_eq!(
+            hits.len(),
+            1,
+            "got: {hits:#?} — same-function heuristic structurally couldn't see this"
+        );
         assert_eq!(hits[0].var, "e");
     }
 
@@ -350,7 +455,10 @@ mod tests {
     fn kotlin_flags_the_interprocedural_case_a_risky_helper_dereferenced() {
         let src = "class C {\n    fun helper(): String? {\n        val e: String? = null\n        return e\n    }\n    fun f() {\n        val e = helper()\n        e.toString()\n    }\n}\n";
         let helper_cfg = lower_kotlin(src, "helper");
-        assert!(compute_summary(&helper_cfg), "helper's own summary should be risky");
+        assert!(
+            compute_summary(&helper_cfg),
+            "helper's own summary should be risky"
+        );
 
         let mut summaries = HashMap::new();
         summaries.insert("helper".to_string(), true);
@@ -368,11 +476,22 @@ mod tests {
         // tracked variable still must.
         let src = "class C {\n    fun f() {\n        val e: String? = null\n        e.toString()\n    }\n}\n";
         let cfg = lower_kotlin(src, "f");
-        assert!(check(&cfg, &HashMap::new(), &["toString"]).is_empty(), "toString must be excluded when passed in null_safe_methods");
-        assert_eq!(check(&cfg, &HashMap::new(), &[]).len(), 1, "toString must still be flagged when null_safe_methods is empty");
+        assert!(
+            check(&cfg, &HashMap::new(), &["toString"]).is_empty(),
+            "toString must be excluded when passed in null_safe_methods"
+        );
+        assert_eq!(
+            check(&cfg, &HashMap::new(), &[]).len(),
+            1,
+            "toString must still be flagged when null_safe_methods is empty"
+        );
 
         let src2 = "class C {\n    fun f() {\n        val e: String? = null\n        e.length()\n    }\n}\n";
         let cfg2 = lower_kotlin(src2, "f");
-        assert_eq!(check(&cfg2, &HashMap::new(), &["toString"]).len(), 1, "a different method name must not be excluded by an unrelated entry");
+        assert_eq!(
+            check(&cfg2, &HashMap::new(), &["toString"]).len(),
+            1,
+            "a different method name must not be excluded by an unrelated entry"
+        );
     }
 }

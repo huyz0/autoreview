@@ -1,0 +1,67 @@
+{
+  "detector_source": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "cli_sha256": "d72495be25821e5a62bd1624aa1da41d9abf469a2545012a2303aa11e7c2f5e6",
+  "cases": [
+    {
+      "case": "optional-off",
+      "fixture_commit": "c685cff715d36f5885cb354f3d6994d03a32f477",
+      "files": {
+        "Dockerfile": "db822b15cfee61563f7d1783e48e60ba741bfb05b87b7846a10aa556ac1b460f",
+        ".github/workflows/conditional.yaml": "1a0a9db9cc499326021d730270efbd03bc009fa0d502c9f3e2466e39c95cd816"
+      },
+      "exact_findings": [],
+      "linked_coverage_issues": []
+    },
+    {
+      "case": "optional-on",
+      "fixture_commit": "1aaf5d5d9e7cfa6067c8749ac1c6f641f62c3db6",
+      "files": {
+        "Dockerfile": "db822b15cfee61563f7d1783e48e60ba741bfb05b87b7846a10aa556ac1b460f",
+        ".github/workflows/conditional.yaml": "1a0a9db9cc499326021d730270efbd03bc009fa0d502c9f3e2466e39c95cd816"
+      },
+      "exact_findings": [
+        {
+          "id": "github-actions-mutable-reference",
+          "path": ".github/workflows/conditional.yaml",
+          "line": 8
+        },
+        {
+          "id": "github-actions-script-input",
+          "path": ".github/workflows/conditional.yaml",
+          "line": 9
+        },
+        {
+          "id": "github-actions-script-input",
+          "path": ".github/workflows/conditional.yaml",
+          "line": 12
+        },
+        {
+          "id": "dockerfile-base-image-without-digest",
+          "path": "Dockerfile",
+          "line": 1
+        }
+      ],
+      "linked_coverage_issues": []
+    },
+    {
+      "case": "complying",
+      "fixture_commit": "7cfcd0ff3f2cbd7da3186388214fe4e304cd0dd7",
+      "files": {
+        "Dockerfile": "e2c4374c5b8ea710bcb97ae8f2a34894a42d6fe512d7b7efff24de8126c844ee",
+        ".github/workflows/conditional.yaml": "15c626bd418604dd2cde521b73f20258eb3b14c6b2f417c4249b8aae3b6f6bec"
+      },
+      "exact_findings": [],
+      "linked_coverage_issues": []
+    },
+    {
+      "case": "unrelated",
+      "fixture_commit": "a467f1c599d907c169b483ad6303eb710b05a8bb",
+      "files": {
+        "Dockerfile": "bb57c7da220a8753d7bdabac0d3afdb6efa742e4c736c5bc93ab40dfd5e23b9b",
+        ".github/workflows/conditional.yaml": "79813b9183129bdd9095fd3f8b832b00378f045875cbc2ad6c988659e1debd1a"
+      },
+      "exact_findings": [],
+      "linked_coverage_issues": []
+    }
+  ]
+}

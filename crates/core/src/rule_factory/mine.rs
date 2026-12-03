@@ -69,9 +69,13 @@ struct Cluster {
 /// HistoryStore dependency) so the clustering algorithm is directly
 /// testable against literal fixtures.
 pub fn mine_candidates(findings: Vec<MinedFindingRow>) -> Vec<CandidateSeed> {
-    let mut by_category: std::collections::HashMap<String, Vec<MinedFindingRow>> = std::collections::HashMap::new();
+    let mut by_category: std::collections::HashMap<String, Vec<MinedFindingRow>> =
+        std::collections::HashMap::new();
     for finding in findings {
-        by_category.entry(finding.category.clone()).or_default().push(finding);
+        by_category
+            .entry(finding.category.clone())
+            .or_default()
+            .push(finding);
     }
 
     let mut seeds = Vec::new();
@@ -85,7 +89,10 @@ pub fn mine_candidates(findings: Vec<MinedFindingRow>) -> Vec<CandidateSeed> {
             });
             match existing {
                 Some(cluster) => cluster.members.push(finding),
-                None => clusters.push(Cluster { representative: finding.clone(), members: vec![finding] }),
+                None => clusters.push(Cluster {
+                    representative: finding.clone(),
+                    members: vec![finding],
+                }),
             }
         }
 
@@ -93,22 +100,35 @@ pub fn mine_candidates(findings: Vec<MinedFindingRow>) -> Vec<CandidateSeed> {
             if cluster.members.len() < MIN_CLUSTER_MEMBERS {
                 continue;
             }
-            let distinct_runs: HashSet<&str> = cluster.members.iter().map(|m| m.run_id.as_str()).collect();
+            let distinct_runs: HashSet<&str> =
+                cluster.members.iter().map(|m| m.run_id.as_str()).collect();
             if distinct_runs.len() < MIN_DISTINCT_RUNS {
                 continue;
             }
-            let cluster_id = cluster_id_for(&category, &cluster.representative.rule_id_or_aspect, &cluster.representative.title);
+            let cluster_id = cluster_id_for(
+                &category,
+                &cluster.representative.rule_id_or_aspect,
+                &cluster.representative.title,
+            );
             let representative_snippets = cluster
                 .members
                 .iter()
                 .take(MAX_REPRESENTATIVE_SNIPPETS)
-                .map(|m| RepresentativeSnippet { fingerprint: m.fingerprint.clone(), title: m.title.clone(), message: m.message.clone() })
+                .map(|m| RepresentativeSnippet {
+                    fingerprint: m.fingerprint.clone(),
+                    title: m.title.clone(),
+                    message: m.message.clone(),
+                })
                 .collect();
             seeds.push(CandidateSeed {
                 cluster_id,
                 category: category.clone(),
                 rule_id_or_aspect: cluster.representative.rule_id_or_aspect.clone(),
-                member_fingerprints: cluster.members.iter().map(|m| m.fingerprint.clone()).collect(),
+                member_fingerprints: cluster
+                    .members
+                    .iter()
+                    .map(|m| m.fingerprint.clone())
+                    .collect(),
                 distinct_run_count: distinct_runs.len(),
                 representative_snippets,
             });
@@ -121,7 +141,10 @@ pub fn mine_candidates(findings: Vec<MinedFindingRow>) -> Vec<CandidateSeed> {
 /// Writes a candidate seed to `.autoreview/rules/candidates/<clusterId>/seed.json`,
 /// per the plan's file layout. Idempotent — overwrites on re-mine, since the
 /// seed is a derived artifact, not something a human edits directly.
-pub fn write_seed_file(repo_root: &std::path::Path, seed: &CandidateSeed) -> anyhow::Result<std::path::PathBuf> {
+pub fn write_seed_file(
+    repo_root: &std::path::Path,
+    seed: &CandidateSeed,
+) -> anyhow::Result<std::path::PathBuf> {
     let dir = super::rule_store_directory(repo_root, &["candidates", &seed.cluster_id])?;
     let path = dir.join("seed.json");
     let json = serde_json::to_string_pretty(&SeedFile {
@@ -130,7 +153,15 @@ pub fn write_seed_file(repo_root: &std::path::Path, seed: &CandidateSeed) -> any
         rule_id_or_aspect: seed.rule_id_or_aspect.clone(),
         member_fingerprints: seed.member_fingerprints.clone(),
         distinct_run_count: seed.distinct_run_count,
-        representative_snippets: seed.representative_snippets.iter().map(|s| SeedSnippet { fingerprint: s.fingerprint.clone(), title: s.title.clone(), message: s.message.clone() }).collect(),
+        representative_snippets: seed
+            .representative_snippets
+            .iter()
+            .map(|s| SeedSnippet {
+                fingerprint: s.fingerprint.clone(),
+                title: s.title.clone(),
+                message: s.message.clone(),
+            })
+            .collect(),
     })?;
     let mut output = tempfile::NamedTempFile::new_in(&dir)?;
     std::io::Write::write_all(&mut output, json.as_bytes())?;
@@ -159,16 +190,47 @@ struct SeedSnippet {
 mod tests {
     use super::*;
 
-    fn row(fingerprint: &str, category: &str, title: &str, message: &str, run_id: &str) -> MinedFindingRow {
-        MinedFindingRow { fingerprint: fingerprint.to_string(), category: category.to_string(), rule_id_or_aspect: "correctness-specialist".to_string(), title: title.to_string(), message: message.to_string(), run_id: run_id.to_string() }
+    fn row(
+        fingerprint: &str,
+        category: &str,
+        title: &str,
+        message: &str,
+        run_id: &str,
+    ) -> MinedFindingRow {
+        MinedFindingRow {
+            fingerprint: fingerprint.to_string(),
+            category: category.to_string(),
+            rule_id_or_aspect: "correctness-specialist".to_string(),
+            title: title.to_string(),
+            message: message.to_string(),
+            run_id: run_id.to_string(),
+        }
     }
 
     #[test]
     fn clusters_similar_recurring_findings_across_distinct_runs() {
         let findings = vec![
-            row("a", "correctness", "Missing null check", "Parameter x is not null-checked before use", "run-1"),
-            row("b", "correctness", "Missing null check", "Parameter y is not null-checked before use", "run-2"),
-            row("c", "correctness", "Missing null-check", "Parameter z lacks a null check before use", "run-3"),
+            row(
+                "a",
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked before use",
+                "run-1",
+            ),
+            row(
+                "b",
+                "correctness",
+                "Missing null check",
+                "Parameter y is not null-checked before use",
+                "run-2",
+            ),
+            row(
+                "c",
+                "correctness",
+                "Missing null-check",
+                "Parameter z lacks a null check before use",
+                "run-3",
+            ),
         ];
         let seeds = mine_candidates(findings);
         assert_eq!(seeds.len(), 1, "got: {seeds:#?}");
@@ -180,8 +242,20 @@ mod tests {
     #[test]
     fn does_not_form_a_seed_below_the_minimum_member_count() {
         let findings = vec![
-            row("a", "correctness", "Missing null check", "Parameter x is not null-checked before use", "run-1"),
-            row("b", "correctness", "Missing null check", "Parameter y is not null-checked before use", "run-2"),
+            row(
+                "a",
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked before use",
+                "run-1",
+            ),
+            row(
+                "b",
+                "correctness",
+                "Missing null check",
+                "Parameter y is not null-checked before use",
+                "run-2",
+            ),
         ];
         assert!(mine_candidates(findings).is_empty());
     }
@@ -189,19 +263,58 @@ mod tests {
     #[test]
     fn does_not_form_a_seed_when_all_members_share_one_run() {
         let findings = vec![
-            row("a", "correctness", "Missing null check", "Parameter x is not null-checked before use", "run-1"),
-            row("b", "correctness", "Missing null check", "Parameter y is not null-checked before use", "run-1"),
-            row("c", "correctness", "Missing null check", "Parameter z is not null-checked before use", "run-1"),
+            row(
+                "a",
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked before use",
+                "run-1",
+            ),
+            row(
+                "b",
+                "correctness",
+                "Missing null check",
+                "Parameter y is not null-checked before use",
+                "run-1",
+            ),
+            row(
+                "c",
+                "correctness",
+                "Missing null check",
+                "Parameter z is not null-checked before use",
+                "run-1",
+            ),
         ];
-        assert!(mine_candidates(findings).is_empty(), "3 repeats in one run isn't recurring across time, just one big diff");
+        assert!(
+            mine_candidates(findings).is_empty(),
+            "3 repeats in one run isn't recurring across time, just one big diff"
+        );
     }
 
     #[test]
     fn does_not_cluster_lexically_dissimilar_findings_together() {
         let findings = vec![
-            row("a", "correctness", "Missing null check", "Parameter x is not null-checked before use", "run-1"),
-            row("b", "correctness", "SQL injection risk", "User input flows into a raw query string", "run-2"),
-            row("c", "correctness", "Hardcoded credential", "A password literal is assigned to a variable", "run-3"),
+            row(
+                "a",
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked before use",
+                "run-1",
+            ),
+            row(
+                "b",
+                "correctness",
+                "SQL injection risk",
+                "User input flows into a raw query string",
+                "run-2",
+            ),
+            row(
+                "c",
+                "correctness",
+                "Hardcoded credential",
+                "A password literal is assigned to a variable",
+                "run-3",
+            ),
         ];
         assert!(mine_candidates(findings).is_empty());
     }
@@ -209,9 +322,27 @@ mod tests {
     #[test]
     fn does_not_cluster_across_categories_even_with_similar_text() {
         let findings = vec![
-            row("a", "correctness", "Missing null check", "Parameter x is not null-checked before use", "run-1"),
-            row("b", "design", "Missing null check", "Parameter y is not null-checked before use", "run-2"),
-            row("c", "correctness", "Missing null check", "Parameter z is not null-checked before use", "run-3"),
+            row(
+                "a",
+                "correctness",
+                "Missing null check",
+                "Parameter x is not null-checked before use",
+                "run-1",
+            ),
+            row(
+                "b",
+                "design",
+                "Missing null check",
+                "Parameter y is not null-checked before use",
+                "run-2",
+            ),
+            row(
+                "c",
+                "correctness",
+                "Missing null check",
+                "Parameter z is not null-checked before use",
+                "run-3",
+            ),
         ];
         // Only 2 members land in "correctness" — below the minimum, so no seed forms.
         assert!(mine_candidates(findings).is_empty());
@@ -239,7 +370,11 @@ mod tests {
             rule_id_or_aspect: "correctness-specialist".to_string(),
             member_fingerprints: vec!["a".to_string(), "b".to_string()],
             distinct_run_count: 2,
-            representative_snippets: vec![RepresentativeSnippet { fingerprint: "a".to_string(), title: "t".to_string(), message: "m".to_string() }],
+            representative_snippets: vec![RepresentativeSnippet {
+                fingerprint: "a".to_string(),
+                title: "t".to_string(),
+                message: "m".to_string(),
+            }],
         };
         let path = write_seed_file(dir.path(), &seed).unwrap();
         assert!(path.exists());

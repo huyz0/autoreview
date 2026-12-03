@@ -1,0 +1,26 @@
+{
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source": "solidity/security/no-bidi-characters.sol",
+  "source_sha256": "79ea0f2a9dea9ef0799d702cba1676d2b9766275b8e0c3cd2d6d455d6c2a3cbc",
+  "cli_commit": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "cli_sha256": "d72495be25821e5a62bd1624aa1da41d9abf469a2545012a2303aa11e7c2f5e6",
+  "head": "18475d6defbb20588f7e66ef274eddeab5909d2c",
+  "status": 0,
+  "coverage": [],
+  "findings": {
+    "no-bidi-characters.sol": [
+      26,
+      26,
+      31,
+      33,
+      35,
+      37,
+      39,
+      41,
+      43,
+      45,
+      47
+    ],
+    "clean.sol": []
+  }
+}

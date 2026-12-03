@@ -22,20 +22,27 @@
 mod packs;
 mod review;
 
-pub use packs::{run_rules_packs, run_rules_packs_add, run_rules_packs_refresh, run_rules_packs_validate};
-pub use review::{run_rules_bench, run_rules_review, run_rules_rollback, run_rules_shadow_log};
 pub(super) use packs::validate_rule_file;
+pub use packs::{
+    run_rules_packs, run_rules_packs_add, run_rules_packs_refresh, run_rules_packs_validate,
+};
+pub use review::{run_rules_bench, run_rules_review, run_rules_rollback, run_rules_shadow_log};
 
 use autoreview_core::{
-    draft_candidate, find_similar_existing_rule, load_existing_rule_summaries, mine_candidates, mine_from_bitbucket_pr_comments, mine_from_llm_patterns, mine_from_pr_comments, resolve_bitbucket_repo_slug, write_seed_file,
-    CandidateSeed, CredentialStore, DraftOutcome, HistoryStore, BITBUCKET_SERVICE,
+    draft_candidate, find_similar_existing_rule, load_existing_rule_summaries, mine_candidates,
+    mine_from_bitbucket_pr_comments, mine_from_llm_patterns, mine_from_pr_comments,
+    resolve_bitbucket_repo_slug, write_seed_file, CandidateSeed, CredentialStore, DraftOutcome,
+    HistoryStore, BITBUCKET_SERVICE,
 };
 use autoreview_schema::AgentBackendKind;
 
 use super::backend::{backend_available, build_backend};
 use super::history::history_dir_for;
 
-pub(super) fn cheap_model_for(kind: AgentBackendKind, config: &autoreview_schema::AutoreviewConfig) -> &str {
+pub(super) fn cheap_model_for(
+    kind: AgentBackendKind,
+    config: &autoreview_schema::AutoreviewConfig,
+) -> &str {
     match kind {
         AgentBackendKind::LocalLlm => &config.agents.local_llm.model,
         AgentBackendKind::OpenAiCompatible => &config.agents.open_ai_compatible.model,
@@ -49,8 +56,13 @@ pub(super) fn cheap_model_for(kind: AgentBackendKind, config: &autoreview_schema
 /// run any more than it blocks a review. Shared by every mine source that
 /// needs the existing-rule set (the dedup gate) or, later, the taint/
 /// call-sequence rule loaders themselves.
-fn resolved_packs_for_mining(repo_root: &std::path::Path) -> Vec<autoreview_core::ResolvedRulePack> {
-    let configured = autoreview_core::load_rule_packs_config(&autoreview_core::rule_packs_config_path(repo_root)).unwrap_or_default();
+fn resolved_packs_for_mining(
+    repo_root: &std::path::Path,
+) -> Vec<autoreview_core::ResolvedRulePack> {
+    let configured = autoreview_core::load_rule_packs_config(
+        &autoreview_core::rule_packs_config_path(repo_root),
+    )
+    .unwrap_or_default();
     let cache_root = autoreview_core::default_rule_packs_cache_root();
     autoreview_core::resolve_rule_packs(repo_root, &cache_root, &configured)
         .into_iter()
@@ -71,13 +83,19 @@ fn resolved_packs_for_mining(repo_root: &std::path::Path) -> Vec<autoreview_core
 /// as the only backstop. Prints what got skipped and why rather than
 /// silently shrinking the seed list, matching this pipeline's existing
 /// "always say what happened" tone.
-fn filter_out_existing_rule_duplicates(repo_root: &std::path::Path, seeds: Vec<CandidateSeed>) -> Vec<CandidateSeed> {
+fn filter_out_existing_rule_duplicates(
+    repo_root: &std::path::Path,
+    seeds: Vec<CandidateSeed>,
+) -> Vec<CandidateSeed> {
     let existing = load_existing_rule_summaries(&resolved_packs_for_mining(repo_root));
     seeds
         .into_iter()
         .filter(|seed| match find_similar_existing_rule(seed, &existing) {
             Some(m) => {
-                println!("  {} skipped — matches existing rule '{}' (similarity {:.2})", seed.cluster_id, m.rule_id, m.similarity);
+                println!(
+                    "  {} skipped — matches existing rule '{}' (similarity {:.2})",
+                    seed.cluster_id, m.rule_id, m.similarity
+                );
                 false
             }
             None => true,
@@ -90,7 +108,11 @@ fn filter_out_existing_rule_duplicates(repo_root: &std::path::Path, seeds: Vec<C
 /// available), and prints progress. `repo_root`/`config` are threaded
 /// through rather than re-derived, since the comments-mining caller has
 /// already loaded `config` for its own opt-in check.
-fn draft_and_write_seeds(repo_root: &std::path::Path, config: &autoreview_schema::AutoreviewConfig, seeds: &[CandidateSeed]) -> anyhow::Result<()> {
+fn draft_and_write_seeds(
+    repo_root: &std::path::Path,
+    config: &autoreview_schema::AutoreviewConfig,
+    seeds: &[CandidateSeed],
+) -> anyhow::Result<()> {
     let backend_kind = config.agents.backend;
     let can_draft = backend_available(backend_kind, config);
     let backend = can_draft.then(|| build_backend(backend_kind, config));
@@ -107,7 +129,9 @@ fn draft_and_write_seeds(repo_root: &std::path::Path, config: &autoreview_schema
             seed.distinct_run_count,
             seed_path.display()
         );
-        let directory = seed_path.parent().expect("the seed is written inside a candidate directory");
+        let directory = seed_path
+            .parent()
+            .expect("the seed is written inside a candidate directory");
         let rule_path = directory.join("rule.yaml");
         if rule_path.symlink_metadata().is_ok() {
             println!("    [draft] kept existing rule at {}", rule_path.display());
@@ -115,16 +139,24 @@ fn draft_and_write_seeds(repo_root: &std::path::Path, config: &autoreview_schema
         }
 
         let Some(backend) = &backend else {
-            println!("    [draft] skipped — no agent backend available (needed to attempt a rule draft)");
+            println!(
+                "    [draft] skipped — no agent backend available (needed to attempt a rule draft)"
+            );
             continue;
         };
         let (outcome, _usage) = draft_candidate(backend.as_ref(), seed, &model, 2, repo_root);
         match outcome {
-            DraftOutcome::Drafted { rule_yaml, agreement_count } => {
+            DraftOutcome::Drafted {
+                rule_yaml,
+                agreement_count,
+            } => {
                 let mut draft = tempfile::NamedTempFile::new_in(directory)?;
                 std::io::Write::write_all(&mut draft, rule_yaml.as_bytes())?;
                 draft.persist_noclobber(&rule_path)?;
-                println!("    [draft] {agreement_count}/5 attempts agreed -> {}", rule_path.display());
+                println!(
+                    "    [draft] {agreement_count}/5 attempts agreed -> {}",
+                    rule_path.display()
+                );
             }
             DraftOutcome::Inexpressible { rationale } => {
                 println!("    [draft] inexpressible as a syntactic rule: {rationale}");
@@ -147,12 +179,16 @@ pub fn run_rules_mine(repo_root: &std::path::Path) -> anyhow::Result<()> {
 
     let seeds = mine_candidates(findings);
     if seeds.is_empty() {
-        println!("No recurring clusters found (need >= 3 similar findings spanning >= 2 distinct runs).");
+        println!(
+            "No recurring clusters found (need >= 3 similar findings spanning >= 2 distinct runs)."
+        );
         return Ok(());
     }
     let seeds = filter_out_existing_rule_duplicates(repo_root, seeds);
     if seeds.is_empty() {
-        println!("Every recurring cluster matched a rule that's already shipped — nothing new to draft.");
+        println!(
+            "Every recurring cluster matched a rule that's already shipped — nothing new to draft."
+        );
         return Ok(());
     }
 
@@ -173,8 +209,14 @@ pub fn run_rules_mine_comments(repo_root: &std::path::Path) -> anyhow::Result<()
         return Ok(());
     }
 
-    println!("Fetching the {} most recently merged PRs' review comments via `gh`...", config.mine_from_comments.lookback_prs);
-    let findings = mine_from_pr_comments(&config.mine_from_comments.gh_binary, config.mine_from_comments.lookback_prs)?;
+    println!(
+        "Fetching the {} most recently merged PRs' review comments via `gh`...",
+        config.mine_from_comments.lookback_prs
+    );
+    let findings = mine_from_pr_comments(
+        &config.mine_from_comments.gh_binary,
+        config.mine_from_comments.lookback_prs,
+    )?;
     if findings.is_empty() {
         println!("No substantive review comments found on recent merged PRs — nothing to mine.");
         return Ok(());
@@ -182,12 +224,16 @@ pub fn run_rules_mine_comments(repo_root: &std::path::Path) -> anyhow::Result<()
 
     let seeds = mine_candidates(findings);
     if seeds.is_empty() {
-        println!("No recurring clusters found (need >= 3 similar comments spanning >= 2 distinct PRs).");
+        println!(
+            "No recurring clusters found (need >= 3 similar comments spanning >= 2 distinct PRs)."
+        );
         return Ok(());
     }
     let seeds = filter_out_existing_rule_duplicates(repo_root, seeds);
     if seeds.is_empty() {
-        println!("Every recurring cluster matched a rule that's already shipped — nothing new to draft.");
+        println!(
+            "Every recurring cluster matched a rule that's already shipped — nothing new to draft."
+        );
         return Ok(());
     }
 
@@ -213,12 +259,16 @@ pub fn run_rules_mine_bugfix_commits(repo_root: &std::path::Path) -> anyhow::Res
 
     let seeds = mine_candidates(findings);
     if seeds.is_empty() {
-        println!("No recurring clusters found (need >= 3 similar fixes spanning >= 2 distinct commits).");
+        println!(
+            "No recurring clusters found (need >= 3 similar fixes spanning >= 2 distinct commits)."
+        );
         return Ok(());
     }
     let seeds = filter_out_existing_rule_duplicates(repo_root, seeds);
     if seeds.is_empty() {
-        println!("Every recurring cluster matched a rule that's already shipped — nothing new to draft.");
+        println!(
+            "Every recurring cluster matched a rule that's already shipped — nothing new to draft."
+        );
         return Ok(());
     }
 
@@ -245,7 +295,9 @@ pub fn run_rules_mine_suppressions(repo_root: &std::path::Path) -> anyhow::Resul
     }
     let seeds = filter_out_existing_rule_duplicates(repo_root, seeds);
     if seeds.is_empty() {
-        println!("Every recurring cluster matched a rule that's already shipped — nothing new to draft.");
+        println!(
+            "Every recurring cluster matched a rule that's already shipped — nothing new to draft."
+        );
         return Ok(());
     }
 
@@ -269,10 +321,14 @@ pub fn run_rules_mine_bitbucket_comments(repo_root: &std::path::Path) -> anyhow:
 
     let store = CredentialStore::open_default();
     let Some(email) = store.recall_account(BITBUCKET_SERVICE) else {
-        anyhow::bail!("no Bitbucket credential stored — run `autoreview auth login bitbucket` first");
+        anyhow::bail!(
+            "no Bitbucket credential stored — run `autoreview auth login bitbucket` first"
+        );
     };
     let Some(token) = store.load(BITBUCKET_SERVICE, &email)? else {
-        anyhow::bail!("no Bitbucket credential stored — run `autoreview auth login bitbucket` first");
+        anyhow::bail!(
+            "no Bitbucket credential stored — run `autoreview auth login bitbucket` first"
+        );
     };
 
     let (workspace, repo_slug) = match &config.mine_from_bitbucket_comments.workspace {
@@ -288,8 +344,18 @@ pub fn run_rules_mine_bitbucket_comments(repo_root: &std::path::Path) -> anyhow:
         },
     };
 
-    println!("Fetching the {} most recently merged PRs' review comments from {workspace}/{repo_slug}...", config.mine_from_bitbucket_comments.lookback_prs);
-    let findings = mine_from_bitbucket_pr_comments(&email, &token, &workspace, &repo_slug, config.mine_from_bitbucket_comments.lookback_prs, &config.mine_from_bitbucket_comments.curl_binary)?;
+    println!(
+        "Fetching the {} most recently merged PRs' review comments from {workspace}/{repo_slug}...",
+        config.mine_from_bitbucket_comments.lookback_prs
+    );
+    let findings = mine_from_bitbucket_pr_comments(
+        &email,
+        &token,
+        &workspace,
+        &repo_slug,
+        config.mine_from_bitbucket_comments.lookback_prs,
+        &config.mine_from_bitbucket_comments.curl_binary,
+    )?;
     if findings.is_empty() {
         println!("No substantive review comments found on recent merged PRs — nothing to mine.");
         return Ok(());
@@ -297,12 +363,16 @@ pub fn run_rules_mine_bitbucket_comments(repo_root: &std::path::Path) -> anyhow:
 
     let seeds = mine_candidates(findings);
     if seeds.is_empty() {
-        println!("No recurring clusters found (need >= 3 similar comments spanning >= 2 distinct PRs).");
+        println!(
+            "No recurring clusters found (need >= 3 similar comments spanning >= 2 distinct PRs)."
+        );
         return Ok(());
     }
     let seeds = filter_out_existing_rule_duplicates(repo_root, seeds);
     if seeds.is_empty() {
-        println!("Every recurring cluster matched a rule that's already shipped — nothing new to draft.");
+        println!(
+            "Every recurring cluster matched a rule that's already shipped — nothing new to draft."
+        );
         return Ok(());
     }
 
@@ -330,11 +400,17 @@ pub fn run_rules_mine_linter_config(repo_root: &std::path::Path) -> anyhow::Resu
         } else {
             println!("  Disabled in {}, but autoreview already covers it (a standing false-positive risk for this team):", report.tool);
             for m in &report.disabled_matches {
-                println!("    {} ~ {} (similarity {:.2})", m.linter_check, m.autoreview_rule_id, m.similarity);
+                println!(
+                    "    {} ~ {} (similarity {:.2})",
+                    m.linter_check, m.autoreview_rule_id, m.similarity
+                );
             }
         }
         if !report.uncovered_checks.is_empty() {
-            println!("  Enabled in {}, with no obvious autoreview equivalent (a possible coverage gap):", report.tool);
+            println!(
+                "  Enabled in {}, with no obvious autoreview equivalent (a possible coverage gap):",
+                report.tool
+            );
             for name in &report.uncovered_checks {
                 println!("    {name}");
             }
@@ -358,7 +434,11 @@ const CODE_MINE_MIN_CONSISTENCY: f64 = 0.9;
 /// sources feed (see the module's own doc comment for why: there's no
 /// natural `CandidateSeed` mapping for "one repo-wide consistency ratio").
 pub fn run_rules_mine_code(repo_root: &std::path::Path) -> anyhow::Result<()> {
-    let conventions = autoreview_core::mine_call_pair_conventions(repo_root, CODE_MINE_MIN_OCCURRENCES, CODE_MINE_MIN_CONSISTENCY);
+    let conventions = autoreview_core::mine_call_pair_conventions(
+        repo_root,
+        CODE_MINE_MIN_OCCURRENCES,
+        CODE_MINE_MIN_CONSISTENCY,
+    );
     if conventions.is_empty() {
         println!(
             "No call-pair conventions found meeting the >={CODE_MINE_MIN_OCCURRENCES} occurrences / >={:.0}% consistency bar.",

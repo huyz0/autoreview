@@ -1,0 +1,167 @@
+{
+  "detector_source_commit": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "integration_commit": "677c80d333059ca8e8cd33431f491f8e8cc9bda4",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "d72495be25821e5a62bd1624aa1da41d9abf469a2545012a2303aa11e7c2f5e6",
+  "cases": [
+    {
+      "case": "existing-s3-policy-off",
+      "fixture_commit": "e34a56cdd4050126e31f63ec85fb41657d03de66",
+      "terraformS3VersioningRequired": false,
+      "fixtures": {
+        "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf": "382524eac9a35953185f9c8b150595da56f740ab874c3f0fb076e0729b9dd8c5"
+      },
+      "terraform_findings": [
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 5
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 15
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 24
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 36
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 46
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 61
+        }
+      ],
+      "coverage": []
+    },
+    {
+      "case": "existing-s3-policy-on",
+      "fixture_commit": "42267232a88491aae9eba596146658a1a56efa6a",
+      "terraformS3VersioningRequired": true,
+      "fixtures": {
+        "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf": "382524eac9a35953185f9c8b150595da56f740ab874c3f0fb076e0729b9dd8c5"
+      },
+      "terraform_findings": [
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 5
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 15
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 24
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 36
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 46
+        },
+        {
+          "id": "terraform-aws-s3-bucket-declares-public-acl",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 61
+        },
+        {
+          "id": "terraform-aws-s3-bucket-versioning-not-enabled",
+          "file": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+          "line": 65
+        }
+      ],
+      "coverage": []
+    },
+    {
+      "case": "existing-s3-policy-compliant",
+      "fixture_commit": "1a246c5a6549bf04b090126369b715b24cbfd0a2",
+      "terraformS3VersioningRequired": true,
+      "fixtures": {
+        "bucket.tf": "04619b251d917ca76dddd6e2b5d4e64d869dc940a9b37f5599d09b09da0ac658"
+      },
+      "terraform_findings": [],
+      "coverage": []
+    },
+    {
+      "case": "gcs-versioning-unrelated-to-s3-policy",
+      "fixture_commit": "1b60ca25a3b010d981456ca1cc48f1d649bdb39b",
+      "terraformS3VersioningRequired": true,
+      "fixtures": {
+        "terraform/gcp/best-practice/gcp-storage-versioning-enabled.tf": "2f0b7b8d9b5f8982183eb8a8a3964f71fc80daf7e7ad80febfcca8273304ae84"
+      },
+      "terraform_findings": [],
+      "coverage": []
+    },
+    {
+      "case": "pinned-postgresql-literal-enum",
+      "fixture_commit": "d7b49833745c7c0be75955df739142ed4134e71b",
+      "terraformS3VersioningRequired": false,
+      "fixtures": {
+        "terraform/gcp/best-practice/gcp-postgresql-log-min-message.tf": "7015c69d569fb164a3748d5ddb4badd76217c98f42653ff5b95fc8785dc85446"
+      },
+      "terraform_findings": [],
+      "coverage": []
+    },
+    {
+      "case": "postgresql-typed-unresolved-and-unrelated",
+      "fixture_commit": "849bea09b1b99457386b50c34a4dfc6cb1987b9f",
+      "terraformS3VersioningRequired": false,
+      "fixtures": {
+        "db.tf": "253c8ba0b5d0cc9233277a77e5906ca403ddceb4de6931de18c8deeef1f94526"
+      },
+      "terraform_findings": [],
+      "coverage": []
+    },
+    {
+      "case": "pinned-cloud-run-binding-and-member",
+      "fixture_commit": "6028308c0917fa7510ef3238ac036cdbec02c37d",
+      "terraformS3VersioningRequired": false,
+      "fixtures": {
+        "terraform/gcp/security/gcp-run-private-service-iam-binding.tf": "7df6703810e272954efa6c913a6d124f65579ede946eeda0099f39b3777c6ce9",
+        "terraform/gcp/security/gcp-run-private-service-iam-member.tf": "0b8ecd0dc0310397d0450890adf52ff18dc97aa153a05310ec7215dcc04de0ed"
+      },
+      "terraform_findings": [],
+      "coverage": []
+    },
+    {
+      "case": "native-iam-positive-controls",
+      "fixture_commit": "4faec573e9ec1190d64f9ecd0d147ea1bafa2973",
+      "terraformS3VersioningRequired": false,
+      "fixtures": {
+        "iam.tf": "34a6920985a12a93bf31bd2b8cc77f8ebc9b6eececced36a2f502ac3e7143968"
+      },
+      "terraform_findings": [
+        {
+          "id": "terraform-gcp-resource-public-iam",
+          "file": "iam.tf",
+          "line": 4
+        },
+        {
+          "id": "terraform-gcp-storage-bucket-public-iam",
+          "file": "iam.tf",
+          "line": 9
+        }
+      ],
+      "coverage": []
+    }
+  ]
+}

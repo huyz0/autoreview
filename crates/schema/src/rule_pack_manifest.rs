@@ -84,7 +84,9 @@ mod tests {
         assert_eq!(file.packs.len(), 1);
         assert_eq!(file.packs[0].id, "acme-security");
         match &file.packs[0].source {
-            RulePackSourceConfig::Local { path } => assert_eq!(path, "../shared-rules/acme-security"),
+            RulePackSourceConfig::Local { path } => {
+                assert_eq!(path, "../shared-rules/acme-security")
+            }
             other => panic!("expected Local, got {other:?}"),
         }
     }
@@ -94,7 +96,11 @@ mod tests {
         let yaml = "packs:\n  - id: acme-perf\n    source:\n      kind: git\n      url: https://github.com/acme/perf-rules\n      ref: v1.2.0\n      subpath: rules/go\n";
         let file: RulePacksFile = serde_yaml::from_str(yaml).unwrap();
         match &file.packs[0].source {
-            RulePackSourceConfig::Git { url, r#ref, subpath } => {
+            RulePackSourceConfig::Git {
+                url,
+                r#ref,
+                subpath,
+            } => {
                 assert_eq!(url, "https://github.com/acme/perf-rules");
                 assert_eq!(r#ref.as_deref(), Some("v1.2.0"));
                 assert_eq!(subpath.as_deref(), Some("rules/go"));
@@ -133,7 +139,8 @@ mod tests {
 
     #[test]
     fn rule_pack_manifest_description_defaults_to_empty_when_absent() {
-        let manifest: RulePackManifest = serde_yaml::from_str("id: x\nversion: \"1.0.0\"\n").unwrap();
+        let manifest: RulePackManifest =
+            serde_yaml::from_str("id: x\nversion: \"1.0.0\"\n").unwrap();
         assert_eq!(manifest.description, "");
     }
 
@@ -141,8 +148,22 @@ mod tests {
     fn round_trips_through_serde_yaml() {
         let file = RulePacksFile {
             packs: vec![
-                RulePackConfig { id: "a".to_string(), source: RulePackSourceConfig::Local { path: "../a".to_string() }, trust: RulePackTrust::Full },
-                RulePackConfig { id: "b".to_string(), source: RulePackSourceConfig::Git { url: "https://example.com/b".to_string(), r#ref: Some("main".to_string()), subpath: None }, trust: RulePackTrust::Shadow },
+                RulePackConfig {
+                    id: "a".to_string(),
+                    source: RulePackSourceConfig::Local {
+                        path: "../a".to_string(),
+                    },
+                    trust: RulePackTrust::Full,
+                },
+                RulePackConfig {
+                    id: "b".to_string(),
+                    source: RulePackSourceConfig::Git {
+                        url: "https://example.com/b".to_string(),
+                        r#ref: Some("main".to_string()),
+                        subpath: None,
+                    },
+                    trust: RulePackTrust::Shadow,
+                },
             ],
         };
         let yaml = serde_yaml::to_string(&file).unwrap();

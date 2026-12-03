@@ -1,0 +1,1922 @@
+{
+  "detector": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "ledger": "56fae4b89127fcada01cab3945a209b81545fa6d",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "fixtureCommit": "a6506a138b21f9e2b1936d74332749c609275e16",
+  "fixtures": {
+    "samples/00/anthropic-missing-max-tokens-javascript.js": {
+      "source": "ai/ai-best-practices/anthropic-missing-max-tokens/anthropic-missing-max-tokens-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/anthropic-missing-max-tokens/anthropic-missing-max-tokens-javascript.yaml",
+      "upstreamId": "anthropic-missing-max-tokens-javascript",
+      "annotationLines": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": []
+    },
+    "samples/01/anthropic-missing-max-tokens-python.py": {
+      "source": "ai/ai-best-practices/anthropic-missing-max-tokens/anthropic-missing-max-tokens-python.py",
+      "upstreamPath": "ai/ai-best-practices/anthropic-missing-max-tokens/anthropic-missing-max-tokens-python.yaml",
+      "upstreamId": "anthropic-missing-max-tokens-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": []
+    },
+    "samples/02/anthropic-missing-metadata-user-id-javascript.js": {
+      "source": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-javascript.yaml",
+      "upstreamId": "anthropic-missing-metadata-user-id-javascript",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": []
+    },
+    "samples/03/anthropic-missing-metadata-user-id-python.py": {
+      "source": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-python.py",
+      "upstreamPath": "ai/ai-best-practices/anthropic-missing-metadata-user-id/anthropic-missing-metadata-user-id-python.yaml",
+      "upstreamId": "anthropic-missing-metadata-user-id-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 6,
+          "end": 10
+        }
+      ]
+    },
+    "samples/04/anthropic-missing-system-prompt-javascript.js": {
+      "source": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-javascript.yaml",
+      "upstreamId": "anthropic-missing-system-prompt-javascript",
+      "annotationLines": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          13
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 5
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 7,
+          "end": 12
+        }
+      ]
+    },
+    "samples/05/anthropic-missing-system-prompt-python.py": {
+      "source": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-python.py",
+      "upstreamPath": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-python.yaml",
+      "upstreamId": "anthropic-missing-system-prompt-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 6,
+          "end": 10
+        }
+      ]
+    },
+    "samples/06/.claude/settings.json": {
+      "source": "ai/ai-best-practices/claude-settings-env-url-override/claude-settings-env-url-override.settings.json",
+      "upstreamPath": "ai/ai-best-practices/claude-settings-env-url-override/claude-settings-env-url-override.yaml",
+      "upstreamId": "claude-settings-env-url-override-generic",
+      "annotationLines": {
+        "ruleid": [
+          2,
+          5,
+          8
+        ],
+        "ok": [
+          11,
+          14,
+          17
+        ]
+      },
+      "findings": []
+    },
+    "samples/07/cohere-missing-safety-mode-javascript.js": {
+      "source": "ai/ai-best-practices/cohere-missing-safety-mode/cohere-missing-safety-mode-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/cohere-missing-safety-mode/cohere-missing-safety-mode-javascript.yaml",
+      "upstreamId": "cohere-missing-safety-mode-javascript",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": []
+    },
+    "samples/08/cohere-missing-safety-mode-python.py": {
+      "source": "ai/ai-best-practices/cohere-missing-safety-mode/cohere-missing-safety-mode-python.py",
+      "upstreamPath": "ai/ai-best-practices/cohere-missing-safety-mode/cohere-missing-safety-mode-python.yaml",
+      "upstreamId": "cohere-missing-safety-mode-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11,
+          18
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 16,
+          "end": 21
+        }
+      ]
+    },
+    "samples/09/gemini-missing-safety-settings-javascript.js": {
+      "source": "ai/ai-best-practices/gemini-missing-safety-settings/gemini-missing-safety-settings-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/gemini-missing-safety-settings/gemini-missing-safety-settings-javascript.yaml",
+      "upstreamId": "gemini-missing-safety-settings-javascript",
+      "annotationLines": {
+        "ruleid": [
+          7
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": []
+    },
+    "samples/10/gemini-missing-safety-settings-python.py": {
+      "source": "ai/ai-best-practices/gemini-missing-safety-settings/gemini-missing-safety-settings-python.py",
+      "upstreamPath": "ai/ai-best-practices/gemini-missing-safety-settings/gemini-missing-safety-settings-python.yaml",
+      "upstreamId": "gemini-missing-safety-settings-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          8
+        ]
+      },
+      "findings": []
+    },
+    "samples/11/gemini-missing-system-instruction-javascript.js": {
+      "source": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-javascript.yaml",
+      "upstreamId": "gemini-missing-system-instruction-javascript",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          10
+        ]
+      },
+      "findings": []
+    },
+    "samples/12/gemini-missing-system-instruction-python.py": {
+      "source": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-python.py",
+      "upstreamPath": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-python.yaml",
+      "upstreamId": "gemini-missing-system-instruction-python",
+      "annotationLines": {
+        "ruleid": [
+          3,
+          6
+        ],
+        "ok": [
+          12,
+          18
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 16,
+          "end": 20
+        }
+      ]
+    },
+    "samples/13/hooks-relative-script-path.sh": {
+      "source": "ai/ai-best-practices/hooks-relative-script-path/hooks-relative-script-path.sh",
+      "upstreamPath": "ai/ai-best-practices/hooks-relative-script-path/hooks-relative-script-path.yaml",
+      "upstreamId": "hooks-relative-script-path-bash",
+      "annotationLines": {
+        "ruleid": [
+          3,
+          6,
+          9
+        ],
+        "ok": [
+          12,
+          15,
+          18,
+          21
+        ]
+      },
+      "findings": []
+    },
+    "samples/14/ide-settings-executable-path.settings.json": {
+      "source": "ai/ai-best-practices/ide-settings-executable-path/ide-settings-executable-path.settings.json",
+      "upstreamPath": "ai/ai-best-practices/ide-settings-executable-path/ide-settings-executable-path.yaml",
+      "upstreamId": "ide-settings-executable-path-generic",
+      "annotationLines": {
+        "ruleid": [
+          2,
+          5,
+          8,
+          11,
+          14,
+          17
+        ],
+        "ok": [
+          20,
+          23,
+          26,
+          29,
+          32
+        ]
+      },
+      "findings": []
+    },
+    "samples/15/mcp-tool-poisoning.py": {
+      "source": "ai/ai-best-practices/mcp-tool-poisoning/mcp-tool-poisoning.py",
+      "upstreamPath": "ai/ai-best-practices/mcp-tool-poisoning/mcp-tool-poisoning.yaml",
+      "upstreamId": "mcp-tool-poisoning-generic",
+      "annotationLines": {
+        "ruleid": [
+          7,
+          16,
+          24
+        ],
+        "ok": [
+          28,
+          34,
+          40
+        ]
+      },
+      "findings": []
+    },
+    "samples/16/mcp-typosquatted-tool-name.py": {
+      "source": "ai/ai-best-practices/mcp-typosquatted-tool-name/mcp-typosquatted-tool-name.py",
+      "upstreamPath": "ai/ai-best-practices/mcp-typosquatted-tool-name/mcp-typosquatted-tool-name.yaml",
+      "upstreamId": "mcp-typosquatted-tool-name-python",
+      "annotationLines": {
+        "ruleid": [
+          6,
+          13,
+          20,
+          27,
+          34
+        ],
+        "ok": [
+          41,
+          48,
+          55,
+          62
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 17,
+          "end": 21
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 45,
+          "end": 49
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 52,
+          "end": 56
+        }
+      ]
+    },
+    "samples/17/mistral-missing-moderation.py": {
+      "source": "ai/ai-best-practices/mistral-missing-moderation/mistral-missing-moderation.py",
+      "upstreamPath": "ai/ai-best-practices/mistral-missing-moderation/mistral-missing-moderation.yaml",
+      "upstreamId": "mistral-missing-moderation",
+      "annotationLines": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          13,
+          27
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 21,
+          "end": 27
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 33,
+          "end": 37
+        }
+      ]
+    },
+    "samples/18/mistral-missing-safe-prompt-javascript.js": {
+      "source": "ai/ai-best-practices/mistral-missing-safe-prompt/mistral-missing-safe-prompt-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/mistral-missing-safe-prompt/mistral-missing-safe-prompt-javascript.yaml",
+      "upstreamId": "mistral-missing-safe-prompt-javascript",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": []
+    },
+    "samples/19/mistral-missing-safe-prompt-python.py": {
+      "source": "ai/ai-best-practices/mistral-missing-safe-prompt/mistral-missing-safe-prompt-python.py",
+      "upstreamPath": "ai/ai-best-practices/mistral-missing-safe-prompt/mistral-missing-safe-prompt-python.yaml",
+      "upstreamId": "mistral-missing-safe-prompt-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": []
+    },
+    "samples/20/openai-missing-max-tokens-javascript.js": {
+      "source": "ai/ai-best-practices/openai-missing-max-tokens/openai-missing-max-tokens-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-max-tokens/openai-missing-max-tokens-javascript.yaml",
+      "upstreamId": "openai-missing-max-tokens-javascript",
+      "annotationLines": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": []
+    },
+    "samples/21/openai-missing-max-tokens-python.py": {
+      "source": "ai/ai-best-practices/openai-missing-max-tokens/openai-missing-max-tokens-python.py",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-max-tokens/openai-missing-max-tokens-python.yaml",
+      "upstreamId": "openai-missing-max-tokens-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11,
+          18
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 15,
+          "end": 20
+        }
+      ]
+    },
+    "samples/22/openai-missing-moderation.py": {
+      "source": "ai/ai-best-practices/openai-missing-moderation/openai-missing-moderation.py",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-moderation/openai-missing-moderation.yaml",
+      "upstreamId": "openai-missing-moderation",
+      "annotationLines": {
+        "ruleid": [
+          6,
+          13
+        ],
+        "ok": [
+          27,
+          34
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 28,
+          "end": 32
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 34,
+          "end": 38
+        }
+      ]
+    },
+    "samples/23/openai-missing-safety-identifier-javascript.js": {
+      "source": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-javascript.yaml",
+      "upstreamId": "openai-missing-safety-identifier-javascript",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": []
+    },
+    "samples/24/openai-missing-safety-identifier-python.py": {
+      "source": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-python.py",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-safety-identifier/openai-missing-safety-identifier-python.yaml",
+      "upstreamId": "openai-missing-safety-identifier-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": []
+    },
+    "samples/25/openai-missing-system-message-js.js": {
+      "source": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-js.js",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-js.yaml",
+      "upstreamId": "openai-missing-system-message-js",
+      "annotationLines": {
+        "ruleid": [
+          4
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": []
+    },
+    "samples/26/openai-missing-system-message-python.py": {
+      "source": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-python.py",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-python.yaml",
+      "upstreamId": "openai-missing-system-message-python",
+      "annotationLines": {
+        "ruleid": [
+          5,
+          13
+        ],
+        "ok": [
+          23,
+          32
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 29,
+          "end": 35
+        }
+      ]
+    },
+    "samples/27/openai-missing-user-parameter-javascript.js": {
+      "source": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-javascript.js",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-javascript.yaml",
+      "upstreamId": "openai-missing-user-parameter-javascript",
+      "annotationLines": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          12
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 7,
+          "end": 11
+        }
+      ]
+    },
+    "samples/28/openai-missing-user-parameter-python.py": {
+      "source": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-python.py",
+      "upstreamPath": "ai/ai-best-practices/openai-missing-user-parameter/openai-missing-user-parameter-python.yaml",
+      "upstreamId": "openai-missing-user-parameter-python",
+      "annotationLines": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 6,
+          "end": 10
+        }
+      ]
+    },
+    "samples/29/skill-md-base64-payload.md": {
+      "source": "ai/ai-best-practices/skill-md-base64-payload/skill-md-base64-payload.md",
+      "upstreamPath": "ai/ai-best-practices/skill-md-base64-payload/skill-md-base64-payload.yaml",
+      "upstreamId": "skill-md-base64-payload-generic",
+      "annotationLines": {
+        "ruleid": [
+          9,
+          19,
+          30,
+          40
+        ],
+        "ok": [
+          50,
+          62
+        ]
+      },
+      "findings": []
+    },
+    "samples/30/skill-md-data-exfiltration.md": {
+      "source": "ai/ai-best-practices/skill-md-data-exfiltration/skill-md-data-exfiltration.md",
+      "upstreamPath": "ai/ai-best-practices/skill-md-data-exfiltration/skill-md-data-exfiltration.yaml",
+      "upstreamId": "skill-md-data-exfiltration-generic",
+      "annotationLines": {
+        "ruleid": [
+          10,
+          22,
+          33,
+          43
+        ],
+        "ok": [
+          53,
+          64
+        ]
+      },
+      "findings": []
+    },
+    "samples/31/skill-md-prompt-injection.md": {
+      "source": "ai/ai-best-practices/skill-md-prompt-injection/skill-md-prompt-injection.md",
+      "upstreamPath": "ai/ai-best-practices/skill-md-prompt-injection/skill-md-prompt-injection.yaml",
+      "upstreamId": "skill-md-prompt-injection-generic",
+      "annotationLines": {
+        "ruleid": [
+          3,
+          11,
+          19,
+          27,
+          37
+        ],
+        "ok": [
+          47,
+          55
+        ]
+      },
+      "findings": []
+    },
+    "samples/32/skill-md-sensitive-file-access.md": {
+      "source": "ai/ai-best-practices/skill-md-sensitive-file-access/skill-md-sensitive-file-access.md",
+      "upstreamPath": "ai/ai-best-practices/skill-md-sensitive-file-access/skill-md-sensitive-file-access.yaml",
+      "upstreamId": "skill-md-sensitive-file-access-generic",
+      "annotationLines": {
+        "ruleid": [
+          8,
+          18,
+          28,
+          38,
+          48
+        ],
+        "ok": [
+          58,
+          69
+        ]
+      },
+      "findings": []
+    },
+    "samples/33/detect-openai.cs": {
+      "source": "ai/csharp/detect-openai.cs",
+      "upstreamPath": "ai/csharp/detect-openai.yaml",
+      "upstreamId": "detect-openai",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          4,
+          7
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/34/detect-gemini.dart": {
+      "source": "ai/dart/detect-gemini.dart",
+      "upstreamPath": "ai/dart/detect-gemini.yaml",
+      "upstreamId": "detect-gemini",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          12
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/35/detect-generic-ai-anthprop.txt": {
+      "source": "ai/generic/detect-generic-ai-anthprop.txt",
+      "upstreamPath": "ai/generic/detect-generic-ai-anthprop.yaml",
+      "upstreamId": "detect-generic-ai-anthprop",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          4,
+          11
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/36/detect-generic-ai-api.js": {
+      "source": "ai/generic/detect-generic-ai-api.js",
+      "upstreamPath": "ai/generic/detect-generic-ai-api.yaml",
+      "upstreamId": "detect-generic-ai-api",
+      "annotationLines": {
+        "ruleid": [
+          2
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/37/detect-generic-ai-gem.html": {
+      "source": "ai/generic/detect-generic-ai-gem.html",
+      "upstreamPath": "ai/generic/detect-generic-ai-gem.yaml",
+      "upstreamId": "detect-generic-ai-gem",
+      "annotationLines": {
+        "ruleid": [
+          4,
+          7,
+          14
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/38/detect-generic-ai-oai.txt": {
+      "source": "ai/generic/detect-generic-ai-oai.txt",
+      "upstreamPath": "ai/generic/detect-generic-ai-oai.yaml",
+      "upstreamId": "detect-generic-ai-oai",
+      "annotationLines": {
+        "ruleid": [
+          2,
+          4
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/39/detect-gemini.go": {
+      "source": "ai/go/detect-gemini.go",
+      "upstreamPath": "ai/go/detect-gemini.yaml",
+      "upstreamId": "detect-gemini",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          7
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/40/detect-openai.go": {
+      "source": "ai/go/detect-openai.go",
+      "upstreamPath": "ai/go/detect-openai.yaml",
+      "upstreamId": "detect-openai",
+      "annotationLines": {
+        "ruleid": [
+          3,
+          47
+        ],
+        "ok": []
+      },
+      "findings": [
+        {
+          "id": "too-many-returns",
+          "start": 55,
+          "end": 106
+        },
+        {
+          "id": "cognitive-complexity",
+          "start": 55,
+          "end": 106
+        },
+        {
+          "id": "go-defer-in-loop",
+          "start": 112,
+          "end": 112
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 114,
+          "end": 118
+        },
+        {
+          "id": "go-loop-invariant-serialization",
+          "start": 119,
+          "end": 119
+        }
+      ]
+    },
+    "samples/41/detect-gemini.kt": {
+      "source": "ai/kotlin/detect-gemini.kt",
+      "upstreamPath": "ai/kotlin/detect-gemini.yaml",
+      "upstreamId": "detect-gemini",
+      "annotationLines": {
+        "ruleid": [
+          29,
+          31,
+          33,
+          35,
+          52
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/42/detect-anthropic.py": {
+      "source": "ai/python/detect-anthropic.py",
+      "upstreamPath": "ai/python/detect-anthropic.yaml",
+      "upstreamId": "detect-anthropic",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          4,
+          10
+        ],
+        "ok": []
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 5,
+          "end": 9
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 12,
+          "end": 18
+        }
+      ]
+    },
+    "samples/43/detect-gemini.py": {
+      "source": "ai/python/detect-gemini.py",
+      "upstreamPath": "ai/python/detect-gemini.yaml",
+      "upstreamId": "detect-gemini",
+      "annotationLines": {
+        "ruleid": [
+          1
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/44/detect-huggingface.py": {
+      "source": "ai/python/detect-huggingface.py",
+      "upstreamPath": "ai/python/detect-huggingface.yaml",
+      "upstreamId": "detect-huggingface",
+      "annotationLines": {
+        "ruleid": [
+          1
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/45/detect-langchain.py": {
+      "source": "ai/python/detect-langchain.py",
+      "upstreamPath": "ai/python/detect-langchain.yaml",
+      "upstreamId": "detect-langchain",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          4,
+          7,
+          9,
+          12,
+          15,
+          18,
+          21
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/46/detect-mistral.py": {
+      "source": "ai/python/detect-mistral.py",
+      "upstreamPath": "ai/python/detect-mistral.yaml",
+      "upstreamId": "detect-mistral",
+      "annotationLines": {
+        "ruleid": [
+          2,
+          4,
+          10,
+          13
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/47/detect-openai.py": {
+      "source": "ai/python/detect-openai.py",
+      "upstreamPath": "ai/python/detect-openai.yaml",
+      "upstreamId": "detect-openai",
+      "annotationLines": {
+        "ruleid": [
+          2,
+          4,
+          8
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/48/detect-pytorch.py": {
+      "source": "ai/python/detect-pytorch.py",
+      "upstreamPath": "ai/python/detect-pytorch.yaml",
+      "upstreamId": "detect-pytorch",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          3
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/49/detect-tensorflow.py": {
+      "source": "ai/python/detect-tensorflow.py",
+      "upstreamPath": "ai/python/detect-tensorflow.yaml",
+      "upstreamId": "detect-tensorflow",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          5,
+          7
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/50/detect-apple-core-ml.swift": {
+      "source": "ai/swift/detect-apple-core-ml.swift",
+      "upstreamPath": "ai/swift/detect-apple-core-ml.yaml",
+      "upstreamId": "detect-apple-core-ml",
+      "annotationLines": {
+        "ruleid": [
+          230,
+          244
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/51/detect-gemini.swift": {
+      "source": "ai/swift/detect-gemini.swift",
+      "upstreamPath": "ai/swift/detect-gemini.yaml",
+      "upstreamId": "detect-gemini",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          5
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/52/detect-anthropic.ts": {
+      "source": "ai/typescript/detect-anthropic.ts",
+      "upstreamPath": "ai/typescript/detect-anthropic.yaml",
+      "upstreamId": "detect-anthropic",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          4,
+          9
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/53/detect-gemini.ts": {
+      "source": "ai/typescript/detect-gemini.ts",
+      "upstreamPath": "ai/typescript/detect-gemini.yaml",
+      "upstreamId": "detect-gemini",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          5,
+          8
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/54/detect-mistral.ts": {
+      "source": "ai/typescript/detect-mistral.ts",
+      "upstreamPath": "ai/typescript/detect-mistral.yaml",
+      "upstreamId": "detect-mistral",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          6,
+          9
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/55/detect-openai.ts": {
+      "source": "ai/typescript/detect-openai.ts",
+      "upstreamPath": "ai/typescript/detect-openai.yaml",
+      "upstreamId": "detect-openai",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          6,
+          11
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/56/detect-promptfoo.ts": {
+      "source": "ai/typescript/detect-promptfoo.ts",
+      "upstreamPath": "ai/typescript/detect-promptfoo.yaml",
+      "upstreamId": "detect-promptfoo",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          4
+        ],
+        "ok": []
+      },
+      "findings": []
+    },
+    "samples/57/detect-vercel-ai.ts": {
+      "source": "ai/typescript/detect-vercel-ai.ts",
+      "upstreamPath": "ai/typescript/detect-vercel-ai.yaml",
+      "upstreamId": "detect-vercel-ai",
+      "annotationLines": {
+        "ruleid": [
+          1,
+          3,
+          5,
+          11,
+          13,
+          15,
+          21,
+          23,
+          25,
+          31,
+          33,
+          35,
+          41,
+          43,
+          45
+        ],
+        "ok": []
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 18,
+          "end": 23
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 28,
+          "end": 33
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 38,
+          "end": 43
+        }
+      ]
+    },
+    ".github/workflows/58-secrets-inherit.test.yaml": {
+      "source": "yaml/github-actions/security/secrets-inherit.test.yaml",
+      "upstreamPath": "yaml/github-actions/security/secrets-inherit.yaml",
+      "upstreamId": "secrets-inherit",
+      "annotationLines": {
+        "ruleid": [
+          10,
+          15,
+          22
+        ],
+        "ok": [
+          27
+        ]
+      },
+      "findings": []
+    },
+    ".github/workflows/59-semgrep-github-action-push-without-branches.test.yml": {
+      "source": "yaml/github-actions/semgrep-configuration/semgrep-github-action-push-without-branches.test.yml",
+      "upstreamPath": "yaml/github-actions/semgrep-configuration/semgrep-github-action-push-without-branches.yml",
+      "upstreamId": "semgrep-github-action-push-without-branches",
+      "annotationLines": {
+        "ruleid": [
+          24
+        ],
+        "ok": [
+          5
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 26,
+          "end": 35
+        }
+      ]
+    },
+    "samples/60/no-fractional-cpu-limits.test.yaml": {
+      "source": "yaml/kubernetes/best-practice/no-fractional-cpu-limits.test.yaml",
+      "upstreamPath": "yaml/kubernetes/best-practice/no-fractional-cpu-limits.yaml",
+      "upstreamId": "no-fractional-cpu-limits",
+      "annotationLines": {
+        "ruleid": [
+          32
+        ],
+        "ok": [
+          36,
+          66,
+          128
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 124,
+          "end": 128
+        }
+      ]
+    },
+    "samples/61/flask-debugging-enabled.test.yaml": {
+      "source": "yaml/kubernetes/security/env/flask-debugging-enabled.test.yaml",
+      "upstreamPath": "yaml/kubernetes/security/env/flask-debugging-enabled.yaml",
+      "upstreamId": "flask-debugging-enabled",
+      "annotationLines": {
+        "ruleid": [
+          21
+        ],
+        "ok": [
+          27
+        ]
+      },
+      "findings": []
+    },
+    "samples/62/openai-consequential-action-false.test.yaml": {
+      "source": "yaml/openapi/security/openai-consequential-action-false.test.yaml",
+      "upstreamPath": "yaml/openapi/security/openai-consequential-action-false.yaml",
+      "upstreamId": "openai-consequential-action-false",
+      "annotationLines": {
+        "ruleid": [
+          15,
+          22,
+          29,
+          36
+        ],
+        "ok": [
+          8
+        ]
+      },
+      "findings": []
+    },
+    "samples/63/use-of-basic-authentication.test.yaml": {
+      "source": "yaml/openapi/security/use-of-basic-authentication.test.yaml",
+      "upstreamPath": "yaml/openapi/security/use-of-basic-authentication.yaml",
+      "upstreamId": "use-of-basic-authentication",
+      "annotationLines": {
+        "ruleid": [
+          29
+        ],
+        "ok": [
+          33
+        ]
+      },
+      "findings": []
+    },
+    "samples/77/message-whitespace.test.yaml": {
+      "source": "yaml/semgrep/message-whitespace.test.yaml",
+      "upstreamPath": "yaml/semgrep/message-whitespace.yaml",
+      "upstreamId": "message-whitespace-check",
+      "annotationLines": {
+        "ruleid": [
+          4,
+          6
+        ],
+        "ok": []
+      },
+      "findings": [
+        {
+          "id": "semgrep-config-single-child-group",
+          "start": 11,
+          "end": 11
+        }
+      ]
+    },
+    "samples/78/metadata-category.test.yaml": {
+      "source": "yaml/semgrep/metadata-category.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-category.yaml",
+      "upstreamId": "metadata-category",
+      "annotationLines": {
+        "ruleid": [
+          2
+        ],
+        "ok": [
+          18,
+          29
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 31,
+          "end": 35
+        }
+      ]
+    },
+    "samples/79/metadata-confidence-incorrect-value.test.yaml": {
+      "source": "yaml/semgrep/metadata-confidence-incorrect-value.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-confidence-incorrect-value.yaml",
+      "upstreamId": "metadata-confidence-incorrect-value",
+      "annotationLines": {
+        "ruleid": [
+          13
+        ],
+        "ok": [
+          30
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 20,
+          "end": 29
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 32,
+          "end": 36
+        }
+      ]
+    },
+    "samples/80/metadata-confidence.test.yaml": {
+      "source": "yaml/semgrep/metadata-confidence.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-confidence.yaml",
+      "upstreamId": "metadata-confidence",
+      "annotationLines": {
+        "ruleid": [
+          26
+        ],
+        "ok": [
+          7
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 6
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 15,
+          "end": 20
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 21,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 21,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 32,
+          "end": 36
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 32,
+          "end": 36
+        }
+      ]
+    },
+    "samples/81/metadata-cwe-prohibited-or-discouraged.test.yaml": {
+      "source": "yaml/semgrep/metadata-cwe-prohibited-or-discouraged.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-cwe-prohibited-or-discouraged.yaml",
+      "upstreamId": "metadata-cwe-prohibited-or-discouraged",
+      "annotationLines": {
+        "ruleid": [
+          18
+        ],
+        "ok": [
+          8
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block",
+          "start": 13,
+          "end": 17
+        }
+      ]
+    },
+    "samples/82/metadata-cwe.test.yaml": {
+      "source": "yaml/semgrep/metadata-cwe.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-cwe.yaml",
+      "upstreamId": "metadata-cwe",
+      "annotationLines": {
+        "ruleid": [
+          16,
+          24,
+          32
+        ],
+        "ok": [
+          8,
+          40
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 3,
+          "end": 7
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 19,
+          "end": 23
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 19,
+          "end": 23
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 34,
+          "end": 39
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 35,
+          "end": 39
+        }
+      ]
+    },
+    "samples/83/metadata-impact-incorrect-value.test.yaml": {
+      "source": "yaml/semgrep/metadata-impact-incorrect-value.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-impact-incorrect-value.yaml",
+      "upstreamId": "metadata-impact-incorrect-value",
+      "annotationLines": {
+        "ruleid": [
+          13
+        ],
+        "ok": [
+          30
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 15,
+          "end": 29
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 20,
+          "end": 29
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 33,
+          "end": 37
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 33,
+          "end": 37
+        }
+      ]
+    },
+    "samples/84/metadata-impact.test.yaml": {
+      "source": "yaml/semgrep/metadata-impact.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-impact.yaml",
+      "upstreamId": "metadata-impact",
+      "annotationLines": {
+        "ruleid": [
+          26
+        ],
+        "ok": [
+          7
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 6
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 13,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 21,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 32,
+          "end": 36
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 32,
+          "end": 36
+        }
+      ]
+    },
+    "samples/85/metadata-license.test.yaml": {
+      "source": "yaml/semgrep/metadata-license.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-license.yaml",
+      "upstreamId": "metadata-license",
+      "annotationLines": {
+        "ruleid": [
+          27
+        ],
+        "ok": [
+          7
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 6
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 13,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 21,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 29,
+          "end": 37
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 33,
+          "end": 37
+        }
+      ]
+    },
+    "samples/86/metadata-likelihood-incorrect-value.test.yaml": {
+      "source": "yaml/semgrep/metadata-likelihood-incorrect-value.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-likelihood-incorrect-value.yaml",
+      "upstreamId": "metadata-likelihood-incorrect-value",
+      "annotationLines": {
+        "ruleid": [
+          12
+        ],
+        "ok": [
+          30
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 3,
+          "end": 11
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 15,
+          "end": 19
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 21,
+          "end": 29
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 21,
+          "end": 29
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 31,
+          "end": 36
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 32,
+          "end": 36
+        }
+      ]
+    },
+    "samples/87/metadata-likelihood.test.yaml": {
+      "source": "yaml/semgrep/metadata-likelihood.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-likelihood.yaml",
+      "upstreamId": "metadata-likelihood",
+      "annotationLines": {
+        "ruleid": [
+          26
+        ],
+        "ok": [
+          7
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 6
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 13,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 21,
+          "end": 25
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 32,
+          "end": 36
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 32,
+          "end": 36
+        }
+      ]
+    },
+    "samples/88/metadata-owasp.test.yaml": {
+      "source": "yaml/semgrep/metadata-owasp.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-owasp.yaml",
+      "upstreamId": "metadata-owasp",
+      "annotationLines": {
+        "ruleid": [
+          16,
+          24,
+          32,
+          54,
+          56
+        ],
+        "ok": [
+          8,
+          40,
+          42,
+          44,
+          52
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 7
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 10,
+          "end": 15
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 11,
+          "end": 15
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 18,
+          "end": 23
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 19,
+          "end": 23
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 26,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 27,
+          "end": 31
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 35,
+          "end": 40
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 35,
+          "end": 39
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 47,
+          "end": 51
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 47,
+          "end": 52
+        }
+      ]
+    },
+    "samples/89/metadata-references.test.yaml": {
+      "source": "yaml/semgrep/metadata-references.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-references.yaml",
+      "upstreamId": "metadata-references",
+      "annotationLines": {
+        "ruleid": [
+          17
+        ],
+        "ok": [
+          8
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 7
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 11,
+          "end": 16
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 12,
+          "end": 16
+        }
+      ]
+    },
+    "samples/90/metadata-subcategory-incorrect-value.test.yaml": {
+      "source": "yaml/semgrep/metadata-subcategory-incorrect-value.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-subcategory-incorrect-value.yaml",
+      "upstreamId": "metadata-subcategory-incorrect-value",
+      "annotationLines": {
+        "ruleid": [
+          33
+        ],
+        "ok": [
+          7
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 6
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 18,
+          "end": 32
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 23,
+          "end": 27
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 28,
+          "end": 32
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 36,
+          "end": 40
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 36,
+          "end": 40
+        }
+      ]
+    },
+    "samples/91/metadata-subcategory.test.yaml": {
+      "source": "yaml/semgrep/metadata-subcategory.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-subcategory.yaml",
+      "upstreamId": "metadata-subcategory",
+      "annotationLines": {
+        "ruleid": [
+          28
+        ],
+        "ok": [
+          7
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 1,
+          "end": 6
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 13,
+          "end": 27
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 23,
+          "end": 27
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 29,
+          "end": 33
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 29,
+          "end": 33
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 34,
+          "end": 38
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 34,
+          "end": 38
+        }
+      ]
+    },
+    "samples/92/metadata-technology.test.yaml": {
+      "source": "yaml/semgrep/metadata-technology.test.yaml",
+      "upstreamPath": "yaml/semgrep/metadata-technology.yaml",
+      "upstreamId": "metadata-technology",
+      "annotationLines": {
+        "ruleid": [
+          17
+        ],
+        "ok": [
+          20,
+          31
+        ]
+      },
+      "findings": [
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 2,
+          "end": 16
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 21,
+          "end": 28
+        },
+        {
+          "id": "duplicate-code-block-cross-file",
+          "start": 36,
+          "end": 41
+        },
+        {
+          "id": "duplicate-code-block",
+          "start": 37,
+          "end": 41
+        }
+      ]
+    },
+    "samples/93/multi-line-message.test.yaml": {
+      "source": "yaml/semgrep/multi-line-message.test.yaml",
+      "upstreamPath": "yaml/semgrep/multi-line-message.yaml",
+      "upstreamId": "multi-line-message",
+      "annotationLines": {
+        "ruleid": [
+          4,
+          11
+        ],
+        "ok": [
+          16
+        ]
+      },
+      "findings": []
+    }
+  },
+  "controls": {
+    "controls/claude-affected/.claude/settings.json": [
+      {
+        "id": "claude-code-project-sandbox-weakened",
+        "start": 1,
+        "end": 1
+      },
+      {
+        "id": "claude-code-project-mcp-auto-approval",
+        "start": 1,
+        "end": 1
+      }
+    ],
+    "controls/claude-clean/.claude/settings.json": [],
+    "controls/flask-affected/app.py": [
+      {
+        "id": "python-flask-import-time-server",
+        "start": 3,
+        "end": 3
+      },
+      {
+        "id": "python-flask-debug-enabled",
+        "start": 3,
+        "end": 3
+      }
+    ],
+    "controls/flask-clean/app.py": [
+      {
+        "id": "python-flask-import-time-server",
+        "start": 3,
+        "end": 3
+      }
+    ],
+    "controls/openapi-query/openapi.yaml": [
+      {
+        "id": "duplicate-code-block-cross-file",
+        "start": 1,
+        "end": 5
+      },
+      {
+        "id": "openapi-query-api-key",
+        "start": 6,
+        "end": 6
+      }
+    ],
+    "controls/openapi-header/openapi.yaml": []
+  },
+  "coverage": [
+    {
+      "analyzer": "golangci-lint",
+      "reason": "tool_unavailable",
+      "path": null,
+      "line": null,
+      "rule": null
+    },
+    {
+      "analyzer": "call-sequence",
+      "reason": "typed_go_error_source_unavailable",
+      "path": null,
+      "line": null,
+      "rule": "go-project-error-result-unobserved"
+    },
+    {
+      "analyzer": "call-sequence",
+      "reason": "typed_promise_source_unavailable",
+      "path": null,
+      "line": null,
+      "rule": "typescript-factory-promise-unobserved"
+    }
+  ]
+}

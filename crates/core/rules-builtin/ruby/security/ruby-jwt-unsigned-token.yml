@@ -1,0 +1,43 @@
+id: ruby-jwt-unsigned-token
+language: Ruby
+category: security
+severity: warning
+message: This ruby-jwt call creates an unsigned token. Use a signing algorithm and key that the consumer can verify before relying on its claims.
+metadata:
+  cwe: [CWE-327]
+  confidence: HIGH
+  references:
+    - https://github.com/jwt/ruby-jwt
+rule:
+  all:
+    - any:
+        - pattern:
+            context: JWT.encode($PAYLOAD, $KEY, $ALGORITHM)
+            strictness: ast
+        - pattern:
+            context: JWT.encode($PAYLOAD, $KEY, $ALGORITHM, $$$OPTIONS)
+            strictness: ast
+        - pattern: JWT.encode $PAYLOAD, $KEY, $ALGORITHM
+        - pattern: JWT.encode $PAYLOAD, $KEY, $ALGORITHM, $$$OPTIONS
+        - pattern:
+            context: ::JWT.encode($PAYLOAD, $KEY, $ALGORITHM)
+            strictness: ast
+        - pattern:
+            context: ::JWT.encode($PAYLOAD, $KEY, $ALGORITHM, $$$OPTIONS)
+            strictness: ast
+        - pattern: ::JWT.encode $PAYLOAD, $KEY, $ALGORITHM
+        - pattern: ::JWT.encode $PAYLOAD, $KEY, $ALGORITHM, $$$OPTIONS
+    - inside:
+        kind: program
+        has:
+          kind: call
+          regex: '^require\s*(?:\(\s*)?[''"]jwt[''"]\s*\)?$'
+          stopBy: end
+        stopBy: end
+constraints:
+  ALGORITHM:
+    kind: string
+    regex: "^['\"]none['\"]$"
+note: >-
+  Configure a signing key for the issuer. Configure consumers to require the
+  expected algorithm and verify the signature before accepting token claims.

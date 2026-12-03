@@ -1,0 +1,68 @@
+id: csharp-los-formatter-construction
+language: CSharp
+category: security
+severity: warning
+message: This code creates a legacy LosFormatter that supports unrestricted polymorphic deserialization.
+metadata:
+  cwe: [CWE-502]
+  subcategory: [data.deserialization]
+  references:
+    - https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca2305
+note: >-
+  Migrate to a serializer that processes an explicit set of data types, such as
+  System.Text.Json or DataContractSerializer, as appropriate for the format.
+rule:
+  kind: object_creation_expression
+  all:
+  - has:
+      field: arguments
+      kind: argument_list
+      not:
+        has: {kind: argument}
+  - any:
+    - has:
+        field: type
+        kind: qualified_name
+        regex: '^global\s*::\s*System\s*\.\s*Web\s*\.\s*UI\s*\.\s*LosFormatter$'
+    - all:
+      - has:
+          field: type
+          kind: identifier
+          regex: '^LosFormatter$'
+      - any:
+        - inside:
+            stopBy: end
+            kind: compilation_unit
+            has:
+              kind: using_directive
+              regex: '^(?:global(?:\s|/\*[\s\S]*?\*/)+)?using(?:\s|/\*[\s\S]*?\*/)+(?:global\s*::\s*)?System\s*\.\s*Web\s*\.\s*UI\s*;$'
+        - inside:
+            stopBy: end
+            kind: namespace_declaration
+            has:
+              field: body
+              has:
+                kind: using_directive
+                regex: '^(?:global(?:\s|/\*[\s\S]*?\*/)+)?using(?:\s|/\*[\s\S]*?\*/)+(?:global\s*::\s*)?System\s*\.\s*Web\s*\.\s*UI\s*;$'
+      - not:
+          inside:
+            stopBy: end
+            kind: compilation_unit
+            has:
+              stopBy: end
+              any:
+              - kind: using_directive
+                has:
+                  field: name
+                  regex: '^@?LosFormatter$'
+              - any:
+                - kind: class_declaration
+                - kind: struct_declaration
+                - kind: interface_declaration
+                - kind: record_declaration
+                - kind: enum_declaration
+                - kind: delegate_declaration
+                - kind: type_parameter
+                has:
+                  field: name
+                  regex: '^@?LosFormatter$'

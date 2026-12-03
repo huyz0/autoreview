@@ -1,6 +1,6 @@
-pub(super) mod rule;
-mod report;
 mod packs;
+mod report;
+pub(super) mod rule;
 
 use report::{replay_report, Evidence, GateReport};
 
@@ -133,13 +133,21 @@ fn replay_side(
     packs: &[autoreview_core::ResolvedRulePack],
 ) -> anyhow::Result<SnapshotResult> {
     let entry = label.entry.as_deref().unwrap_or(&label.path);
-    ensure!(base.is_none() || entry == label.path,
-        "cross-file replay entries are not supported for revision-comparison rules");
+    ensure!(
+        base.is_none() || entry == label.path,
+        "cross-file replay entries are not supported for revision-comparison rules"
+    );
     for name in [label.path.as_str(), entry] {
         let path = Path::new(name);
-        ensure!(!name.is_empty() && !name.contains('\\')
-            && path.components().all(|part| matches!(part, Component::Normal(_))),
-            "expected a repository-relative path, got '{}'", name);
+        ensure!(
+            !name.is_empty()
+                && !name.contains('\\')
+                && path
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_))),
+            "expected a repository-relative path, got '{}'",
+            name
+        );
         rule.validate_custom_language(path, packs)?;
     }
     let commit = resolve_commit(repo, &label.commit)?;
@@ -169,11 +177,17 @@ fn replay_side(
     );
     let findings = match base {
         Some(base) => {
-            let facts = autoreview_core::collect_diff_facts(&repo.to_string_lossy(), base, &commit, None)?;
+            let facts =
+                autoreview_core::collect_diff_facts(&repo.to_string_lossy(), base, &commit, None)?;
             let changed: Vec<_> = facts.files.into_iter().map(|file| file.path).collect();
             super::revision::compare_java_nullability(repo, snapshot, base, &commit, &changed)?
         }
-        None => rule.tool.scan_with_packs(snapshot, &[entry.to_owned()], &BTreeSet::from([rule.id.clone()]), packs)?,
+        None => rule.tool.scan_with_packs(
+            snapshot,
+            &[entry.to_owned()],
+            &BTreeSet::from([rule.id.clone()]),
+            packs,
+        )?,
     };
     let lines = findings
         .into_iter()
@@ -188,7 +202,6 @@ fn replay_side(
         label.entry.clone(),
     ))
 }
-
 
 fn replay(repo: &Path, suite: &Suite, gate_only: bool) -> anyhow::Result<Vec<CaseResult>> {
     replay_with_cache(repo, suite, gate_only, &mut BTreeMap::new(), &[])
@@ -215,8 +228,11 @@ fn replay_with_cache(
         );
         if let Some(evidence) = &case.evidence {
             ensure!(
-                [&evidence.source, &evidence.license, &evidence.rationale].iter().all(|value| !value.trim().is_empty()),
-                "case '{}' has incomplete evidence", case.name
+                [&evidence.source, &evidence.license, &evidence.rationale]
+                    .iter()
+                    .all(|value| !value.trim().is_empty()),
+                "case '{}' has incomplete evidence",
+                case.name
             );
         }
         case.rule
@@ -225,13 +241,32 @@ fn replay_with_cache(
         let base = case.base.as_deref();
         ensure!(
             base.is_some() == case.rule.compares_revisions(),
-            "case '{}' must specify base only for a rule that compares revisions", case.name
+            "case '{}' must specify base only for a rule that compares revisions",
+            case.name
         );
-        let base = base.map(|reference| resolve_commit(repo, reference)).transpose()?;
-        let before = replay_side(repo, snapshots, &case.rule, &case.before, base.as_deref(), gate_only, packs)
-            .with_context(|| format!("case '{}' before", case.name))?;
-        let after = replay_side(repo, snapshots, &case.rule, &case.after, base.as_deref(), gate_only, packs)
-            .with_context(|| format!("case '{}' after", case.name))?;
+        let base = base
+            .map(|reference| resolve_commit(repo, reference))
+            .transpose()?;
+        let before = replay_side(
+            repo,
+            snapshots,
+            &case.rule,
+            &case.before,
+            base.as_deref(),
+            gate_only,
+            packs,
+        )
+        .with_context(|| format!("case '{}' before", case.name))?;
+        let after = replay_side(
+            repo,
+            snapshots,
+            &case.rule,
+            &case.after,
+            base.as_deref(),
+            gate_only,
+            packs,
+        )
+        .with_context(|| format!("case '{}' after", case.name))?;
         ensure!(
             before.commit != after.commit,
             "case '{}' must compare different commits",
@@ -310,17 +345,17 @@ fn scores(cases: &[CaseResult]) -> Vec<RuleScore> {
         .collect()
 }
 
-
 pub(crate) fn run_replay(repo: &Path, suite: &Path) -> anyhow::Result<()> {
     let suite: Suite = serde_yaml::from_slice(&std::fs::read(repo.join(suite))?)?;
     let frozen = packs::freeze_custom_rules(repo, &suite)?;
     let report = replay_report(repo, &suite, &frozen)?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     ensure!(
-        report.failures.is_empty() && report
-            .rules
-            .iter()
-            .all(|entry| entry.score.false_negatives == 0 && entry.score.false_positives == 0),
+        report.failures.is_empty()
+            && report
+                .rules
+                .iter()
+                .all(|entry| entry.score.false_negatives == 0 && entry.score.false_positives == 0),
         "rule replay did not match the expected findings"
     );
     Ok(())
@@ -328,10 +363,14 @@ pub(crate) fn run_replay(repo: &Path, suite: &Path) -> anyhow::Result<()> {
 
 fn validate_gate_rule(rule: &Rule) -> anyhow::Result<Vec<Language>> {
     if rule.tool == Tool::AutoreviewRust {
-        let definition = autoreview_core::rust_review_rule(&rule.id)
-            .with_context(|| format!("gate rule '{}' is not a built-in Rust review rule", rule.id))?;
-        ensure!(!definition.semantic && matches!(definition.category, "correctness" | "security"),
-            "gate rule '{}' must be a non-heuristic built-in correctness or security rule", rule.id);
+        let definition = autoreview_core::rust_review_rule(&rule.id).with_context(|| {
+            format!("gate rule '{}' is not a built-in Rust review rule", rule.id)
+        })?;
+        ensure!(
+            !definition.semantic && matches!(definition.category, "correctness" | "security"),
+            "gate rule '{}' must be a non-heuristic built-in correctness or security rule",
+            rule.id
+        );
         return Ok(vec![Language::Rust]);
     }
     let definition = autoreview_core::find_rule_definition(&rule.id, &[])
@@ -348,19 +387,19 @@ fn validate_gate_rule(rule: &Rule) -> anyhow::Result<Vec<Language>> {
         language: String,
     }
     let language: RuleLanguage = serde_yaml::from_str(&definition.yaml)?;
-    match language.language.as_str() {
-        "Go" => Ok(vec![Language::Go]),
-        "Java" => Ok(vec![Language::Java]),
-        "Kotlin" => Ok(vec![Language::Kotlin]),
-        "TypeScript" => Ok(vec![Language::TypeScript, Language::Tsx]),
-        "Tsx" => Ok(vec![Language::Tsx]),
-        "JavaScript" => Ok(vec![Language::JavaScript]),
-        "Rust" => Ok(vec![Language::Rust]),
-        _ => anyhow::bail!("gate rule '{}' has an unsupported language", rule.id),
+    match Language::from_rule_name(&language.language) {
+        Some(Language::TypeScript) => Ok(vec![Language::TypeScript, Language::Tsx]),
+        Some(language) => Ok(vec![language]),
+        None => anyhow::bail!("gate rule '{}' has an unsupported language", rule.id),
     }
 }
 
-fn gate_paths(snapshot: &Path, root: &Path, files: &[autoreview_core::FileChange], languages: &[Language]) -> anyhow::Result<Vec<String>> {
+fn gate_paths(
+    snapshot: &Path,
+    root: &Path,
+    files: &[autoreview_core::FileChange],
+    languages: &[Language],
+) -> anyhow::Result<Vec<String>> {
     let mut paths = Vec::new();
     for file in files {
         let relative = Path::new(&file.path);
@@ -444,15 +483,24 @@ pub(crate) fn run_gate(repo: &Path, base: &str, head: &str) -> anyhow::Result<()
             continue;
         }
         findings.extend(
-            tool.scan(snapshot.path(), &paths, &suite.gate.iter().filter(|rule| rule.tool == tool).map(|rule| rule.id.clone()).collect())?
-                .into_iter()
-                .filter(|finding| {
-                    lines.contains_finding(finding)
-                        && suite
-                            .gate
-                            .iter()
-                            .any(|rule| rule.tool == tool && rule.matches(finding))
-                }),
+            tool.scan(
+                snapshot.path(),
+                &paths,
+                &suite
+                    .gate
+                    .iter()
+                    .filter(|rule| rule.tool == tool)
+                    .map(|rule| rule.id.clone())
+                    .collect(),
+            )?
+            .into_iter()
+            .filter(|finding| {
+                lines.contains_finding(finding)
+                    && suite
+                        .gate
+                        .iter()
+                        .any(|rule| rule.tool == tool && rule.matches(finding))
+            }),
         );
     }
     findings.sort_by(|left, right| {

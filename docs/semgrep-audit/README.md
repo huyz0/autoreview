@@ -1,0 +1,306 @@
+# Pinned Semgrep audit
+
+[decisions.tsv](decisions.tsv) tracks definitions from
+[semgrep/semgrep-rules at a5ad1714](https://github.com/semgrep/semgrep-rules/tree/a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2).
+The key is the upstream path and rule ID. The inventory includes 2,152 detector
+definitions and the starter example in `template.yaml`. It excludes 78 embedded
+rule examples from upstream `*.test.yaml` inputs and their fixed counterparts.
+Those examples remain fixtures for the actual rules.
+
+The recovered Cloud base is `5fdd60364411c60c0314feb3ed71256f91ecdbae`.
+Historical local totals were 2,153 classified definitions, 441 native gaps and
+14 pending typed replays. The local ledger and fixture receipts were unavailable.
+A pending row in this ledger means its decision still needs to be recovered or
+verified in Cloud. Historical totals cannot identify individual rows.
+
+`covered` records verified coverage in the stated scope.
+`partial` records verified coverage with a material semantic difference.
+`gap` means the proposed native rule is absent or misses the relevant case.
+`out-of-scope` records a decision and the reason. A catalog hit alone is not a
+coverage verdict. Cite the pinned fixture and controls, runnable native test or
+replay, and meaningful differences when confirming a row.
+
+## First checkpoint
+
+Detector source verified at `f85240c811466d8c019bb1d4cc2127c3e3ae2086`.
+Four new native rules passed focused tests and exact-ID static replay. The
+test-built CLI SHA-256 was
+`86153a7015a5ea41a3abef406a96758f6843dfa0dccb6e2f2cf589ab86706081`.
+Run `python3 docs/semgrep-audit/replay-handoff.py <test-built-cli> <pinned-semgrep-checkout>`
+to regenerate the pinned fixtures and compare each native result by ID, path
+and line. The helper accepts `AUTOREVIEW_FIXTURE_RULE_IDS` for the four handoff
+IDs. The repository's built-in fixture selector applies to pattern and taint
+suites.
+
+Full workspace conformance passed with `cargo test --workspace --locked --offline`,
+four test threads, and the configured Go, ast-grep and TypeScript test tools.
+The offline run skipped three explicitly live API tests
+`mines_real_pr_comments_from_a_real_public_bitbucket_repository`,
+`a_bad_client_id_is_clearly_rejected_by_the_real_github_api`, and
+`a_bad_token_is_clearly_rejected_by_the_real_bitbucket_api`. The existing
+ignored historical promise replay remained ignored. The initial run needed a
+writable cache, and the following run hit an HTTP 403 from the live Bitbucket
+test. No standalone AutoReview build, live model review or Semgrep engine run
+was used. Pinned fixture annotations supplied upstream expectations.
+
+uv's published documentation and the installed uv 0.13.9 independently
+reject the fixture's month and year units. The native detector follows the
+fixed-duration semantics. [uv dependency cooldowns](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)
+
+## Second checkpoint
+
+Detector source verified at `92f80d67cf175795545c1ff46390b795c73b774f`.
+The shared JSON reader preserves MCP credential redaction and supports strict
+JSON for Claude Code project settings. Three focused CLI tests passed, including
+changed-lines behavior when a multiline value or a sandbox enabling flag changes.
+Exact native replay found blanket MCP approval at upstream line 3 and the weaker
+nested sandbox at upstream line 12 after each value was placed in its documented
+scope. Raw commented files, duplicate overrides and flattened keys stayed
+clean. The four first-checkpoint rule replays passed again.
+
+Run `python3 docs/semgrep-audit/replay-claude-settings.py <test-built-cli> <pinned-semgrep-checkout>`
+to regenerate the recorded fixture cases. Project `permissions.defaultMode`
+bypass is ignored from Claude Code 2.1.257. Shared-project MCP approval is
+subject to workspace trust, and managed settings can impose stronger sandbox
+settings. [Claude Code settings](https://code.claude.com/docs/en/settings) · [Settings reference](https://code.claude.com/docs/en/settings-reference)
+
+The full offline workspace suite passed with the same three live API exclusions
+and existing ignored historical test. The test-built CLI SHA-256 was
+`ade6996049e06713d963992565bd26e8818620c6403f891c89ba94d9c37f803a`.
+The ledger adds 226 decisions across AI best practices, package managers,
+WordPress, Semgrep authoring, and Rails. Most replay observations for existing
+rules are attributed to the published base `5fdd603`. No Semgrep engine or live
+model review was used.
+
+## Third checkpoint
+
+Detector source verified at `794162c2910c83228aa867e1f1a7e5e1282801b4`.
+The Semgrep authoring analyzer checks recognizable declarations before attempting
+formula analysis. The pinned blank message at line 14 and fused pattern-list
+separator at line 11 reported their exact native IDs. The valid sibling and both
+repaired fixtures stayed quiet. The first two checkpoints' six exact-ID rule
+replays also passed. Use
+`python3 docs/semgrep-audit/replay-semgrep-declarations.py <test-built-cli> <pinned-semgrep-checkout>`
+for the two declaration rules.
+
+Full offline conformance passed with 2,107 successful tests and the same
+exclusions as the preceding checkpoint. The test-built CLI SHA-256 was
+`64f7043aeff475e677a15d9c705ac303cef63affc6c59b97d2e0a5f901b02828`.
+The ledger records 172 further decisions across Dockerfiles, NGINX, PHP language
+rules, Ruby language and JWT rules, and Express. It also updates the two
+previous authoring gaps. Baseline fixture code was analyzed statically and
+upstream marker expectations came from the pin.
+
+## Fourth checkpoint
+
+Detector source verified at `cfd2c15fb4189e914170daffc3e4b038040ffb51`.
+PHP request provenance now uses the shared taint engine. The exact native
+fixture ID `php-request-to-html-output` passed, and both pinned output rules
+matched eight of nine labelled positives. Ten labelled clean markers per
+fixture produced no exact native findings. The receipt in checkpoint
+`2989240` records unsupported operations separately from clean results.
+One illustrative
+comment in each upstream file was replaced, preserving executable fixture
+source and line numbers. No PHP was executed. The full offline workspace suite
+passed with the same live API exclusions and existing ignored historical test.
+
+The ledger adds 338 decisions across C#, JavaScript browser and language
+security, Kubernetes, and generic credential signatures. The opt-in
+`artifactChecks.gitleaks` review used Gitleaks 8.30.1 and its stock local
+signatures. For the 175 upstream Gitleaks definitions, AutoReview reported
+239 of 249 labelled positives and the matching named signature confirmed
+232 of those. Eleven definitions lacked a labelled positive. For the 50
+other generic credential definitions, isolated replay matched 45 of 115
+labelled positives and three of 74 labelled clean cases. The inventories
+record off-by-default behavior, differing matcher and allowlist semantics,
+and upstream-clean hits. Excerpts were checked for redacted shapes, and
+unrelated static analysis coverage limits did not affect the Gitleaks scan.
+
+`replay-gitleaks.py` reproduces the 175-definition replay using a verified
+AutoReview CLI, the pinned checkout, a Gitleaks 8.30.1 executable with the
+release's `default.toml` beside it, and a scratch output directory. All
+credential scanning was local. No validity checks contacted providers.
+
+## Fifth checkpoint
+
+Detector source verified at `3fa2ccca64d5e9bb27b06b3e86eeb0a5efd47d7c`.
+The Dockerfile credential classifier now recognizes all eight pinned positives,
+including the two previously missed key names. The shared successful-layer
+cache analysis now recognizes explicit Zypper metadata refresh and repository-wide
+cleanup. The ordinary pinned install-only file stayed quiet because package
+retention and implicit refresh depend on repository configuration. The replay
+records a focused metadata positive and clean controls for cleanup and mounts.
+[Zypper clean reference](https://manpages.opensuse.org/Tumbleweed/zypper/zypper.8.en.html#clean)
+
+Full offline workspace conformance passed with 2,110 tests and the same
+exclusions. The combined CLI SHA-256 was
+`7f3e6d6fd7e8e407ac3ee92d4c1e2f943f4297ca4f7aeb6816546ddea17ea0ce`.
+Exact static replay covered both Dockerfile IDs and the previous PHP output
+rule. The ledger adds 194 decisions across Go language rules, AWS Terraform,
+GitHub Actions, Docker Compose, OpenAPI, Argo, and GitLab.
+
+## Sixth checkpoint
+
+Detector source verified at `35a536142a3f2142c31c8f83102a2d3f90ebd998`.
+Two shared typed Terraform checks cover three pinned AWS definitions.
+The [AWS replay receipt](aws-recovery-receipt.json) records the two CloudWatch
+omission fixtures, DynamoDB omission and explicit false, repaired controls, and
+Terraform JSON cases. CloudWatch DELIVERY class and unresolved resource settings
+stayed quiet. Full offline workspace conformance and exact static replay
+passed with the previously recorded live API exclusions and historical ignore.
+The first focused run exposed a JSON anchor on the resource type. The verified
+build anchors each omission to the individual resource name.
+
+The ledger adds 390 decisions across GCP Terraform, PHP frameworks, Go
+frameworks, Bash, Rust, Java language and Spring rules, Flask, and Django.
+Django scope adaptations demonstrate bound framework request and template
+provenance. They are identified separately from byte-exact upstream samples.
+
+## Seventh checkpoint
+
+Detector source verified at `1395d33f8ff9b0f89ee9ef9de2638a04409be179`.
+Shared PHP lowering now preserves request taint through the input argument of
+the built-in `trim`, `ltrim`, and `rtrim` functions. An optional character mask
+does not propagate to the result. Shadowed functions remain opaque.
+The updated [PHP replay receipt](php-output-receipt.json) shows nine of nine
+pinned positives for each rule and zero findings on the ten annotated clean
+lines in each fixture. Three opaque filtering and escaping paths still report
+incomplete coverage.
+
+Full offline conformance passed with 2,113 tests and the previously recorded
+live API exclusions and historical ignore. The exact native PHP rule ID was
+also replayed using the test-built taint conformance executable. The CLI
+SHA-256 was
+`a473efb443a28f8aed3c7b21e622822c5ebec58aafefb7d87e09410ce9f1a7f8`.
+
+The ledger adds 557 decisions spanning Terraform Azure and language,
+generic rules, seven other language families, cross-language transport,
+Java integrations, Kotlin, and Python language rules. The ledger now contains
+1,881 detector decisions and 271 pending definitions. Fixture evidence
+distinguishes upstream files, native controls, and scope adaptations. The
+existing bidi check produced all six pinned findings but its ID was absent
+from the catalog at this checkpoint.
+
+## Eighth checkpoint
+
+Detector source verified at `e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6`. Shared Python CORS logic now recognizes
+literal wildcard origins passed to bound FastAPI and Starlette middleware.
+The byte-identical pinned FastAPI file reported both positive origins and
+left its two trusted-origin controls quiet. A separate Starlette control
+reports the tuple wildcard and leaves explicit origins, unresolved values
+and mutated lists quiet. The native bidi catalog entry resolves through
+both `rules list` and `rules describe`, and its detection still reports all
+six pinned occurrences. The first combined check found that the bidi catalog
+entry needed language and CWE metadata. Both are present in the verified
+definition. Reproduce these results with
+[replay-cors-and-bidi.py](replay-cors-and-bidi.py) and see the
+[exact receipt](cors-and-bidi-receipt.json).
+
+The last 271 decisions cover C, HTML, AWS JSON, Ruby Lambda, JavaScript,
+TypeScript, AI inventory, and Python framework rules. The
+[replay receipts](replay-evidence) distinguish pinned files, scope
+adaptations, typed conformance, unrelated findings, and coverage issues.
+They include 23 SAM registrations for the unchanged Python Lambda fixtures.
+Registration yielded 22 exact native findings and four unsupported Python
+flow notices. Raw TypeScript fixtures recorded unresolved sibling imports,
+a JSX syntax error, and typed Promise provenance unavailable in their
+isolated fixture tree. Existing scoped typed controls were run independently.
+Fixture code was inspected statically.
+
+The final ledger contains 327 covered, 772 partial, 631 gaps, and 422 out of
+scope, with zero pending detector definitions. The starter template has its
+own row. Reconcile the ledger directly with the pinned Git objects using
+`python3 docs/semgrep-audit/verify-ledger.py <pinned-semgrep-checkout> --complete`
+with PyYAML installed.
+
+Full offline conformance passed with 2,114 tests and the same three live
+API exclusions and existing ignored historical Promise check. The test-built
+CLI reran exact replays for the handoff, Claude settings, Semgrep declarations,
+Dockerfile, PHP output, AWS retention and recovery, and the final CORS and
+bidi changes. The handoff replay uses an isolated writable cache. No standalone
+build, live model review, or execution of upstream fixtures was used.
+
+## Conditional reevaluation
+
+The [conditional ledger](conditional-decisions.tsv) records how each pinned
+definition applies and activates independently of the current native match.
+The first tranche revisits all 422 prior exclusions from `677c80d`.
+Work continues across the other 1,730 definitions. The original assessment
+remains in Git history and the published inventory has the same path and
+rule-ID keys.
+
+The first tranche identifies 220 repository policies, 62 automatically
+applicable checks, 37 advisory checks, 35 inventory checks, 48 obsolete
+definitions, and 20 duplicates. Automatic checks require evidence of the
+relevant technology and condition. Repository policies require explicit
+configuration. Advisory and inventory candidates can be exposed on request.
+
+Archived static receipts cover the [Terraform baseline](replay-evidence/conditional-terraform-receipt.json),
+[AI and YAML](replay-evidence/conditional-ai-yaml-receipt.json), and
+[language controls](replay-evidence/conditional-language-static.json).
+Use `python3 docs/semgrep-audit/verify-conditional-ledger.py` to verify rows and
+report the remaining count. Add `--complete` to require decisions for the
+entire pin.
+
+Three opt-in Terraform checks share path routing and typed provider evidence.
+The [exact policy replay](terraform-policy-receipt.json) verifies AWS RDS
+Multi-AZ, AWS load balancer deletion protection, and Google Cloud Storage
+versioning against pinned files, policy-off, compliant, unrelated, and
+unmatched-path controls. AWS matched all six pinned positives. The Google
+fixture's omission matched directly. Its explicit false used an assignment
+form that required adaptation to the provider's versioning block.
+
+Full offline conformance passed with 2116 tests at detector source `66115e0fc59d5138317809eb5902659b2bbc6b57`.
+The same three live API tests and existing ignored historical Promise test
+were excluded. The conditional source diff produced nine medium design
+findings, including existing aggregate functions and the new policy dispatch.
+Static coverage also reports a local Clippy tool failure and unsupported
+Rust analysis cases. The focused integration tests remain the evidence for
+policy activation and exact native findings.
+
+### Full pinned conditional ledger
+
+All 2,152 detector definitions now have a second-pass decision. The
+conditional ledger records 1,315 automatic checks, 589 repository policies,
+94 advisories, 35 inventory candidates, 66 obsolete definitions, and 53
+duplicates. Observed native coverage is 334 covered, 780 partial, 912 gaps,
+and 126 intentionally unsupported. These totals include policy and advisory
+coverage opportunities.
+
+Fresh observations include the independent
+[opt-in credential scan](replay-evidence/conditional-ai-gitleaks-receipt.json),
+[artifact-policy controls](replay-evidence/conditional-artifacts-receipt.json),
+[rule tool availability](replay-evidence/conditional-py-js-ts-tool-receipt.json),
+and [Solidity bidi replay](replay-evidence/conditional-solidity-bidi.json).
+Eight SDK-specific credential gaps now map partially to opt-in Gitleaks
+generic signatures. Those signatures do not establish provider attribution
+or a bound SDK call. The MCP command classification now requires MCP
+provenance independently of a nearby language-level finding. The evidence
+column distinguishes these fresh observations from carried-forward fixture
+results.
+
+`rules replay` now supports the `autoreview-terraform` tool key and reads
+the policy from each committed snapshot. The
+[Terraform replay suite receipt](terraform-condition-suite-receipt.json)
+records policy-on versus policy-off snapshots and the pinned Cloud SQL
+PostgreSQL explicit logging level. The automatic check detects an invalid
+level on PostgreSQL and shares the typed Cloud SQL flag reader. Full offline
+conformance passed 2,117 tests at detector source `afc8048`, with the
+previously recorded exclusions and ignored historical case.
+
+### Main integration review
+
+The first main pull request run passed the required historical replay. The
+macOS test job exposed a noncanonical temporary directory in the uv unit
+test. The test now uses the same canonical root contract as production.
+The Linux job passed its workspace tests and reached seven Clippy
+diagnostics in existing native analyzers. The integration fixes preserve
+iterator selection, parsing, and detection behavior, and the workspace
+Clippy check passes with warnings denied.
+
+AutoReview's static comparison to the original main found 37 high
+findings, all in checked-in detector fixtures. It also reported incomplete
+coverage on that broad comparison, mostly in Rust flow analysis. The
+conditional source comparison found no high or blocker findings. The
+Terraform routing refactor addresses the new dispatcher complexity finding.
+Complexity findings on shared dispatch functions remain advisory.

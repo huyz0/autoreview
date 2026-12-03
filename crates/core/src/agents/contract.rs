@@ -15,8 +15,13 @@ pub enum ContractError {
 impl fmt::Display for ContractError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ContractError::NoFencedBlock => write!(f, "no fenced ```json code block found in the final message"),
-            ContractError::InvalidJson(err) => write!(f, "fenced block did not match the findings-json-v1 contract: {err}"),
+            ContractError::NoFencedBlock => {
+                write!(f, "no fenced ```json code block found in the final message")
+            }
+            ContractError::InvalidJson(err) => write!(
+                f,
+                "fenced block did not match the findings-json-v1 contract: {err}"
+            ),
         }
     }
 }
@@ -106,7 +111,8 @@ But actually I found something:
 
     #[test]
     fn errors_clearly_when_no_fenced_block_exists() {
-        let err = parse_agent_output("I looked at the diff and it seems fine, no JSON here.").unwrap_err();
+        let err = parse_agent_output("I looked at the diff and it seems fine, no JSON here.")
+            .unwrap_err();
         assert!(matches!(err, ContractError::NoFencedBlock));
     }
 

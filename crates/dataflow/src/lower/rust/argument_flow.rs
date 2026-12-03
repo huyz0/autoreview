@@ -10,9 +10,13 @@ pub(super) fn is_operand(branch: Node<'_>) -> bool {
         return false;
     };
     let container = if owner.kind() == "arguments" {
-        owner.parent().filter(|call| modeled_call(*call) && call.child_by_field_name("arguments") == Some(owner))
+        owner.parent().filter(|call| {
+            modeled_call(*call) && call.child_by_field_name("arguments") == Some(owner)
+        })
     } else {
-        aggregate_operands(owner).is_some_and(|mut operands| operands.any(|item| item == operand)).then_some(owner)
+        aggregate_operands(owner)
+            .is_some_and(|mut operands| operands.any(|item| item == operand))
+            .then_some(owner)
     };
     container.is_some_and(can_evaluate)
 }
@@ -25,26 +29,42 @@ pub(super) fn aggregate_operands(node: Node<'_>) -> Option<impl Iterator<Item = 
     let count = repeat_length(node);
     if let Some(length) = count {
         // A branch is an ordinary repeat operand, which Rust evaluates once even at length zero.
-        let operand = operands.peek().copied().filter(|operand| *operand != length)?;
+        let operand = operands
+            .peek()
+            .copied()
+            .filter(|operand| *operand != length)?;
         branch_value::from_value(operand)?;
     }
     Some(operands.filter(move |operand| Some(*operand) != count))
 }
 
 fn repeat_length(node: Node<'_>) -> Option<Node<'_>> {
-    node.child_by_field_name("length").filter(|_| node.kind() == "array_expression")
+    node.child_by_field_name("length")
+        .filter(|_| node.kind() == "array_expression")
 }
 
-pub(crate) fn aggregate_result_operands<'tree>(node: Node<'tree>, source: &[u8]) -> impl Iterator<Item = Node<'tree>> {
-    let empty = repeat_length(node).and_then(|length| super::element_access::literal_usize(length, source)) == Some(0);
-    aggregate_operands(node).into_iter().flatten().filter(move |_| !empty)
+pub(crate) fn aggregate_result_operands<'tree>(
+    node: Node<'tree>,
+    source: &[u8],
+) -> impl Iterator<Item = Node<'tree>> {
+    let empty = repeat_length(node)
+        .and_then(|length| super::element_access::literal_usize(length, source))
+        == Some(0);
+    aggregate_operands(node)
+        .into_iter()
+        .flatten()
+        .filter(move |_| !empty)
 }
 
 fn modeled_call(call: Node<'_>) -> bool {
-    call.kind() == "call_expression" && call.child_by_field_name("function").is_some_and(|callee| {
-        let callee = callee.child_by_field_name("function").unwrap_or(callee);
-        matches!(callee.kind(), "identifier" | "scoped_identifier" | "field_expression")
-    })
+    call.kind() == "call_expression"
+        && call.child_by_field_name("function").is_some_and(|callee| {
+            let callee = callee.child_by_field_name("function").unwrap_or(callee);
+            matches!(
+                callee.kind(),
+                "identifier" | "scoped_identifier" | "field_expression"
+            )
+        })
 }
 
 pub(super) fn can_evaluate(node: Node<'_>) -> bool {
@@ -66,8 +86,11 @@ fn evaluated_position(mut value: Node<'_>) -> bool {
 
 fn evaluation_boundary(owner: Node<'_>, value: Node<'_>) -> Option<bool> {
     let field = match owner.kind() {
-        "block" | "expression_statement" | "return_expression" | "break_expression" => return Some(true),
-        "let_declaration" | "let_condition" | "match_expression" | "for_expression" | "match_arm" => "value",
+        "block" | "expression_statement" | "return_expression" | "break_expression" => {
+            return Some(true)
+        }
+        "let_declaration" | "let_condition" | "match_expression" | "for_expression"
+        | "match_arm" => "value",
         "assignment_expression" => "right",
         "if_expression" | "while_expression" | "match_pattern" => "condition",
         _ => return None,
@@ -77,10 +100,21 @@ fn evaluation_boundary(owner: Node<'_>, value: Node<'_>) -> Option<bool> {
 
 fn evaluates_child(owner: Node<'_>, value: Node<'_>) -> bool {
     match owner.kind() {
-        "arguments" | "parenthesized_expression" | "reference_expression" | "try_expression" | "await_expression" => true,
-        "call_expression" => modeled_call(owner) && matches!(value.kind(), "arguments" | "field_expression" | "generic_function"),
+        "arguments"
+        | "parenthesized_expression"
+        | "reference_expression"
+        | "try_expression"
+        | "await_expression" => true,
+        "call_expression" => {
+            modeled_call(owner)
+                && matches!(
+                    value.kind(),
+                    "arguments" | "field_expression" | "generic_function"
+                )
+        }
         "generic_function" => owner.child_by_field_name("function") == Some(value),
-        _ => values::eager_operands(owner).is_some_and(|mut operands| operands.any(|item| item == value)),
+        _ => values::eager_operands(owner)
+            .is_some_and(|mut operands| operands.any(|item| item == value)),
     }
 }
 
@@ -93,9 +127,13 @@ fn within_lowered_blocks(call: Node<'_>) -> bool {
                 return evaluated_position(block);
             }
             block.parent().is_some_and(|owner| match owner.kind() {
-                "function_item" | "for_expression" | "loop_expression" => owner.child_by_field_name("body") == Some(block),
-                "while_expression" => owner.child_by_field_name("body") == Some(block)
-                    || owner.child_by_field_name("condition") == Some(block),
+                "function_item" | "for_expression" | "loop_expression" => {
+                    owner.child_by_field_name("body") == Some(block)
+                }
+                "while_expression" => {
+                    owner.child_by_field_name("body") == Some(block)
+                        || owner.child_by_field_name("condition") == Some(block)
+                }
                 "if_expression" => owner.child_by_field_name("consequence") == Some(block),
                 "match_arm" => owner.child_by_field_name("value") == Some(block),
                 "let_declaration" => owner.child_by_field_name("alternative") == Some(block),
@@ -119,22 +157,46 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn capture_operand(&mut self, syntax: Node<'_>, value: Option<Node<'_>>, temporary: &str, at: NodeId) {
+    pub(super) fn capture_operand(
+        &mut self,
+        syntax: Node<'_>,
+        value: Option<Node<'_>>,
+        temporary: &str,
+        at: NodeId,
+    ) {
         if self.cfg.keyed_flow.is_none() {
             return;
         }
         let origin = value.unwrap_or(syntax);
         self.record_operand(syntax, origin, value.is_some(), None, at);
-        let identity = value.and_then(|value| keyed_syntax::result_operand(value, self.source, false));
-        self.cfg.emit(at, Stmt::Rebind(BindingWrite {
-            name: temporary.to_owned(), start: origin.start_byte(), value: identity,
-        }), line(origin));
+        let identity =
+            value.and_then(|value| keyed_syntax::result_operand(value, self.source, false));
+        self.cfg.emit(
+            at,
+            Stmt::Rebind(BindingWrite {
+                name: temporary.to_owned(),
+                start: origin.start_byte(),
+                value: identity,
+            }),
+            line(origin),
+        );
     }
 
-    pub(super) fn record_operand(&mut self, syntax: Node<'_>, origin: Node<'_>, has_value: bool, projection_owner: Option<usize>, at: NodeId) {
+    pub(super) fn record_operand(
+        &mut self,
+        syntax: Node<'_>,
+        origin: Node<'_>,
+        has_value: bool,
+        projection_owner: Option<usize>,
+        at: NodeId,
+    ) {
         record_evaluation(&mut self.cfg, at, origin);
         if let Some(evaluation) = self.cfg.nodes[at].evaluations.last_mut() {
-            evaluation.operand = Some(OperandEvaluation { slot: syntax.byte_range(), has_value, projection_owner });
+            evaluation.operand = Some(OperandEvaluation {
+                slot: syntax.byte_range(),
+                has_value,
+                projection_owner,
+            });
         }
     }
 }
@@ -189,16 +251,25 @@ mod tests {
             ("const { skipped() }", "0", None),
         ] {
             let source = format!("fn run() {{ let _ = [{operand}; {count}]; }}");
-            let tree = parser_for(Language::Rust).unwrap().parse(&source, None).unwrap();
+            let tree = parser_for(Language::Rust)
+                .unwrap()
+                .parse(&source, None)
+                .unwrap();
             let function = tree.root_node().named_child(0).unwrap();
             assert!(!function.has_error(), "{source}");
             let graph = super::super::lower_keyed(source.as_bytes(), function);
-            let calls: Vec<_> = graph.nodes.iter().flat_map(|node| &node.stmts).filter_map(|stmt| {
-                match stmt {
-                    Stmt::Call { target: CallTarget::Named(name), .. } => Some(name.as_str()),
+            let calls: Vec<_> = graph
+                .nodes
+                .iter()
+                .flat_map(|node| &node.stmts)
+                .filter_map(|stmt| match stmt {
+                    Stmt::Call {
+                        target: CallTarget::Named(name),
+                        ..
+                    } => Some(name.as_str()),
                     _ => None,
-                }
-            }).collect();
+                })
+                .collect();
             assert_eq!(calls, expected.into_iter().collect::<Vec<_>>(), "{source}");
         }
     }

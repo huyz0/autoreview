@@ -1,0 +1,30 @@
+id: ruby-rails-request-to-method-selection
+language: Ruby
+category: security
+severity: warning
+kind: taint
+semantic: true
+message: "A Rails request value selects a method without a fixed dispatch table."
+metadata:
+  cwe: ["CWE-470"]
+  confidence: HIGH
+  references:
+    - "https://guides.rubyonrails.org/security.html"
+sources:
+  - read: rails.params
+  - read: rails.cookies
+  - read: rails.request.env
+receiverPropagators:
+  - call: rails.reflection.to_sym
+  - call: rails.reflection.to_proc
+sinks:
+  - call: rails.reflection.method
+    argPositions: [0]
+  - call: rails.reflection.public_method
+    argPositions: [0]
+  - call: rails.reflection.call
+    taintedReceiver: true
+  - call: rails.reflection.tap_symbol
+    argPositions: [0]
+note: >-
+  Map allowed request values to explicit handlers. Reject keys outside that set.

@@ -9,8 +9,8 @@ use autoreview_schema::{AgentFinding, OutboxOperationConfig};
 
 use super::super::artifact_policy::Rule;
 use super::web::imported_operations::FileCalls;
-use super::web::scoped_policy::{self, Scope};
 use super::web::is_function;
+use super::web::scoped_policy::{self, Scope};
 use super::{descendants, location, Node};
 
 pub(in crate::analyzers) const RULE: Rule = Rule {
@@ -28,10 +28,22 @@ pub fn run_outbox_policy(
     changed: &[String],
     configs: &[OutboxOperationConfig],
 ) -> anyhow::Result<Vec<AgentFinding>> {
-    scoped_policy::run(root, changed, configs.iter().map(|config| Scope::new(&config.paths, config)), inspect)
+    scoped_policy::run(
+        root,
+        changed,
+        configs
+            .iter()
+            .map(|config| Scope::new(&config.paths, config)),
+        inspect,
+    )
 }
 
-fn inspect(path: &str, source: &str, file: Node<'_>, policies: &[Scope<'_, OutboxOperationConfig>]) -> Vec<AgentFinding> {
+fn inspect(
+    path: &str,
+    source: &str,
+    file: Node<'_>,
+    policies: &[Scope<'_, OutboxOperationConfig>],
+) -> Vec<AgentFinding> {
     let Some(language) = language_for_path(Path::new(path)) else {
         return Vec::new();
     };
@@ -54,9 +66,11 @@ fn inspect(path: &str, source: &str, file: Node<'_>, policies: &[Scope<'_, Outbo
             if !endpoints.has_both_in(function) {
                 continue;
             }
-            let cfg =
-                autoreview_dataflow::lower::keyed_variant(language, source.as_bytes(), function);
-            pairs.extend(flow::pairs(&cfg, &endpoints));
+            if let Some(cfg) =
+                autoreview_dataflow::lower::keyed_variant(language, source.as_bytes(), function)
+            {
+                pairs.extend(flow::pairs(&cfg, &endpoints));
+            }
         }
     }
     make_findings(path, source, pairs)

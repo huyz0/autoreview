@@ -7,20 +7,40 @@
 //! `report.json` files with the wrong field names.
 
 use autoreview_schema::{
-    AgentFinding, AutoreviewConfig, Finding, FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, AutoreviewConfig, Finding, FindingFingerprints, FindingSource, FindingSourceKind,
+    Location, LocationRange, Severity, Side,
 };
 
 fn sample_finding() -> Finding {
     Finding {
         id: "f-abc123".into(),
-        fingerprints: FindingFingerprints { primary: "abc123".into(), secondary: None },
-        source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "ast-grep".into(), rule_id: Some("go-no-self-comparison".into()), aspect: None, backend: None },
+        fingerprints: FindingFingerprints {
+            primary: "abc123".into(),
+            secondary: None,
+        },
+        source: FindingSource {
+            kind: FindingSourceKind::Analyzer,
+            tool: "ast-grep".into(),
+            rule_id: Some("go-no-self-comparison".into()),
+            aspect: None,
+            backend: None,
+        },
         category: "correctness".into(),
         severity: Severity::Medium,
         confidence: 1.0,
         title: "t".into(),
         message: "m".into(),
-        location: Location { path: "a.go".into(), range: LocationRange { start_line: 1, start_col: None, end_line: None, end_col: None }, snippet: "x".into(), side: Side::New },
+        location: Location {
+            path: "a.go".into(),
+            range: LocationRange {
+                start_line: 1,
+                start_col: None,
+                end_line: None,
+                end_col: None,
+            },
+            snippet: "x".into(),
+            side: Side::New,
+        },
         related_locations: None,
         suggestion: None,
         tags: None,
@@ -39,8 +59,15 @@ fn finding_serializes_with_camel_case_field_names() {
 
     // Nested structs are the actual risk area — this is what the mechanical
     // rename pass touched.
-    assert!(json["source"].get("ruleId").is_some(), "expected camelCase 'ruleId', got: {:?}", json["source"]);
-    assert!(json["source"].get("rule_id").is_none(), "snake_case 'rule_id' leaked into the wire format");
+    assert!(
+        json["source"].get("ruleId").is_some(),
+        "expected camelCase 'ruleId', got: {:?}",
+        json["source"]
+    );
+    assert!(
+        json["source"].get("rule_id").is_none(),
+        "snake_case 'rule_id' leaked into the wire format"
+    );
     assert!(json["location"]["range"].get("startLine").is_some());
     assert!(json["location"]["range"].get("start_line").is_none());
 }
@@ -54,7 +81,10 @@ fn finding_round_trips_through_json_without_loss() {
     assert_eq!(parsed.id, original.id);
     assert_eq!(parsed.fingerprints.primary, original.fingerprints.primary);
     assert_eq!(parsed.source.rule_id, original.source.rule_id);
-    assert_eq!(parsed.location.range.start_line, original.location.range.start_line);
+    assert_eq!(
+        parsed.location.range.start_line,
+        original.location.range.start_line
+    );
     assert_eq!(parsed.severity, original.severity);
 }
 
@@ -67,7 +97,10 @@ fn severity_serializes_as_lowercase_strings_matching_the_plan_yaml() {
 
 #[test]
 fn finding_source_kind_serializes_as_kebab_case() {
-    assert_eq!(serde_json::to_value(FindingSourceKind::LearnedRule).unwrap(), "learned-rule");
+    assert_eq!(
+        serde_json::to_value(FindingSourceKind::LearnedRule).unwrap(),
+        "learned-rule"
+    );
 }
 
 #[test]
@@ -96,7 +129,10 @@ fn agent_finding_parses_the_exact_shape_specialists_are_told_to_emit() {
     let finding: AgentFinding = serde_json::from_str(json).unwrap();
     assert_eq!(finding.source.aspect.as_deref(), Some("security"));
     assert_eq!(finding.location.range.start_line, 10);
-    assert_eq!(finding.suggestion.unwrap().description, "validate the target");
+    assert_eq!(
+        finding.suggestion.unwrap().description,
+        "validate the target"
+    );
 }
 
 #[test]
@@ -112,8 +148,18 @@ fn empty_config_document_parses_to_full_working_defaults() {
     assert!(config.triage.sensitive_paths.iter().any(|p| p == "**/auth*/**"), "sensitive path defaults should include the auth*/** directory form, not just the auth* leaf form");
     assert_eq!(config.storage.fp_block_threshold, 3);
     assert!(config.verify.enabled);
-    assert_eq!(config.verify.noisy_categories, vec!["style".to_string(), "design".to_string(), "performance".to_string()]);
-    assert_eq!(config.agents.backend, autoreview_schema::AgentBackendKind::ClaudeCode);
+    assert_eq!(
+        config.verify.noisy_categories,
+        vec![
+            "style".to_string(),
+            "design".to_string(),
+            "performance".to_string()
+        ]
+    );
+    assert_eq!(
+        config.agents.backend,
+        autoreview_schema::AgentBackendKind::ClaudeCode
+    );
     assert_eq!(config.agents.local_llm.base_url, "http://localhost:8080/v1");
     assert_eq!(config.agents.local_llm.model, "local-model");
     assert_eq!(config.agents.pi_provider, None);
@@ -130,7 +176,10 @@ agents:
     model: my-local-model
 "#;
     let config: AutoreviewConfig = serde_yaml::from_str(yaml).unwrap();
-    assert_eq!(config.agents.backend, autoreview_schema::AgentBackendKind::LocalLlm);
+    assert_eq!(
+        config.agents.backend,
+        autoreview_schema::AgentBackendKind::LocalLlm
+    );
     assert_eq!(config.agents.pi_provider.as_deref(), Some("anthropic"));
     assert_eq!(config.agents.local_llm.base_url, "http://localhost:8090/v1");
     assert_eq!(config.agents.local_llm.model, "my-local-model");
@@ -146,15 +195,27 @@ agents:
     model: meta-llama/Llama-3-70b
 "#;
     let config: AutoreviewConfig = serde_yaml::from_str(yaml).unwrap();
-    assert_eq!(config.agents.backend, autoreview_schema::AgentBackendKind::OpenAiCompatible);
-    assert_eq!(config.agents.open_ai_compatible.base_url, "https://api.together.xyz/v1");
-    assert_eq!(config.agents.open_ai_compatible.model, "meta-llama/Llama-3-70b");
+    assert_eq!(
+        config.agents.backend,
+        autoreview_schema::AgentBackendKind::OpenAiCompatible
+    );
+    assert_eq!(
+        config.agents.open_ai_compatible.base_url,
+        "https://api.together.xyz/v1"
+    );
+    assert_eq!(
+        config.agents.open_ai_compatible.model,
+        "meta-llama/Llama-3-70b"
+    );
 }
 
 #[test]
 fn openai_compatible_config_defaults_to_openrouter_when_the_section_is_absent() {
     let config: AutoreviewConfig = serde_yaml::from_str("{}").unwrap();
-    assert_eq!(config.agents.open_ai_compatible.base_url, "https://openrouter.ai/api/v1");
+    assert_eq!(
+        config.agents.open_ai_compatible.base_url,
+        "https://openrouter.ai/api/v1"
+    );
     assert_eq!(config.agents.open_ai_compatible.model, "openrouter/auto");
 }
 
@@ -204,7 +265,10 @@ triggers:
 "#;
     let manifest: autoreview_schema::SkillManifest = serde_yaml::from_str(yaml).unwrap();
     assert_eq!(manifest.cost_class, autoreview_schema::CostClass::Expensive);
-    assert_eq!(manifest.triggers.signals, vec!["sensitivePathHit".to_string()]);
+    assert_eq!(
+        manifest.triggers.signals,
+        vec!["sensitivePathHit".to_string()]
+    );
 }
 
 #[test]
@@ -225,6 +289,10 @@ packs:
     let file: autoreview_schema::RulePacksFile = serde_yaml::from_str(yaml).unwrap();
     assert_eq!(file.packs.len(), 2);
     assert_eq!(file.packs[0].id, "acme-security");
-    assert!(matches!(&file.packs[0].source, autoreview_schema::RulePackSourceConfig::Local { path } if path == "../shared-rules/acme-security"));
-    assert!(matches!(&file.packs[1].source, autoreview_schema::RulePackSourceConfig::Git { url, .. } if url == "https://github.com/acme/perf-rules"));
+    assert!(
+        matches!(&file.packs[0].source, autoreview_schema::RulePackSourceConfig::Local { path } if path == "../shared-rules/acme-security")
+    );
+    assert!(
+        matches!(&file.packs[1].source, autoreview_schema::RulePackSourceConfig::Git { url, .. } if url == "https://github.com/acme/perf-rules")
+    );
 }

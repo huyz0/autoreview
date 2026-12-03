@@ -3,8 +3,8 @@ use tree_sitter::Node;
 
 use crate::cfg::{CallSite, Cfg, Stmt};
 
-use super::identity::{Entry, Syntax, Values};
 use super::contract::ApiMatcher;
+use super::identity::{Entry, Syntax, Values};
 use super::result_use::rust_elements::RustElements;
 use super::{CallOrderSpec, ContractLanguage, ContractMode};
 
@@ -27,7 +27,10 @@ pub(super) struct Call {
 
 impl<'a, 'src> Plan<'a, 'src> {
     pub(super) fn resolution_syntax(
-        cfg: &Cfg<Stmt>, function: Node<'_>, source: &'src [u8], unit: usize,
+        cfg: &Cfg<Stmt>,
+        function: Node<'_>,
+        source: &'src [u8],
+        unit: usize,
     ) -> Option<Syntax<'src>> {
         let mut sources = Sources::default();
         sources.collect(cfg)?;
@@ -35,31 +38,62 @@ impl<'a, 'src> Plan<'a, 'src> {
     }
 
     pub(super) fn declined_contract(
-        spec: &CallOrderSpec, cfg: &Cfg<Stmt>, function: Node<'_>, source: &[u8], unit: usize,
+        spec: &CallOrderSpec,
+        cfg: &Cfg<Stmt>,
+        function: Node<'_>,
+        source: &[u8],
+        unit: usize,
     ) -> Option<u32> {
         let contract = spec.contract.as_ref()?;
         let api = ApiMatcher::new(contract, function, source);
-        if api.supports_local_handles(function, source) { return None; }
+        if api.supports_local_handles(function, source) {
+            return None;
+        }
         let mut sources = Sources::default();
         sources.collect(cfg)?;
         let syntax = Syntax::scan(function, source, &sources.writes, unit, false)?;
-        let start = syntax.first_call(|at, name| api.matches(name, |root| syntax.shadows_api_at(root, at)))?;
-        Some(source.get(..start)?.iter().filter(|byte| **byte == b'\n').count() as u32 + 1)
+        let start = syntax
+            .first_call(|at, name| api.matches(name, |root| syntax.shadows_api_at(root, at)))?;
+        Some(
+            source
+                .get(..start)?
+                .iter()
+                .filter(|byte| **byte == b'\n')
+                .count() as u32
+                + 1,
+        )
     }
 
     pub(super) fn declined_cleanup(
-        spec: &CallOrderSpec, cfg: &Cfg<Stmt>, function: Node<'_>, source: &[u8], unit: usize,
+        spec: &CallOrderSpec,
+        cfg: &Cfg<Stmt>,
+        function: Node<'_>,
+        source: &[u8],
+        unit: usize,
     ) -> Option<(u32, bool)> {
-        if spec.contract.as_ref().is_some_and(|contract| contract.mode != ContractMode::MustComplete) || spec.unless.is_empty() { return None; }
+        if spec
+            .contract
+            .as_ref()
+            .is_some_and(|contract| contract.mode != ContractMode::MustComplete)
+            || spec.unless.is_empty()
+        {
+            return None;
+        }
         let mut sources = Sources::default();
         sources.collect(cfg)?;
         let syntax = Syntax::scan(function, source, &sources.writes, unit, false)?;
         let start = syntax.unmodeled_cleanup(&spec.unless, &sources.calls)?;
-        let line = source.get(..start)?.iter().filter(|byte| **byte == b'\n').count() as u32 + 1;
+        let line = source
+            .get(..start)?
+            .iter()
+            .filter(|byte| **byte == b'\n')
+            .count() as u32
+            + 1;
         let registered = match &spec.contract {
             Some(contract) => {
                 let api = ApiMatcher::new(contract, function, source);
-                syntax.any_call(|at, name| api.matches(name, |root| syntax.shadows_api_at(root, at)))
+                syntax
+                    .any_call(|at, name| api.matches(name, |root| syntax.shadows_api_at(root, at)))
             }
             None => syntax.has_registration(&spec.after),
         };
@@ -75,29 +109,46 @@ impl<'a, 'src> Plan<'a, 'src> {
     ) -> Option<Self> {
         let mut sources = Sources::default();
         sources.collect(cfg)?;
-        let syntax = Syntax::scan(function, source, &sources.writes, unit, spec.tracks_result_use())?;
-        let api = spec.contract.as_ref().map(|contract| ApiMatcher::new(contract, function, source));
-        if api.as_ref().is_some_and(|api| !api.supports_local_handles(function, source)) {
+        let syntax = Syntax::scan(
+            function,
+            source,
+            &sources.writes,
+            unit,
+            spec.tracks_result_use(),
+        )?;
+        let api = spec
+            .contract
+            .as_ref()
+            .map(|contract| ApiMatcher::new(contract, function, source));
+        if api
+            .as_ref()
+            .is_some_and(|api| !api.supports_local_handles(function, source))
+        {
             return None;
         }
-        syntax.models_cleanup(&spec.unless, &sources.calls).then(|| {
-            let rust_elements = if spec.tracks_result_use()
-                && spec.contract.as_ref().is_some_and(|contract| contract.language == ContractLanguage::Rust)
-            {
-                RustElements::scan(function, source, &syntax)
-            } else {
-                RustElements::default()
-            };
-            Self {
-                spec,
-                syntax,
-                api,
-                extra_sources: BTreeSet::new(),
-                extra_spans: BTreeSet::new(),
-                result_components: BTreeMap::new(),
-                rust_elements,
-            }
-        })
+        syntax
+            .models_cleanup(&spec.unless, &sources.calls)
+            .then(|| {
+                let rust_elements = if spec.tracks_result_use()
+                    && spec
+                        .contract
+                        .as_ref()
+                        .is_some_and(|contract| contract.language == ContractLanguage::Rust)
+                {
+                    RustElements::scan(function, source, &syntax)
+                } else {
+                    RustElements::default()
+                };
+                Self {
+                    spec,
+                    syntax,
+                    api,
+                    extra_sources: BTreeSet::new(),
+                    extra_spans: BTreeSet::new(),
+                    result_components: BTreeMap::new(),
+                    rust_elements,
+                }
+            })
     }
 
     pub(super) fn call(
@@ -108,16 +159,21 @@ impl<'a, 'src> Plan<'a, 'src> {
     ) -> Option<Call> {
         let start = site.map_or(0, |site| site.start);
         let matches = |patterns| self.syntax.matches(patterns, name, start, values);
-        let removed = matches(&self.spec.unless) && (
-            !self.spec.contract.as_ref().is_some_and(|contract| contract.complete_observed)
-            || site.is_some_and(|site| site.observed)
-        );
+        let removed = matches(&self.spec.unless)
+            && (!self
+                .spec
+                .contract
+                .as_ref()
+                .is_some_and(|contract| contract.complete_observed)
+                || site.is_some_and(|site| site.observed));
         let entry = site.and_then(|site| {
             if let Some(selector) = self.spec.identity {
                 return self.syntax.entry(selector, site, values);
             }
             let receiver = site.receiver.as_deref()?;
-            self.syntax.resolve(values, receiver, site.start).map(Entry::handle)
+            self.syntax
+                .resolve(values, receiver, site.start)
+                .map(Entry::handle)
         });
         if entry.is_none()
             && self
@@ -135,9 +191,13 @@ impl<'a, 'src> Plan<'a, 'src> {
     }
 
     pub(super) fn has_registration(&self) -> bool {
-        if !self.extra_sources.is_empty() || !self.extra_spans.is_empty() { return true; }
+        if !self.extra_sources.is_empty() || !self.extra_spans.is_empty() {
+            return true;
+        }
         match &self.api {
-            Some(api) => self.syntax.any_call(|at, name| api.matches(name, |root| self.syntax.shadows_api_at(root, at))),
+            Some(api) => self.syntax.any_call(|at, name| {
+                api.matches(name, |root| self.syntax.shadows_api_at(root, at))
+            }),
             None => self.syntax.has_registration(&self.spec.after),
         }
     }
@@ -148,8 +208,15 @@ impl<'a, 'src> Plan<'a, 'src> {
             .then_some(api.mode())
     }
 
-    pub(super) fn source_mode_at(&self, name: &str, start: usize, end: usize) -> Option<ContractMode> {
-        (self.extra_sources.contains(&start) || self.extra_spans.contains(&(start, end))).then_some(ContractMode::MustUse).or_else(|| self.source_mode(name, start))
+    pub(super) fn source_mode_at(
+        &self,
+        name: &str,
+        start: usize,
+        end: usize,
+    ) -> Option<ContractMode> {
+        (self.extra_sources.contains(&start) || self.extra_spans.contains(&(start, end)))
+            .then_some(ContractMode::MustUse)
+            .or_else(|| self.source_mode(name, start))
     }
 
     pub(super) fn is_completion(&self, name: &str, start: usize, values: &Values) -> bool {
@@ -157,18 +224,32 @@ impl<'a, 'src> Plan<'a, 'src> {
     }
 
     pub(super) fn needs_completion(&self, site: &CallSite) -> bool {
-        let requires_await = self.spec.contract.as_ref().is_some_and(|contract| contract.acquire_awaited);
-        (!requires_await || site.awaited) && !(site.awaited && self.spec.unless.iter().any(|pattern| pattern.matches("await")))
+        let requires_await = self
+            .spec
+            .contract
+            .as_ref()
+            .is_some_and(|contract| contract.acquire_awaited);
+        (!requires_await || site.awaited)
+            && !(site.awaited
+                && self
+                    .spec
+                    .unless
+                    .iter()
+                    .any(|pattern| pattern.matches("await")))
     }
 
     pub(super) fn may_throw(&self, name: &str, start: usize, values: &Values) -> bool {
         // A call selected by this rule is a modeled event. Opaque calls can
         // transfer before completing their ordinary statement.
         (self.source_mode(name, start).is_none()
-            || self.spec.contract.as_ref().is_some_and(|contract| contract.acquire_awaited))
+            || self
+                .spec
+                .contract
+                .as_ref()
+                .is_some_and(|contract| contract.acquire_awaited))
             && [&self.spec.after, &self.spec.unless, &self.spec.before]
-            .into_iter()
-            .all(|patterns| !self.syntax.matches(patterns, name, start, values))
+                .into_iter()
+                .all(|patterns| !self.syntax.matches(patterns, name, start, values))
     }
 }
 

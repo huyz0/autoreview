@@ -2,15 +2,24 @@ use super::{Candidate, Hierarchy, Lookup, Members, Type, Visibility};
 
 impl<'a> Lookup<'a> {
     pub fn resolve_static(
-        hierarchy: &'a Hierarchy, owner: &'a Type, class: &str, name: &str, arity: usize,
+        hierarchy: &'a Hierarchy,
+        owner: &'a Type,
+        class: &str,
+        name: &str,
+        arity: usize,
     ) -> Option<Candidate<'a>> {
         let target = hierarchy.named(owner, class)?;
         if target.superclass.is_some() || !target.interfaces.is_empty() {
             return None;
         }
-        let mut methods = target.methods.iter()
+        let mut methods = target
+            .methods
+            .iter()
             .filter(|method| method.name == name)
-            .map(|method| Candidate { owner: target, method })
+            .map(|method| Candidate {
+                owner: target,
+                method,
+            })
             .filter(|candidate| candidate.accepts_arity(arity));
         let candidate = methods.next()?;
         (methods.next().is_none()
@@ -22,7 +31,7 @@ impl<'a> Lookup<'a> {
                 Visibility::Package => target.package == owner.package,
                 Visibility::Inherited => true,
             })
-            .then_some(candidate)
+        .then_some(candidate)
     }
 
     pub fn instance_method_name(hierarchy: &'a Hierarchy, owner: &'a Type, name: &str) -> bool {

@@ -1,0 +1,23 @@
+id: python-flask-request-to-outbound-origin
+language: Python
+category: security
+severity: error
+kind: taint
+message: A Flask request value can select the origin of an outbound Requests call. Use a server-controlled destination or validate the complete origin against an allowlist.
+note: >-
+  Keep the scheme, host, and port under server control. If callers need to
+  select a service, map an approved identifier to a configured destination.
+  Check redirect destinations separately when redirects are allowed.
+metadata:
+  cwe: ["CWE-918"]
+  subcategory: ["network.ssrf"]
+  references:
+    - https://requests.readthedocs.io/en/latest/api/#requests.request
+    - https://flask.palletsprojects.com/en/stable/api/#flask.Request
+sources:
+  - parameter: flask-route
+  - callRegex: '^flask\.(globals\.)?request\.(args\.get|form\.get|values\.get|cookies\.get|headers\.get|view_args\.get|get_json|get_data)$'
+  - readRegex: '^flask\.(globals\.)?request\.(args|form|values|cookies|headers|view_args|json|data|host|host_url|url|base_url|url_root|path|full_path|query_string)$'
+sinks:
+  - call: requests.outbound.origin
+    argPositions: [0]
