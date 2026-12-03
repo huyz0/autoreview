@@ -260,6 +260,56 @@ resource "google_sql_database_instance" "mysql" {
     );
 }
 
+#[test]
+fn explicit_encryption_key_policy_targets_supported_resources_and_paths() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    explicitEncryptionKeys:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        resourceTypes: ["aws_cloudwatch_log_group", "google_pubsub_topic"]
+"#;
+    let hcl = r#"resource "aws_cloudwatch_log_group" "omitted" {}
+resource "aws_cloudwatch_log_group" "indirect" { kms_key_id = var.key }
+resource "aws_cloudwatch_log_group" "literal" { kms_key_id = "policy-key" }
+resource "aws_cloudwatch_log_group" "null_key" { kms_key_id = null }
+resource "aws_secretsmanager_secret" "different_resource" {}
+data "aws_cloudwatch_log_group" "existing" {}
+"#;
+    let json = r#"{"resource":{"google_pubsub_topic":{
+  "missing":{},
+  "supplied":{"kms_key_name":"${var.topic_key}"}
+}}}"#;
+    let files = [
+        ("prod/logs.tf", hcl),
+        ("prod/topics.tf.json", json),
+        ("dev/logs.tf", hcl),
+    ];
+    let hits = |config| {
+        let report = review(config, &files);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref()
+                    == Some("terraform-explicit-encryption-key-required")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(hits("{}").is_empty());
+    assert_eq!(
+        hits(config),
+        [
+            ("prod/logs.tf".into(), 1),
+            ("prod/logs.tf".into(), 4),
+            ("prod/topics.tf.json".into(), 2),
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

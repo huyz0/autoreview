@@ -118,7 +118,7 @@ pub(super) use lambda_permissions::{
 pub(super) use log_subscriptions::LOG_SUBSCRIPTION_PERMISSION_ORDER;
 pub(super) use resource_policy::{
     AWS_LOAD_BALANCER_DELETION_PROTECTION, AWS_RDS_MULTI_AZ, AZURE_DEFENDER_STANDARD_PRICING,
-    GCP_BUCKET_VERSIONING,
+    EXPLICIT_ENCRYPTION_KEY, GCP_BUCKET_VERSIONING,
 };
 
 const TOOL: &str = "autoreview-terraform";
@@ -254,6 +254,7 @@ pub fn run_with_config(
                 };
                 if primary_module_source {
                     review.findings.extend(active_policies.inspect(path, &syntax, &kind, &resource));
+                    review.findings.extend(active_policies.inspect_key_reference(path, &syntax, &kind, &resource));
                     if kind == "google_sql_database_instance" {
                         active_policies.inspect_postgres_flags(path, &syntax, &resource, &mut review.findings);
                     }

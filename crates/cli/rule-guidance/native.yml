@@ -1825,6 +1825,10 @@ terraform-aws-sns-topic-omits-server-side-encryption: >-
 terraform-aws-documentdb-storage-unencrypted: >-
   Enable storage_encrypted before creating the cluster. Use an encrypted
   migration path for an existing cluster.
+terraform-explicit-encryption-key-required: >-
+  Set the indicated resource argument to a key reference approved by the
+  repository. Check ownership, permissions, and the effective encryption
+  configuration before applying the Terraform change.
 terraform-azure-defender-standard-pricing-required: >-
   Set tier to Standard for the selected Defender plan. Review the plan and
   subscription cost implications before applying the Terraform change.
