@@ -642,6 +642,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_settings::BACKEND_AUTOESCAPE_DISABLED,
     &django_settings::HASHIDS_SECRET_KEY,
     &django_settings::DRF_DEFAULT_THROTTLING,
+    &ai_output_budget::LOOP_WITHOUT_EXIT,
     &flask::HASHIDS_SECRET_KEY,
     &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
@@ -697,6 +698,7 @@ fn inspect_with_config(
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
+    let inspect_ai_loop = source.contains("openai") || source.contains("anthropic");
     let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
@@ -766,6 +768,9 @@ fn inspect_with_config(
             }
             "while_statement" if executable => {
                 findings.extend(callable_usage::method_condition(&file, node));
+                if inspect_ai_loop {
+                    findings.extend(ai_output_budget::inspect_unbounded_loop(&file, node));
+                }
             }
             "dictionary" if executable => findings.extend(duplicates::dictionary(&file, node)),
             "boolean_operator" if executable => {
