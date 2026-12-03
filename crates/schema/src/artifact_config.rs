@@ -257,6 +257,8 @@ pub struct TerraformPolicies {
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_key_vault_requirements: Vec<TerraformCheckScope<AzureKeyVaultCheck>>,
 }
 
 impl TerraformPolicies {
@@ -280,6 +282,7 @@ impl TerraformPolicies {
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
+            && self.azure_key_vault_requirements.is_empty()
     }
 }
 
@@ -374,6 +377,15 @@ pub enum AzureSecurityNotificationCheck {
     SqlAlertRecipients,
     SqlAdminNotifications,
     SqlAllThreatCategories,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureKeyVaultCheck {
+    SecretContentType,
+    SecretExpiration,
+    KeyExpiration,
+    HardwareBackedKey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

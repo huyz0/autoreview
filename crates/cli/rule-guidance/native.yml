@@ -2245,3 +2245,7 @@ terraform-aws-service-requirements: >-
 terraform-azure-deployment-requirements: >-
   Apply the selected deployment requirements to the scoped Azure resource
   and use the field spelling supported by the pinned AzureRM provider.
+terraform-azure-key-vault-requirements: >-
+  Apply the selected metadata, expiration, or key protection requirement to
+  the scoped Key Vault object. Coordinate expiration and key replacement with
+  the applications that consume the object.
