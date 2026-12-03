@@ -498,9 +498,9 @@ def commit(repo, message):
     return git(repo, "rev-parse", "HEAD").decode().strip()
 
 
-def write_fixtures(repo, upstream):
+def write_fixtures(repo, upstream, raw=RAW, controls=CONTROLS):
     fixtures, scopes, expected = [], [], {}
-    for category, upstream_id, resource, check, positive, clean, hits in RAW:
+    for category, upstream_id, resource, check, positive, clean, hits in raw:
         basename = f"{upstream_id}.tf"
         upstream_path = f"terraform/gcp/{category}/{basename}"
         source = git(upstream, "show", f"{PIN}:{upstream_path}")
@@ -530,7 +530,7 @@ def write_fixtures(repo, upstream):
         if hits:
             expected[path] = list(hits)
     control_locations = {}
-    for name, (resource, checks, source) in CONTROLS.items():
+    for name, (resource, checks, source) in controls.items():
         path = f"prod/controls/{name}"
         write(repo, path, source.encode())
         scopes.append({"paths": [path], "resourceTypes": [resource], "checks": list(checks)})
@@ -546,8 +546,8 @@ def write_fixtures(repo, upstream):
     return fixtures, scopes, expected, control_locations
 
 
-def replay(cli, repo, output, base, label, scopes):
-    config = {"artifactChecks": {"terraformPolicies": {"gcpGkeOperations": scopes}}}
+def replay(cli, repo, output, base, label, scopes, *, policy="gcpGkeOperations", rule=RULE):
+    config = {"artifactChecks": {"terraformPolicies": {policy: scopes}}}
     write(repo, ".autoreview/config.yaml", json.dumps(config).encode())
     head = commit(repo, label)
     report_path = output / "report.json"
@@ -556,7 +556,7 @@ def replay(cli, repo, output, base, label, scopes):
         [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--report-json", report_path],
         cwd=repo,
-        env=dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=RULE,
+        env=dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=rule,
                  XDG_CACHE_HOME=str(output / "cache")),
         capture_output=True,
     )
@@ -568,12 +568,24 @@ def replay(cli, repo, output, base, label, scopes):
     )
     hits = {}
     for finding in report["findings"]:
-        if finding["source"].get("ruleId") != RULE:
+        if finding["source"].get("ruleId") != rule:
             continue
         location = finding["location"]
         hits.setdefault(location["path"], []).append(location["range"]["startLine"])
     return {"case": label, "fixture_commit": head,
             "exact_native_hits": {path: sorted(lines) for path, lines in hits.items()}}
+
+
+def scoped_cases(scopes, expected):
+    yield "policy off", [], {}
+    yield "matching path and resource", scopes, expected
+    yield "nonmatching paths", [{**scope, "paths": ["staging/**"]} for scope in scopes], {}
+    yield "nonmatching resource", [
+        {**scope, "resourceTypes": ["google_project"]} for scope in scopes
+    ], {}
+    yield "inferred resource type", [
+        {"paths": scope["paths"], "checks": scope["checks"]} for scope in scopes
+    ], expected
 
 
 def main():
@@ -590,15 +602,7 @@ def main():
         base = commit(repo, "Empty base")
         fixtures, scopes, expected, controls = write_fixtures(repo, args.upstream)
         cases = []
-        for label, active, hits in (
-            ("policy off", [], {}),
-            ("matching path and resource", scopes, expected),
-            ("nonmatching paths", [{**scope, "paths": ["staging/**"]} for scope in scopes], {}),
-            ("nonmatching resource", [{**scope, "resourceTypes": ["google_sql_database_instance"]}
-                                      for scope in scopes], {}),
-            ("inferred resource type", [{"paths": scope["paths"], "checks": scope["checks"]}
-                                        for scope in scopes], expected),
-        ):
+        for label, active, hits in scoped_cases(scopes, expected):
             case = replay(args.cli, repo, output, base, label, active)
             assert case["exact_native_hits"] == hits, (case, hits)
             cases.append(case)

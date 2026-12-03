@@ -2185,6 +2185,11 @@ terraform-azure-app-service-requirements: >-
   App resource. Platform authentication enablement alone does not set an
   anonymous access policy.
 
+terraform-gcp-service-configuration-policy: >-
+  Apply the selected setting to the scoped Google Cloud resources under
+  artifactChecks.terraformPolicies.gcpServiceConfiguration. Verify any
+  provider defaults or deployment-level settings that affect the requirement.
+
 terraform-gcp-gke-operations-policy: >-
   Apply the selected repository requirements to the GKE cluster or node
   pool. Check the externally managed settings before changing cluster defaults.
