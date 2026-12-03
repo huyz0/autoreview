@@ -1,11 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
+use autoreview_schema::Location;
 use tree_sitter::Node;
 
 use super::arguments::{call_arguments, plain_string, static_value, Keywords};
 use super::bindings::{scopes, Scope};
 use super::django_fields::{class_members, persisted_model, stable_members, Member};
-use super::django_orm::direct_model_base;
+use super::django_orm::{direct_model_base, imported_model};
 use super::{
     location, single_statement_expression, text, unparenthesized, AgentFinding, PythonBindings,
     Rule,
@@ -20,6 +21,8 @@ pub(super) const DIRECT_ID: Rule = Rule {
     reference: "https://docs.djangoproject.com/en/6.0/topics/db/optimization/#use-foreign-key-values-directly",
 };
 
+pub(super) type ImportedRelations = HashMap<(String, String), Option<[Location; 2]>>;
+
 pub(super) fn inspect<'tree>(
     file: &PythonBindings<'_, 'tree>,
     expression: Node<'tree>,
@@ -31,7 +34,45 @@ pub(super) fn inspect<'tree>(
     let statement = read_statement(expression)?;
     let query = fresh_query(file, receiver, statement)?;
     let owner = query_owner(file, query)?;
-    let (_, members) = stock_model(file, owner)?;
+    let [declaration, key] = relation_locations(file, owner, name)?;
+    Some(DIRECT_ID.finding(
+        location(file.path, expression, file.source),
+        vec![location(file.path, query, file.source), declaration, key],
+    ))
+}
+
+fn relation_locations<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    owner: Node<'tree>,
+    name: &str,
+) -> Option<[Location; 2]> {
+    let resolved = static_value(&file.bindings, owner).0;
+    if file.bindings.has_alias_member_write(owner) || file.bindings.has_alias_member_write(resolved) {
+        return None;
+    }
+    if let Some(class) = file.bindings.class_definition(resolved) {
+        return inspect_relation(file, class, name);
+    }
+    let target = file.bindings.imported_target(resolved)?.name;
+    let cache_key = (target.clone(), name.to_owned());
+    if let Some(locations) = file.django_foreign_keys.borrow().get(&cache_key) {
+        return locations.clone();
+    }
+    let locations = imported_model(file, &target, |imported, class| {
+        inspect_relation(imported, class, name)
+    });
+    file.django_foreign_keys
+        .borrow_mut()
+        .insert(cache_key, locations.clone());
+    locations
+}
+
+fn inspect_relation<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    owner: Node<'tree>,
+    name: &str,
+) -> Option<[Location; 2]> {
+    let members = stock_model(file, owner)?;
     if members.contains_key(format!("{name}_id").as_str()) {
         return None;
     }
@@ -57,16 +98,14 @@ pub(super) fn inspect<'tree>(
     {
         return None;
     }
-    let (target_class, target_members) = stock_model(file, target)?;
+    let target = static_value(&file.bindings, target).0;
+    let target_class = file.bindings.class_definition(target)?;
+    let target_members = stock_model(file, target_class)?;
     let key = ordinary_id(file, &target_members)?.unwrap_or(target_class);
-    Some(DIRECT_ID.finding(
-        location(file.path, expression, file.source),
-        vec![
-            location(file.path, query, file.source),
-            location(file.path, declaration.definition, file.source),
-            location(file.path, key, file.source),
-        ],
-    ))
+    Some([
+        location(file.path, declaration.definition, file.source),
+        location(file.path, key, file.source),
+    ])
 }
 
 fn attribute<'source, 'tree>(
@@ -151,10 +190,8 @@ type Members<'source, 'tree> = BTreeMap<&'source str, Member<'tree>>;
 
 fn stock_model<'source, 'tree>(
     file: &PythonBindings<'source, 'tree>,
-    expression: Node<'tree>,
-) -> Option<(Node<'tree>, Members<'source, 'tree>)> {
-    let resolved = static_value(&file.bindings, expression).0;
-    let class = file.bindings.class_definition(resolved)?;
+    class: Node<'tree>,
+) -> Option<Members<'source, 'tree>> {
     let base = direct_model_base(file, class)?;
     if file.bindings.has_alias_member_write(base) {
         return None;
@@ -219,7 +256,7 @@ fn stock_model<'source, 'tree>(
             }
         }
     }
-    Some((class, members))
+    Some(members)
 }
 
 fn ordinary_id<'tree>(

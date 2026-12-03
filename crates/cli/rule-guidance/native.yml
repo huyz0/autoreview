@@ -2129,6 +2129,11 @@ django-nontext-blank-field-needs-null: >-
   When the project stores missing non-text values as NULL, add null=True to
   the field and migrate the database, or make the field mandatory.
 
+django-money-field-requires-decimal: >-
+  Store the selected money field in a DecimalField. Choose precision and
+  scale for the application's range, and verify the conversion of existing
+  values before applying a migration.
+
 django-string-field-redundant-null: >-
   If missing text uses an empty string, migrate existing NULL values before
   removing null=True. Keep nullable storage when needed for unique blanks.

@@ -110,7 +110,7 @@ fn model<'t>(file: &PythonBindings<'_, 't>, expression: Node<'t>) -> Option<Loca
     if let Some(found) = file.django_models.borrow().get(&target) {
         return found.clone();
     }
-    let found = imported_model(file, &target);
+    let found = imported_model(file, &target, model_definition);
     file.django_models
         .borrow_mut()
         .insert(target, found.clone());
@@ -139,7 +139,11 @@ fn expression_call(callee: Node<'_>) -> Option<Node<'_>> {
     })
 }
 
-fn imported_model(file: &PythonBindings<'_, '_>, target: &str) -> Option<Location> {
+pub(super) fn imported_model<T>(
+    file: &PythonBindings<'_, '_>,
+    target: &str,
+    inspect: impl for<'source, 'tree> FnOnce(&PythonBindings<'source, 'tree>, Node<'tree>) -> Option<T>,
+) -> Option<T> {
     let project = file.project.canonicalize().ok()?;
     let mut requester = Path::new(file.path).to_owned();
     let mut target = target.to_owned();
@@ -154,7 +158,7 @@ fn imported_model(file: &PythonBindings<'_, '_>, target: &str) -> Option<Locatio
         }
         let imported = PythonBindings::new(root, &source, &project, &path);
         if let Some(class) = imported.bindings.exported_class(root, &name) {
-            return model_definition(&imported, class);
+            return inspect(&imported, class);
         }
         target = imported.bindings.exported_import(root, &name)?;
         requester = path.into();

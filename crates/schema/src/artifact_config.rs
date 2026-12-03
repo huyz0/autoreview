@@ -46,6 +46,8 @@ pub struct ArtifactChecksConfig {
     pub django_string_field_null_policy: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub django_nullable_blank_unique_text_fields: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub django_decimal_money_fields: Vec<DjangoDecimalMoneyScope>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dask_security_encryption: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -91,6 +93,13 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DjangoDecimalMoneyScope {
+    pub paths: Vec<String>,
+    pub models: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
