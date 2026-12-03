@@ -279,24 +279,7 @@ pub fn run_architecture_check(
             layers: &config.layers,
             targets: &targets,
         };
-        let resolved: Vec<_> = web_imports.get(file).into_iter().flatten()
-            .filter_map(|edge| {
-                let target = layer_for_path(&edge.target, policy.layers)?;
-                let message = format!(
-                    "{layer} imports `{}`, which resolves to `{}` in the {target} layer. Architecture policy forbids this dependency.",
-                    edge.specifier, edge.target
-                );
-                policy.targets.contains(&target).then(|| {
-                    architecture_finding(
-                        "layer-violation",
-                        Severity::High,
-                        format!("Layer violation: {layer} -> {target}"),
-                        message,
-                        import_location(file, edge.lines.clone(), edge.specifier.clone()),
-                    )
-                })
-            })
-            .collect();
+        let resolved = policy.resolved_findings(file, web_imports.get(file).into_iter().flatten());
         let imports = extract_imports(&content, language)
             .into_iter()
             .filter(|(line, specifier)| {
@@ -362,6 +345,26 @@ struct LayerPolicy<'a> {
 }
 
 impl<'a> LayerPolicy<'a> {
+    fn resolved_findings(
+        &self,
+        file: &str,
+        edges: impl Iterator<Item = &'a super::archgraph_check::web::Edge>,
+    ) -> Vec<AgentFinding> {
+        edges.filter_map(|edge| {
+            let target = layer_for_path(&edge.target, self.layers)?;
+            let layer = self.name;
+            self.targets.contains(&target).then(|| {
+                architecture_finding(
+                    "layer-violation",
+                    Severity::High,
+                    format!("Layer violation: {layer} -> {target}"),
+                    format!("{layer} imports `{}`, which resolves to `{}` in the {target} layer. Architecture policy forbids this dependency.", edge.specifier, edge.target),
+                    import_location(file, edge.lines.clone(), edge.specifier.clone()),
+                )
+            })
+        }).collect()
+    }
+
     fn direct_findings(
         &'a self,
         file: &'a str,

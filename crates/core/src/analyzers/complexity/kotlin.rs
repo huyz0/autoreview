@@ -54,39 +54,45 @@ pub(super) fn findings(
                 }
             }
             "class_declaration" => {
-                if let Some(body) = child(node, "class_body") {
-                    let is_interface = node
-                        .children(&mut cursor)
-                        .any(|child| child.kind() == "interface");
-                    let methods = body
-                        .named_children(&mut body.walk())
-                        .filter(|member| member.kind() == "function_declaration")
-                        .count();
-                    let (rule, limit, title) = if is_interface {
-                        (
-                            "complex-interface",
-                            limits.complex_interface,
-                            "Complex interface",
-                        )
-                    } else {
-                        ("god-class", limits.god_class, "Large class")
-                    };
-                    if methods > limit {
-                        findings.push(make_finding(
-                            rule,
-                            path,
-                            start(node),
-                            end(node),
-                            format!("{title} ({methods} methods)"),
-                            format!("This declaration has {methods} direct methods, above the configured limit of {limit}."),
-                        ));
-                    }
-                }
+                findings.extend(class_finding(node, path, limits, make_finding));
             }
             _ => {}
         }
     }
     findings
+}
+
+fn class_finding(
+    node: Node<'_>,
+    path: &str,
+    limits: &ComplexityThresholds,
+    make_finding: &MakeFinding<'_>,
+) -> Option<AgentFinding> {
+    let body = child(node, "class_body")?;
+    let methods = body
+        .named_children(&mut body.walk())
+        .filter(|member| member.kind() == "function_declaration")
+        .count();
+    let (rule, limit, title) = if node
+        .children(&mut node.walk())
+        .any(|child| child.kind() == "interface")
+    {
+        (
+            "complex-interface",
+            limits.complex_interface,
+            "Complex interface",
+        )
+    } else {
+        ("god-class", limits.god_class, "Large class")
+    };
+    (methods > limit).then(|| make_finding(
+        rule,
+        path,
+        start(node),
+        end(node),
+        format!("{title} ({methods} methods)"),
+        format!("This declaration has {methods} direct methods, above the configured limit of {limit}."),
+    ))
 }
 
 fn child<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
@@ -153,23 +159,7 @@ fn measure_function(node: Node<'_>, body: Node<'_>) -> FunctionMetrics {
                 | "do_while_statement"
                 | "catch_block"
         );
-        if control {
-            metrics.branch_count += if kind == "when_expression" {
-                when_arms(part)
-            } else {
-                1
-            };
-            metrics.cognitive_score += depth + 1;
-            metrics.max_nesting = metrics.max_nesting.max(depth + 1);
-        } else if kind == "return_expression" {
-            metrics.return_count += 1;
-        } else if kind == "binary_expression"
-            && part
-                .children(&mut part.walk())
-                .any(|token| matches!(token.kind(), "&&" | "||" | "?:"))
-        {
-            metrics.branch_count += 1;
-        }
+        update_metrics(&mut metrics, part, depth, control);
         let alternative = (kind == "if_expression")
             .then(|| part.child_by_field_name("alternative"))
             .flatten();
@@ -179,4 +169,25 @@ fn measure_function(node: Node<'_>, body: Node<'_>) -> FunctionMetrics {
         }
     }
     metrics
+}
+
+fn update_metrics(metrics: &mut FunctionMetrics, part: Node<'_>, depth: usize, control: bool) {
+    let kind = part.kind();
+    if control {
+        metrics.branch_count += if kind == "when_expression" {
+            when_arms(part)
+        } else {
+            1
+        };
+        metrics.cognitive_score += depth + 1;
+        metrics.max_nesting = metrics.max_nesting.max(depth + 1);
+    } else if kind == "return_expression" {
+        metrics.return_count += 1;
+    } else if kind == "binary_expression"
+        && part
+            .children(&mut part.walk())
+            .any(|token| matches!(token.kind(), "&&" | "||" | "?:"))
+    {
+        metrics.branch_count += 1;
+    }
 }

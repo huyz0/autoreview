@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{hash_map::Entry, HashMap};
 use std::path::Path;
 
 use autoreview_langsupport::{language_for_path, parser_for, Language};
@@ -6,6 +6,8 @@ use autoreview_schema::{
     AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
 use tree_sitter::Node;
+
+use crate::analyzers::rust_review::syntax::descendants;
 
 pub(super) const RULE_ID: &str = "duplicate-code-block-normalized";
 const MIN_STATEMENTS: usize = 4;
@@ -21,118 +23,136 @@ struct Occurrence<'a> {
     end: u32,
 }
 
+type BlockIndex<'a> = HashMap<(Language, Fingerprint), Occurrence<'a>>;
+
 pub(super) fn find(files: &[(String, String)]) -> Vec<AgentFinding> {
-    let mut first: HashMap<(Language, Fingerprint), Occurrence<'_>> = HashMap::new();
+    let mut first = BlockIndex::new();
+    files
+        .iter()
+        .flat_map(|(path, source)| find_in_file(path, source, &mut first))
+        .collect()
+}
+
+fn find_in_file<'a>(
+    path: &'a str,
+    source: &'a str,
+    first: &mut BlockIndex<'a>,
+) -> Vec<AgentFinding> {
+    let Some(language) = language_for_path(Path::new(path)) else {
+        return Vec::new();
+    };
+    let Some(tree) = parser_for(language).and_then(|mut parser| parser.parse(source, None)) else {
+        return Vec::new();
+    };
     let mut findings = Vec::new();
-    for (path, source) in files {
-        let Some(language) = language_for_path(Path::new(path)) else {
+    let mut reported_through = 0;
+    for block in descendants(tree.root_node())
+        .filter(|node| matches!(node.kind(), "block" | "statement_block"))
+    {
+        let start = block.start_position().row as u32 + 1;
+        if start <= reported_through || block.has_error() {
+            continue;
+        }
+        let Some(key) = fingerprint(block, source) else {
             continue;
         };
-        let Some(tree) = parser_for(language).and_then(|mut parser| parser.parse(source, None))
-        else {
-            continue;
+        let current = Occurrence {
+            path,
+            text: &source[block.byte_range()],
+            start,
+            end: block.end_position().row as u32 + 1,
         };
-        let mut blocks = vec![tree.root_node()];
-        let mut reported_through = 0;
-        while let Some(block) = blocks.pop() {
-            let offset = blocks.len();
-            blocks.extend(block.named_children(&mut block.walk()));
-            blocks[offset..].reverse();
-            let start = block.start_position().row as u32 + 1;
-            if start <= reported_through
-                || !matches!(block.kind(), "block" | "statement_block")
-                || block.has_error()
-            {
-                continue;
-            }
-            let Some(key) = fingerprint(block, source) else {
-                continue;
-            };
-            let current = Occurrence {
-                path,
-                text: &source[block.byte_range()],
-                start,
-                end: block.end_position().row as u32 + 1,
-            };
-            match first.entry((language, key)) {
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(current);
-                }
-                std::collections::hash_map::Entry::Occupied(entry) => {
-                    let previous = entry.get();
-                    if (previous.path != path || previous.end < current.start)
-                        && !previous
-                            .text
-                            .lines()
-                            .map(str::trim)
-                            .eq(current.text.lines().map(str::trim))
-                    {
-                        reported_through = current.end;
-                        findings.push(finding(&current, previous));
-                    }
-                }
-            }
+        if let Some(finding) = compare_occurrence(first.entry((language, key)), current) {
+            reported_through = finding.location.range.end_line.unwrap_or(start);
+            findings.push(finding);
         }
     }
     findings
 }
 
-fn fingerprint(block: Node<'_>, source: &str) -> Option<Fingerprint> {
+fn compare_occurrence(
+    entry: Entry<'_, (Language, Fingerprint), Occurrence<'_>>,
+    current: Occurrence<'_>,
+) -> Option<AgentFinding> {
+    match entry {
+        Entry::Vacant(entry) => {
+            entry.insert(current);
+            None
+        }
+        Entry::Occupied(entry) => {
+            let previous = entry.get();
+            let distinct = previous.path != current.path || previous.end < current.start;
+            let differs_from_exact = !previous
+                .text
+                .lines()
+                .map(str::trim)
+                .eq(current.text.lines().map(str::trim));
+            (distinct && differs_from_exact).then(|| finding(&current, previous))
+        }
+    }
+}
+
+fn direct_statements(block: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = block.walk();
     let direct: Vec<_> = block
         .named_children(&mut cursor)
         .filter(|node| !comment(*node))
         .collect();
     // Go places executable statements inside a statement_list.
-    let statements = if let [list] = direct.as_slice() {
-        if list.kind() != "statement_list" {
-            return None;
-        }
-        list.named_children(&mut cursor)
+    match direct.as_slice() {
+        [list] if list.kind() == "statement_list" => list
+            .named_children(&mut cursor)
             .filter(|node| !comment(*node))
-            .collect()
-    } else {
-        direct
+            .collect(),
+        _ => direct,
+    }
+}
+
+fn local_binding(node: Node<'_>) -> Option<Node<'_>> {
+    let mut cursor = node.walk();
+    let binding = match node.kind() {
+        "let_declaration" => node.child_by_field_name("pattern"),
+        "local_variable_declaration" | "lexical_declaration" | "variable_declaration" => node
+            .named_children(&mut cursor)
+            .find(|part| part.kind() == "variable_declarator")?
+            .child_by_field_name("name"),
+        "short_var_declaration" => node
+            .child_by_field_name("left")
+            .filter(|list| list.named_child_count() == 1)
+            .and_then(|list| list.named_child(0)),
+        "property_declaration" => node
+            .named_children(&mut cursor)
+            .find(|part| part.kind() == "variable_declaration")?
+            .named_child(0),
+        _ => None,
     };
+    binding.filter(|node| node.kind() == "identifier")
+}
+
+fn fingerprint(block: Node<'_>, source: &str) -> Option<Fingerprint> {
+    let statements = direct_statements(block);
     if statements.len() < MIN_STATEMENTS {
         return None;
     }
-
     let mut locals = HashMap::new();
-    for stmt in statements {
-        let binding = match stmt.kind() {
-            "let_declaration" => stmt.child_by_field_name("pattern"),
-            "local_variable_declaration" | "lexical_declaration" | "variable_declaration" => {
-                let mut cursor = stmt.walk();
-                let declaration = stmt
-                    .named_children(&mut cursor)
-                    .find(|node| node.kind() == "variable_declarator");
-                declaration.and_then(|node| node.child_by_field_name("name"))
-            }
-            "short_var_declaration" => stmt
-                .child_by_field_name("left")
-                .filter(|list| list.named_child_count() == 1)
-                .and_then(|list| list.named_child(0)),
-            "property_declaration" => {
-                let mut cursor = stmt.walk();
-                let declaration = stmt
-                    .named_children(&mut cursor)
-                    .find(|node| node.kind() == "variable_declaration");
-                declaration.and_then(|node| node.named_child(0))
-            }
-            _ => None,
-        };
-        if let Some(binding) = binding.filter(|node| node.kind() == "identifier") {
-            let name = &source[binding.byte_range()];
-            let next = locals.len();
-            locals.entry(name).or_insert(next);
-        }
+    for binding in statements.into_iter().filter_map(local_binding) {
+        let next = locals.len();
+        locals.entry(&source[binding.byte_range()]).or_insert(next);
     }
+    if locals.is_empty() {
+        return None;
+    }
+    fingerprint_tokens(block, source, &locals)
+}
 
+fn fingerprint_tokens(
+    block: Node<'_>,
+    source: &str,
+    locals: &HashMap<&str, usize>,
+) -> Option<Fingerprint> {
     let mut seen = 0;
     let mut out = Vec::new();
     let mut stack = vec![(block, false)];
-    let mut used_locals = HashSet::new();
     while let Some((node, closing)) = stack.pop() {
         if closing {
             out.push((u16::MAX, None));
@@ -147,16 +167,10 @@ fn fingerprint(block: Node<'_>, source: &str) -> Option<Fingerprint> {
         }
         if node.child_count() == 0 {
             let raw = &source[node.byte_range()];
-            let value = if node.kind() == "identifier" && local_value(node) {
-                locals.get(raw).map_or_else(
-                    || raw.to_owned(),
-                    |index| {
-                        used_locals.insert(*index);
-                        format!("\0{index}")
-                    },
-                )
-            } else {
-                raw.to_owned()
+            let normalized = node.kind() == "identifier" && local_value(node);
+            let value = match locals.get(raw).filter(|_| normalized) {
+                Some(index) => format!("\0{index}"),
+                None => raw.to_owned(),
             };
             out.push((node.kind_id(), Some(value)));
         } else {
@@ -167,7 +181,7 @@ fn fingerprint(block: Node<'_>, source: &str) -> Option<Fingerprint> {
             stack[offset..].reverse();
         }
     }
-    (seen >= MIN_TOKENS && !used_locals.is_empty()).then_some(out)
+    (seen >= MIN_TOKENS).then_some(out)
 }
 
 fn comment(node: Node<'_>) -> bool {

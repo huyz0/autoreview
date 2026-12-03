@@ -50,7 +50,7 @@ impl<'a> Project<'a> {
             .entry(path.clone())
             .or_insert_with(|| {
                 let source = read_snapshot_file(self.root, &path)?;
-                serde_json::from_slice(&strip_jsonc(source.as_bytes())).ok()
+                serde_json::from_slice(&strip_jsonc(source.as_bytes())?).ok()
             })
             .as_ref()?;
         // Inheritance can change the origin and interpretation of path mappings.
@@ -243,75 +243,81 @@ fn expand_members(root: &Path, pattern: &str) -> Vec<PathBuf> {
             return Vec::new();
         };
         let matcher = glob.compile_matcher();
-        let mut next = Vec::new();
-        for dir in directories {
-            for entry in std::fs::read_dir(root.join(&dir))
-                .into_iter()
-                .flatten()
-                .flatten()
-            {
-                let file_name = entry.file_name();
-                if !matches!(file_name.to_str(), Some("node_modules" | "vendor" | ".git"))
-                    && matcher.is_match(Path::new(&file_name))
-                    && entry.file_type().is_ok_and(|ty| ty.is_dir())
-                {
-                    next.push(dir.join(file_name));
-                }
-            }
-        }
-        directories = next;
+        directories = directories
+            .into_iter()
+            .flat_map(|directory| matching_subdirectories(root, directory, &matcher))
+            .collect();
     }
     directories
 }
 
-// Remove comments and trailing commas outside quoted strings in tsconfig JSONC.
-fn strip_jsonc(source: &[u8]) -> Vec<u8> {
-    let mut result = Vec::with_capacity(source.len());
-    let mut index = 0;
-    let mut quoted = false;
-    let mut comma = None;
-    while let Some(&byte) = source.get(index) {
-        index += 1;
-        if !quoted && byte == b'/' {
-            match source.get(index) {
-                Some(b'/') => {
-                    index += 1;
-                    while source.get(index).is_some_and(|byte| *byte != b'\n') {
-                        index += 1;
-                    }
-                    result.push(b' ');
-                    continue;
-                }
-                Some(b'*') => {
-                    index += 1;
-                    let Some(end) = source[index..].windows(2).position(|pair| pair == b"*/")
-                    else {
-                        return source.to_vec();
-                    };
-                    index += end + 2;
-                    result.push(b' ');
-                    continue;
-                }
-                _ => {}
+fn matching_subdirectories(
+    root: &Path,
+    directory: PathBuf,
+    matcher: &globset::GlobMatcher,
+) -> Vec<PathBuf> {
+    std::fs::read_dir(root.join(&directory))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let traversable = !matches!(name.to_str(), Some("node_modules" | "vendor" | ".git"))
+                && matcher.is_match(Path::new(&name))
+                && entry.file_type().is_ok_and(|kind| kind.is_dir());
+            traversable.then(|| directory.join(name))
+        })
+        .collect()
+}
+
+// Read trivia only outside quoted strings, including when checking a trailing comma.
+fn after_trivia(source: &[u8], mut index: usize) -> Option<usize> {
+    loop {
+        match source.get(index..) {
+            Some([byte, ..]) if byte.is_ascii_whitespace() => index += 1,
+            Some([b'/', b'/', tail @ ..]) => {
+                index += 2 + tail
+                    .iter()
+                    .position(|byte| *byte == b'\n')
+                    .unwrap_or(tail.len());
             }
-        }
-        if !quoted && !byte.is_ascii_whitespace() {
-            if matches!(byte, b']' | b'}') {
-                if let Some(previous) = comma {
-                    result[previous] = b' ';
-                }
+            Some([b'/', b'*', tail @ ..]) => {
+                index += 4 + tail.windows(2).position(|pair| pair == b"*/")?;
             }
-            comma = (byte == b',').then_some(result.len());
-        }
-        result.push(byte);
-        if byte == b'"' {
-            quoted = !quoted;
-        } else if quoted && byte == b'\\' {
-            if let Some(&escaped) = source.get(index) {
-                result.push(escaped);
-                index += 1;
-            }
+            _ => return Some(index),
         }
     }
-    result
+}
+
+fn string_end(source: &[u8], opening: usize) -> Option<usize> {
+    let mut index = opening + 1;
+    loop {
+        match *source.get(index)? {
+            b'"' => return Some(index + 1),
+            b'\\' => index += 2,
+            _ => index += 1,
+        }
+    }
+}
+
+fn strip_jsonc(source: &[u8]) -> Option<Vec<u8>> {
+    let mut result = Vec::with_capacity(source.len());
+    let mut index = after_trivia(source, 0)?;
+    while let Some(&byte) = source.get(index) {
+        let end = if byte == b'"' {
+            string_end(source, index)?
+        } else {
+            index + 1
+        };
+        let next = after_trivia(source, end)?;
+        if byte != b',' || !matches!(source.get(next), Some(b']' | b'}')) {
+            result.extend_from_slice(&source[index..end]);
+        }
+        // Preserve token boundaries when discarding comments or whitespace.
+        if end != next {
+            result.push(b' ');
+        }
+        index = next;
+    }
+    Some(result)
 }
