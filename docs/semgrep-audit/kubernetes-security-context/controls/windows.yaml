@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: windows-service
+spec:
+  os:
+    name: windows
+  nodeSelector:
+    kubernetes.io/os: windows
+  securityContext:
+    windowsOptions:
+      runAsUserName: ContainerUser
+  containers:
+    - name: native-app # candidate missing nonroot enforcement
+      image: example.invalid/windows-app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: windows-restricted
+spec:
+  os:
+    name: windows
+  nodeSelector:
+    kubernetes.io/os: windows
+  securityContext:
+    runAsNonRoot: true
+    windowsOptions:
+      runAsUserName: ContainerUser
+  containers:
+    - name: native-app
+      image: example.invalid/windows-app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: windows-admin-conflict
+spec:
+  os:
+    name: windows
+  nodeSelector:
+    kubernetes.io/os: windows
+  securityContext:
+    runAsNonRoot: true
+    windowsOptions:
+      runAsUserName: ContainerUser
+  containers:
+    - name: native-app
+      image: example.invalid/windows-app:1.0
+      securityContext:
+        windowsOptions:
+          runAsUserName: containeradministrator # candidate incompatible Windows identity

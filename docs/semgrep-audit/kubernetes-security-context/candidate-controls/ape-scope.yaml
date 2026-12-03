@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: capability-policy
+spec:
+  os:
+    name: linux
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: standard-explicitly-null # candidate missing escalation
+      image: example.invalid/api:1.0
+      securityContext:
+        allowPrivilegeEscalation: null
+        capabilities:
+          drop: [ALL]
+          add: [NET_BIND_SERVICE]
+    - name: syscall-admin
+      image: example.invalid/admin:1.0
+      securityContext:
+        capabilities:
+          add: [SYS_ADMIN]
+    - name: prefixed-admin
+      image: example.invalid/admin:1.0
+      securityContext:
+        capabilities:
+          add: [CAP_SYS_ADMIN]
+    - name: all-capabilities
+      image: example.invalid/admin:1.0
+      securityContext:
+        capabilities:
+          add: [ALL]
+    - name: invalid-capability
+      image: example.invalid/admin:1.0
+      securityContext:
+        capabilities:
+          add: [12]
+    - name: already-privileged
+      image: example.invalid/admin:1.0
+      securityContext:
+        privileged: true # baseline privileged
+    - name: unknown-flag-type
+      image: example.invalid/api:1.0
+      securityContext:
+        allowPrivilegeEscalation: "false"
+    - name: unknown-privileged-type
+      image: example.invalid/api:1.0
+      securityContext:
+        privileged: "false"
+  initContainers:
+    - name: no-new-privileges
+      image: example.invalid/init:1.0
+      securityContext:
+        allowPrivilegeEscalation: false
+  # Snapshot data from an existing Pod's ephemeral-container subresource.
+  ephemeralContainers:
+    - name: debug # candidate missing escalation
+      image: example.invalid/debugger:1.0
+      targetContainerName: standard-explicitly-null

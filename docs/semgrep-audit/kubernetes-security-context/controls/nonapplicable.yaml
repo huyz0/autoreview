@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example-workload-settings
+data:
+  runAsNonRoot: "false"
+  allowPrivilegeEscalation: "true"
+  privileged: "true"
+  seccompProfile: "Unconfined"

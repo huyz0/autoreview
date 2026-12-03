@@ -24,13 +24,17 @@ pub(super) const STRUCTURAL_EQUALITY: Rule = Rule {
     ..BOOLEAN
 };
 
+pub(super) struct Checks {
+    pub(super) input_security: BTreeSet<Check>,
+    pub(super) structural_equality: bool,
+}
+
 pub(super) fn inspect(
     root: &Path,
     path: &str,
     source: &str,
     tree: Node<'_>,
-    checks: &BTreeSet<Check>,
-    structural: bool,
+    checks: &Checks,
 ) -> Vec<AgentFinding> {
     let bindings = Bindings::new(source, tree);
     let directory = root.join(Path::new(path).parent().unwrap_or_else(|| Path::new("")));
@@ -56,7 +60,7 @@ pub(super) fn inspect(
     descendants(tree)
         .filter(|node| !within_extension(*node))
         .filter_map(|node| {
-            if structural && node.kind() == "infix_expression" {
+            if checks.structural_equality && node.kind() == "infix_expression" {
                 let operator = node.child_by_field_name("operator")?;
                 let name = text(operator, source);
                 if matches!(name, "==" | "!=") && !bindings.operators.contains(name) {
@@ -68,7 +72,7 @@ pub(super) fn inspect(
                     ));
                 }
             }
-            if checks.is_empty() {
+            if checks.input_security.is_empty() {
                 return None;
             }
             let (callee, arguments) = application(node)?;
@@ -82,7 +86,7 @@ pub(super) fn inspect(
                 return None;
             }
             let (check, message) = requirement(standard, &arguments, source)?;
-            checks.contains(&check).then(|| {
+            checks.input_security.contains(&check).then(|| {
                 INPUT_SECURITY.finding(
                     path,
                     source_lines(source, &callee.byte_range()),

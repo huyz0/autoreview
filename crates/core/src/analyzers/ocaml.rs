@@ -252,15 +252,17 @@ pub fn run_with_policies(
                 }
             }
             if language == Language::Ocaml {
-                let checks: BTreeSet<_> = compiled_security
-                    .iter()
-                    .filter(|(globs, _)| globs.is_match(path))
-                    .flat_map(|(_, checks)| checks.iter().copied())
-                    .collect();
-                let structural = structural_equality.is_match(path);
-                if structural || !checks.is_empty() {
+                let checks = source_policy::Checks {
+                    input_security: compiled_security
+                        .iter()
+                        .filter(|(globs, _)| globs.is_match(path))
+                        .flat_map(|(_, checks)| checks.iter().copied())
+                        .collect(),
+                    structural_equality: structural_equality.is_match(path),
+                };
+                if checks.structural_equality || !checks.input_security.is_empty() {
                     result.findings.extend(source_policy::inspect(
-                        &root, path, &source, tree.root_node(), &checks, structural,
+                        &root, path, &source, tree.root_node(), &checks,
                     ));
                 }
             }

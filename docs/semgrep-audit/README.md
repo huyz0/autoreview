@@ -806,3 +806,24 @@ the OCaml 4.14 and 5.4 compiler translates a direct raise of the caught
 variable as a re-raise. The corresponding pinned rule therefore needs
 separate evidence for aliases or deferred raises that can lose the stored
 backtrace.
+
+### Kubernetes container security contexts
+
+The [SecurityContext replay](kubernetes-security-context-receipt.json)
+compares exact native labels and source lines across the pinned manifests,
+their fixed variants, and independent controls. A repository can require
+the explicit Linux escalation flag and non-root enforcement in selected
+workloads.
+
+```yaml
+artifactChecks:
+  kubernetesDisallowPrivilegeEscalation: ["deploy/**/*.yaml"]
+  kubernetesRunAsNonRoot: ["deploy/**/*.yaml"]
+```
+
+The omission rule handles absent or null escalation settings. The automatic
+rule handles explicit true. Privileged and SYS_ADMIN workloads need other
+changes before the false flag can take effect. The non-root policy follows
+Pod and container precedence on Linux and Windows and detects known
+conflicting identities. The privileged and seccomp mappings follow the
+typed Kubernetes API for container fields and profile objects.

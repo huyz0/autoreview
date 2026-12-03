@@ -1,0 +1,25 @@
+# Snapshot of an admitted Pod after an ephemeral debug container was added.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: workload-snapshot
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: example.invalid/api:1.0
+      securityContext:
+        allowPrivilegeEscalation: false
+  ephemeralContainers:
+    - name: debug
+      image: example.invalid/debugger:1.0
+      targetContainerName: app
+      securityContext:
+        allowPrivilegeEscalation: true # baseline escalation
+        privileged: true # baseline privileged
+        runAsNonRoot: false # baseline nonroot
+        seccompProfile:
+          type: Unconfined # baseline seccomp
