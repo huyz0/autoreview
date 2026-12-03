@@ -137,36 +137,37 @@ mod tests {
 
     #[test]
     fn selects_project_configuration_and_ignores_unrelated_sections() {
-        let root = tempfile::tempdir().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
         let path = Path::new("");
-        let write = |name, source| std::fs::write(root.path().join(name), source).unwrap();
+        let write = |name, source| std::fs::write(root.join(name), source).unwrap();
         write(PYPROJECT, "[project]\nname = \"example\"\n");
-        assert!(inspect(root.path(), path).is_none());
+        assert!(inspect(&root, path).is_none());
 
         write(
             PYPROJECT,
             "[project]\nname = \"example\"\n\n[tool.uv]\ndev-dependencies = [\"pytest\"]\n",
         );
-        let finding = inspect(root.path(), path).unwrap();
+        let finding = inspect(&root, path).unwrap();
         assert_eq!(finding.location.path, PYPROJECT);
         assert_eq!(finding.location.range.start_line, 4);
 
         write(PYPROJECT, "[tool.uv]\nexclude-newer = \"7 days\"\n");
-        assert!(inspect(root.path(), path).is_none());
+        assert!(inspect(&root, path).is_none());
 
         write(
             CONFIG,
             "# local resolution configuration\nexclude-newer = false\n",
         );
-        let finding = inspect(root.path(), path).unwrap();
+        let finding = inspect(&root, path).unwrap();
         assert_eq!(finding.location.path, CONFIG);
         assert_eq!(finding.location.range.start_line, 2);
 
         write(CONFIG, "exclude-newer = \"PT168H\"\n");
         write(PYPROJECT, "[tool.uv]\nexclude-newer = \"6 days\"\n");
-        assert!(inspect(root.path(), path).is_none());
+        assert!(inspect(&root, path).is_none());
 
         write(CONFIG, "");
-        assert!(inspect(root.path(), path).is_some());
+        assert!(inspect(&root, path).is_some());
     }
 }
