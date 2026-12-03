@@ -1,3 +1,6 @@
+anthropic-messages-missing-max-tokens: >-
+  Supply max_tokens in the Anthropic Messages create request. Choose a budget
+  suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
 github-actions-mutable-reference: >-
