@@ -896,3 +896,30 @@ attribution field. Unknown object spreads, custom endpoints and unrelated
 receivers stay quiet. Runtime identifier stability and privacy require
 separate evidence. OpenAI documents the optional legacy `user` field and
 the distinct roles of the safety identifier and cache key.
+
+### Google Cloud storage protection
+
+The [storage protection replay](gcp-storage-protection-receipt.json) checks
+five pinned definitions. Select the relevant resources under
+`artifactChecks.terraformPolicies.gcpStorageProtection`.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    gcpStorageProtection:
+      - paths: ["infra/production/*.tf"]
+        checks: [bootDiskCustomerKey, computeDiskCustomerKey, bigtableClusterKmsKey, kmsPreventDestroy, bucketUniformAccess]
+```
+
+The disk checks distinguish source disks and resource-specific key attributes.
+Bigtable checks each declared cluster. The Terraform lifecycle check establishes
+the local deletion guard, and uniform access checks the bucket declaration.
+
+### Azure Web and Function App access
+
+The [App Service access replay](azure-app-access-receipt.json) checks platform
+authentication, system-assigned managed identity, client certificate modes,
+and literal universal CORS origins in current and legacy AzureRM resources.
+The checks use `artifactChecks.terraformPolicies.azureAppServiceRequirements`.
+An app can have platform authentication enabled while its request policy
+continues to allow anonymous traffic.

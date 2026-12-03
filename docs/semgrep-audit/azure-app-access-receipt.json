@@ -1,0 +1,246 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "6715d195ced6875e3c4f45ec6dfc7e0b172fb754",
+  "cli_sha256": "03daf1cb9df07acaddc27459ca106bf4c913deb6dee18b59e2ce10aff3798f6a",
+  "native_rule_id": "terraform-azure-app-service-requirements",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "azure-appservice-auth",
+      "upstream_definition": "terraform/azure/security/appservice/azure-appservice-auth.yaml",
+      "upstream_fixture": "terraform/azure/security/appservice/azure-appservice-auth.tf",
+      "definition_sha256": "04945854d3ad2cbaf3db006bbfcba8de779db67d10c1deea61b4f589ee89f90d",
+      "fixture_sha256": "a1ae2e701f40b3b31cce77dd64cb475e1bf34e2456246b38fa9f8c6aa9f3c5cc",
+      "pinned_positives": [
+        3
+      ],
+      "pinned_clean_controls": [
+        11
+      ]
+    },
+    {
+      "upstream_id": "azure-functionapps-enable-auth",
+      "upstream_definition": "terraform/azure/security/azure-functionapps-enable-auth.yaml",
+      "upstream_fixture": "terraform/azure/security/azure-functionapps-enable-auth.tf",
+      "definition_sha256": "0cce0e1833f7a3e9f58721ca827f7b95d787e78094cee01f6046461addde1454",
+      "fixture_sha256": "3b9d8bf258c7c7a1507eb0afe677c899184d7cbd6f1954c3948058694426fd47",
+      "pinned_positives": [
+        3,
+        14
+      ],
+      "pinned_clean_controls": [
+        27
+      ]
+    },
+    {
+      "upstream_id": "azure-appservice-identity",
+      "upstream_definition": "terraform/azure/security/appservice/azure-appservice-identity.yaml",
+      "upstream_fixture": "terraform/azure/security/appservice/azure-appservice-identity.tf",
+      "definition_sha256": "22810fc14cbe7754fb31f12322f63791ad4c5f384a90ddac3dbcc979a5589f98",
+      "fixture_sha256": "d34ed7161736a224b1151004ad75617235488df536b79b558dc08ff9264f3073",
+      "pinned_positives": [
+        3
+      ],
+      "pinned_clean_controls": [
+        11
+      ]
+    },
+    {
+      "upstream_id": "azure-appservice-identityprovider-enabled",
+      "upstream_definition": "terraform/azure/security/appservice/azure-appservice-identityprovider-enabled.yaml",
+      "upstream_fixture": "terraform/azure/security/appservice/azure-appservice-identityprovider-enabled.tf",
+      "definition_sha256": "1dab77c89af76d50cbb666b4f3eb1625531ee3ec3a3bbc39907b728354347704",
+      "fixture_sha256": "64a7d7dadbe6db8532400bed23993faff5463c7226f86a31902256a949283cfd",
+      "pinned_positives": [
+        3
+      ],
+      "pinned_clean_controls": [
+        26
+      ]
+    },
+    {
+      "upstream_id": "azure-appservice-disallowed-cors",
+      "upstream_definition": "terraform/azure/security/appservice/azure-appservice-disallowed-cors.yaml",
+      "upstream_fixture": "terraform/azure/security/appservice/azure-appservice-disallowed-cors.tf",
+      "definition_sha256": "e9b77cbe35a60b89b3ff7a5063f65a9a3774789eee478768d43f41a88f95af5f",
+      "fixture_sha256": "a76804be4323de955cc3db2815d41e8eab5f8e6597b57f29df2d3438e185aa70",
+      "pinned_positives": [
+        13
+      ],
+      "pinned_clean_controls": [
+        29,
+        55
+      ]
+    },
+    {
+      "upstream_id": "azure-functionapp-disallow-cors",
+      "upstream_definition": "terraform/azure/security/azure-functionapp-disallow-cors.yaml",
+      "upstream_fixture": "terraform/azure/security/azure-functionapp-disallow-cors.tf",
+      "definition_sha256": "ce7b8e75718cd4f269c7a4d58308d2a2b2fd849a45a0f584b2a08e19c0d52baf",
+      "fixture_sha256": "73019b746edadff109b31554d8c71be11f7695ce788cb679e960f6e4c33f3e26",
+      "pinned_positives": [
+        12
+      ],
+      "pinned_clean_controls": [
+        18,
+        33
+      ]
+    }
+  ],
+  "precise_native_locations": {
+    "prod/azure-appservice-auth.tf": [
+      3
+    ],
+    "prod/azure-functionapps-enable-auth.tf": [
+      3,
+      22
+    ],
+    "prod/azure-appservice-identity.tf": [
+      3,
+      3
+    ],
+    "prod/azure-appservice-identityprovider-enabled.tf": [
+      3
+    ],
+    "prod/azure-appservice-disallowed-cors.tf": [
+      13
+    ],
+    "prod/azure-functionapp-disallow-cors.tf": [
+      12
+    ],
+    "prod/controls/web-authentication.tf": [
+      8,
+      23
+    ],
+    "prod/controls/function-authentication.tf": [
+      12
+    ],
+    "prod/controls/system-identity.tf": [
+      5,
+      20
+    ],
+    "prod/controls/identity-and-client-certificates.tf": [
+      11
+    ],
+    "prod/controls/web-cors.tf": [
+      11
+    ],
+    "prod/controls/function-cors.tf": [
+      21
+    ]
+  },
+  "fixture_semantics": [
+    "AzureRM 4 removed the generic App Service and Function App resource aliases. Raw pins preserve the old spelling and modern controls use current Linux types.",
+    "PlatformAuthentication checks enablement, independently of request-level authorization. The combined identity/certificate pin requires both existing checks. OptionalInteractiveUser allows requests without a client certificate.",
+    "SystemAssignedIdentity accepts the combined system/user mode as well as system-only. Configured variables remain unresolved.",
+    "RestrictedCorsOrigins reports a literal universal wildcard in the typed CORS site configuration. Domain-limited wildcards, default CORS, and unresolved collections do not prove a universal wildcard. Intentional public CORS can be kept outside the selected repository paths."
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "f97bb48cf14993278bce3b96d0e2421571eaa17d",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "785a4a41c40cb4f08f697c5e01b9aaa3f6aa3f62",
+      "exact_native_hits": {
+        "prod/azure-appservice-auth.tf": [
+          3
+        ],
+        "prod/azure-appservice-disallowed-cors.tf": [
+          13
+        ],
+        "prod/azure-appservice-identity.tf": [
+          3,
+          3
+        ],
+        "prod/azure-appservice-identityprovider-enabled.tf": [
+          3
+        ],
+        "prod/azure-functionapp-disallow-cors.tf": [
+          12
+        ],
+        "prod/azure-functionapps-enable-auth.tf": [
+          3,
+          22
+        ],
+        "prod/controls/function-authentication.tf": [
+          12
+        ],
+        "prod/controls/function-cors.tf": [
+          21
+        ],
+        "prod/controls/identity-and-client-certificates.tf": [
+          11
+        ],
+        "prod/controls/system-identity.tf": [
+          5,
+          20
+        ],
+        "prod/controls/web-authentication.tf": [
+          8,
+          23
+        ],
+        "prod/controls/web-cors.tf": [
+          11
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "76f7a4662d676c8bef6a63628144d6a48686eedc",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "a18a89f84bbb2fdf2de9cd0dbcaf544fe1e2c737",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "ff0a6bc6f9637bd1086af1c406bd3b4b5834cdbc",
+      "exact_native_hits": {
+        "prod/azure-appservice-auth.tf": [
+          3
+        ],
+        "prod/azure-appservice-disallowed-cors.tf": [
+          13
+        ],
+        "prod/azure-appservice-identity.tf": [
+          3,
+          3
+        ],
+        "prod/azure-appservice-identityprovider-enabled.tf": [
+          3
+        ],
+        "prod/azure-functionapp-disallow-cors.tf": [
+          12
+        ],
+        "prod/azure-functionapps-enable-auth.tf": [
+          3,
+          22
+        ],
+        "prod/controls/function-authentication.tf": [
+          12
+        ],
+        "prod/controls/function-cors.tf": [
+          21
+        ],
+        "prod/controls/identity-and-client-certificates.tf": [
+          11
+        ],
+        "prod/controls/system-identity.tf": [
+          5,
+          20
+        ],
+        "prod/controls/web-authentication.tf": [
+          8,
+          23
+        ],
+        "prod/controls/web-cors.tf": [
+          11
+        ]
+      }
+    }
+  ]
+}
