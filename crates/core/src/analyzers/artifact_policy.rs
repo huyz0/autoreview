@@ -90,14 +90,7 @@ pub(super) fn match_policy_paths(
     rule: &Rule,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> GlobSet {
-    let build = || {
-        let mut globs = GlobSetBuilder::new();
-        for pattern in patterns {
-            globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
-        }
-        globs.build()
-    };
-    match build() {
+    match compile_policy_paths(patterns) {
         Ok(globs) => globs,
         Err(error) => {
             coverage.push(AnalysisCoverageIssue {
@@ -112,6 +105,14 @@ pub(super) fn match_policy_paths(
             GlobSet::empty()
         }
     }
+}
+
+pub(super) fn compile_policy_paths(patterns: &[String]) -> Result<GlobSet, globset::Error> {
+    let mut globs = GlobSetBuilder::new();
+    for pattern in patterns {
+        globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
+    }
+    globs.build()
 }
 
 pub(super) fn rule_metadata(

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -25,8 +27,8 @@ pub(super) const OPENAI_BUDGET: Rule = Rule {
 };
 
 pub(super) struct SdkRequest {
-    module: &'static [&'static str],
-    constructors: &'static [&'static str],
+    pub(super) module: &'static [&'static str],
+    pub(super) constructors: &'static [&'static str],
     pub(super) python_constructors: &'static [&'static str],
     pub(super) members: &'static [&'static str],
     pub(super) budget_keys: &'static [&'static str],
@@ -52,6 +54,11 @@ pub(super) const OPENAI: SdkRequest = SdkRequest {
     budget_keys: &["max_tokens", "max_completion_tokens"],
     rule: &OPENAI_BUDGET,
     snippet: "OpenAI Chat Completions call without an output budget",
+};
+
+pub(super) const OPENAI_RESPONSES: SdkRequest = SdkRequest {
+    members: &["responses", "create"],
+    ..OPENAI
 };
 
 pub(super) fn inspect_node(
@@ -86,6 +93,20 @@ fn missing_tokens<'tree>(
     writes: &BindingWrites<'_>,
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
+    let (_, options) = node_request(sdk, calls, writes, call)?;
+    let named = object_fields(options, source)?;
+    if sdk.budget_keys.iter().any(|key| named.contains_key(key)) {
+        return None;
+    }
+    Some(sdk.finding(path, source, call))
+}
+
+pub(super) fn node_request<'tree>(
+    sdk: &SdkRequest,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    call: Node<'tree>,
+) -> Option<(Node<'tree>, Node<'tree>)> {
     let mut client = call.child_by_field_name("function")?;
     for expected in sdk.members.iter().rev() {
         let (receiver, member) = calls.member(client)?;
@@ -112,25 +133,29 @@ fn missing_tokens<'tree>(
         return None;
     }
     let options = calls.options_object(super::web::first_argument(call)?, call)?;
-    let named = children(options)
+    Some((initializer, options))
+}
+
+pub(super) fn object_fields<'source, 'tree>(
+    options: Node<'tree>,
+    source: &'source str,
+) -> Option<BTreeMap<&'source str, Node<'tree>>> {
+    children(options)
         .filter(|node| !node.is_extra())
         .map(|entry| match entry.kind() {
             "pair" => {
                 let key = entry.child_by_field_name("key")?;
-                match key.kind() {
+                let key = match key.kind() {
                     "property_identifier" | "number" => Some(text(key, source)),
                     "string" => string_literal(key, source),
                     _ => None,
-                }
+                }?;
+                Some((key, entry.child_by_field_name("value")?))
             }
-            "shorthand_property_identifier" => Some(text(entry, source)),
+            "shorthand_property_identifier" => Some((text(entry, source), entry)),
             _ => None,
         })
-        .collect::<Option<Vec<_>>>()?;
-    if sdk.budget_keys.iter().any(|key| named.contains(key)) {
-        return None;
-    }
-    Some(sdk.finding(path, source, call))
+        .collect()
 }
 
 impl SdkRequest {

@@ -186,10 +186,18 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
         &self,
         expression: Node<'tree>,
     ) -> Option<(Node<'tree>, Vec<Node<'tree>>)> {
+        self.call_origin_in_scope(expression, false)
+    }
+
+    pub(super) fn call_origin_in_scope(
+        &self,
+        expression: Node<'tree>,
+        allow_module: bool,
+    ) -> Option<(Node<'tree>, Vec<Node<'tree>>)> {
         let mut current = unparenthesized(expression);
         let mut declarations = Vec::new();
         while current.kind() != "call" {
-            let (initializer, declaration) = self.value(current)?;
+            let (initializer, declaration) = self.stable_value(current, allow_module)?;
             declarations.push(declaration);
             current = initializer;
         }

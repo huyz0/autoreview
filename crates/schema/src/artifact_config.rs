@@ -38,6 +38,8 @@ pub struct ArtifactChecksConfig {
     pub java_servlet_session_cookie_names: Vec<String>,
     #[serde(default)]
     pub open_ai_chat_completion_budget: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_sdk_attribution: Vec<AiSdkAttributionScope>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -100,6 +102,20 @@ pub struct ArtifactChecksConfig {
 pub struct DjangoDecimalMoneyScope {
     pub paths: Vec<String>,
     pub models: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AiSdkAttributionScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<AiSdkAttributionCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiSdkAttributionCheck {
+    OpenAiResponsesSafetyIdentifier,
+    AnthropicMessagesUserId,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
