@@ -409,3 +409,23 @@ The fourteenth checkpoint adds Docker Compose to `autoreview rules replay`.
 Both Compose hardening rules passed a two-snapshot test that changes only
 the committed policy. The Compose manifest is identical in both snapshots.
 [Compose activation replay](compose-policy-activation-receipt.json)
+
+The fifteenth checkpoint adds YUM to the Dockerfile cache layer analysis.
+The pinned install without cleanup reports. Both pinned cleanup variants
+and supplemental cleanup and mount controls stay quiet. The generic
+upstream pattern can match commands that do not populate the cache.
+[Exact YUM cache replay](yum-cache-receipt.json)
+
+The sixteenth checkpoint adds a path- and resource-scoped policy for
+disabled Azure public endpoints. All ten pinned positives report across
+five definitions. Provider defaults, literal enables, and disabled
+settings are distinguished. Private connectivity and firewall behavior
+remain separate checks.
+[Exact Azure private endpoint replay](azure-private-endpoints-receipt.json)
+
+The seventeenth checkpoint shares SDK receiver and argument resolution across
+Anthropic Messages and OpenAI Chat Completions. Both pinned OpenAI omissions
+report when the project requires output budgets. Both Anthropic positives
+still report under the default configuration. The OpenAI rule accepts the
+current `max_completion_tokens` key and legacy `max_tokens`.
+[OpenAI exact replay](openai-output-budget-receipt.json) · [Anthropic regression replay](anthropic-regression-receipt.json)

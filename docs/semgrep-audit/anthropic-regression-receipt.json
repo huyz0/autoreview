@@ -1,0 +1,17 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "5e471dbff1dc3d83e5feba2c2913f3cc754ede1f",
+  "cli_sha256": "e689282f6ed3547c6f9af746ca6e98180d4d83d5ccd68d655e312b2287154e3f",
+  "rule_id": "anthropic-messages-missing-max-tokens",
+  "fixture_commit": "15c4bad830592d130780f7f099b5a2aa1d40fbd4",
+  "static_exit_code": 0,
+  "exact_native_hits": {
+    "anthropic-missing-max-tokens-javascript.js": [
+      7
+    ],
+    "anthropic-missing-max-tokens-python.py": [
+      6
+    ]
+  },
+  "other_analysis_coverage": []
+}

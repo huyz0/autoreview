@@ -1,0 +1,82 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "bc17705299b4733234b3bd929839548ecd60947b",
+  "cli_sha256": "65a96ce9302d9936aae842ddc19eaf6736f8ad2452d2b6a45ca92db7c1e0d40e",
+  "rule_id": "terraform-azure-private-endpoint-policy",
+  "upstream_paths": {
+    "prod/azure-cognitiveservices-disables-public-network.tf": "terraform/azure/security/azure-cognitiveservices-disables-public-network.tf",
+    "prod/azure-datafactory-no-public-network-access.tf": "terraform/azure/security/azure-datafactory-no-public-network-access.tf",
+    "prod/azure-redis-cache-public-network-access-enabled.tf": "terraform/azure/security/azure-redis-cache-public-network-access-enabled.tf",
+    "prod/azure-search-publicnetwork-access-disabled.tf": "terraform/azure/security/azure-search-publicnetwork-access-disabled.tf",
+    "prod/azure-sqlserver-public-access-disabled.tf": "terraform/azure/security/azure-sqlserver-public-access-disabled.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "d05dd84a0aa5639048ed151d8269e2cd48f23102",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "7e296751e28ab092d73d1dd1845c34bc69a9d157",
+      "exact_native_hits": {
+        "prod/azure-cognitiveservices-disables-public-network.tf": [
+          8,
+          14
+        ],
+        "prod/azure-datafactory-no-public-network-access.tf": [
+          3,
+          15
+        ],
+        "prod/azure-redis-cache-public-network-access-enabled.tf": [
+          12,
+          19
+        ],
+        "prod/azure-search-publicnetwork-access-disabled.tf": [
+          8,
+          13
+        ],
+        "prod/azure-sqlserver-public-access-disabled.tf": [
+          11,
+          20
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "2818e036a0d312c955ca7c87ebd12a943338754f",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "bae1c27a020f113f6895d217f94af185727b0123",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all supported resources",
+      "fixture_commit": "f4eb90c9da17075f9d31df8bdd1461113a715079",
+      "exact_native_hits": {
+        "prod/azure-cognitiveservices-disables-public-network.tf": [
+          8,
+          14
+        ],
+        "prod/azure-datafactory-no-public-network-access.tf": [
+          3,
+          15
+        ],
+        "prod/azure-redis-cache-public-network-access-enabled.tf": [
+          12,
+          19
+        ],
+        "prod/azure-search-publicnetwork-access-disabled.tf": [
+          8,
+          13
+        ],
+        "prod/azure-sqlserver-public-access-disabled.tf": [
+          11,
+          20
+        ]
+      }
+    }
+  ]
+}

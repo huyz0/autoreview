@@ -148,7 +148,7 @@ fn cosmosdb_metadata(
     Some(finding)
 }
 
-fn enabled_site<'tree>(
+pub(super) fn enabled_site<'tree>(
     source: &Source<'_>,
     resource: &Resource<'tree>,
     key: &str,

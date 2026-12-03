@@ -595,6 +595,50 @@ resource "azurerm_storage_account" "computed" { min_tls_version = var.minimum_tl
     );
 }
 
+#[test]
+fn azure_private_endpoint_policy_applies_to_configured_resource_types() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    azurePrivateEndpoints:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        resourceTypes: ["azurerm_data_factory"]
+"#;
+    let hcl = r#"resource "azurerm_data_factory" "omitted" {}
+resource "azurerm_data_factory" "enabled" { public_network_enabled = true }
+resource "azurerm_data_factory" "disabled" { public_network_enabled = false }
+resource "azurerm_data_factory" "computed" { public_network_enabled = var.public }
+resource "azurerm_mssql_server" "excluded_kind" { public_network_access_enabled = true }
+"#;
+    let json = r#"{"resource":{"azurerm_data_factory":{
+  "uses_default":{"public_network_enabled":null},
+  "private":{"public_network_enabled":false}
+}}}"#;
+    let files = [
+        ("prod/factories.tf", hcl),
+        ("prod/factories.tf.json", json),
+        ("dev/factories.tf", hcl),
+    ];
+    let report = review(config, &files);
+    assert!(report.analysis_coverage.is_empty());
+    let mut hits: Vec<_> = report
+        .findings
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("terraform-azure-private-endpoint-policy")
+        })
+        .map(|finding| (finding.location.path, finding.location.range.start_line))
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(
+        hits,
+        [
+            ("prod/factories.tf".into(), 1),
+            ("prod/factories.tf".into(), 2),
+            ("prod/factories.tf.json".into(), 2),
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

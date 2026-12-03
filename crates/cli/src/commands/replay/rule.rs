@@ -88,16 +88,17 @@ impl Tool {
             }
             Self::AutoreviewDuplication => autoreview_core::run_duplication_check(source, paths),
             Self::AutoreviewFrameworks => {
-                let names = if rules.contains("java-servlet-session-cookie-missing-http-only")
+                let config = if rules.contains("java-servlet-session-cookie-missing-http-only")
                     || rules.contains("java-servlet-session-cookie-missing-secure")
+                    || rules.contains("openai-chat-completion-output-budget-required")
                 {
-                    snapshot_config(source)?.artifact_checks.java_servlet_session_cookie_names
+                    snapshot_config(source)?.artifact_checks
                 } else {
-                    Vec::new()
+                    Default::default()
                 };
-                autoreview_core::analyzers::framework_checks::run_framework_checks_with_cookie_names(
-                    source, paths, &names,
-                )
+                autoreview_core::analyzers::framework_checks::review_framework_checks_with_config(
+                    source, paths, &config,
+                ).findings
             }
             Self::AutoreviewMybatis => {
                 autoreview_core::run_mybatis_mapper_policy(source, paths, &["**/*.xml".into()])?

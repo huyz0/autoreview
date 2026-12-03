@@ -93,6 +93,15 @@ pub(in crate::analyzers) const AZURE_EXPLICIT_TLS_MINIMUM: Rule = Rule {
     ..AZURE_OBSOLETE_TLS_MINIMUM
 };
 
+pub(in crate::analyzers) const AZURE_PRIVATE_ENDPOINTS: Rule = Rule {
+    id: "terraform-azure-private-endpoint-policy",
+    subcategory: "access-control.network",
+    title: "Repository policy requires the Azure public endpoint to be disabled",
+    reference: "https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview",
+    enabled_by: "artifactChecks.terraformPolicies.azurePrivateEndpoints",
+    ..AWS_RDS_MULTI_AZ
+};
+
 struct ResourceScope {
     paths: GlobSet,
     resource_types: Vec<String>,
@@ -132,6 +141,7 @@ pub(super) struct Policies {
     database_backups: Vec<ResourceScope>,
     gcp_logging: Vec<ResourceScope>,
     azure_explicit_minimum_tls: Vec<ResourceScope>,
+    azure_private_endpoints: Vec<ResourceScope>,
 }
 
 impl Policies {
@@ -172,6 +182,11 @@ impl Policies {
                 &AZURE_EXPLICIT_TLS_MINIMUM,
                 coverage,
             ),
+            azure_private_endpoints: ResourceScope::compile(
+                &config.azure_private_endpoints,
+                &AZURE_PRIVATE_ENDPOINTS,
+                coverage,
+            ),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -192,6 +207,7 @@ impl Policies {
             database_backups: &self.database_backups,
             gcp_logging: &self.gcp_logging,
             azure_explicit_minimum_tls: &self.azure_explicit_minimum_tls,
+            azure_private_endpoints: &self.azure_private_endpoints,
         }
     }
 }
@@ -206,6 +222,7 @@ pub(super) struct ActivePolicies<'policy> {
     database_backups: &'policy [ResourceScope],
     gcp_logging: &'policy [ResourceScope],
     azure_explicit_minimum_tls: &'policy [ResourceScope],
+    azure_private_endpoints: &'policy [ResourceScope],
 }
 
 impl ActivePolicies<'_> {
@@ -243,6 +260,35 @@ impl ActivePolicies<'_> {
             &format!(
                 "Set {argument} to the encryption key reference required by repository policy."
             ),
+        ))
+    }
+
+    pub(super) fn inspect_azure_private_endpoints(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+    ) -> Option<AgentFinding> {
+        if !self
+            .azure_private_endpoints
+            .iter()
+            .any(|scope| scope.matches(path, Some(kind)))
+        {
+            return None;
+        }
+        let setting = match kind {
+            "azurerm_data_factory" => "public_network_enabled",
+            "azurerm_cognitive_account"
+            | "azurerm_redis_cache"
+            | "azurerm_search_service"
+            | "azurerm_mssql_server" => "public_network_access_enabled",
+            _ => return None,
+        };
+        let site = super::azure_data::enabled_site(source, resource, setting)?;
+        Some(resource_finding(
+            &AZURE_PRIVATE_ENDPOINTS, path, resource, site, setting,
+            &format!("Set {setting} to false on this resource. Verify that required clients can use the configured private connection."),
         ))
     }
 

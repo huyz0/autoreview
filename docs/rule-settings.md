@@ -659,6 +659,7 @@ verify the configuration. Other artifact settings take these values.
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
 | `dockerfilePackageUpgrades` | List Dockerfile path scopes that enforce a package upgrade policy. Set `includeTargeted: true` in a scope to include package-specific updates. |
 | `terraformS3VersioningRequired` | Set to `true` when the repository requires S3 object versioning for recovery. Reports explicit inline disablement and `Suspended` or `Disabled` declarations linked to a bucket in the same Terraform module. Buckets whose versioning setting is omitted, dynamic, or managed outside the module remain unresolved. |
+| `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
 | `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
 | `semgrepConfig` | Path to a local Semgrep Community Edition rule file with unique IDs. AutoReview checks reporting fields on unversioned search and taint rules before invoking `semgrep` on `PATH`. |
@@ -1057,3 +1058,20 @@ Select `azurerm_mssql_server` to apply the declaration requirement to SQL
 servers. SQL uses `minimum_tls_version = "1.2"` and Storage uses
 `min_tls_version = "TLS1_2"`.
 [Azure Storage TLS settings](https://learn.microsoft.com/en-us/azure/storage/common/transport-layer-security-configure-minimum-version)
+
+Use `azurePrivateEndpoints` to require disabled public network access for
+selected Azure resource declarations.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azurePrivateEndpoints:
+      - paths: ["infra/prod/azure/**/*.tf"]
+        resourceTypes: ["azurerm_data_factory", "azurerm_mssql_server"]
+```
+
+Also supported are Cognitive Services accounts, Azure Redis caches, and
+Azure Search services. An omitted value uses the provider's enabled
+default for these resource types. Verify private connections and DNS
+independently before disabling the public endpoint.
+[Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
