@@ -30,6 +30,34 @@ RAW = (
      (121, 178, 236), (7, 38, 63, 94), (152, 210, 268), (121, 152, 178, 210, 236, 268)),
 )
 
+def eks_cluster(name, log_types):
+    return f'''resource "aws_eks_cluster" "{name}" {{
+  name                      = "{name.replace("_", "-")}"
+  role_arn                  = var.cluster_role_arn
+  enabled_cluster_log_types = {log_types}
+  vpc_config {{
+    subnet_ids              = var.subnet_ids
+    endpoint_private_access = true
+    endpoint_public_access  = false
+  }}
+}}
+'''
+
+
+def lambda_function(name, mode):
+    return f'''resource "aws_lambda_function" "{name}" {{
+  function_name = "{name}"
+  filename      = "example.zip"
+  handler       = "index.handler"
+  role          = var.lambda_role_arn
+  runtime       = "nodejs22.x"
+  tracing_config {{
+    mode = {mode}
+  }}
+}}
+'''
+
+
 CONTROLS = {
     "rds-logging.tf": (RDS, "rdsLogExports", '''variable "exports" {
   type = set(string)
@@ -83,39 +111,11 @@ variable "log_kind" {
   type = string
 }
 
-resource "aws_eks_cluster" "missing_audit" {
-  name                      = "missing-audit"
-  role_arn                  = var.cluster_role_arn
-  enabled_cluster_log_types = toset(["api", "authenticator"]) # hit
-  vpc_config {
-    subnet_ids              = var.subnet_ids
-    endpoint_private_access = true
-    endpoint_public_access  = false
-  }
-}
-
-resource "aws_eks_cluster" "complete" {
-  name                      = "complete"
-  role_arn                  = var.cluster_role_arn
-  enabled_cluster_log_types = ["audit", "api", "scheduler"]
-  vpc_config {
-    subnet_ids              = var.subnet_ids
-    endpoint_private_access = true
-    endpoint_public_access  = false
-  }
-}
-
-resource "aws_eks_cluster" "computed" {
-  name                      = "computed"
-  role_arn                  = var.cluster_role_arn
-  enabled_cluster_log_types = ["api", var.log_kind]
-  vpc_config {
-    subnet_ids              = var.subnet_ids
-    endpoint_private_access = true
-    endpoint_public_access  = false
-  }
-}
-'''),
+''' + "\n".join((
+        eks_cluster("missing_audit", 'toset(["api", "authenticator"]) # hit'),
+        eks_cluster("complete", '["audit", "api", "scheduler"]'),
+        eks_cluster("computed", '["api", var.log_kind]'),
+    ))),
     "lambda-tracing.tf": (LAMBDA, "lambdaActiveTracing", '''variable "lambda_role_arn" {
   type = string
 }
@@ -123,43 +123,15 @@ variable "trace_mode" {
   type = string
 }
 
-resource "aws_lambda_function" "passive" {
-  function_name = "passive"
-  filename      = "example.zip"
-  handler       = "index.handler"
-  role          = var.lambda_role_arn
-  runtime       = "nodejs22.x"
-  tracing_config {
-    mode = "PassThrough" # hit
-  }
-}
-
-resource "aws_lambda_function" "active" {
-  function_name = "active"
-  filename      = "example.zip"
-  handler       = "index.handler"
-  role          = var.lambda_role_arn
-  runtime       = "nodejs22.x"
-  tracing_config {
-    mode = "Active"
-  }
-}
-
-resource "aws_lambda_function" "computed" {
-  function_name = "computed"
-  filename      = "example.zip"
-  handler       = "index.handler"
-  role          = var.lambda_role_arn
-  runtime       = "nodejs22.x"
-  tracing_config {
-    mode = var.trace_mode
-  }
-}
-
-data "aws_lambda_function" "external" {
+''' + "\n".join((
+        lambda_function("passive", '"PassThrough" # hit'),
+        lambda_function("active", '"Active"'),
+        lambda_function("computed", "var.trace_mode"),
+        '''data "aws_lambda_function" "external" {
   function_name = "external"
 }
-'''),
+''',
+    ))),
     "session-manager.tf": (SSM, "ssmSessionLogProtection", '''variable "session_document" {
   type = string
 }
@@ -226,24 +198,28 @@ DOC
 '''),
 }
 
+def verify_markers(source, upstream_id, positives, clean, todo):
+    lines = source.decode().splitlines()
+    markers = [
+        (name, number + 1)
+        for number, line in enumerate(lines, 1)
+        for name in ("ruleid", "ok", "todoruleid")
+        if line.strip() == f"# {name}: {upstream_id}"
+    ]
+    assert tuple(line for name, line in markers if name == "ruleid") == positives, upstream_id
+    if any(name == "ok" for name, _ in markers):
+        assert tuple(line for name, line in markers if name == "ok") == clean, upstream_id
+    assert tuple(line for name, line in markers if name == "todoruleid") == todo, upstream_id
+
+
 def stage(repo, upstream):
-    fixtures, scopes, expected, controls = [], [], {}, {}
+    fixtures, scopes, expected = [], [], {}
     for namespace, upstream_id, resource, check, positives, clean, todo, hits in RAW:
         stem = f"terraform/{namespace}/security/{upstream_id}"
         definition = git(upstream, "show", f"{PIN}:{stem}.yaml")
         source = git(upstream, "show", f"{PIN}:{stem}.tf")
         assert f"id: {upstream_id}".encode() in definition, stem
-        lines = source.decode().splitlines()
-        markers = [
-            (name, number + 1)
-            for number, line in enumerate(lines, 1)
-            for name in ("ruleid", "ok", "todoruleid")
-            if line.strip() == f"# {name}: {upstream_id}"
-        ]
-        assert tuple(line for name, line in markers if name == "ruleid") == positives, stem
-        if any(name == "ok" for name, _ in markers):
-            assert tuple(line for name, line in markers if name == "ok") == clean, stem
-        assert tuple(line for name, line in markers if name == "todoruleid") == todo, stem
+        verify_markers(source, upstream_id, positives, clean, todo)
         path = f"prod/{upstream_id}.tf"
         write(repo, path, source)
         write(repo, f"dev/{upstream_id}.tf", source)
@@ -259,6 +235,12 @@ def stage(repo, upstream):
             "upstream_clean_controls": clean,
             "upstream_todos": todo,
         })
+    controls = stage_controls(repo, scopes, expected)
+    return fixtures, scopes, expected, controls
+
+
+def stage_controls(repo, scopes, expected):
+    controls = {}
     for name, (resource, check, source) in CONTROLS.items():
         path = f"prod/controls/{name}"
         write(repo, path, source.encode())
@@ -269,7 +251,7 @@ def stage(repo, upstream):
         ]
         controls[path] = expected[path]
         scopes.append({"paths": [path], "resourceTypes": [resource], "checks": [check]})
-    return fixtures, scopes, expected, controls
+    return controls
 
 
 def main():
@@ -309,19 +291,26 @@ def main():
         "pinned_fixtures": fixtures,
         "supplementary_controls": controls,
         "fixture_semantics": [
-            "RDS checks omit/empty exports for supported standalone engines. Restore, replica, "
-            "Aurora, and RDS Custom declarations are outside this check. Actual log production "
-            "depends on engine settings and deployment.",
-            "EKS requires the literal API and audit types. Provider 6.38.0 sends an explicit "
-            "logging configuration even for empty sets. The upstream matcher also accepts "
-            "the invalid literal somethingelse as an additional list item.",
-            "Lambda defaults to PassThrough. Active tracing requires separate evidence for "
-            "IAM trace upload permission or event-source support for X-Ray.",
-            "SSM checks declared destinations for static JSON and YAML Standard_Stream sessions. "
-            "Unused destinations' encryption booleans have no effect. A true encryption flag "
-            "expresses a requirement for destination encryption, without establishing deployed "
-            "bucket or log group encryption. Computed document content and other session types "
-            "remain unresolved or inapplicable.",
+            (
+                "RDS checks omit/empty exports for supported standalone engines. Restore, replica, "
+                "Aurora, and RDS Custom declarations are outside this check. Actual log production "
+                "depends on engine settings and deployment."
+            ),
+            (
+                "EKS requires the literal API and audit types. Provider 6.38.0 sends an explicit "
+                "logging configuration even for empty sets. The upstream matcher also accepts "
+                "the invalid literal somethingelse as an additional list item."
+            ),
+            (
+                "Lambda defaults to PassThrough. Active tracing requires separate evidence for "
+                "IAM trace upload permission or event-source support for X-Ray."
+            ),
+            (
+                "SSM checks declared destinations for static JSON and YAML Standard_Stream sessions. "
+                "Unused destinations' encryption booleans have no effect. A true encryption flag "
+                "expresses a requirement for destination encryption. Computed document content "
+                "and other session types remain unresolved or inapplicable."
+            ),
         ],
         "cases": cases,
     }, indent=2))
