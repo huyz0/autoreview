@@ -139,6 +139,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::dockerfile::run_commands::DNF_CONFIRMATION,
         &super::dockerfile::run_commands::YUM_CONFIRMATION,
         &super::dockerfile::run_commands::ZYPPER_CONFIRMATION,
+        &super::dockerfile::run_commands::PACKAGE_UPGRADE,
         &super::dockerfile::run_commands::APT_SCRIPT_CLI,
         &super::dockerfile::run_commands::APT_RECOMMENDATIONS,
         &super::dockerfile::run_commands::APT_LISTS_RETAINED,

@@ -342,7 +342,7 @@ fn apk_cache_enabled(value: &str) -> Option<bool> {
     }
 }
 
-fn package_operation<'a>(
+pub(super) fn package_operation<'a>(
     args: &'a [Cow<'_, str>],
 ) -> Option<(&'a str, Vec<&'a str>, Vec<&'a str>)> {
     let mut words = args.iter().map(Cow::as_ref);
@@ -368,7 +368,7 @@ fn package_operation<'a>(
     Some((verb, flags, operands))
 }
 
-fn known_flag(program: &str, flag: &str) -> bool {
+pub(super) fn known_flag(program: &str, flag: &str) -> bool {
     matches!(flag, "-y" | "-q" | "--quiet")
         || match program {
             "apt-get" => matches!(

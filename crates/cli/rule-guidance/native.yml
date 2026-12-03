@@ -841,6 +841,9 @@ go-weak-hash: >-
   For fingerprints that must resist collisions, use SHA-256. For authenticity,
   use a keyed MAC or signature. For passwords, use a password-hashing algorithm.
   Check interoperability requirements where external protocols require legacy hashes.
+dockerfile-package-upgrade-policy: >-
+  Use the repository-approved base image and pin build dependencies.
+  Apply targeted upgrades only where the selected policy permits them.
 dockerfile-base-image-without-tag: >-
   Choose an explicit image version or digest for external FROM instructions.
   Local stage references and scratch do not resolve to registry images.
