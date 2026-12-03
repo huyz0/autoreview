@@ -1,0 +1,802 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "49989a05e9fb4817a266ab2f8a7277a5667a9984",
+  "cli_sha256": "cbf19e7305a9a21a8aca3162af8998181e36260f07d768ba748e063f7e069607",
+  "native_rule_ids": [
+    "terraform-gcp-iam-broad-parent-basic-role",
+    "terraform-gcp-iam-repository-policy"
+  ],
+  "pinned_fixtures": [
+    {
+      "upstream_id": "gcp-folder-impersonation-roles-iam-binding",
+      "upstream_path": "terraform/gcp/security/gcp-folder-impersonation-roles-iam-binding.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-folder-impersonation-roles-iam-binding.yaml",
+      "fixture_sha256": "d2d227e5ab30a7ab247eb97c81cc5c5dd230defda0f61075894ff29d054d466e",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        14
+      ],
+      "raw_snapshot": "prod/raw/gcp-folder-impersonation-roles-iam-binding.tf",
+      "mapped_native_id": "terraform-gcp-iam-broad-parent-basic-role",
+      "exact_native_lines": [
+        5
+      ]
+    },
+    {
+      "upstream_id": "gcp-folder-member-default-service-account-iam-binding",
+      "upstream_path": "terraform/gcp/security/gcp-folder-member-default-service-account-iam-binding.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-folder-member-default-service-account-iam-binding.yaml",
+      "fixture_sha256": "d00a08db06959caaecb8ff605b9d65aeef9ee0ea578faf1517427e7770f526b2",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        14
+      ],
+      "raw_snapshot": "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "exact_native_lines": [
+        9
+      ]
+    },
+    {
+      "upstream_id": "gcp-folder-impersonation-roles-iam-member",
+      "upstream_path": "terraform/gcp/security/gcp-folder-impersonation-roles-iam-member.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-folder-impersonation-roles-iam-member.yaml",
+      "fixture_sha256": "09c65865e615f2328f3145b34691d743a56b3f9a0e833c288fbdabb4547ca525",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "raw_snapshot": "prod/raw/gcp-folder-impersonation-roles-iam-member.tf",
+      "mapped_native_id": "terraform-gcp-iam-broad-parent-basic-role",
+      "exact_native_lines": [
+        5
+      ]
+    },
+    {
+      "upstream_id": "gcp-folder-member-default-service-account-iam-member",
+      "upstream_path": "terraform/gcp/security/gcp-folder-member-default-service-account-iam-member.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-folder-member-default-service-account-iam-member.yaml",
+      "fixture_sha256": "1eafea3d89ba5b92fcb7bed14f03b6fe18383a1388a6095881fb0b92e947b908",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "raw_snapshot": "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+      "adapted_snapshot_sha256": "def74489e3af01021b56b04c1d7e80a2c71d8c2248e2df3487f1ead673919c24",
+      "exact_native_lines": [
+        6
+      ]
+    },
+    {
+      "upstream_id": "gcp-org-impersonation-roles-iam-binding",
+      "upstream_path": "terraform/gcp/security/gcp-org-impersonation-roles-iam-binding.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-org-impersonation-roles-iam-binding.yaml",
+      "fixture_sha256": "1efef0525b4bcbb5ecc4ce4adf318e9def720b16e3016045154a24b468fb5d83",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        14
+      ],
+      "raw_snapshot": "prod/raw/gcp-org-impersonation-roles-iam-binding.tf",
+      "mapped_native_id": "terraform-gcp-iam-broad-parent-basic-role",
+      "exact_native_lines": [
+        5
+      ]
+    },
+    {
+      "upstream_id": "gcp-org-member-default-service-account-iam-binding",
+      "upstream_path": "terraform/gcp/security/gcp-org-member-default-service-account-iam-binding.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-org-member-default-service-account-iam-binding.yaml",
+      "fixture_sha256": "20f4545baa195029e503c666511fa287acc06c44b50d23a2fcd0be81aee97469",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        14
+      ],
+      "raw_snapshot": "prod/raw/gcp-org-member-default-service-account-iam-binding.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+      "adapted_snapshot_sha256": "bb7f0ceeb31e4253b40e1e3bde45ddb3fa6bca143faeedf8308021400c0ff710",
+      "exact_native_lines": [
+        9
+      ]
+    },
+    {
+      "upstream_id": "gcp-org-impersonation-roles-iam-member",
+      "upstream_path": "terraform/gcp/security/gcp-org-impersonation-roles-iam-member.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-org-impersonation-roles-iam-member.yaml",
+      "fixture_sha256": "fd7ddf2e131be3c067d91276e3116e7ff808685f34a6e27c59b5286dbd51c90f",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "raw_snapshot": "prod/raw/gcp-org-impersonation-roles-iam-member.tf",
+      "mapped_native_id": "terraform-gcp-iam-broad-parent-basic-role",
+      "exact_native_lines": [
+        5
+      ]
+    },
+    {
+      "upstream_id": "gcp-org-member-default-service-account-iam-member",
+      "upstream_path": "terraform/gcp/security/gcp-org-member-default-service-account-iam-member.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-org-member-default-service-account-iam-member.yaml",
+      "fixture_sha256": "f0fce26fb02959051e89ddd29754b75e6d56f8bec033056b735a2686b230272b",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "raw_snapshot": "prod/raw/gcp-org-member-default-service-account-iam-member.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+      "adapted_snapshot_sha256": "8f3bee086ead95d79ce6a2ff66313fbcefb13dfbe0e0b82a8bea89a30060f586",
+      "exact_native_lines": [
+        6
+      ]
+    },
+    {
+      "upstream_id": "gcp-project-member-default-service-account-iam-binding",
+      "upstream_path": "terraform/gcp/security/gcp-project-member-default-service-account-iam-binding.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-project-member-default-service-account-iam-binding.yaml",
+      "fixture_sha256": "50686a9336a48e270489452e52d7f5358cef6c0d812c9d14f9f0879d1fa57472",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        14
+      ],
+      "raw_snapshot": "prod/raw/gcp-project-member-default-service-account-iam-binding.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-project-member-default-service-account-iam-binding.tf",
+      "adapted_snapshot_sha256": "3981c0cc403be52ef96b0a58d519cbac7a6dcd8f0f3a4aedde3595b216c5de75",
+      "exact_native_lines": [
+        9
+      ]
+    },
+    {
+      "upstream_id": "gcp-project-member-default-service-account-iam-member",
+      "upstream_path": "terraform/gcp/security/gcp-project-member-default-service-account-iam-member.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-project-member-default-service-account-iam-member.yaml",
+      "fixture_sha256": "4277bfba07ce868d2b122bc56e9bfe422b4ce9c13148c97c26ef4b4ac77841dd",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        10
+      ],
+      "raw_snapshot": "prod/raw/gcp-project-member-default-service-account-iam-member.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-project-member-default-service-account-iam-member.tf",
+      "adapted_snapshot_sha256": "e21e6d51d33c4124beea4826ceb4a2ca79f4062fd2f73ccd61e8075dec95a916",
+      "exact_native_lines": [
+        6
+      ]
+    },
+    {
+      "upstream_id": "gcp-run-private-service-iam-binding",
+      "upstream_path": "terraform/gcp/security/gcp-run-private-service-iam-binding.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-run-private-service-iam-binding.yaml",
+      "fixture_sha256": "7df6703810e272954efa6c913a6d124f65579ede946eeda0099f39b3777c6ce9",
+      "pinned_positive_resources": [
+        24,
+        35,
+        46,
+        58,
+        70
+      ],
+      "pinned_clean_resources": [
+        2,
+        13
+      ],
+      "raw_snapshot": "prod/raw/gcp-run-private-service-iam-binding.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-run-private-service-iam-binding.tf",
+      "adapted_snapshot_sha256": "cedb691ebb4458875c578e854be54aaf09a078fcccf411c7a1c82bdaf689f805",
+      "exact_native_lines": [
+        29,
+        40,
+        51,
+        64,
+        76
+      ]
+    },
+    {
+      "upstream_id": "gcp-run-private-service-iam-member",
+      "upstream_path": "terraform/gcp/security/gcp-run-private-service-iam-member.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-run-private-service-iam-member.yaml",
+      "fixture_sha256": "0b8ecd0dc0310397d0450890adf52ff18dc97aa153a05310ec7215dcc04de0ed",
+      "pinned_positive_resources": [
+        19,
+        28
+      ],
+      "pinned_clean_resources": [
+        2,
+        10
+      ],
+      "raw_snapshot": "prod/raw/gcp-run-private-service-iam-member.tf",
+      "mapped_native_id": "terraform-gcp-iam-repository-policy",
+      "adapted_snapshot": "prod/adapted/gcp-run-private-service-iam-member.tf",
+      "adapted_snapshot_sha256": "3d4ae4d76a559ea8db91a54336770e677397ac46fe79843b2a5bab6393e001e6",
+      "exact_native_lines": [
+        23,
+        32
+      ]
+    }
+  ],
+  "supplementary_controls": {
+    "prod/controls/default-identities.tf": [
+      7
+    ],
+    "prod/controls/run-v2-member.tf": [
+      7
+    ],
+    "prod/controls/run-v2-binding.tf.json": [
+      11
+    ],
+    "prod/controls/run-private-invoker-controls.tf": [],
+    "dev/intentional-public.tf": []
+  },
+  "fixture_semantics": [
+    "The four pinned parent impersonation patterns match the basic Editor role. They map to the existing broad-parent rule without enabling a policy. Named Editor grants in the default-account folder fixtures also report that rule.",
+    "The folder binding uses a valid App Engine default identity. The other default-account examples use nonnumeric Compute principals, so separate adaptations use numeric project numbers and valid target or role spellings.",
+    "The raw Cloud Run fixtures grant Viewer and remain quiet for the invocation policy. Matched adaptations grant Invoker to the same declared principals.",
+    "Conditions cannot erase a declaration. This replay does not establish effective authorization after IAM, organizational, or admission controls."
+  ],
+  "cases": [
+    {
+      "case": "repository policy off",
+      "fixture_commit": "c6d582dfa4a0c535d6b8fd87d966735a7239b9e2",
+      "exact_native_hits": [
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          16
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ]
+      ]
+    },
+    {
+      "case": "matching path and resource",
+      "fixture_commit": "b699b506117333dd073a5b49c09fe8c1e56397df",
+      "exact_native_hits": [
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          16
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          6
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          9
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          6
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-project-member-default-service-account-iam-binding.tf",
+          9
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-project-member-default-service-account-iam-member.tf",
+          6
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          29
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          40
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          51
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          64
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          76
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-member.tf",
+          23
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-member.tf",
+          32
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/controls/default-identities.tf",
+          7
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/controls/run-v2-binding.tf.json",
+          11
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/controls/run-v2-member.tf",
+          7
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          9
+        ]
+      ]
+    },
+    {
+      "case": "nonmatching paths",
+      "fixture_commit": "0c6d06f8d13b4111dc05bdf497ebe01cc7254c55",
+      "exact_native_hits": [
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          16
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ]
+      ]
+    },
+    {
+      "case": "nonmatching resource",
+      "fixture_commit": "1326e3de10574b0ddac956eda69f612e6cb0f948",
+      "exact_native_hits": [
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          16
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ]
+      ]
+    },
+    {
+      "case": "inferred resource type",
+      "fixture_commit": "dc7e2497c8791ec2612437163c3fdbb6b4d3bdee",
+      "exact_native_hits": [
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          16
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-folder-member-default-service-account-iam-member.tf",
+          12
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-impersonation-roles-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-binding.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-broad-parent-basic-role",
+          "prod/raw/gcp-org-member-default-service-account-iam-member.tf",
+          5
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-folder-member-default-service-account-iam-member.tf",
+          6
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-org-member-default-service-account-iam-binding.tf",
+          9
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-org-member-default-service-account-iam-member.tf",
+          6
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-project-member-default-service-account-iam-binding.tf",
+          9
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-project-member-default-service-account-iam-member.tf",
+          6
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          29
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          40
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          51
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          64
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-binding.tf",
+          76
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-member.tf",
+          23
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/adapted/gcp-run-private-service-iam-member.tf",
+          32
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/controls/default-identities.tf",
+          7
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/controls/run-v2-binding.tf.json",
+          11
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/controls/run-v2-member.tf",
+          7
+        ],
+        [
+          "terraform-gcp-iam-repository-policy",
+          "prod/raw/gcp-folder-member-default-service-account-iam-binding.tf",
+          9
+        ]
+      ]
+    }
+  ]
+}

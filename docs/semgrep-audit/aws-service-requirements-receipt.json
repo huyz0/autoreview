@@ -1,0 +1,137 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "49989a05e9fb4817a266ab2f8a7277a5667a9984",
+  "cli_sha256": "cbf19e7305a9a21a8aca3162af8998181e36260f07d768ba748e063f7e069607",
+  "rule_id": "terraform-aws-service-requirements",
+  "upstream_paths": {
+    "prod/aws-ecr-image-scanning-disabled.tf": "terraform/aws/security/aws-ecr-image-scanning-disabled.tf",
+    "prod/ecr-image-scan-on-push.tf": "terraform/lang/security/ecr-image-scan-on-push.tf",
+    "prod/aws-ecr-mutable-image-tags.tf": "terraform/aws/security/aws-ecr-mutable-image-tags.tf",
+    "prod/aws-rds-iam-authentication-not-enabled.tf": "terraform/aws/best-practice/aws-rds-iam-authentication-not-enabled.tf",
+    "prod/aws-rds-cluster-iam-authentication-not-enabled.tf": "terraform/aws/best-practice/aws-rds-cluster-iam-authentication-not-enabled.tf",
+    "prod/aws-elb-access-logs-not-enabled.tf": "terraform/aws/security/aws-elb-access-logs-not-enabled.tf",
+    "prod/aws-config-aggregator-not-all-regions.tf": "terraform/aws/security/aws-config-aggregator-not-all-regions.tf",
+    "prod/aws-kms-no-rotation.tf": "terraform/aws/security/aws-kms-no-rotation.tf",
+    "prod/aws-rds-cluster-iam-authentication-eligible.tf": "terraform/aws/best-practice/aws-rds-cluster-iam-authentication-not-enabled.tf",
+    "prod/aws-config-aggregator-valid-sources.tf": "terraform/aws/security/aws-config-aggregator-not-all-regions.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "708de89782dff76a2d51af5044243e9451a7ea70",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "566ae572e8d58b577207632c19fcc4d9da828a57",
+      "exact_native_hits": {
+        "prod/aws-config-aggregator-not-all-regions.tf": [
+          25,
+          35
+        ],
+        "prod/aws-config-aggregator-valid-sources.tf": [
+          25,
+          35
+        ],
+        "prod/aws-ecr-image-scanning-disabled.tf": [
+          2,
+          11
+        ],
+        "prod/aws-ecr-mutable-image-tags.tf": [
+          2,
+          9
+        ],
+        "prod/aws-elb-access-logs-not-enabled.tf": [
+          27,
+          33,
+          44,
+          54,
+          66,
+          77
+        ],
+        "prod/aws-kms-no-rotation.tf": [
+          20,
+          28,
+          35,
+          38
+        ],
+        "prod/aws-rds-cluster-iam-authentication-eligible.tf": [
+          13,
+          24
+        ],
+        "prod/aws-rds-iam-authentication-not-enabled.tf": [
+          25,
+          33,
+          48,
+          58,
+          64
+        ],
+        "prod/ecr-image-scan-on-push.tf": [
+          14,
+          19
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "cd927c20439716dde5f5026150ed7f8c00804392",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "f5b7b730b522a9b008bacfd77a976215b6248710",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "72e8e5cb2d7a176ca0cd74295c6faf60306fce27",
+      "exact_native_hits": {
+        "prod/aws-config-aggregator-not-all-regions.tf": [
+          25,
+          35
+        ],
+        "prod/aws-config-aggregator-valid-sources.tf": [
+          25,
+          35
+        ],
+        "prod/aws-ecr-image-scanning-disabled.tf": [
+          2,
+          11
+        ],
+        "prod/aws-ecr-mutable-image-tags.tf": [
+          2,
+          9
+        ],
+        "prod/aws-elb-access-logs-not-enabled.tf": [
+          27,
+          33,
+          44,
+          54,
+          66,
+          77
+        ],
+        "prod/aws-kms-no-rotation.tf": [
+          20,
+          28,
+          35,
+          38
+        ],
+        "prod/aws-rds-cluster-iam-authentication-eligible.tf": [
+          13,
+          24
+        ],
+        "prod/aws-rds-iam-authentication-not-enabled.tf": [
+          25,
+          33,
+          48,
+          58,
+          64
+        ],
+        "prod/ecr-image-scan-on-push.tf": [
+          14,
+          19
+        ]
+      }
+    }
+  ]
+}
