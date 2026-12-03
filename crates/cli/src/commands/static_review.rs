@@ -398,7 +398,7 @@ fn artifact_findings(
                 format!("Servlet descriptor checks failed: {error:#}"),
             ),
         }
-        match autoreview_core::analyzers::docker_compose::run(root, paths) {
+        match autoreview_core::analyzers::docker_compose::run_with_config(root, paths, checks) {
             Ok(review) => {
                 findings.extend(review.findings);
                 for issue in review.coverage {
