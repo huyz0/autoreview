@@ -783,3 +783,26 @@ recommending a direct stored-ID read.
 The integrated workspace run passed 2,157 offline tests and strict Clippy.
 Three live API tests were skipped and one existing historical replay stayed
 ignored. Both Django receipts use the test-built CLI from that run.
+
+### OCaml input and comparison policies
+
+The [source-policy replay](ocaml-source-policy-receipt.json) checks four
+standard library policies and both physical comparison operators. Configure
+the relevant source files under the two independent settings.
+
+```yaml
+artifactChecks:
+  ocamlInputSecurity:
+    - paths: ["src/ingress/*.ml"]
+      checks: [strongDigests, noMarshalInput, containedPathSuffixes, literalShellCommands]
+  ocamlStructuralEquality: ["src/value/*.ml"]
+```
+
+The path-suffix check identifies plain literal paths that leave the base
+lexically. Filesystem resolution, dynamic inputs, and symlinks require
+separate evidence. The shell check covers the two standard string shell
+APIs and preserves argument-vector execution. For local exception handlers,
+the OCaml 4.14 and 5.4 compiler translates a direct raise of the caught
+variable as a re-raise. The corresponding pinned rule therefore needs
+separate evidence for aliases or deferred raises that can lose the stored
+backtrace.

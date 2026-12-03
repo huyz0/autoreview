@@ -556,7 +556,19 @@ fn artifact_findings(
         } else {
             &[]
         };
-        match autoreview_core::analyzers::ocaml::run_with_config(root, &ocaml_paths, portability) {
+        let structural_equality = if input.wants("correctness") {
+            checks.ocaml_structural_equality.as_slice()
+        } else {
+            &[]
+        };
+        let input_security = if input.wants("security") {
+            checks.ocaml_input_security.as_slice()
+        } else {
+            &[]
+        };
+        match autoreview_core::analyzers::ocaml::run_with_policies(
+            root, &ocaml_paths, portability, input_security, structural_equality,
+        ) {
             Ok(review) => {
                 findings.extend(
                     review

@@ -2175,6 +2175,15 @@ ocaml-portability-policy: >-
   Select OCaml portability requirements for the relevant source paths under
   artifactChecks.ocamlPortability. Normalize accepted CRLF input, explicitly
   select a channel's mode, or use the platform temporary directory as required.
+
+ocaml-standard-library-input-security-policy: >-
+  Apply the selected OCaml source requirement. Use an approved digest,
+  validate external data against an explicit format, keep paths within their
+  expected directory, or pass arguments separately from shell syntax.
+
+ocaml-structural-equality-required: >-
+  Compare ordinary values structurally in the configured source scope.
+  Use = for equality and <> for inequality.
 python-django-removed-2-0-api: >-
   Use the replacement API available on the configured Django version.
 python-standard-library-api-requires-version: >-

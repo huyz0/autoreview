@@ -3,6 +3,7 @@ use std::{collections::BTreeSet, path::Path};
 use autoreview_schema::{artifact_config::OcamlPortabilityCheck as Check, AgentFinding};
 use tree_sitter::Node;
 
+use super::stdlib_bindings::{sibling_module, Bindings};
 use super::{application, descendants, source_lines, text, within_extension, Rule, BOOLEAN};
 
 pub(super) const RULE: Rule = Rule {
@@ -136,62 +137,4 @@ fn temp_path<'tree>(
     };
     let value = text(path, source).strip_prefix('"')?.strip_suffix('"')?;
     (path.kind() == "string" && (value == "/tmp" || value.starts_with("/tmp/"))).then_some(path)
-}
-
-struct Bindings<'source> {
-    opens_module: bool,
-    modules: BTreeSet<&'source str>,
-    values: BTreeSet<&'source str>,
-}
-
-impl<'source> Bindings<'source> {
-    fn new(source: &'source str, tree: Node<'_>) -> Self {
-        let mut result = Self {
-            opens_module: false,
-            modules: BTreeSet::new(),
-            values: BTreeSet::new(),
-        };
-        for node in descendants(tree) {
-            match node.kind() {
-                "open_module" | "include_module" | "local_open_expression" => {
-                    result.opens_module = true
-                }
-                "module_name"
-                    if node
-                        .parent()
-                        .is_some_and(|parent| parent.kind() != "module_path") =>
-                {
-                    result.modules.insert(text(node, source));
-                }
-                "value_name" | "value_pattern"
-                    if node
-                        .parent()
-                        .is_some_and(|parent| parent.kind() != "value_path") =>
-                {
-                    result.values.insert(text(node, source));
-                }
-                "field_name"
-                    if node
-                        .parent()
-                        .and_then(|path| path.parent())
-                        .is_some_and(|parent| {
-                            parent.kind() == "field_pattern"
-                                && parent.child_by_field_name("pattern").is_none()
-                        }) =>
-                {
-                    result.values.insert(text(node, source));
-                }
-                _ => {}
-            }
-        }
-        result
-    }
-}
-
-fn sibling_module(directory: &Path, names: [&str; 2]) -> bool {
-    names.into_iter().any(|name| {
-        ["ml", "mli"]
-            .into_iter()
-            .any(|extension| directory.join(format!("{name}.{extension}")).is_file())
-    })
 }
