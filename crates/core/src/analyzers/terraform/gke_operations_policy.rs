@@ -82,6 +82,26 @@ pub(super) fn inspect<'tree>(
             "monitoring_service / monitoring_config",
             "Enable monitoring components for this GKE cluster.",
         ),
+        GkeOperationCheck::VpcNativeNetworking if cluster => (
+            routes_based_network(source, resource.body)?,
+            "networking_mode",
+            "Use VPC-native networking for this GKE cluster.",
+        ),
+        GkeOperationCheck::BinaryAuthorization if cluster => (
+            disabled_binary_authorization(source, resource)?,
+            "binary_authorization",
+            "Enable Binary Authorization enforcement for this GKE cluster.",
+        ),
+        GkeOperationCheck::MetadataServer => (
+            missing_metadata_server(source, resource, cluster)?,
+            "node_config.workload_metadata_config",
+            "Configure Workload Identity Federation and use the GKE metadata server.",
+        ),
+        GkeOperationCheck::GoogleGroupsRbac if cluster => (
+            missing_google_groups_rbac(source, resource)?,
+            "authenticator_groups_config.security_group",
+            "Declare the Google Groups security group for this GKE cluster.",
+        ),
         _ => return None,
     };
     Some(resource_finding(
@@ -109,18 +129,11 @@ fn disabled_secure_boot<'tree>(
     resource: &Resource<'tree>,
     cluster: bool,
 ) -> Option<Node<'tree>> {
-    if cluster {
-        for (name, supported) in [
-            ("enable_autopilot", false),
-            ("remove_default_node_pool", false),
-            ("enable_shielded_nodes", true),
-        ] {
-            match source.field(resource.body, name) {
-                Some(field) if source.boolean(field.value) == Some(supported) => {}
-                None if !source.has_field(resource.body, name) => {}
-                _ => return None,
-            }
-        }
+    if cluster
+        && (!retained_standard_pool(source, resource.body)
+            || !omitted_or_boolean(source, resource.body, "enable_shielded_nodes", true))
+    {
+        return None;
     }
     match nested_body(
         source,
@@ -150,4 +163,91 @@ fn disabled_observability<'tree>(
     }
     let field = source.field(body, legacy)?;
     (source.string(field.value).as_deref() == Some("none")).then_some(field.site)
+}
+
+fn retained_standard_pool(source: &Source<'_>, body: Node<'_>) -> bool {
+    ["enable_autopilot", "remove_default_node_pool"]
+        .into_iter()
+        .all(|flag| omitted_or_boolean(source, body, flag, false))
+}
+
+fn omitted_or_boolean(source: &Source<'_>, body: Node<'_>, name: &str, expected: bool) -> bool {
+    match source.field(body, name) {
+        Some(field) => source.boolean(field.value) == Some(expected),
+        None => !source.has_field(body, name),
+    }
+}
+
+fn routes_based_network<'tree>(source: &Source<'_>, body: Node<'tree>) -> Option<Node<'tree>> {
+    if nested_body(source, body, &["ip_allocation_policy"])?.is_some()
+        || source.has_field(body, "use_ip_aliases")
+    {
+        return None;
+    }
+    let field = source.field(body, "networking_mode")?;
+    (source.string(field.value).as_deref() == Some("ROUTES")).then_some(field.site)
+}
+
+fn disabled_binary_authorization<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let legacy = "enable_binary_authorization";
+    if let Some(configuration) = nested_body(source, resource.body, &["binary_authorization"])? {
+        if source.has_field(resource.body, legacy) {
+            return None;
+        }
+        let mode = source.field(configuration, "evaluation_mode")?;
+        return (source.string(mode.value).as_deref() == Some("DISABLED")).then_some(mode.site);
+    }
+    omitted_or_false(source, resource.body, legacy, resource.name)
+}
+
+fn missing_metadata_server<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    cluster: bool,
+) -> Option<Node<'tree>> {
+    if cluster && !retained_standard_pool(source, resource.body) {
+        return None;
+    }
+    if let Some(metadata) = nested_body(
+        source,
+        resource.body,
+        &["node_config", "workload_metadata_config"],
+    )? {
+        let field = if source.has_field(metadata, "mode") {
+            source.field(metadata, "mode")?
+        } else {
+            source.field(metadata, "node_metadata")?
+        };
+        return matches!(
+            source.string(field.value)?.as_str(),
+            "GCE_METADATA" | "EXPOSE"
+        )
+        .then_some(field.site);
+    }
+    // Standalone pools can inherit the setting from clusters outside this file.
+    if cluster && nested_body(source, resource.body, &["workload_identity_config"])?.is_none() {
+        return Some(resource.name);
+    }
+    None
+}
+
+fn missing_google_groups_rbac<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let Some(config) = nested_body(source, resource.body, &["authenticator_groups_config"])? else {
+        return Some(resource.name);
+    };
+    match source.field(config, "security_group") {
+        Some(field) => (source.is_null(field.value)
+            || source
+                .string(field.value)
+                .is_some_and(|group| group.trim().is_empty()))
+        .then_some(field.site),
+        None if !source.has_field(config, "security_group") => Some(resource.name),
+        None => None,
+    }
 }

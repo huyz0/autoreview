@@ -271,6 +271,10 @@ pub enum GkeOperationCheck {
     SecureBoot,
     ClusterLogging,
     ClusterMonitoring,
+    VpcNativeNetworking,
+    BinaryAuthorization,
+    MetadataServer,
+    GoogleGroupsRbac,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

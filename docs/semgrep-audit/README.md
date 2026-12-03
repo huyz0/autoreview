@@ -538,9 +538,17 @@ Two native policies share typed path, resource, and requirement selection.
 The [Azure replay](azure-app-service-requirements-receipt.json) verifies nine
 pinned definitions for HTTP/2, client certificates, managed identity, and
 platform authentication. The [GKE replay](gke-operations-policy-receipt.json)
-verifies eight definitions covering node management, image type, labels,
-Secure Boot, and observability. Both replays check policy-off, nonmatching
-paths and resources, and independent provider-shaped controls.
+verifies thirteen definitions covering node management, image type, labels,
+Secure Boot, observability, VPC-native networking, Binary Authorization,
+metadata server, and Google Groups RBAC. Both replays check policy-off,
+nonmatching paths and resources, and independent provider-shaped controls.
+
+The [GKE IP endpoint replay](gke-control-plane-receipt.json) verifies the
+existing unrestricted IP control-plane rule against three separate pins.
+The authorized-networks omission stays quiet without evidence of a public
+endpoint. Explicit modern and legacy public IP endpoints without an
+allowlist report. Restricted allowlists, DNS-only configurations, and
+unresolved controls stay quiet.
 
 ### AWS service requirements and Google Cloud IAM
 
