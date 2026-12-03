@@ -1,5 +1,5 @@
 use autoreview_schema::{
-    artifact_config::{AppServiceLoggingChannel, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck, GcpServiceConfigurationCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
+    artifact_config::{AppServiceLoggingChannel, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck, GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use tree_sitter::Node;
 use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
-    app_service_policy, aws_service_policy, azure_deployment_policy, azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy, gcp_iam, gcp_service_configuration, gke_operations_policy,
+    app_service_policy, aws_service_policy, azure_deployment_policy, azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy, gcp_iam, gcp_service_configuration, gcp_storage_protection, gke_operations_policy,
     resource_finding,
     syntax::{Resource, Source},
     Rule, TOOL,
@@ -186,6 +186,7 @@ pub(super) struct Policies {
     gcp_iam: ScopedChecks<GcpIamCheck>,
     gcp_compute_requirements: ScopedChecks<GcpComputeCheck>,
     gcp_service_configuration: ScopedChecks<GcpServiceConfigurationCheck>,
+    gcp_storage_protection: ScopedChecks<GcpStorageProtectionCheck>,
     aws_service_requirements: ScopedChecks<AwsServiceCheck>,
     azure_deployment_requirements: ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: ScopedChecks<AzureSecurityNotificationCheck>,
@@ -258,6 +259,11 @@ impl Policies {
                 &gcp_service_configuration::RULE,
                 coverage,
             ),
+            gcp_storage_protection: ScopedChecks::compile(
+                &config.gcp_storage_protection,
+                &gcp_storage_protection::RULE,
+                coverage,
+            ),
             aws_service_requirements: ScopedChecks::compile(&config.aws_service_requirements, &aws_service_policy::RULE, coverage),
             azure_deployment_requirements: ScopedChecks::compile(
                 &config.azure_deployment_requirements,
@@ -296,6 +302,7 @@ impl Policies {
             gcp_iam: &self.gcp_iam,
             gcp_compute_requirements: &self.gcp_compute_requirements,
             gcp_service_configuration: &self.gcp_service_configuration,
+            gcp_storage_protection: &self.gcp_storage_protection,
             aws_service_requirements: &self.aws_service_requirements,
             azure_deployment_requirements: &self.azure_deployment_requirements,
             azure_security_notifications: &self.azure_security_notifications,
@@ -320,6 +327,7 @@ pub(super) struct ActivePolicies<'policy> {
     gcp_iam: &'policy ScopedChecks<GcpIamCheck>,
     gcp_compute_requirements: &'policy ScopedChecks<GcpComputeCheck>,
     gcp_service_configuration: &'policy ScopedChecks<GcpServiceConfigurationCheck>,
+    gcp_storage_protection: &'policy ScopedChecks<GcpStorageProtectionCheck>,
     aws_service_requirements: &'policy ScopedChecks<AwsServiceCheck>,
     azure_deployment_requirements: &'policy ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: &'policy ScopedChecks<AzureSecurityNotificationCheck>,
@@ -347,6 +355,13 @@ impl ActivePolicies<'_> {
         if gcp_service_configuration::supports(kind) {
             for check in self.gcp_service_configuration.selected(path, kind) {
                 findings.extend(gcp_service_configuration::inspect(path, source, kind, resource, check));
+            }
+        }
+        if gcp_storage_protection::supports(kind) {
+            for check in self.gcp_storage_protection.selected(path, kind) {
+                findings.extend(gcp_storage_protection::inspect(
+                    path, source, kind, resource, check,
+                ));
             }
         }
         if gcp_iam::supports_policy(kind) {

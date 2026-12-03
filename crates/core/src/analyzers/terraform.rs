@@ -23,6 +23,7 @@ mod gcp_exposure;
 mod gcp_hardening;
 mod gcp_compute_policy;
 mod gcp_service_configuration;
+mod gcp_storage_protection;
 mod gcp_iam;
 mod gcp_network;
 mod gke_operations_policy;
@@ -75,6 +76,7 @@ pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
 pub(super) use gcp_service_configuration::RULE as GCP_SERVICE_CONFIGURATION;
+pub(super) use gcp_storage_protection::RULE as GCP_STORAGE_PROTECTION;
 pub(super) use aws_s3_versioning::S3_VERSIONING_NOT_ENABLED;
 pub(super) use aws_security::{
     API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN, S3_BUCKET_PUBLIC_ACL,
