@@ -513,3 +513,12 @@ records 21 hits at 3.5, 18 at 3.6, and zero at 3.7, 3.10, and with the
 policy disabled. It hashes both raw upstream files, records the 3.7 syntax
 error, and checks valid bound adaptations and clean runtime guards. API
 versions were verified against CPython's 3.6 and 3.7 release notes.
+
+### Python collection and class behavior
+
+The [exact Python correctness replay](python-core-correctness-receipt.json)
+verifies the two pinned list-precedence cases and the opt-in inheritance
+collision. Valid set construction and explicit hashing adaptations isolate
+the defects from invalid constructor arguments and legal unhashable class
+declarations. The receipt also checks grouped expressions, distinct tuples,
+shadowed names, explicit overrides, and cooperative base methods.
