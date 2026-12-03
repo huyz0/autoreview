@@ -52,10 +52,13 @@ impl<'a, 'tree, 'source> Ambient<'a, 'tree, 'source> {
     pub fn name(&self, value: Node<'tree>) -> Option<&'source str> {
         let (owner, property) = self.reference(value)?;
         let property = property?;
-        (!self.changed.contains(&None)
-            && !self.changed.contains(&Some(property))
+        (self.property_intact(property)
             && owner.is_none_or(|name| !self.changed.contains(&Some(name))))
         .then_some(property)
+    }
+
+    pub fn property_intact(&self, name: &str) -> bool {
+        !self.changed.contains(&None) && !self.changed.contains(&Some(name))
     }
 
     pub fn reflected_property_changed(&self, root: Node<'tree>, property: &str) -> bool {

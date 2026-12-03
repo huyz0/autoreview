@@ -5,6 +5,7 @@ use super::{
     descendants, location, text,
     web::{
         ambient::{Ambient, Environment},
+        browser_url::exact_http_origin,
         is_function,
         node_calls::{string_literal, unparenthesized, BindingWrites, NodeCalls},
         string_flow::meaningful_children,
@@ -198,40 +199,4 @@ fn origin_test<'t>(
     string_literal(literal, source)
         .is_some_and(exact_http_origin)
         .then_some(accepts)
-}
-
-fn exact_http_origin(value: &str) -> bool {
-    let Some(authority) = value
-        .strip_prefix("https://")
-        .or_else(|| value.strip_prefix("http://"))
-    else {
-        return false;
-    };
-    let (host, port) = if let Some(ipv6) = authority.strip_prefix('[') {
-        let Some((address, tail)) = ipv6.split_once(']') else {
-            return false;
-        };
-        if address.parse::<std::net::Ipv6Addr>().is_err() {
-            return false;
-        }
-        if tail.is_empty() {
-            return true;
-        }
-        return tail
-            .strip_prefix(':')
-            .is_some_and(|port| port.parse::<u16>().is_ok());
-    } else {
-        authority
-            .split_once(':')
-            .map_or((authority, None), |(host, port)| (host, Some(port)))
-    };
-    port.is_none_or(|port| port.parse::<u16>().is_ok())
-        && host.split('.').all(|label| {
-            !label.is_empty()
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
 }

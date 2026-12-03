@@ -6,7 +6,7 @@ use super::{
     web::{
         ambient::{Ambient, Environment},
         browser_url::BrowserUrl,
-        node_calls::{literal_property, string_literal, unparenthesized, BindingWrites, NodeCalls},
+        node_calls::{literal_property, string_literal, BindingWrites, NodeCalls},
         string_flow::meaningful_children,
     },
     Rule,
@@ -52,8 +52,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                 }
                 _ => return None,
             };
-            let initialize = |value| calls.stable_initializer(value, &writes);
-            let origin = query_scheme(value, source, &browser, &initialize, 16)?;
+            let origin = browser.query_value(value, fixed_prefix)?;
             Some(RULE.finding(
                 location(path, node, source),
                 vec![location(path, origin, source)],
@@ -80,99 +79,6 @@ fn jsx_href<'t>(tag: Node<'t>, source: &str) -> Option<Node<'t>> {
         }
     }
     None
-}
-
-fn query_scheme<'t>(
-    value: Node<'t>,
-    source: &str,
-    browser: &BrowserUrl<'_, 't, '_>,
-    initialize: &impl Fn(Node<'t>) -> Option<Node<'t>>,
-    fuel: usize,
-) -> Option<Node<'t>> {
-    let fuel = fuel.checked_sub(1)?;
-    let value = unparenthesized(value)?;
-    let trace = |part| query_scheme(part, source, browser, initialize, fuel);
-    match value.kind() {
-        "identifier" => trace(initialize(value)?),
-        "call_expression" => browser.query_lookup(value, fuel),
-        "template_substitution" => trace(meaningful_children(value).next()?),
-        "template_string" | "binary_expression" => {
-            let mut prefix = String::new();
-            append_prefix(value, source, initialize, &mut prefix, &mut 24);
-            if fixed_prefix(&prefix) {
-                return None;
-            }
-            if value.kind() == "template_string" {
-                meaningful_children(value)
-                    .filter(|part| part.kind() == "template_substitution")
-                    .find_map(trace)
-            } else if value.child_by_field_name("operator")?.kind() == "+" {
-                trace(value.child_by_field_name("left")?)
-                    .or_else(|| trace(value.child_by_field_name("right")?))
-            } else {
-                None
-            }
-        }
-        "ternary_expression" => {
-            let condition = unparenthesized(value.child_by_field_name("condition")?)?;
-            let branches: &[&str] = match condition.kind() {
-                "true" => &["consequence"],
-                "false" => &["alternative"],
-                _ => &["consequence", "alternative"],
-            };
-            branches
-                .iter()
-                .filter_map(|field| value.child_by_field_name(*field))
-                .find_map(trace)
-        }
-        _ => None,
-    }
-}
-
-// Collect the contiguous fixed text at the start of the expression.
-// Returning false tells the caller that later text cannot extend that prefix.
-fn append_prefix<'t>(
-    value: Node<'t>,
-    source: &str,
-    initialize: &impl Fn(Node<'t>) -> Option<Node<'t>>,
-    prefix: &mut String,
-    remaining: &mut usize,
-) -> bool {
-    if *remaining == 0 || prefix.len() >= 16 {
-        return false;
-    }
-    *remaining -= 1;
-    let Some(value) = unparenthesized(value) else {
-        return false;
-    };
-    let mut append = |part| append_prefix(part, source, initialize, prefix, remaining);
-    match value.kind() {
-        "identifier" => initialize(value).is_some_and(append),
-        "binary_expression"
-            if value
-                .child_by_field_name("operator")
-                .is_some_and(|op| op.kind() == "+") =>
-        {
-            value.child_by_field_name("left").is_some_and(&mut append)
-                && value.child_by_field_name("right").is_some_and(append)
-        }
-        "template_string" => {
-            for part in meaningful_children(value) {
-                if part.kind() != "string_fragment" || prefix.len() >= 16 {
-                    return false;
-                }
-                prefix.push_str(text(part, source));
-            }
-            true
-        }
-        _ => {
-            let Some(literal) = string_literal(value, source) else {
-                return false;
-            };
-            prefix.push_str(literal);
-            true
-        }
-    }
 }
 
 fn fixed_prefix(prefix: &str) -> bool {

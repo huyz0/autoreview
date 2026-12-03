@@ -666,6 +666,9 @@ javascript-notevil-nonliteral-program: >-
 web-window-message-data-before-origin-check: >-
   Compare event.origin with the exact allowed origin and exit on mismatch
   before reading event.data. Check that the incoming data has the expected shape.
+web-browser-query-to-navigation: >-
+  Use a fixed route lookup or parse the destination against a trusted base and
+  check its protocol, origin, and route before calling a navigation API.
 express-request-to-sandbox-program: >-
   Select a fixed program in application code and keep request values separate
   from program text.

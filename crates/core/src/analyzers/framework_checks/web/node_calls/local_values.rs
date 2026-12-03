@@ -34,6 +34,26 @@ impl<'t> NodeCalls<'t, '_> {
         self.declared_initializer(reference)
     }
 
+    pub fn file_initializer(
+        &self,
+        reference: Node<'t>,
+        writes: &super::BindingWrites<'_>,
+    ) -> Option<Node<'t>> {
+        let binding = self.unique_binding(reference)?;
+        let declarator = binding.parent()?;
+        let declaration = declarator.parent()?;
+        if writes.reassigned(binding)
+            || declarator.kind() != "variable_declarator"
+            || declarator.child_by_field_name("name") != Some(binding)
+            || declarator.end_byte() > reference.start_byte()
+            || declaration.kind() != "variable_declaration"
+            || declaration.parent()?.kind() != "program"
+        {
+            return None;
+        }
+        declarator.child_by_field_name("value")
+    }
+
     pub(super) fn declared_initializer(&self, reference: Node<'t>) -> Option<Node<'t>> {
         let reference = super::unparenthesized(reference)?;
         let binding = self.unique_binding(reference)?;

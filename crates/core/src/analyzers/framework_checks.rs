@@ -38,6 +38,7 @@ mod web_evaluation;
 mod web_local_writes;
 mod web_markup;
 mod web_message_receive;
+mod web_navigation;
 mod web_postmessage;
 mod web_syntax;
 
@@ -167,6 +168,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_markup::REACT_MARKDOWN_RULE,
         &web_postmessage::RULE,
         &web_message_receive::RULE,
+        &web_navigation::RULE,
         &web_evaluation::RULE,
         &web_local_writes::RULE,
         &web_syntax::DEBUGGER,
@@ -368,6 +370,7 @@ pub fn review_framework_checks(
         web_findings.extend(web_markup::inspect(path, source, file));
         web_findings.extend(web_postmessage::inspect(path, source, file));
         web_findings.extend(web_message_receive::inspect(path, source, file));
+        web_findings.extend(web_navigation::inspect(path, source, file));
         web_findings.extend(web_evaluation::inspect(path, source, file));
         web_findings.extend(web_local_writes::inspect(path, source, file));
         web_findings.extend(web_syntax::inspect(path, source, file));
