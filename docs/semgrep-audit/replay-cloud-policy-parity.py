@@ -182,6 +182,173 @@ def app_service_requirement_controls(repo):
     ]
 
 
+
+AWS_SERVICE_REQUIREMENT_FIXTURES = {
+    "aws/security/aws-ecr-image-scanning-disabled": (["aws_ecr_repository"], "ecrScanOnPush", [2, 11]),
+    "lang/security/ecr-image-scan-on-push": (["aws_ecr_repository"], "ecrScanOnPush", [14, 19]),
+    "aws/security/aws-ecr-mutable-image-tags": (["aws_ecr_repository"], "ecrImmutableTags", [2, 9]),
+    "aws/best-practice/aws-rds-iam-authentication-not-enabled": (["aws_db_instance"], "rdsIamAuthentication", [25, 33, 48, 58, 64]),
+    "aws/best-practice/aws-rds-cluster-iam-authentication-not-enabled": (["aws_rds_cluster"], "rdsIamAuthentication", []),
+    "aws/security/aws-elb-access-logs-not-enabled": (["aws_lb", "aws_alb"], "loadBalancerAccessLogs", [27, 33, 44, 54, 66, 77]),
+    "aws/security/aws-config-aggregator-not-all-regions": (["aws_config_configuration_aggregator"], "configAllRegions", [25, 35]),
+    "aws/security/aws-kms-no-rotation": (["aws_kms_key"], "kmsAutomaticRotation", [20, 28, 35, 38]),
+}
+
+
+def aws_service_requirement_controls(repo, expected, upstream_paths, scopes):
+    cluster = "prod/aws-rds-cluster-iam-authentication-not-enabled.tf"
+    eligible_cluster = "prod/aws-rds-cluster-iam-authentication-eligible.tf"
+    # The pinned examples omit the required engine. Replay their original content
+    # and an adaptation that establishes Aurora eligibility on all three resources.
+    content = (repo / cluster).read_text()
+    assert content.count("  master_username") == 3
+    (repo / eligible_cluster).write_text(content.replace(
+        "  master_username", '  engine = "aurora-postgresql"\n  master_username',
+    ))
+    expected[eligible_cluster] = [13, 24]
+    upstream_paths[eligible_cluster] = upstream_paths[cluster]
+    scopes.append({"paths": [eligible_cluster], "resourceTypes": ["aws_rds_cluster"],
+                   "checks": ["rdsIamAuthentication"]})
+
+    config = "prod/aws-config-aggregator-not-all-regions.tf"
+    valid_config = "prod/aws-config-aggregator-valid-sources.tf"
+    # Replace the two organization schemas without moving the finding anchors.
+    lines = (repo / config).read_text().splitlines()
+    for index in (15, 35):
+        assert "account_ids" in lines[index]
+        lines[index] = '    role_arn = "arn:aws:iam::123456789012:role/ConfigAggregator"'
+    lines[31] = lines[31].replace('"fail_1"', '"fail_organization"')
+    (repo / valid_config).write_text("\n".join(lines) + "\n")
+    expected[valid_config] = [25, 35]
+    upstream_paths[valid_config] = upstream_paths[config]
+    scopes.append({"paths": [valid_config], "resourceTypes": ["aws_config_configuration_aggregator"],
+                   "checks": ["configAllRegions"]})
+
+    clean = "prod/aws-service-requirements-clean.tf"
+    (repo / clean).write_text('''variable "subnet_ids" { type = list(string) }
+variable "certificate_arn" { type = string }
+variable "log_bucket" { type = string }
+variable "scan_on_push" { type = bool }
+variable "kms_store_id" { type = string }
+
+resource "aws_ecr_repository" "release" {
+  name = "example-release"
+
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_repository" "resolved_at_plan" {
+  name = "example-template"
+
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = var.scan_on_push
+  }
+}
+
+resource "aws_db_instance" "mariadb" {
+  identifier                      = "example-mariadb"
+  allocated_storage               = 20
+  engine                          = "mariadb"
+  engine_version                  = "10.11"
+  instance_class                  = "db.t3.small"
+  username                        = "dbadmin"
+  manage_master_user_password     = true
+  iam_database_authentication_enabled = true
+}
+
+resource "aws_rds_cluster" "aurora" {
+  cluster_identifier                  = "example-aurora"
+  engine                              = "aurora-postgresql"
+  master_username                     = "dbadmin"
+  manage_master_user_password         = true
+  iam_database_authentication_enabled = true
+}
+
+resource "aws_lb" "application" {
+  name    = "example-web"
+  subnets = var.subnet_ids
+
+  access_logs {
+    bucket  = var.log_bucket
+    enabled = true
+  }
+}
+
+resource "aws_lb" "network" {
+  name               = "example-network"
+  load_balancer_type = "network"
+  subnets            = var.subnet_ids
+
+  access_logs {
+    bucket  = var.log_bucket
+    enabled = true
+  }
+}
+
+resource "aws_lb_target_group" "frontend" {
+  name     = "example-frontend"
+  port     = 8080
+  protocol = "TCP"
+  vpc_id   = var.vpc_id
+}
+variable "vpc_id" { type = string }
+
+resource "aws_lb_listener" "tls" {
+  load_balancer_arn = aws_lb.network.arn
+  port              = 443
+  protocol          = "TLS"
+  certificate_arn   = var.certificate_arn
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.frontend.arn
+  }
+}
+
+resource "aws_lb" "gateway" {
+  name               = "example-gateway"
+  load_balancer_type = "gateway"
+
+  subnet_mapping {
+    subnet_id = var.subnet_ids[0]
+  }
+}
+
+resource "aws_config_configuration_aggregator" "organization" {
+  name = "example-organization"
+
+  organization_aggregation_source {
+    role_arn    = "arn:aws:iam::123456789012:role/ConfigAggregator"
+    all_regions = true
+  }
+}
+
+resource "aws_kms_key" "default" {
+  description         = "Example encryption key"
+  enable_key_rotation = true
+}
+
+resource "aws_kms_key" "signing" {
+  description              = "Example signing key"
+  customer_master_key_spec = "RSA_2048"
+  key_usage                = "SIGN_VERIFY"
+}
+
+resource "aws_kms_key" "custom_store" {
+  description         = "Example custom store key"
+  custom_key_store_id = var.kms_store_id
+}
+''')
+    scopes.append({"paths": [clean], "checks": sorted(
+        {check for _, check, _ in AWS_SERVICE_REQUIREMENT_FIXTURES.values()},
+    )})
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "-C", root, "-c", "user.name=Fixture replay",
@@ -203,6 +370,9 @@ def fixture_cases(family):
     elif family == "azure-app-service-requirements":
         for upstream, (kind, check, lines) in APP_SERVICE_REQUIREMENT_FIXTURES.items():
             yield upstream, {"resourceTypes": [kind], "checks": [check]}, lines
+    elif family == "aws-service-requirements":
+        for upstream, (kinds, check, lines) in AWS_SERVICE_REQUIREMENT_FIXTURES.items():
+            yield upstream, {"resourceTypes": kinds, "checks": [check]}, lines
     else:
         fixtures = {
             "encryption-keys": KEY_REFERENCE_FIXTURES,
@@ -245,7 +415,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints", "azure-app-service-logging", "azure-app-service-requirements"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging", "azure-private-endpoints", "azure-app-service-logging", "azure-app-service-requirements", "aws-service-requirements"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -268,6 +438,7 @@ def main():
         "azure-private-endpoints": ("terraform-azure-private-endpoint-policy", "azurePrivateEndpoints"),
         "azure-app-service-logging": ("terraform-azure-app-service-logging-policy", "azureAppServiceLogging"),
         "azure-app-service-requirements": ("terraform-azure-app-service-requirements", "azureAppServiceRequirements"),
+        "aws-service-requirements": ("terraform-aws-service-requirements", "awsServiceRequirements"),
         "aws-extra-encryption-keys": (
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),
@@ -290,12 +461,15 @@ def main():
                 path.parent.mkdir(exist_ok=True)
                 path.write_bytes(pinned)
             selected = f"prod/{filename}"
-            expected[selected] = lines
+            if lines:
+                expected[selected] = lines
             upstream_paths[selected] = upstream_path
             scopes.append({"paths": [selected], **policy})
 
         if args.family == "azure-app-service-requirements":
             scopes.extend(app_service_requirement_controls(repo))
+        if args.family == "aws-service-requirements":
+            aws_service_requirement_controls(repo, expected, upstream_paths, scopes)
 
         cases = [
             ("policy off", [], {}),
@@ -316,6 +490,11 @@ def main():
             cases.extend([
                 ("different resource", [{**scope, "resourceTypes": ["azurerm_resource_group"]} for scope in scopes], {}),
                 ("resource type omitted", [{"paths": scope["paths"], "checks": scope["checks"]} for scope in scopes], expected),
+            ])
+        if args.family == "aws-service-requirements":
+            cases.extend([
+                ("different resource", [{**scope, "resourceTypes": ["aws_vpc"]} for scope in scopes], {}),
+                ("resource type omitted", [{key: scope[key] for key in ("paths", "checks")} for scope in scopes], expected),
             ])
         receipts = []
         for label, entries, expected_hits in cases:
