@@ -364,6 +364,74 @@ resource "google_bigtable_instance" "multiple" {
     );
 }
 
+#[test]
+fn database_backup_policy_prints_only_resolved_supported_resources() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    databaseBackups:
+      - paths: ["prod/**/*.tf"]
+        resourceTypes: ["aws_elasticache_cluster", "azurerm_postgresql_flexible_server", "google_sql_database_instance"]
+      - paths: ["prod/**/*.tf.json"]
+        resourceTypes: ["google_sql_database_instance"]
+"#;
+    let hcl = r#"resource "aws_elasticache_cluster" "no_snapshots" { engine = "redis" }
+resource "aws_elasticache_cluster" "memcached" { engine = "memcached" }
+resource "aws_elasticache_cluster" "resolved" {
+  engine = "redis"
+  snapshot_retention_limit = 3
+}
+resource "azurerm_postgresql_flexible_server" "needs_geo" { geo_redundant_backup_enabled = false }
+resource "azurerm_postgresql_flexible_server" "replica" { create_mode = "Replica" }
+resource "azurerm_postgresql_flexible_server" "unknown_mode" { create_mode = var.mode }
+resource "google_sql_database_instance" "replica" { master_instance_name = var.primary }
+resource "google_sql_database_instance" "unknown" {
+  settings {
+    dynamic "backup_configuration" {
+      for_each = var.backups
+      content { enabled = true }
+    }
+  }
+}
+"#;
+    let json = r#"{"resource":{"google_sql_database_instance":{
+  "missing":{"settings":[{}]},
+  "good":{"settings":[{"backup_configuration":[{"enabled":true}]}]},
+  "opaque":{"settings":[{"backup_configuration":[{"enabled":"${var.backups}"}]}]}
+}}}"#;
+    let files = [
+        ("prod/db.tf", hcl),
+        ("prod/db.tf.json", json),
+        ("dev/db.tf", hcl),
+        (
+            "prod/other.tf.json",
+            r#"{"resource":{"aws_elasticache_cluster":{"excluded":{"engine":"redis"}}}}"#,
+        ),
+    ];
+    let hits = |config| {
+        let report = review(config, &files);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref() == Some("terraform-database-backup-policy")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(hits("{}").is_empty());
+    assert_eq!(
+        hits(config),
+        [
+            ("prod/db.tf".into(), 1),
+            ("prod/db.tf".into(), 7),
+            ("prod/db.tf.json".into(), 2),
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);
