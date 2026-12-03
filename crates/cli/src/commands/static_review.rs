@@ -821,6 +821,11 @@ fn structural(
             source_root,
             changed_files,
         ));
+        findings.extend(autoreview_core::run_complexity_check(
+            source_root,
+            changed_files,
+            registered_packs,
+        ));
     }
     const STRUCTURAL: &[Language] = &[
         Language::Go,
@@ -833,13 +838,6 @@ fn structural(
     let has_structural_language = STRUCTURAL
         .iter()
         .any(|language| languages_present.contains(language));
-    if (has_structural_language || languages_present.contains(&Language::Rust)) && design {
-        findings.extend(autoreview_core::run_complexity_check(
-            source_root,
-            changed_files,
-            registered_packs,
-        ));
-    }
     if has_structural_language {
         findings.extend(autoreview_core::run_practices_check(
             source_root,

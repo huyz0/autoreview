@@ -391,6 +391,7 @@ impl<'a> Manifest<'a> {
             }
         }
 
+        self.pod_environment(pod, name, findings);
         let os = self.field(pod, &["os", "name"])?;
         if os.as_ref().and_then(|value| value.node.text()) == Some("windows") {
             return Ok(());
@@ -423,6 +424,51 @@ impl<'a> Manifest<'a> {
             }
         }
         Ok(())
+    }
+
+    fn pod_environment(&self, pod: &Resolved<'a>, subject: &str, findings: &mut Vec<AgentFinding>) {
+        for group in ["containers", "initContainers", "ephemeralContainers"] {
+            if let Ok(containers) = self.field(pod, &[group]).and_then(|group| self.list(group)) {
+                for container in containers {
+                    self.duplicate_environment(&container, subject, findings);
+                }
+            }
+        }
+    }
+
+    fn duplicate_environment(
+        &self,
+        container: &Resolved<'a>,
+        subject: &str,
+        findings: &mut Vec<AgentFinding>,
+    ) {
+        let Ok(entries) = self.field(container, &["env"]).and_then(|env| self.list(env)) else {
+            return;
+        };
+        let mut names = BTreeMap::new();
+        for entry in entries {
+            let Ok(Some(mut name)) = self.field(&entry, &["name"]) else {
+                continue;
+            };
+            let Some(spelling) = name.node.string_text().filter(|name| !name.is_empty()) else {
+                continue;
+            };
+            match names.entry(spelling) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    slot.insert(name.node);
+                }
+                std::collections::btree_map::Entry::Occupied(slot) => {
+                    name.evidence.push(*slot.get());
+                    let container_name = self.name(container, &["name"], "container");
+                    findings.push(self.finding(
+                        &DUPLICATE_ENV,
+                        name,
+                        &format!("{subject}/{container_name}"),
+                        "Keep one intended declaration for this environment variable and check which value the workload needs.",
+                    ));
+                }
+            }
+        }
     }
 
     fn workload_policy_findings(

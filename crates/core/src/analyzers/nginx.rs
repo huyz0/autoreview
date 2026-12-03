@@ -1,6 +1,6 @@
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::{BTreeSet, HashMap}, path::Path};
 
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{AgentFinding, Location, Side};
 
 use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
 
@@ -40,11 +40,21 @@ const ALIAS_PREFIX_BOUNDARY: Rule = Rule {
     ..LEGACY_TLS
 };
 
-pub(super) const RULES: [&Rule; 4] = [
+const DUPLICATE_LOCATION: Rule = Rule {
+    id: "nginx-duplicate-literal-location",
+    category: "design",
+    subcategory: "maintainability.configuration",
+    title: "nginx repeats a literal location in the same scope",
+    reference: "https://nginx.org/en/docs/http/ngx_http_core_module.html#location",
+    ..LEGACY_TLS
+};
+
+pub(super) const RULES: [&Rule; 5] = [
     &LEGACY_TLS,
     &LOST_HEADERS,
     &HTTP_RELATIVE_REDIRECT,
     &ALIAS_PREFIX_BOUNDARY,
+    &DUPLICATE_LOCATION,
 ];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -72,13 +82,14 @@ fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
         && !source.contains("add_header")
         && !source.contains("rewrite")
         && !source.contains("alias")
+        && !source.contains("location")
     {
         return Vec::new();
     }
     let Some(blocks) = parser::parse(source) else {
         return Vec::new();
     };
-    let mut findings = Vec::new();
+    let mut findings = duplicate_locations(path, source, &blocks);
     let mut inherited = Vec::new();
     for (index, block) in blocks.iter().enumerate() {
         let previous: Option<&HeaderState> = block.parent.and_then(|index| inherited.get(index));
@@ -124,6 +135,42 @@ fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
                 }
             }
         }
+    }
+    findings
+}
+
+fn duplicate_locations(path: &str, source: &str, blocks: &[parser::Block<'_>]) -> Vec<AgentFinding> {
+    let mut first = HashMap::new();
+    let mut findings = Vec::new();
+    for block in blocks.iter().filter(|block| block.name == "location") {
+        let Some(parent) = block.parent.filter(|parent| matches!(blocks[*parent].name, "server" | "location")) else {
+            continue;
+        };
+        let (exact, prefix) = match block.header_arguments.as_slice() {
+            [prefix] | ["^~", prefix] => (false, *prefix),
+            ["=", prefix] => (true, *prefix),
+            _ => continue,
+        };
+        if !prefix.starts_with('/') || prefix.contains(['$', '\\']) {
+            continue;
+        }
+        let previous = first.entry((parent, exact, prefix)).or_insert(&block.opening);
+        if **previous == block.opening {
+            continue;
+        }
+        let mut finding = DUPLICATE_LOCATION.finding(
+            path,
+            source_lines(source, &block.opening),
+            "Repeated literal location",
+            "Combine these location declarations or choose distinct match paths. Keep exact and prefix routes separate when both are intentional.".into(),
+        );
+        finding.related_locations = Some(vec![Location {
+            path: path.into(),
+            range: source_lines(source, previous),
+            snippet: "First declaration of the location".into(),
+            side: Side::New,
+        }]);
+        findings.push(finding);
     }
     findings
 }
@@ -323,4 +370,30 @@ fn header_state(
         }
     }
     state
+}
+
+
+#[cfg(test)]
+mod duplication_tests {
+    use super::*;
+
+    #[test]
+    fn detects_duplicate_prefixes_only_under_the_same_parent() {
+        let source = r#"http {
+    server {
+        location /api/ { return 200; }
+        location = /api/ { return 204; }
+        location ^~ /api/ { return 404; }
+        location ~ /api/ { return 401; }
+    }
+    server {
+        location /api/ { return 200; }
+    }
+}"#;
+        let findings = inspect("nginx.conf", source);
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        assert_eq!(findings[0].source.rule_id.as_deref(), Some(DUPLICATE_LOCATION.id));
+        assert_eq!(findings[0].location.range.start_line, 5);
+        assert_eq!(findings[0].related_locations.as_ref().unwrap()[0].range.start_line, 3);
+    }
 }

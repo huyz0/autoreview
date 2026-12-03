@@ -1,0 +1,255 @@
+self-assignment:
+  category: design
+  severity: warning
+  message: 'Both sides of this assignment refer to the same name.'
+  note: >-
+    Check whether a different source or destination was intended. For example, a copy routine may be assigning a local parameter to itself.
+  metadata:
+    references: ['https://eslint.org/docs/latest/rules/no-self-assign']
+    subcategory: [maintainability.redundant-code]
+  languages:
+    Go:
+      rule:
+        pattern:
+          context: 'func f() { $VAR = $VAR }'
+          selector: assignment_statement
+      constraints:
+        VAR: {regex: '^[A-Za-z_][A-Za-z0-9_]*$'}
+    Java:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    Kotlin:
+      rule:
+        pattern:
+          context: 'fun f() { $VAR = $VAR }'
+          selector: assignment
+      constraints:
+        VAR: {regex: '^[A-Za-z_][A-Za-z0-9_]*$'}
+    JavaScript:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    TypeScript:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    Rust:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    Python:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    Ruby:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    Php:
+      rule:
+        all:
+          - kind: assignment_expression
+          - has: {field: left, kind: variable_name, pattern: $VAR}
+          - has: {field: right, kind: variable_name, pattern: $VAR}
+      constraints:
+        VAR: {kind: variable_name}
+    C:
+      rule:
+        pattern: '$VAR = $VAR'
+      constraints:
+        VAR: {kind: identifier}
+    CSharp:
+      rule:
+        pattern:
+          context: 'class C { void F() { $VAR = $VAR; } }'
+          selector: assignment_expression
+      constraints:
+        VAR: {kind: identifier}
+    Solidity:
+      rule:
+        pattern:
+          context: 'contract C { function f() external { $VAR = $VAR; } }'
+          selector: assignment_expression
+      constraints:
+        VAR: {regex: '^[A-Za-z_][A-Za-z0-9_]*$'}
+
+redundant-boolean-branches:
+  category: design
+  severity: warning
+  message: 'This conditional chooses between explicit true and false values.'
+  note: >-
+    Use the condition or its negation for Boolean operands. In languages with truthy values, preserve Boolean conversion and evaluate the condition once.
+  metadata:
+    references: ['https://eslint.org/docs/latest/rules/no-unneeded-ternary']
+    subcategory: [maintainability.boolean-logic]
+  languages:
+    Java:
+      rule:
+        any:
+          - pattern: '$COND ? true : false'
+          - pattern: '$COND ? false : true'
+    JavaScript:
+      rule:
+        any:
+          - pattern: '$COND ? true : false'
+          - pattern: '$COND ? false : true'
+    TypeScript:
+      rule:
+        any:
+          - pattern: '$COND ? true : false'
+          - pattern: '$COND ? false : true'
+    CSharp:
+      rule:
+        any:
+          - pattern: '$COND ? true : false'
+          - pattern: '$COND ? false : true'
+    Python:
+      rule:
+        any:
+          - pattern: 'True if $COND else False'
+          - pattern: 'False if $COND else True'
+    Ruby:
+      rule:
+        any:
+          - pattern: '$COND ? true : false'
+          - pattern: '$COND ? false : true'
+    Php:
+      rule:
+        any:
+          - pattern: '$COND ? true : false'
+          - pattern: '$COND ? false : true'
+    Rust:
+      rule:
+        any:
+          - pattern: 'if $COND { true } else { false }'
+          - pattern: 'if $COND { false } else { true }'
+    Solidity:
+      rule:
+        any:
+          - pattern:
+              context: 'contract C { function f() external returns (bool) { return $COND ? true : false; } }'
+              selector: ternary_expression
+          - pattern:
+              context: 'contract C { function f() external returns (bool) { return $COND ? false : true; } }'
+              selector: ternary_expression
+    Kotlin:
+      rule:
+        any:
+          - pattern: 'if ($COND) true else false'
+          - pattern: 'if ($COND) false else true'
+    Elixir:
+      rule:
+        any:
+          - pattern: 'if($COND, do: true, else: false)'
+          - pattern: 'if($COND, do: false, else: true)'
+
+empty-finally:
+  category: design
+  severity: warning
+  message: 'This cleanup block has no executable statements.'
+  note: >-
+    Check whether cleanup was omitted. For example, a try block that owns a resource may need to close it in finally or use a scoped resource API.
+  metadata:
+    references: ['https://eslint.org/docs/latest/rules/no-empty']
+    subcategory: [maintainability.error-handling]
+  languages:
+    Java:
+      rule:
+        pattern:
+          context: 'class C { void f() { try { work(); } finally {} } }'
+          selector: finally_clause
+    Kotlin:
+      rule:
+        pattern:
+          context: 'fun f() { try { work() } finally {} }'
+          selector: finally_block
+    JavaScript:
+      rule:
+        pattern:
+          context: 'try { work(); } finally {}'
+          selector: finally_clause
+    TypeScript:
+      rule:
+        pattern:
+          context: 'try { work(); } finally {}'
+          selector: finally_clause
+    CSharp:
+      rule:
+        pattern:
+          context: 'class C { void f() { try { Work(); } finally {} } }'
+          selector: finally_clause
+    Php:
+      rule:
+        pattern:
+          context: 'try { work(); } finally {}'
+          selector: finally_clause
+    Python:
+      rule:
+        pattern:
+          context: "try:\n    work()\nfinally:\n    pass"
+          selector: finally_clause
+    Ruby:
+      rule:
+        all:
+          - kind: ensure
+          - regex: '^ensure\s*$'
+
+identical-conditional-values:
+  category: design
+  severity: warning
+  message: 'Both branches of this conditional produce the same expression.'
+  note: >-
+    Check whether one branch should use a different value. Preserve any required evaluation of the condition and keep one shared expression when both branches are intentional.
+  metadata:
+    references: ['https://rules.sonarsource.com/java/RSPEC-3923/']
+    subcategory: [maintainability.redundant-code]
+  languages:
+    C:
+      rule:
+        pattern: '$COND ? $VAL : $VAL'
+    Java:
+      rule:
+        pattern: '$COND ? $VAL : $VAL'
+    JavaScript:
+      rule:
+        pattern: '$COND ? $VAL : $VAL'
+    TypeScript:
+      rule:
+        pattern: '$COND ? $VAL : $VAL'
+    CSharp:
+      rule:
+        pattern:
+          context: 'class C { int F() => $COND ? $VAL : $VAL; }'
+          selector: conditional_expression
+    Php:
+      rule:
+        pattern: '$COND ? $VAL : $VAL'
+    Ruby:
+      rule:
+        pattern: '$COND ? $VAL : $VAL'
+    Rust:
+      rule:
+        pattern: 'if $COND { $VAL } else { $VAL }'
+    Kotlin:
+      rule:
+        pattern: 'if ($COND) $VAL else $VAL'
+    Go:
+      rule:
+        pattern:
+          context: 'func f() { if $COND { return $VAL } else { return $VAL } }'
+          selector: if_statement
+    Solidity:
+      rule:
+        pattern:
+          context: 'contract C { function f() external returns (uint) { return $COND ? $VAL : $VAL; } }'
+          selector: ternary_expression
+    Elixir:
+      rule:
+        pattern: 'if($COND, do: $VAL, else: $VAL)'

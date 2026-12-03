@@ -5,6 +5,7 @@ mod kotlin;
 mod lexical;
 mod limits;
 mod rust;
+mod syntax;
 
 use std::collections::HashMap;
 
@@ -24,6 +25,15 @@ pub enum ComplexityLanguage {
     JavaOrKotlin,
     JavaScriptOrTypeScript,
     Rust,
+    Python,
+    Ruby,
+    Php,
+    CSharp,
+    C,
+    Solidity,
+    Ocaml,
+    Elixir,
+    Bash,
 }
 
 pub fn language_for_file(path: &str) -> Option<ComplexityLanguage> {
@@ -36,6 +46,15 @@ pub fn language_for_file(path: &str) -> Option<ComplexityLanguage> {
         Some("ts") | Some("tsx") | Some("mts") | Some("cts") | Some("js") | Some("jsx")
         | Some("mjs") | Some("cjs") => Some(ComplexityLanguage::JavaScriptOrTypeScript),
         Some("rs") => Some(ComplexityLanguage::Rust),
+        Some("py") => Some(ComplexityLanguage::Python),
+        Some("rb" | "rake" | "gemspec") => Some(ComplexityLanguage::Ruby),
+        Some("php") => Some(ComplexityLanguage::Php),
+        Some("cs") => Some(ComplexityLanguage::CSharp),
+        Some("c") => Some(ComplexityLanguage::C),
+        Some("sol") => Some(ComplexityLanguage::Solidity),
+        Some("ml") => Some(ComplexityLanguage::Ocaml),
+        Some("ex" | "exs") => Some(ComplexityLanguage::Elixir),
+        Some("sh" | "bash") => Some(ComplexityLanguage::Bash),
         _ => None,
     }
 }
@@ -285,6 +304,35 @@ pub fn detect_complexity_in_file_with_thresholds(
     }
     if language == ComplexityLanguage::Rust {
         return rust::findings(path, content, thresholds, &make_finding);
+    }
+    let syntax_language = match language {
+        ComplexityLanguage::Python => Some(autoreview_langsupport::Language::Python),
+        ComplexityLanguage::Ruby => Some(autoreview_langsupport::Language::Ruby),
+        ComplexityLanguage::Php => Some(autoreview_langsupport::Language::Php),
+        ComplexityLanguage::CSharp => Some(autoreview_langsupport::Language::CSharp),
+        ComplexityLanguage::C => Some(autoreview_langsupport::Language::C),
+        ComplexityLanguage::Solidity => Some(autoreview_langsupport::Language::Solidity),
+        ComplexityLanguage::Ocaml => Some(autoreview_langsupport::Language::Ocaml),
+        ComplexityLanguage::Elixir => Some(autoreview_langsupport::Language::Elixir),
+        _ => None,
+    };
+    if let Some(syntax_language) = syntax_language {
+        return syntax::findings(
+            syntax::SyntaxLanguage::Source(syntax_language),
+            path,
+            content,
+            thresholds,
+            &make_finding,
+        );
+    }
+    if language == ComplexityLanguage::Bash {
+        return syntax::findings(
+            syntax::SyntaxLanguage::Bash,
+            path,
+            content,
+            thresholds,
+            &make_finding,
+        );
     }
 
     let mut findings = Vec::new();
