@@ -1,0 +1,195 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "619526d044006753d81c9b61be849db57b62ef49",
+  "cli_sha256": "2493c4f3b369bb9b25cb8094e000eedcf2f8c3133be2db73b2752b4600360c88",
+  "native_rule_id": "terraform-azure-key-vault-requirements",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "azure-secret-content-type",
+      "upstream_definition": "terraform/azure/best-practice/azure-secret-content-type.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-secret-content-type.tf",
+      "definition_sha256": "d395ba1e52cdd206d22840c3166dd2a5a28138c45b15f0c4a57839137325a894",
+      "fixture_sha256": "4038bf28ee74225947dd9efb192a128705019ee23f4ddf35a6dcd6c93808acbe",
+      "pinned_positive_resource": 3,
+      "pinned_clean_resources": [
+        14
+      ]
+    },
+    {
+      "upstream_id": "azure-secret-expiration-date",
+      "upstream_definition": "terraform/azure/best-practice/azure-secret-expiration-date.yaml",
+      "upstream_fixture": "terraform/azure/best-practice/azure-secret-expiration-date.tf",
+      "definition_sha256": "24e43d185593712912629942d96a7fc59b2b051e24db1101417a9ebe39553ae4",
+      "fixture_sha256": "162d8258776d9b613ab3b0aba6c28aa320703a155a79f380c0fb6c441ff6d80a",
+      "pinned_positive_resource": 3,
+      "pinned_clean_resources": [
+        14
+      ]
+    },
+    {
+      "upstream_id": "azure-key-no-expiration-date",
+      "upstream_definition": "terraform/azure/security/azure-key-no-expiration-date.yaml",
+      "upstream_fixture": "terraform/azure/security/azure-key-no-expiration-date.tf",
+      "definition_sha256": "c5d7b1e9a24dd56474b3e0efbd2ba41c3e73c70a3b097e4416c5bf21cd19f7da",
+      "fixture_sha256": "29d9406850d27e93d450324ab9b9545b3f8b51de890dac394a4a6670285ef405",
+      "pinned_positive_resource": 3,
+      "pinned_clean_resources": [
+        20
+      ]
+    },
+    {
+      "upstream_id": "azure-key-backedby-hsm",
+      "upstream_definition": "terraform/azure/security/azure-key-backedby-hsm.yaml",
+      "upstream_fixture": "terraform/azure/security/azure-key-backedby-hsm.tf",
+      "definition_sha256": "54e909428bc9664fa56cbfa92f7ad7925470b9fc1622593b13bc8ac3082fcf3a",
+      "fixture_sha256": "00f64772327f1748d0b89c4499217582cc6e051f5d9e27f7b287ac31b4b7bfce",
+      "pinned_positive_resource": 3,
+      "pinned_clean_resources": [
+        20,
+        38
+      ]
+    },
+    {
+      "upstream_id": "keyvault-content-type-for-secret",
+      "upstream_definition": "terraform/azure/security/keyvault/keyvault-content-type-for-secret.yaml",
+      "upstream_fixture": "terraform/azure/security/keyvault/keyvault-content-type-for-secret.tf",
+      "definition_sha256": "39822009d3b0edc8218123a490e499e2fb61f76bc0975fc07a8dfd0509acf3fa",
+      "fixture_sha256": "5ecd5d5329bf29a53995f34648f1f44217cf50619c4f83fcd4a6f79df2e20ec6",
+      "pinned_positive_resource": 9,
+      "pinned_clean_resources": [
+        1
+      ]
+    },
+    {
+      "upstream_id": "keyvault-ensure-key-expires",
+      "upstream_definition": "terraform/azure/security/keyvault/keyvault-ensure-key-expires.yaml",
+      "upstream_fixture": "terraform/azure/security/keyvault/keyvault-ensure-key-expires.tf",
+      "definition_sha256": "c697b15a16b503ef8569048a151c7a087ce8b1702e901ef84446a7fb33496e21",
+      "fixture_sha256": "c50a2cb5881813cd3adb1a0a856fd344e94aa13de98afdd971515b631d8def18",
+      "pinned_positive_resource": 19,
+      "pinned_clean_resources": [
+        1
+      ]
+    },
+    {
+      "upstream_id": "keyvault-ensure-secret-expires",
+      "upstream_definition": "terraform/azure/security/keyvault/keyvault-ensure-secret-expires.yaml",
+      "upstream_fixture": "terraform/azure/security/keyvault/keyvault-ensure-secret-expires.tf",
+      "definition_sha256": "62eeef611157e0547f11ca3dcb1131c97f889b1f8a2f3d7ed1c3152e828968f2",
+      "fixture_sha256": "08d425752c9b17344c6b156b08c06dd2a41252d9b3178e8696516ea67cdb32e4",
+      "pinned_positive_resource": 19,
+      "pinned_clean_resources": [
+        1,
+        36,
+        54
+      ]
+    }
+  ],
+  "fixture_semantics": [
+    "Content type is secret metadata. The scoped check rejects omission, null and blank values, including secrets that use the write-only value field. The policy reads only the metadata declaration.",
+    "Expiration checks an explicit declaration for the current key or secret version. Several raw clean pins use historical dates. The policy checks presence while calendar validity, elapsed lifetime and rotation operations need separate evidence.",
+    "Rotation expiry applies to newly rotated key versions, so a rotation policy with no expiration date on the current version remains a finding.",
+    "The HSM policy distinguishes supported literal AzureRM key types and skips unresolved backing types. Deployment eligibility depends on the selected vault and migration plan."
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "5c2685c7765efd9ce5ed707d1b455400755b2ddf",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "7226ae5b217b1c8958d0d8fe6c91ebb65e6aaac5",
+      "exact_native_hits": {
+        "prod/azure-key-backedby-hsm.tf": [
+          6
+        ],
+        "prod/azure-key-no-expiration-date.tf": [
+          3
+        ],
+        "prod/azure-secret-content-type.tf": [
+          3
+        ],
+        "prod/azure-secret-expiration-date.tf": [
+          3
+        ],
+        "prod/controls/key-backing.tf": [
+          10
+        ],
+        "prod/controls/key-expiration.tf": [
+          7,
+          16
+        ],
+        "prod/controls/secret-expiration.tf": [
+          11,
+          24
+        ],
+        "prod/controls/secret-metadata.tf": [
+          11,
+          24
+        ],
+        "prod/keyvault-content-type-for-secret.tf": [
+          9
+        ],
+        "prod/keyvault-ensure-key-expires.tf": [
+          19
+        ],
+        "prod/keyvault-ensure-secret-expires.tf": [
+          19
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "d96b998535a733ed842fb25f0135f6c5b889cec3",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "96f8ce81c4ba9b95672659bb2492404c0271fdeb",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "2db2f387f1d3ad4bfb4d7f6ab3a292158ae8fcc7",
+      "exact_native_hits": {
+        "prod/azure-key-backedby-hsm.tf": [
+          6
+        ],
+        "prod/azure-key-no-expiration-date.tf": [
+          3
+        ],
+        "prod/azure-secret-content-type.tf": [
+          3
+        ],
+        "prod/azure-secret-expiration-date.tf": [
+          3
+        ],
+        "prod/controls/key-backing.tf": [
+          10
+        ],
+        "prod/controls/key-expiration.tf": [
+          7,
+          16
+        ],
+        "prod/controls/secret-expiration.tf": [
+          11,
+          24
+        ],
+        "prod/controls/secret-metadata.tf": [
+          11,
+          24
+        ],
+        "prod/keyvault-content-type-for-secret.tf": [
+          9
+        ],
+        "prod/keyvault-ensure-key-expires.tf": [
+          19
+        ],
+        "prod/keyvault-ensure-secret-expires.tf": [
+          19
+        ]
+      }
+    }
+  ]
+}

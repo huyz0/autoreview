@@ -858,3 +858,21 @@ The combined workspace run passed 2,157 offline tests and strict Clippy.
 Three live API tests were skipped and one existing historical test stayed
 ignored. The test-built CLI repeated the eight OCaml cases, the previous
 OCaml portability replay, and the five exact Kubernetes cases.
+
+### Azure Key Vault object policies
+
+The [Key Vault object replay](azure-key-vault-requirements-receipt.json)
+checks seven pinned definitions, including three that share native checks
+with independently replayed definitions. The scope selects secret content
+type, key or secret version expiration, and hardware-backed keys. Rotation
+intervals apply to future versions. Provider validation of date syntax and
+vault hardware tiers remains separate.
+
+### Dockerfile package archives
+
+The [archive replay](dockerfile-package-archives-receipt.json) distinguishes
+APT package lists, downloaded APT and Zypper archives, and Zypper repository
+metadata. Enable `dockerfileAptRetainedArchives` for paths where the APT
+configuration retains downloads. A clean operation must follow the final
+producer in the same successful layer. A mount covering the archive
+directory supplies an independent clean control.

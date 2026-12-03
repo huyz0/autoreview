@@ -1,0 +1,171 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "a02c02c63223ba43556284bd36ff7dc86c3771ca",
+  "cli_sha256": "4b4c6158f5762ea21ba0fa024368285208680ffeef291668817c9cae4d37dec8",
+  "upstream_mappings": {
+    "remove-package-cache": {
+      "upstream_path": "dockerfile/best-practice/remove-package-cache.yaml",
+      "pinned_fixture": "dockerfile/best-practice/remove-package-cache.dockerfile",
+      "staged": "upstream/remove-package-cache.Dockerfile",
+      "sha256": "12014921db0e4004e73b6c49e11a6643b0ee5fcd5142aa1be1e4645ff1223905",
+      "positives": [
+        4,
+        7,
+        20
+      ],
+      "clean": [
+        11,
+        15,
+        24
+      ]
+    },
+    "missing-zypper-clean": {
+      "upstream_path": "dockerfile/best-practice/missing-zypper-clean.yaml",
+      "pinned_fixture": "dockerfile/best-practice/missing-zypper-clean.dockerfile",
+      "staged": "upstream/missing-zypper-clean.Dockerfile",
+      "sha256": "8f858360a8ec14908fe685eb9c3104e9d960768a39adb00655720e75d1825714",
+      "positives": [
+        5
+      ],
+      "clean": [
+        7,
+        9
+      ]
+    },
+    "missing-apk-no-cache": {
+      "upstream_path": "dockerfile/best-practice/missing-apk-no-cache.yaml",
+      "pinned_fixture": "dockerfile/best-practice/missing-apk-no-cache.dockerfile",
+      "staged": "upstream/missing-apk-no-cache.Dockerfile",
+      "sha256": "d3c6baf7e03d13b43489ac70cef27d12bdbfacdbeadac665f5213464e9b6f4a8",
+      "positives": [
+        4,
+        9,
+        22
+      ],
+      "clean": [
+        13,
+        16,
+        19,
+        28,
+        35
+      ]
+    }
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "76548aecd6c924348e8fae589bff0600f39fef88",
+      "exact_native_hits": {
+        "dockerfile-apt-package-lists-retained": {
+          "outside/apt.Dockerfile": [
+            5
+          ],
+          "scope/apt.Dockerfile": [
+            5
+          ],
+          "upstream/remove-package-cache.Dockerfile": [
+            4,
+            11
+          ]
+        },
+        "dockerfile-zypper-package-archives-retained": {
+          "scope/zypper.Dockerfile": [
+            2,
+            4,
+            8
+          ]
+        },
+        "dockerfile-zypper-metadata-cache-retained": {
+          "scope/zypper.Dockerfile": [
+            5
+          ]
+        },
+        "dockerfile-apk-cache-retained": {
+          "upstream/missing-apk-no-cache.Dockerfile": [
+            22
+          ]
+        }
+      }
+    },
+    {
+      "case": "matching scope",
+      "fixture_commit": "b2eafd3ee56f947eb70e0e76acb30304507bf674",
+      "exact_native_hits": {
+        "dockerfile-apt-package-lists-retained": {
+          "outside/apt.Dockerfile": [
+            5
+          ],
+          "scope/apt.Dockerfile": [
+            5
+          ],
+          "upstream/remove-package-cache.Dockerfile": [
+            4,
+            11
+          ]
+        },
+        "dockerfile-apt-package-archives-retained": {
+          "scope/apt.Dockerfile": [
+            2,
+            4,
+            6,
+            7,
+            10,
+            12
+          ]
+        },
+        "dockerfile-zypper-package-archives-retained": {
+          "scope/zypper.Dockerfile": [
+            2,
+            4,
+            8
+          ]
+        },
+        "dockerfile-zypper-metadata-cache-retained": {
+          "scope/zypper.Dockerfile": [
+            5
+          ]
+        },
+        "dockerfile-apk-cache-retained": {
+          "upstream/missing-apk-no-cache.Dockerfile": [
+            22
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching scope",
+      "fixture_commit": "e6cd860286e61fd3cff7bb48aa7e5f59f99e2541",
+      "exact_native_hits": {
+        "dockerfile-apt-package-lists-retained": {
+          "outside/apt.Dockerfile": [
+            5
+          ],
+          "scope/apt.Dockerfile": [
+            5
+          ],
+          "upstream/remove-package-cache.Dockerfile": [
+            4,
+            11
+          ]
+        },
+        "dockerfile-zypper-package-archives-retained": {
+          "scope/zypper.Dockerfile": [
+            2,
+            4,
+            8
+          ]
+        },
+        "dockerfile-zypper-metadata-cache-retained": {
+          "scope/zypper.Dockerfile": [
+            5
+          ]
+        },
+        "dockerfile-apk-cache-retained": {
+          "upstream/missing-apk-no-cache.Dockerfile": [
+            22
+          ]
+        }
+      }
+    }
+  ]
+}
