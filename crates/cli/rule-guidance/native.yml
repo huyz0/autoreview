@@ -635,6 +635,10 @@ mustache-identity-escape-override: >-
 ruby-md5-used-as-password: >-
   Use a password hashing function such as Argon2 or bcrypt to derive stored
   password verifiers from the original password instead of prehashing it with MD5.
+md5-loose-equality: >-
+  Compare computed hash strings with strict equality after validating the expected
+  value and representation. Avoid loose comparisons that can coerce numeric-looking
+  strings.
 correctness-regioninfo-interop: >-
   Write the full culture name when the receiving process reconstructs RegionInfo
   from a culture identifier.
