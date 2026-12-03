@@ -11,17 +11,19 @@ use tree_sitter::{Node, Point};
 enum Cache {
     Apt,
     Dnf,
+    Yum,
     Apk,
     Zypper,
 }
 
 impl Cache {
-    const ALL: [Self; 4] = [Self::Apt, Self::Dnf, Self::Apk, Self::Zypper];
+    const ALL: [Self; 5] = [Self::Apt, Self::Dnf, Self::Yum, Self::Apk, Self::Zypper];
 
     fn directory(self) -> &'static str {
         match self {
             Self::Apt => "/var/lib/apt/lists",
             Self::Dnf => "/var/cache/dnf",
+            Self::Yum => "/var/cache/yum",
             Self::Apk => "/var/cache/apk",
             Self::Zypper => "/var/cache/zypp",
         }
@@ -39,6 +41,13 @@ pub(in crate::analyzers) const DNF_CACHE_RETAINED: Rule = Rule {
     id: "dockerfile-dnf-cache-retained",
     title: "Dockerfile layer can retain DNF cache data",
     reference: "https://dnf.readthedocs.io/en/latest/command_ref.html#clean-command",
+    ..DUPLICATE_STAGE_INSTRUCTION
+};
+
+pub(in crate::analyzers) const YUM_CACHE_RETAINED: Rule = Rule {
+    id: "dockerfile-yum-cache-retained",
+    title: "Dockerfile layer can retain YUM cache data",
+    reference: "https://access.redhat.com/solutions/10154",
     ..DUPLICATE_STAGE_INSTRUCTION
 };
 
@@ -106,7 +115,7 @@ pub(super) fn shell(
     root: Node<'_>,
 ) -> Vec<AgentFinding> {
     let script = node_text(payload, source);
-    if !["apt-get", "dnf", "apk", "zypper"]
+    if !["apt-get", "dnf", "yum", "apk", "zypper"]
         .iter()
         .any(|name| script.contains(name))
     {
@@ -253,25 +262,30 @@ fn action(program: &str, args: &[Cow<'_, str>]) -> Option<Action> {
         }
         "rm" => return Some(Action::Unchanged),
         "apk" => return apk_action(args),
-        "apt-get" | "dnf" | "zypper" => package_operation(args)?,
+        "apt-get" | "dnf" | "yum" | "zypper" => package_operation(args)?,
         _ => return None,
     };
     if flags.iter().any(|flag| !known_flag(program, flag)) {
         return None;
     }
+    let rpm_cache = if program == "yum" {
+        Cache::Yum
+    } else {
+        Cache::Dnf
+    };
     match (program, verb) {
         ("apt-get", "update") if operands.is_empty() => Some(Action::Produce(Cache::Apt)),
         ("apt-get", "install" | "upgrade" | "clean" | "autoclean") => Some(Action::Unchanged),
-        ("dnf", "makecache" | "update" | "upgrade" | "check-update") => {
-            Some(Action::Produce(Cache::Dnf))
+        ("dnf" | "yum", "makecache" | "update" | "upgrade" | "check-update") => {
+            Some(Action::Produce(rpm_cache))
         }
-        ("dnf", "install" | "reinstall") if !operands.is_empty() => {
-            Some(Action::Produce(Cache::Dnf))
+        ("dnf" | "yum", "install" | "reinstall") if !operands.is_empty() => {
+            Some(Action::Produce(rpm_cache))
         }
-        ("dnf", "clean") if operands.as_slice() == ["all"] => {
-            Some(Action::Clear(Cache::ALL.map(|cache| cache == Cache::Dnf)))
+        ("dnf" | "yum", "clean") if operands.as_slice() == ["all"] => {
+            Some(Action::Clear(Cache::ALL.map(|cache| cache == rpm_cache)))
         }
-        ("dnf", "clean") => Some(Action::Unchanged),
+        ("dnf" | "yum", "clean") => Some(Action::Unchanged),
         ("zypper", "refresh" | "ref") => Some(Action::Produce(Cache::Zypper)),
         ("zypper", "clean" | "cc")
             if operands.is_empty() && flags.iter().any(|flag| matches!(*flag, "-a" | "--all")) =>
@@ -381,7 +395,7 @@ pub(super) fn known_flag(program: &str, flag: &str) -> bool {
                     | "--no-install-recommends"
                     | "--install-recommends"
             ),
-            "dnf" => matches!(
+            "dnf" | "yum" => matches!(
                 flag,
                 "--assumeyes"
                     | "--refresh"
@@ -474,6 +488,7 @@ fn findings(
     [
         (Cache::Apt, &APT_LISTS_RETAINED, "apt-get update", "Remove APT package lists after the final update in the same RUN, or put the lists directory on a build cache mount."),
         (Cache::Dnf, &DNF_CACHE_RETAINED, "dnf", "Run dnf clean all after the final cache-producing operation in the same RUN, or use a build cache mount for DNF."),
+        (Cache::Yum, &YUM_CACHE_RETAINED, "yum", "Run yum clean all after the final cache-producing operation in the same RUN, or use a build cache mount for YUM."),
         (Cache::Apk, &APK_CACHE_RETAINED, "apk", "Disable the local APK cache, remove the index cache after the final operation in the same RUN, or use a build cache mount."),
         (Cache::Zypper, &ZYPPER_CACHE_RETAINED, "zypper refresh", "Use zypper clean --all after the last repository refresh in this RUN, or mount the metadata cache outside the layer."),
     ]
@@ -556,6 +571,35 @@ RUN apt-get update | cat
                 .collect();
             assert_eq!(actual, expected, "{path}");
         }
+    }
+
+    #[test]
+    fn yum_cache_reuses_cleanup_order_and_shell_status() {
+        let source = r#"FROM centos:7
+RUN yum install -y sample
+RUN yum update && yum install -y sample && yum clean all
+RUN yum clean all && yum install -y sample
+RUN yum install -y sample || yum clean all
+RUN --mount=type=cache,target=/var/cache/yum yum install -y sample
+RUN --mount=type=cache,target=/var/cache/dnf yum install -y sample
+RUN echo "yum install sample"
+RUN ["yum", "install", "-y", "sample"]
+RUN yum --version
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = "Dockerfile".to_owned();
+        std::fs::write(dir.path().join(&path), source).unwrap();
+        let review = super::super::super::run(dir.path(), &[path], false).unwrap();
+        assert!(review.coverage.is_empty());
+        let lines: Vec<_> = review
+            .findings
+            .iter()
+            .filter_map(|finding| {
+                (finding.source.rule_id.as_deref() == Some(YUM_CACHE_RETAINED.id))
+                    .then_some(finding.location.range.start_line)
+            })
+            .collect();
+        assert_eq!(lines, [2, 4, 5, 7, 9]);
     }
 
     #[test]

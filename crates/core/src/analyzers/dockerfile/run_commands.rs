@@ -12,7 +12,7 @@ mod shell_link;
 pub(super) mod upgrade;
 mod workdir;
 pub(in super::super) use cache::{
-    APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED, ZYPPER_CACHE_RETAINED,
+    APK_CACHE_RETAINED, APT_LISTS_RETAINED, DNF_CACHE_RETAINED, YUM_CACHE_RETAINED, ZYPPER_CACHE_RETAINED,
 };
 pub(in super::super) use pip::{PIP_CACHE_RETAINED, PIP_EXTRA_INDEX};
 pub(in super::super) use pipefail::RUN_PIPELINE_WITHOUT_PIPEFAIL;

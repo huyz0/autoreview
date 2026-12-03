@@ -2064,3 +2064,7 @@ terraform-azure-obsolete-tls-minimum: >-
 terraform-azure-explicit-tls-minimum-required: >-
   Declare the AzureRM TLS 1.2 minimum explicitly where the repository requires
   the value to appear in the Terraform resource.
+
+dockerfile-yum-cache-retained: >-
+  Clear YUM caches after the final cache-producing operation in the same RUN
+  with yum clean all, or mount the effective cache directory as a build cache.
