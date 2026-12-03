@@ -1831,6 +1831,10 @@ terraform-aws-rds-multi-az-required: >-
 terraform-aws-load-balancer-deletion-protection-required: >-
   Enable enable_deletion_protection on application and network load balancers
   in the repository policy's selected infrastructure files.
+terraform-gcp-cloud-sql-postgres-log-min-messages-invalid: >-
+  Set log_min_messages to a value accepted by PostgreSQL, such as warning,
+  error, or debug5. Choose a valid level that meets the deployment's logging
+  requirements.
 terraform-gcp-storage-bucket-versioning-required: >-
   Add a versioning block with enabled set to true for buckets matched by the
   recovery policy. Plan object lifecycle rules for older versions.

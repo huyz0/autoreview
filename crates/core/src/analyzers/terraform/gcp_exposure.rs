@@ -24,6 +24,49 @@ pub(in crate::analyzers) const GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED: Rule = 
     ..GCP_CLOUD_SQL_UNRESTRICTED_IPV4
 };
 
+pub(in crate::analyzers) const GCP_POSTGRES_LOG_LEVEL_INVALID: Rule = Rule {
+    id: "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid",
+    category: "correctness",
+    subcategory: "configuration.validation",
+    title: "Cloud SQL PostgreSQL sets an invalid log_min_messages level",
+    reference: "https://cloud.google.com/sql/docs/postgres/flags#list-flags",
+    enabled_by: "Terraform Google Cloud SQL PostgreSQL instance database flags",
+    ..GCP_CLOUD_SQL_UNRESTRICTED_IPV4
+};
+
+pub(super) fn postgres_log_level(
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let version = source.string(source.field(resource.body, "database_version")?.value)?;
+    let major = version.strip_prefix("POSTGRES_")?;
+    if major.is_empty() || !major.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let blocks = source.complete_blocks(resource.body, "settings")?;
+    let [settings] = blocks.as_slice() else {
+        return None;
+    };
+    let value = database_flag(source, *settings, "log_min_messages")?;
+    let level = source.string(value.value)?;
+    if matches!(
+        level.to_ascii_uppercase().as_str(),
+        "DEBUG5" | "DEBUG4" | "DEBUG3" | "DEBUG2" | "DEBUG1" | "INFO" | "NOTICE" | "WARNING"
+            | "ERROR" | "LOG" | "FATAL" | "PANIC"
+    ) {
+        return None;
+    }
+    Some(resource_finding(
+        &GCP_POSTGRES_LOG_LEVEL_INVALID,
+        path,
+        resource,
+        value.site,
+        "log_min_messages sets an unknown level",
+        "Choose a log_min_messages level supported by Cloud SQL PostgreSQL.",
+    ))
+}
+
 pub(super) fn cloud_sql(
     path: &str,
     source: &Source<'_>,
@@ -94,21 +137,10 @@ fn mysql_local_infile(
             .split('_')
             .any(|part| part.is_empty() || !part.bytes().all(|digit| digit.is_ascii_digit()))
         || !source.dynamic_blocks(resource.body, "settings").is_empty()
-        || !source.dynamic_blocks(settings, "database_flags").is_empty()
     {
         return None;
     }
-    let mut matching_flag = None;
-    for flags in source.blocks(settings, "database_flags") {
-        let name = source.field(flags, "name")?;
-        if source.string(name.value)?.as_str() == "local_infile" {
-            if matching_flag.is_some() {
-                return None;
-            }
-            matching_flag = Some(flags);
-        }
-    }
-    let value = source.field(matching_flag?, "value")?;
+    let value = database_flag(source, settings, "local_infile")?;
     if source.string(value.value).as_deref() != Some("on") {
         return None;
     }
@@ -120,6 +152,21 @@ fn mysql_local_infile(
         "local_infile = on",
         "Turn off local_infile unless the application requires loading files from clients.",
     ))
+}
+
+fn database_flag<'tree>(
+    source: &Source<'_>,
+    settings: Node<'tree>,
+    flag: &str,
+) -> Option<Field<'tree>> {
+    let mut matched = None;
+    for block in source.complete_blocks(settings, "database_flags")? {
+        let name = source.string(source.field(block, "name")?.value)?;
+        if name == flag && matched.replace(block).is_some() {
+            return None;
+        }
+    }
+    source.field(matched?, "value")
 }
 
 fn unrestricted<'tree>(source: &Source<'_>, body: Node<'tree>) -> Option<Field<'tree>> {
