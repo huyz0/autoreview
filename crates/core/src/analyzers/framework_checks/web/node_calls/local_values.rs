@@ -14,12 +14,19 @@ impl<'t> NodeCalls<'t, '_> {
     pub fn const_initializer(&self, binding: Node<'t>) -> Option<Node<'t>> {
         let binding = super::unparenthesized(binding)?;
         let name = text(binding, self.source);
-        if binding.kind() != "identifier" || inside_named_expression(binding, name, self.source) {
+        if binding.kind() != "identifier" {
             return None;
         }
-        let scope = self.scopes.visible(name, binding)?;
+        self.const_named_initializer(name, binding)
+    }
+
+    pub fn const_named_initializer(&self, name: &str, position: Node<'t>) -> Option<Node<'t>> {
+        if inside_named_expression(position, name, self.source) {
+            return None;
+        }
+        let scope = self.scopes.visible(name, position)?;
         let (decl, value) = const_value(scope, name, self.source)?;
-        (decl.end_byte() <= binding.start_byte()).then_some(value)
+        (decl.end_byte() <= position.start_byte()).then_some(value)
     }
 
     pub fn stable_initializer(

@@ -192,6 +192,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_syntax::DEBUGGER,
         &web_syntax::IDENTICAL_TERNARY,
         &web_syntax::WRITES_UNDEFINED,
+        &web_syntax::UNEXPANDED_PLACEHOLDER,
+        &web_syntax::STABLE_SELF_COMPARISON,
+        &web_syntax::STRINGIFIED_OBJECT_KEY,
         &node_zlib::RULE,
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
@@ -306,6 +309,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
+        id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
         _ => python::django_field_policy_setting(id),
     }
 }
@@ -455,6 +459,7 @@ pub fn review_framework_checks_with_config(
         web_findings.extend(web_evaluation::inspect(path, source, file));
         web_findings.extend(web_local_writes::inspect(path, source, file));
         web_findings.extend(web_syntax::inspect(path, source, file));
+        web_findings.extend(web_syntax::inspect_expressions(path, source, file, config.javascript_stringified_object_keys));
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));
