@@ -67,6 +67,13 @@ impl<'s> BindingWrites<'s> {
         })
     }
 
+    pub fn member_written(&self, binding: Node<'_>, affected: impl Fn(&str) -> bool) -> bool {
+        self.changed(binding, |mutation| match mutation {
+            Mutation::Binding => false,
+            Mutation::Member(name) => name.is_none_or(&affected),
+        })
+    }
+
     pub fn namespace_member_changed(
         &self,
         modules: &[&str],

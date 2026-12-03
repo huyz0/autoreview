@@ -1,3 +1,5 @@
+pub(super) mod cdp;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -16,6 +18,7 @@ pub(super) const MODULES: &[&str] = &[
     "puppeteer",
     "puppeteer-core",
     "phantom",
+    "chrome-remote-interface",
 ];
 
 pub(super) const PLAYWRIGHT_RULE: Rule = Rule {
@@ -68,6 +71,10 @@ pub(super) fn has_hint(source: &str) -> bool {
             "goto",
             "property",
             "open",
+            "compileScript",
+            "navigate",
+            "setDocumentContent",
+            "printToPDF",
         ]
         .into_iter()
         .any(|method| source.contains(method))
@@ -106,6 +113,11 @@ pub(super) fn finding<'tree>(
     writes: &BindingWrites<'_>,
     input_origin: impl Fn(Node<'tree>) -> Option<Node<'tree>>,
 ) -> Option<AgentFinding> {
+    if review.source.contains("chrome-remote-interface") {
+        if let Some(result) = cdp::finding(review, site, registrations, writes, &input_origin) {
+            return Some(result);
+        }
+    }
     let callee = redirects::unparenthesized(site.child_by_field_name("function")?);
     let (
         object,

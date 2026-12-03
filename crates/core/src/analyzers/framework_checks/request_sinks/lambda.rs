@@ -82,10 +82,15 @@ pub(super) fn inspect<'tree>(
     });
     let event_source = |part| event_origin(review, part, input, &bindings, &writes);
     let origin_of = |program| delivery::code_origin(review, program, &writes, &event_source);
+    let cdp = automation && review.source.contains("chrome-remote-interface");
     descendants(body)
         .filter(|site| {
             matches!(site.kind(), "call_expression" | "new_expression")
-                && enclosing_function(*site) == Some(handler)
+                && enclosing_function(*site).is_some_and(|scope| {
+                    scope == handler
+                        || cdp
+                            && browser_automation::cdp::in_callback(review, scope, handler, &writes)
+                })
         })
         .filter_map(|site| {
             if automation {
@@ -98,6 +103,9 @@ pub(super) fn inspect<'tree>(
                 ) {
                     return Some(finding);
                 }
+            }
+            if enclosing_function(site) != Some(handler) {
+                return None;
             }
             if vm {
                 if let Some((program, binding)) = node_vm::program(review, site, &writes) {

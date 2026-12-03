@@ -257,6 +257,12 @@ javascript-puppeteer-input-to-browser-code: >-
 javascript-phantom-input-to-browser-code: >-
   Keep the evaluated program fixed. Pass request or event values as data to
   a fixed callback instead of inserting them in program text.
+javascript-cdp-input-to-browser-code: >-
+  Keep the DevTools Runtime expression fixed and handle request or event
+  values separately as data.
+javascript-cdp-input-to-print-template: >-
+  Use fixed PDF headers and footers. Encode request or event text for HTML
+  before inserting it into a print template.
 javascript-browser-automation-input-to-content: >-
   Render a fixed document and add request or event values as text. Sanitize
   user-authored markup before passing it to setContent.

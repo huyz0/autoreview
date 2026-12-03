@@ -81,6 +81,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &browser_automation::PLAYWRIGHT_RULE,
         &browser_automation::PUPPETEER_RULE,
         &browser_automation::PHANTOM_RULE,
+        &browser_automation::cdp::CODE_RULE,
+        &browser_automation::cdp::PRINT_RULE,
         &browser_automation::CONTENT_RULE,
         &browser_automation::DESTINATION_RULE,
     ]
@@ -366,11 +368,32 @@ impl<'t> Review<'t, '_> {
         };
         let initializer = |value| self.calls.stable_initializer(value, writes);
         let source = |value, _| self.bound_request_source(value, &request, writes);
+        let cdp = checks.automation && self.source.contains("chrome-remote-interface");
         let mut findings = Vec::new();
-        for sink in descendants(body).filter(|sink| {
-            matches!(sink.kind(), "call_expression" | "new_expression")
-                && enclosing_function(*sink) == Some(handler)
-        }) {
+        for sink in descendants(body)
+            .filter(|sink| matches!(sink.kind(), "call_expression" | "new_expression"))
+        {
+            let scope = enclosing_function(sink);
+            let in_handler = scope == Some(handler);
+            if checks.automation
+                && sink.kind() == "call_expression"
+                && (in_handler
+                    || cdp
+                        && scope.is_some_and(|callback| {
+                            browser_automation::cdp::in_callback(self, callback, handler, writes)
+                        }))
+            {
+                findings.extend(browser_automation::finding(
+                    self,
+                    sink,
+                    registrations,
+                    writes,
+                    |part| delivery::request_source(self, part, &request, writes),
+                ));
+            }
+            if !in_handler {
+                continue;
+            }
             if checks.vm {
                 findings.extend(node_vm::express_finding(
                     self,
@@ -391,15 +414,6 @@ impl<'t> Review<'t, '_> {
             }
             if sink.kind() != "call_expression" {
                 continue;
-            }
-            if checks.automation {
-                findings.extend(browser_automation::finding(
-                    self,
-                    sink,
-                    registrations,
-                    writes,
-                    |part| delivery::request_source(self, part, &request, writes),
-                ));
             }
             if checks.filesystem {
                 findings.extend(node_filesystem::finding(
