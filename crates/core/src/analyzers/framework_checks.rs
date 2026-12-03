@@ -1,4 +1,5 @@
 mod angular_sanitizer;
+mod nestjs_cors;
 mod aws_cdk;
 mod c_checks;
 mod csharp_checks;
@@ -180,6 +181,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .into_iter()
     .chain(fetch::RULES)
     .chain([&angular_sanitizer::RULE])
+    .chain([&nestjs_cors::RULE])
     .chain(aws_cdk::RULES)
     .chain(csharp_checks::CRYPTO_RULES)
     .chain(csharp_checks::DESERIALIZATION_RULES)
@@ -337,6 +339,7 @@ pub fn review_framework_checks(
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
         web_findings.extend(angular_sanitizer::inspect(path, source, file));
+        web_findings.extend(nestjs_cors::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));

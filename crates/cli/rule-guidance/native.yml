@@ -657,6 +657,10 @@ typescript-json-cast-without-validation: >-
   When fetching a Profile, treat response.json() as unknown and validate its required
   fields with a runtime schema or a type guard before returning it. A TypeScript
   assertion has no effect on the server payload.
+typescript-nestjs-permissive-cors: >-
+  Set NestJS CORS to the frontend origins that need access. Remove wildcard
+  response headers and check that requests from other origins receive no
+  matching Access-Control-Allow-Origin response header.
 typescript-tls-verification-disabled: >-
   When building an HTTPS agent for a private API, supply its trusted CA while leaving
   rejectUnauthorized enabled. Check that the connection still fails for an untrusted
