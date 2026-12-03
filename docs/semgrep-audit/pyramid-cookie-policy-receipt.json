@@ -1,0 +1,439 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "faf46ad2a6d3f3bcdd977a6ffedb100fdcdaf4e1",
+  "cli_sha256": "43b571abc4b1b44d3b7cc2aa47f82acb4cd251f358241f74d69e41d739f24864",
+  "native_rule_id": "python-pyramid-cookie-policy",
+  "upstream_mappings": [
+    {
+      "path_at_pin": "python/pyramid/audit/authtkt-cookie-samesite.yaml",
+      "upstream_rule_id": "pyramid-authtkt-cookie-samesite",
+      "definition_sha256": "be503c3e50d3b4ac4ddaf505ce4956121c4c53c2e5f158a1d6d07747b7680456",
+      "check": "authTktSameSite",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/authtkt-cookie-samesite.py",
+          "replay_path": "production/pinned/authTktSameSite/authtkt-cookie-samesite.py",
+          "sha256": "fbdea4b2fbce9ff56c43323f53885ca5a56f2dd67615fc22e3072826587b6aed",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            9,
+            14
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/authtkt-cookie-samesite.fixed.py",
+          "replay_path": "production/pinned/authTktSameSite/authtkt-cookie-samesite.fixed.py",
+          "sha256": "c38d8c4152ded21161fd0a16d284a39df94e26b792c3578a6bde20b6545c1c35",
+          "fixed_copy": true,
+          "expected_native_lines": []
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/set-cookie-httponly-unsafe-default.yaml",
+      "upstream_rule_id": "pyramid-set-cookie-httponly-unsafe-default",
+      "definition_sha256": "43eb209e68f4961119568d0eb30bcdc03d600d0a0db07ed05efedbaaa1f303ff",
+      "check": "httpOnly",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-httponly-unsafe-default.py",
+          "replay_path": "production/pinned/httpOnly/set-cookie-httponly-unsafe-default.py",
+          "sha256": "806ad4b16cd2ecfdde1635aa611023f3d0246bcede83e93e6665fc3b957d7ec6",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            11,
+            19
+          ]
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/set-cookie-httponly-unsafe-value.yaml",
+      "upstream_rule_id": "pyramid-set-cookie-httponly-unsafe-value",
+      "definition_sha256": "b01b67a1aeedd7f60fdd4ec98c1ae62acba0b7cda6e1322fae400567a69070b0",
+      "check": "httpOnly",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-httponly-unsafe-value.py",
+          "replay_path": "production/pinned/httpOnly/set-cookie-httponly-unsafe-value.py",
+          "sha256": "7823bec2bf2923bc72a0d9e006cb793b63a436949f6fc83d85c8d8e0e22ab6de",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            12,
+            21
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-httponly-unsafe-value.fixed.py",
+          "replay_path": "production/pinned/httpOnly/set-cookie-httponly-unsafe-value.fixed.py",
+          "sha256": "6613724c4f23f35832570f37ecc303f1ea3397261bac2e542dac56c6683a0577",
+          "fixed_copy": true,
+          "expected_native_lines": []
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/set-cookie-samesite-unsafe-default.yaml",
+      "upstream_rule_id": "pyramid-set-cookie-samesite-unsafe-default",
+      "definition_sha256": "212c368fdc1b9d6b734f46120baaf25320e8d01dc3b3198a125d77f657c3a280",
+      "check": "sameSite",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-samesite-unsafe-default.py",
+          "replay_path": "production/pinned/sameSite/set-cookie-samesite-unsafe-default.py",
+          "sha256": "ae3c43f0fa8aa64672f48d3f51756b5e41371a4405f25cb8e2d4b1f47dcfba65",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            11,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/set-cookie-samesite-unsafe-value.yaml",
+      "upstream_rule_id": "pyramid-set-cookie-samesite-unsafe-value",
+      "definition_sha256": "eb6845f90a56c640c7df9319f6112065fe2387c7a7034e120c8f2df372961f0b",
+      "check": "sameSite",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-samesite-unsafe-value.py",
+          "replay_path": "production/pinned/sameSite/set-cookie-samesite-unsafe-value.py",
+          "sha256": "7df7052cf709bf215bc454f265000c99c29cbd3354b51beed1f224423475a584",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            11,
+            21
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-samesite-unsafe-value.fixed.py",
+          "replay_path": "production/pinned/sameSite/set-cookie-samesite-unsafe-value.fixed.py",
+          "sha256": "5fd4c6909e3257ab8826d096b949b12a2a1198e4cb6c07c096399786492acb9b",
+          "fixed_copy": true,
+          "expected_native_lines": []
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/set-cookie-secure-unsafe-default.yaml",
+      "upstream_rule_id": "pyramid-set-cookie-secure-unsafe-default",
+      "definition_sha256": "82e24f37740c9e291eaf7a00944cbc879a0e6d74424782bdb34b6a62939c1d96",
+      "check": "secure",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-secure-unsafe-default.py",
+          "replay_path": "production/pinned/secure/set-cookie-secure-unsafe-default.py",
+          "sha256": "a949e854bfce0945e3dab13d915950d4588ea295320e7fcaefb511d432e38a1b",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            11,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "path_at_pin": "python/pyramid/audit/set-cookie-secure-unsafe-value.yaml",
+      "upstream_rule_id": "pyramid-set-cookie-secure-unsafe-value",
+      "definition_sha256": "b69d37ebe40128ec8a3bdbf9c3450c80027c9e6893a91f682cfcb274eabde327",
+      "check": "secure",
+      "fixtures": [
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-secure-unsafe-value.py",
+          "replay_path": "production/pinned/secure/set-cookie-secure-unsafe-value.py",
+          "sha256": "0cff65f0ba4aacf788e95dff9f40783ffe203df038cc070f6ebfc1fb8d5f8a2d",
+          "fixed_copy": false,
+          "expected_native_lines": [
+            12,
+            21
+          ]
+        },
+        {
+          "path_at_pin": "python/pyramid/audit/set-cookie-secure-unsafe-value.fixed.py",
+          "replay_path": "production/pinned/secure/set-cookie-secure-unsafe-value.fixed.py",
+          "sha256": "b8f898735f32554895fc8c0f127f4b4fe2b4c15f32525c372f0a834fed5e9cd8",
+          "fixed_copy": true,
+          "expected_native_lines": []
+        }
+      ]
+    }
+  ],
+  "controls": [
+    "production/controls/cookies.py",
+    "development/local_http.py",
+    "production/approved_cross_site/relay.py"
+  ],
+  "official_sources": [
+    "https://docs.pylonsproject.org/projects/pyramid/en/latest/api/authentication.html",
+    "https://docs.pylonsproject.org/projects/pyramid/en/latest/_modules/pyramid/response.html",
+    "https://docs.pylonsproject.org/projects/pyramid/en/latest/_modules/webob/response.html#Response.set_cookie",
+    "https://docs.pylonsproject.org/projects/pyramid/en/latest/_modules/webob/cookies.html",
+    "https://raw.githubusercontent.com/Pylons/webob/main/src/webob/response.py"
+  ],
+  "semantic_notes": [
+    "An omitted WebOb response flag uses False for Secure and HttpOnly and sends no SameSite attribute. Pyramid AuthTkt uses Lax when omitted, and explicit Python None disables it.",
+    "The shipped policy accepts case-insensitive Lax and Strict. WebOb accepts a string None with Secure for cross-site cookies, and the repository leaves the authorized cross-site path outside scope.",
+    "The published release API and development source have different late positional SameSite slots. The replay leaves late positional calls unresolved and verifies stable positions for Secure and HttpOnly.",
+    "A bound Pyramid response that deletes cookies via value=None is clean. Unknown kwargs, runtime flag values, unrelated response types, and local HTTP outside the opted-in path remain quiet."
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "afee997c052a75ce13e94c9aab95c6560258a1ca",
+      "scopes": [],
+      "exact_native_hits": {}
+    },
+    {
+      "case": "secure only",
+      "fixture_commit": "2c1f9f69eec51b256a5f2865756115c26de7556c",
+      "scopes": [
+        {
+          "paths": [
+            "production/pinned/secure/*.py"
+          ],
+          "checks": [
+            "secure"
+          ]
+        },
+        {
+          "paths": [
+            "production/controls/cookies.py"
+          ],
+          "checks": [
+            "secure"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/cookies.py": [
+          11,
+          15,
+          35
+        ],
+        "production/pinned/secure/set-cookie-secure-unsafe-default.py": [
+          11,
+          20
+        ],
+        "production/pinned/secure/set-cookie-secure-unsafe-value.py": [
+          12,
+          21
+        ]
+      }
+    },
+    {
+      "case": "httpOnly only",
+      "fixture_commit": "638b2eca88a34e4671fc06cfc1a8d90c5e10b615",
+      "scopes": [
+        {
+          "paths": [
+            "production/pinned/httpOnly/*.py"
+          ],
+          "checks": [
+            "httpOnly"
+          ]
+        },
+        {
+          "paths": [
+            "production/controls/cookies.py"
+          ],
+          "checks": [
+            "httpOnly"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/cookies.py": [
+          11,
+          16,
+          41
+        ],
+        "production/pinned/httpOnly/set-cookie-httponly-unsafe-default.py": [
+          11,
+          19
+        ],
+        "production/pinned/httpOnly/set-cookie-httponly-unsafe-value.py": [
+          12,
+          21
+        ]
+      }
+    },
+    {
+      "case": "sameSite only",
+      "fixture_commit": "20b94ce17c504003600e92b41754c2ff0a7e273d",
+      "scopes": [
+        {
+          "paths": [
+            "production/pinned/sameSite/*.py"
+          ],
+          "checks": [
+            "sameSite"
+          ]
+        },
+        {
+          "paths": [
+            "production/controls/cookies.py"
+          ],
+          "checks": [
+            "sameSite"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/cookies.py": [
+          11,
+          17,
+          19
+        ],
+        "production/pinned/sameSite/set-cookie-samesite-unsafe-default.py": [
+          11,
+          20
+        ],
+        "production/pinned/sameSite/set-cookie-samesite-unsafe-value.py": [
+          11,
+          21
+        ]
+      }
+    },
+    {
+      "case": "authTktSameSite only",
+      "fixture_commit": "730bff504f69170e2fbb403db5d926c70e437c08",
+      "scopes": [
+        {
+          "paths": [
+            "production/pinned/authTktSameSite/*.py"
+          ],
+          "checks": [
+            "authTktSameSite"
+          ]
+        },
+        {
+          "paths": [
+            "production/controls/cookies.py"
+          ],
+          "checks": [
+            "authTktSameSite"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/cookies.py": [
+          60
+        ],
+        "production/pinned/authTktSameSite/authtkt-cookie-samesite.py": [
+          9,
+          14
+        ]
+      }
+    },
+    {
+      "case": "all four checks",
+      "fixture_commit": "7736f9896ccc69009e995ba319130ccad9e29c6d",
+      "scopes": [
+        {
+          "paths": [
+            "production/pinned/secure/*.py"
+          ],
+          "checks": [
+            "secure"
+          ]
+        },
+        {
+          "paths": [
+            "production/pinned/httpOnly/*.py"
+          ],
+          "checks": [
+            "httpOnly"
+          ]
+        },
+        {
+          "paths": [
+            "production/pinned/sameSite/*.py"
+          ],
+          "checks": [
+            "sameSite"
+          ]
+        },
+        {
+          "paths": [
+            "production/pinned/authTktSameSite/*.py"
+          ],
+          "checks": [
+            "authTktSameSite"
+          ]
+        },
+        {
+          "paths": [
+            "production/controls/cookies.py"
+          ],
+          "checks": [
+            "secure",
+            "httpOnly",
+            "sameSite",
+            "authTktSameSite"
+          ]
+        }
+      ],
+      "exact_native_hits": {
+        "production/controls/cookies.py": [
+          11,
+          11,
+          11,
+          15,
+          16,
+          17,
+          19,
+          35,
+          41,
+          60
+        ],
+        "production/pinned/authTktSameSite/authtkt-cookie-samesite.py": [
+          9,
+          14
+        ],
+        "production/pinned/httpOnly/set-cookie-httponly-unsafe-default.py": [
+          11,
+          19
+        ],
+        "production/pinned/httpOnly/set-cookie-httponly-unsafe-value.py": [
+          12,
+          21
+        ],
+        "production/pinned/sameSite/set-cookie-samesite-unsafe-default.py": [
+          11,
+          20
+        ],
+        "production/pinned/sameSite/set-cookie-samesite-unsafe-value.py": [
+          11,
+          21
+        ],
+        "production/pinned/secure/set-cookie-secure-unsafe-default.py": [
+          11,
+          20
+        ],
+        "production/pinned/secure/set-cookie-secure-unsafe-value.py": [
+          12,
+          21
+        ]
+      }
+    },
+    {
+      "case": "wrong path",
+      "fixture_commit": "89aa5c245bed95cb741b0b0ffc3a879f0b9328c4",
+      "scopes": [
+        {
+          "paths": [
+            "other/**/*.py"
+          ],
+          "checks": [
+            "secure",
+            "httpOnly",
+            "sameSite",
+            "authTktSameSite"
+          ]
+        }
+      ],
+      "exact_native_hits": {}
+    }
+  ]
+}

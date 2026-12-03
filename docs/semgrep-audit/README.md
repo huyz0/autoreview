@@ -634,3 +634,19 @@ addressed interfaces are identified by their IPv4 or IPv6 access blocks.
 This keeps private interfaces clean even on the default network.
 The receipt also verifies regional templates, explicit instance overrides,
 complete project metadata, dedicated metadata items, and Terraform JSON.
+
+### Pyramid cookie policies
+
+The [Pyramid cookie replay](pyramid-cookie-policy-receipt.json) covers
+seven pinned definitions. Separate scopes can check Secure, HttpOnly,
+response SameSite, and authentication-ticket SameSite. The response check
+accounts for WebOb's default flags and keeps deletions and unresolved
+options quiet. An omitted AuthTkt SameSite uses Pyramid's Lax default.
+Approved development and cross-site flows can stay outside the scope.
+
+```yaml
+artifactChecks:
+  pyramidCookies:
+    - paths: ["src/**/*.py"]
+      checks: [secure, httpOnly, sameSite, authTktSameSite]
+```

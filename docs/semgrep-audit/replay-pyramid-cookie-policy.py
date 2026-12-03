@@ -253,14 +253,14 @@ def main():
             "https://raw.githubusercontent.com/Pylons/webob/main/src/webob/response.py",
         ],
         "semantic_notes": [
-            "An omitted WebOb response flag uses False for Secure and HttpOnly and sends no SameSite attribute. "
-            "Pyramid AuthTkt uses Lax when omitted, and explicit Python None disables it.",
-            "The shipped policy accepts case-insensitive Lax and Strict. WebOb accepts a string None with "
-            "Secure for cross-site cookies, and the repository leaves the authorized cross-site path outside scope.",
-            "The published release API and development source have different late positional SameSite slots. "
-            "The replay leaves late positional calls unresolved and verifies stable positions for Secure and HttpOnly.",
-            "A bound Pyramid response that deletes cookies via value=None is clean. Unknown kwargs, runtime "
-            "flag values, unrelated response types, and local HTTP outside the opted-in path remain quiet.",
+            ("An omitted WebOb response flag uses False for Secure and HttpOnly and sends no SameSite attribute. "
+             "Pyramid AuthTkt uses Lax when omitted, and explicit Python None disables it."),
+            ("The shipped policy accepts case-insensitive Lax and Strict. WebOb accepts a string None with "
+             "Secure for cross-site cookies, and the repository leaves the authorized cross-site path outside scope."),
+            ("The published release API and development source have different late positional SameSite slots. "
+             "The replay leaves late positional calls unresolved and verifies stable positions for Secure and HttpOnly."),
+            ("A bound Pyramid response that deletes cookies via value=None is clean. Unknown kwargs, runtime "
+             "flag values, unrelated response types, and local HTTP outside the opted-in path remain quiet."),
         ],
         "cases": cases,
     }, indent=2))
