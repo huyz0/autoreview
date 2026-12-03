@@ -36,12 +36,29 @@ fn scoped_kubernetes_policy_observes_inheritance_overrides_and_container_kinds()
         policy_hits(
             r#"artifactChecks:
   kubernetesRunAsNonRoot: ["deploy/prod/**/*.yaml"]
+  kubernetesDisallowPrivilegeEscalation: ["deploy/prod/**/*.yaml"]
   kubernetesReadOnlyRootFilesystem: ["deploy/prod/**/*.yaml"]
 "#,
         ),
         [
             ("kubernetes-read-only-root-filesystem-policy".into(), 18),
             ("kubernetes-read-only-root-filesystem-policy".into(), 20),
+            (
+                "kubernetes-require-no-privilege-escalation-policy".into(),
+                11
+            ),
+            (
+                "kubernetes-require-no-privilege-escalation-policy".into(),
+                14
+            ),
+            (
+                "kubernetes-require-no-privilege-escalation-policy".into(),
+                20
+            ),
+            (
+                "kubernetes-require-no-privilege-escalation-policy".into(),
+                23
+            ),
             ("kubernetes-run-as-non-root-policy".into(), 17),
         ]
     );
@@ -76,7 +93,9 @@ fn policy_hits(config: &str) -> Vec<(String, u32)> {
             let id = finding.source.rule_id?;
             matches!(
                 id.as_str(),
-                "kubernetes-run-as-non-root-policy" | "kubernetes-read-only-root-filesystem-policy"
+                "kubernetes-run-as-non-root-policy"
+                    | "kubernetes-read-only-root-filesystem-policy"
+                    | "kubernetes-require-no-privilege-escalation-policy"
             )
             .then(|| {
                 assert_eq!(finding.location.path, "deploy/prod/api.yaml");

@@ -29,6 +29,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_run_as_non_root: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kubernetes_disallow_privilege_escalation: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_read_only_root_filesystem: Vec<String>,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,

@@ -41,6 +41,12 @@ pub(super) const ESCALATION: Rule = Rule {
     title: "Container explicitly allows privilege escalation",
     ..HOST_IPC
 };
+pub(super) const REQUIRE_NO_ESCALATION: Rule = Rule {
+    id: "kubernetes-require-no-privilege-escalation-policy",
+    title: "Repository policy requires explicit Kubernetes privilege escalation prevention",
+    enabled_by: "artifactChecks.kubernetesDisallowPrivilegeEscalation",
+    ..HOST_IPC
+};
 pub(super) const SECCOMP: Rule = Rule {
     id: "kubernetes-unconfined-seccomp",
     title: "Container uses an unconfined seccomp profile",
@@ -111,6 +117,7 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &HOST_PID,
     &PRIVILEGED,
     &ESCALATION,
+    &REQUIRE_NO_ESCALATION,
     &SECCOMP,
     &NON_ROOT,
     &READ_ONLY_ROOT,
