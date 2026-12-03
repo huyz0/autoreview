@@ -1,5 +1,5 @@
 use autoreview_schema::{
-    artifact_config::{AppServiceLoggingChannel, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck, GcpServiceConfigurationCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
+    artifact_config::{AppServiceLoggingChannel, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck, AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck, GcpServiceConfigurationCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use tree_sitter::Node;
 use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
-    app_service_policy, aws_service_policy, azure_deployment_policy, azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy, gcp_iam, gcp_service_configuration, gke_operations_policy,
+    app_service_policy, aws_service_policy, azure_deployment_policy, azure_key_vault_policy, azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy, gcp_iam, gcp_service_configuration, gke_operations_policy,
     resource_finding,
     syntax::{Resource, Source},
     Rule, TOOL,
@@ -189,6 +189,7 @@ pub(super) struct Policies {
     aws_service_requirements: ScopedChecks<AwsServiceCheck>,
     azure_deployment_requirements: ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: ScopedChecks<AzureSecurityNotificationCheck>,
+    azure_key_vault_requirements: ScopedChecks<AzureKeyVaultCheck>,
 }
 
 impl Policies {
@@ -269,6 +270,11 @@ impl Policies {
                 &azure_security_notifications::RULE,
                 coverage,
             ),
+            azure_key_vault_requirements: ScopedChecks::compile(
+                &config.azure_key_vault_requirements,
+                &azure_key_vault_policy::RULE,
+                coverage,
+            ),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -299,6 +305,7 @@ impl Policies {
             aws_service_requirements: &self.aws_service_requirements,
             azure_deployment_requirements: &self.azure_deployment_requirements,
             azure_security_notifications: &self.azure_security_notifications,
+            azure_key_vault_requirements: &self.azure_key_vault_requirements,
         }
     }
 }
@@ -323,6 +330,7 @@ pub(super) struct ActivePolicies<'policy> {
     aws_service_requirements: &'policy ScopedChecks<AwsServiceCheck>,
     azure_deployment_requirements: &'policy ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: &'policy ScopedChecks<AzureSecurityNotificationCheck>,
+    azure_key_vault_requirements: &'policy ScopedChecks<AzureKeyVaultCheck>,
 }
 
 impl ActivePolicies<'_> {
@@ -367,6 +375,13 @@ impl ActivePolicies<'_> {
         if azure_security_notifications::supports(kind) {
             let checks = self.azure_security_notifications.selected(path, kind);
             findings.extend(azure_security_notifications::inspect(path, source, kind, resource, &checks));
+        }
+        if azure_key_vault_policy::supports(kind) {
+            for check in self.azure_key_vault_requirements.selected(path, kind) {
+                findings.extend(azure_key_vault_policy::inspect(
+                    path, source, kind, resource, check,
+                ));
+            }
         }
         if matches!(kind, "google_container_cluster" | "google_container_node_pool") {
             for check in self.gcp_gke_operations.selected(path, kind) {

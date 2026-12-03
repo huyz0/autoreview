@@ -300,6 +300,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::GCP_SERVICE_CONFIGURATION,
         &super::terraform::AZURE_DEPLOYMENT_REQUIREMENTS,
         &super::terraform::AZURE_SECURITY_NOTIFICATIONS,
+        &super::terraform::AZURE_KEY_VAULT_REQUIREMENTS,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
         &super::terraform::LB_LISTENER_HTTP_FORWARD,

@@ -14,6 +14,7 @@ mod azure_access;
 mod azure_app_service;
 mod azure_data;
 mod azure_deployment_policy;
+mod azure_key_vault_policy;
 mod azure_security_notifications;
 mod azure_exposure;
 mod azure_waf;
@@ -91,6 +92,7 @@ pub(super) use azure_data::{
     AZURE_REDIS_CLEARTEXT,
 };
 pub(super) use azure_deployment_policy::RULE as AZURE_DEPLOYMENT_REQUIREMENTS;
+pub(super) use azure_key_vault_policy::RULE as AZURE_KEY_VAULT_REQUIREMENTS;
 pub(super) use azure_security_notifications::RULE as AZURE_SECURITY_NOTIFICATIONS;
 pub(super) use azure_exposure::{
     AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
