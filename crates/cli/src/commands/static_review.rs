@@ -316,6 +316,18 @@ fn artifact_findings(
             }
         }
     }
+    if input.wants("security") && !checks.pyramid_cookies.is_empty() {
+        match autoreview_core::run_pyramid_cookie_policy(root, paths, &checks.pyramid_cookies) {
+            Ok(hits) => findings.extend(hits),
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-pyramid-cookies",
+                "policy_invalid",
+                format!("Pyramid cookie policy could not run: {error:#}"),
+            ),
+        }
+    }
     if input.wants("security") || input.wants("correctness") {
         use autoreview_core::analyzers::templates;
         let documents = paths

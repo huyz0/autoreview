@@ -62,6 +62,8 @@ pub struct ArtifactChecksConfig {
     pub semgrep_authoring: Vec<SemgrepAuthoringScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub react_localization: Vec<ReactLocalizationScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pyramid_cookies: Vec<PyramidCookieScope>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -89,6 +91,22 @@ pub struct DockerfilePackageUpgradePolicy {
     pub paths: Vec<String>,
     #[serde(default)]
     pub include_targeted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PyramidCookieScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<PyramidCookieCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PyramidCookieCheck {
+    Secure,
+    HttpOnly,
+    SameSite,
+    AuthTktSameSite,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

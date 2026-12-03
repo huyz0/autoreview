@@ -62,6 +62,8 @@ pub use java::run_nullability_regressions;
 pub(in crate::analyzers) use java::TrustCallbacks;
 pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
+pub(in crate::analyzers) use python::COOKIE_POLICY;
+pub use python::run_pyramid_cookie_policy;
 pub use react_localization::run_react_localization;
 pub use route_policy::run_express_route_policy;
 
@@ -310,6 +312,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
+        python::DJANGO_MINIMUM_VERSION_POLICY_ID => Some("artifactChecks.djangoMinimumVersion"),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
         id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
         _ => python::django_field_policy_setting(id),

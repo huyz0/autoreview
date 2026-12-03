@@ -38,6 +38,9 @@ mod mail;
 mod objects;
 mod outbound;
 mod pyramid;
+
+pub(in crate::analyzers) use pyramid::COOKIE_POLICY;
+pub use pyramid::run_pyramid_cookie_policy;
 mod pymongo;
 mod pytest_snapshot;
 mod redirects;
@@ -676,6 +679,7 @@ pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecu
 pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.id;
 pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
 pub(super) const LIBRARY_VERSION_POLICY_ID: &str = compatibility::RULE.id;
+pub(super) const DJANGO_MINIMUM_VERSION_POLICY_ID: &str = django_compatibility::RULE.id;
 pub(super) const LIBRARY_VERSION_POLICY_SETTING: &str = "artifactChecks.pythonMinimumVersion";
 
 pub(super) const BASE_METHOD_POLICY_ID: &str = language_correctness::INHERITED_METHOD_CONFLICT.id;
