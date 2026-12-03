@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "6715d195ced6875e3c4f45ec6dfc7e0b172fb754",
-  "cli_sha256": "03daf1cb9df07acaddc27459ca106bf4c913deb6dee18b59e2ce10aff3798f6a",
+  "detector_commit": "abd9aea2feee84d7b3c203e0d28899bdae0e7e82",
+  "cli_sha256": "ffabfcdf9afcb88fe43ad32e6eb34d9364a930c77991ae7a06ab38611e77c43b",
   "native_rule_id": "terraform-azure-app-service-requirements",
   "pinned_fixtures": [
     {
@@ -137,12 +137,12 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "f97bb48cf14993278bce3b96d0e2421571eaa17d",
+      "fixture_commit": "39fb3551527c16ada7266711d56b9aa424486a94",
       "exact_native_hits": {}
     },
     {
       "case": "matching policy",
-      "fixture_commit": "785a4a41c40cb4f08f697c5e01b9aaa3f6aa3f62",
+      "fixture_commit": "ba071f4d6ea1bb4b57d70e521a18f1e9adba0f73",
       "exact_native_hits": {
         "prod/azure-appservice-auth.tf": [
           3
@@ -188,17 +188,17 @@
     },
     {
       "case": "nonmatching path",
-      "fixture_commit": "76f7a4662d676c8bef6a63628144d6a48686eedc",
+      "fixture_commit": "d1705ac2da84c48ffc2999254d3c985abdc44a6a",
       "exact_native_hits": {}
     },
     {
       "case": "different resource",
-      "fixture_commit": "a18a89f84bbb2fdf2de9cd0dbcaf544fe1e2c737",
+      "fixture_commit": "f2b11d69bad8399e193426c3ae72f5a354241b64",
       "exact_native_hits": {}
     },
     {
       "case": "resource type omitted",
-      "fixture_commit": "ff0a6bc6f9637bd1086af1c406bd3b4b5834cdbc",
+      "fixture_commit": "4e087a95b1de45e7be7065eee60ea30759ad713e",
       "exact_native_hits": {
         "prod/azure-appservice-auth.tf": [
           3

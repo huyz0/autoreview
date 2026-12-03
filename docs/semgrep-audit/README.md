@@ -954,3 +954,9 @@ named and anonymous pipe writes. Use an explicit culture name or region
 property according to the wire contract. TLS guidance distinguishes a
 requested trust-list flag from effective advertisement on the deployment
 platform.
+
+The integrated detector run passed 2,159 offline workspace tests and strict
+Clippy. Three live API tests were skipped and the existing historical replay
+stayed ignored. The test-built CLI verified 14 scoped Google Cloud hits, 16
+scoped Azure access hits, independent clean and policy-off controls, the
+.NET exact lines, and the App Service and Dockerfile regression suites.

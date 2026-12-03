@@ -313,6 +313,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_network_requirements: Vec<TerraformCheckScope<AwsNetworkCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
@@ -340,6 +342,7 @@ impl TerraformPolicies {
             && self.gcp_service_configuration.is_empty()
             && self.gcp_storage_protection.is_empty()
             && self.aws_service_requirements.is_empty()
+            && self.aws_network_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
             && self.azure_key_vault_requirements.is_empty()
@@ -441,6 +444,16 @@ pub enum AwsServiceCheck {
     EksControlPlaneLogs,
     LambdaActiveTracing,
     SsmSessionLogProtection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwsNetworkCheck {
+    CrossZoneLoadBalancing,
+    Ec2NoPublicIp,
+    SecurityGroupDescription,
+    SubnetNoImplicitPublicIp,
+    TransferPrivateEndpoint,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

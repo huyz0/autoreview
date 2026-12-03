@@ -9,6 +9,7 @@ mod aws_listener_rules;
 mod aws_network;
 mod aws_s3_versioning;
 mod aws_security;
+mod aws_network_policy;
 mod aws_service_policy;
 mod azure_access;
 mod azure_app_service;
@@ -75,6 +76,7 @@ pub(super) use aws_iam::{
 pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TLS};
 pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
+pub(super) use aws_network_policy::RULE as AWS_NETWORK_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
 pub(super) use gcp_service_configuration::RULE as GCP_SERVICE_CONFIGURATION;
 pub(super) use gcp_storage_protection::RULE as GCP_STORAGE_PROTECTION;
