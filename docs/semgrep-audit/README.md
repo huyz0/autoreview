@@ -154,3 +154,28 @@ The ledger adds 390 decisions across GCP Terraform, PHP frameworks, Go
 frameworks, Bash, Rust, Java language and Spring rules, Flask, and Django.
 Django scope adaptations demonstrate bound framework request and template
 provenance. They are identified separately from byte-exact upstream samples.
+
+## Seventh checkpoint
+
+Detector source verified at `1395d33f8ff9b0f89ee9ef9de2638a04409be179`.
+Shared PHP lowering now preserves request taint through the input argument of
+the built-in `trim`, `ltrim`, and `rtrim` functions. An optional character mask
+does not propagate to the result. Shadowed functions remain opaque.
+The updated [PHP replay receipt](php-output-receipt.json) shows nine of nine
+pinned positives for each rule and zero findings on the ten annotated clean
+lines in each fixture. Three opaque filtering and escaping paths still report
+incomplete coverage.
+
+Full offline conformance passed with 2,113 tests and the previously recorded
+live API exclusions and historical ignore. The exact native PHP rule ID was
+also replayed using the test-built taint conformance executable. The CLI
+SHA-256 was
+`a473efb443a28f8aed3c7b21e622822c5ebec58aafefb7d87e09410ce9f1a7f8`.
+
+The ledger adds 557 decisions spanning Terraform Azure and language,
+generic rules, seven other language families, cross-language transport,
+Java integrations, Kotlin, and Python language rules. The ledger now contains
+1,881 detector decisions and 271 pending definitions. Fixture evidence
+distinguishes upstream files, native controls, and scope adaptations. The
+existing bidi check produced all six pinned findings but its ID was absent
+from the catalog at this checkpoint.
