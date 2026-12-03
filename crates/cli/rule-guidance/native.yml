@@ -254,6 +254,9 @@ javascript-playwright-input-to-browser-code: >-
 javascript-puppeteer-input-to-browser-code: >-
   Use a fixed browser callback and serialize request or event values as
   separate arguments. Keep initialization program text under application control.
+javascript-phantom-input-to-browser-code: >-
+  Keep the evaluated program fixed. Pass request or event values as data to
+  a fixed callback instead of inserting them in program text.
 javascript-browser-automation-input-to-content: >-
   Render a fixed document and add request or event values as text. Sanitize
   user-authored markup before passing it to setContent.

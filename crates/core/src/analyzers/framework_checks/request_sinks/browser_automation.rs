@@ -1,17 +1,21 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::{delivery, redirects, string_flow, text, BindingWrites, Review, Rule, SQL};
+use super::{
+    delivery, redirects, string_flow, string_literal, text, BindingWrites, Review, Rule, SQL,
+};
 use crate::analyzers::framework_checks::web::node_calls::literal_property;
 
 const PLAYWRIGHT: &[&str] = &["playwright", "playwright-core", "@playwright/test"];
 const PUPPETEER: &[&str] = &["puppeteer", "puppeteer-core"];
+const PHANTOM: &[&str] = &["phantom"];
 pub(super) const MODULES: &[&str] = &[
     "playwright",
     "playwright-core",
     "@playwright/test",
     "puppeteer",
     "puppeteer-core",
+    "phantom",
 ];
 
 pub(super) const PLAYWRIGHT_RULE: Rule = Rule {
@@ -27,6 +31,13 @@ pub(super) const PUPPETEER_RULE: Rule = Rule {
     id: "javascript-puppeteer-input-to-browser-code",
     title: "External input becomes Puppeteer browser program text",
     reference: "https://pptr.dev/api/puppeteer.page.evaluate",
+    ..PLAYWRIGHT_RULE
+};
+
+pub(super) const PHANTOM_RULE: Rule = Rule {
+    id: "javascript-phantom-input-to-browser-code",
+    title: "External input becomes PhantomJS browser program text",
+    reference: "https://phantomjs.org/api/webpage/method/evaluate-java-script.html",
     ..PLAYWRIGHT_RULE
 };
 
@@ -50,15 +61,23 @@ pub(super) const DESTINATION_RULE: Rule = Rule {
 
 pub(super) fn has_hint(source: &str) -> bool {
     MODULES.iter().any(|package| source.contains(package))
-        && ["evaluate", "addInitScript", "setContent", "goto"]
-            .into_iter()
-            .any(|method| source.contains(method))
+        && [
+            "evaluate",
+            "addInitScript",
+            "setContent",
+            "goto",
+            "property",
+            "open",
+        ]
+        .into_iter()
+        .any(|method| source.contains(method))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Library {
     Playwright,
     Puppeteer,
+    Phantom,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -96,7 +115,11 @@ pub(super) fn finding<'tree>(
             | "evaluateOnNewDocument"
             | "addInitScript"
             | "setContent"
-            | "goto"),
+            | "goto"
+            | "property"
+            | "open"
+            | "openUrl"
+            | "evaluateJavaScript"),
         ),
     ) = review.access(callee)?
     else {
@@ -111,7 +134,26 @@ pub(super) fn finding<'tree>(
     if args.iter().any(|item| item.kind() == "spread_element") {
         return None;
     }
-    let (program, rule, cwe) = if matches!(method, "setContent" | "goto") {
+    let (program, rule, cwe) = if receiver.library == Library::Phantom {
+        if receiver.object != Object::Page {
+            return None;
+        }
+        match method {
+            "property"
+                if args.len() == 2
+                    && string_literal(
+                        delivery::literal_token(review, program, writes),
+                        review.source,
+                    ) == Some("content") =>
+            {
+                (redirects::unparenthesized(args[1]), &CONTENT_RULE, "CWE-79")
+            }
+            "setContent" if args.len() <= 2 => (program, &CONTENT_RULE, "CWE-79"),
+            "open" | "openUrl" if args.len() <= 3 => (program, &DESTINATION_RULE, "CWE-918"),
+            "evaluateJavaScript" if args.len() == 1 => (program, &PHANTOM_RULE, "CWE-94"),
+            _ => return None,
+        }
+    } else if matches!(method, "setContent" | "goto") {
         if !matches!(receiver.object, Object::Page | Object::Frame) || args.len() > 2 {
             return None;
         }
@@ -125,13 +167,14 @@ pub(super) fn finding<'tree>(
         let rule = match receiver.library {
             Library::Playwright => &PLAYWRIGHT_RULE,
             Library::Puppeteer => &PUPPETEER_RULE,
+            Library::Phantom => return None,
         };
         (program, rule, "CWE-94")
     };
     if !delivery::unlisted_value_reaches(review, site, program, writes) {
         return None;
     }
-    let origin = if method == "goto" {
+    let origin = if matches!(method, "goto" | "open" | "openUrl") {
         redirects::destination::origin(
             review,
             program,
@@ -279,7 +322,12 @@ fn receiver<'tree>(
                 return None;
             }
             let (object, pending) = match (parent.library, parent.object, method) {
-                (_, Object::Browser | Object::Context, "newPage") => (Object::Page, true),
+                (
+                    Library::Playwright | Library::Puppeteer,
+                    Object::Browser | Object::Context,
+                    "newPage",
+                )
+                | (Library::Phantom, Object::Browser, "createPage") => (Object::Page, true),
                 (Library::Playwright, Object::Browser, "newContext")
                 | (Library::Puppeteer, Object::Browser, "createBrowserContext") => {
                     (Object::Context, true)
@@ -293,11 +341,11 @@ fn receiver<'tree>(
                 }
                 (Library::Playwright, Object::Page, "context")
                 | (Library::Puppeteer, Object::Page, "browserContext") => (Object::Context, false),
-                (_, Object::Page, "mainFrame") | (Library::Playwright, Object::Page, "frame") => {
-                    (Object::Frame, false)
-                }
+                (Library::Playwright | Library::Puppeteer, Object::Page, "mainFrame")
+                | (Library::Playwright, Object::Page, "frame") => (Object::Frame, false),
                 (Library::Puppeteer, Object::Page, "waitForFrame") => (Object::Frame, true),
-                (_, Object::Page, "frames") | (_, Object::Frame, "childFrames") => {
+                (Library::Playwright | Library::Puppeteer, Object::Page, "frames")
+                | (Library::Playwright | Library::Puppeteer, Object::Frame, "childFrames") => {
                     (Object::Frames, false)
                 }
                 (Library::Playwright, Object::Context, "pages") => (Object::Pages, false),
@@ -322,6 +370,19 @@ fn start<'tree>(
     writes: &BindingWrites<'_>,
     fuel: usize,
 ) -> Option<Proven<'tree>> {
+    if review
+        .calls
+        .stable_api_method(call, PHANTOM, writes)
+        .is_some_and(|(_, method)| method == "create")
+        && !writes.namespace_member_changed(PHANTOM, |field| field == "create")
+    {
+        return Some(Proven {
+            library: Library::Phantom,
+            object: Object::Browser,
+            pending: true,
+            acquisition: call,
+        });
+    }
     if let Some((_, method @ ("launch" | "connect"))) =
         review.calls.stable_api_method(call, PUPPETEER, writes)
     {
