@@ -47,6 +47,7 @@ mod functions;
 mod go_practices;
 mod jvm_index;
 mod keyed_imports;
+mod php;
 mod python;
 mod ruby;
 pub(super) use ruby::RequestSources as RailsRequestSources;

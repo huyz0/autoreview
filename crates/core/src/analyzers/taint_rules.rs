@@ -119,10 +119,10 @@ impl PatternYaml {
             return self.into_name_pattern();
         }
         anyhow::ensure!(
-            matches!(language, "Python" | "Ruby")
+            matches!(language, "Python" | "Ruby" | "Php")
                 && self.call.is_none()
                 && self.call_regex.is_none(),
-            "read sources require Python or Ruby and cannot also match a call"
+            "read sources require Python, Ruby or PHP and cannot also match a call"
         );
         let pattern = match (self.read, self.read_regex) {
             (Some(name), None) => NamePattern::suffix(name),
