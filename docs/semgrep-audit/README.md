@@ -779,3 +779,7 @@ integer keyword arguments and overwritten text fields quiet. The foreign-key
 rule can establish an imported model through the review snapshot. It links
 the query, related field definition, and ordinary ID declaration when
 recommending a direct stored-ID read.
+
+The integrated workspace run passed 2,157 offline tests and strict Clippy.
+Three live API tests were skipped and one existing historical replay stayed
+ignored. Both Django receipts use the test-built CLI from that run.
