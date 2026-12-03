@@ -228,6 +228,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::GCP_CLOUD_SQL_UNRESTRICTED_IPV4,
         &super::terraform::GCP_CLOUD_SQL_MYSQL_LOCAL_INFILE_ENABLED,
         &super::terraform::RDS_INSTANCE_AUTOMATED_BACKUPS_DISABLED,
+        &super::terraform::CLOUDWATCH_RETENTION_UNBOUNDED,
+        &super::terraform::DYNAMODB_PITR_DISABLED,
         &super::terraform::DOCDB_AUDIT_LOGS_NOT_EXPORTED,
         &super::terraform::DOCDB_STORAGE_ENCRYPTION_DISABLED,
         &super::terraform::S3_VERSIONING_NOT_ENABLED,
