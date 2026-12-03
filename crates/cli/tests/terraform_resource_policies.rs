@@ -522,6 +522,79 @@ resource "google_compute_subnetwork" "default" {}
     assert_eq!(versioning, [("prod/logging.tf".into(), 1)]);
 }
 
+#[test]
+fn azure_tls_distinguishes_obsolete_literals_from_a_required_explicit_minimum() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    azureExplicitMinimumTls:
+      - paths: ["prod/**/*.tf"]
+        resourceTypes: ["azurerm_storage_account"]
+"#;
+    let source = r#"resource "azurerm_mssql_server" "legacy" { minimum_tls_version = "1.0" }
+resource "azurerm_mssql_server" "provider_default" {}
+resource "azurerm_storage_account" "legacy" { min_tls_version = "TLS1_1" }
+resource "azurerm_storage_account" "provider_default" {}
+resource "azurerm_storage_account" "uses_policy" { min_tls_version = "TLS1_2" }
+resource "azurerm_storage_account" "computed" { min_tls_version = var.minimum_tls_version }
+"#;
+    let files = [("prod/storage.tf", source), ("dev/storage.tf", source)];
+    let hits = |config| {
+        let report = review(config, &files);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter_map(|finding| {
+                let id = finding.source.rule_id?;
+                matches!(
+                    id.as_str(),
+                    "terraform-azure-obsolete-tls-minimum"
+                        | "terraform-azure-explicit-tls-minimum-required"
+                )
+                .then_some((
+                    finding.location.path,
+                    finding.location.range.start_line,
+                    id,
+                ))
+            })
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    let obsolete = [
+        (
+            "dev/storage.tf".into(),
+            1,
+            "terraform-azure-obsolete-tls-minimum".into(),
+        ),
+        (
+            "dev/storage.tf".into(),
+            3,
+            "terraform-azure-obsolete-tls-minimum".into(),
+        ),
+        (
+            "prod/storage.tf".into(),
+            1,
+            "terraform-azure-obsolete-tls-minimum".into(),
+        ),
+        (
+            "prod/storage.tf".into(),
+            3,
+            "terraform-azure-obsolete-tls-minimum".into(),
+        ),
+    ];
+    assert_eq!(hits("{}"), obsolete);
+    let explicit = (
+        "prod/storage.tf".into(),
+        4,
+        "terraform-azure-explicit-tls-minimum-required".into(),
+    );
+    assert_eq!(
+        hits(config),
+        obsolete.into_iter().chain([explicit]).collect::<Vec<_>>()
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

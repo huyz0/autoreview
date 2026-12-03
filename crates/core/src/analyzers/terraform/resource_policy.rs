@@ -77,6 +77,22 @@ pub(in crate::analyzers) const GCP_LOGGING: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+pub(in crate::analyzers) const AZURE_OBSOLETE_TLS_MINIMUM: Rule = Rule {
+    id: "terraform-azure-obsolete-tls-minimum",
+    subcategory: "transport.tls",
+    title: "Azure resource requests an obsolete TLS minimum",
+    reference: "https://learn.microsoft.com/en-us/azure/storage/common/transport-layer-security-configure-minimum-version",
+    enabled_by: "Terraform Azure SQL servers and Azure Storage accounts",
+    ..AWS_RDS_MULTI_AZ
+};
+
+pub(in crate::analyzers) const AZURE_EXPLICIT_TLS_MINIMUM: Rule = Rule {
+    id: "terraform-azure-explicit-tls-minimum-required",
+    title: "Repository policy requires an explicit TLS minimum",
+    enabled_by: "artifactChecks.terraformPolicies.azureExplicitMinimumTls",
+    ..AZURE_OBSOLETE_TLS_MINIMUM
+};
+
 struct ResourceScope {
     paths: GlobSet,
     resource_types: Vec<String>,
@@ -115,6 +131,7 @@ pub(super) struct Policies {
     explicit_encryption_keys: Vec<ResourceScope>,
     database_backups: Vec<ResourceScope>,
     gcp_logging: Vec<ResourceScope>,
+    azure_explicit_minimum_tls: Vec<ResourceScope>,
 }
 
 impl Policies {
@@ -150,6 +167,11 @@ impl Policies {
                 coverage,
             ),
             gcp_logging: ResourceScope::compile(&config.gcp_logging, &GCP_LOGGING, coverage),
+            azure_explicit_minimum_tls: ResourceScope::compile(
+                &config.azure_explicit_minimum_tls,
+                &AZURE_EXPLICIT_TLS_MINIMUM,
+                coverage,
+            ),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -169,6 +191,7 @@ impl Policies {
             explicit_encryption_keys: &self.explicit_encryption_keys,
             database_backups: &self.database_backups,
             gcp_logging: &self.gcp_logging,
+            azure_explicit_minimum_tls: &self.azure_explicit_minimum_tls,
         }
     }
 }
@@ -182,6 +205,7 @@ pub(super) struct ActivePolicies<'policy> {
     explicit_encryption_keys: &'policy [ResourceScope],
     database_backups: &'policy [ResourceScope],
     gcp_logging: &'policy [ResourceScope],
+    azure_explicit_minimum_tls: &'policy [ResourceScope],
 }
 
 impl ActivePolicies<'_> {
@@ -219,6 +243,51 @@ impl ActivePolicies<'_> {
             &format!(
                 "Set {argument} to the encryption key reference required by repository policy."
             ),
+        ))
+    }
+
+    pub(super) fn inspect_azure_minimum_tls(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+    ) -> Option<AgentFinding> {
+        let (setting, recommended, retired) = match kind {
+            "azurerm_mssql_server" => ("minimum_tls_version", "1.2", ["1.0", "1.1"]),
+            "azurerm_storage_account" => ("min_tls_version", "TLS1_2", ["TLS1_0", "TLS1_1"]),
+            _ => return None,
+        };
+        let configured = source.field(resource.body, setting);
+        let (rule, site) = match configured {
+            Some(field)
+                if source
+                    .string(field.value)
+                    .is_some_and(|value| retired.contains(&value.as_str())) =>
+            {
+                (&AZURE_OBSOLETE_TLS_MINIMUM, field.site)
+            }
+            _ if self
+                .azure_explicit_minimum_tls
+                .iter()
+                .any(|scope| scope.matches(path, Some(kind))) =>
+            {
+                let site = match configured {
+                    Some(field) if source.is_null(field.value) => field.site,
+                    None if !source.has_field(resource.body, setting) => resource.name,
+                    _ => return None,
+                };
+                (&AZURE_EXPLICIT_TLS_MINIMUM, site)
+            }
+            _ => return None,
+        };
+        Some(resource_finding(
+            rule,
+            path,
+            resource,
+            site,
+            setting,
+            &format!("Declare {setting} as \"{recommended}\" for this Azure resource."),
         ))
     }
 
