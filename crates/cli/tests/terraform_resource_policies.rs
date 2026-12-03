@@ -105,6 +105,76 @@ fn an_invalid_policy_glob_reports_incomplete_coverage_for_that_rule_only() {
         .any(|hit| hit.source.rule_id.as_deref() == Some(LOAD_BALANCER)));
 }
 
+#[test]
+fn defender_pricing_matches_only_selected_paths_and_plans() {
+    let configuration = r#"artifactChecks:
+  terraformPolicies:
+    azureDefenderStandardPricing:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        resourceTypes: ["VirtualMachines", "StorageAccounts"]
+      - paths: ["prod/a.tf"]
+        resourceTypes: ["VirtualMachines"]
+      - paths: ["regulated/**/*.tf"]
+"#;
+    let hcl = r#"resource "azurerm_security_center_subscription_pricing" "default_plan" {
+  tier = "Free"
+}
+resource "azurerm_security_center_subscription_pricing" "unselected_plan" {
+  resource_type = "AppServices"
+  tier = "Free"
+}
+resource "azurerm_security_center_subscription_pricing" "unknown_plan" {
+  resource_type = var.plan
+  tier = "Free"
+}
+resource "azurerm_security_center_subscription_pricing" "compliant" {
+  resource_type = "StorageAccounts"
+  tier = "Standard"
+}
+resource "azurerm_security_center_subscription_pricing" "unknown_tier" {
+  resource_type = "StorageAccounts"
+  tier = var.tier
+}
+"#;
+    let json = r#"{"resource":{"azurerm_security_center_subscription_pricing":{
+  "selected":{"resource_type":"StorageAccounts","tier":"Free"},
+  "unselected":{"resource_type":"AppServices","tier":"Free"},
+  "compliant":{"resource_type":"StorageAccounts","tier":"Standard"}
+}}}"#;
+    let inputs = &[
+        ("prod/a.tf", hcl),
+        ("prod/a.tf.json", json),
+        ("regulated/a.tf", hcl),
+        ("dev/a.tf", hcl),
+    ];
+    let defender_hits = |config| {
+        let report = review(config, inputs);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref()
+                    == Some("terraform-azure-defender-standard-pricing-required")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(defender_hits("{}").is_empty());
+    assert_eq!(
+        defender_hits(configuration),
+        [
+            ("prod/a.tf".into(), 2),
+            ("prod/a.tf.json".into(), 2),
+            ("regulated/a.tf".into(), 2),
+            ("regulated/a.tf".into(), 6),
+            ("regulated/a.tf".into(), 10),
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

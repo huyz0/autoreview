@@ -237,6 +237,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AWS_RDS_MULTI_AZ,
         &super::terraform::AWS_LOAD_BALANCER_DELETION_PROTECTION,
         &super::terraform::GCP_BUCKET_VERSIONING,
+        &super::terraform::AZURE_DEFENDER_STANDARD_PRICING,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
         &super::terraform::LB_LISTENER_HTTP_FORWARD,

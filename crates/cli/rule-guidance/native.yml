@@ -1825,6 +1825,9 @@ terraform-aws-sns-topic-omits-server-side-encryption: >-
 terraform-aws-documentdb-storage-unencrypted: >-
   Enable storage_encrypted before creating the cluster. Use an encrypted
   migration path for an existing cluster.
+terraform-azure-defender-standard-pricing-required: >-
+  Set tier to Standard for the selected Defender plan. Review the plan and
+  subscription cost implications before applying the Terraform change.
 terraform-aws-rds-multi-az-required: >-
   Enable multi_az for RDS instances matched by the repository's availability
   policy. Scope the policy to resources that need Multi-AZ deployment.

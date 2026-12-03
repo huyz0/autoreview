@@ -35,11 +35,26 @@ pub(in crate::analyzers) const GCP_BUCKET_VERSIONING: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+pub(in crate::analyzers) const AZURE_DEFENDER_STANDARD_PRICING: Rule = Rule {
+    id: "terraform-azure-defender-standard-pricing-required",
+    subcategory: "configuration.cloud-policy",
+    title: "Repository policy requires Standard pricing for this Azure Defender plan",
+    reference: "https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/security_center_subscription_pricing",
+    enabled_by: "artifactChecks.terraformPolicies.azureDefenderStandardPricing",
+    ..AWS_RDS_MULTI_AZ
+};
+
+struct DefenderPricingScope {
+    paths: GlobSet,
+    resource_types: Vec<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Policies {
     rds_multi_az: GlobSet,
     load_balancer_deletion_protection: GlobSet,
     gcp_bucket_versioning: GlobSet,
+    azure_defender_pricing: Vec<DefenderPricingScope>,
 }
 
 impl Policies {
@@ -59,16 +74,25 @@ impl Policies {
                 &GCP_BUCKET_VERSIONING,
                 coverage,
             ),
+            azure_defender_pricing: config
+                .azure_defender_standard_pricing
+                .iter()
+                .map(|scope| DefenderPricingScope {
+                    paths: matcher(&scope.paths, &AZURE_DEFENDER_STANDARD_PRICING, coverage),
+                    resource_types: scope.resource_types.clone(),
+                })
+                .collect(),
         }
     }
 
-    pub(super) fn for_path(&self, path: &str) -> ActivePolicies {
+    pub(super) fn for_path(&self, path: &str) -> ActivePolicies<'_> {
         ActivePolicies {
             rds_multi_az: self.rds_multi_az.is_match(path),
             load_balancer_deletion_protection: self
                 .load_balancer_deletion_protection
                 .is_match(path),
             gcp_bucket_versioning: self.gcp_bucket_versioning.is_match(path),
+            azure_defender_pricing: &self.azure_defender_pricing,
         }
     }
 }
@@ -98,13 +122,14 @@ fn matcher(patterns: &[String], rule: &Rule, coverage: &mut Vec<AnalysisCoverage
     }
 }
 
-pub(super) struct ActivePolicies {
+pub(super) struct ActivePolicies<'policy> {
     rds_multi_az: bool,
     load_balancer_deletion_protection: bool,
     gcp_bucket_versioning: bool,
+    azure_defender_pricing: &'policy [DefenderPricingScope],
 }
 
-impl ActivePolicies {
+impl ActivePolicies<'_> {
     pub(super) fn inspect(
         &self,
         path: &str,
@@ -132,11 +157,52 @@ impl ActivePolicies {
                 "versioning is disabled or omitted",
                 "Enable object versioning for Cloud Storage buckets covered by the repository's recovery policy.",
             ),
+            "azurerm_security_center_subscription_pricing" => (
+                &AZURE_DEFENDER_STANDARD_PRICING,
+                defender_pricing_setting(self.azure_defender_pricing, path, source, resource)?,
+                "tier is omitted or is not Standard",
+                "Select the Standard tier for this Azure Defender plan as required by repository policy.",
+            ),
             _ => return None,
         };
         Some(resource_finding(
             rule, path, resource, site, snippet, message,
         ))
+    }
+}
+
+fn defender_pricing_setting<'tree>(
+    scopes: &[DefenderPricingScope],
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let body = resource.body;
+    let resource_type = match source.field(body, "resource_type") {
+        Some(field) => source.string(field.value),
+        None if !source.has_field(body, "resource_type") => Some("VirtualMachines".into()),
+        _ => None,
+    };
+    let applies = scopes.iter().any(|scope| {
+        scope.paths.is_match(path)
+            && (scope.resource_types.is_empty()
+                || resource_type
+                    .as_ref()
+                    .is_some_and(|name| scope.resource_types.contains(name)))
+    });
+    if !applies {
+        return None;
+    }
+    match source.field(body, "tier") {
+        Some(field)
+            if source
+                .string(field.value)
+                .is_some_and(|tier| tier != "Standard") =>
+        {
+            Some(field.site)
+        }
+        None if !source.has_field(body, "tier") => Some(resource.name),
+        _ => None,
     }
 }
 

@@ -54,6 +54,8 @@ pub struct TerraformPolicies {
     pub aws_load_balancer_deletion_protection: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_storage_versioning: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_defender_standard_pricing: Vec<TerraformDefenderPricingPolicy>,
 }
 
 impl TerraformPolicies {
@@ -61,7 +63,16 @@ impl TerraformPolicies {
         self.aws_rds_multi_az.is_empty()
             && self.aws_load_balancer_deletion_protection.is_empty()
             && self.gcp_storage_versioning.is_empty()
+            && self.azure_defender_standard_pricing.is_empty()
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformDefenderPricingPolicy {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resource_types: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
