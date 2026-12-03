@@ -120,48 +120,55 @@ impl ActivePolicies {
                 "multi_az is disabled or omitted",
                 "Enable Multi-AZ for RDS instances covered by the repository's availability policy.",
             ),
-            "aws_lb" | "aws_alb" if self.load_balancer_deletion_protection => {
-                match source.field(body, "load_balancer_type") {
-                    Some(field)
-                        if matches!(
-                            source.string(field.value).as_deref(),
-                            Some("application" | "network")
-                        ) => {}
-                    None if !source.has_field(body, "load_balancer_type") => {}
-                    _ => return None,
-                }
-                (
-                    &AWS_LOAD_BALANCER_DELETION_PROTECTION,
-                    omitted_or_false(source, body, "enable_deletion_protection", resource.name)?,
-                    "enable_deletion_protection is disabled or omitted",
-                    "Enable deletion protection on AWS load balancers covered by this repository policy.",
-                )
-            }
-            "google_storage_bucket" if self.gcp_bucket_versioning => {
-                let blocks = source.complete_blocks(body, "versioning")?;
-                let site = match blocks.as_slice() {
-                    [] => resource.name,
-                    [block] => {
-                        let field = source.field(*block, "enabled")?;
-                        if source.boolean(field.value) != Some(false) {
-                            return None;
-                        }
-                        field.site
-                    }
-                    _ => return None,
-                };
-                (
-                    &GCP_BUCKET_VERSIONING,
-                    site,
-                    "versioning is disabled or omitted",
-                    "Enable object versioning for Cloud Storage buckets covered by the repository's recovery policy.",
-                )
-            }
+            "aws_lb" | "aws_alb" if self.load_balancer_deletion_protection => (
+                &AWS_LOAD_BALANCER_DELETION_PROTECTION,
+                load_balancer_deletion_setting(source, resource)?,
+                "enable_deletion_protection is disabled or omitted",
+                "Enable deletion protection on AWS load balancers covered by this repository policy.",
+            ),
+            "google_storage_bucket" if self.gcp_bucket_versioning => (
+                &GCP_BUCKET_VERSIONING,
+                bucket_versioning_setting(source, resource)?,
+                "versioning is disabled or omitted",
+                "Enable object versioning for Cloud Storage buckets covered by the repository's recovery policy.",
+            ),
             _ => return None,
         };
         Some(resource_finding(
             rule, path, resource, site, snippet, message,
         ))
+    }
+}
+
+fn load_balancer_deletion_setting<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let body = resource.body;
+    match source.field(body, "load_balancer_type") {
+        Some(field)
+            if matches!(
+                source.string(field.value).as_deref(),
+                Some("application" | "network")
+            ) => {}
+        None if !source.has_field(body, "load_balancer_type") => {}
+        _ => return None,
+    }
+    omitted_or_false(source, body, "enable_deletion_protection", resource.name)
+}
+
+fn bucket_versioning_setting<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let blocks = source.complete_blocks(resource.body, "versioning")?;
+    match blocks.as_slice() {
+        [] => Some(resource.name),
+        [block] => {
+            let field = source.field(*block, "enabled")?;
+            (source.boolean(field.value) == Some(false)).then_some(field.site)
+        }
+        _ => None,
     }
 }
 
