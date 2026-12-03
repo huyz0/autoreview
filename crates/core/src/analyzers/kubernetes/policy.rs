@@ -36,6 +36,18 @@ pub(super) const SECCOMP: Rule = Rule {
     title: "Container uses an unconfined seccomp profile",
     ..HOST_IPC
 };
+pub(super) const NON_ROOT: Rule = Rule {
+    id: "kubernetes-run-as-non-root-policy",
+    title: "Repository policy requires non-root Kubernetes containers",
+    enabled_by: "artifactChecks.kubernetesRunAsNonRoot",
+    ..HOST_IPC
+};
+pub(super) const READ_ONLY_ROOT: Rule = Rule {
+    id: "kubernetes-read-only-root-filesystem-policy",
+    title: "Repository policy requires a read-only container root filesystem",
+    enabled_by: "artifactChecks.kubernetesReadOnlyRootFilesystem",
+    ..HOST_IPC
+};
 pub(super) const SOCKET: Rule = Rule {
     id: "kubernetes-host-docker-socket",
     title: "Container mounts the host Docker API socket",
@@ -89,6 +101,8 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &PRIVILEGED,
     &ESCALATION,
     &SECCOMP,
+    &NON_ROOT,
+    &READ_ONLY_ROOT,
     &SOCKET,
     &WILDCARD_RBAC,
     &KUBECONFIG_TLS,

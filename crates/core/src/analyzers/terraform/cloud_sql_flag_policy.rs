@@ -6,9 +6,9 @@ use autoreview_schema::{
 use globset::GlobSet;
 
 use super::{
+    super::artifact_policy::match_policy_paths as matcher,
     gcp_exposure::{postgres_settings, DatabaseFlags},
     resource_finding,
-    resource_policy::matcher,
     syntax::{Resource, Source},
     Rule, TOOL,
 };
