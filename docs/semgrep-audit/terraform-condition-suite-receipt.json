@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "afc80484698a71f04c95a2b3b7162c22d8b543d9",
-  "cli_sha256": "9e0ad0043d167c8a61f6f5c6eb65a76837343f30cbbc175d35e9434136b522b2",
+  "detector_commit": "6c6f5711e9a8c6c2c087b36cb0a5ec7e4508b904",
+  "cli_sha256": "9bc8829f7c4bd1ee7aa389009e5e304c381903e9552d1f8f7110f56946c635c5",
   "cases": [
     {
       "name": "Policy declined for RDS",
@@ -10,14 +10,14 @@
         "id": "terraform-aws-rds-multi-az-required"
       },
       "before": {
-        "commit": "6891a24a8273c5eb8c1c8e5da9acafb9ea828b7e",
+        "commit": "3e834618c3a9ac82e257e76df25167f0d48a54d4",
         "path": "prod/main.tf",
         "lines": [
           1
         ]
       },
       "after": {
-        "commit": "302bcd007434d97b444115979e03aaa17eff4a18",
+        "commit": "611f0abf3a341c231c2bafc88c003614029930d6",
         "path": "prod/main.tf",
         "lines": []
       }
@@ -29,14 +29,14 @@
         "id": "terraform-aws-load-balancer-deletion-protection-required"
       },
       "before": {
-        "commit": "15f20cf5705e162e2c28863d2e22321c7b003eb5",
+        "commit": "267bb21178c5f548e6b9fe63cdfa641719263917",
         "path": "prod/main.tf",
         "lines": [
           1
         ]
       },
       "after": {
-        "commit": "702ea0c855a31d49b270cdd379dbf7802b023305",
+        "commit": "65051f6dd27c19d1b355820c277af9cb8a8867de",
         "path": "prod/main.tf",
         "lines": []
       }
@@ -48,14 +48,14 @@
         "id": "terraform-gcp-storage-bucket-versioning-required"
       },
       "before": {
-        "commit": "21f32e77539cc231609495e62c93fea3f04e1587",
+        "commit": "ed2180a0d152004f9c40c433b0b7a86a1fde6b62",
         "path": "prod/main.tf",
         "lines": [
           1
         ]
       },
       "after": {
-        "commit": "b4b73acd0e9c881e05f149ca3c75a9ffb94c1067",
+        "commit": "bd88125b4a8328ab42411a5862069d4ee60518ba",
         "path": "prod/main.tf",
         "lines": []
       }
@@ -67,14 +67,14 @@
         "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
       },
       "before": {
-        "commit": "9e3e2feda508c97d8d9ccc299b8783cfd95c90bc",
+        "commit": "bddf2fa89b9f5d14429dedf45d96645d20267f56",
         "path": "prod/main.tf",
         "lines": [
           25
         ]
       },
       "after": {
-        "commit": "84e1f9694f8fe791c5b617977b4b7594c0c7542f",
+        "commit": "df099204dab0830c8c5f6c8f3f83ffec0bac5e8e",
         "path": "prod/main.tf",
         "lines": []
       }
@@ -295,7 +295,7 @@
           "id": "terraform-aws-rds-multi-az-required"
         },
         "before": {
-          "commit": "6891a24a8273c5eb8c1c8e5da9acafb9ea828b7e",
+          "commit": "3e834618c3a9ac82e257e76df25167f0d48a54d4",
           "path": "prod/main.tf",
           "matchedLines": [
             1
@@ -304,7 +304,7 @@
           "missedLines": []
         },
         "after": {
-          "commit": "302bcd007434d97b444115979e03aaa17eff4a18",
+          "commit": "611f0abf3a341c231c2bafc88c003614029930d6",
           "path": "prod/main.tf",
           "matchedLines": [],
           "unexpectedLines": [],
@@ -318,7 +318,7 @@
           "id": "terraform-aws-load-balancer-deletion-protection-required"
         },
         "before": {
-          "commit": "15f20cf5705e162e2c28863d2e22321c7b003eb5",
+          "commit": "267bb21178c5f548e6b9fe63cdfa641719263917",
           "path": "prod/main.tf",
           "matchedLines": [
             1
@@ -327,7 +327,7 @@
           "missedLines": []
         },
         "after": {
-          "commit": "702ea0c855a31d49b270cdd379dbf7802b023305",
+          "commit": "65051f6dd27c19d1b355820c277af9cb8a8867de",
           "path": "prod/main.tf",
           "matchedLines": [],
           "unexpectedLines": [],
@@ -341,7 +341,7 @@
           "id": "terraform-gcp-storage-bucket-versioning-required"
         },
         "before": {
-          "commit": "21f32e77539cc231609495e62c93fea3f04e1587",
+          "commit": "ed2180a0d152004f9c40c433b0b7a86a1fde6b62",
           "path": "prod/main.tf",
           "matchedLines": [
             1
@@ -350,7 +350,7 @@
           "missedLines": []
         },
         "after": {
-          "commit": "b4b73acd0e9c881e05f149ca3c75a9ffb94c1067",
+          "commit": "bd88125b4a8328ab42411a5862069d4ee60518ba",
           "path": "prod/main.tf",
           "matchedLines": [],
           "unexpectedLines": [],
@@ -364,7 +364,7 @@
           "id": "terraform-gcp-cloud-sql-postgres-log-min-messages-invalid"
         },
         "before": {
-          "commit": "9e3e2feda508c97d8d9ccc299b8783cfd95c90bc",
+          "commit": "bddf2fa89b9f5d14429dedf45d96645d20267f56",
           "path": "prod/main.tf",
           "matchedLines": [
             25
@@ -373,7 +373,7 @@
           "missedLines": []
         },
         "after": {
-          "commit": "84e1f9694f8fe791c5b617977b4b7594c0c7542f",
+          "commit": "df099204dab0830c8c5f6c8f3f83ffec0bac5e8e",
           "path": "prod/main.tf",
           "matchedLines": [],
           "unexpectedLines": [],

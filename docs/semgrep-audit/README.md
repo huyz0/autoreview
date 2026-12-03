@@ -287,3 +287,20 @@ PostgreSQL explicit logging level. The automatic check detects an invalid
 level on PostgreSQL and shares the typed Cloud SQL flag reader. Full offline
 conformance passed 2,117 tests at detector source `afc8048`, with the
 previously recorded exclusions and ignored historical case.
+
+### Main integration review
+
+The first main pull request run passed the required historical replay. The
+macOS test job exposed a noncanonical temporary directory in the uv unit
+test. The test now uses the same canonical root contract as production.
+The Linux job passed its workspace tests and reached seven Clippy
+diagnostics in existing native analyzers. The integration fixes preserve
+iterator selection, parsing, and detection behavior, and the workspace
+Clippy check passes with warnings denied.
+
+AutoReview's static comparison to the original main found 37 high
+findings, all in checked-in detector fixtures. It also reported incomplete
+coverage on that broad comparison, mostly in Rust flow analysis. The
+conditional source comparison found no high or blocker findings. The
+Terraform routing refactor addresses the new dispatcher complexity finding.
+Complexity findings on shared dispatch functions remain advisory.

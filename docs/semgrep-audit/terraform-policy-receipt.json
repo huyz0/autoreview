@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "66115e0fc59d5138317809eb5902659b2bbc6b57",
-  "cli_sha256": "0c35e9a5793c806b6bca7bf29b67afdc5b23f461c3abb54ba62eeea624bc8974",
+  "detector_commit": "6c6f5711e9a8c6c2c087b36cb0a5ec7e4508b904",
+  "cli_sha256": "9bc8829f7c4bd1ee7aa389009e5e304c381903e9552d1f8f7110f56946c635c5",
   "upstream_paths": {
     "rds.tf": "terraform/aws/best-practice/aws-rds-multiaz-not-enabled.tf",
     "load-balancer.tf": "terraform/aws/best-practice/missing-aws-lb-deletion-protection.tf",
@@ -10,12 +10,12 @@
   "cases": [
     {
       "case": "pinned-policy-off",
-      "fixture_commit": "de7a118888ab88fdf0abda576d8d82e3c93509b8",
+      "fixture_commit": "372b6fe2e83a1556b78fd5625e38778906c2de5e",
       "exact_native_hits": {}
     },
     {
       "case": "pinned-policy-on",
-      "fixture_commit": "14e9b08419c9ccdf8156f26120a531ddb661342f",
+      "fixture_commit": "a4a6d6ff97e30b821ca79232bee0277e75a24b5c",
       "exact_native_hits": {
         "terraform-gcp-storage-bucket-versioning-required": {
           "prod/gcs.tf": [
@@ -40,7 +40,7 @@
     },
     {
       "case": "provider-block-adaptation",
-      "fixture_commit": "c84fd086c7bcab74d41b12cab83e5bfd75dc47eb",
+      "fixture_commit": "a404aeb7205d06ca875f4786971575cb0707968e",
       "exact_native_hits": {
         "terraform-gcp-storage-bucket-versioning-required": {
           "prod/gcs.tf": [
@@ -66,12 +66,12 @@
     },
     {
       "case": "compliant",
-      "fixture_commit": "1e3726c30ac088f237f4c3397009081e9ea1b987",
+      "fixture_commit": "76e0057f56b862c7ec2fdcda0afc3fda3bebb9b1",
       "exact_native_hits": {}
     },
     {
       "case": "unrelated-and-unresolved",
-      "fixture_commit": "066df6160dd8d0549b74aaadeaab330563a3c3fa",
+      "fixture_commit": "949c18ab23b4a0dce184db4b4c179aa231e83054",
       "exact_native_hits": {}
     }
   ]

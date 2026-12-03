@@ -75,6 +75,17 @@ with tempfile.TemporaryDirectory(prefix="autoreview-terraform-replay-suite-") as
     )
     data = json.loads(result.stdout)
     assert not data["failures"], data["failures"]
+    by_name = {case["name"]: case for case in data["cases"]}
+    assert len(data["cases"]) == len(by_name) == len(cases)
+    for expected in cases:
+        actual = by_name[expected["name"]]
+        assert actual["rule"] == expected["rule"]
+        for side in ("before", "after"):
+            report = actual[side]
+            assert report["commit"] == expected[side]["commit"]
+            assert report["path"] == expected[side]["path"]
+            assert report["matchedLines"] == expected[side]["lines"]
+            assert not report["missedLines"] and not report["unexpectedLines"]
     print(json.dumps({
         "semgrep_pin": PIN,
         "detector_commit": detector,
