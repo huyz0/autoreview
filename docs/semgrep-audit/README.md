@@ -422,3 +422,10 @@ five definitions. Provider defaults, literal enables, and disabled
 settings are distinguished. Private connectivity and firewall behavior
 remain separate checks.
 [Exact Azure private endpoint replay](azure-private-endpoints-receipt.json)
+
+The seventeenth checkpoint shares SDK receiver and argument resolution across
+Anthropic Messages and OpenAI Chat Completions. Both pinned OpenAI omissions
+report when the project requires output budgets. Both Anthropic positives
+still report under the default configuration. The OpenAI rule accepts the
+current `max_completion_tokens` key and legacy `max_tokens`.
+[OpenAI exact replay](openai-output-budget-receipt.json) · [Anthropic regression replay](anthropic-regression-receipt.json)
