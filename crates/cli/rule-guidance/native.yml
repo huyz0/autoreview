@@ -1990,3 +1990,8 @@ claude-code-project-mcp-auto-approval: >-
 claude-code-project-sandbox-weakened: >-
   Keep standard nested sandbox isolation unless an outer container provides
   the required isolation.
+semgrep-config-empty-rule-message: >-
+  Give the rule a message that tells the reader what the finding means and how
+  to address it.
+semgrep-config-missing-pattern-list-separator: >-
+  Put a space after the dash so the pattern is parsed as a YAML list item.
