@@ -17,6 +17,7 @@ pub mod javascript;
 pub(crate) mod keyed_flow;
 pub(crate) mod keyed_syntax;
 pub mod kotlin;
+pub mod php;
 pub mod python;
 pub mod ruby;
 pub mod rust;

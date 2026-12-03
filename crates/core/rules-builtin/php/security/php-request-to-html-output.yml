@@ -1,0 +1,22 @@
+id: php-request-to-html-output
+language: Php
+category: security
+severity: warning
+kind: taint
+semantic: true
+message: PHP request data reaches echo or print without recognized HTML escaping.
+metadata:
+  cwe: [CWE-79]
+  confidence: HIGH
+  subcategory: [web.xss]
+  references:
+    - https://www.php.net/manual/en/function.htmlspecialchars.php
+sources:
+  - read: php.http-input
+sanitizers:
+  - call: php.html.escape
+  - call: php.boolean
+sinks:
+  - call: php.output
+note: >-
+  Escape request values for their output context before rendering them as HTML.
