@@ -19,6 +19,10 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dockerfile_package_upgrades: Vec<DockerfilePackageUpgradePolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compose_no_new_privileges: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compose_read_only_root_filesystem: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_run_as_non_root: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_read_only_root_filesystem: Vec<String>,
@@ -80,6 +84,8 @@ pub struct TerraformPolicies {
     pub database_backups: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_logging: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_explicit_minimum_tls: Vec<TerraformResourcePolicyScope>,
 }
 
 impl TerraformPolicies {
@@ -92,6 +98,7 @@ impl TerraformPolicies {
             && self.explicit_encryption_keys.is_empty()
             && self.database_backups.is_empty()
             && self.gcp_logging.is_empty()
+            && self.azure_explicit_minimum_tls.is_empty()
     }
 }
 

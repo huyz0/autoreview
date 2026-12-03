@@ -2051,3 +2051,16 @@ terraform-gcp-logging-policy: >-
   Configure the indicated provider setting to enforce the selected resource's
   logging requirement. Use separate evidence to verify the deployed sink and
   whether it receives the events required by the repository.
+
+docker-compose-no-new-privileges-policy: >-
+  Enable no-new-privileges:true under security_opt for the selected service.
+docker-compose-read-only-root-filesystem-policy: >-
+  Set read_only to true for this service and mount any intended writable
+  volumes explicitly.
+
+terraform-azure-obsolete-tls-minimum: >-
+  Use the AzureRM TLS 1.2 minimum and verify that clients can negotiate it
+  before applying the change.
+terraform-azure-explicit-tls-minimum-required: >-
+  Declare the AzureRM TLS 1.2 minimum explicitly where the repository requires
+  the value to appear in the Terraform resource.

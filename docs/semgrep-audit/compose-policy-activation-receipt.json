@@ -1,0 +1,80 @@
+{
+  "detector_commit": "8d733438c3e805b38e840a3c3040e92342c4a514",
+  "cli_sha256": "5952105b22238b398fd4e06da867a38b1cc68075d6bc05fc3192301305e9ef98",
+  "case_description": "Only .autoreview/config.yaml changed. The Compose manifest was identical in both snapshots.",
+  "cases": [
+    {
+      "name": "Compose privilege escalation policy",
+      "rule": {
+        "tool": "autoreview-docker-compose",
+        "id": "docker-compose-no-new-privileges-policy"
+      },
+      "before": {
+        "commit": "2e8acb8a8e93e4c3e50cf86c4e137c4bd7b04857",
+        "path": "compose.yaml",
+        "matchedLines": [
+          2
+        ],
+        "unexpectedLines": [],
+        "missedLines": []
+      },
+      "after": {
+        "commit": "3653b61034f2dfba2381a33faa585ddfac9fdcb3",
+        "path": "compose.yaml",
+        "matchedLines": [],
+        "unexpectedLines": [],
+        "missedLines": []
+      }
+    },
+    {
+      "name": "Compose root filesystem policy",
+      "rule": {
+        "tool": "autoreview-docker-compose",
+        "id": "docker-compose-read-only-root-filesystem-policy"
+      },
+      "before": {
+        "commit": "2e8acb8a8e93e4c3e50cf86c4e137c4bd7b04857",
+        "path": "compose.yaml",
+        "matchedLines": [
+          2
+        ],
+        "unexpectedLines": [],
+        "missedLines": []
+      },
+      "after": {
+        "commit": "3653b61034f2dfba2381a33faa585ddfac9fdcb3",
+        "path": "compose.yaml",
+        "matchedLines": [],
+        "unexpectedLines": [],
+        "missedLines": []
+      }
+    }
+  ],
+  "rules": [
+    {
+      "rule": {
+        "tool": "autoreview-docker-compose",
+        "id": "docker-compose-no-new-privileges-policy"
+      },
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "distinctFixPairs": 1
+    },
+    {
+      "rule": {
+        "tool": "autoreview-docker-compose",
+        "id": "docker-compose-read-only-root-filesystem-policy"
+      },
+      "truePositives": 1,
+      "falsePositives": 0,
+      "falseNegatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "distinctFixPairs": 1
+    }
+  ],
+  "failures": []
+}

@@ -1,0 +1,98 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "b67d0b3822c341ec4f1f502d8a7d8c40afdcd4d1",
+  "cli_sha256": "8df0f491da18050134b63bd3331b7354a947946326dc55d4fb9a31f5e31bde46",
+  "upstream_paths": {
+    "prod/azure-mssql-service-mintls-version.tf": "terraform/azure/security/azure-mssql-service-mintls-version.tf",
+    "prod/azure-storage-account-minimum-tlsversion.tf": "terraform/azure/security/azure-storage-account-minimum-tlsversion.tf",
+    "prod/storage-use-secure-tls-policy.tf": "terraform/azure/security/storage/storage-use-secure-tls-policy.tf"
+  },
+  "cases": [
+    {
+      "case": "automatic obsolete values",
+      "fixture_commit": "bb8edd133ac610b1ab46cc03e94a376baeb29308",
+      "exact_native_hits": {
+        "prod/azure-mssql-service-mintls-version.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            10
+          ]
+        },
+        "dev/azure-mssql-service-mintls-version.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            10
+          ]
+        },
+        "prod/azure-storage-account-minimum-tlsversion.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            24,
+            40
+          ]
+        },
+        "dev/azure-storage-account-minimum-tlsversion.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            24,
+            40
+          ]
+        },
+        "prod/storage-use-secure-tls-policy.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            23,
+            31
+          ]
+        },
+        "dev/storage-use-secure-tls-policy.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            23,
+            31
+          ]
+        }
+      }
+    },
+    {
+      "case": "explicit policy applied",
+      "fixture_commit": "b863f9bb2ab266534bd3d9ea6c03161884a1b75b",
+      "exact_native_hits": {
+        "prod/azure-mssql-service-mintls-version.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            10
+          ]
+        },
+        "dev/azure-mssql-service-mintls-version.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            10
+          ]
+        },
+        "prod/azure-storage-account-minimum-tlsversion.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            24,
+            40
+          ],
+          "terraform-azure-explicit-tls-minimum-required": [
+            3
+          ]
+        },
+        "dev/azure-storage-account-minimum-tlsversion.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            24,
+            40
+          ]
+        },
+        "prod/storage-use-secure-tls-policy.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            23,
+            31
+          ],
+          "terraform-azure-explicit-tls-minimum-required": [
+            12
+          ]
+        },
+        "dev/storage-use-secure-tls-policy.tf": {
+          "terraform-azure-obsolete-tls-minimum": [
+            23,
+            31
+          ]
+        }
+      }
+    }
+  ]
+}

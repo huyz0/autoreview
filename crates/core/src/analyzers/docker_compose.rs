@@ -1,9 +1,12 @@
 use std::{collections::BTreeSet, path::Path};
 
 use anyhow::Result;
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
+use autoreview_schema::{
+    artifact_config::ArtifactChecksConfig, AgentFinding, AnalysisCoverageIssue, Location,
+    LocationRange, Side,
+};
 
-use super::artifact_policy::{read_snapshot_file, Rule};
+use super::artifact_policy::{match_policy_paths, read_snapshot_file, Rule};
 use super::container_paths::is_docker_unix_socket;
 use super::marked_yaml::{document, Aliases, Node, Resolved, Unresolved};
 
@@ -40,6 +43,28 @@ pub(super) const SELINUX_DISABLED: Rule = Rule {
     ..HOST_DOCKER_SOCKET
 };
 
+pub(super) const NO_NEW_PRIVILEGES: Rule = Rule {
+    id: "docker-compose-no-new-privileges-policy",
+    title: "Repository policy requires no-new-privileges for this Compose service",
+    reference: "https://docs.docker.com/reference/compose-file/services/#security_opt",
+    enabled_by: "artifactChecks.composeNoNewPrivileges",
+    ..HOST_DOCKER_SOCKET
+};
+
+pub(super) const READ_ONLY_ROOT: Rule = Rule {
+    id: "docker-compose-read-only-root-filesystem-policy",
+    title: "Repository policy requires a read-only root filesystem for this Compose service",
+    reference: "https://docs.docker.com/reference/compose-file/services/#read_only",
+    enabled_by: "artifactChecks.composeReadOnlyRootFilesystem",
+    ..HOST_DOCKER_SOCKET
+};
+
+#[derive(Clone, Copy, Default)]
+struct ServicePolicies {
+    no_new_privileges: bool,
+    read_only_root: bool,
+}
+
 #[derive(Default)]
 pub struct Review {
     pub findings: Vec<AgentFinding>,
@@ -47,6 +72,14 @@ pub struct Review {
 }
 
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
+    run_with_config(root, paths, &ArtifactChecksConfig::default())
+}
+
+pub fn run_with_config(
+    root: &Path,
+    paths: &[String],
+    config: &ArtifactChecksConfig,
+) -> Result<Review> {
     let mut files = paths
         .iter()
         .filter(|path| is_compose(Path::new(path)))
@@ -56,12 +89,34 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
         return Ok(review);
     }
     let root = root.canonicalize()?;
+    let no_new_privileges = match_policy_paths(
+        &config.compose_no_new_privileges,
+        &NO_NEW_PRIVILEGES,
+        &mut review.coverage,
+    );
+    let read_only_root = match_policy_paths(
+        &config.compose_read_only_root_filesystem,
+        &READ_ONLY_ROOT,
+        &mut review.coverage,
+    );
     for path in files {
         if let Some(source) = read_snapshot_file(&root, Path::new(path)) {
-            inspect(path, &source, &mut review);
+            let policies = ServicePolicies {
+                no_new_privileges: no_new_privileges.is_match(path),
+                read_only_root: read_only_root.is_match(path),
+            };
+            inspect(path, &source, policies, &mut review);
         }
     }
     Ok(review)
+}
+
+pub fn supports_rule(id: &str) -> bool {
+    super::artifact_policy::rules().any(|rule| rule.tool == TOOL && rule.id == id)
+}
+
+pub fn supports_path(path: &str) -> bool {
+    is_compose(Path::new(path))
 }
 
 fn is_compose(path: &Path) -> bool {
@@ -77,7 +132,7 @@ fn is_compose(path: &Path) -> bool {
         })
 }
 
-fn inspect(path: &str, source: &str, review: &mut Review) {
+fn inspect(path: &str, source: &str, policies: ServicePolicies, review: &mut Review) {
     let Some(root) = document(source) else {
         review.coverage.push(issue(
             path,
@@ -125,6 +180,18 @@ fn inspect(path: &str, source: &str, review: &mut Review) {
             aliases: &aliases,
         };
         let value = services.child(node);
+        if let Err(Unresolved) = service.check_policy(value.clone(), policies, &mut review.findings)
+        {
+            review.coverage.push(issue(
+                path,
+                Some(key.line),
+                "unresolved_configuration",
+                &format!(
+                    "Could not resolve the security policy settings for service {}",
+                    service.name
+                ),
+            ));
+        }
         for (field, result) in [
             ("privileged", service.check_boolean(value.clone(), "privileged", &PRIVILEGED_SERVICE,
                 "Remove privileged mode and grant only the capabilities and devices the service requires.", &mut review.findings)),
@@ -193,6 +260,73 @@ impl<'a> Service<'a> {
             .collect();
         finding.related_locations = (!related.is_empty()).then_some(related);
         finding
+    }
+
+    fn check_policy(
+        &self,
+        service: Resolved<'a>,
+        policies: ServicePolicies,
+        findings: &mut Vec<AgentFinding>,
+    ) -> Result<(), Unresolved> {
+        if !policies.no_new_privileges && !policies.read_only_root {
+            return Ok(());
+        }
+        if self.aliases.field(service.clone(), "extends")?.is_some()
+            || (self.aliases.field(service.clone(), "image")?.is_none()
+                && self.aliases.field(service.clone(), "build")?.is_none())
+        {
+            return Ok(());
+        }
+
+        if policies.read_only_root {
+            let read_only = self.aliases.field(service.clone(), "read_only")?;
+            if read_only
+                .as_ref()
+                .is_none_or(|value| value.node.is_null() || value.node.boolean() == Some(false))
+            {
+                let mut anchor = Resolved::new(self.key);
+                anchor.evidence.extend(read_only.map(|value| value.node));
+                findings.push(self.finding(
+                    &READ_ONLY_ROOT,
+                    anchor,
+                    "a writable root filesystem",
+                    "Set read_only to true and mount any required writable paths separately.",
+                ));
+            }
+        }
+        if policies.no_new_privileges {
+            let mut enabled = false;
+            let mut explicit = None;
+            for item in self.list(service, "security_opt")? {
+                let item = self.aliases.resolve(item)?;
+                let text = item.node.text().ok_or(Unresolved)?;
+                if text.contains('$') {
+                    return Err(Unresolved);
+                }
+                let option = match text.split_once(['=', ':']) {
+                    Some(("no-new-privileges", "1" | "t" | "T" | "true" | "TRUE" | "True")) => true,
+                    Some(("no-new-privileges", "0" | "f" | "F" | "false" | "FALSE" | "False")) => {
+                        false
+                    }
+                    Some(("no-new-privileges", _)) => return Err(Unresolved),
+                    None if text == "no-new-privileges" => true,
+                    _ => continue,
+                };
+                explicit = Some(item.node);
+                enabled = option;
+            }
+            if !enabled {
+                let mut anchor = Resolved::new(self.key);
+                anchor.evidence.extend(explicit);
+                findings.push(self.finding(
+                    &NO_NEW_PRIVILEGES,
+                    anchor,
+                    "a security configuration without no-new-privileges",
+                    "Set no-new-privileges:true in security_opt.",
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn check_boolean(
@@ -337,8 +471,71 @@ mod tests {
 
     fn review(source: &str) -> Review {
         let mut review = Review::default();
-        inspect("services/compose.dev.yaml", source, &mut review);
+        inspect(
+            "services/compose.dev.yaml",
+            source,
+            ServicePolicies::default(),
+            &mut review,
+        );
         review
+    }
+
+    #[test]
+    fn scoped_hardening_policies_use_local_service_settings() {
+        let source = r#"x-common: &common
+  read_only: true
+  security_opt: ["no-new-privileges"]
+services:
+  missing:
+    image: alpine:3.21
+  inherited:
+    image: alpine:3.21
+    <<: *common
+  overrides:
+    image: alpine:3.21
+    <<: *common
+    read_only: false
+    security_opt: ["no-new-privileges", "no-new-privileges=0"]
+  external:
+    extends: {file: base.yaml, service: worker}
+    image: alpine:3.21
+  tmp:
+    build: .
+    read_only: true
+    security_opt: ["no-new-privileges=f", "no-new-privileges:TRUE"]
+    tmpfs: ["/tmp"]
+"#;
+        assert!(review(source).findings.is_empty());
+        let mut review = Review::default();
+        inspect(
+            "services/compose.yaml",
+            source,
+            ServicePolicies {
+                no_new_privileges: true,
+                read_only_root: true,
+            },
+            &mut review,
+        );
+        assert!(review.coverage.is_empty());
+        let findings: Vec<_> = review
+            .findings
+            .into_iter()
+            .map(|finding| {
+                (
+                    finding.source.rule_id.unwrap(),
+                    finding.location.range.start_line,
+                )
+            })
+            .collect();
+        assert_eq!(
+            findings,
+            [
+                (READ_ONLY_ROOT.id.into(), 5),
+                (NO_NEW_PRIVILEGES.id.into(), 5),
+                (READ_ONLY_ROOT.id.into(), 10),
+                (NO_NEW_PRIVILEGES.id.into(), 10),
+            ]
+        );
     }
 
     #[test]
