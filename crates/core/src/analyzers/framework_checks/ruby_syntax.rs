@@ -182,6 +182,44 @@ pub(super) fn stable_value<'tree>(
     binding.unwrap_or(value)
 }
 
+pub(super) fn stable_scalar<'tree>(
+    value: Node<'tree>,
+    site: Node<'tree>,
+    source: &str,
+) -> Option<Node<'tree>> {
+    if value.kind() != "identifier" {
+        return None;
+    }
+    let name = text(value, source);
+    let (body, statement) = local_statement(site)?;
+    let writes_name = |node: Node<'_>| {
+        matches!(node.kind(), "assignment" | "operator_assignment")
+            && node.child_by_field_name("left").is_some_and(|target| {
+                descendants(target)
+                    .any(|part| part.kind() == "identifier" && text(part, source) == name)
+            })
+    };
+    if descendants(statement).any(writes_name) {
+        return None;
+    }
+    let mut binding = None;
+    for previous in children(body).take_while(|child| *child != statement) {
+        if previous.kind() == "assignment"
+            && previous
+                .child_by_field_name("left")
+                .is_some_and(|target| target.kind() == "identifier" && text(target, source) == name)
+        {
+            if binding.is_some() {
+                return None;
+            }
+            binding = previous.child_by_field_name("right");
+        } else if descendants(previous).any(writes_name) {
+            return None;
+        }
+    }
+    binding
+}
+
 pub(super) fn local_statement(site: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     for statement in std::iter::successors(Some(site), Node::parent) {
         let body = statement.parent()?;

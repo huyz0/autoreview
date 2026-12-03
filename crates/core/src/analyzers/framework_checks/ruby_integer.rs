@@ -3,7 +3,7 @@ use tree_sitter::Node;
 
 use super::{
     children, descendants, location,
-    ruby_syntax::{modifies_namespace, stable_value},
+    ruby_syntax::{modifies_namespace, stable_scalar},
     Rule,
 };
 
@@ -80,10 +80,7 @@ fn integer_origin<'tree>(
                 }
             }
             "identifier" => {
-                let origin = stable_value(value, site, source);
-                if origin == value {
-                    return None;
-                }
+                let origin = stable_scalar(value, site, source)?;
                 value = origin;
                 site = origin;
             }
