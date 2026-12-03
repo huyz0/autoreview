@@ -448,3 +448,9 @@ Exact replay matched eight positives from three pinned definitions. Empty
 HTTP logging blocks leave both provider destinations disabled, which is
 recorded as a semantic difference.
 [Exact App Service logging replay](azure-app-service-logging-receipt.json)
+
+The twenty-first checkpoint adds an opt-in default Django REST framework
+throttling policy. The pinned file is replayed with its original bytes at
+a settings module path. The final assignment reports on line 16. The
+first, complete assignment is replayed separately as a clean control.
+[Exact DRF throttling replay](drf-default-throttling-receipt.json)
