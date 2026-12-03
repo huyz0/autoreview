@@ -21,6 +21,11 @@ fn rails_reflection_keeps_receiver_and_method_arguments_separate() {
     record.tap(&operation.to_sym)
   end
 
+  def other_inputs
+    cookies[:kind].classify.constantize
+    Product.method(request.env["HTTP_VIEW"])
+  end
+
   def clean
     key = params[:kind]
     fixed = {"product" => Product}[key]
@@ -31,6 +36,8 @@ fn rails_reflection_keeps_receiver_and_method_arguments_separate() {
     :summary.to_proc.call(params[:record])
     Product.tap(&"summary".to_sym)
     params[:item].length.to_s.constantize
+    cookies.signed[:kind].classify.constantize
+    Product.method(cookies.encrypted[:view])
   end
 end
 
@@ -66,9 +73,11 @@ end
         hits,
         [
             (CLASS_RULE.to_owned(), 4),
+            (CLASS_RULE.to_owned(), 17),
             (METHOD_RULE.to_owned(), 11),
             (METHOD_RULE.to_owned(), 12),
             (METHOD_RULE.to_owned(), 13),
+            (METHOD_RULE.to_owned(), 18),
         ]
     );
 }

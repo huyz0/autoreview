@@ -12,6 +12,8 @@ metadata:
     - "https://guides.rubyonrails.org/security.html"
 sources:
   - read: rails.params
+  - read: rails.cookies
+  - read: rails.request.env
 receiverPropagators:
   - call: rails.reflection.to_sym
   - call: rails.reflection.to_proc
