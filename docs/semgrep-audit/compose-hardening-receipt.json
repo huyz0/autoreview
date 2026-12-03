@@ -1,0 +1,34 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "d19419f5f1f09311414bed5e5454ad31b18add60",
+  "cli_sha256": "0ddd2aec1524777a70c089fb431d1c0864c9fe3765ffc047561a3021625b6575",
+  "upstream_paths": {
+    "prod/privileges/compose.no-new-privileges.yaml": "yaml/docker-compose/security/no-new-privileges.test.yaml",
+    "prod/filesystem/compose.writable-filesystem-service.yaml": "yaml/docker-compose/security/writable-filesystem-service.test.yaml"
+  },
+  "cases": [
+    {
+      "case": "matching policy",
+      "fixture_commit": "4ac647f65b47914e322b89eee5e5daee2113d391",
+      "exact_native_hits": {
+        "prod/privileges/compose.no-new-privileges.yaml": {
+          "docker-compose-no-new-privileges-policy": [
+            4,
+            7
+          ]
+        },
+        "prod/filesystem/compose.writable-filesystem-service.yaml": {
+          "docker-compose-read-only-root-filesystem-policy": [
+            4,
+            7
+          ]
+        }
+      }
+    },
+    {
+      "case": "policy disabled",
+      "fixture_commit": "ee0686a0c82307f5b0d821dd09cd1ce3163408ae",
+      "exact_native_hits": {}
+    }
+  ]
+}

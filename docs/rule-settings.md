@@ -811,6 +811,19 @@ run without Docker and inspect literal configuration in each changed file.
 Environment interpolation and effective configuration across Compose files
 require separate evidence.
 
+Use these path lists to enforce a security policy for Compose services.
+
+```yaml
+artifactChecks:
+  composeNoNewPrivileges: ["deploy/prod/**/compose*.yaml"]
+  composeReadOnlyRootFilesystem: ["deploy/prod/**/compose*.yaml"]
+```
+
+On selected paths, the policies check the effective local settings for
+services with an image or build declaration. They resolve YAML anchors
+and local merge overrides. Review the effective configuration separately
+for services using `extends` or external Compose overlays.
+
 ### Check Kubernetes manifests
 
 Security checks recognize Kubernetes workload manifests, ClusterRoles,

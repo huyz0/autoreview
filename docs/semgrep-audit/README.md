@@ -390,3 +390,11 @@ flow logs. All five pinned positives report. The GKE and subnet mappings
 remain partial for Autopilot defaults and unsupported proxy-only subnet
 purposes. The GKE rule checks visibility and does not infer flow log delivery.
 [Exact GCP logging replay](gcp-logging-receipt.json)
+
+The twelfth checkpoint adds scoped Docker Compose policies for
+`no-new-privileges` and a read-only root filesystem. All four positives
+from two definitions report. Clean services, selected writable mounts
+on read-only roots, excluded paths, and disabled policies stay quiet.
+The check resolves local YAML merges. Compose `extends` needs separate
+evidence for the effective service.
+[Exact Compose hardening replay](compose-hardening-receipt.json)
