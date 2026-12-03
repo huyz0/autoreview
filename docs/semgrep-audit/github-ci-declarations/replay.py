@@ -113,6 +113,12 @@ def main():
         cases.append(replay(args.cli, repo, output, base, "missing cooldown with threshold three",
                             {"dependabotMinimumCooldownDays": 3}, {}))
         cases.append(replay(args.cli, repo, output, base, "missing cooldown with policy off", {}, {}))
+        for document, lines in ((8, []), (9, [8]), (10, [8])):
+            cooldown = staged / f"dependabot/pinned-document-{document}.yml"
+            write(repo, COOLDOWN_PATH, cooldown.read_bytes())
+            expected_cooldown = {COOLDOWN: {COOLDOWN_PATH: lines}} if lines else {}
+            cases.append(replay(args.cli, repo, output, base, f"document {document} with threshold three",
+                                {"dependabotMinimumCooldownDays": 3}, expected_cooldown))
     with args.cli.open("rb") as executable:
         cli_sha256 = file_digest(executable, "sha256").hexdigest()
     print(json.dumps({"semgrep_pin": matrix["semgrep_pin"], "detector_commit": args.detector_commit,

@@ -1,0 +1,431 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "eef02b1b49b7447c20fd14014c133b666cc91018",
+  "cli_sha256": "aba887bae1ceec9be9a02353a22896848b242c9a41d39eb221139f4dca2afd47",
+  "upstream_mappings": [
+    {
+      "upstream_path": "yaml/github-actions/security/gha-workflow-env-secret.yaml",
+      "upstream_rule_id": "gha-workflow-env-secret",
+      "native_id": "github-actions-workflow-env-secret-policy",
+      "definition_sha256": "13391cba15bfea0679d3bc173991106c6f891bdcb3218b8a4c202d5710f0339a",
+      "fixture_path": "yaml/github-actions/security/gha-workflow-env-secret.test.yaml",
+      "fixture_sha256": "2599f269456ca237b04e2f747311e713ebeb74272bb425233bbe2bb0f07b1294",
+      "upstream_positive": [
+        10
+      ],
+      "upstream_clean": [
+        18,
+        24
+      ],
+      "staged_cases": [
+        {
+          "staged_path": ".github/workflows/pinned-workflow-env.yml",
+          "input": "common/.github/workflows/pinned-workflow-env.yml",
+          "document_start_at_pin": 1,
+          "sha256": "2599f269456ca237b04e2f747311e713ebeb74272bb425233bbe2bb0f07b1294",
+          "positive": [
+            10
+          ],
+          "clean": [
+            18,
+            24
+          ],
+          "appended_required_schedule": false
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/github-actions/security/secrets-inherit.yaml",
+      "upstream_rule_id": "secrets-inherit",
+      "native_id": "github-actions-reusable-secrets-inherit-policy",
+      "definition_sha256": "13a0d89aa8f525dd07282c7267eea9dd3bea0b1dc8c20de9dc585a67c7ba169b",
+      "fixture_path": "yaml/github-actions/security/secrets-inherit.test.yaml",
+      "fixture_sha256": "6c9ecad5b3511d363d326ca1e6c642c7a77041fada0ade4bcadaf3d10934b04b",
+      "upstream_positive": [
+        11,
+        16,
+        23
+      ],
+      "upstream_clean": [
+        28
+      ],
+      "staged_cases": [
+        {
+          "staged_path": ".github/workflows/pinned-reusable.yml",
+          "input": "common/.github/workflows/pinned-reusable.yml",
+          "document_start_at_pin": 1,
+          "sha256": "6c9ecad5b3511d363d326ca1e6c642c7a77041fada0ade4bcadaf3d10934b04b",
+          "positive": [
+            11,
+            16,
+            23
+          ],
+          "clean": [
+            28
+          ],
+          "appended_required_schedule": false
+        }
+      ]
+    },
+    {
+      "upstream_path": "yaml/github-actions/semgrep-configuration/semgrep-github-action-push-without-branches.yml",
+      "upstream_rule_id": "semgrep-github-action-push-without-branches",
+      "native_id": "github-actions-push-branch-allowlist",
+      "definition_sha256": "51f1c88e2a4195a9388eea62ff85bdb96539c983453d68b2b0922da4ab05a953",
+      "fixture_path": "yaml/github-actions/semgrep-configuration/semgrep-github-action-push-without-branches.test.yml",
+      "fixture_sha256": "ac4d9ebc5d1ed63c6477113631512bcae41e1e1d08c3af8d1005b57cd24809e8",
+      "upstream_positive": [
+        25
+      ],
+      "upstream_clean": [
+        6
+      ],
+      "staged_cases": [
+        {
+          "staged_path": ".github/workflows/semgrep-pinned-1.yml",
+          "input": "common/.github/workflows/semgrep-pinned-1.yml",
+          "document_start_at_pin": 1,
+          "sha256": "954beb699019e78875e5533b3a55bc963a647d532d7bf851c8f70b3b598d9a6e",
+          "positive": [],
+          "clean": [
+            6
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/workflows/semgrep-pinned-2.yml",
+          "input": "common/.github/workflows/semgrep-pinned-2.yml",
+          "document_start_at_pin": 20,
+          "sha256": "55c669e6b62463348f482a5aee729d308a8b3c2efaa56c9aa7639e6b88c7c363",
+          "positive": [
+            6
+          ],
+          "clean": [],
+          "appended_required_schedule": false
+        }
+      ]
+    },
+    {
+      "upstream_path": "package_managers/dependabot/dependabot-missing-cooldown.yaml",
+      "upstream_rule_id": "dependabot-missing-cooldown",
+      "native_id": "dependabot-version-update-cooldown",
+      "definition_sha256": "2a69b0f74e2b94c275e9ef24d7ef8869d787ea8efc47867f24bd1d8232ce240c",
+      "fixture_path": "package_managers/dependabot/dependabot-missing-cooldown.test.yaml",
+      "fixture_sha256": "d76cc240e9489ffa59377866c5abc84430783fe712a7abe7b09ff9a0a40d82fb",
+      "upstream_positive": [
+        45,
+        54,
+        99,
+        108,
+        117
+      ],
+      "upstream_clean": [
+        5,
+        16,
+        23,
+        38,
+        63,
+        74,
+        85
+      ],
+      "staged_cases": [
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-1.yml",
+          "document_start_at_pin": 1,
+          "sha256": "c0116f963ab0233fc1b5df3490f24c47e8e23467e7c5703d670c531b79369ddc",
+          "positive": [],
+          "clean": [
+            5
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-2.yml",
+          "document_start_at_pin": 12,
+          "sha256": "7f6aeef5f25e0dd4a0eb391e1b2576ee7354a661d78410a6d4867231a6428e75",
+          "positive": [],
+          "clean": [
+            5,
+            12
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-3.yml",
+          "document_start_at_pin": 34,
+          "sha256": "abcbaae3fe35962023d739958f3c0e93cc09769c60ac5dbf22780e920fcc0d51",
+          "positive": [
+            12
+          ],
+          "clean": [
+            5
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-4.yml",
+          "document_start_at_pin": 50,
+          "sha256": "07037fd8dd0414eec279b31d30deb666517bcfd6c0b8cbcca6ad97c8ca24d4bf",
+          "positive": [
+            5
+          ],
+          "clean": [],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-5.yml",
+          "document_start_at_pin": 59,
+          "sha256": "4da82c8dda8fe3f7e97a1a9f1d7b305dde6316939c51971e32aa87bd75c27b6c",
+          "positive": [],
+          "clean": [
+            5
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-6.yml",
+          "document_start_at_pin": 70,
+          "sha256": "b4fdb98284f93df0d32e5597d26e5d95860e97ed89dab1e617a4e909f3cd744a",
+          "positive": [],
+          "clean": [
+            5
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-7.yml",
+          "document_start_at_pin": 81,
+          "sha256": "ff123e63fbeb3096c2a8549a49e5bc7dcbcd5707f47144b114b9832aad479c16",
+          "positive": [],
+          "clean": [
+            5
+          ],
+          "appended_required_schedule": false
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-8.yml",
+          "document_start_at_pin": 92,
+          "sha256": "d0844dba84672cc2e6433add1eba54919c55ba25d373fc0dd59eef55bf7e92ef",
+          "positive": [
+            8
+          ],
+          "clean": [],
+          "appended_required_schedule": true
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-9.yml",
+          "document_start_at_pin": 101,
+          "sha256": "59ffa4a248180872c351ff5c7358bf8c2ac1e8512c4b98e42148cf43034dd817",
+          "positive": [
+            8
+          ],
+          "clean": [],
+          "appended_required_schedule": true
+        },
+        {
+          "staged_path": ".github/dependabot.yml",
+          "input": "dependabot/pinned-document-10.yml",
+          "document_start_at_pin": 110,
+          "sha256": "28c4e4925ea752fac9dd4aa489dea23c20d6ccd33173737d697b3c090edff2cd",
+          "positive": [
+            8
+          ],
+          "clean": [],
+          "appended_required_schedule": true
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "case": "workflow policies off",
+      "fixture_commit": "0905bf60ddc4fa9cb608532b67a45c0f1a80b8b9",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "github-actions-workflow-env-secret-policy",
+      "fixture_commit": "11855b8c19865e925ef3905e63b4cd2d804c69c6",
+      "exact_native_hits": {
+        "github-actions-workflow-env-secret-policy": {
+          ".github/workflows/pinned-workflow-env.yml": [
+            10
+          ],
+          ".github/workflows/secret-scopes.yml": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "case": "github-actions-reusable-secrets-inherit-policy",
+      "fixture_commit": "acd22e04d18aadeeb9699c41d6d1eea5f7f0524e",
+      "exact_native_hits": {
+        "github-actions-reusable-secrets-inherit-policy": {
+          ".github/workflows/pinned-reusable.yml": [
+            11,
+            16,
+            23
+          ]
+        }
+      }
+    },
+    {
+      "case": "github-actions-push-branch-allowlist",
+      "fixture_commit": "3453576693182d99137b8653fd21930dc735db4c",
+      "exact_native_hits": {
+        "github-actions-push-branch-allowlist": {
+          ".github/workflows/semgrep-pinned-2.yml": [
+            6
+          ],
+          ".github/workflows/semgrep-unfiltered.yml": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case": "all workflow policies",
+      "fixture_commit": "73d5553e17eddb5ff94b08efa608e98f364f8c34",
+      "exact_native_hits": {
+        "github-actions-reusable-secrets-inherit-policy": {
+          ".github/workflows/pinned-reusable.yml": [
+            11,
+            16,
+            23
+          ]
+        },
+        "github-actions-workflow-env-secret-policy": {
+          ".github/workflows/pinned-workflow-env.yml": [
+            10
+          ],
+          ".github/workflows/secret-scopes.yml": [
+            4
+          ]
+        },
+        "github-actions-push-branch-allowlist": {
+          ".github/workflows/semgrep-pinned-2.yml": [
+            6
+          ],
+          ".github/workflows/semgrep-unfiltered.yml": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case": "nonmatching workflow scopes",
+      "fixture_commit": "eece79b560c40ab20c636e3949aefa7bf8c4706c",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "pinned document 1",
+      "fixture_commit": "f99658e8dc5d4972032b54685dcfe91812edd6ea",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "pinned document 2",
+      "fixture_commit": "ea5e430986dc477cd8d5ee228429b2ad2e350c2c",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "pinned document 3",
+      "fixture_commit": "6619fc86738b4456f0f930358a2e293cb657c8ab",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            12
+          ]
+        }
+      }
+    },
+    {
+      "case": "pinned document 4",
+      "fixture_commit": "5b25b256648a2de12067d12ac8372bb4d577c676",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            5
+          ]
+        }
+      }
+    },
+    {
+      "case": "pinned document 5",
+      "fixture_commit": "d3a9bd11185f740aab36a4bd24b9c4af3122e325",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "pinned document 6",
+      "fixture_commit": "2bf380179d5d1dfe2f20e4a581276e6c2baf5a21",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "pinned document 7",
+      "fixture_commit": "cba195b7cecc11b7876f5e3e2115f804db711efb",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "pinned document 8",
+      "fixture_commit": "09afa056066072722a74e4a0400c0cc789a48bbf",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "case": "pinned document 9",
+      "fixture_commit": "c54a805c5f4e924d787994ff33fb2261879a28f5",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "case": "pinned document 10",
+      "fixture_commit": "4517d72442da9b9558283385a8aef5a8282aa79f",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "case": "independent controls",
+      "fixture_commit": "d49a7ac57ec0ad43342b7ea2962158ea3c8929ce",
+      "exact_native_hits": {
+        "dependabot-version-update-cooldown": {
+          ".github/dependabot.yml": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "case": "missing cooldown with threshold three",
+      "fixture_commit": "02eefeaedcddb50ee1e060a3a7bf910839512247",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "missing cooldown with policy off",
+      "fixture_commit": "7ca4bc75f6a7f173e14709a65e4f53fd4c74b194",
+      "exact_native_hits": {}
+    }
+  ]
+}

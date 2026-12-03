@@ -712,3 +712,24 @@ artifactChecks:
     - paths: ["src/**/*.ml"]
       checks: [normalizeCrlfInput, explicitInputMode, explicitOutputMode, platformTempDir]
 ```
+
+### GitHub CI declarations
+
+The [GitHub CI replay](github-ci-declarations-receipt.json) checks workflow-wide
+secret references, reusable workflow secret inheritance, push branch
+declarations, and Dependabot version-update cooldown. The evidence records
+both original line anchors and staged document offsets. Three cooldown
+fixtures gain a required schedule after the marked line. The provider's
+three-day default is used when a supported version-update declaration omits
+the cooldown. Security updates follow their separate GitHub policy.
+
+```yaml
+artifactChecks:
+  githubActionsDeclarations:
+    - paths: [".github/workflows/release*.yml"]
+      forbidWorkflowSecretEnv: true
+      allowedInheritedSecretWorkflows: ["./.github/workflows/shared-trusted.yml"]
+    - paths: [".github/workflows/semgrep*.yml"]
+      requirePushBranchAllowlist: true
+  dependabotMinimumCooldownDays: 7
+```
