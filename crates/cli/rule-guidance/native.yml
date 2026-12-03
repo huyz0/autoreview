@@ -663,6 +663,9 @@ express-request-to-module-loading: >-
 javascript-notevil-nonliteral-program: >-
   Replace dynamic evaluation with explicit operations or select from fixed
   programs. Keep data values separate from the program text.
+web-window-message-data-before-origin-check: >-
+  Compare event.origin with the exact allowed origin and exit on mismatch
+  before reading event.data. Check that the incoming data has the expected shape.
 express-request-to-sandbox-program: >-
   Select a fixed program in application code and keep request values separate
   from program text.
