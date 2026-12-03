@@ -39,9 +39,18 @@ pub(super) const CONTENT_RULE: Rule = Rule {
     ..PLAYWRIGHT_RULE
 };
 
+pub(super) const DESTINATION_RULE: Rule = Rule {
+    id: "javascript-browser-automation-input-to-destination",
+    subcategories: &["network.ssrf"],
+    title: "External input can select a browser automation destination",
+    message: "Map request choices to fixed URLs or validate the destination protocol and origin before navigating. Apply the same policy to redirects.",
+    reference: "https://playwright.dev/docs/api/class-page#page-goto",
+    ..PLAYWRIGHT_RULE
+};
+
 pub(super) fn has_hint(source: &str) -> bool {
     MODULES.iter().any(|package| source.contains(package))
-        && ["evaluate", "addInitScript", "setContent"]
+        && ["evaluate", "addInitScript", "setContent", "goto"]
             .into_iter()
             .any(|method| source.contains(method))
 }
@@ -76,7 +85,7 @@ pub(super) fn finding<'tree>(
     site: Node<'tree>,
     registrations: &[Node<'tree>],
     writes: &BindingWrites<'_>,
-    origin_of: impl Fn(Node<'tree>) -> Option<Node<'tree>>,
+    input_origin: impl Fn(Node<'tree>) -> Option<Node<'tree>>,
 ) -> Option<AgentFinding> {
     let callee = redirects::unparenthesized(site.child_by_field_name("function")?);
     let (
@@ -86,7 +95,8 @@ pub(super) fn finding<'tree>(
             | "evaluateHandle"
             | "evaluateOnNewDocument"
             | "addInitScript"
-            | "setContent"),
+            | "setContent"
+            | "goto"),
         ),
     ) = review.access(callee)?
     else {
@@ -101,11 +111,15 @@ pub(super) fn finding<'tree>(
     if args.iter().any(|item| item.kind() == "spread_element") {
         return None;
     }
-    let (program, rule, cwe) = if method == "setContent" {
+    let (program, rule, cwe) = if matches!(method, "setContent" | "goto") {
         if !matches!(receiver.object, Object::Page | Object::Frame) || args.len() > 2 {
             return None;
         }
-        (program, &CONTENT_RULE, "CWE-79")
+        if method == "goto" {
+            (program, &DESTINATION_RULE, "CWE-918")
+        } else {
+            (program, &CONTENT_RULE, "CWE-79")
+        }
     } else {
         let program = evaluation_program(review, receiver, method, &args, program, site, writes)?;
         let rule = match receiver.library {
@@ -117,7 +131,17 @@ pub(super) fn finding<'tree>(
     if !delivery::unlisted_value_reaches(review, site, program, writes) {
         return None;
     }
-    let origin = origin_of(program)?;
+    let origin = if method == "goto" {
+        redirects::destination::origin(
+            review,
+            program,
+            &|value| redirects::destination::initializer(review, value, writes),
+            &input_origin,
+            24,
+        )?
+    } else {
+        delivery::code_origin(review, program, writes, &input_origin)?
+    };
     Some(
         review.finding(
             site,

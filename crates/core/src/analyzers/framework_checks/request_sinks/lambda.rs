@@ -80,11 +80,8 @@ pub(super) fn inspect<'tree>(
         writes: &writes,
         environment: Environment::Node,
     });
-    let origin_of = |program| {
-        delivery::code_origin(review, program, &writes, &|part| {
-            event_origin(review, part, input, &bindings, &writes)
-        })
-    };
+    let event_source = |part| event_origin(review, part, input, &bindings, &writes);
+    let origin_of = |program| delivery::code_origin(review, program, &writes, &event_source);
     descendants(body)
         .filter(|site| {
             matches!(site.kind(), "call_expression" | "new_expression")
@@ -92,9 +89,13 @@ pub(super) fn inspect<'tree>(
         })
         .filter_map(|site| {
             if automation {
-                if let Some(finding) =
-                    browser_automation::finding(review, site, &[registration], &writes, origin_of)
-                {
+                if let Some(finding) = browser_automation::finding(
+                    review,
+                    site,
+                    &[registration],
+                    &writes,
+                    event_source,
+                ) {
                     return Some(finding);
                 }
             }

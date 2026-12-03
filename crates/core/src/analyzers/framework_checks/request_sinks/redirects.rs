@@ -1,4 +1,4 @@
-mod destination;
+pub(super) mod destination;
 pub(super) mod nestjs;
 pub(super) use destination::unparenthesized;
 
@@ -36,25 +36,7 @@ pub(super) fn finding<'tree>(
     {
         return None;
     }
-    let initialize = |node| {
-        let binding = review.calls.unique_binding(node)?;
-        if writes.member_changed(binding, |member| {
-            matches!(
-                member,
-                "href"
-                    | "host"
-                    | "hostname"
-                    | "protocol"
-                    | "port"
-                    | "origin"
-                    | "toString"
-                    | "valueOf"
-            )
-        }) {
-            return None;
-        }
-        review.calls.stable_initializer(node, writes)
-    };
+    let initialize = |node| destination::initializer(review, node, writes);
     let target = redirect_target(review, call, &initialize)?;
     if review.has_fixed_value_guard(call, target, &initialize, &destination::trusted_literal)
         || destination::has_exact_membership_guard(

@@ -257,6 +257,9 @@ javascript-puppeteer-input-to-browser-code: >-
 javascript-browser-automation-input-to-content: >-
   Render a fixed document and add request or event values as text. Sanitize
   user-authored markup before passing it to setContent.
+javascript-browser-automation-input-to-destination: >-
+  Map caller choices to fixed URLs or check the parsed protocol and origin.
+  Apply the same destination policy to redirects and constrain browser egress.
 express-request-to-axios-destination: >-
   For a request that checks an integration, translate its integration ID to a
   server-maintained endpoint. Apply the same destination policy to redirects and

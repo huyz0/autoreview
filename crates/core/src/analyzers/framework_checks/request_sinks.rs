@@ -81,6 +81,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &browser_automation::PLAYWRIGHT_RULE,
         &browser_automation::PUPPETEER_RULE,
         &browser_automation::CONTENT_RULE,
+        &browser_automation::DESTINATION_RULE,
     ]
     .into_iter()
     .chain(headers::POLICIES.iter().map(|(_, rule, _)| *rule))
@@ -396,11 +397,7 @@ impl<'t> Review<'t, '_> {
                     sink,
                     registrations,
                     writes,
-                    |argument| {
-                        delivery::code_origin(self, argument, writes, &|part| {
-                            delivery::request_source(self, part, &request, writes)
-                        })
-                    },
+                    |part| delivery::request_source(self, part, &request, writes),
                 ));
             }
             if checks.filesystem {

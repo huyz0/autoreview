@@ -12,7 +12,24 @@ enum Part<'tree, 'source> {
     Value(Node<'tree>),
 }
 
-pub(super) fn origin<'tree>(
+pub(in crate::analyzers::framework_checks::request_sinks) fn initializer<'tree>(
+    review: &Review<'tree, '_>,
+    node: Node<'tree>,
+    writes: &BindingWrites<'_>,
+) -> Option<Node<'tree>> {
+    let binding = review.calls.unique_binding(node)?;
+    if writes.member_changed(binding, |member| {
+        matches!(
+            member,
+            "href" | "host" | "hostname" | "protocol" | "port" | "origin" | "toString" | "valueOf"
+        )
+    }) {
+        return None;
+    }
+    review.calls.stable_initializer(node, writes)
+}
+
+pub(in crate::analyzers::framework_checks::request_sinks) fn origin<'tree>(
     review: &Review<'tree, '_>,
     value: Node<'tree>,
     initialize: &impl Fn(Node<'tree>) -> Option<Node<'tree>>,
