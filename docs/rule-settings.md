@@ -894,3 +894,9 @@ report when the provider default is disabled. Unresolved values do not
 establish a violation. Invalid globs appear as incomplete coverage for the
 affected rule. Use patterns that select the repositories and deployment
 resources subject to the policy.
+
+For a saved Git replay case, set the rule's tool to `autoreview-terraform`.
+Each snapshot uses its own committed `.autoreview/config.yaml`. A case can
+keep the Terraform source identical and turn the policy off in the after
+commit to exercise activation independently of the detector. The same suite
+can test a compliant configuration with the policy still enabled.

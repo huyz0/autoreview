@@ -257,3 +257,33 @@ findings, including existing aggregate functions and the new policy dispatch.
 Static coverage also reports a local Clippy tool failure and unsupported
 Rust analysis cases. The focused integration tests remain the evidence for
 policy activation and exact native findings.
+
+### Full pinned conditional ledger
+
+All 2,152 detector definitions now have a second-pass decision. The
+conditional ledger records 1,315 automatic checks, 589 repository policies,
+94 advisories, 35 inventory candidates, 66 obsolete definitions, and 53
+duplicates. Observed native coverage is 334 covered, 780 partial, 912 gaps,
+and 126 intentionally unsupported. These totals include policy and advisory
+coverage opportunities.
+
+Fresh observations include the independent
+[opt-in credential scan](replay-evidence/conditional-ai-gitleaks-receipt.json),
+[artifact-policy controls](replay-evidence/conditional-artifacts-receipt.json),
+[rule tool availability](replay-evidence/conditional-py-js-ts-tool-receipt.json),
+and [Solidity bidi replay](replay-evidence/conditional-solidity-bidi.json).
+Eight SDK-specific credential gaps now map partially to opt-in Gitleaks
+generic signatures. Those signatures do not establish provider attribution
+or a bound SDK call. The MCP command classification now requires MCP
+provenance independently of a nearby language-level finding. The evidence
+column distinguishes these fresh observations from carried-forward fixture
+results.
+
+`rules replay` now supports the `autoreview-terraform` tool key and reads
+the policy from each committed snapshot. The
+[Terraform replay suite receipt](terraform-condition-suite-receipt.json)
+records policy-on versus policy-off snapshots and the pinned Cloud SQL
+PostgreSQL explicit logging level. The automatic check detects an invalid
+level on PostgreSQL and shares the typed Cloud SQL flag reader. Full offline
+conformance passed 2,117 tests at detector source `afc8048`, with the
+previously recorded exclusions and ignored historical case.

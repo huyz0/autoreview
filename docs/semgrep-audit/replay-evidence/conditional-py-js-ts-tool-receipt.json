@@ -1,0 +1,46 @@
+{
+  "detector": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "fixtureCommit": "2c7f30a6eb5ddb166a1f31abcf4bab23b8fd4314",
+  "modes": {
+    "available": {
+      "findings": [
+        [
+          "python-asgi-cors-wildcard-origins",
+          "cors-affected.py"
+        ],
+        [
+          "javascript-loose-equality",
+          "javascript-loose-equality/positive.js"
+        ],
+        [
+          "javascript-sql-injection-taint",
+          "javascript-sql-injection-taint/positive.js"
+        ],
+        [
+          "python-init-returns-value",
+          "python-init-returns-value/positive.py"
+        ]
+      ],
+      "coverage": []
+    },
+    "absent": {
+      "findings": [
+        [
+          "python-asgi-cors-wildcard-origins",
+          "cors-affected.py"
+        ],
+        [
+          "javascript-sql-injection-taint",
+          "javascript-sql-injection-taint/positive.js"
+        ]
+      ],
+      "coverage": [
+        [
+          "ast-grep",
+          "tool_unavailable",
+          null
+        ]
+      ]
+    }
+  }
+}

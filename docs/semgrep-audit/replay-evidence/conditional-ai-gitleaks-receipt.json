@@ -1,0 +1,455 @@
+{
+  "integration": "677c80d",
+  "detector_source": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "d72495be25821e5a62bd1624aa1da41d9abf469a2545012a2303aa11e7c2f5e6",
+  "scanner": "Gitleaks v8.30.1",
+  "fixtures": {
+    "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-go.go": "52427eba7e694219ebde464a2d853d88679f46fea9bea04ba62b7e8631de9e0a",
+    "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-java.java": "bccf59eb06f94d4374ec00163c17d7b70374a9f8e7cdaa0e35e5e5e630b3b1fa",
+    "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-javascript.js": "39987c98b539baab142cbb5f50d6a2c9c3ea013a423466baead75bace233b816",
+    "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-python.py": "3e7a4a29f8ac1634a322552d1b0fd4f83942f85fd0aad462d0a0e6da684c2ed7",
+    "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-ruby.rb": "4df4ae15d5f62f0ff2272fbe122b97843de888358868909659a10e7839405cbf",
+    "ai/ai-best-practices/cohere-hardcoded-api-key/cohere-hardcoded-api-key-javascript.js": "8951641e3a517ea402603540de243f6ca007e3048363dcbd76a6639ab53f0827",
+    "ai/ai-best-practices/cohere-hardcoded-api-key/cohere-hardcoded-api-key-python.py": "d4b979fa4e2ef4c312edce8d39589291f0bb553ef93cbd277fa96ceda9111ed2",
+    "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-go.go": "1015b2ccb4dd2efd3b053733cc0206f71670c4c545b08bc83b1a3e11460679bb",
+    "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-java.java": "98bc85e086cac41552e55cd087287086eb83e7fdd3c2a4729b6debf9106f6ac3",
+    "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-javascript.js": "85dcd18def414f859b458581c596a5f7fdb26450f6e775e45b54ad156c3af863",
+    "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-python.py": "12107f11498a1a211cc512bdf630ae23188cfdfdeb51ee5463a70037be7a4c1a",
+    "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-javascript.js": "5931bcdc8f043fa045a597c778812183f0b1071e811ef2dcbf8b7b170da0be81",
+    "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-python.py": "22c8ad6797f1dba0cfa1fdc0a5d61bdd60036037ad7fd12aa468ccd0e1cbb0d8",
+    "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-go.go": "f13a091fd04a627fe98c8120f16f64d6aebec99290f11e2917ef4195c18b4b3e",
+    "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-java.java": "db39ee1e87174852c703301278ece48c4c3d3c98f49da49f95d9217a1aa714d8",
+    "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-javascript.js": "599f892a40d3b85f355a756ed15bd1418e72fee85cefe717abb3ba6de79665b3",
+    "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-python.py": "6854dce98eec519eb9de948f4320374dae110b70adc5252c0ed5abbbe179bc77",
+    "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-ruby.rb": "ca5e7645ba16259f412b48552e62fee1ef0ee23677881041697316f0a8ee1a31",
+    "ai/ai-best-practices/mistral-hardcoded-api-key/mistral-hardcoded-api-key-javascript.js": "8469ccbf99c27b6c22c6d6accfc1c1f4ed8d71e86d4adb44a372bda17a544ced",
+    "ai/ai-best-practices/mistral-hardcoded-api-key/mistral-hardcoded-api-key-python.py": "47f3fa5966a8e9ed60aae98b2c29cb95e19de5f7bcd662bdc6bc641551d64e55",
+    "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-go.go": "cd395af2b23c0a045090f8e0c5560dec4733feca17136b5da299b49ea9b3bf06",
+    "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-java.java": "385d8f417d317d3a94c2447ee737f45a1c5325c5db32d9b88b933f196e649029",
+    "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-javascript.js": "39b29c16a288403723ef20ccef75748f94eee488b66b623043dde84c8d0116d5",
+    "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-python.py": "e84f820f53f1e614f0918fe2308f5dcad059fab0099a9711b5d2bc7b2d8e24ea",
+    "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-ruby.rb": "475559fc2711880ed2407c101ec5ee67ceacdef8b32486d7f35e9e7db98f8ecb"
+  },
+  "cases": {
+    "off": {
+      "head": "441e01daacf2a4e8f6c3aee0f25893f5019c7ad8",
+      "hits": {},
+      "coverage": [
+        {
+          "analyzer": "golangci-lint",
+          "reason": "tool_unavailable"
+        },
+        {
+          "analyzer": "ast-grep",
+          "reason": "tool_unavailable"
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable"
+        }
+      ]
+    },
+    "on": {
+      "head": "177a498e380008f595694200fec66f536dbfcc25",
+      "hits": {
+        "ai/ai-best-practices/cohere-hardcoded-api-key/cohere-hardcoded-api-key-javascript.js": {
+          "4": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/cohere-hardcoded-api-key/cohere-hardcoded-api-key-python.py": {
+          "5": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-python.py": {
+          "6": [
+            "generic-api-key"
+          ],
+          "9": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/mistral-hardcoded-api-key/mistral-hardcoded-api-key-javascript.js": {
+          "4": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/mistral-hardcoded-api-key/mistral-hardcoded-api-key-python.py": {
+          "5": [
+            "generic-api-key"
+          ],
+          "8": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-javascript.js": {
+          "4": [
+            "generic-api-key"
+          ],
+          "7": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-python.py": {
+          "5": [
+            "generic-api-key"
+          ],
+          "8": [
+            "generic-api-key"
+          ]
+        },
+        "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-ruby.rb": {
+          "2": [
+            "generic-api-key"
+          ]
+        }
+      },
+      "coverage": [
+        {
+          "analyzer": "golangci-lint",
+          "reason": "tool_unavailable"
+        },
+        {
+          "analyzer": "ast-grep",
+          "reason": "tool_unavailable"
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable"
+        }
+      ]
+    }
+  },
+  "per_definition": {
+    "anthropic-hardcoded-api-key-go": {
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-go.go",
+      "positive": {
+        "10": []
+      },
+      "clean": {
+        "13": [],
+        "16": []
+      }
+    },
+    "anthropic-hardcoded-api-key-java": {
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-java.java",
+      "positive": {
+        "6": []
+      },
+      "clean": {
+        "9": [],
+        "12": []
+      }
+    },
+    "anthropic-hardcoded-api-key-javascript": {
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-javascript.js",
+      "positive": {
+        "4": []
+      },
+      "clean": {
+        "7": [],
+        "10": [],
+        "13": [],
+        "16": []
+      }
+    },
+    "anthropic-hardcoded-api-key-python": {
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-python.py",
+      "positive": {
+        "5": [],
+        "8": []
+      },
+      "clean": {
+        "11": [],
+        "14": [],
+        "17": [],
+        "20": []
+      }
+    },
+    "anthropic-hardcoded-api-key-ruby": {
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-ruby.rb",
+      "positive": {
+        "2": []
+      },
+      "clean": {
+        "5": [],
+        "8": [],
+        "11": []
+      }
+    },
+    "cohere-hardcoded-api-key-javascript": {
+      "fixture_path": "ai/ai-best-practices/cohere-hardcoded-api-key/cohere-hardcoded-api-key-javascript.js",
+      "positive": {
+        "4": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "7": [],
+        "10": [],
+        "13": []
+      }
+    },
+    "cohere-hardcoded-api-key-python": {
+      "fixture_path": "ai/ai-best-practices/cohere-hardcoded-api-key/cohere-hardcoded-api-key-python.py",
+      "positive": {
+        "5": [
+          "generic-api-key"
+        ],
+        "8": []
+      },
+      "clean": {
+        "11": [],
+        "14": [],
+        "17": []
+      }
+    },
+    "gemini-hardcoded-api-key-go": {
+      "fixture_path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-go.go",
+      "positive": {
+        "10": []
+      },
+      "clean": {
+        "13": [],
+        "16": []
+      }
+    },
+    "gemini-hardcoded-api-key-java": {
+      "fixture_path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-java.java",
+      "positive": {
+        "6": []
+      },
+      "clean": {
+        "9": [],
+        "12": []
+      }
+    },
+    "gemini-hardcoded-api-key-javascript": {
+      "fixture_path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-javascript.js",
+      "positive": {
+        "4": []
+      },
+      "clean": {
+        "7": [],
+        "10": [],
+        "13": []
+      }
+    },
+    "gemini-hardcoded-api-key-python": {
+      "fixture_path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-python.py",
+      "positive": {
+        "6": [
+          "generic-api-key"
+        ],
+        "9": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "12": [],
+        "15": [],
+        "18": []
+      }
+    },
+    "huggingface-hardcoded-api-key-javascript": {
+      "fixture_path": "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-javascript.js",
+      "positive": {
+        "4": [],
+        "7": []
+      },
+      "clean": {
+        "10": [],
+        "13": []
+      }
+    },
+    "huggingface-hardcoded-api-key-python": {
+      "fixture_path": "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-python.py",
+      "positive": {
+        "6": [],
+        "9": [],
+        "12": [],
+        "15": [],
+        "18": []
+      },
+      "clean": {
+        "21": [],
+        "24": [],
+        "27": [],
+        "30": []
+      }
+    },
+    "llm-api-key-in-source-go": {
+      "fixture_path": "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-go.go",
+      "positive": {
+        "5": [],
+        "8": [],
+        "11": [],
+        "14": []
+      },
+      "clean": {
+        "17": [],
+        "20": [],
+        "23": []
+      }
+    },
+    "llm-api-key-in-source-java": {
+      "fixture_path": "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-java.java",
+      "positive": {
+        "4": [],
+        "7": [],
+        "10": [],
+        "13": []
+      },
+      "clean": {
+        "16": [],
+        "19": [],
+        "22": []
+      }
+    },
+    "llm-api-key-in-source-javascript": {
+      "fixture_path": "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-javascript.js",
+      "positive": {
+        "2": [],
+        "5": [],
+        "8": [],
+        "11": [],
+        "14": []
+      },
+      "clean": {
+        "17": [],
+        "20": [],
+        "23": []
+      }
+    },
+    "llm-api-key-in-source-python": {
+      "fixture_path": "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-python.py",
+      "positive": {
+        "4": [],
+        "7": [],
+        "10": [],
+        "13": [],
+        "16": []
+      },
+      "clean": {
+        "19": [],
+        "22": [],
+        "25": [],
+        "28": []
+      }
+    },
+    "llm-api-key-in-source-ruby": {
+      "fixture_path": "ai/ai-best-practices/llm-api-key-in-source/llm-api-key-in-source-ruby.rb",
+      "positive": {
+        "2": [],
+        "5": [],
+        "8": [],
+        "11": []
+      },
+      "clean": {
+        "14": [],
+        "17": [],
+        "20": []
+      }
+    },
+    "mistral-hardcoded-api-key-javascript": {
+      "fixture_path": "ai/ai-best-practices/mistral-hardcoded-api-key/mistral-hardcoded-api-key-javascript.js",
+      "positive": {
+        "4": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "7": [],
+        "10": [],
+        "13": []
+      }
+    },
+    "mistral-hardcoded-api-key-python": {
+      "fixture_path": "ai/ai-best-practices/mistral-hardcoded-api-key/mistral-hardcoded-api-key-python.py",
+      "positive": {
+        "5": [
+          "generic-api-key"
+        ],
+        "8": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "11": [],
+        "14": [],
+        "17": []
+      }
+    },
+    "openai-hardcoded-api-key-go": {
+      "fixture_path": "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-go.go",
+      "positive": {
+        "7": []
+      },
+      "clean": {
+        "10": [],
+        "13": [],
+        "16": []
+      }
+    },
+    "openai-hardcoded-api-key-java": {
+      "fixture_path": "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-java.java",
+      "positive": {
+        "6": []
+      },
+      "clean": {
+        "9": [],
+        "12": [],
+        "15": []
+      }
+    },
+    "openai-hardcoded-api-key-javascript": {
+      "fixture_path": "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-javascript.js",
+      "positive": {
+        "4": [
+          "generic-api-key"
+        ],
+        "7": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "10": [],
+        "13": [],
+        "16": [],
+        "19": []
+      }
+    },
+    "openai-hardcoded-api-key-python": {
+      "fixture_path": "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-python.py",
+      "positive": {
+        "5": [
+          "generic-api-key"
+        ],
+        "8": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "11": [],
+        "14": [],
+        "17": [],
+        "20": []
+      }
+    },
+    "openai-hardcoded-api-key-ruby": {
+      "fixture_path": "ai/ai-best-practices/openai-hardcoded-api-key/openai-hardcoded-api-key-ruby.rb",
+      "positive": {
+        "2": [
+          "generic-api-key"
+        ]
+      },
+      "clean": {
+        "5": [],
+        "8": [],
+        "11": []
+      }
+    }
+  }
+}
