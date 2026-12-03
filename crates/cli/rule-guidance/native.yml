@@ -2188,6 +2188,9 @@ terraform-gcp-iam-repository-policy: >-
   Review the IAM condition and organization policy when establishing actual
   access.
 
+terraform-gcp-compute-requirements: >-
+  Apply the selected networking or project OS Login policy to the declared
+  Compute Engine resource.
 terraform-aws-service-requirements: >-
   Apply the selected AWS settings to eligible resources in the repository
   scope. Review provider defaults and service-level controls when verifying

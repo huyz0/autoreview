@@ -171,6 +171,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_iam: Vec<TerraformCheckScope<GcpIamCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_compute_requirements: Vec<TerraformCheckScope<GcpComputeCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
@@ -192,6 +194,7 @@ impl TerraformPolicies {
             && self.azure_app_service_requirements.is_empty()
             && self.gcp_gke_operations.is_empty()
             && self.gcp_iam.is_empty()
+            && self.gcp_compute_requirements.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
     }
@@ -233,6 +236,14 @@ pub enum GkeOperationCheck {
     SecureBoot,
     ClusterLogging,
     ClusterMonitoring,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GcpComputeCheck {
+    DisableIpForwarding,
+    NoExternalIp,
+    ProjectOsLogin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

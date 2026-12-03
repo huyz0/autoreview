@@ -253,7 +253,7 @@ pub(super) fn inspect_instance_metadata(
     }
 }
 
-fn metadata_boolean(source: &Source<'_>, node: Node<'_>) -> Option<bool> {
+pub(super) fn metadata_boolean(source: &Source<'_>, node: Node<'_>) -> Option<bool> {
     source
         .boolean(node)
         .or_else(|| {
