@@ -9,7 +9,7 @@ use super::bindings::{scopes, Scope};
 use super::{calls, parameter_name};
 use crate::analyzers::artifact_policy::read_snapshot_file;
 
-use super::{children, descendants, text, unparenthesized, PythonBindings};
+use super::{children, text, unparenthesized, PythonBindings};
 
 enum Value {
     DriverConnection(&'static str),

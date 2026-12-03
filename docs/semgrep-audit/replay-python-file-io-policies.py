@@ -105,6 +105,12 @@ def read_message(directory):
     with open(os.path.join(directory, "message.txt")) as source:
         return source.read()
 """)
+    (repo / "encoding_path_default.py").write_text("""from pathlib import Path
+
+def read_path_default(path):
+    with Path(path).open(encoding=None) as source:
+        return source.read()
+""")
     (repo / "write_controls.py").write_text("""def write_writable(path):
     with open(path, "wb") as handle:
         handle.write(b"output")
@@ -177,7 +183,7 @@ def main():
 
         encoding_hits = [
             [ENCODING, "encoding_pinned.py", line] for line in FIXTURES[0][3]
-        ] + [[ENCODING, "encoding_valid_nested_path.py", 5]]
+        ] + [[ENCODING, "encoding_valid_nested_path.py", 5], [ENCODING, "encoding_path_default.py", 4]]
         write_hits = [
             [WRITE, "write_pinned.py", line] for line in FIXTURES[1][3]
         ] + [[WRITE, "write_valid_binary.py", 3]]
@@ -206,14 +212,14 @@ def main():
             "cli_sha256": hashlib.file_digest(cli.open("rb"), "sha256").hexdigest(),
             "pinned_fixtures": provenance,
             "fixture_semantics": [
-                "Pinned encoding line 21 passes a keyword unsupported by os.path.join. "
-                "The finding is on the outer open call. The supplemental case uses valid "
-                "nested path arguments.",
-                "Pinned read-only line 17 also passes text to a binary handle. The "
-                "supplemental case passes bytes to isolate the read-only defect.",
-                "Supplemental clean cases cover explicit UTF-8 and locale encodings, "
-                "binary and caller-supplied modes, custom open, writable handles, "
-                "and rebinding and parameter shadowing.",
+                ("Pinned encoding line 21 passes a keyword unsupported by os.path.join. "
+                 "The finding is on the outer open call. The supplemental case uses valid "
+                 "nested path arguments."),
+                ("Pinned read-only line 17 also passes text to a binary handle. The "
+                 "supplemental case passes bytes to isolate the read-only defect."),
+                ("Supplemental clean cases cover explicit UTF-8 and locale encodings, "
+                 "binary and caller-supplied modes, custom open, writable handles, "
+                 "and rebinding and parameter shadowing."),
             ],
             "cases": cases,
         }, indent=2))
