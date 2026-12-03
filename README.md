@@ -76,7 +76,7 @@ deep tier.
   in supported Testify, JUnit, Kotlin Test, Jest-style, and Rust APIs. They
   also detect discarded MSW `delay` promises imported from `msw` or
   `msw/utils/delay` in JavaScript, TypeScript, and TSX.
-- **Complexity metrics** with YAML-configurable thresholds. Java and Rust use
+- **Complexity metrics** with YAML-configurable thresholds. Java, Kotlin, and Rust use
   syntax trees to measure function length, parameters, nesting, branches, and
   explicit returns. Rust also checks required trait items and oversized
   modules. The module rule looks for more than 20 direct declarations and
@@ -362,7 +362,11 @@ unsupported module alias is reported as incomplete where recognized.
 
 Web cycle checks follow static relative imports and re-exports, plus direct
 top-level `require` calls in `.cjs` and `.cts` files. They skip type-only
-imports, dynamic imports, and paths requiring package or alias configuration.
+imports, dynamic imports, and unresolved paths. For TypeScript, the nearest standalone `tsconfig.json`
+can declare exact or single-wildcard `paths` aliases. Root npm, Yarn, and
+pnpm workspaces can contribute declared dependencies with direct, exact
+package exports. Config inheritance, recursive workspace globs, and
+conditional or glob exports are outside this resolver's scope.
 
 See [antipattern coverage](docs/antipattern-coverage.md) for the current checks
 and the evidence needed to expand them.

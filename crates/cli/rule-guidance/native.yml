@@ -397,6 +397,9 @@ java-new-nullable-return-breaks-caller: >-
   If a lookup now returns null for a missing account, update callers to handle that case
   before dereferencing. If missing data is a caller error, preserve the non-null
   boundary by reporting the failure in the lookup.
+java-structural-mutation-of-arrays-as-list: >-
+  Wrap Arrays.asList in a new ArrayList before removing or adding elements.
+  Use set when replacing an existing element and the fixed-size backing view is intentional.
 java-otel-discarded-current-scope: >-
   Wrap synchronous work that needs a span current in try (Scope scope =
   span.makeCurrent()) { ... }. Closing the scope restores the context for the previous
@@ -2126,3 +2129,20 @@ python-standard-library-api-requires-version: >-
   Set artifactChecks.pythonMinimumVersion to the oldest supported Python
   major and minor version. Use a compatible API or guard the newer feature
   before calling it.
+
+python-conditional-list-concat-precedence: >-
+  Group the conditional to concatenate its result with the left list. If
+  the existing behavior is intentional, group the true-branch concatenation.
+
+python-duplicate-literal-set-element: >-
+  Remove the repeated literal or correct its value. Compare the full tuple
+  for tuple elements.
+
+python-inherited-method-conflict: >-
+  If the repository opts into checking direct-base conflicts, resolve the
+  method in the subclass or design the base methods to cooperate via super().
+
+python-hashes-unhashable-equality-class: >-
+  Avoid hashing the instance or define a hash consistent with the class's
+  equality semantics. Classes with mutable equality fields should generally
+  stay unhashable.

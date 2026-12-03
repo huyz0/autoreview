@@ -254,6 +254,7 @@ pub fn run_architecture_check(
         return findings;
     }
 
+    let web_imports = super::archgraph_check::web::resolved_imports(repo_root, changed_files);
     for file in changed_files {
         let Some(language) = language_for_file(file) else {
             continue;
@@ -278,11 +279,18 @@ pub fn run_architecture_check(
             layers: &config.layers,
             targets: &targets,
         };
-        findings.extend(policy.direct_findings(
-            file,
-            language,
-            extract_imports(&content, language),
-        ));
+        let resolved = policy.resolved_findings(file, web_imports.get(file).into_iter().flatten());
+        let imports = extract_imports(&content, language)
+            .into_iter()
+            .filter(|(line, specifier)| {
+                !resolved.iter().any(|finding| {
+                    finding.location.range.start_line == *line
+                        && finding.location.snippet == *specifier
+                })
+            })
+            .collect();
+        findings.extend(policy.direct_findings(file, language, imports));
+        findings.extend(resolved);
         let package = graph_package(
             repo_root,
             file,
@@ -337,6 +345,26 @@ struct LayerPolicy<'a> {
 }
 
 impl<'a> LayerPolicy<'a> {
+    fn resolved_findings(
+        &self,
+        file: &str,
+        edges: impl Iterator<Item = &'a super::archgraph_check::web::Edge>,
+    ) -> Vec<AgentFinding> {
+        edges.filter_map(|edge| {
+            let target = layer_for_path(&edge.target, self.layers)?;
+            let layer = self.name;
+            self.targets.contains(&target).then(|| {
+                architecture_finding(
+                    "layer-violation",
+                    Severity::High,
+                    format!("Layer violation: {layer} -> {target}"),
+                    format!("{layer} imports `{}`, which resolves to `{}` in the {target} layer. Architecture policy forbids this dependency.", edge.specifier, edge.target),
+                    import_location(file, edge.lines.clone(), edge.specifier.clone()),
+                )
+            })
+        }).collect()
+    }
+
     fn direct_findings(
         &'a self,
         file: &'a str,
@@ -458,6 +486,35 @@ mod tests {
             ],
             ..ArchitectureConfig::default()
         }
+    }
+
+    #[test]
+    fn reports_one_layer_violation_at_a_resolved_typescript_alias() {
+        let repo = tempfile::tempdir().unwrap();
+        for (path, source) in [
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"paths":{"@data/*":["./web/repository/*"]}}}"#,
+            ),
+            (
+                "web/handler/main.ts",
+                "import { read } from '@data/reader';\nread();",
+            ),
+            ("web/repository/reader.ts", "export function read() {}"),
+        ] {
+            let path = repo.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, source).unwrap();
+        }
+        let findings =
+            run_architecture_check(repo.path(), &["web/handler/main.ts".into()], &make_config());
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("layer-violation")
+        );
+        assert_eq!(findings[0].location.range.start_line, 1);
+        assert!(findings[0].message.contains("web/repository/reader.ts"));
     }
 
     #[test]
