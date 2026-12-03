@@ -134,11 +134,16 @@ fn header_state(
     if !valid_context || !state.known {
         return state;
     }
-    state.headers.extend(headers.iter().filter_map(|item| {
-        (2..=3)
-            .contains(&item.arguments.len())
-            .then(|| item.arguments[0].to_ascii_lowercase())
-    }));
+    state.headers.extend(
+        headers
+            .iter()
+            .filter_map(|item| match item.arguments.as_slice() {
+                [name, value] | [name, value, "always"] if !value.is_empty() => {
+                    Some(name.to_ascii_lowercase())
+                }
+                _ => None,
+            }),
+    );
     if let Some(parent) = parent {
         let copies_parent = match state.mode {
             Inheritance::Replace => headers.is_empty(),

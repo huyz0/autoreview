@@ -56,3 +56,25 @@ fn does_not_make_findings_from_an_unparseable_partial_block() {
     let repo = init_repo(&[(path, "server { ssl_protocols TLSv1;")]);
     assert!(nginx::run(repo.path(), &[path.into()]).is_empty());
 }
+
+#[test]
+fn distinguishes_empty_configured_headers_from_inherited_protection() {
+    let path = "nginx.conf";
+    let source = r#"http {
+  add_header X-Frame-Options "" always;
+  add_header X-Content-Type-Options nosniff always;
+  server {
+    add_header X-Content-Type-Options "" always;
+  }
+  server {
+    add_header X-Content-Type-Options nosniff always;
+  }
+}
+"#;
+    let repo = init_repo(&[(path, source)]);
+    let findings = nginx::run(repo.path(), &[path.into()]);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].location.range.start_line, 5);
+    assert!(findings[0].message.contains("x-content-type-options"));
+    assert!(!findings[0].message.contains("x-frame-options"));
+}
