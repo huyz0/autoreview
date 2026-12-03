@@ -1,0 +1,325 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "df106b9091773c902410ffef7629f27788957bca",
+  "cli_sha256": "5e9805c0697eccc42fe48ada0bae2f224eb61aa49d8a07f4e17524d12d15f23e",
+  "native_rule_id": "terraform-gcp-service-configuration-policy",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "gcp-build-workers-private",
+      "upstream_path": "terraform/gcp/security/gcp-build-workers-private.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-build-workers-private.yaml",
+      "definition_sha256": "1b8ee3d012d2c5ff3846fd37f2a431ebf7975d4a45ddfc7bc3328d7f034ac991",
+      "fixture_sha256": "94b93810a0ae7e8b89f60fa7da765f51d7fea4aa6c07eb66b8949b8dd0e1b911",
+      "pinned_positive_resources": [
+        3,
+        15
+      ],
+      "pinned_clean_resources": [
+        25
+      ],
+      "snapshot_path": "prod/gcp-build-workers-private.tf"
+    },
+    {
+      "upstream_id": "gcp-dataflow-private-job",
+      "upstream_path": "terraform/gcp/security/gcp-dataflow-private-job.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-dataflow-private-job.yaml",
+      "definition_sha256": "c8c7fb080904f4526031c5d091b69980eb3e8b4c769eb8775eb11d8a1e0253cd",
+      "fixture_sha256": "e869b4510e266b0214a2a8fed68964847331984cc6385b815dd0ec6ee302805e",
+      "pinned_positive_resources": [
+        16,
+        29
+      ],
+      "pinned_clean_resources": [
+        2
+      ],
+      "snapshot_path": "prod/gcp-dataflow-private-job.tf"
+    },
+    {
+      "upstream_id": "gcp-datafusion-private-instance",
+      "upstream_path": "terraform/gcp/security/gcp-datafusion-private-instance.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-datafusion-private-instance.yaml",
+      "definition_sha256": "8ff7026056a6333c94e5adfd21a69515c39dd1a8e94ecaa9a2eb4e2149905d5e",
+      "fixture_sha256": "16c8dbaf6e6854a662eefae28cd6993e8fd188c0b018a3df69c75713e90a6db2",
+      "pinned_positive_resources": [
+        3
+      ],
+      "pinned_clean_resources": [
+        23
+      ],
+      "snapshot_path": "prod/gcp-datafusion-private-instance.tf"
+    },
+    {
+      "upstream_id": "gcp-datafusion-stack-driver-monitoring",
+      "upstream_path": "terraform/gcp/security/gcp-datafusion-stack-driver-monitoring.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-datafusion-stack-driver-monitoring.yaml",
+      "definition_sha256": "ac6566bd57fd2c4527d78c1c6e4f33b0511b5c1d67f7666542a2f47a16099518",
+      "fixture_sha256": "f5db6a54998c0862f97ded57526dc9b5a701921821e8618aae40e40abcb538d2",
+      "pinned_positive_resources": [
+        24,
+        44
+      ],
+      "pinned_clean_resources": [
+        2
+      ],
+      "snapshot_path": "prod/gcp-datafusion-stack-driver-monitoring.tf"
+    },
+    {
+      "upstream_id": "gcp-dataproc-cluster-public-ip",
+      "upstream_path": "terraform/gcp/security/gcp-dataproc-cluster-public-ip.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-dataproc-cluster-public-ip.yaml",
+      "definition_sha256": "4baef1eed858c625afaf9701eb58e2ce877233ecf9f967eb1299e55817a1b960",
+      "fixture_sha256": "bea2ae8f5e65810144a747b9780061966f71b766c500a791220798a61898d32c",
+      "pinned_positive_resources": [
+        24,
+        46
+      ],
+      "pinned_clean_resources": [
+        2
+      ],
+      "snapshot_path": "prod/gcp-dataproc-cluster-public-ip.tf"
+    },
+    {
+      "upstream_id": "gcp-sub-network-private-google-enabled",
+      "upstream_path": "terraform/gcp/security/gcp-sub-network-private-google-enabled.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-sub-network-private-google-enabled.yaml",
+      "definition_sha256": "25147bd0fdea77505130082d54163a949bacc5c86e0d22c22e268ab5fd5b8491",
+      "fixture_sha256": "9efb8cc79ebeb7658b9941579de97b271f9ce4f3c597eef4151c7f6ad2cda63d",
+      "pinned_positive_resources": [
+        17,
+        25
+      ],
+      "pinned_clean_resources": [
+        2
+      ],
+      "snapshot_path": "prod/gcp-sub-network-private-google-enabled.tf"
+    },
+    {
+      "upstream_id": "gcp-ipv6-private-google-enabled",
+      "upstream_path": "terraform/gcp/best-practice/gcp-ipv6-private-google-enabled.tf",
+      "upstream_definition": "terraform/gcp/best-practice/gcp-ipv6-private-google-enabled.yaml",
+      "definition_sha256": "dc21d1f976021ab861f6b18ef5209332814893777add3714ead94d4df2732cc8",
+      "fixture_sha256": "c4797f60b49d7dcd798989dbb6f437b274945d3c2ab465c5218a17e42b9a4b8e",
+      "pinned_positive_resources": [
+        3,
+        20
+      ],
+      "pinned_clean_resources": [
+        35,
+        51
+      ],
+      "snapshot_path": "prod/gcp-ipv6-private-google-enabled.tf"
+    },
+    {
+      "upstream_id": "gcp-sqlserver-no-public-ip",
+      "upstream_path": "terraform/gcp/security/gcp-sqlserver-no-public-ip.tf",
+      "upstream_definition": "terraform/gcp/security/gcp-sqlserver-no-public-ip.yaml",
+      "definition_sha256": "d3cc4fb5ac42c32a622328a2564d9ad1c57c36bdee0110e048ebd5f8fe077790",
+      "fixture_sha256": "3b990180bd5df5796e64797d7d4efbfeedcf787aebe1285bbce246b1252cba83",
+      "pinned_positive_resources": [
+        3,
+        58
+      ],
+      "pinned_clean_resources": [
+        113,
+        168,
+        204,
+        215
+      ],
+      "snapshot_path": "prod/gcp-sqlserver-no-public-ip.tf"
+    }
+  ],
+  "supplementary_controls": {
+    "prod/controls/cloud-build-workers.tf": [
+      8
+    ],
+    "prod/controls/classic-dataflow-workers.tf": [
+      8
+    ],
+    "prod/controls/data-fusion-private.tf": [
+      7
+    ],
+    "prod/controls/data-fusion-monitoring.tf": [
+      8
+    ],
+    "prod/controls/dataproc-worker-network.tf": [
+      9,
+      17
+    ],
+    "prod/controls/subnet-ipv4-access.tf": [
+      8
+    ],
+    "prod/controls/subnet-ipv6-access.tf": [
+      10
+    ],
+    "prod/controls/cloud-sql-ipv4.tf": [
+      11,
+      24
+    ]
+  },
+  "baseline_native_semantics": {
+    "gcp-build-workers-private": "No native Google worker-pool external-IP check.",
+    "gcp-dataflow-private-job": "The explicit-encryption policy can inspect this resource's KMS key, independently of worker IP mode.",
+    "gcp-datafusion-private-instance": "The scoped GCP logging policy checks enable_stackdriver_logging. It leaves Data Fusion network mode to a separate check.",
+    "gcp-datafusion-stack-driver-monitoring": "The scoped GCP logging policy reads enable_stackdriver_logging only. Logging and monitoring are independent settings.",
+    "gcp-dataproc-cluster-public-ip": "The explicit-encryption policy reads cluster_config.encryption_config.kms_key_name. Dataproc IAM rules inspect public identities on IAM resources.",
+    "gcp-sub-network-private-google-enabled": "The scoped GCP logging policy checks log_config with proxy-subnet applicability. It leaves Private Google Access to a separate setting.",
+    "gcp-ipv6-private-google-enabled": "The scoped GCP logging policy models subnet flow logs, independently of Private Google Access and stack type.",
+    "gcp-sqlserver-no-public-ip": "terraform-gcp-cloud-sql-unrestricted-ipv4 requires a world IPv4 authorized network as well as an available public endpoint. The two raw positives enable a public IP without world CIDRs, so that native detector stays quiet."
+  },
+  "fixture_semantics": [
+    "Cloud Build policy requires a declared no_external_ip=true under worker_config. The provider models omission as computed, and proxy or NAT egress remains external.",
+    "Dataflow classic templates use ip_configuration. Public worker addresses are the documented service default. Worker IP configuration leaves effective routes, firewall rules and flex-template options to separate analysis.",
+    "Data Fusion private_instance and enable_stackdriver_monitoring are independent declarations. A network_config block alone does not make a Data Fusion instance private.",
+    "The Dataproc Google provider schema defaults the nested internal_ip_only field to false and sends it when gce_cluster_config is present. The server defaults to internal-only on newer images when that field is omitted from the API request. Leave the missing whole GCE configuration unresolved in this check.",
+    "Apply subnet checks to eligible workload subnets. The IPv6 raw positive at resource line 3 supplies a boolean to a string enum. Treat that invalid field as unresolved and verify DISABLE_GOOGLE_ACCESS with the supplemental control. Retain both permitted directions and skip IPv4-only subnets for the IPv6 check.",
+    "The Cloud SQL upstream YAML does not constrain database_version. Match a literal ipv4_enabled=true on supported instances, including another engine. Leave implicit endpoint state to a separate default-aware check, preserving the raw omission controls. A configured private network can coexist with a public IPv4.",
+    "The adjacent Vertex rule gcp-vertexai-private-instance pins google_notebooks_instance, whose new creation and support ended in April 2025. An external legacy constraint remains for the pinned resource. Current google_workbench_instance networking is a distinct migration-aware rule candidate."
+  ],
+  "provider_reference": "https://registry.terraform.io/providers/hashicorp/google/7.24.0/docs/resources/",
+  "dataproc_default_references": [
+    "https://github.com/hashicorp/terraform-provider-google/blob/v7.24.0/google/services/dataproc/resource_dataproc_cluster.go#L2341-L2344",
+    "https://docs.cloud.google.com/managed-spark/docs/concepts/configuring-clusters/network"
+  ],
+  "legacy_notebook_reference": "https://docs.cloud.google.com/vertex-ai/docs/workbench/user-managed/migrate-to-instances",
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "a9ef76b2caf5794288a0085f6caa76b6283c54db",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching path and resource",
+      "fixture_commit": "658203cb2fd509329d2e04e8c3dc44cd79194894",
+      "exact_native_hits": {
+        "prod/controls/classic-dataflow-workers.tf": [
+          8
+        ],
+        "prod/controls/cloud-build-workers.tf": [
+          8
+        ],
+        "prod/controls/cloud-sql-ipv4.tf": [
+          11,
+          24
+        ],
+        "prod/controls/data-fusion-monitoring.tf": [
+          8
+        ],
+        "prod/controls/data-fusion-private.tf": [
+          7
+        ],
+        "prod/controls/dataproc-worker-network.tf": [
+          9,
+          17
+        ],
+        "prod/controls/subnet-ipv4-access.tf": [
+          8
+        ],
+        "prod/controls/subnet-ipv6-access.tf": [
+          10
+        ],
+        "prod/gcp-build-workers-private.tf": [
+          9,
+          15
+        ],
+        "prod/gcp-dataflow-private-job.tf": [
+          16,
+          37
+        ],
+        "prod/gcp-datafusion-private-instance.tf": [
+          3
+        ],
+        "prod/gcp-datafusion-stack-driver-monitoring.tf": [
+          24,
+          52
+        ],
+        "prod/gcp-dataproc-cluster-public-ip.tf": [
+          24,
+          55
+        ],
+        "prod/gcp-ipv6-private-google-enabled.tf": [
+          20
+        ],
+        "prod/gcp-sqlserver-no-public-ip.tf": [
+          36,
+          92
+        ],
+        "prod/gcp-sub-network-private-google-enabled.tf": [
+          17,
+          29
+        ]
+      }
+    },
+    {
+      "case": "nonmatching paths",
+      "fixture_commit": "d1bceddf009597c6d42bd6f11cfec22f566bc40b",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "nonmatching resource",
+      "fixture_commit": "6669fc36f85064914af161d2e2466a1ca1069dfa",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "inferred resource type",
+      "fixture_commit": "b9b5560689d3234f407e9e0b0c0f878da367496a",
+      "exact_native_hits": {
+        "prod/controls/classic-dataflow-workers.tf": [
+          8
+        ],
+        "prod/controls/cloud-build-workers.tf": [
+          8
+        ],
+        "prod/controls/cloud-sql-ipv4.tf": [
+          11,
+          24
+        ],
+        "prod/controls/data-fusion-monitoring.tf": [
+          8
+        ],
+        "prod/controls/data-fusion-private.tf": [
+          7
+        ],
+        "prod/controls/dataproc-worker-network.tf": [
+          9,
+          17
+        ],
+        "prod/controls/subnet-ipv4-access.tf": [
+          8
+        ],
+        "prod/controls/subnet-ipv6-access.tf": [
+          10
+        ],
+        "prod/gcp-build-workers-private.tf": [
+          9,
+          15
+        ],
+        "prod/gcp-dataflow-private-job.tf": [
+          16,
+          37
+        ],
+        "prod/gcp-datafusion-private-instance.tf": [
+          3
+        ],
+        "prod/gcp-datafusion-stack-driver-monitoring.tf": [
+          24,
+          52
+        ],
+        "prod/gcp-dataproc-cluster-public-ip.tf": [
+          24,
+          55
+        ],
+        "prod/gcp-ipv6-private-google-enabled.tf": [
+          20
+        ],
+        "prod/gcp-sqlserver-no-public-ip.tf": [
+          36,
+          92
+        ],
+        "prod/gcp-sub-network-private-google-enabled.tf": [
+          17,
+          29
+        ]
+      }
+    }
+  ]
+}

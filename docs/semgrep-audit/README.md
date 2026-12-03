@@ -685,3 +685,36 @@ Strict workspace Clippy and the exact fixture replay passed at detector source
 `0ead52e92d528faa91169000105fbb16621b7835`. The test-built static review
 reported medium design findings and incomplete coverage for Rust call-sequence
 and Python flow cases. The exact-ID replay had complete analysis coverage.
+
+### Google Cloud service configuration
+
+The [service configuration replay](gcp-service-configuration-receipt.json)
+covers eight pinned definitions under `gcpServiceConfiguration`. It checks
+Cloud Build and Dataflow worker addresses, Data Fusion networking and
+monitoring, Dataproc node addresses, subnet Private Google Access, and
+Cloud SQL public IPv4. The IPv6 fixture's boolean value stays quiet because
+the provider expects a string mode. The supplemental fixture verifies
+`DISABLE_GOOGLE_ACCESS` and both allowed enabled modes. The pinned legacy
+Vertex notebook resource has a documented retirement constraint.
+
+### OCaml portability
+
+The [OCaml replay](ocaml-portability-receipt.json) checks four pinned definitions
+with the opt-in `ocaml-portability-policy`. The read and write mode checks
+accept explicitly chosen modes, including the pinned text-mode controls. The
+CRLF check covers direct raw line returns. The temporary-path check requires
+a filesystem path operand. Independent controls cover normalization, shadowed
+names, and scope exclusions.
+
+```yaml
+artifactChecks:
+  ocamlPortability:
+    - paths: ["src/**/*.ml"]
+      checks: [normalizeCrlfInput, explicitInputMode, explicitOutputMode, platformTempDir]
+```
+
+The integrated Google Cloud and OCaml detector source
+`df106b9091773c902410ffef7629f27788957bca` passed 2,145 offline tests
+and strict workspace Clippy. The three live API cases and the pre-existing
+ignored historical Promise test were excluded. The test-built CLI verified
+both exact replays and repeated the thirteen pinned GKE policy definitions.

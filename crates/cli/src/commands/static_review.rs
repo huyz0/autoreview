@@ -518,7 +518,12 @@ fn artifact_findings(
             })
             .cloned()
             .collect::<Vec<_>>();
-        match autoreview_core::analyzers::ocaml::run(root, &ocaml_paths) {
+        let portability = if input.wants("correctness") {
+            checks.ocaml_portability.as_slice()
+        } else {
+            &[]
+        };
+        match autoreview_core::analyzers::ocaml::run_with_config(root, &ocaml_paths, portability) {
             Ok(review) => {
                 findings.extend(
                     review

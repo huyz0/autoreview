@@ -2144,6 +2144,10 @@ python-pyramid-cookie-policy: >-
 python-pyramid-csrf-policy: >-
   Set the required Pyramid view or Configurator CSRF setting to True. Scope
   artifactChecks.pyramidCsrf to code where the repository requires the check.
+ocaml-portability-policy: >-
+  Select OCaml portability requirements for the relevant source paths under
+  artifactChecks.ocamlPortability. Normalize accepted CRLF input, explicitly
+  select a channel's mode, or use the platform temporary directory as required.
 python-django-removed-2-0-api: >-
   Use the replacement API available on the configured Django version.
 python-standard-library-api-requires-version: >-
@@ -2184,6 +2188,11 @@ terraform-azure-app-service-requirements: >-
   Apply the selected repository requirements to the App Service or Function
   App resource. Platform authentication enablement alone does not set an
   anonymous access policy.
+
+terraform-gcp-service-configuration-policy: >-
+  Apply the selected setting to the scoped Google Cloud resources under
+  artifactChecks.terraformPolicies.gcpServiceConfiguration. Verify any
+  provider defaults or deployment-level settings that affect the requirement.
 
 terraform-gcp-gke-operations-policy: >-
   Apply the selected repository requirements to the GKE cluster or node

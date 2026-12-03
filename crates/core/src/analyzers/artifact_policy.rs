@@ -291,6 +291,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::GCP_IAM_POLICY,
         &super::terraform::AWS_SERVICE_REQUIREMENTS,
         &super::terraform::GCP_COMPUTE_REQUIREMENTS,
+        &super::terraform::GCP_SERVICE_CONFIGURATION,
         &super::terraform::AZURE_DEPLOYMENT_REQUIREMENTS,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
