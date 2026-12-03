@@ -2141,6 +2141,16 @@ python-open-text-encoding-required: >-
 python-pyramid-cookie-policy: >-
   Use the required Secure, HttpOnly, and SameSite settings for the scoped
   Pyramid cookie.
+github-actions-workflow-env-secret-policy: >-
+  Move the secret reference to the narrowest job or step that needs it.
+github-actions-reusable-secrets-inherit-policy: >-
+  Pass the required secrets as an explicit mapping, or approve the complete
+  reusable workflow reference in the repository policy.
+github-actions-push-branch-allowlist: >-
+  Declare the branches that should run this workflow on push.
+dependabot-version-update-cooldown: >-
+  Set the version update cooldown and any supported SemVer overrides to
+  values that meet the configured minimum. Security updates are independent.
 python-pyramid-csrf-policy: >-
   Set the required Pyramid view or Configurator CSRF setting to True. Scope
   artifactChecks.pyramidCsrf to code where the repository requires the check.
