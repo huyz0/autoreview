@@ -107,7 +107,7 @@ impl<'a> Tokens<'a> {
                         self.offset += 1;
                     } else if next == quote {
                         if bytes.get(self.offset).is_some_and(|byte| {
-                            !byte.is_ascii_whitespace() && !matches!(*byte, b';' | b'{')
+                            !byte.is_ascii_whitespace() && !matches!(*byte, b';' | b'{' | b')')
                         }) {
                             return None;
                         }

@@ -96,3 +96,39 @@ fn reports_an_inherited_off_mode_even_if_the_child_has_no_header_directive() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].location.range.start_line, 4);
 }
+
+#[test]
+fn reports_only_relative_redirect_rewrites_in_explicit_plain_http_servers() {
+    let path = "nginx.conf";
+    let source = r#"http {
+  server {
+    listen 80;
+    location / {
+      if ($http_accept ~ "yaml") {
+        rewrite ^/(.*)$ /c/$1 redirect;
+      }
+      if ($http_accept ~ "json") {
+        rewrite ^/(.*)$ /c/$1 permanent;
+      }
+      rewrite ^/(.*)$ https://$host/c/$1 redirect;
+      rewrite ^/(.*)$ /c/$1 last;
+    }
+  }
+  server {
+    listen 443 ssl;
+    location / { rewrite ^/(.*)$ /c/$1 redirect; }
+  }
+  server {
+    listen 80 ssl;
+    location / { rewrite ^/(.*)$ /c/$1 redirect; }
+  }
+}
+"#;
+    let repo = init_repo(&[(path, source)]);
+    let findings: Vec<_> = nginx::run(repo.path(), &[path.into()])
+        .into_iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("nginx-http-relative-redirect"))
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(findings, [6, 9]);
+}

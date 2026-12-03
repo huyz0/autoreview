@@ -24,6 +24,14 @@ const LOST_HEADERS: Rule = Rule {
     ..LEGACY_TLS
 };
 
+const HTTP_RELATIVE_REDIRECT: Rule = Rule {
+    id: "nginx-http-relative-redirect",
+    subcategory: "web.redirect",
+    title: "nginx relative redirect does not enforce HTTPS",
+    reference: "https://nginx.org/en/docs/http/ngx_http_rewrite_module.html#rewrite",
+    ..LEGACY_TLS
+};
+
 pub(super) const RULES: [&Rule; 2] = [&LEGACY_TLS, &LOST_HEADERS];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -47,7 +55,10 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
 }
 
 fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
-    if !source.contains("ssl_protocols") && !source.contains("add_header") {
+    if !source.contains("ssl_protocols")
+        && !source.contains("add_header")
+        && !source.contains("rewrite")
+    {
         return Vec::new();
     }
     let Some(blocks) = parser::parse(source) else {
@@ -55,7 +66,7 @@ fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
     };
     let mut findings = Vec::new();
     let mut inherited = Vec::new();
-    for block in &blocks {
+    for (index, block) in blocks.iter().enumerate() {
         let previous: Option<&HeaderState> = block.parent.and_then(|index| inherited.get(index));
         inherited.push(header_state(path, source, block, previous, &mut findings));
         if matches!(block.name, "http" | "stream" | "mail" | "server") {
@@ -75,8 +86,67 @@ fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
                 }
             }
         }
+        if block_is_http_server_on_port_80(&blocks, index) {
+            for directive in &block.directives {
+                if is_relative_redirect_rewrite(directive) {
+                    findings.push(HTTP_RELATIVE_REDIRECT.finding(
+                        path,
+                        source_lines(source, &directive.span),
+                        "relative rewrite redirect in an HTTP server",
+                        "This rewrite can redirect requests served over HTTP to another relative URL without upgrading the connection to HTTPS. Use an explicit HTTPS target or handle HTTP-to-HTTPS redirection at the server boundary.".into(),
+                    ));
+                }
+            }
+        }
     }
     findings
+}
+
+fn block_is_http_server_on_port_80(blocks: &[parser::Block<'_>], index: usize) -> bool {
+    let mut current = Some(index);
+    let mut in_http = false;
+    let mut listens_on_plain_http = false;
+    while let Some(block_index) = current {
+        let block = &blocks[block_index];
+        match block.name {
+            "http" | "location" => in_http = true,
+            "server" => {
+                listens_on_plain_http = block.directives.iter().any(|directive| {
+                    directive.name == "listen" && listen_is_plain_http(&directive.arguments)
+                });
+            }
+            _ => {}
+        }
+        current = block.parent;
+    }
+    in_http && listens_on_plain_http
+}
+
+fn listen_is_plain_http(arguments: &[&str]) -> bool {
+    let Some(address) = arguments.first() else {
+        return false;
+    };
+    let port_is_80 = *address == "80"
+        || address
+            .rsplit_once(':')
+            .is_some_and(|(_, port)| port == "80");
+    port_is_80
+        && !arguments
+            .iter()
+            .any(|option| matches!(*option, "ssl" | "quic"))
+}
+
+fn is_relative_redirect_rewrite(directive: &parser::Directive<'_>) -> bool {
+    if directive.name != "rewrite" || directive.arguments.len() < 3 {
+        return false;
+    }
+    let target = directive.arguments[1];
+    let flags = &directive.arguments[2..];
+    target.starts_with('/')
+        && !target.starts_with("//")
+        && flags
+            .iter()
+            .any(|flag| matches!(*flag, "redirect" | "permanent"))
 }
 
 #[derive(Clone, Copy)]
