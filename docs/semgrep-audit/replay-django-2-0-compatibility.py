@@ -170,10 +170,10 @@ def main():
         "upstream_path": UPSTREAM,
         "fixture_notes": [
             "The pinned source is replayed without editing its bytes.",
-            "Pinned disconnect and aggregate calls use invalid member import paths. "
-            "The supplemental cases use Django's real Signal and Operations imports.",
-            "Pinned redirect and assignment-tag calls lack a proven Django receiver. "
-            "The supplemental cases use an imported Django TestCase and libraries.",
+            ("Pinned disconnect and aggregate calls use invalid member import paths. "
+             "The supplemental cases use Django's real Signal and Operations imports."),
+            ("Pinned redirect and assignment-tag calls lack a proven Django receiver. "
+             "The supplemental cases use an imported Django TestCase and libraries."),
             "A bound django.VERSION check for pre-2.0 protects a legacy import and call.",
         ],
         "cases": cases,

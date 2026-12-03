@@ -611,3 +611,15 @@ artifactChecks:
         - module: "./useSelect"
           name: useSelect
 ```
+
+### Django 2.0 migration
+
+The [Django 2.0 replay](django-2-0-compatibility-receipt.json) covers
+five pinned definitions for removed imports and methods. The original
+fixture supplies eight exact import hits. Four definitions use bound
+supplemental cases for real Django receivers. Overrides, recognized legacy
+guards, and supported replacements stay quiet.
+
+Set `artifactChecks.djangoMinimumVersion: '2.0'` in
+`.autoreview/config.yaml` to check source against the supported version.
+The API replacements follow the [Django release notes](https://docs.djangoproject.com/en/2.0/releases/2.0/#features-removed-in-2-0).

@@ -1,0 +1,54 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "cba4d760eea31252aa2eb81d227c12f5ff1cf653",
+  "cli_sha256": "0c6ec23a8ab4ed60e98c8dedd68d7a419981d7e1fc94223ce4a7f06af2c0d36f",
+  "rule_id": "python-django-removed-2-0-api",
+  "upstream_path": "python/django/compatibility/django-2_0-compat.py",
+  "fixture_notes": [
+    "The pinned source is replayed without editing its bytes.",
+    "Pinned disconnect and aggregate calls use invalid member import paths. The supplemental cases use Django's real Signal and Operations imports.",
+    "Pinned redirect and assignment-tag calls lack a proven Django receiver. The supplemental cases use an imported Django TestCase and libraries.",
+    "A bound django.VERSION check for pre-2.0 protects a legacy import and call."
+  ],
+  "cases": [
+    {
+      "django_minimum_version": null,
+      "fixture_commit": "1b2c940e950807457956ef06616d68d77166363c",
+      "exact_native_hits": {}
+    },
+    {
+      "django_minimum_version": "1.11",
+      "fixture_commit": "fe446214a9e1ae0eba3e09ea68bae9f3377ef02a",
+      "exact_native_hits": {}
+    },
+    {
+      "django_minimum_version": "2.0",
+      "fixture_commit": "89e6bf51a74e5b4b24e175c5b33a638123773949",
+      "exact_native_hits": {
+        "bound_database_operations.py": [
+          7
+        ],
+        "bound_redirect_test.py": [
+          6
+        ],
+        "bound_signal.py": [
+          7
+        ],
+        "bound_template_library.py": [
+          6,
+          11
+        ],
+        "pinned_compatibility.py": [
+          15,
+          18,
+          21,
+          24,
+          27,
+          30,
+          33,
+          36
+        ]
+      }
+    }
+  ]
+}
