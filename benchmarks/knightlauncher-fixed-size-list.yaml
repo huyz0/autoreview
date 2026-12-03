@@ -1,0 +1,16 @@
+cases:
+  - name: KnightLauncher removes an argument from a fixed-size list
+    rule: {tool: autoreview-frameworks, id: java-structural-mutation-of-arrays-as-list}
+    evidence:
+      kind: historical
+      source: https://github.com/lucasluqui/KnightLauncher/commit/2555749bf28204f75f1a977e06a1e4e74461f078
+      license: GPL-3.0
+      rationale: The previous implementation removed an element from an Arrays.asList view. The fix copies the view first.
+    before:
+      commit: ff6c63797e21dc8ee0b68cc678006336d15c3275
+      path: src/main/java/com/lucasluqui/launcher/setting/SettingsManager.java
+      lines: [359]
+    after:
+      commit: 2555749bf28204f75f1a977e06a1e4e74461f078
+      path: src/main/java/com/lucasluqui/launcher/setting/SettingsManager.java
+      lines: []

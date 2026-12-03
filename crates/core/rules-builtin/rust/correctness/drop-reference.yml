@@ -1,0 +1,22 @@
+id: rust-drop-reference
+language: Rust
+category: correctness
+severity: warning
+message: Dropping this explicit reference leaves the owned value alive. Drop the owner when its lifetime must end here.
+metadata:
+  references:
+    - https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#dropping-references
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        regex: '^(::)?(std|core)::mem::drop$'
+    - has:
+        field: arguments
+        has:
+          kind: reference_expression
+note: >-
+  If a guard must release a lock before another acquisition, pass the guard itself
+  to drop or give it a smaller scope. The call Rust's compiler warns about can
+  still be flagged in a static diff review without building the project.

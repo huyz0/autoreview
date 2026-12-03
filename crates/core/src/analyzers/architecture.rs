@@ -254,6 +254,7 @@ pub fn run_architecture_check(
         return findings;
     }
 
+    let web_imports = super::archgraph_check::web::resolved_imports(repo_root, changed_files);
     for file in changed_files {
         let Some(language) = language_for_file(file) else {
             continue;
@@ -278,11 +279,35 @@ pub fn run_architecture_check(
             layers: &config.layers,
             targets: &targets,
         };
-        findings.extend(policy.direct_findings(
-            file,
-            language,
-            extract_imports(&content, language),
-        ));
+        let resolved: Vec<_> = web_imports.get(file).into_iter().flatten()
+            .filter_map(|edge| {
+                let target = layer_for_path(&edge.target, policy.layers)?;
+                let message = format!(
+                    "{layer} imports `{}`, which resolves to `{}` in the {target} layer. Architecture policy forbids this dependency.",
+                    edge.specifier, edge.target
+                );
+                policy.targets.contains(&target).then(|| {
+                    architecture_finding(
+                        "layer-violation",
+                        Severity::High,
+                        format!("Layer violation: {layer} -> {target}"),
+                        message,
+                        import_location(file, edge.lines.clone(), edge.specifier.clone()),
+                    )
+                })
+            })
+            .collect();
+        let imports = extract_imports(&content, language)
+            .into_iter()
+            .filter(|(line, specifier)| {
+                !resolved.iter().any(|finding| {
+                    finding.location.range.start_line == *line
+                        && finding.location.snippet == *specifier
+                })
+            })
+            .collect();
+        findings.extend(policy.direct_findings(file, language, imports));
+        findings.extend(resolved);
         let package = graph_package(
             repo_root,
             file,

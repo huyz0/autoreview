@@ -43,7 +43,9 @@ pub use analyzers::dataflow_check::{
     run_dataflow_check, run_dataflow_check_for_snapshot, run_dataflow_check_with_coverage,
     DataflowReviewResult,
 };
-pub use analyzers::duplication::{run_cross_file_duplication_check, run_duplication_check};
+pub use analyzers::duplication::{
+    run_cross_file_duplication_check, run_duplication_check, run_normalized_duplication_check,
+};
 pub use analyzers::framework_checks::{
     run_express_route_policy, run_framework_checks, run_go_tls_minimum_policy,
     run_nullability_regressions, run_outbox_policy,

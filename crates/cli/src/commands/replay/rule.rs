@@ -86,7 +86,15 @@ impl Tool {
                     autoreview_core::run_dataflow_check_with_coverage(source, source, paths, packs);
                 completed_findings(result.findings, result.coverage, rules, packs)?
             }
-            Self::AutoreviewDuplication => autoreview_core::run_duplication_check(source, paths),
+            Self::AutoreviewDuplication => {
+                let mut findings = autoreview_core::run_duplication_check(source, paths);
+                if rules.contains("duplicate-code-block-normalized") {
+                    findings.extend(autoreview_core::run_normalized_duplication_check(
+                        source, paths,
+                    ));
+                }
+                findings
+            }
             Self::AutoreviewFrameworks => {
                 let config = if rules.contains("java-servlet-session-cookie-missing-http-only")
                     || rules.contains("java-servlet-session-cookie-missing-secure")
@@ -294,7 +302,10 @@ impl Rule {
                             | "loopvar-address-pre-1.22"
                     )
             }
-            Tool::AutoreviewDuplication => self.id == "duplicate-code-block",
+            Tool::AutoreviewDuplication => matches!(
+                self.id.as_str(),
+                "duplicate-code-block" | "duplicate-code-block-normalized"
+            ),
             Tool::AutoreviewFrameworks => kind == Some("framework"),
             Tool::AutoreviewMybatis => self.id == "mybatis-record-constructor-argument-unnamed",
             Tool::AutoreviewNpmPackage => self.id == "npm-package-missing-entry-dependency",

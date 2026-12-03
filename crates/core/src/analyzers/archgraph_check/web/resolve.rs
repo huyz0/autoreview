@@ -34,23 +34,12 @@ pub(super) fn local_source(root: &Path, path: &Path) -> Option<String> {
     Some(relative.to_str()?.replace('\\', "/"))
 }
 
-pub(super) fn resolve(root: &Path, importer: &Path, specifier: &str) -> Option<String> {
-    if !(specifier.starts_with("./") || specifier.starts_with("../"))
-        || specifier.contains(['\\', '?', '#', '%', ':'])
-    {
-        return None;
-    }
-    let base = normalize(&importer.parent()?.join(specifier))?;
-    let importer_ext = importer.extension()?.to_str()?;
-    let absolute = root.join(&base);
+pub(super) fn resolve_base(root: &Path, base: &Path, importer_ext: &str) -> Option<String> {
+    let absolute = root.join(base);
     if base.extension().is_none() && absolute.is_file() {
         return None;
     }
-    for candidate in candidates(
-        &base,
-        importer_ext,
-        !absolute.join("package.json").is_file(),
-    ) {
+    for candidate in candidates(base, importer_ext, !absolute.join("package.json").is_file()) {
         let path = root.join(candidate);
         if path.is_file() {
             return local_source(root, &path);
@@ -59,7 +48,7 @@ pub(super) fn resolve(root: &Path, importer: &Path, specifier: &str) -> Option<S
     None
 }
 
-fn normalize(path: &Path) -> Option<PathBuf> {
+pub(super) fn normalize(path: &Path) -> Option<PathBuf> {
     let mut result = PathBuf::new();
     for part in path.components() {
         match part {

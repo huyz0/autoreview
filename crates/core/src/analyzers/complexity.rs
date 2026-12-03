@@ -1,6 +1,7 @@
-//! Threshold checks use syntax-tree ranges for Java and Rust and line-based metrics elsewhere.
+//! Threshold checks use syntax-tree ranges for Java, Kotlin and Rust.
 
 mod java;
+mod kotlin;
 mod lexical;
 mod limits;
 mod rust;
@@ -71,11 +72,7 @@ enum SpanKind {
     Class {
         member_count: usize,
     },
-    /// Go/Java `switch` only (deliberately not Kotlin's `when`: its arms use
-    /// a bare `->` with no keyword prefix, which is indistinguishable from a
-    /// lambda expression by this line-scan — counting them would be a
-    /// meaningfully higher false-positive risk than the keyword-anchored
-    /// `case`/`default` lines Go/Java use).
+    /// Go switches in the line-based analyzer.
     Switch {
         case_count: usize,
     },
@@ -280,6 +277,11 @@ pub fn detect_complexity_in_file_with_thresholds(
     };
     if language == ComplexityLanguage::JavaOrKotlin && path.ends_with(".java") {
         return java::findings(path, content, thresholds, &make_finding);
+    }
+    if language == ComplexityLanguage::JavaOrKotlin
+        && (path.ends_with(".kt") || path.ends_with(".kts"))
+    {
+        return kotlin::findings(path, content, thresholds, &make_finding);
     }
     if language == ComplexityLanguage::Rust {
         return rust::findings(path, content, thresholds, &make_finding);
@@ -897,22 +899,41 @@ mod tests {
     }
 
     #[test]
-    fn does_not_flag_kotlin_when_expressions_as_a_switch() {
-        // Deliberate scope decision: Kotlin's `when` arms use a bare `->`
-        // with no keyword, indistinguishable from a lambda by this line
-        // scan — see the SpanKind::Switch doc comment.
-        let mut content = String::from("fun doIt(x: Int) {\n    when (x) {\n");
-        for i in 0..10 {
-            content.push_str(&format!("        {i} -> println({i})\n"));
-        }
-        content.push_str("    }\n}\n");
-        let findings =
-            detect_complexity_in_file("Big.kt", &content, ComplexityLanguage::JavaOrKotlin);
+    fn counts_kotlin_when_arms_but_not_else_or_lambdas() {
+        let content = r#"fun classify(x: Int) = when (x) {
+    1 -> listOf(x).map { value -> value + 1 }
+    2 -> listOf(x)
+    else -> emptyList()
+}
+"#;
+        let mut thresholds = ComplexityThresholds {
+            large_switch: 2,
+            cyclomatic_complexity: 2,
+            ..ComplexityThresholds::default()
+        };
+        let analyze = |thresholds: &ComplexityThresholds| {
+            detect_complexity_in_file_with_thresholds(
+                "Example.kt",
+                content,
+                ComplexityLanguage::JavaOrKotlin,
+                thresholds,
+                &HashMap::new(),
+            )
+        };
+        let findings = analyze(&thresholds);
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("cyclomatic-complexity")
+        );
+        thresholds.large_switch = 1;
+        let findings = analyze(&thresholds);
         assert!(
-            !findings
-                .iter()
-                .any(|f| f.source.rule_id.as_deref() == Some("large-switch")),
-            "got: {findings:#?}"
+            findings.iter().any(|finding| {
+                finding.source.rule_id.as_deref() == Some("large-switch")
+                    && finding.title.contains("2 non-else arms")
+            }),
+            "{findings:#?}"
         );
     }
 

@@ -8,6 +8,8 @@
 //! cross-file/whole-repo matching, which would need hashing the entire
 //! codebase on every review rather than just the diff.
 
+mod normalized;
+
 use autoreview_schema::{
     AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
@@ -193,6 +195,25 @@ pub fn run_cross_file_duplication_check(
         })
         .collect();
     detect_cross_file_duplication(&files)
+}
+
+/// Advisory AST-based clone detection within and across changed source files.
+pub fn run_normalized_duplication_check(
+    root: &std::path::Path,
+    paths: &[String],
+) -> Vec<AgentFinding> {
+    let mut paths: Vec<_> = paths.iter().collect();
+    paths.sort_unstable();
+    paths.dedup();
+    let files: Vec<_> = paths
+        .into_iter()
+        .filter_map(|path| {
+            std::fs::read_to_string(root.join(path))
+                .ok()
+                .map(|source| (path.clone(), source))
+        })
+        .collect();
+    normalized::find(&files)
 }
 
 #[cfg(test)]
