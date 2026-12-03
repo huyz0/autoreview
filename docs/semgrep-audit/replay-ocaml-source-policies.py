@@ -13,6 +13,7 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 SECURITY = "ocaml-standard-library-input-security-policy"
 EQUALITY = "ocaml-structural-equality-required"
 PINNED = {
+    "best-practice/exception": {"bad-reraise": [5, 13, 25]},
     "security/digest": {"ocamllint-digest": [2]},
     "security/marshal": {"ocamllint-marshal": [2]},
     "security/filenameconcat": {"ocamllint-filenameconcat": [2]},
@@ -20,12 +21,12 @@ PINNED = {
     "correctness/physical-vs-structural": {"physical-not-equal": [3], "physical-equal": [9]},
 }
 CHECKS = {
-    "strongDigests": {"pinned/security/digest.ml": [2], "controls/security.ml": [1]},
-    "noMarshalInput": {"pinned/security/marshal.ml": [2], "controls/security.ml": [2]},
-    "containedPathSuffixes": {"pinned/security/filenameconcat.ml": [2]},
-    "literalShellCommands": {"pinned/security/exec.ml": [10, 12], "controls/security.ml": [3]},
+    "strongDigests": {"pinned/security/fixture_digest.ml": [2], "controls/security.ml": [1]},
+    "noMarshalInput": {"pinned/security/fixture_marshal.ml": [2], "controls/security.ml": [2]},
+    "containedPathSuffixes": {"pinned/security/fixture_filenameconcat.ml": [2]},
+    "literalShellCommands": {"pinned/security/fixture_exec.ml": [10, 12], "controls/security.ml": [3]},
 }
-PHYSICAL = {"pinned/correctness/physical-vs-structural.ml": [3, 9]}
+PHYSICAL = {"pinned/correctness/fixture_physical_vs_structural.ml": [3, 9]}
 CONTROLS = {
     "controls/security.ml": """let hash source = Stdlib.Digest.bytes source
 let decode data = Stdlib.Marshal.from_bytes data 0
@@ -79,9 +80,12 @@ def stage(repo, upstream):
             marker = re.compile(rf"\(\* ruleid:{re.escape(rule)} \*\)")
             observed = [i + 2 for i, line in enumerate(source) if marker.search(line)]
             assert expected == observed, (fixture, rule, expected, observed)
-        write(repo, f"pinned/{path}.ml", raw)
+        # The staged module name must not shadow an OCaml standard module named in the fixture.
+        category, fixture_name = path.split("/")
+        staged = f"pinned/{category}/fixture_{fixture_name.replace('-', '_')}.ml"
+        write(repo, staged, raw)
         evidence.append({
-            "upstream_path": f"ocaml/lang/{path}.yaml", "pinned_fixture": fixture,
+            "upstream_path": f"ocaml/lang/{path}.yaml", "pinned_fixture": fixture, "staged": staged,
             "pinned_positive_lines": markers, "sha256": sha256(raw).hexdigest(),
         })
     for name, source in CONTROLS.items():
