@@ -136,6 +136,10 @@ packs:
 Each case labels one rule in one complete file before and after a fix.
 Use `tool: autoreview-frameworks` for the Go cancellation and Java framework rules.
 Use `tool: autoreview-archgraph` for package and web module import cycles.
+Use `tool: autoreview-dockerfile`, `tool: autoreview-kubernetes`, or
+`tool: autoreview-terraform` for the corresponding artifact checks. Each
+snapshot uses its own committed `.autoreview/config.yaml`, so the suite
+can change policy activation while keeping the artifact identical.
 Use `tool: autoreview-rust` for the scoped Rust analyzer and `tool: ast-grep`
 for Rust rules written as YAML patterns.
 List the start line of every expected finding in that file. `lines: []`

@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::ensure;
+use autoreview_core::analyzers::{dockerfile, kubernetes, terraform};
 use autoreview_schema::AgentFinding;
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +15,9 @@ pub(in crate::commands) enum Tool {
     AutoreviewComplexity,
     AutoreviewDataflow,
     AutoreviewDuplication,
+    AutoreviewDockerfile,
     AutoreviewFrameworks,
+    AutoreviewKubernetes,
     AutoreviewMybatis,
     AutoreviewNpmPackage,
     AutoreviewRust,
@@ -107,9 +110,19 @@ impl Tool {
                 completed_findings(result.findings, result.coverage, rules, packs)?
             }
             Self::AutoreviewRust => autoreview_core::run_rust_review(source, paths),
+            Self::AutoreviewDockerfile => {
+                let config = snapshot_config(source)?;
+                let result = dockerfile::run_with_config(source, paths, &config.artifact_checks)?;
+                completed_findings(result.findings, result.coverage, rules, packs)?
+            }
+            Self::AutoreviewKubernetes => {
+                let config = snapshot_config(source)?;
+                let result = kubernetes::run_with_config(source, paths, &config.artifact_checks)?;
+                completed_findings(result.findings, result.coverage, rules, packs)?
+            }
             Self::AutoreviewTerraform => {
                 let config = snapshot_config(source)?;
-                let result = autoreview_core::analyzers::terraform::run_with_config(
+                let result = terraform::run_with_config(
                     source,
                     paths,
                     |_| true,
@@ -172,12 +185,13 @@ pub(super) fn validated_source(
             "'{}' must be mapper XML",
             name
         );
-    } else if tool == Tool::AutoreviewTerraform {
-        ensure!(
-            autoreview_core::analyzers::terraform::supports_path(name),
-            "'{}' must be a Terraform source file",
-            name
-        );
+    } else if matches!(tool, Tool::AutoreviewDockerfile | Tool::AutoreviewKubernetes | Tool::AutoreviewTerraform) {
+        let supported = match tool {
+            Tool::AutoreviewDockerfile => dockerfile::supports_path(name),
+            Tool::AutoreviewKubernetes => kubernetes::supports_path(name),
+            _ => terraform::supports_path(name),
+        };
+        ensure!(supported, "'{}' is unsupported for replay with {tool:?}", name);
     } else if tool != Tool::AutoreviewDuplication {
         ensure!(
             autoreview_core::parses_cleanly(path, &source) == Some(true),
@@ -277,7 +291,9 @@ impl Rule {
             Tool::AutoreviewMybatis => self.id == "mybatis-record-constructor-argument-unnamed",
             Tool::AutoreviewNpmPackage => self.id == "npm-package-missing-entry-dependency",
             Tool::AutoreviewRust => autoreview_core::rust_review_rule(&self.id).is_some(),
-            Tool::AutoreviewTerraform => autoreview_core::analyzers::terraform::supports_rule(&self.id),
+            Tool::AutoreviewDockerfile => dockerfile::supports_rule(&self.id),
+            Tool::AutoreviewKubernetes => kubernetes::supports_rule(&self.id),
+            Tool::AutoreviewTerraform => terraform::supports_rule(&self.id),
         };
         ensure!(
             supported,
@@ -359,6 +375,45 @@ class CookieIssuer {
             "artifactChecks:\n  terraformPolicies:\n    awsRdsMultiAz: ['[']\n",
         ).unwrap();
         assert!(hits().unwrap_err().downcast_ref::<IncompleteAnalysis>().is_some());
+    }
+
+    #[test]
+    fn artifact_replay_activates_dockerfile_and_kubernetes_rules_from_snapshot_config() {
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path();
+        let settings = root.join(".autoreview");
+        std::fs::create_dir(&settings).unwrap();
+        let config = settings.join("config.yaml");
+        let cases = [
+            (
+                Tool::AutoreviewDockerfile,
+                "dockerfile-package-upgrade-policy",
+                "Dockerfile",
+                "FROM alpine:3.21\nRUN apk upgrade\n",
+                "  dockerfilePackageUpgrades: [{paths: [Dockerfile]}]\n",
+            ),
+            (
+                Tool::AutoreviewKubernetes,
+                "kubernetes-run-as-non-root-policy",
+                "pod.yaml",
+                "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - name: app\n    image: example/app:1\n",
+                "  kubernetesRunAsNonRoot: [pod.yaml]\n",
+            ),
+        ];
+        for (tool, id, path, source, setting) in cases {
+            std::fs::write(root.join(path), source).unwrap();
+            let rule = Rule { tool, id: id.into() };
+            rule.check_replay_support(&[]).unwrap();
+            validated_source(root, path, "fixture", tool).unwrap();
+            let scan = || {
+                tool.scan(root, &[path.into()], &BTreeSet::from([id.into()]))
+                    .unwrap().into_iter().filter(|finding| rule.matches(finding)).count()
+            };
+            std::fs::write(&config, "{}").unwrap();
+            assert_eq!(scan(), 0, "{id}");
+            std::fs::write(&config, format!("artifactChecks:\n{setting}")).unwrap();
+            assert_eq!(scan(), 1, "{id}");
+        }
     }
 
     #[test]
