@@ -2138,6 +2138,8 @@ python-open-text-encoding-required: >-
   Pass the encoding required by the file format, such as encoding="utf-8".
   Use encoding="locale" when a platform-dependent encoding is intentional.
 
+python-django-removed-2-0-api: >-
+  Use the replacement API available on the configured Django version.
 python-standard-library-api-requires-version: >-
   Set artifactChecks.pythonMinimumVersion to the oldest supported Python
   major and minor version. Use a compatible API or guard the newer feature

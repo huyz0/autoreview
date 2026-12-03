@@ -48,6 +48,8 @@ pub struct ArtifactChecksConfig {
     pub python_explicit_text_encoding: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub python_minimum_version: Option<PythonMinimumVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub django_minimum_version: Option<DjangoMinimumVersion>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub python_base_method_conflicts: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -308,17 +310,8 @@ impl TryFrom<String> for PythonMinimumVersion {
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let message = "Python minimum version must be a quoted major.minor version, such as '3.7'";
-        let (major, minor) = value.split_once('.').ok_or(message)?;
-        if [major, minor]
-            .iter()
-            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
-        {
-            return Err(message);
-        }
-        Ok(Self(
-            major.parse().map_err(|_| message)?,
-            minor.parse().map_err(|_| message)?,
-        ))
+        let (major, minor) = parse_major_minor(&value).ok_or(message)?;
+        Ok(Self(major, minor))
     }
 }
 
@@ -326,6 +319,37 @@ impl From<PythonMinimumVersion> for String {
     fn from(PythonMinimumVersion(major, minor): PythonMinimumVersion) -> Self {
         format!("{major}.{minor}")
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct DjangoMinimumVersion(pub u16, pub u16);
+
+impl TryFrom<String> for DjangoMinimumVersion {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let (major, minor) = parse_major_minor(&value)
+            .ok_or("Django minimum version must be a quoted major.minor version, such as '2.0'")?;
+        Ok(Self(major, minor))
+    }
+}
+
+impl From<DjangoMinimumVersion> for String {
+    fn from(DjangoMinimumVersion(major, minor): DjangoMinimumVersion) -> Self {
+        format!("{major}.{minor}")
+    }
+}
+
+fn parse_major_minor(value: &str) -> Option<(u16, u16)> {
+    let (major, minor) = value.split_once('.')?;
+    if [major, minor]
+        .iter()
+        .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return None;
+    }
+    Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

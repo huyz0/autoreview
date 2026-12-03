@@ -15,6 +15,7 @@ mod dask;
 mod database;
 mod defaults;
 mod django;
+mod django_compatibility;
 mod django_mark_safe;
 mod django_fields;
 mod django_foreign_key;
@@ -577,6 +578,7 @@ pub(super) const RULES: &[&Rule] = &[
     &files::WRITE_READ_ONLY,
     &files::EXPLICIT_TEXT_ENCODING,
     &compatibility::RULE,
+    &django_compatibility::RULE,
     &files::REOPEN_BEFORE_CLOSE,
     &files::OPEN_AT_FUNCTION_EXIT,
     &socket_close::RULE,
@@ -765,6 +767,9 @@ fn inspect_with_config(
         compatibility::inspect(&file, root, minimum, &mut findings);
     }
     if executable {
+        if config.django_minimum_version.is_some_and(|target| target >= django_compatibility::MINIMUM) {
+            django_compatibility::inspect(&file, root, &mut findings);
+        }
         django_urls::inspect(&file, root, &mut findings);
         findings.extend(django_settings::inspect_templates(&file, root));
         if inspect_flask {
