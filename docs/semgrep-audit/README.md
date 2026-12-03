@@ -119,3 +119,21 @@ unrelated static analysis coverage limits did not affect the Gitleaks scan.
 AutoReview CLI, the pinned checkout, a Gitleaks 8.30.1 executable with the
 release's `default.toml` beside it, and a scratch output directory. All
 credential scanning was local. No validity checks contacted providers.
+
+## Fifth checkpoint
+
+Detector source verified at `3fa2ccca64d5e9bb27b06b3e86eeb0a5efd47d7c`.
+The Dockerfile credential classifier now recognizes all eight pinned positives,
+including the two previously missed key names. The shared successful-layer
+cache analysis now recognizes explicit Zypper metadata refresh and repository-wide
+cleanup. The ordinary pinned install-only file stayed quiet because package
+retention and implicit refresh depend on repository configuration. The replay
+records a focused metadata positive and clean controls for cleanup and mounts.
+[Zypper clean reference](https://manpages.opensuse.org/Tumbleweed/zypper/zypper.8.en.html#clean)
+
+Full offline workspace conformance passed with 2,110 tests and the same
+exclusions. The combined CLI SHA-256 was
+`7f3e6d6fd7e8e407ac3ee92d4c1e2f943f4297ca4f7aeb6816546ddea17ea0ce`.
+Exact static replay covered both Dockerfile IDs and the previous PHP output
+rule. The ledger adds 194 decisions across Go language rules, AWS Terraform,
+GitHub Actions, Docker Compose, OpenAPI, Argo, and GitLab.
