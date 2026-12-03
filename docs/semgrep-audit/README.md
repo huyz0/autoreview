@@ -1001,3 +1001,15 @@ origins are resolved at declaration time. A separately rebound name does
 not alter an already-captured default. Unknown calls and closures with
 locally captured state stay quiet. The replay also records the existing
 initializer rule and its remaining limits for alias returns.
+
+### Go constant values and build targets
+
+The [exact replay](go-stdlib-receipt.json) verifies three mapped
+definitions through decoded Go literals, package string constants, local
+bindings, and explicit architecture or runtime constraints. A numeric
+conversion outside int32 stays quiet on a known 32-bit-only target when
+Atoi rejects the input. The [controls-only replay](go-stdlib-controls-receipt.json)
+preserves 11 exact findings and permits host Go linting without the raw
+fixture's unresolved imports. It records the separate typed Go analysis
+limitation. The file permissions, channel ownership, and detached task
+fixtures document three remaining coverage gaps.
