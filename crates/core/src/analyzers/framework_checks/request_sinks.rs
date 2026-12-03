@@ -8,6 +8,7 @@ mod libxml;
 mod loading;
 mod node_filesystem;
 mod node_vm;
+mod notevil;
 mod redirects;
 mod third_party_vm;
 
@@ -65,6 +66,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &RENDER,
         &redirects::RULE,
         &loading::RULE,
+        &notevil::RULE,
         &third_party_vm::SANDBOX,
         &third_party_vm::VM2,
         &redirects::nestjs::RULE,
@@ -85,6 +87,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     let express = source.contains("express");
+    let notevil_audit = source.contains("notevil");
     let nest_redirect = source.contains("@nestjs/common") && source.contains("Redirect");
     let xml = libxml::has_package_hint(source);
     let vm_xml = xml && libxml::vm_hint(source);
@@ -94,7 +97,14 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     let lambda_eval = lambda && evaluation::has_hint(source, Environment::Node);
     let automation = browser_automation::has_hint(source);
     let lambda_automation = lambda && automation;
-    if !(express || nest_redirect || vm_xml || lambda_vm || lambda_eval || lambda_automation) {
+    if !(express
+        || nest_redirect
+        || notevil_audit
+        || vm_xml
+        || lambda_vm
+        || lambda_eval
+        || lambda_automation)
+    {
         return Vec::new();
     }
     let render = source.contains("render");
@@ -119,6 +129,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         third_party_vm: third_party_vm::has_hint(source),
     };
     if !(nest_redirect
+        || notevil_audit
         || vm_xml
         || lambda_vm
         || lambda_eval
@@ -140,6 +151,9 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     };
     if nest_redirect {
         findings.extend(redirects::nestjs::inspect(&review, root));
+    }
+    if notevil_audit {
+        findings.extend(notevil::inspect(&review, root));
     }
     if lambda_vm || lambda_eval || lambda_automation {
         findings.extend(lambda::inspect(

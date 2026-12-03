@@ -660,6 +660,9 @@ typescript-json-cast-without-validation: >-
 express-request-to-module-loading: >-
   Map request parameters to a small set of approved modules. Use fixed imports
   for the entries and reject unknown keys before loading anything.
+javascript-notevil-nonliteral-program: >-
+  Replace dynamic evaluation with explicit operations or select from fixed
+  programs. Keep data values separate from the program text.
 express-request-to-sandbox-program: >-
   Select a fixed program in application code and keep request values separate
   from program text.

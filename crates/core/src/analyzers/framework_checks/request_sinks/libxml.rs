@@ -1,4 +1,4 @@
-mod vm;
+pub(super) mod vm;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;

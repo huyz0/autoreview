@@ -88,7 +88,7 @@ pub(in crate::analyzers::framework_checks::request_sinks) fn inspect_vm<'tree>(
         .collect()
 }
 
-fn program_and_context<'tree>(
+pub(in crate::analyzers::framework_checks::request_sinks) fn program_and_context<'tree>(
     review: &Review<'tree, '_>,
     call: Node<'tree>,
     writes: &BindingWrites<'_>,
@@ -127,7 +127,7 @@ fn program_and_context<'tree>(
 }
 
 #[derive(Clone, Copy)]
-enum Context<'tree> {
+pub(in crate::analyzers::framework_checks::request_sinks) enum Context<'tree> {
     Plain(Node<'tree>),
     Contextified(Node<'tree>),
 }
@@ -140,7 +140,22 @@ fn context_package<'tree>(
     method: &str,
     writes: &BindingWrites<'_>,
 ) -> Option<(&'static str, Node<'tree>)> {
-    let context = match context {
+    let context = context_object(review, at, context, name, writes)?;
+    let binding = literal_property(context, name, review.source)??;
+    let package = review
+        .calls
+        .stable_namespace(binding, PACKAGES, method, writes)?;
+    Some((package, binding))
+}
+
+pub(in crate::analyzers::framework_checks::request_sinks) fn context_object<'tree>(
+    review: &Review<'tree, '_>,
+    at: Node<'tree>,
+    context: Context<'tree>,
+    name: &str,
+    writes: &BindingWrites<'_>,
+) -> Option<Node<'tree>> {
+    Some(match context {
         Context::Plain(value) => context_value(review, at, value, name, writes)?,
         Context::Contextified(value) => {
             let candidate = context_value(review, at, value, name, writes)?;
@@ -158,12 +173,7 @@ fn context_package<'tree>(
             }
             context_value(review, candidate, *args.first()?, name, writes)?
         }
-    };
-    let binding = literal_property(context, name, review.source)??;
-    let package = review
-        .calls
-        .stable_namespace(binding, PACKAGES, method, writes)?;
-    Some((package, binding))
+    })
 }
 
 fn context_value<'tree>(
@@ -187,7 +197,7 @@ fn context_value<'tree>(
     None
 }
 
-fn modified_globals<'tree, 'source>(
+pub(in crate::analyzers::framework_checks::request_sinks) fn modified_globals<'tree, 'source>(
     root: Node<'tree>,
     code: &'source str,
     calls: &NodeCalls<'tree, '_>,
@@ -253,7 +263,10 @@ fn modified_globals<'tree, 'source>(
     Some(names)
 }
 
-fn decode(node: Node<'_>, source: &str) -> Option<String> {
+pub(in crate::analyzers::framework_checks::request_sinks) fn decode(
+    node: Node<'_>,
+    source: &str,
+) -> Option<String> {
     if node.kind() != "string" || node.byte_range().len() > 64 * 1024 {
         return None;
     }
