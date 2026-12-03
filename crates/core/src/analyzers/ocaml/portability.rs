@@ -25,12 +25,12 @@ pub(super) fn inspect(
     let bound_names = Bindings::new(source, tree);
     if bound_names.opens_module
         || bound_names.modules.contains("Stdlib")
-        || sibling_module(&directory, "stdlib")
+        || sibling_module(&directory, ["stdlib", "Stdlib"])
     {
         return Vec::new();
     }
-    let filename_available =
-        !bound_names.modules.contains("Filename") && !sibling_module(&directory, "filename");
+    let filename_available = !bound_names.modules.contains("Filename")
+        && !sibling_module(&directory, ["filename", "Filename"]);
     let mut findings = Vec::new();
     for (call, callee, arguments) in descendants(tree)
         .filter(|node| node.kind() == "application_expression" && !within_extension(*node))
@@ -96,19 +96,23 @@ fn returned_line(call: Node<'_>, source: &str) -> bool {
     let mut value = call;
     while let Some(parent) = value.parent() {
         match parent.kind() {
-            "parenthesized_expression" => value = parent,
-            "let_binding" | "fun_expression" => {
-                return parent.child_by_field_name("body") == Some(value)
-            }
-            "application_expression" => {
-                return parent
+            "parenthesized_expression" => {}
+            "application_expression"
+                if parent
                     .child_by_field_name("function")
                     .is_some_and(|target| {
                         target.kind() == "constructor_path" && text(target, source) == "Some"
-                    });
+                    }) => {}
+            "try_expression" if parent.child_by_field_name("expression") == Some(value) => {}
+            "let_expression" if parent.child_by_field_name("body") == Some(value) => {}
+            "fun_expression" => return parent.child_by_field_name("body") == Some(value),
+            "let_binding" => {
+                return parent.child_by_field_name("body") == Some(value)
+                    && super::parts(parent).any(|node| node.kind() == "parameter");
             }
             _ => return false,
         }
+        value = parent;
     }
     false
 }
@@ -184,9 +188,8 @@ impl<'source> Bindings<'source> {
     }
 }
 
-fn sibling_module(directory: &Path, module: &str) -> bool {
-    let capitalized = format!("{}{}", module[..1].to_ascii_uppercase(), &module[1..]);
-    [module, &capitalized].into_iter().any(|name| {
+fn sibling_module(directory: &Path, names: [&str; 2]) -> bool {
+    names.into_iter().any(|name| {
         ["ml", "mli"]
             .into_iter()
             .any(|extension| directory.join(format!("{name}.{extension}")).is_file())

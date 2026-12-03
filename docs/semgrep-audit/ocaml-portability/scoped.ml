@@ -17,3 +17,10 @@ let chosen_scratch name = Filename.concat (Filename.get_temp_dir_name ()) name
 let explain () = print_endline "The diagnostics may mention /tmp"
 let unaffected_dir name = Filename.concat "/tmp-cache" name
 let relative_tmp name = Filename.concat "tmp" name
+
+let read_trimmed channel =
+  let raw = Stdlib.input_line channel in
+  Stdlib.String.trim raw
+
+let read_trimmed_optional channel =
+  Option.map Stdlib.String.trim (Some (Stdlib.input_line channel))
