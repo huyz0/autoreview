@@ -144,11 +144,11 @@ pub(super) fn collect(
         &mut warnings,
         &mut coverage,
     ));
-    match autoreview_core::analyzers::terraform::run_with_s3_versioning(
+    match autoreview_core::analyzers::terraform::run_with_config(
         input.source_root,
         changed_files,
         |category| input.wants(category),
-        input.artifact_checks.terraform_s3_versioning_required,
+        input.artifact_checks,
     ) {
         Ok(review) => {
             review.redact_excerpts(&mut findings);

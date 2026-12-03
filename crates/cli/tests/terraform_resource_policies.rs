@@ -1,0 +1,127 @@
+use assert_cmd::Command;
+use autoreview_schema::ReviewReport;
+use autoreview_test_support::init_repo_with_diff;
+
+const RDS: &str = "terraform-aws-rds-multi-az-required";
+const LOAD_BALANCER: &str = "terraform-aws-load-balancer-deletion-protection-required";
+const GCS: &str = "terraform-gcp-storage-bucket-versioning-required";
+
+#[test]
+fn terraform_resource_policies_require_matching_repo_scope_and_typed_values() {
+    let configuration = r#"artifactChecks:
+  terraformPolicies:
+    awsRdsMultiAz: ["prod/**/*.tf"]
+    awsLoadBalancerDeletionProtection: ["prod/**/*.tf.json"]
+    gcpStorageVersioning: ["prod/**/*.tf"]
+"#;
+    let hcl = r#"resource "aws_db_instance" "missing" {}
+resource "aws_db_instance" "disabled" {
+  multi_az = false
+}
+resource "aws_db_instance" "enabled" { multi_az = true }
+resource "aws_db_instance" "unknown" { multi_az = var.multi_az }
+resource "aws_rds_cluster" "unrelated" {}
+resource "google_storage_bucket" "missing" {}
+resource "google_storage_bucket" "disabled" {
+  versioning { enabled = false }
+}
+resource "google_storage_bucket" "enabled" {
+  versioning { enabled = true }
+}
+resource "google_storage_bucket" "dynamic" {
+  dynamic "versioning" {
+    for_each = var.versioning
+    content { enabled = versioning.value }
+  }
+}
+"#;
+    let json = r#"{"resource":{"aws_lb":{
+  "missing":{},
+  "disabled":{"load_balancer_type":"network","enable_deletion_protection":false},
+  "enabled":{"enable_deletion_protection":true},
+  "unknown":{"load_balancer_type":"${var.load_balancer_type}"},
+  "gateway":{"load_balancer_type":"gateway"}
+}}}
+"#;
+    let report = review(
+        configuration,
+        &[
+            ("prod/a.tf", hcl),
+            ("prod/a.tf.json", json),
+            ("dev/a.tf", hcl),
+        ],
+    );
+    assert!(report.analysis_coverage.is_empty());
+    let mut lines: Vec<_> = report
+        .findings
+        .iter()
+        .filter_map(|finding| {
+            let rule = finding.source.rule_id.as_deref()?;
+            matches!(rule, RDS | LOAD_BALANCER | GCS).then_some((
+                rule,
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            ))
+        })
+        .collect();
+    lines.sort_unstable();
+    assert_eq!(
+        lines,
+        [
+            (LOAD_BALANCER, "prod/a.tf.json", 2),
+            (LOAD_BALANCER, "prod/a.tf.json", 3),
+            (RDS, "prod/a.tf", 1),
+            (RDS, "prod/a.tf", 3),
+            (GCS, "prod/a.tf", 8),
+            (GCS, "prod/a.tf", 10),
+        ]
+    );
+}
+
+#[test]
+fn an_invalid_policy_glob_reports_incomplete_coverage_for_that_rule_only() {
+    let configuration = r#"artifactChecks:
+  terraformPolicies:
+    awsRdsMultiAz: ["["]
+    awsLoadBalancerDeletionProtection: ["**/*.tf"]
+"#;
+    let report = review(
+        configuration,
+        &[(
+            "main.tf",
+            "resource \"aws_db_instance\" \"db\" {}\nresource \"aws_lb\" \"app\" {}\n",
+        )],
+    );
+    assert!(report.analysis_coverage.iter().any(|issue| {
+        issue.reason == "invalid_policy_glob" && issue.rule.as_deref() == Some(RDS)
+    }));
+    assert!(!report
+        .findings
+        .iter()
+        .any(|hit| hit.source.rule_id.as_deref() == Some(RDS)));
+    assert!(report
+        .findings
+        .iter()
+        .any(|hit| hit.source.rule_id.as_deref() == Some(LOAD_BALANCER)));
+}
+
+fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
+    let mut head = vec![(".autoreview/config.yaml", configuration)];
+    head.extend_from_slice(files);
+    let repo = init_repo_with_diff(
+        &[("README.md", "# Terraform fixture\n")],
+        &head,
+        "Add Terraform resources and policy configuration",
+    );
+    let output = tempfile::tempdir().unwrap();
+    let report = output.path().join("report.json");
+    Command::cargo_bin("autoreview")
+        .unwrap()
+        .current_dir(repo.path())
+        .env("XDG_CACHE_HOME", output.path())
+        .args(["diff", "--base", "HEAD~1", "--static-only", "--report-json"])
+        .arg(&report)
+        .assert()
+        .success();
+    serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap()
+}

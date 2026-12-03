@@ -16,6 +16,8 @@ pub struct ArtifactChecksConfig {
     pub dockerfile_image_digests: bool,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,
+    #[serde(default, skip_serializing_if = "TerraformPolicies::is_empty")]
+    pub terraform_policies: TerraformPolicies,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub java_servlet_session_cookie_names: Vec<String>,
     #[serde(default)]
@@ -41,6 +43,25 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformPolicies {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_rds_multi_az: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_load_balancer_deletion_protection: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_storage_versioning: Vec<String>,
+}
+
+impl TerraformPolicies {
+    pub fn is_empty(&self) -> bool {
+        self.aws_rds_multi_az.is_empty()
+            && self.aws_load_balancer_deletion_protection.is_empty()
+            && self.gcp_storage_versioning.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
