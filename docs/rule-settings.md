@@ -657,6 +657,7 @@ verify the configuration. Other artifact settings take these values.
 | `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |
 | `goTlsMinimumVersion` | Set to `"1.2"` or `"1.3"` to require an explicit `MinVersion` at least that high in Go `crypto/tls.Config` literals. Omit the setting to leave this policy disabled. |
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
+| `dockerfilePackageUpgrades` | List Dockerfile path scopes that enforce a package upgrade policy. Set `includeTargeted: true` in a scope to include package-specific updates. |
 | `terraformS3VersioningRequired` | Set to `true` when the repository requires S3 object versioning for recovery. Reports explicit inline disablement and `Suspended` or `Disabled` declarations linked to a bucket in the same Terraform module. Buckets whose versioning setting is omitted, dynamic, or managed outside the module remain unresolved. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
 | `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
@@ -767,6 +768,27 @@ shell commands require separate evidence.
 The security check flags
 credential-like `ARG` and `ENV` names, such as `DB_PASSWORD` or `API_KEY`, and
 omits their values from findings.
+
+To enforce the build's package upgrade policy, select Dockerfiles by path.
+
+```yaml
+artifactChecks:
+  dockerfilePackageUpgrades:
+    - paths: ["images/prod/**/Dockerfile", "images/prod/**/*.Dockerfile"]
+      includeTargeted: false
+```
+
+The check recognizes upgrades through APK, APT, DNF, YUM, and Zypper.
+It reports global upgrades in matching files. With `includeTargeted: true`
+it also reports upgrades for named packages. If scopes overlap, a matching
+scope with `includeTargeted: true` includes both kinds of upgrade.
+
+Use `autoreview rules describe dockerfile-package-upgrade-policy` to see the
+activation setting. To verify a conditional rule independently of other
+findings, save labeled Git snapshots with and without the setting and run
+`autoreview rules replay --suite <suite.yaml>`. Keep the Dockerfile identical
+when measuring activation and change it in a second case to measure detection.
+[Replay suite example](go-correctness-replay.md)
 
 ### Check Docker Compose files
 
