@@ -203,6 +203,7 @@ fn missing_node_value<'tree>(
     };
     Some(value.is_none_or(|node| {
         node.kind() == "null"
+            || (node.kind() == "string" && matches!(super::text(node, source), "\"\"" | "''"))
             || string_literal(node, source).is_some_and(|text| text.trim().is_empty())
     }))
 }
