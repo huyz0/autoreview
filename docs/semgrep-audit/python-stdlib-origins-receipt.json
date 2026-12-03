@@ -1,8 +1,8 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
   "published_checkpoint": "6bc70099460a0a042c605e1f37d79d78e0d192b8",
-  "detector_commit": "925af07e4dac2aa4ec4d304227fcfc7414cffc66",
-  "cli_sha256": "2b723dd26e8e82910a7a9b394ad978c95d896c6a05a97d7491a3d8dfd74cf4f3",
+  "detector_commit": "6338bfc7630f7fc91612b37ea7dc6ce02453546b",
+  "cli_sha256": "cab13ace9391475bcef7e2204f7dd205145e61bacd64839a86f248eacad606f6",
   "native_rule_id": "python-standard-library-api-requires-version",
   "candidate": true,
   "raw_pinned_fixtures": {
@@ -322,7 +322,7 @@
   "runs": [
     {
       "python_minimum_version": null,
-      "fixture_commit": "1c4a27a37e2b9747eaba4bea38bf5518ef19f93a",
+      "fixture_commit": "a3c1281434c7a99dcbec24979e66fcb75b7085df",
       "exact_native_hits": [],
       "expected_locations": [],
       "coverage": [
@@ -357,7 +357,7 @@
     },
     {
       "python_minimum_version": "3.5",
-      "fixture_commit": "3470fce87dc631ed18d3949551f5dce47a3d0769",
+      "fixture_commit": "20e3333d4328f4ac9e53c1860221dd5077391ad0",
       "exact_native_hits": [
         [
           "probes/popen_encoding_from_alias.py",
@@ -565,7 +565,7 @@
     },
     {
       "python_minimum_version": "3.6",
-      "fixture_commit": "f66f4a0a4186dc818658f2923eb5991fba44f1c8",
+      "fixture_commit": "1b6895aa3f788c0a2927e56e25acbd801bbc5720",
       "exact_native_hits": [
         [
           "probes/resource_reader_bound_member.py",
@@ -701,7 +701,7 @@
     },
     {
       "python_minimum_version": "3.7",
-      "fixture_commit": "1940688ea983d4d2fa245241e4908ab2f32a12cf",
+      "fixture_commit": "138e7723a33cc8aee6302dabb08d1123aaeb8bd4",
       "exact_native_hits": [],
       "expected_locations": [],
       "coverage": [
