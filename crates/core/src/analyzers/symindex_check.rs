@@ -14,6 +14,8 @@
 //! file, not just the envious method's file), but this only reports a
 //! result involving a file the current diff touched.
 
+mod cohesion;
+
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -127,6 +129,10 @@ pub fn run_symindex_check_with_tier4(
             .filter(|r| changed_set.contains(&path_str(&r.file)))
             .map(refused_bequest_to_finding),
     );
+    findings.extend(index.types.iter().filter(|decl| {
+        changed_set.contains(&path_str(&decl.file))
+            || decl.methods.iter().any(|method| changed_set.contains(&path_str(&method.file)))
+    }).filter_map(cohesion::finding));
     findings
 }
 

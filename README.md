@@ -76,8 +76,10 @@ deep tier.
   in supported Testify, JUnit, Kotlin Test, Jest-style, and Rust APIs. They
   also detect discarded MSW `delay` promises imported from `msw` or
   `msw/utils/delay` in JavaScript, TypeScript, and TSX.
-- **Complexity metrics** with YAML-configurable thresholds. Java, Kotlin, and Rust use
-  syntax trees to measure function length, parameters, nesting, branches, and
+- **Complexity metrics** with YAML-configurable thresholds. The
+  [stack-by-stack sweep](docs/smell-coverage-sweep.md) lists supported metrics
+  for Python, Ruby, PHP, C, C#, Solidity, Elixir, OCaml, and shell. Java, Kotlin,
+  and Rust use syntax trees to measure function length, parameters, nesting, branches, and
   explicit returns. Rust also checks required trait items and oversized
   modules. The module rule looks for more than 20 direct declarations and
   at least 300 lines of code in a source file or inline module. Nested

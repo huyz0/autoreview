@@ -3,6 +3,9 @@
 See the [security coverage inventory](security-coverage-inventory.md) for current
 detectors, candidate rules, and checks that need deployment or business context.
 
+The [stack-by-stack sweep](smell-coverage-sweep.md) lists the newer syntax,
+complexity, cohesion, and configuration checks and their evidence requirements.
+
 Autoreview can report a concrete instance of a broad antipattern when it has enough evidence in the diff and the surrounding code. This inventory records the scope of those checks and the next testable case for each family. Rule IDs are representative. JavaScript and TypeScript are listed as web languages, and TypeScript patterns also run on TSX.
 
 A syntax rule can match a specific API sequence or local expression. Data flow is needed when a value or obligation crosses assignments and branches. Graph checks need resolved dependencies or an explicit architecture policy. Production behavior and design intent require evidence such as traces, query plans, or change history.
@@ -19,7 +22,7 @@ handling of immediate, deferred, and unresolved callback execution.
 | Antipattern | Autoreview coverage | Feasible rule or evidence needed |
 |---|---|---|
 | Long method, long parameter list, too many exit points, deep nesting, high cyclomatic or cognitive complexity | `long-method`, `long-parameter-list`, `too-many-returns`, `deep-nesting`, and both complexity thresholds. | Use language-specific counting and keep thresholds configurable. Compare branching functions with long declarations or generated tables before extending a metric. |
-| God class, god module, low cohesion | `god-class` and `rust-god-module` use structural metrics. | Other languages can combine module size, public surface, and weakly connected members once reference indexing is available. Treat the result as advisory and exercise facades as negatives. |
+| God class, god module, low cohesion | `god-class` and `rust-god-module` use structural metrics. | The field-group rule uses indexed field accesses in Go, JVM, and web types. Class-like owners in the newer AST grammars use direct method counts. Facades and relationships through method calls need review. |
 | Feature envy, inappropriate intimacy | `feature-envy` uses the symbol index where available. `rust-feature-envy` recognizes repeated access through a typed parameter in an inherent method. | Extend receiver resolution for aliases and helpers. Keep delegation, serialization, adapters, and intentional builders in the negative corpus. |
 | Data clumps, primitive obsession | The symbol index reports recurring parameter groups with `data-clump`. Kotlin also flags long positional argument sequences. | Units and domain meaning need types or an explicit policy to distinguish IDs and amounts from ordinary primitives. |
 | Message chains, Law of Demeter | `message-chain` reports long chains using the symbol index. | Receiver types can distinguish navigation across domain objects from fluent APIs, builders, and immutable collection transformations. |

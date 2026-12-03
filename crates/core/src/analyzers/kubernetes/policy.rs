@@ -2,6 +2,16 @@ use super::{Rule, TOOL};
 
 const SECURITY: &str = "https://kubernetes.io/docs/concepts/security/pod-security-standards/";
 
+pub(super) const DUPLICATE_ENV: Rule = Rule {
+    id: "kubernetes-duplicate-container-env",
+    category: "design",
+    subcategory: "maintainability.configuration",
+    tool: TOOL,
+    title: "Container declares the same environment variable more than once",
+    reference: "https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#environment-variables",
+    enabled_by: "Kubernetes workload manifest",
+};
+
 pub(super) const HOST_IPC: Rule = Rule {
     id: "kubernetes-host-ipc",
     category: "security",
@@ -95,6 +105,7 @@ pub(super) const ARGO_EVENT_KEY: Rule = Rule {
 };
 
 pub(in crate::analyzers) const RULES: &[&Rule] = &[
+    &DUPLICATE_ENV,
     &HOST_IPC,
     &HOST_NETWORK,
     &HOST_PID,

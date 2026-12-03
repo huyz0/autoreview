@@ -276,3 +276,34 @@ fn redacts_duplicate_excerpts_that_reference_secret_data() {
     assert!(!rendered.contains("safe-fixture-literal"));
     assert!(rendered.contains("Source excerpt omitted"));
 }
+
+#[test]
+fn duplicate_environment_is_scoped_to_each_container_including_windows() {
+    let result = review(
+        r#"apiVersion: v1
+kind: Pod
+metadata: {name: sample}
+spec:
+  os: {name: windows}
+  containers:
+    - name: app
+      env:
+        - {name: MODE, value: initial}
+        - {name: PORT, value: '80'}
+        - {name: MODE, valueFrom: {configMapKeyRef: {name: cfg, key: mode}}}
+    - name: other
+      env:
+        - {name: MODE, value: separate}
+"#,
+    );
+    assert!(result.coverage.is_empty(), "{:#?}", result.coverage);
+    assert_eq!(ids(&result), [DUPLICATE_ENV.id]);
+    let finding = &result.findings[0];
+    assert_eq!(finding.location.range.start_line, 11);
+    assert!(finding
+        .related_locations
+        .as_ref()
+        .unwrap()
+        .iter()
+        .any(|location| location.range.start_line == 9));
+}
