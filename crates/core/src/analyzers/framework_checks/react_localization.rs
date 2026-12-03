@@ -217,7 +217,6 @@ fn invalid_key<'tree>(
     let bad_string = |node| {
         calls.string_value(node, writes).is_some_and(|value| {
             string_literal(value, source).is_some_and(|value| !valid_key(value))
-                || invalid_template_key(value, source)
         })
     };
     let Some(argument) = unparenthesized(*argument) else {
@@ -226,7 +225,12 @@ fn invalid_key<'tree>(
     if argument.kind() != "array" {
         return bad_string(argument);
     }
-    children(argument).any(bad_string)
+    children(argument).any(|item| {
+        bad_string(item)
+            || calls
+                .string_value(item, writes)
+                .is_some_and(|template| invalid_template_key(template, source))
+    })
 }
 
 fn invalid_template_key(template: Node<'_>, source: &str) -> bool {
@@ -240,7 +244,7 @@ fn invalid_template_key(template: Node<'_>, source: &str) -> bool {
     let mut fields = prefix.split('.');
     let (Some(first), Some(second), Some(tail)) = (fields.next(), fields.next(), fields.next())
     else {
-        return prefix.chars().any(char::is_whitespace);
+        return true;
     };
     !valid_prefix(first)
         || !valid_prefix(second)
