@@ -2,8 +2,10 @@ use autoreview_schema::{
     artifact_config::{TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
-use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use globset::GlobSet;
 use tree_sitter::Node;
+
+use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
     cloud_sql_flag_policy::PostgresFlagPolicies,
@@ -155,35 +157,6 @@ impl Policies {
             gcp_postgres_flags: &self.gcp_postgres_flags,
             explicit_encryption_keys: &self.explicit_encryption_keys,
             database_backups: &self.database_backups,
-        }
-    }
-}
-
-pub(super) fn matcher(
-    patterns: &[String],
-    rule: &Rule,
-    coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> GlobSet {
-    let build = || {
-        let mut globs = GlobSetBuilder::new();
-        for pattern in patterns {
-            globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
-        }
-        globs.build()
-    };
-    match build() {
-        Ok(globs) => globs,
-        Err(error) => {
-            coverage.push(AnalysisCoverageIssue {
-                analyzer: TOOL.into(),
-                reason: "invalid_policy_glob".into(),
-                scope: "rule".into(),
-                path: Some(".autoreview/config.yaml".into()),
-                line: None,
-                rule: Some(rule.id.into()),
-                detail: format!("Could not apply {}: {error}", rule.enabled_by),
-            });
-            GlobSet::empty()
         }
     }
 }

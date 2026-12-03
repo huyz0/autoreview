@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
 use autoreview_schema::{artifact_config::DockerfilePackageUpgradePolicy, AnalysisCoverageIssue};
-use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use globset::GlobSet;
+
+use crate::analyzers::artifact_policy::match_policy_paths;
 
 use super::{cache, Rule, DUPLICATE_STAGE_INSTRUCTION};
 
@@ -27,34 +29,14 @@ pub(in crate::analyzers::dockerfile) fn compile(
 ) -> Vec<(GlobSet, Mode)> {
     policies
         .iter()
-        .filter_map(|scope| {
-            let build = || {
-                let mut globs = GlobSetBuilder::new();
-                for pattern in &scope.paths {
-                    globs.add(GlobBuilder::new(pattern).literal_separator(true).build()?);
-                }
-                globs.build()
-            };
+        .map(|scope| {
+            let paths = match_policy_paths(&scope.paths, &PACKAGE_UPGRADE, coverage);
             let mode = if scope.include_targeted {
                 Mode::All
             } else {
                 Mode::GlobalOnly
             };
-            match build() {
-                Ok(globs) => Some((globs, mode)),
-                Err(error) => {
-                    coverage.push(AnalysisCoverageIssue {
-                        analyzer: PACKAGE_UPGRADE.tool.into(),
-                        reason: "invalid_policy_glob".into(),
-                        scope: "rule".into(),
-                        path: Some(".autoreview/config.yaml".into()),
-                        line: None,
-                        rule: Some(PACKAGE_UPGRADE.id.into()),
-                        detail: format!("Could not apply {}: {error}", PACKAGE_UPGRADE.enabled_by),
-                    });
-                    None
-                }
-            }
+            (paths, mode)
         })
         .collect()
 }

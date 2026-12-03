@@ -166,7 +166,11 @@ pub(super) fn collect(
             format!("Terraform checks failed: {error:#}"),
         ),
     }
-    match autoreview_core::analyzers::kubernetes::run(input.source_root, changed_files) {
+    match autoreview_core::analyzers::kubernetes::run_with_config(
+        input.source_root,
+        changed_files,
+        input.artifact_checks,
+    ) {
         Ok(review) => {
             review.redact_excerpts(&mut findings);
             findings.extend(
