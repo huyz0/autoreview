@@ -6,6 +6,7 @@ mod cache;
 mod callable_usage;
 mod calls;
 mod conditions;
+mod cors;
 mod credentials;
 mod crypto;
 mod database;
@@ -587,6 +588,7 @@ pub(super) const RULES: &[&Rule] = &[
     &flask::CSRF_DISABLED,
     &flask::COOKIE_FLAGS,
     &flask::WILDCARD_CORS,
+    &cors::WILDCARD_ASGI_ORIGINS,
     &routes::DUPLICATE_ENDPOINT,
     &routes::JSON_TEXT,
     &routes::CACHE_IGNORES_QUERY,
@@ -669,6 +671,8 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let inspect_security_sdks = ["jwt", "cryptography", "Crypto", "hashlib", "pyramid"]
         .into_iter()
         .any(|module| source.contains(module));
+    let inspect_asgi_cors = source.contains("CORSMiddleware")
+        && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
@@ -757,6 +761,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 }
                 if inspect_transport {
                     transport::inspect_call(&file, node, &mut findings);
+                }
+                if inspect_asgi_cors {
+                    findings.extend(cors::inspect_asgi(&file, node));
                 }
                 if inspect_flask {
                     flask::inspect_call(&file, node, &mut findings);

@@ -1544,6 +1544,9 @@ python-flask-hardcoded-secret-key: >-
 python-flask-wtf-csrf-disabled: >-
   Keep Flask-WTF CSRF checks enabled and use a deliberate endpoint-specific
   exemption where required.
+python-asgi-cors-wildcard-origins: >-
+  Configure allow_origins with the exact browser origins that should be able
+  to read API responses. Leave unrestricted access for deliberately public APIs.
 python-flask-cors-wildcard-credentials: >-
   Configure a finite set of trusted origins for each credentialed policy or
   disable credentialed requests.
