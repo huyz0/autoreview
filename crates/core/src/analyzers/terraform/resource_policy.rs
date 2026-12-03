@@ -1,5 +1,5 @@
 use autoreview_schema::{
-    artifact_config::{AppServiceLoggingChannel, AzureAppServiceCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
+    artifact_config::{AppServiceLoggingChannel, AwsServiceCheck, AzureAppServiceCheck, GcpIamCheck, GkeOperationCheck, TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope},
     AgentFinding, AnalysisCoverageIssue,
 };
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use tree_sitter::Node;
 use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
-    app_service_policy, cloud_sql_flag_policy::PostgresFlagPolicies, gke_operations_policy,
+    app_service_policy, aws_service_policy, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_iam, gke_operations_policy,
     resource_finding,
     syntax::{Resource, Source},
     Rule, TOOL,
@@ -183,6 +183,8 @@ pub(super) struct Policies {
     azure_app_service_logging: Vec<(ResourceScope, Vec<AppServiceLoggingChannel>)>,
     azure_app_service_requirements: ScopedChecks<AzureAppServiceCheck>,
     gcp_gke_operations: ScopedChecks<GkeOperationCheck>,
+    gcp_iam: ScopedChecks<GcpIamCheck>,
+    aws_service_requirements: ScopedChecks<AwsServiceCheck>,
 }
 
 impl Policies {
@@ -243,6 +245,8 @@ impl Policies {
                 .collect(),
             azure_app_service_requirements: ScopedChecks::compile(&config.azure_app_service_requirements, &app_service_policy::RULE, coverage),
             gcp_gke_operations: ScopedChecks::compile(&config.gcp_gke_operations, &gke_operations_policy::RULE, coverage),
+            gcp_iam: ScopedChecks::compile(&config.gcp_iam, &gcp_iam::GCP_IAM_POLICY, coverage),
+            aws_service_requirements: ScopedChecks::compile(&config.aws_service_requirements, &aws_service_policy::RULE, coverage),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -267,6 +271,8 @@ impl Policies {
             azure_app_service_logging: &self.azure_app_service_logging,
             azure_app_service_requirements: &self.azure_app_service_requirements,
             gcp_gke_operations: &self.gcp_gke_operations,
+            gcp_iam: &self.gcp_iam,
+            aws_service_requirements: &self.aws_service_requirements,
         }
     }
 }
@@ -285,6 +291,8 @@ pub(super) struct ActivePolicies<'policy> {
     azure_app_service_logging: &'policy [(ResourceScope, Vec<AppServiceLoggingChannel>)],
     azure_app_service_requirements: &'policy ScopedChecks<AzureAppServiceCheck>,
     gcp_gke_operations: &'policy ScopedChecks<GkeOperationCheck>,
+    gcp_iam: &'policy ScopedChecks<GcpIamCheck>,
+    aws_service_requirements: &'policy ScopedChecks<AwsServiceCheck>,
 }
 
 impl ActivePolicies<'_> {
@@ -299,6 +307,16 @@ impl ActivePolicies<'_> {
         if app_service_policy::supports(kind) {
             for check in self.azure_app_service_requirements.selected(path, kind) {
                 findings.extend(app_service_policy::inspect(path, source, kind, resource, check));
+            }
+        }
+        if gcp_iam::supports_policy(kind) {
+            for check in self.gcp_iam.selected(path, kind) {
+                findings.extend(gcp_iam::inspect_policy(path, source, kind, resource, check));
+            }
+        }
+        if aws_service_policy::supports(kind) {
+            for check in self.aws_service_requirements.selected(path, kind) {
+                findings.extend(aws_service_policy::inspect(path, source, kind, resource, check));
             }
         }
         if matches!(kind, "google_container_cluster" | "google_container_node_pool") {

@@ -114,6 +114,10 @@ pub struct TerraformPolicies {
     pub azure_app_service_requirements: Vec<TerraformCheckScope<AzureAppServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_gke_operations: Vec<TerraformCheckScope<GkeOperationCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_iam: Vec<TerraformCheckScope<GcpIamCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
 }
 
 impl TerraformPolicies {
@@ -131,6 +135,8 @@ impl TerraformPolicies {
             && self.azure_app_service_logging.is_empty()
             && self.azure_app_service_requirements.is_empty()
             && self.gcp_gke_operations.is_empty()
+            && self.gcp_iam.is_empty()
+            && self.aws_service_requirements.is_empty()
     }
 }
 
@@ -170,6 +176,24 @@ pub enum GkeOperationCheck {
     SecureBoot,
     ClusterLogging,
     ClusterMonitoring,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GcpIamCheck {
+    DefaultServiceAccount,
+    PublicCloudRunInvoker,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwsServiceCheck {
+    EcrScanOnPush,
+    EcrImmutableTags,
+    RdsIamAuthentication,
+    LoadBalancerAccessLogs,
+    ConfigAllRegions,
+    KmsAutomaticRotation,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
