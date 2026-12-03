@@ -304,6 +304,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
+        python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
         _ => python::django_field_policy_setting(id),
     }
 }

@@ -48,6 +48,8 @@ pub struct ArtifactChecksConfig {
     pub python_explicit_text_encoding: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub python_minimum_version: Option<PythonMinimumVersion>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub python_base_method_conflicts: bool,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

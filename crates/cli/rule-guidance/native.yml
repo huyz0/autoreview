@@ -2126,3 +2126,20 @@ python-standard-library-api-requires-version: >-
   Set artifactChecks.pythonMinimumVersion to the oldest supported Python
   major and minor version. Use a compatible API or guard the newer feature
   before calling it.
+
+python-conditional-list-concat-precedence: >-
+  Group the conditional to concatenate its result with the left list. If
+  the existing behavior is intentional, group the true-branch concatenation.
+
+python-duplicate-literal-set-element: >-
+  Remove the repeated literal or correct its value. Compare the full tuple
+  for tuple elements.
+
+python-inherited-method-conflict: >-
+  If the repository opts into checking direct-base conflicts, resolve the
+  method in the subclass or design the base methods to cooperate via super().
+
+python-hashes-unhashable-equality-class: >-
+  Avoid hashing the instance or define a hash consistent with the class's
+  equality semantics. Classes with mutable equality fields should generally
+  stay unhashable.

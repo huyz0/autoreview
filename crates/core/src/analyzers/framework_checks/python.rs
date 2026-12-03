@@ -32,6 +32,7 @@ mod hashids;
 mod iteration;
 mod jinja;
 mod jwt;
+mod language_correctness;
 mod mail;
 mod objects;
 mod outbound;
@@ -627,6 +628,10 @@ pub(super) const RULES: &[&Rule] = &[
     &conditions::STRING_CONDITION,
     &conditions::TRUTHINESS_REJECTS_ZERO,
     &duplicates::DICT_KEY,
+    &duplicates::SET_ELEMENT,
+    &language_correctness::CONDITIONAL_LIST_CONCAT,
+    &language_correctness::INHERITED_METHOD_CONFLICT,
+    &language_correctness::HASHES_UNHASHABLE_EQUALITY_CLASS,
     &duplicates::OVERWRITTEN_DICT_KEY,
     &duplicates::IDENTICAL_BRANCHES,
     &duplicates::REPEATED_ELIF,
@@ -670,6 +675,9 @@ pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.i
 pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
 pub(super) const LIBRARY_VERSION_POLICY_ID: &str = compatibility::RULE.id;
 pub(super) const LIBRARY_VERSION_POLICY_SETTING: &str = "artifactChecks.pythonMinimumVersion";
+
+pub(super) const BASE_METHOD_POLICY_ID: &str = language_correctness::INHERITED_METHOD_CONFLICT.id;
+pub(super) const BASE_METHOD_POLICY_SETTING: &str = "artifactChecks.pythonBaseMethodConflicts";
 
 pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
     django_fields::policy_setting(id)
@@ -821,7 +829,8 @@ fn inspect_with_config(
                 if inspect_snapshot {
                     findings.extend(pytest_snapshot::inspect(&file, node));
                 }
-                findings.extend(duplicates::dict_constructor(&file, node));
+                findings.extend(duplicates::collection_constructor(&file, node));
+                findings.extend(language_correctness::hash_call(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
                 findings.extend(boto3::inspect(project, path, source, node, bindings));
                 if inspect_sqlalchemy {
@@ -886,7 +895,14 @@ fn inspect_with_config(
                 findings.extend(socket_close::inspect(&file, node));
             }
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
+            "conditional_expression" if executable => {
+                findings.extend(language_correctness::conditional_list_concat(&file, node));
+            }
+            "set" if executable => findings.extend(duplicates::set_elements(&file, node)),
             "class_definition" if executable => {
+                if config.python_base_method_conflicts {
+                    findings.extend(language_correctness::inherited_methods(&file, node));
+                }
                 if inspect_django_fields {
                     findings.extend(django_fields::inspect(&file, node, config));
                 }
