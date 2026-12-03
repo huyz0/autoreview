@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "a02c02c63223ba43556284bd36ff7dc86c3771ca",
-  "cli_sha256": "4b4c6158f5762ea21ba0fa024368285208680ffeef291668817c9cae4d37dec8",
+  "detector_commit": "44f2723e06904cfeb8826a6746db2ddadae29c2a",
+  "cli_sha256": "3eba7b584f163a1d6b072fd6c9adbebd2475f54a164e135f9ba013d53fdc2dcf",
   "upstream_mappings": {
     "remove-package-cache": {
       "upstream_path": "dockerfile/best-practice/remove-package-cache.yaml",
@@ -54,7 +54,7 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "76548aecd6c924348e8fae589bff0600f39fef88",
+      "fixture_commit": "3da18c09526d3b02ad53f167b5beaae142ef9a9b",
       "exact_native_hits": {
         "dockerfile-apt-package-lists-retained": {
           "outside/apt.Dockerfile": [
@@ -89,7 +89,7 @@
     },
     {
       "case": "matching scope",
-      "fixture_commit": "b2eafd3ee56f947eb70e0e76acb30304507bf674",
+      "fixture_commit": "e8e168afd4360a3028f8216f9fc407f7b594fbd6",
       "exact_native_hits": {
         "dockerfile-apt-package-lists-retained": {
           "outside/apt.Dockerfile": [
@@ -134,7 +134,7 @@
     },
     {
       "case": "nonmatching scope",
-      "fixture_commit": "e6cd860286e61fd3cff7bb48aa7e5f59f99e2541",
+      "fixture_commit": "33609b662c17b2cdbb3ee49762fb3e5e413da8a1",
       "exact_native_hits": {
         "dockerfile-apt-package-lists-retained": {
           "outside/apt.Dockerfile": [

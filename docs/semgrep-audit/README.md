@@ -877,6 +877,11 @@ configuration retains downloads. A clean operation must follow the final
 producer in the same successful layer. A mount covering the archive
 directory supplies an independent clean control.
 
+The combined workspace run passed 2,157 offline tests and strict Clippy.
+Three live API checks were skipped and an existing historical test was
+ignored. The test-built CLI replayed the Key Vault policy cases, the
+archive cases and the previous Dockerfile controls.
+
 ### AI SDK request attribution
 
 Select the files that originate end-user requests under
@@ -896,6 +901,12 @@ attribution field. Unknown object spreads, custom endpoints and unrelated
 receivers stay quiet. Runtime identifier stability and privacy require
 separate evidence. OpenAI documents the optional legacy `user` field and
 the distinct roles of the safety identifier and cache key.
+
+The integrated workspace run passed 2,157 offline tests and strict Clippy.
+Three live API tests were skipped and one existing historical test stayed
+ignored. All six exact Python and JavaScript cases passed without a coverage
+issue. Supplemental TypeScript cases passed their exact assertions and
+recorded the separate typed-promise analyzer limitation for bare fixtures.
 
 ### Google Cloud storage protection
 

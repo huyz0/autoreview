@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "619526d044006753d81c9b61be849db57b62ef49",
-  "cli_sha256": "2493c4f3b369bb9b25cb8094e000eedcf2f8c3133be2db73b2752b4600360c88",
+  "detector_commit": "44f2723e06904cfeb8826a6746db2ddadae29c2a",
+  "cli_sha256": "3eba7b584f163a1d6b072fd6c9adbebd2475f54a164e135f9ba013d53fdc2dcf",
   "native_rule_id": "terraform-azure-key-vault-requirements",
   "pinned_fixtures": [
     {
@@ -94,12 +94,12 @@
   "cases": [
     {
       "case": "policy off",
-      "fixture_commit": "5c2685c7765efd9ce5ed707d1b455400755b2ddf",
+      "fixture_commit": "00187352dd432cbc71a5b3baff2085c64fb41fa7",
       "exact_native_hits": {}
     },
     {
       "case": "matching policy",
-      "fixture_commit": "7226ae5b217b1c8958d0d8fe6c91ebb65e6aaac5",
+      "fixture_commit": "d976a6b192ad1e0f36503e26910ba133f1477be6",
       "exact_native_hits": {
         "prod/azure-key-backedby-hsm.tf": [
           6
@@ -141,17 +141,17 @@
     },
     {
       "case": "nonmatching path",
-      "fixture_commit": "d96b998535a733ed842fb25f0135f6c5b889cec3",
+      "fixture_commit": "5a1c9933e2d32ec977f1444f6fe57a670c27a5c5",
       "exact_native_hits": {}
     },
     {
       "case": "different resource",
-      "fixture_commit": "96f8ce81c4ba9b95672659bb2492404c0271fdeb",
+      "fixture_commit": "206c16c5cea456c2706f42c319b41eee087d1cc7",
       "exact_native_hits": {}
     },
     {
       "case": "resource type omitted",
-      "fixture_commit": "2db2f387f1d3ad4bfb4d7f6ab3a292158ae8fcc7",
+      "fixture_commit": "c88ed43cb861162063eab45291b16d80eea9c7f6",
       "exact_native_hits": {
         "prod/azure-key-backedby-hsm.tf": [
           6
