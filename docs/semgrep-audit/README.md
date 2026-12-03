@@ -46,3 +46,28 @@ was used. Pinned fixture annotations supplied upstream expectations.
 uv's published documentation and the installed uv 0.13.9 independently
 reject the fixture's month and year units. The native detector follows the
 fixed-duration semantics. [uv dependency cooldowns](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)
+
+## Second checkpoint
+
+Detector source verified at `92f80d67cf175795545c1ff46390b795c73b774f`.
+The shared JSON reader preserves MCP credential redaction and supports strict
+JSON for Claude Code project settings. Three focused CLI tests passed, including
+changed-lines behavior when a multiline value or a sandbox enabling flag changes.
+Exact native replay found blanket MCP approval at upstream line 3 and the weaker
+nested sandbox at upstream line 12 after each value was placed in its documented
+scope. Raw commented files, duplicate overrides and flattened keys stayed
+clean. The four first-checkpoint rule replays passed again.
+
+Run `python3 docs/semgrep-audit/replay-claude-settings.py <test-built-cli> <pinned-semgrep-checkout>`
+to regenerate the recorded fixture cases. Project `permissions.defaultMode`
+bypass is ignored from Claude Code 2.1.257. Shared-project MCP approval is
+subject to workspace trust, and managed settings can impose stronger sandbox
+settings. [Claude Code settings](https://code.claude.com/docs/en/settings) · [Settings reference](https://code.claude.com/docs/en/settings-reference)
+
+The full offline workspace suite passed with the same three live API exclusions
+and existing ignored historical test. The test-built CLI SHA-256 was
+`ade6996049e06713d963992565bd26e8818620c6403f891c89ba94d9c37f803a`.
+The ledger adds 226 decisions across AI best practices, package managers,
+WordPress, Semgrep authoring, and Rails. Most replay observations for existing
+rules are attributed to the published base `5fdd603`. No Semgrep engine or live
+model review was used.
