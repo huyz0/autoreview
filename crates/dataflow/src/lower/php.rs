@@ -6,6 +6,7 @@ use crate::cfg::{CallTarget, Cfg, EdgeKind, NodeId, RhsShape, Stmt, VarId};
 pub const TEMPORARY_PREFIX: &str = "#php:";
 pub const HTTP_INPUT: &str = "php.http-input";
 pub const OUTPUT: &str = "php.output";
+pub const TRIM: &str = "php.string.trim";
 
 const INPUTS: [&str; 3] = ["$_GET", "$_POST", "$_REQUEST"];
 
@@ -255,6 +256,12 @@ impl<F: Fn(&str) -> Option<&'static str>> Lower<'_, F> {
                 self.value(children(argument).next().ok_or(argument)?, at, depth + 1)
             })
             .collect::<Result<Vec<_>, _>>()?;
+        if target == TRIM {
+            let ([value] | [value, _]) = args.as_slice() else {
+                return Err(node);
+            };
+            return Ok(self.temporary(node, at, RhsShape::Var(value.clone())));
+        }
         let value = temporary_name(node);
         self.cfg.emit(
             at,
