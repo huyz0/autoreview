@@ -1,0 +1,100 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "e63f0353566d6a8afdef4ebd1d170c887c3cb28f",
+  "cli_sha256": "ff5ebce04949595c53fe2fd53fc08ce8b065c43d1c6adf0d8af529087edca616",
+  "rule_id": "terraform-azure-defender-standard-pricing-required",
+  "upstream_paths": {
+    "prod/azure-defenderon-appservices.tf": "terraform/azure/best-practice/azure-defenderon-appservices.tf",
+    "prod/azure-defenderon-container-registry.tf": "terraform/azure/best-practice/azure-defenderon-container-registry.tf",
+    "prod/azure-defenderon-keyvaults.tf": "terraform/azure/best-practice/azure-defenderon-keyvaults.tf",
+    "prod/azure-defenderon-kubernetes.tf": "terraform/azure/best-practice/azure-defenderon-kubernetes.tf",
+    "prod/azure-defenderon-servers.tf": "terraform/azure/best-practice/azure-defenderon-servers.tf",
+    "prod/azure-defenderon-sqlservers-vms.tf": "terraform/azure/best-practice/azure-defenderon-sqlservers-vms.tf",
+    "prod/azure-defenderon-sqlservers.tf": "terraform/azure/best-practice/azure-defenderon-sqlservers.tf",
+    "prod/azure-defenderon-storage.tf": "terraform/azure/best-practice/azure-defenderon-storage.tf",
+    "prod/azure-securitycenter-standard-pricing.tf": "terraform/azure/best-practice/azure-securitycenter-standard-pricing.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "4529549eca40572a3aa234d063431ae5b4b96d34",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "07bbfa989840a41a1cb6c31b1cf8624d4935cb63",
+      "exact_native_hits": {
+        "prod/azure-defenderon-appservices.tf": [
+          4
+        ],
+        "prod/azure-defenderon-container-registry.tf": [
+          4
+        ],
+        "prod/azure-defenderon-keyvaults.tf": [
+          4
+        ],
+        "prod/azure-defenderon-kubernetes.tf": [
+          4
+        ],
+        "prod/azure-defenderon-servers.tf": [
+          4
+        ],
+        "prod/azure-defenderon-sqlservers-vms.tf": [
+          4
+        ],
+        "prod/azure-defenderon-sqlservers.tf": [
+          4
+        ],
+        "prod/azure-defenderon-storage.tf": [
+          4
+        ],
+        "prod/azure-securitycenter-standard-pricing.tf": [
+          4
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "aa3cd1a084def18b33d6992713fa7f022a356ad3",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different plan",
+      "fixture_commit": "ea748dfa4ff7ab7a2644eb6e4de6cbc6ff8b48ec",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all plans",
+      "fixture_commit": "3f6a9469b111e27e3321f05f81642bc9eedae712",
+      "exact_native_hits": {
+        "prod/azure-defenderon-appservices.tf": [
+          4
+        ],
+        "prod/azure-defenderon-container-registry.tf": [
+          4
+        ],
+        "prod/azure-defenderon-keyvaults.tf": [
+          4
+        ],
+        "prod/azure-defenderon-kubernetes.tf": [
+          4
+        ],
+        "prod/azure-defenderon-servers.tf": [
+          4
+        ],
+        "prod/azure-defenderon-sqlservers-vms.tf": [
+          4
+        ],
+        "prod/azure-defenderon-sqlservers.tf": [
+          4
+        ],
+        "prod/azure-defenderon-storage.tf": [
+          4
+        ],
+        "prod/azure-securitycenter-standard-pricing.tf": [
+          4
+        ]
+      }
+    }
+  ]
+}

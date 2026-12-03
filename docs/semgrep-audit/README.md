@@ -304,3 +304,14 @@ coverage on that broad comparison, mostly in Rust flow analysis. The
 conditional source comparison found no high or blocker findings. The
 Terraform routing refactor addresses the new dispatcher complexity finding.
 Complexity findings on shared dispatch functions remain advisory.
+
+## Detection-parity checkpoints
+
+The first implementation checkpoint distills nine pinned Azure pricing
+definitions into `terraform-azure-defender-standard-pricing-required`.
+A repository can set the policy by Terraform path and Defender plan,
+including the provider's default VirtualMachines plan. All nine annotated
+Free occurrences reported in the byte-identical pins. Policy-off,
+unselected-path, compliant and different-plan controls stayed quiet. The
+generic pricing rule remains partial because AutoReview leaves unresolved
+tier expressions undecided. [Exact Azure replay](azure-defender-pricing-receipt.json)

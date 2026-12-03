@@ -900,3 +900,21 @@ Each snapshot uses its own committed `.autoreview/config.yaml`. A case can
 keep the Terraform source identical and turn the policy off in the after
 commit to exercise activation independently of the detector. The same suite
 can test a compliant configuration with the policy still enabled.
+
+For Azure Defender pricing, a repository can select Terraform paths and
+individual plan names. Omitting `resourceTypes` applies the policy to every
+Defender plan declared in the selected files. An omitted AzureRM
+`resource_type` uses the provider's `VirtualMachines` default.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureDefenderStandardPricing:
+      - paths: ["infra/prod/azure/**/*.tf"]
+        resourceTypes: ["AppServices", "StorageAccounts", "VirtualMachines"]
+```
+
+The check reports declarations without a Standard tier when that tier is
+required for the selected plan. Terraform expressions that do not resolve
+to a literal remain unresolved. The configuration applies to the selected
+Terraform declarations. It does not query deployed subscription settings.
