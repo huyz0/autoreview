@@ -623,3 +623,14 @@ guards, and supported replacements stay quiet.
 Set `artifactChecks.djangoMinimumVersion: '2.0'` in
 `.autoreview/config.yaml` to check source against the supported version.
 The API replacements follow the [Django release notes](https://docs.djangoproject.com/en/2.0/releases/2.0/#features-removed-in-2-0).
+
+### Compute Engine requirements
+
+The [Compute Engine replay](gcp-compute-requirements-receipt.json) covers
+five pinned definitions across instance and template IP forwarding,
+external addresses, and project OS Login. The scope is configured under
+`artifactChecks.terraformPolicies.gcpComputeRequirements`. Externally
+addressed interfaces are identified by their IPv4 or IPv6 access blocks.
+This keeps private interfaces clean even on the default network.
+The receipt also verifies regional templates, explicit instance overrides,
+complete project metadata, dedicated metadata items, and Terraform JSON.
