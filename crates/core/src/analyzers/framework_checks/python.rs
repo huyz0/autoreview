@@ -637,6 +637,9 @@ pub(super) const RULES: &[&Rule] = &[
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
+    &django_fields::BLANK_UNIQUE_TEXT_FIELD,
+    &django_fields::REDUNDANT_STRING_NULL,
+    &django_fields::NON_TEXT_BLANK_NEEDS_NULL,
     &django_foreign_key::DIRECT_ID,
     &django_templates::GLOBALS_CONTEXT,
     &django_templates::LOCALS_CONTEXT,
@@ -660,6 +663,10 @@ pub(super) const DRF_THROTTLE_POLICY_ID: &str = django_settings::DRF_DEFAULT_THR
 pub(super) const DRF_THROTTLE_POLICY_SETTING: &str = "artifactChecks.djangoRestFrameworkDefaultThrottling";
 pub(super) const DASK_ENCRYPTION_POLICY_ID: &str = dask::ENCRYPTION_DISABLED.id;
 pub(super) const DASK_ENCRYPTION_POLICY_SETTING: &str = "artifactChecks.daskSecurityEncryption";
+
+pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
+    django_fields::policy_setting(id)
+}
 
 #[cfg(test)]
 fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -708,7 +715,11 @@ fn inspect_with_config(
     let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
-    let inspect_django_fields = source.contains("django") && source.contains("CharField");
+    let inspect_django_fields = source.contains("django")
+        && (source.contains("CharField")
+            || config.django_nullable_nontext_blank_fields
+            || config.django_string_field_null_policy
+            || config.django_nullable_blank_unique_text_fields);
     let inspect_django_foreign_keys = source.contains("django") && source.contains("ForeignKey");
     let inspect_django_templates = source.contains("django")
         && ["globals", "locals", "autoescape", "False"]
@@ -863,7 +874,7 @@ fn inspect_with_config(
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),
             "class_definition" if executable => {
                 if inspect_django_fields {
-                    findings.extend(django_fields::inspect(&file, node));
+                    findings.extend(django_fields::inspect(&file, node, config));
                 }
                 if inspect_django_model_save {
                     findings.extend(django_model_save::inspect(&file, node));

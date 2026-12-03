@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{artifact_config::ArtifactChecksConfig, AgentFinding};
 use tree_sitter::Node;
 
-use super::arguments::{call_arguments, literal_has_content, plain_string, static_value};
+use super::arguments::{call_arguments, literal_has_content, plain_string, static_value, Keywords};
 use super::django_orm::django_model_type;
 use super::{
     children, descendants, location, single_statement_expression, text, unparenthesized,
@@ -19,6 +19,39 @@ pub(super) const BLANK_UNIQUE_CHAR_FIELD: Rule = Rule {
     reference: "https://docs.djangoproject.com/en/6.0/ref/models/fields/#null",
 };
 
+pub(super) const BLANK_UNIQUE_TEXT_FIELD: Rule = Rule {
+    id: "django-blank-unique-textfield-needs-null",
+    title: "Blank unique Django TextField can collide on empty strings",
+    ..BLANK_UNIQUE_CHAR_FIELD
+};
+
+pub(super) const REDUNDANT_STRING_NULL: Rule = Rule {
+    id: "django-string-field-redundant-null",
+    title: "Django string field allows redundant NULL values",
+    message: "Use the project's empty-string convention for missing text unless the field needs NULL to preserve unique blank values.",
+    ..BLANK_UNIQUE_CHAR_FIELD
+};
+
+pub(super) const NON_TEXT_BLANK_NEEDS_NULL: Rule = Rule {
+    id: "django-nontext-blank-field-needs-null",
+    title: "Blank Django non-text field has no nullable storage",
+    message: "Use null=True when a blank value should be stored as NULL under the project's model policy.",
+    ..BLANK_UNIQUE_CHAR_FIELD
+};
+
+pub(super) fn policy_setting(id: &str) -> Option<&'static str> {
+    match id {
+        id if id == NON_TEXT_BLANK_NEEDS_NULL.id => {
+            Some("artifactChecks.djangoNullableNontextBlankFields")
+        }
+        id if id == REDUNDANT_STRING_NULL.id => Some("artifactChecks.djangoStringFieldNullPolicy"),
+        id if id == BLANK_UNIQUE_TEXT_FIELD.id => {
+            Some("artifactChecks.djangoNullableBlankUniqueTextFields")
+        }
+        _ => None,
+    }
+}
+
 pub(super) struct Member<'tree> {
     pub(super) definition: Node<'tree>,
     pub(super) value: Option<Node<'tree>>,
@@ -27,6 +60,7 @@ pub(super) struct Member<'tree> {
 pub(super) fn inspect<'tree>(
     file: &PythonBindings<'_, 'tree>,
     class: Node<'tree>,
+    config: &ArtifactChecksConfig,
 ) -> Vec<AgentFinding> {
     let Some((members, base, hooks)) = model_members(file, class) else {
         return Vec::new();
@@ -37,7 +71,7 @@ pub(super) fn inspect<'tree>(
     members
         .into_iter()
         .filter_map(|(name, member)| {
-            let finding = unique_blank_field(file, base, member)?;
+            let finding = field_policy(file, base, member, config)?;
             (!hooks.iter().any(|hook| might_normalize(file, *hook, name))).then_some(finding)
         })
         .collect()
@@ -281,10 +315,11 @@ fn module_mutation<'tree>(
         })
 }
 
-fn unique_blank_field<'tree>(
+fn field_policy<'tree>(
     file: &PythonBindings<'_, 'tree>,
     base: Node<'tree>,
     member: Member<'tree>,
+    config: &ArtifactChecksConfig,
 ) -> Option<AgentFinding> {
     let call = unparenthesized(member.value?);
     if call.kind() != "call" {
@@ -294,15 +329,13 @@ fn unique_blank_field<'tree>(
     let (resolved, _) = static_value(&file.bindings, function);
     if file.bindings.has_alias_member_write(function)
         || file.bindings.has_alias_member_write(resolved)
-        || !file.resolve(resolved).is_some_and(|name| {
-            matches!(
-                name.as_str(),
-                "django.db.models.CharField" | "django.db.models.fields.CharField"
-            )
-        })
     {
         return None;
     }
+    let name = file.resolve(resolved)?;
+    let field = name
+        .strip_prefix("django.db.models.fields.")
+        .or_else(|| name.strip_prefix("django.db.models."))?;
     let (positionals, options) = call_arguments(file.source, call)?;
     let positional = positionals.len();
     if positional > 2
@@ -311,17 +344,84 @@ fn unique_blank_field<'tree>(
     {
         return None;
     }
+    let location_for = |node| location(file.path, node, file.source);
+    let anchor = location_for(member.definition);
+    let option = |key| {
+        options.get(key).map_or(Some(false), |node| {
+            match static_value(&file.bindings, *node).0.kind() {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            }
+        })
+    };
+    if option("primary_key") != Some(false) {
+        return None;
+    }
+    match field {
+        "CharField" | "TextField" => {
+            let rule = if field == "CharField" {
+                Some(&BLANK_UNIQUE_CHAR_FIELD)
+            } else {
+                config
+                    .django_nullable_blank_unique_text_fields
+                    .then_some(&BLANK_UNIQUE_TEXT_FIELD)
+            };
+            if option("unique") == Some(true) && option("blank") == Some(true) {
+                return unique_blank_field(file, base, anchor, rule?, &options);
+            }
+            (config.django_string_field_null_policy
+                && option("null") == Some(true)
+                && (option("unique") == Some(false) || option("blank") == Some(false)))
+            .then(|| {
+                REDUNDANT_STRING_NULL.finding(
+                    anchor,
+                    vec![location_for(base), location_for(options["null"])],
+                )
+            })
+        }
+        "BigIntegerField"
+        | "BooleanField"
+        | "DateField"
+        | "DateTimeField"
+        | "DecimalField"
+        | "DurationField"
+        | "FloatField"
+        | "IntegerField"
+        | "PositiveBigIntegerField"
+        | "PositiveIntegerField"
+        | "PositiveSmallIntegerField"
+        | "SmallIntegerField"
+        | "TimeField"
+            if config.django_nullable_nontext_blank_fields
+                && option("blank") == Some(true)
+                && option("null") == Some(false)
+                && !["default", "db_default", "auto_now", "auto_now_add"]
+                    .into_iter()
+                    .any(|key| options.contains_key(key)) =>
+        {
+            Some(NON_TEXT_BLANK_NEEDS_NULL.finding(
+                anchor,
+                vec![location_for(base), location_for(options["blank"])],
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn unique_blank_field<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    base: Node<'tree>,
+    anchor: autoreview_schema::Location,
+    rule: &Rule,
+    options: &Keywords<'_, 'tree>,
+) -> Option<AgentFinding> {
     let unique = *options.get("unique")?;
     let blank = *options.get("blank")?;
     let literal_kind = |node| static_value(&file.bindings, node).0.kind();
-    if literal_kind(unique) != "true"
-        || literal_kind(blank) != "true"
-        || options
-            .get("null")
-            .is_some_and(|node| literal_kind(*node) != "false")
-        || options
-            .get("primary_key")
-            .is_some_and(|node| literal_kind(*node) != "false")
+    if options
+        .get("null")
+        .is_some_and(|node| literal_kind(*node) != "false")
         || ["default", "db_default"].into_iter().any(|key| {
             options.get(key).is_some_and(|node| {
                 literal_has_content(static_value(&file.bindings, *node).0, file.source).is_none()
@@ -338,10 +438,7 @@ fn unique_blank_field<'tree>(
     if let Some(null) = options.get("null") {
         related.push(location(file.path, *null, file.source));
     }
-    Some(
-        BLANK_UNIQUE_CHAR_FIELD
-            .finding(location(file.path, member.definition, file.source), related),
-    )
+    Some(rule.finding(anchor, related))
 }
 
 #[cfg(test)]
