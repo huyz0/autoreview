@@ -16,6 +16,7 @@ mod grpc_target;
 mod java;
 mod jest;
 mod jquery_markup;
+mod mcp_config;
 pub(super) mod kotlin_syntax;
 mod node_security;
 mod node_tls;
@@ -24,6 +25,7 @@ pub(super) mod outbox;
 mod php_laravel;
 mod php_cors;
 mod php_hash_loose;
+mod php_wordpress_nonce;
 mod prisma;
 mod promise_value;
 pub(super) mod python;
@@ -54,6 +56,7 @@ pub use go_cancel::run_go_tls_minimum_policy;
 pub(super) use go_cancel::GO_TLS_MINIMUM_POLICY;
 pub use java::run_nullability_regressions;
 pub(in crate::analyzers) use java::TrustCallbacks;
+pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
 pub use route_policy::run_express_route_policy;
 
@@ -193,6 +196,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &php_laravel::SESSION_HTTP_ONLY,
         &php_cors::WILDCARD_ORIGIN,
         &php_hash_loose::LOOSE_HASH_EQUALITY,
+        &php_wordpress_nonce::DISCARDED_NONCE_CHECK,
+        &mcp_config::RULE,
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
         &csharp_checks::INFINITE_TIMEOUT,
@@ -364,6 +369,7 @@ pub fn review_framework_checks(
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
                 findings.extend(php_cors::inspect(path, source, syntax));
                 findings.extend(php_hash_loose::inspect(path, source, syntax));
+                findings.extend(php_wordpress_nonce::inspect(path, source, syntax));
             } else if language == Language::CSharp {
                 findings.extend(csharp_checks::inspect(root, path, source, syntax));
             } else if language == Language::Elixir {
@@ -410,6 +416,7 @@ pub fn review_framework_checks(
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));
+    findings.extend(mcp_config::run(root, changed, &mut sensitive));
     sensitive.redact(&mut findings);
     FrameworkReview {
         findings,

@@ -1972,3 +1972,15 @@ go-third-party-http-client-cleartext-request: >-
 python-pymongo-obsolete-auth-mechanism: >-
   Choose an authentication mechanism supported by both the MongoDB server and PyMongo driver.
   Verify credential compatibility before migrating; this finding does not supply an automatic fix.
+uv-project-dependency-cooldown-policy: >-
+  Set exclude-newer to a fixed-length relative duration of at least seven days
+  in the effective project uv.toml or under tool.uv in pyproject.toml.
+mcp-config-literal-credential: >-
+  Supply the credential through a runtime variable or secret input supported by
+  the MCP client. Rotate the credential if it was exposed.
+wp-csrf-audit: >-
+  Leave the third argument to check_ajax_referer enabled or handle its
+  false return before performing the protected action.
+npm-project-minimum-release-age-policy: >-
+  Set min-release-age = 7 or higher in the project .npmrc to delay resolution
+  of newly published package versions.

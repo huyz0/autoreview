@@ -60,8 +60,13 @@ impl Baseline {
         // Credential snippets deliberately omit their values. Treat a
         // detector on an edited line as reviewable even if the redacted
         // snippet matches a baseline occurrence of that detector.
-        if finding.source.rule_id.as_deref() == Some(autoreview_core::analyzers::gitleaks::RULE_ID)
-            && changes.contains_finding(finding)
+        if matches!(
+            finding.source.rule_id.as_deref(),
+            Some(
+                autoreview_core::analyzers::gitleaks::RULE_ID
+                    | autoreview_core::analyzers::framework_checks::MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID
+            )
+        ) && changes.contains_finding(finding)
         {
             return false;
         }

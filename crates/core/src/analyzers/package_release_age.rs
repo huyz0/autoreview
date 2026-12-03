@@ -9,6 +9,8 @@ use super::{
 };
 
 mod bundler;
+mod npm;
+mod uv;
 
 const BUN_CONFIG: &str = "bunfig.toml";
 const BUN_MANIFEST: &str = "package.json";
@@ -33,7 +35,7 @@ const POETRY: Rule = Rule {
     reference: "https://python-poetry.org/docs/configuration/#solvermin-release-age",
     enabled_by: "Project requires Poetry 2.4 or newer within major version 2",
 };
-pub(super) const RULES: [&Rule; 3] = [&BUN, &POETRY, &bundler::RULE];
+pub(super) const RULES: [&Rule; 5] = [&BUN, &POETRY, &bundler::RULE, &npm::RULE, &uv::RULE];
 
 pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
     let bun_touched = changed
@@ -43,7 +45,14 @@ pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
         .iter()
         .any(|path| matches!(path.as_str(), POETRY_CONFIG | POETRY_MANIFEST));
     let bundler_targets = bundler::changed_manifests(changed);
-    if !bun_touched && !poetry_touched && bundler_targets.is_empty() {
+    let npm_targets = npm::changed_configs(changed);
+    let uv_targets = uv::changed_projects(changed);
+    if !bun_touched
+        && !poetry_touched
+        && bundler_targets.is_empty()
+        && npm_targets.is_empty()
+        && uv_targets.is_empty()
+    {
         return Vec::new();
     }
     let Ok(root) = root.canonicalize() else {
@@ -60,6 +69,16 @@ pub fn run(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
         bundler_targets
             .iter()
             .filter_map(|path| bundler::inspect(&root, path)),
+    );
+    findings.extend(
+        npm_targets
+            .iter()
+            .filter_map(|path| npm::inspect(&root, path)),
+    );
+    findings.extend(
+        uv_targets
+            .into_iter()
+            .filter_map(|path| uv::inspect(&root, path)),
     );
     findings
 }
