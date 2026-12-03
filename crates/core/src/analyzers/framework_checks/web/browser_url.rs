@@ -95,6 +95,18 @@ impl<'a, 'tree, 'source> BrowserUrl<'a, 'tree, 'source> {
         self.query_value_from(value, fixes_prefix, |_| false)
     }
 
+    pub fn fixed_text_prefix(&self, value: Node<'tree>) -> String {
+        let mut prefix = String::new();
+        append_prefix(
+            value,
+            self.source,
+            &|node| self.initializer(node),
+            &mut prefix,
+            &mut 24,
+        );
+        prefix
+    }
+
     pub fn query_value_from(
         &self,
         value: Node<'tree>,

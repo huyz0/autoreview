@@ -36,16 +36,26 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                 .code_arguments(node)?
                 .into_iter()
                 .find_map(|argument| Some((browser.origin(argument, 24)?, argument)))?;
-            let evidence = std::iter::once(origin)
-                .chain((origin != argument).then_some(argument))
-                .map(|node| location(path, node, source))
-                .collect();
-            let mut finding = RULE.finding(location(path, node, source), evidence);
-            finding
-                .meta
-                .get_or_insert_with(Default::default)
-                .insert("cwe".into(), serde_json::json!(["CWE-95"]));
-            Some(finding)
+            Some(finding(path, source, node, argument, origin))
         })
         .collect()
+}
+
+pub(super) fn finding(
+    path: &str,
+    source: &str,
+    node: Node<'_>,
+    argument: Node<'_>,
+    origin: Node<'_>,
+) -> AgentFinding {
+    let evidence = std::iter::once(origin)
+        .chain((origin != argument).then_some(argument))
+        .map(|node| location(path, node, source))
+        .collect();
+    let mut finding = RULE.finding(location(path, node, source), evidence);
+    finding
+        .meta
+        .get_or_insert_with(Default::default)
+        .insert("cwe".into(), serde_json::json!(["CWE-95"]));
+    finding
 }

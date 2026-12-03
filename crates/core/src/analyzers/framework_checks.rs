@@ -13,6 +13,7 @@ mod gradle_kotlin;
 mod grpc_target;
 mod java;
 mod jest;
+mod jquery_markup;
 pub(super) mod kotlin_syntax;
 mod node_security;
 mod node_tls;
@@ -165,6 +166,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_cleartext::WEBSOCKET_RULE,
         &web_markup::DOM_RULE,
         &web_markup::REACT_RULE,
+        &jquery_markup::RULE,
         &web_markup::REACT_MARKDOWN_RULE,
         &web_postmessage::RULE,
         &web_message_receive::RULE,
@@ -368,6 +370,7 @@ pub fn review_framework_checks(
         web_findings.extend(web_cleartext::inspect_node_transfer(path, source, file));
         web_findings.extend(promise_value::inspect(path, source, file));
         web_findings.extend(web_markup::inspect(path, source, file));
+        web_findings.extend(jquery_markup::inspect(path, source, file));
         web_findings.extend(web_postmessage::inspect(path, source, file));
         web_findings.extend(web_message_receive::inspect(path, source, file));
         web_findings.extend(web_navigation::inspect(path, source, file));

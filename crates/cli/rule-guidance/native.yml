@@ -721,6 +721,9 @@ web-url-input-to-dom-html: >-
   If a query parameter supplies a search heading, assign the decoded value to
   textContent. When the feature requires markup, sanitize it with an HTML sanitizer
   configured for the required elements.
+web-jquery-url-input-to-markup: >-
+  Set URL-derived text with jQuery.text() or textContent. For features that
+  require markup, sanitize it before parsing or inserting it with jQuery.
 openapi-backward-compatibility: >-
   Preserve the existing request and response contract for deployed clients.
   Keep newly introduced inputs optional and retain response fields clients rely
