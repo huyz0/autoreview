@@ -143,7 +143,10 @@ Go rules can use `provenCall: go-http-request-query-get` as a source for
 `URL.Query().Get` on a resolved `*net/http.Request` parameter. Use
 `provenCall: go-strconv-atoi` as a sanitizer for the first result of the
 resolved standard-library conversion. A `provenCall` entry selects one
-analyzer-supported call shape and stands on its own. Go SQL sinks can select
+analyzer-supported call shape and stands on its own. A Go source can use
+`provenRead: go-lambda-api-gateway-body` for the `Body` field of a typed
+API Gateway event parameter in a locally registered Lambda handler.
+Go SQL sinks can select
 `go-database-sql-query` with `argPositions: [0]` or
 `go-database-sql-query-context` with `argPositions: [1]` for typed
 `*sql.DB` and `*sql.Tx` receivers.

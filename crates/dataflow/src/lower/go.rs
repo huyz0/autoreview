@@ -53,6 +53,9 @@ fn classify_rhs(node: Node, source: &[u8]) -> RhsShape {
             }
         }
         "binary_expression" => classify_binary_expression(node, source),
+        "selector_expression" if proven_calls::is_lambda_body(node, source) => {
+            RhsShape::ProvenRead(crate::cfg::ProvenRead::GoLambdaApiGatewayBody)
+        }
         _ => RhsShape::Unknown,
     }
 }

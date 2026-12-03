@@ -1,0 +1,26 @@
+id: go-lambda-body-to-sql-text
+language: Go
+category: security
+severity: error
+kind: taint
+semantic: true
+message: "`{tainted_arg}` carries an API Gateway request body into the SQL text argument of `{sink_call}`"
+metadata:
+  cwe: ["CWE-89"]
+  owasp: ["A03:2021"]
+  confidence: HIGH
+  references:
+    - "https://docs.aws.amazon.com/lambda/latest/dg/golang-handler.html"
+    - "https://go.dev/doc/database/sql-injection"
+sources:
+  - provenRead: go-lambda-api-gateway-body
+sinks:
+  - provenCall: go-database-sql-query
+    argPositions: [0]
+  - provenCall: go-database-sql-query-context
+    argPositions: [1]
+sanitizers:
+  - provenCall: go-strconv-atoi
+note: >-
+  Keep SQL text fixed and bind fields from the decoded request body as
+  separate query arguments.

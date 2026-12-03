@@ -53,6 +53,7 @@ pub enum RhsShape {
         name: String,
         receiver: Option<VarId>,
     },
+    ProvenRead(ProvenRead),
     Aggregate(Vec<AggregateField>),
     Projection {
         receiver: VarId,
@@ -120,6 +121,11 @@ pub enum ProvenCall {
     GoStrconvAtoi,
     GoDatabaseSqlQuery,
     GoDatabaseSqlQueryContext,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProvenRead {
+    GoLambdaApiGatewayBody,
 }
 
 /// Positional operands are separate from the flattened arguments used for taint.

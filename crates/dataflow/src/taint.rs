@@ -26,7 +26,8 @@ use std::sync::Arc;
 use regex::Regex;
 
 use crate::cfg::{
-    CallSite, CallTarget, Cfg, CfgNode, IdentityOperand, NodeId, ProvenCall, RhsShape, Stmt,
+    CallSite, CallTarget, Cfg, CfgNode, IdentityOperand, NodeId, ProvenCall, ProvenRead, RhsShape,
+    Stmt,
 };
 use crate::lattice::Lattice;
 use crate::solver;
@@ -57,6 +58,7 @@ pub enum NamePattern {
     Read(Box<NamePattern>),
     Parameter(ParameterSource),
     ProvenCall(ProvenCall),
+    ProvenRead(ProvenRead),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +87,10 @@ impl NamePattern {
                         .is_some_and(|prefix| prefix.ends_with('.'))
             }
             NamePattern::Regex(re) => re.is_match(call_name),
-            NamePattern::Read(_) | NamePattern::Parameter(_) | NamePattern::ProvenCall(_) => false,
+            NamePattern::Read(_)
+            | NamePattern::Parameter(_)
+            | NamePattern::ProvenCall(_)
+            | NamePattern::ProvenRead(_) => false,
         }
     }
 }
@@ -173,9 +178,12 @@ impl TaintSpec {
     }
 
     pub fn has_call_sources(&self) -> bool {
-        self.sources
-            .iter()
-            .any(|pattern| !matches!(pattern, NamePattern::Read(_) | NamePattern::Parameter(_)))
+        self.sources.iter().any(|pattern| {
+            !matches!(
+                pattern,
+                NamePattern::Read(_) | NamePattern::Parameter(_) | NamePattern::ProvenRead(_)
+            )
+        })
     }
 
     pub fn has_expression_sources(&self) -> bool {
@@ -344,6 +352,15 @@ fn apply(
                 .as_deref()
                 .is_some_and(|variable| is_tainted(facts, variable));
             out.insert(lhs.clone(), Value::Opaque(source || propagated));
+        }
+        Stmt::Assign {
+            lhs,
+            rhs: RhsShape::ProvenRead(kind),
+        } => {
+            let tainted = spec.sources.iter().any(
+                |source| matches!(source, NamePattern::ProvenRead(expected) if expected == kind),
+            );
+            out.insert(lhs.clone(), Value::Opaque(tainted));
         }
         Stmt::Assign {
             lhs,

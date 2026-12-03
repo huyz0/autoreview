@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use autoreview_dataflow::cfg::ProvenCall;
+use autoreview_dataflow::cfg::{ProvenCall, ProvenRead};
 use autoreview_dataflow::taint::{
     ArgumentShape, NamePattern, ParameterSource, TaintSink, TaintSpec,
 };
@@ -42,6 +42,8 @@ struct PatternYaml {
     parameter: Option<String>,
     #[serde(rename = "provenCall")]
     proven_call: Option<String>,
+    #[serde(rename = "provenRead")]
+    proven_read: Option<String>,
 }
 
 impl PatternYaml {
@@ -50,8 +52,9 @@ impl PatternYaml {
             self.read.is_none()
                 && self.read_regex.is_none()
                 && self.parameter.is_none()
-                && self.proven_call.is_none(),
-            "read, readRegex, parameter and provenCall require a supported taint role"
+                && self.proven_call.is_none()
+                && self.proven_read.is_none(),
+            "read, readRegex, parameter, provenCall and provenRead require a supported taint role"
         );
         match (self.call, self.call_regex) {
             (Some(name), None) => Ok(NamePattern::suffix(name)),
@@ -67,6 +70,20 @@ impl PatternYaml {
     }
 
     fn into_source_pattern(self, language: &str) -> anyhow::Result<NamePattern> {
+        if let Some(read) = self.proven_read.as_deref() {
+            anyhow::ensure!(
+                language == "Go"
+                    && read == "go-lambda-api-gateway-body"
+                    && self.call.is_none()
+                    && self.call_regex.is_none()
+                    && self.read.is_none()
+                    && self.read_regex.is_none()
+                    && self.parameter.is_none()
+                    && self.proven_call.is_none(),
+                "invalid provenRead source for {language}: {read:?}"
+            );
+            return Ok(NamePattern::ProvenRead(ProvenRead::GoLambdaApiGatewayBody));
+        }
         if self.proven_call.is_some() {
             return self.into_proven_call(
                 language,
@@ -128,7 +145,8 @@ impl PatternYaml {
                 && self.call_regex.is_none()
                 && self.read.is_none()
                 && self.read_regex.is_none()
-                && self.parameter.is_none(),
+                && self.parameter.is_none()
+                && self.proven_read.is_none(),
             "invalid provenCall selector for {language}: {:?}",
             self.proven_call
         );
