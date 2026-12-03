@@ -47,25 +47,27 @@ fn imports_extras(file: &PythonBindings<'_, '_>, node: Node<'_>) -> bool {
     let prefix = node
         .child_by_field_name("module_name")
         .map(|module| text(module, file.source).replace(char::is_whitespace, ""));
+    if calls::local_module(file.project, file.path, EXTRAS) {
+        return false;
+    }
     if prefix.as_ref().is_some_and(|prefix| is_extras(prefix)) {
-        return !calls::local_module(file.project, file.path, EXTRAS);
+        return true;
     }
     let mut cursor = node.walk();
-    node.children_by_field_name("name", &mut cursor)
-        .any(|item| {
-            let name = if item.kind() == "aliased_import" {
-                item.child_by_field_name("name").unwrap_or(item)
-            } else {
-                item
-            };
-            let name = text(name, file.source).replace(char::is_whitespace, "");
-            let known = match prefix.as_deref() {
-                Some("django.forms") => name == "extras",
-                None => is_extras(&name),
-                _ => false,
-            };
-            known && !calls::local_module(file.project, file.path, EXTRAS)
-        })
+    let mut imports = node.children_by_field_name("name", &mut cursor);
+    imports.any(|item| {
+        let name = if item.kind() == "aliased_import" {
+            item.child_by_field_name("name").unwrap_or(item)
+        } else {
+            item
+        };
+        let name = text(name, file.source).replace(char::is_whitespace, "");
+        match prefix.as_deref() {
+            Some("django.forms") => name == "extras",
+            None => is_extras(&name),
+            _ => false,
+        }
+    })
 }
 
 fn is_extras(name: &str) -> bool {
