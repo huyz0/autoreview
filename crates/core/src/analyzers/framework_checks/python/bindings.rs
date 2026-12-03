@@ -17,6 +17,7 @@ enum Binding<'tree> {
     Import {
         name: String,
         statement: Node<'tree>,
+        conditional_suite: Option<Node<'tree>>,
     },
     Value {
         expression: Node<'tree>,
@@ -149,9 +150,18 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             return None;
         }
         match self.lookup_with_member_writes(part, permits) {
-            Lookup::Bound(Binding::Import { name, statement })
-                if statement.end_byte() <= part.start_byte()
-                    && (relative_imports || !name.starts_with('.')) =>
+            Lookup::Bound(Binding::Import {
+                name,
+                statement,
+                conditional_suite,
+            }) if statement.end_byte() <= part.start_byte()
+                && conditional_suite.is_none_or(|suite| {
+                    scopes(part).next() == scopes(*statement).next()
+                        && std::iter::successors(part.parent(), |node| node.parent())
+                            .find(|node| node.kind() == "block")
+                            == Some(suite)
+                })
+                && (relative_imports || !name.starts_with('.')) =>
             {
                 let mut name = name.clone();
                 for attribute in attributes.into_iter().rev() {
@@ -291,7 +301,11 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             return None;
         }
         match names.bindings.get(name)? {
-            Binding::Import { name, .. } => Some(name.clone()),
+            Binding::Import {
+                name,
+                conditional_suite: None,
+                ..
+            } => Some(name.clone()),
             _ => None,
         }
     }
@@ -703,7 +717,9 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             self.names(scope).opaque = true;
             return;
         }
-        let direct = statement.parent() == Some(scope);
+        let Some(suite) = statement.parent() else {
+            return;
+        };
         let mut cursor = statement.walk();
         for item in statement.children_by_field_name("name", &mut cursor) {
             let (binding, imported) = if item.kind() == "aliased_import" {
@@ -734,8 +750,12 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             self.record(
                 scope,
                 binding,
-                if direct {
-                    Binding::Import { name, statement }
+                if suite == scope || suite.kind() == "block" {
+                    Binding::Import {
+                        name,
+                        statement,
+                        conditional_suite: (suite != scope).then_some(suite),
+                    }
                 } else {
                     Binding::Ambiguous
                 },
@@ -804,7 +824,8 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
             .entry(name)
             .and_modify(|old| {
                 if !matches!((&*old, &binding),
-                    (Binding::Import { name: existing, .. }, Binding::Import { name: new, .. })
+                    (Binding::Import { name: existing, conditional_suite: None, .. },
+                     Binding::Import { name: new, conditional_suite: None, .. })
                         if existing == new)
                 {
                     *old = Binding::Ambiguous;

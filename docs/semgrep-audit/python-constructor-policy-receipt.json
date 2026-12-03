@@ -1,0 +1,43 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "94fa35f6bcbadcd9a114b5038aa3e308fd788838",
+  "cli_sha256": "d7731ccca008a2f61fb8ed7183b202f76104283dc9e12da619daa521a265ecdf",
+  "upstream_paths": [
+    "python/cryptography/security/empty-aes-key.py",
+    "python/distributed/security.py",
+    "python/distributed/security.fixed.py"
+  ],
+  "aes_adaptation": "Only Crypto.Ciphers was corrected to Crypto.Cipher in the separate adapted file.",
+  "clean_controls": "Generated AES key, provided AES key, parameter and package shadowing, Dask True and runtime settings, and alternate-branch Dask import.",
+  "cases": [
+    {
+      "case": "policy disabled",
+      "fixture_commit": "94dc38d5d7c95e2d1ac40949019695f3335f5ddd",
+      "exact_native_hits": [
+        [
+          "python-aes-empty-key",
+          "aes_import_corrected.py",
+          5
+        ]
+      ],
+      "other_analysis_coverage": []
+    },
+    {
+      "case": "Dask encryption required",
+      "fixture_commit": "f4e3a4f01582d78c8707f99b36a83af3bae05ea0",
+      "exact_native_hits": [
+        [
+          "python-aes-empty-key",
+          "aes_import_corrected.py",
+          5
+        ],
+        [
+          "python-dask-security-encryption-disabled",
+          "dask_pinned.py",
+          55
+        ]
+      ],
+      "other_analysis_coverage": []
+    }
+  ]
+}

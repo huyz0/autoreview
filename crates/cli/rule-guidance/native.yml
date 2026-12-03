@@ -2096,3 +2096,12 @@ django-rest-framework-default-throttling-required: >-
 python-ai-sdk-call-in-loop-without-exit: >-
   Put a finite iteration limit or reachable exit around repeated provider
   calls. Per-request timeouts or retry limits do not bound the outer loop.
+
+python-aes-empty-key: >-
+  Supply a valid-length AES key from the application's key source. PyCryptodome
+  rejects an empty value before initializing the cipher.
+
+python-dask-security-encryption-disabled: >-
+  When the repository requires encrypted Dask transport, remove the explicit
+  false override and configure encryption for all participating nodes, or set
+  require_encryption=True on the bound Security constructor.
