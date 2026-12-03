@@ -18,6 +18,7 @@ cors({ origin: /^https:\/\/docs\.example\.test$/ });
 cors({ origin: /^https:\/\/docs[.]example[.]test$/ });
 cors({ origin: /^https:\/\/(?:[a-z]+\.)?example\.test$/ });
 cors({ origin: /^https:\/\/docs\.example\.test\/file.name$/ });
+cors({ origin: /^https:\/\/docs\.example\.test[\/]file.name$/ });
 cors({ origin: /^https:\/\/docs.example.test$/m });
 Factory.create(AppModule, { cors: { origin: /^https:\/\/api\.example\.test$/ } });
 "#,

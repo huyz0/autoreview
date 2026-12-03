@@ -31,7 +31,11 @@ pub(super) const REGEX_RULE: Rule = Rule {
 };
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if !source.contains(CORE) && !source.contains(COMMON) && !source.contains("cors") {
+    if !source.contains(CORE)
+        && !source.contains(COMMON)
+        && !source.contains("'cors'")
+        && !source.contains("\"cors\"")
+    {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
@@ -189,12 +193,30 @@ fn has_wildcard_domain_separator(pattern: &str) -> bool {
     let bytes = host.as_bytes();
     for (index, &byte) in bytes.iter().enumerate() {
         if escaped {
-            if !in_class && matches!(byte, b'/' | b':') {
+            if matches!(byte, b'/' | b':') || in_class && !matches!(byte, b'.' | b'd' | b'w' | b'-')
+            {
                 break;
             }
             escaped = false;
             previous_label = false;
             continue;
+        }
+        // An unknown class may consume an authority delimiter. Keep scanning
+        // past simple label classes only, including ranges within one alphabet.
+        if in_class {
+            match byte {
+                b']' | b'\\' | b'.' => {}
+                byte if byte.is_ascii_alphanumeric() => {}
+                b'-' if matches!(bytes.get(index + 1), Some(b']')) => {}
+                b'-' if index > 0
+                    && bytes.get(index + 1).is_some_and(|right| {
+                        let left = bytes[index - 1];
+                        (left.is_ascii_lowercase() && right.is_ascii_lowercase())
+                            || (left.is_ascii_uppercase() && right.is_ascii_uppercase())
+                            || (left.is_ascii_digit() && right.is_ascii_digit())
+                    }) => {}
+                _ => break,
+            }
         }
         match byte {
             b'\\' => escaped = true,
