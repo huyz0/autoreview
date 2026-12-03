@@ -575,6 +575,9 @@ node-jsonwebtoken-unsecured-verification: >-
 node-jsonwebtoken-unverified-auth-claims: >-
   Verify the token, then use the verified payload for request identity and
   authorization decisions. Keep decoded, unverified claims out of those paths.
+node-signed-jwt-sensitive-payload: >-
+  Build JWT claims from an explicit projection of ordinary fields. Keep
+  passwords, private keys, and credential tokens outside the signed payload.
 node-jwt-simple-verification-disabled: >-
   Keep verification enabled and pass the expected signing algorithm in the
   algorithm argument. Verify the signature before using JWT claims.

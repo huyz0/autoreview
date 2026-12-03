@@ -1,5 +1,6 @@
 mod jose;
 mod jwt_packages;
+mod jwt_payload;
 pub(super) use jwt_packages::falsy_verification_key;
 
 use autoreview_schema::AgentFinding;
@@ -100,6 +101,7 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt_packages::HARDCODED_SIGNING_KEY,
     &jwt_packages::DISABLED_VERIFICATION,
     &jwt_packages::UNSECURED_VERIFICATION,
+    &jwt_payload::RULE,
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
@@ -110,6 +112,7 @@ const TRACKED_SECURITY_MODULES: &[&str] = &[
     "express-session",
     "express-jwt",
     "jose",
+    "jose/jwt/sign",
     "jsonwebtoken",
     "jwt-simple",
 ];
@@ -156,6 +159,9 @@ pub(super) fn inspect(
             }
             if inspect_jwt_packages {
                 findings.extend(jwt_packages::inspect(&site, &calls, writes, sensitive));
+            }
+            if inspect_jwt_packages || inspect_jose {
+                findings.extend(jwt_payload::inspect(&site, &calls, writes));
             }
         }
         let Some(api) = calls.resolve(call, MODULES) else {
