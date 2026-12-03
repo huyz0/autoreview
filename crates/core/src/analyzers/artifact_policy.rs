@@ -274,6 +274,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AZURE_DEFENDER_STANDARD_PRICING,
         &super::terraform::EXPLICIT_ENCRYPTION_KEY,
         &super::terraform::DATABASE_BACKUPS,
+        &super::terraform::GCP_LOGGING,
         &super::terraform::ALB_INVALID_HEADER_FILTER_DISABLED,
         &super::terraform::LB_LISTENER_LEGACY_TLS,
         &super::terraform::LB_LISTENER_HTTP_FORWARD,

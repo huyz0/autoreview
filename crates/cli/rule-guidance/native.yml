@@ -2046,3 +2046,8 @@ kubernetes-run-as-non-root-policy: >-
 kubernetes-read-only-root-filesystem-policy: >-
   Set readOnlyRootFilesystem to true for this container and use explicit
   writable volume mounts for application data or temporary files.
+
+terraform-gcp-logging-policy: >-
+  Configure the indicated provider setting to enforce the selected resource's
+  logging requirement. Use separate evidence to verify the deployed sink and
+  whether it receives the events required by the repository.

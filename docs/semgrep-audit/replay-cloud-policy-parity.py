@@ -65,6 +65,27 @@ BACKUP_FIXTURES = {
 }
 
 
+AWS_EXTRA_KEY_FIXTURES = {
+    "aws/security/aws-ebs-snapshot-encrypted-with-cmk": ("aws_ebs_snapshot_copy", [12]),
+    "aws/security/aws-fsx-lustre-filesystem-encrypted-with-cmk": ("aws_fsx_lustre_file_system", [9]),
+    "aws/security/aws-fsx-ontapfs-encrypted-with-cmk": ("aws_fsx_ontap_file_system", [10]),
+    "aws/security/aws-fsx-windows-encrypted-with-cmk": ("aws_fsx_windows_file_system", [10]),
+    "aws/security/aws-imagebuilder-component-encrypted-with-cmk": ("aws_imagebuilder_component", [2]),
+    "aws/security/aws-kinesis-stream-encrypted-with-cmk": ("aws_kinesis_stream", [8]),
+    "aws/security/aws-redshift-cluster-encrypted-with-cmk": ("aws_redshift_cluster", [15]),
+    "aws/security/aws-s3-bucket-object-encrypted-with-cmk": ("aws_s3_bucket_object", [10]),
+    "aws/security/aws-s3-object-copy-encrypted-with-cmk": ("aws_s3_object_copy", [9]),
+}
+
+
+GCP_LOGGING_FIXTURES = {
+    "gcp/security/gcp-cloud-storage-logging": ("google_storage_bucket", [3]),
+    "gcp/security/gcp-datafusion-stack-driver-logging": ("google_data_fusion_instance", [24, 51]),
+    "gcp/security/gcp-gke-enabled-vpc-flow-logs": ("google_container_cluster", [85]),
+    "gcp/security/gcp-sub-network-logging-enabled": ("google_compute_subnetwork", [16]),
+}
+
+
 def git(root, *args):
     return subprocess.check_output(
         ["git", "-C", root, "-c", "user.name=Fixture replay",
@@ -85,6 +106,8 @@ def fixture_cases(family):
             "encryption-keys": KEY_REFERENCE_FIXTURES,
             "nested-encryption-keys": NESTED_KEY_REFERENCE_FIXTURES,
             "database-backups": BACKUP_FIXTURES,
+            "aws-extra-encryption-keys": AWS_EXTRA_KEY_FIXTURES,
+            "gcp-logging": GCP_LOGGING_FIXTURES,
         }[family]
         for upstream, (kind, lines) in fixtures.items():
             yield upstream, {"resourceTypes": [kind]}, lines
@@ -119,7 +142,7 @@ def replay(args, repo, cache, base, label, setting, rule, entries):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups"])
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging"])
     parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
     parser.add_argument("detector")
@@ -138,6 +161,10 @@ def main():
             "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
         ),
         "database-backups": ("terraform-database-backup-policy", "databaseBackups"),
+        "gcp-logging": ("terraform-gcp-logging-policy", "gcpLogging"),
+        "aws-extra-encryption-keys": (
+            "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
+        ),
     }[args.family]
     with tempfile.TemporaryDirectory(prefix="autoreview-cloud-policy-parity-") as directory:
         output = Path(directory)
@@ -171,7 +198,7 @@ def main():
                 ("different plan", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["CloudPosture"]}], {}),
                 ("all plans", [{"paths": ["prod/**/*.tf"]}], expected),
             ])
-        if args.family in {"encryption-keys", "nested-encryption-keys", "database-backups"}:
+        if args.family in {"encryption-keys", "nested-encryption-keys", "database-backups", "aws-extra-encryption-keys", "gcp-logging"}:
             cases.extend([
                 ("different resource", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["aws_lb"]}], {}),
                 ("all supported resources", [{"paths": ["prod/**/*.tf"]}], expected),

@@ -375,3 +375,18 @@ Kubernetes native rules. Two labeled cases left artifact contents identical
 and changed only the snapshot policy. Both rules matched their labels with
 zero extra or missed findings.
 [Artifact activation replay](artifact-policy-activation-receipt.json)
+
+The tenth checkpoint extends the existing explicit encryption-key policy to
+AWS EBS snapshot copies, FSx file systems, Image Builder components, Kinesis
+streams, Redshift, and S3 objects and copies. It matched all nine pinned
+omissions. Lustre remains partial because only persistent deployments support
+the provider's key argument. The malformed sibling definition remains a
+separate ledger entry.
+[Exact additional AWS encryption-key replay](aws-extra-encryption-keys-receipt.json)
+
+The eleventh checkpoint adds one scoped Google Cloud logging policy for Cloud
+Storage access logs, Data Fusion logging, GKE intranode visibility, and subnet
+flow logs. All five pinned positives report. The GKE and subnet mappings
+remain partial for Autopilot defaults and unsupported proxy-only subnet
+purposes. The GKE rule checks visibility and does not infer flow log delivery.
+[Exact GCP logging replay](gcp-logging-receipt.json)

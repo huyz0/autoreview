@@ -1,0 +1,67 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "9d43ad836043b2824fe69d373cdb725a1e3aa484",
+  "cli_sha256": "09efe7e7bcb01efc1d58b11833adacb753dc40ead624c8f6cb6c4641ecf99a28",
+  "rule_id": "terraform-gcp-logging-policy",
+  "upstream_paths": {
+    "prod/gcp-cloud-storage-logging.tf": "terraform/gcp/security/gcp-cloud-storage-logging.tf",
+    "prod/gcp-datafusion-stack-driver-logging.tf": "terraform/gcp/security/gcp-datafusion-stack-driver-logging.tf",
+    "prod/gcp-gke-enabled-vpc-flow-logs.tf": "terraform/gcp/security/gcp-gke-enabled-vpc-flow-logs.tf",
+    "prod/gcp-sub-network-logging-enabled.tf": "terraform/gcp/security/gcp-sub-network-logging-enabled.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "24e9421dc9681141fad6b932f346afc5c4ad3117",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "a6bc23fe8b4c7cca33b97996427893662e8de56f",
+      "exact_native_hits": {
+        "prod/gcp-cloud-storage-logging.tf": [
+          3
+        ],
+        "prod/gcp-datafusion-stack-driver-logging.tf": [
+          24,
+          51
+        ],
+        "prod/gcp-gke-enabled-vpc-flow-logs.tf": [
+          85
+        ],
+        "prod/gcp-sub-network-logging-enabled.tf": [
+          16
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "47d33399e901b6a2e6583a70448ca16c641f1b96",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "e2f2e90b2fbfba787203c5184ad3f8170214c652",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all supported resources",
+      "fixture_commit": "05df57415e55e5283f1d6cf146750f53aa62e420",
+      "exact_native_hits": {
+        "prod/gcp-cloud-storage-logging.tf": [
+          3
+        ],
+        "prod/gcp-datafusion-stack-driver-logging.tf": [
+          24,
+          51
+        ],
+        "prod/gcp-gke-enabled-vpc-flow-logs.tf": [
+          85
+        ],
+        "prod/gcp-sub-network-logging-enabled.tf": [
+          16
+        ]
+      }
+    }
+  ]
+}

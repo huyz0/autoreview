@@ -78,6 +78,8 @@ pub struct TerraformPolicies {
     pub explicit_encryption_keys: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub database_backups: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_logging: Vec<TerraformResourcePolicyScope>,
 }
 
 impl TerraformPolicies {
@@ -89,6 +91,7 @@ impl TerraformPolicies {
             && self.gcp_postgres_database_flags.is_empty()
             && self.explicit_encryption_keys.is_empty()
             && self.database_backups.is_empty()
+            && self.gcp_logging.is_empty()
     }
 }
 

@@ -68,6 +68,15 @@ pub(in crate::analyzers) const DATABASE_BACKUPS: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+pub(in crate::analyzers) const GCP_LOGGING: Rule = Rule {
+    id: "terraform-gcp-logging-policy",
+    subcategory: "cloud.audit-logging",
+    title: "Repository policy requires Google Cloud logging configuration",
+    reference: "https://docs.cloud.google.com/logging/docs",
+    enabled_by: "artifactChecks.terraformPolicies.gcpLogging",
+    ..AWS_RDS_MULTI_AZ
+};
+
 struct ResourceScope {
     paths: GlobSet,
     resource_types: Vec<String>,
@@ -105,6 +114,7 @@ pub(super) struct Policies {
     gcp_postgres_flags: PostgresFlagPolicies,
     explicit_encryption_keys: Vec<ResourceScope>,
     database_backups: Vec<ResourceScope>,
+    gcp_logging: Vec<ResourceScope>,
 }
 
 impl Policies {
@@ -139,6 +149,7 @@ impl Policies {
                 &DATABASE_BACKUPS,
                 coverage,
             ),
+            gcp_logging: ResourceScope::compile(&config.gcp_logging, &GCP_LOGGING, coverage),
             gcp_postgres_flags: PostgresFlagPolicies::compile(
                 &config.gcp_postgres_database_flags,
                 coverage,
@@ -157,6 +168,7 @@ impl Policies {
             gcp_postgres_flags: &self.gcp_postgres_flags,
             explicit_encryption_keys: &self.explicit_encryption_keys,
             database_backups: &self.database_backups,
+            gcp_logging: &self.gcp_logging,
         }
     }
 }
@@ -169,6 +181,7 @@ pub(super) struct ActivePolicies<'policy> {
     gcp_postgres_flags: &'policy PostgresFlagPolicies,
     explicit_encryption_keys: &'policy [ResourceScope],
     database_backups: &'policy [ResourceScope],
+    gcp_logging: &'policy [ResourceScope],
 }
 
 impl ActivePolicies<'_> {
@@ -186,6 +199,15 @@ impl ActivePolicies<'_> {
         {
             return None;
         }
+        if kind == "aws_fsx_lustre_file_system" {
+            let deployment = source.field(resource.body, "deployment_type")?;
+            if !matches!(
+                source.string(deployment.value).as_deref(),
+                Some("PERSISTENT_1" | "PERSISTENT_2")
+            ) {
+                return None;
+            }
+        }
         let (blocks, argument) = encryption_key_argument(kind)?;
         let site = missing_encryption_key(source, resource, blocks, argument)?;
         Some(resource_finding(
@@ -197,6 +219,95 @@ impl ActivePolicies<'_> {
             &format!(
                 "Set {argument} to the encryption key reference required by repository policy."
             ),
+        ))
+    }
+
+    pub(super) fn inspect_gcp_logging(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+    ) -> Option<AgentFinding> {
+        if !self
+            .gcp_logging
+            .iter()
+            .any(|scope| scope.matches(path, Some(kind)))
+        {
+            return None;
+        }
+        let body = resource.body;
+        let (site, setting, message) = match kind {
+            "google_data_fusion_instance" => {
+                let setting = "enable_stackdriver_logging";
+                (
+                    omitted_or_false(source, body, setting, resource.name)?,
+                    setting,
+                    "Enable Cloud Logging for this Cloud Data Fusion instance.",
+                )
+            }
+            "google_container_cluster" => {
+                let setting = "enable_intranode_visibility";
+                let site = match source.field(body, setting) {
+                    Some(field) if source.boolean(field.value) == Some(false) => field.site,
+                    None if !source.has_field(body, setting) => {
+                        if source.has_field(body, "enable_autopilot") {
+                            let mode = source.field(body, "enable_autopilot")?;
+                            if source.boolean(mode.value)? {
+                                return None;
+                            }
+                        }
+                        resource.name
+                    }
+                    _ => return None,
+                };
+                (site, setting, "Enable GKE intranode visibility. Configure VPC flow logging separately where required.")
+            }
+            "google_compute_subnetwork" => {
+                if source.has_field(body, "purpose") {
+                    let purpose = source.field(body, "purpose")?;
+                    if matches!(
+                        source.string(purpose.value)?.as_str(),
+                        "REGIONAL_MANAGED_PROXY" | "GLOBAL_MANAGED_PROXY"
+                    ) {
+                        return None;
+                    }
+                }
+                if nested_body(source, body, &["log_config"])?.is_some() {
+                    return None;
+                }
+                (
+                    resource.name,
+                    "log_config",
+                    "Configure VPC flow logging for this subnet.",
+                )
+            }
+            "google_storage_bucket" => {
+                let site = match nested_body(source, body, &["logging"])? {
+                    None => resource.name,
+                    Some(logging) => match source.field(logging, "log_bucket") {
+                        Some(field) if source.string(field.value).as_deref() == Some("") => {
+                            field.site
+                        }
+                        None if !source.has_field(logging, "log_bucket") => resource.name,
+                        _ => return None,
+                    },
+                };
+                (
+                    site,
+                    "logging.log_bucket",
+                    "Configure the approved access log destination for this Cloud Storage bucket.",
+                )
+            }
+            _ => return None,
+        };
+        Some(resource_finding(
+            &GCP_LOGGING,
+            path,
+            resource,
+            site,
+            setting,
+            message,
         ))
     }
 
@@ -294,9 +405,19 @@ fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static st
         "aws_cloudtrail"
         | "aws_cloudwatch_log_group"
         | "aws_docdb_cluster"
+        | "aws_ebs_snapshot_copy"
         | "aws_ebs_volume"
         | "aws_efs_file_system"
+        | "aws_fsx_lustre_file_system"
+        | "aws_fsx_ontap_file_system"
+        | "aws_fsx_windows_file_system"
+        | "aws_imagebuilder_component"
+        | "aws_kinesis_stream"
         | "aws_kinesis_video_stream"
+        | "aws_redshift_cluster"
+        | "aws_s3_bucket_object"
+        | "aws_s3_object"
+        | "aws_s3_object_copy"
         | "aws_sagemaker_domain"
         | "aws_secretsmanager_secret"
         | "aws_timestreamwrite_database" => (&[], "kms_key_id"),

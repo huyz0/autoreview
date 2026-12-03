@@ -1,0 +1,100 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "3ca168abe3ce4143e2ae30dfcb5bcba58694f5a7",
+  "cli_sha256": "43c1ef35d7038e7719e5e5894e915fb5e3554c31c1e0ba893543dbc2932c6139",
+  "rule_id": "terraform-explicit-encryption-key-required",
+  "upstream_paths": {
+    "prod/aws-ebs-snapshot-encrypted-with-cmk.tf": "terraform/aws/security/aws-ebs-snapshot-encrypted-with-cmk.tf",
+    "prod/aws-fsx-lustre-filesystem-encrypted-with-cmk.tf": "terraform/aws/security/aws-fsx-lustre-filesystem-encrypted-with-cmk.tf",
+    "prod/aws-fsx-ontapfs-encrypted-with-cmk.tf": "terraform/aws/security/aws-fsx-ontapfs-encrypted-with-cmk.tf",
+    "prod/aws-fsx-windows-encrypted-with-cmk.tf": "terraform/aws/security/aws-fsx-windows-encrypted-with-cmk.tf",
+    "prod/aws-imagebuilder-component-encrypted-with-cmk.tf": "terraform/aws/security/aws-imagebuilder-component-encrypted-with-cmk.tf",
+    "prod/aws-kinesis-stream-encrypted-with-cmk.tf": "terraform/aws/security/aws-kinesis-stream-encrypted-with-cmk.tf",
+    "prod/aws-redshift-cluster-encrypted-with-cmk.tf": "terraform/aws/security/aws-redshift-cluster-encrypted-with-cmk.tf",
+    "prod/aws-s3-bucket-object-encrypted-with-cmk.tf": "terraform/aws/security/aws-s3-bucket-object-encrypted-with-cmk.tf",
+    "prod/aws-s3-object-copy-encrypted-with-cmk.tf": "terraform/aws/security/aws-s3-object-copy-encrypted-with-cmk.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "c70195a8808294048ed06f0be9748559ba31780c",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "b7f50c874f9dcd05417fc364d56d2e01c519c755",
+      "exact_native_hits": {
+        "prod/aws-ebs-snapshot-encrypted-with-cmk.tf": [
+          12
+        ],
+        "prod/aws-fsx-lustre-filesystem-encrypted-with-cmk.tf": [
+          9
+        ],
+        "prod/aws-fsx-ontapfs-encrypted-with-cmk.tf": [
+          10
+        ],
+        "prod/aws-fsx-windows-encrypted-with-cmk.tf": [
+          10
+        ],
+        "prod/aws-imagebuilder-component-encrypted-with-cmk.tf": [
+          2
+        ],
+        "prod/aws-kinesis-stream-encrypted-with-cmk.tf": [
+          8
+        ],
+        "prod/aws-redshift-cluster-encrypted-with-cmk.tf": [
+          15
+        ],
+        "prod/aws-s3-bucket-object-encrypted-with-cmk.tf": [
+          10
+        ],
+        "prod/aws-s3-object-copy-encrypted-with-cmk.tf": [
+          9
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "0c7b8f1959b373a763ffa252268384b3578dc4c8",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "f499d6948a34ebc7ee70ca3961996a386afbde6e",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all supported resources",
+      "fixture_commit": "245d13e20feeb594006300ee52898af89a443bec",
+      "exact_native_hits": {
+        "prod/aws-ebs-snapshot-encrypted-with-cmk.tf": [
+          12
+        ],
+        "prod/aws-fsx-lustre-filesystem-encrypted-with-cmk.tf": [
+          9
+        ],
+        "prod/aws-fsx-ontapfs-encrypted-with-cmk.tf": [
+          10
+        ],
+        "prod/aws-fsx-windows-encrypted-with-cmk.tf": [
+          10
+        ],
+        "prod/aws-imagebuilder-component-encrypted-with-cmk.tf": [
+          2
+        ],
+        "prod/aws-kinesis-stream-encrypted-with-cmk.tf": [
+          8
+        ],
+        "prod/aws-redshift-cluster-encrypted-with-cmk.tf": [
+          15
+        ],
+        "prod/aws-s3-bucket-object-encrypted-with-cmk.tf": [
+          10
+        ],
+        "prod/aws-s3-object-copy-encrypted-with-cmk.tf": [
+          9
+        ]
+      }
+    }
+  ]
+}
