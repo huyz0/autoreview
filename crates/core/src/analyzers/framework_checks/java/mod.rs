@@ -12,6 +12,7 @@ mod jca;
 mod jca_data;
 mod jdk;
 mod jdk_transport;
+mod jjwt;
 mod jsse;
 mod ldap;
 mod mongodb;
@@ -67,6 +68,7 @@ pub(super) use jca_data::{
     BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
 };
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
+pub(super) use jjwt::RULES as JJWT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
 pub(super) use ldap::RULE as JNDI_CONSTRUCTED_FILTER_RULE;
 pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
@@ -116,6 +118,11 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("com.auth0.jwt") && source.contains("sign") {
             findings.extend(auth0_jwt::findings(&java, types, sensitive));
+        }
+        if source.contains("io.jsonwebtoken")
+            && (source.contains("compact") || source.contains("unsecured"))
+        {
+            findings.extend(jjwt::findings(&java, types));
         }
         if (source.contains("HttpClient") && source.contains("send"))
             || source.contains("openConnection")

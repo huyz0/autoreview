@@ -1137,6 +1137,11 @@ java-auth0-jwt-none-signing: >-
 java-auth0-jwt-hardcoded-hmac-key: >-
   Load the JWT signing key from a managed secret. Rotate any key committed
   to source control.
+java-jjwt-unsecured-compaction: >-
+  Sign or encrypt the token on the same JJWT builder before calling compact.
+java-jjwt-unsecured-parser: >-
+  Require tokens signed by the issuer and configure the parser with its trusted
+  verification key before using the claims.
 java-aes-cbc-fixed-encryption-iv: >-
   Generate a fresh, unpredictable 16-byte IV for every AES-CBC encryption.
   Store the IV alongside its ciphertext for decryption.
