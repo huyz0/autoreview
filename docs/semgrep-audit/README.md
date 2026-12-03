@@ -483,3 +483,11 @@ PyCryptodome constructor. The original fixture misspells the import, and the
 [exact constructor policy replay](python-constructor-policy-receipt.json)
 records the separate import correction and the quiet original. Both rules
 also replay against policy, runtime configuration, and shadowing controls.
+
+### Django model field nullability
+
+Three independent policies share resolved, final Django model fields. The
+[exact field policy replay](django-field-policy-receipt.json) verifies each
+policy alone, all enabled, and all disabled. It includes six committed
+snapshot pairs through catalog-driven framework replay. The existing
+blank-unique CharField detector stays active with the policies off.
