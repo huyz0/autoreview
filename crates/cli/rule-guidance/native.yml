@@ -650,6 +650,9 @@ nginx-security-header-inheritance: >-
 nginx-http-relative-redirect: >-
   Redirect HTTP requests to an explicit HTTPS destination or upgrade them
   at the HTTP listener before applying relative redirects.
+nginx-alias-path-boundary: >-
+  Use matching slash boundaries for the prefix location and its directory alias.
+  Use a root directive where the URI already includes the directory prefix.
 csharp-weak-randomness-for-cryptographic-key: >-
   Fill cryptographic key buffers with RandomNumberGenerator or a
   cryptographic key generation API.
