@@ -657,6 +657,9 @@ scala-play-csrf-bypass-header-without-content-type-protection: >-
   Remove the header-based bypass and keep Play's CSRF checks enabled.
 scala-play-session-cookie-secure-disabled: >-
   Enable the Secure flag for Play session cookies served over HTTPS.
+php-permissive-cors-wildcard-origin: >-
+  Use a configured allowlist of trusted origins on sensitive endpoints. Keep
+  the wildcard for resources intended for public browser access.
 csharp-weak-randomness-for-cryptographic-key: >-
   Fill cryptographic key buffers with RandomNumberGenerator or a
   cryptographic key generation API.
