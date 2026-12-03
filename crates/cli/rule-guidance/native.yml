@@ -641,6 +641,12 @@ correctness-regioninfo-interop: >-
 correctness-sslcertificatetrust-handshake-no-trust: >-
   Enable sendTrustInHandshake only when clients need to receive the trusted
   certificate authority list to select a client certificate.
+nginx-legacy-ssl-protocols: >-
+  Remove obsolete SSL and TLS versions from ssl_protocols and configure
+  TLSv1.2 and TLSv1.3 as supported by the deployment.
+nginx-security-header-inheritance: >-
+  Redeclare the intended security headers at the overriding level or enable
+  add_header_inherit merge on supported nginx deployments.
 python-sqlalchemy-count-materializes-query: >-
   Count in SQL when only cardinality is needed. Preserve the distinction
   between SQL rows and distinct ORM entities.

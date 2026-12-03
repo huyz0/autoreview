@@ -340,6 +340,7 @@ fn artifact_findings(
         findings.extend(autoreview_core::analyzers::yarn::run(root, paths));
         findings.extend(autoreview_core::analyzers::package_release_age::run(root, paths));
         findings.extend(autoreview_core::analyzers::aws_json::run(root, paths));
+        findings.extend(autoreview_core::analyzers::nginx::run(root, paths));
         findings.extend(autoreview_core::analyzers::openapi_security::run(
             root, paths,
         ));

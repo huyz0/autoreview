@@ -28,6 +28,7 @@ pub mod kubernetes;
 pub mod locale_catalogs;
 mod marked_yaml;
 pub mod mybatis_mapper;
+pub mod nginx;
 pub mod npm_audit;
 pub mod npm_package;
 pub mod ocaml;
