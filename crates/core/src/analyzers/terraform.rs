@@ -1,3 +1,4 @@
+mod app_service_policy;
 mod aws_configuration;
 mod aws_credentials;
 mod aws_data_protection;
@@ -19,6 +20,7 @@ mod gcp_exposure;
 mod gcp_hardening;
 mod gcp_iam;
 mod gcp_network;
+mod gke_operations_policy;
 mod gcp_ssl_policy;
 mod lambda;
 mod lambda_permissions;
@@ -116,6 +118,8 @@ pub(super) use lambda_permissions::{
     LAMBDA_LOGS_SOURCE_MISSING_STREAM_WILDCARD, LAMBDA_SERVICE_INVOKE_SOURCE_UNRESTRICTED,
 };
 pub(super) use log_subscriptions::LOG_SUBSCRIPTION_PERMISSION_ORDER;
+pub(super) use app_service_policy::RULE as AZURE_APP_SERVICE_REQUIREMENTS;
+pub(super) use gke_operations_policy::RULE as GCP_GKE_OPERATIONS;
 pub(super) use resource_policy::{
     AWS_LOAD_BALANCER_DELETION_PROTECTION, AWS_RDS_MULTI_AZ, AZURE_APP_SERVICE_LOGGING,
     AZURE_DEFENDER_STANDARD_PRICING,
@@ -261,6 +265,7 @@ pub fn run_with_config(
                     review.findings.extend(active_policies.inspect_gcp_logging(path, &syntax, &kind, &resource));
                     review.findings.extend(active_policies.inspect_azure_private_endpoints(path, &syntax, &kind, &resource));
                     active_policies.inspect_azure_app_service_logging(path, &syntax, &kind, &resource, &mut review.findings);
+                    active_policies.inspect_service_requirements(path, &syntax, &kind, &resource, &mut review.findings);
                     if security {
                         review.findings.extend(active_policies.inspect_azure_minimum_tls(path, &syntax, &kind, &resource));
                     }

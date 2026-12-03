@@ -1,0 +1,112 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "212bc5a4e87b526d9843ff7ae38383b2c0dbbd44",
+  "cli_sha256": "9cd41cfe169a8b2d1d210fbeabfe557a08a2c4d2d707bd1eda892de0ec96969c",
+  "rule_id": "terraform-azure-app-service-requirements",
+  "upstream_paths": {
+    "prod/appservice-enable-http2.tf": "terraform/azure/security/appservice/appservice-enable-http2.tf",
+    "prod/functionapp-enable-http2.tf": "terraform/azure/security/functionapp/functionapp-enable-http2.tf",
+    "prod/azure-appservice-https-20-enabled.tf": "terraform/azure/best-practice/azure-appservice-https-20-enabled.tf",
+    "prod/azure-functionapp-http-version-latest.tf": "terraform/azure/best-practice/azure-functionapp-http-version-latest.tf",
+    "prod/appservice-require-client-cert.tf": "terraform/azure/security/appservice/appservice-require-client-cert.tf",
+    "prod/azure-appservice-client-certificate.tf": "terraform/azure/security/appservice/azure-appservice-client-certificate.tf",
+    "prod/appservice-account-identity-registered.tf": "terraform/azure/security/appservice/appservice-account-identity-registered.tf",
+    "prod/appservice-authentication-enabled.tf": "terraform/azure/security/appservice/appservice-authentication-enabled.tf",
+    "prod/functionapp-authentication-enabled.tf": "terraform/azure/security/functionapp/functionapp-authentication-enabled.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "f945692baa066fe8e94d916f879331554779bae2",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "0d6d16d2a9c8f00a4fbf223d8bf37f79d6452d99",
+      "exact_native_hits": {
+        "prod/appservice-account-identity-registered.tf": [
+          48
+        ],
+        "prod/appservice-authentication-enabled.tf": [
+          13,
+          29
+        ],
+        "prod/appservice-enable-http2.tf": [
+          18,
+          23
+        ],
+        "prod/appservice-require-client-cert.tf": [
+          19,
+          23
+        ],
+        "prod/azure-appservice-client-certificate.tf": [
+          3
+        ],
+        "prod/azure-appservice-https-20-enabled.tf": [
+          3
+        ],
+        "prod/azure-functionapp-http-version-latest.tf": [
+          3,
+          24
+        ],
+        "prod/functionapp-authentication-enabled.tf": [
+          13,
+          29
+        ],
+        "prod/functionapp-enable-http2.tf": [
+          19,
+          24
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "4a2ebeb203f24e16899ec78dd441ca8832517b9a",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "330f1eb9cd3b809abe76de97175c39936cea7474",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "resource type omitted",
+      "fixture_commit": "5001f98b604dd19a28a72402149bd9607d149d09",
+      "exact_native_hits": {
+        "prod/appservice-account-identity-registered.tf": [
+          48
+        ],
+        "prod/appservice-authentication-enabled.tf": [
+          13,
+          29
+        ],
+        "prod/appservice-enable-http2.tf": [
+          18,
+          23
+        ],
+        "prod/appservice-require-client-cert.tf": [
+          19,
+          23
+        ],
+        "prod/azure-appservice-client-certificate.tf": [
+          3
+        ],
+        "prod/azure-appservice-https-20-enabled.tf": [
+          3
+        ],
+        "prod/azure-functionapp-http-version-latest.tf": [
+          3,
+          24
+        ],
+        "prod/functionapp-authentication-enabled.tf": [
+          13,
+          29
+        ],
+        "prod/functionapp-enable-http2.tf": [
+          19,
+          24
+        ]
+      }
+    }
+  ]
+}

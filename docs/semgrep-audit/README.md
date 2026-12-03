@@ -522,3 +522,22 @@ collision. Valid set construction and explicit hashing adaptations isolate
 the defects from invalid constructor arguments and legal unhashable class
 declarations. The receipt also checks grouped expressions, distinct tuples,
 shadowed names, explicit overrides, and cooperative base methods.
+
+### JavaScript and TypeScript expression correctness
+
+The [exact expression replay](javascript-expression-receipt.json) verifies
+bound template placeholders, stable self-equality, private module writes,
+and explicit policy for serialized object keys. The native checks reported
+10 findings with the serialization policy disabled and 20 with it enabled
+across the JavaScript and TypeScript controls. The receipt preserves the
+raw fixtures and records why the adapted cases establish stronger evidence.
+
+### Azure App Service and GKE requirements
+
+Two native policies share typed path, resource, and requirement selection.
+The [Azure replay](azure-app-service-requirements-receipt.json) verifies nine
+pinned definitions for HTTP/2, client certificates, managed identity, and
+platform authentication. The [GKE replay](gke-operations-policy-receipt.json)
+verifies eight definitions covering node management, image type, labels,
+Secure Boot, and observability. Both replays check policy-off, nonmatching
+paths and resources, and independent provider-shaped controls.

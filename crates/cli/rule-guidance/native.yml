@@ -2146,3 +2146,24 @@ python-hashes-unhashable-equality-class: >-
   Avoid hashing the instance or define a hash consistent with the class's
   equality semantics. Classes with mutable equality fields should generally
   stay unhashable.
+
+javascript-unexpanded-template-placeholder: >-
+  Use the template interpolation syntax for the resolved property if the
+  resulting string should contain its value.
+
+javascript-redundant-stable-self-comparison: >-
+  Compare the binding with the intended different operand or remove the
+  redundant equality test.
+
+javascript-stringified-object-key: >-
+  Enable this policy for caches or lookup tables where object property
+  order should not change key identity. Prefer an explicitly ordered key.
+
+terraform-azure-app-service-requirements: >-
+  Apply the selected repository requirements to the App Service or Function
+  App resource. Platform authentication enablement alone does not set an
+  anonymous access policy.
+
+terraform-gcp-gke-operations-policy: >-
+  Apply the selected repository requirements to the GKE cluster or node
+  pool. Check the externally managed settings before changing cluster defaults.

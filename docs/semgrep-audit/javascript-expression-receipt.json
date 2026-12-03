@@ -1,0 +1,255 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "16eb44e8708a871e6b682734f731049160deea01",
+  "cli_sha256": "3e81888bcd85be8fe03e2ca2805e03a786c2d7cd8aafdad8d24df70e71eeb53c",
+  "pinned_fixtures": [
+    {
+      "semgrep_rule_id": "missing-template-string-indicator",
+      "semgrep_fixture_path": "javascript/lang/correctness/missing-template-string-indicator.js",
+      "fixture_sha256": "4f99878858964eff86247ccc9e8df2999d7b479da1bd18f3b1897dc39e70399d",
+      "pinned_positive_lines": [
+        15
+      ],
+      "pinned_clean_lines": [
+        3,
+        8,
+        20,
+        26
+      ]
+    },
+    {
+      "semgrep_rule_id": "eqeq-is-bad",
+      "semgrep_fixture_path": "javascript/lang/correctness/useless-eqeq.js",
+      "fixture_sha256": "f752cdf5b68271bae2503fc93132b0d67e474cef8566ef7cf96aaa83f03288aa",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_lines": [
+        6,
+        9
+      ]
+    },
+    {
+      "semgrep_rule_id": "no-stringify-keys",
+      "semgrep_fixture_path": "javascript/lang/correctness/no-stringify-keys.jsx",
+      "fixture_sha256": "f807618af22ac5b8fb18684f94165ad948d32097f99ef49178af98a7e2e9653d",
+      "pinned_positive_lines": [
+        6,
+        9,
+        12,
+        15
+      ],
+      "pinned_clean_lines": [
+        18,
+        21
+      ]
+    },
+    {
+      "semgrep_rule_id": "useless-assignment",
+      "semgrep_fixture_path": "javascript/lang/correctness/useless-assign.js",
+      "fixture_sha256": "0febe0a2e104d9aad5c9aab1b023bb9f6c156e1bf259535d59f78e224568e7df",
+      "pinned_positive_lines": [
+        2,
+        6,
+        10
+      ],
+      "pinned_clean_lines": [
+        14,
+        18,
+        22,
+        26,
+        30,
+        34,
+        38
+      ]
+    }
+  ],
+  "fixture_semantics": [
+    "The raw template and equality fixtures leave start and x unbound. Separate adapted cases establish provenance.",
+    "The raw serialized-key fixture leaves obj unbound and redeclares const result. The independent adapted cases bind a plain object and correctly name both result variables.",
+    "JavaScript and TypeScript counterparts contain identical source. Assertions, NaN idioms, tags, doubled braces, ordinary text, stable serialization, explicit key ordering, and shadowed globals stay quiet.",
+    "The raw overwritten-assignment fixture uses script globals and includes an undeclared assignment. A separate module fixture proves private bindings."
+  ],
+  "results": [
+    {
+      "stringified_object_key_policy_enabled": false,
+      "fixture_commit": "50234eb5b15a825c5e248dc3fb49eca1143ddbf3",
+      "exact_native_hits": [
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.js",
+          2
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.js",
+          4
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.js",
+          7
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.ts",
+          2
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.ts",
+          4
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.ts",
+          7
+        ],
+        [
+          "javascript-redundant-stable-self-comparison",
+          "stable_comparison.js",
+          3
+        ],
+        [
+          "javascript-redundant-stable-self-comparison",
+          "stable_comparison.ts",
+          3
+        ],
+        [
+          "javascript-unexpanded-template-placeholder",
+          "resolved_template.js",
+          3
+        ],
+        [
+          "javascript-unexpanded-template-placeholder",
+          "resolved_template.ts",
+          3
+        ]
+      ],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_promise_source_unavailable",
+          "scope": "rule",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "Typed promise source verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    {
+      "stringified_object_key_policy_enabled": true,
+      "fixture_commit": "9744575abb0fbf93275f6bdfe221c54e0c83cbb2",
+      "exact_native_hits": [
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.js",
+          2
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.js",
+          4
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.js",
+          7
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.ts",
+          2
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.ts",
+          4
+        ],
+        [
+          "javascript-overwritten-local-assignment",
+          "private_module_writes.ts",
+          7
+        ],
+        [
+          "javascript-redundant-stable-self-comparison",
+          "stable_comparison.js",
+          3
+        ],
+        [
+          "javascript-redundant-stable-self-comparison",
+          "stable_comparison.ts",
+          3
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_key_through_const.js",
+          4
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_key_through_const.ts",
+          4
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.js",
+          5
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.js",
+          6
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.js",
+          7
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.js",
+          8
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.ts",
+          5
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.ts",
+          6
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.ts",
+          7
+        ],
+        [
+          "javascript-stringified-object-key",
+          "stringified_keys.ts",
+          8
+        ],
+        [
+          "javascript-unexpanded-template-placeholder",
+          "resolved_template.js",
+          3
+        ],
+        [
+          "javascript-unexpanded-template-placeholder",
+          "resolved_template.ts",
+          3
+        ]
+      ],
+      "other_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_promise_source_unavailable",
+          "scope": "rule",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "Typed promise source verification is not configured; this rule was skipped."
+        }
+      ]
+    }
+  ]
+}
