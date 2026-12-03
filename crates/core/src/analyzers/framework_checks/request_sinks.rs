@@ -5,6 +5,7 @@ mod files;
 mod headers;
 mod lambda;
 mod libxml;
+mod loading;
 mod node_filesystem;
 mod node_vm;
 mod redirects;
@@ -62,6 +63,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &URL,
         &RENDER,
         &redirects::RULE,
+        &loading::RULE,
         &redirects::nestjs::RULE,
         &body::RULE,
         &files::RULE,
@@ -110,8 +112,16 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         xml,
         vm,
         automation,
+        module_loading: source.contains("require"),
     };
-    if !(nest_redirect || vm_xml || lambda_vm || lambda_eval || lambda_automation || bound.any() || other_sinks) {
+    if !(nest_redirect
+        || vm_xml
+        || lambda_vm
+        || lambda_eval
+        || lambda_automation
+        || bound.any()
+        || other_sinks)
+    {
         return Vec::new();
     }
     let review = Review {
@@ -161,11 +171,17 @@ struct BoundChecks {
     xml: bool,
     vm: bool,
     automation: bool,
+    module_loading: bool,
 }
 
 impl BoundChecks {
     fn any(self) -> bool {
-        self.responses || self.filesystem || self.xml || self.vm || self.automation
+        self.responses
+            || self.filesystem
+            || self.xml
+            || self.vm
+            || self.automation
+            || self.module_loading
     }
 }
 
@@ -247,6 +263,10 @@ impl<'t> Review<'t, '_> {
             modules.extend_from_slice(browser_automation::MODULES);
         }
         let writes = BindingWrites::new(root, &self.calls, &modules);
+        let commonjs = checks
+            .module_loading
+            .then(|| loading::commonjs_context(self, root, &writes))
+            .flatten();
         let mut handlers = BTreeMap::new();
         for registration in descendants(root) {
             if let Some(handler) =
@@ -270,7 +290,13 @@ impl<'t> Review<'t, '_> {
         handlers
             .into_values()
             .flat_map(|(handler, registrations)| {
-                self.inspect_bound_handler(handler, &registrations, &writes, checks)
+                self.inspect_bound_handler(
+                    handler,
+                    &registrations,
+                    &writes,
+                    checks,
+                    commonjs.as_ref(),
+                )
             })
             .collect()
     }
@@ -281,6 +307,7 @@ impl<'t> Review<'t, '_> {
         registrations: &[Node<'t>],
         writes: &BindingWrites<'_>,
         checks: BoundChecks,
+        commonjs: Option<&super::web::ambient::Ambient<'_, 't, '_>>,
     ) -> Vec<AgentFinding> {
         let Some((pattern, body)) = parameter(handler, 0).zip(handler.child_by_field_name("body"))
         else {
@@ -296,6 +323,7 @@ impl<'t> Review<'t, '_> {
             && !checks.xml
             && !checks.vm
             && !checks.automation
+            && commonjs.is_none()
         {
             return Vec::new();
         }
@@ -353,6 +381,16 @@ impl<'t> Review<'t, '_> {
             if checks.xml {
                 findings.extend(libxml::request_finding(
                     self,
+                    sink,
+                    &request,
+                    registrations,
+                    writes,
+                ));
+            }
+            if let Some(commonjs) = commonjs {
+                findings.extend(loading::finding(
+                    self,
+                    commonjs,
                     sink,
                     &request,
                     registrations,

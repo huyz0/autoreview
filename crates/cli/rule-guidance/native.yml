@@ -657,6 +657,9 @@ typescript-json-cast-without-validation: >-
   When fetching a Profile, treat response.json() as unknown and validate its required
   fields with a runtime schema or a type guard before returning it. A TypeScript
   assertion has no effect on the server payload.
+express-request-to-module-loading: >-
+  Map request parameters to a small set of approved modules. Use fixed imports
+  for the entries and reject unknown keys before loading anything.
 react-url-input-to-link-href: >-
   Use a fixed URL scheme or parse the candidate URL and check its protocol
   against an explicit list before binding it to href.
