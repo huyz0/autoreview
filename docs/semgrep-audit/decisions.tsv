@@ -68,7 +68,7 @@ ai/ai-best-practices/llm-output-to-exec/llm-output-to-exec-javascript.yaml	llm-o
 ai/ai-best-practices/llm-output-to-exec/llm-output-to-exec-python.yaml	llm-output-to-exec-python		pending		
 ai/ai-best-practices/mcp-command-injection/mcp-command-injection.yaml	mcp-command-injection-python		pending		
 ai/ai-best-practices/mcp-credential-in-response/mcp-credential-in-response.yaml	mcp-credential-in-response-python		pending		
-ai/ai-best-practices/mcp-hardcoded-config-secret/mcp-hardcoded-config-secret.yaml	mcp-hardcoded-config-secret-generic		pending		
+ai/ai-best-practices/mcp-hardcoded-config-secret/mcp-hardcoded-config-secret.yaml	mcp-hardcoded-config-secret-generic	mcp-config-literal-credential	partial	mcp-hardcoded-config-secret.json: 8 and 16 hit; 24 and 32 clean. JSON, terminal, Markdown and SARIF redaction; same-width replacement with --new-findings; runtime variable and unrelated filename controls.	Native rule matches five upstream token shapes inside server env and headers. It checks structured JSON values, including Bearer headers, and leaves unrelated object fields outside its scope.
 ai/ai-best-practices/mcp-ssrf/mcp-ssrf.yaml	mcp-ssrf-python		pending		
 ai/ai-best-practices/mcp-tool-poisoning/mcp-tool-poisoning.yaml	mcp-tool-poisoning-generic		pending		
 ai/ai-best-practices/mcp-typosquatted-tool-name/mcp-typosquatted-tool-name.yaml	mcp-typosquatted-tool-name-python		pending		
@@ -987,14 +987,14 @@ ocaml/lang/security/tempfile.yaml	ocamllint-tempfile		pending
 ocaml/lang/security/unsafe.yaml	ocamllint-unsafe		pending		
 package_managers/bun/bun-missing-minimum-release-age.yaml	bun-missing-minimum-release-age		pending		
 package_managers/dependabot/dependabot-missing-cooldown.yaml	dependabot-missing-cooldown		pending		
-package_managers/npm/npm-missing-minimum-release-age.yaml	npm-missing-minimum-release-age		pending		
+package_managers/npm/npm-missing-minimum-release-age.yaml	npm-missing-minimum-release-age	npm-project-minimum-release-age-policy	partial	npm-missing-minimum-release-age.test.npmrc: all 12 positives and 5 clean cases on isolated projects. Eight additional controls verify version gating, duplicate keys, comments, numeric parsing and unresolved environment values.	Requires a sibling manifest pinning npm 11.10+ in major 11 and an existing project .npmrc. Reads the last effective file assignment. User/global/CLI overrides, environment-dependent values and workspace membership are unresolved.
 package_managers/pnpm/pnpm-block-exotic-sub-dependencies.yaml	pnpm-block-exotic-sub-dependencies		pending		
 package_managers/pnpm/pnpm-missing-minimum-release-age.yaml	pnpm-minimum-release-age		pending		
 package_managers/pnpm/pnpm-trust-policy.yaml	pnpm-trust-policy		pending		
 package_managers/poetry/poetry-missing-solver-min-release-age.yaml	poetry-missing-solver-min-release-age		pending		
 package_managers/renovate/renovate-missing-minimum-release-age.yaml	renovate-missing-minimum-release-age		pending		
 package_managers/ruby/bundler-gemfile-missing-cooldown.yaml	bundler-gemfile-missing-cooldown		pending		
-package_managers/uv/uv-missing-dependency-cooldown.yaml	uv-missing-dependency-cooldown		pending		
+package_managers/uv/uv-missing-dependency-cooldown.yaml	uv-missing-dependency-cooldown	uv-project-dependency-cooldown-policy	partial	uv-missing-dependency-cooldown.test.toml: all 10 positives hit and 6 supported controls clean. Two upstream clean calendar-unit cases also hit. Standalone config precedence and an explicit false control verified.	Official uv docs and uv 0.13.9 reject 1 month and 1 year. Native uses uv's fixed-duration parser and checks effective uv.toml or [tool.uv]. Absolute cutoffs, per-index/package settings and external overrides do not supply a verified project-wide rolling cooldown.
 package_managers/yarn/yarn-missing-minimal-age-gate.yaml	yarn-missing-minimal-age-gate		pending		
 php/doctrine/security/audit/doctrine-dbal-dangerous-query.yaml	doctrine-dbal-dangerous-query		pending		
 php/doctrine/security/audit/doctrine-orm-dangerous-query.yaml	doctrine-orm-dangerous-query		pending		
@@ -1053,7 +1053,7 @@ php/wordpress-plugins/security/audit/wp-ajax-no-auth-and-auth-hooks-audit.yaml	w
 php/wordpress-plugins/security/audit/wp-authorisation-checks-audit.yaml	wp-authorisation-checks-audit		pending		
 php/wordpress-plugins/security/audit/wp-code-execution-audit.yaml	wp-code-execution-audit		pending		
 php/wordpress-plugins/security/audit/wp-command-execution-audit.yaml	wp-command-execution-audit		pending		
-php/wordpress-plugins/security/audit/wp-csrf-audit.yaml	wp-csrf-audit		pending		
+php/wordpress-plugins/security/audit/wp-csrf-audit.yaml	wp-csrf-audit	wp-csrf-audit	partial	wp-csrf-audit.php: line 4 hit; 7 and 11 clean. php_wordpress_nonce tests cover assigned/checked results, scope, and shadowing.	Native rule requires a discarded direct call with literal false in the third positional argument. Checked results, named arguments, 0, and unresolved PHP aliases stay outside this scope.
 php/wordpress-plugins/security/audit/wp-file-download-audit.yaml	wp-file-download-audit		pending		
 php/wordpress-plugins/security/audit/wp-file-inclusion-audit.yaml	wp-file-inclusion-audit		pending		
 php/wordpress-plugins/security/audit/wp-file-manipulation-audit.yaml	wp-file-manipulation-audit		pending		

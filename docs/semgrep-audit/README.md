@@ -19,3 +19,30 @@ verified in Cloud. Historical totals cannot identify individual rows.
 `out-of-scope` records a decision and the reason. A catalog hit alone is not a
 coverage verdict. Cite the pinned fixture and controls, runnable native test or
 replay, and meaningful differences when confirming a row.
+
+## First checkpoint
+
+Detector source verified at `f85240c811466d8c019bb1d4cc2127c3e3ae2086`.
+Four new native rules passed focused tests and exact-ID static replay. The
+test-built CLI SHA-256 was
+`86153a7015a5ea41a3abef406a96758f6843dfa0dccb6e2f2cf589ab86706081`.
+Run `python3 docs/semgrep-audit/replay-handoff.py <test-built-cli> <pinned-semgrep-checkout>`
+to regenerate the pinned fixtures and compare each native result by ID, path
+and line. The helper accepts `AUTOREVIEW_FIXTURE_RULE_IDS` for the four handoff
+IDs. The repository's built-in fixture selector applies to pattern and taint
+suites.
+
+Full workspace conformance passed with `cargo test --workspace --locked --offline`,
+four test threads, and the configured Go, ast-grep and TypeScript test tools.
+The offline run skipped three explicitly live API tests
+`mines_real_pr_comments_from_a_real_public_bitbucket_repository`,
+`a_bad_client_id_is_clearly_rejected_by_the_real_github_api`, and
+`a_bad_token_is_clearly_rejected_by_the_real_bitbucket_api`. The existing
+ignored historical promise replay remained ignored. The initial run needed a
+writable cache, and the following run hit an HTTP 403 from the live Bitbucket
+test. No standalone AutoReview build, live model review or Semgrep engine run
+was used. Pinned fixture annotations supplied upstream expectations.
+
+uv's published documentation and the installed uv 0.13.9 independently
+reject the fixture's month and year units. The native detector follows the
+fixed-duration semantics. [uv dependency cooldowns](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns)
