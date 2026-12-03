@@ -698,7 +698,8 @@ fn inspect_with_config(
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
-    let inspect_ai_loop = source.contains("openai") || source.contains("anthropic");
+    let inspect_ai_loop = ["openai", "anthropic", "genai", "generativeai"]
+        .into_iter().any(|name| source.contains(name));
     let inspect_openai = config.open_ai_chat_completion_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
