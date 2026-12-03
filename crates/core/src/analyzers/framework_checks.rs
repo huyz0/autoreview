@@ -22,6 +22,7 @@ mod node_tls;
 mod node_zlib;
 pub(super) mod outbox;
 mod php_laravel;
+mod php_cors;
 mod prisma;
 mod promise_value;
 pub(super) mod python;
@@ -189,6 +190,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &angularjs_sce::RESOURCE,
         &mustache::RULE,
         &php_laravel::SESSION_HTTP_ONLY,
+        &php_cors::WILDCARD_ORIGIN,
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
         &csharp_checks::INFINITE_TIMEOUT,
@@ -358,6 +360,7 @@ pub fn review_framework_checks(
                 ));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax));
+                findings.extend(php_cors::inspect(path, source, syntax));
             } else if language == Language::CSharp {
                 findings.extend(csharp_checks::inspect(root, path, source, syntax));
             } else if language == Language::Elixir {
