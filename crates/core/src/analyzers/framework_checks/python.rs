@@ -649,16 +649,26 @@ pub(super) const RULES: &[&Rule] = &[
     &django_urls::DUPLICATE_NAME,
 ];
 
-pub(super) fn run(root: &Path, paths: &[String], require_openai_budget: bool) -> Vec<AgentFinding> {
+#[cfg(test)]
+fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    run_with_budget_policy(root, paths, false)
+}
+
+#[cfg(test)]
+fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    inspect_with_budget_policy(project, path, source, root, false)
+}
+
+pub(super) fn run_with_budget_policy(root: &Path, paths: &[String], require_openai_budget: bool) -> Vec<AgentFinding> {
     super::run_sources(
         root,
         paths,
         |language| language == Language::Python,
-        |path, source, tree, _| inspect(root, path, source, tree, require_openai_budget),
+        |path, source, tree, _| inspect_with_budget_policy(root, path, source, tree, require_openai_budget),
     )
 }
 
-fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>, require_openai_budget: bool) -> Vec<AgentFinding> {
+fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: Node<'_>, require_openai_budget: bool) -> Vec<AgentFinding> {
     let file = PythonBindings::new(root, source, project, path);
     let bindings = &file.bindings;
     let file_checks = files::FileChecks {

@@ -400,7 +400,7 @@ pub fn review_framework_checks_with_config(
             findings
         },
     ));
-    findings.extend(python::run(root, changed, config.open_ai_chat_completion_budget));
+    findings.extend(python::run_with_budget_policy(root, changed, config.open_ai_chat_completion_budget));
     findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
