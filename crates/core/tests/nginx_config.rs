@@ -136,3 +136,30 @@ fn reports_only_relative_redirect_rewrites_in_explicit_plain_http_servers() {
         .collect();
     assert_eq!(findings, [6, 9]);
 }
+
+#[test]
+fn reports_static_alias_prefix_boundary_mismatch_and_keeps_controls_clean() {
+    let path = "nginx.conf";
+    let source = r#"server {
+  listen 80;
+  location /i { alias /data/images/; }
+  location /i/ { alias /data/images/; }
+  location /i { alias /data/images; }
+  location ~ /images/(.*) { alias /data/images/$1; }
+  location /dynamic/$name { alias /data/images/; }
+  location = /exact { alias /data/exact/; }
+  location /included { include aliases.conf; alias /data/images/; }
+  location /fm/ {
+    alias /srv/fm/dist/;
+    location ~ /([^/]+\.php)$ { try_files /$1 =404; }
+  }
+}
+"#;
+    let repo = init_repo(&[(path, source)]);
+    let findings: Vec<_> = nginx::run(repo.path(), &[path.into()])
+        .into_iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("nginx-alias-path-boundary"))
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(findings, [3]);
+}

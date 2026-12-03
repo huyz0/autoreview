@@ -32,7 +32,20 @@ const HTTP_RELATIVE_REDIRECT: Rule = Rule {
     ..LEGACY_TLS
 };
 
-pub(super) const RULES: [&Rule; 3] = [&LEGACY_TLS, &LOST_HEADERS, &HTTP_RELATIVE_REDIRECT];
+const ALIAS_PREFIX_BOUNDARY: Rule = Rule {
+    id: "nginx-alias-path-boundary",
+    subcategory: "filesystem.path-traversal",
+    title: "nginx alias path does not preserve a location prefix boundary",
+    reference: "https://nginx.org/en/docs/http/ngx_http_core_module.html#alias",
+    ..LEGACY_TLS
+};
+
+pub(super) const RULES: [&Rule; 4] = [
+    &LEGACY_TLS,
+    &LOST_HEADERS,
+    &HTTP_RELATIVE_REDIRECT,
+    &ALIAS_PREFIX_BOUNDARY,
+];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut candidates = paths
@@ -58,6 +71,7 @@ fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
     if !source.contains("ssl_protocols")
         && !source.contains("add_header")
         && !source.contains("rewrite")
+        && !source.contains("alias")
     {
         return Vec::new();
     }
@@ -98,8 +112,54 @@ fn inspect(path: &str, source: &str) -> Vec<AgentFinding> {
                 }
             }
         }
+        if block.name == "location" && has_alias_prefix_boundary_mismatch(block) {
+            for directive in &block.directives {
+                if directive.name == "alias" {
+                    findings.push(ALIAS_PREFIX_BOUNDARY.finding(
+                        path,
+                        source_lines(source, &directive.span),
+                        "literal prefix location and alias path have mismatched slash boundaries",
+                        "Keep the prefix location and alias path boundaries aligned. This check is limited to a static prefix location and static alias path; regex locations, variables, and included directives need separate analysis.".into(),
+                    ));
+                }
+            }
+        }
     }
     findings
+}
+
+fn has_alias_prefix_boundary_mismatch(block: &parser::Block<'_>) -> bool {
+    if block.header_arguments.len() != 1 || block.directives.iter().any(|d| d.name == "include") {
+        return false;
+    }
+    let [prefix] = block.header_arguments.as_slice() else {
+        return false;
+    };
+    if !is_static_path(prefix) || prefix.ends_with('/') {
+        return false;
+    }
+    let aliases: Vec<_> = block
+        .directives
+        .iter()
+        .filter(|directive| directive.name == "alias")
+        .collect();
+    if aliases.len() != 1 {
+        return false;
+    }
+    let [target] = aliases[0].arguments.as_slice() else {
+        return false;
+    };
+    is_static_path(target) && target.len() > 1 && target.ends_with('/')
+}
+
+fn is_static_path(value: &str) -> bool {
+    value.starts_with('/')
+        && !value.bytes().any(|byte| {
+            matches!(
+                byte,
+                b'$' | b'*' | b'?' | b'[' | b']' | b'(' | b')' | b'|' | b'\\'
+            )
+        })
 }
 
 fn block_is_http_server_on_port_80(blocks: &[parser::Block<'_>], index: usize) -> bool {

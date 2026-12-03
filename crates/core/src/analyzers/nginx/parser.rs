@@ -2,6 +2,7 @@ use std::ops::Range;
 
 pub(super) struct Block<'a> {
     pub name: &'a str,
+    pub header_arguments: Vec<&'a str>,
     pub parent: Option<usize>,
     pub opening: Range<usize>,
     pub directives: Vec<Directive<'a>>,
@@ -17,6 +18,7 @@ pub(super) fn parse(source: &str) -> Option<Vec<Block<'_>>> {
     let mut tokens = Tokens { source, offset: 0 };
     let mut blocks = vec![Block {
         name: "",
+        header_arguments: Vec::new(),
         parent: None,
         opening: 0..0,
         directives: Vec::new(),
@@ -42,9 +44,11 @@ pub(super) fn parse(source: &str) -> Option<Vec<Block<'_>>> {
             }
             Token::Open => {
                 let name = *words.first()?;
+                let header_arguments = words.iter().skip(1).copied().collect();
                 words.clear();
                 blocks.push(Block {
                     name,
+                    header_arguments,
                     parent: Some(current),
                     opening: start..span.end,
                     directives: Vec::new(),
