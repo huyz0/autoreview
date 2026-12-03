@@ -8,6 +8,7 @@ use autoreview_schema::{
     artifact_config::ArtifactChecksConfig, AgentFinding, AnalysisCoverageIssue, Location,
     LocationRange, Side,
 };
+use yaml_rust2::Yaml;
 
 use super::{
     artifact_policy::{match_policy_paths, read_snapshot_file, Rule},
@@ -39,6 +40,7 @@ impl Review {
 #[derive(Clone, Copy, Default)]
 struct WorkloadPolicies {
     non_root: bool,
+    disallow_privilege_escalation: bool,
     read_only_root: bool,
 }
 
@@ -65,6 +67,11 @@ pub fn run_with_config(
         &NON_ROOT,
         &mut review.coverage,
     );
+    let disallow_privilege_escalation = match_policy_paths(
+        &config.kubernetes_disallow_privilege_escalation,
+        &REQUIRE_NO_ESCALATION,
+        &mut review.coverage,
+    );
     let read_only_root = match_policy_paths(
         &config.kubernetes_read_only_root_filesystem,
         &READ_ONLY_ROOT,
@@ -74,6 +81,7 @@ pub fn run_with_config(
         if let Some(source) = read_snapshot_file(&root, Path::new(path)) {
             let policies = WorkloadPolicies {
                 non_root: non_root.is_match(path),
+                disallow_privilege_escalation: disallow_privilege_escalation.is_match(path),
                 read_only_root: read_only_root.is_match(path),
             };
             inspect(path, &source, policies, &mut review);
@@ -393,34 +401,32 @@ impl<'a> Manifest<'a> {
 
         self.pod_environment(pod, name, findings);
         let os = self.field(pod, &["os", "name"])?;
-        if os.as_ref().and_then(|value| value.node.text()) == Some("windows") {
+        let windows = os.as_ref().and_then(|value| value.node.text()) == Some("windows");
+        if windows && !self.policies.non_root {
             return Ok(());
         }
-        let profile = self.field(pod, &["securityContext", "seccompProfile"])?;
-        let pod_seccomp = self.seccomp_type(profile)?;
-        let pod_non_root = if self.policies.non_root {
-            self.field(pod, &["securityContext", "runAsNonRoot"])?
+        let (pod_seccomp, sockets) = if windows {
+            (None, BTreeMap::new())
         } else {
-            None
+            let profile = self.field(pod, &["securityContext", "seccompProfile"])?;
+            (self.seccomp_type(profile)?, self.socket_volumes(pod)?)
         };
-        let sockets = self.socket_volumes(pod)?;
         for group in ["containers", "initContainers", "ephemeralContainers"] {
             for container in self.list(self.field(pod, &[group])?)? {
                 let container_name = self.name(&container, &["name"], "container");
                 let subject = format!("{name}/{container_name}");
-                self.workload_policy_findings(
-                    &container,
-                    &subject,
-                    pod_non_root.as_ref(),
-                    findings,
-                )?;
-                self.container(
-                    &container,
-                    &subject,
-                    pod_seccomp.as_ref(),
-                    &sockets,
-                    findings,
-                )?;
+                if self.policies.non_root {
+                    self.non_root_finding(pod, &container, &subject, windows, findings)?;
+                }
+                if !windows {
+                    self.container(
+                        &container,
+                        &subject,
+                        pod_seccomp.as_ref(),
+                        &sockets,
+                        findings,
+                    )?;
+                }
             }
         }
         Ok(())
@@ -471,42 +477,111 @@ impl<'a> Manifest<'a> {
         }
     }
 
-    fn workload_policy_findings(
+    fn effective_security_field(
         &self,
+        pod: &Resolved<'a>,
+        container: &Resolved<'a>,
+        fields: &[&str],
+    ) -> Result<Option<Resolved<'a>>, Unresolved> {
+        match self.field(container, fields)? {
+            Some(local) => Ok(Some(local)),
+            None => self.field(pod, fields),
+        }
+    }
+
+    fn non_root_finding(
+        &self,
+        pod: &Resolved<'a>,
         container: &Resolved<'a>,
         subject: &str,
-        pod_non_root: Option<&Resolved<'a>>,
+        windows: bool,
         findings: &mut Vec<AgentFinding>,
     ) -> Result<(), Unresolved> {
-        for (active, key, inherited, rule, guidance) in [
-            (
-                self.policies.non_root,
-                "runAsNonRoot",
-                pod_non_root,
-                &NON_ROOT,
-                "Set runAsNonRoot to true in the effective security context.",
-            ),
-            (
-                self.policies.read_only_root,
-                "readOnlyRootFilesystem",
-                None,
-                &READ_ONLY_ROOT,
-                "Set readOnlyRootFilesystem to true and mount writable paths explicitly when needed.",
-            ),
-        ] {
-            if !active {
-                continue;
-            }
-            let local = self.field(container, &["securityContext", key])?;
-            let mut site = match local.or_else(|| inherited.cloned()) {
-                Some(setting) if setting.node.boolean() == Some(false) => setting,
-                None => container.clone(),
-                _ => continue,
-            };
-            site.evidence.push(container.node);
-            findings.push(self.finding(rule, site, subject, guidance));
-        }
+        let flag =
+            self.effective_security_field(pod, container, &["securityContext", "runAsNonRoot"])?;
+        let guidance = "Set runAsNonRoot to true in the effective security context.";
+        let (mut site, guidance) = match flag {
+            None => (container.clone(), guidance),
+            Some(flag) => match flag.node.boolean() {
+                Some(false) => (flag, guidance),
+                Some(true) => {
+                    let Some((mut user, guidance)) =
+                        self.incompatible_non_root_user(pod, container, windows)?
+                    else {
+                        return Ok(());
+                    };
+                    user.evidence.extend(flag.evidence);
+                    user.evidence.push(flag.node);
+                    (user, guidance)
+                }
+                None => return Ok(()),
+            },
+        };
+        site.evidence.push(container.node);
+        findings.push(self.finding(&NON_ROOT, site, subject, guidance));
         Ok(())
+    }
+
+    fn incompatible_non_root_user(
+        &self,
+        pod: &Resolved<'a>,
+        container: &Resolved<'a>,
+        windows: bool,
+    ) -> Result<Option<(Resolved<'a>, &'static str)>, Unresolved> {
+        if windows {
+            let user = self.effective_security_field(
+                pod,
+                container,
+                &["securityContext", "windowsOptions", "runAsUserName"],
+            )?;
+            Ok(user
+                .filter(|user| {
+                    user.node.string_text().is_some_and(|name| {
+                        name.eq_ignore_ascii_case("ContainerAdministrator")
+                    })
+                })
+                .map(|user| {
+                    (user, "Set runAsUserName to a non-administrator account, such as ContainerUser. The kubelet will refuse to start this container with runAsNonRoot enabled.")
+                }))
+        } else {
+            let user =
+                self.effective_security_field(pod, container, &["securityContext", "runAsUser"])?;
+            Ok(user
+                .filter(|user| {
+                    user.node.is_plain_scalar()
+                        && user.node.text().is_some_and(|uid| Yaml::from_str(uid) == Yaml::Integer(0))
+                })
+                .map(|user| {
+                    (user, "Set runAsUser to a nonzero UID or remove the root UID. The kubelet will refuse to start this container with runAsNonRoot enabled.")
+                }))
+        }
+    }
+
+    fn missing_escalation_prevention(&self, container: &Resolved<'a>) -> Result<bool, Unresolved> {
+        if self
+            .field(container, &["securityContext", "allowPrivilegeEscalation"])?
+            .is_some()
+            || self
+                .field(container, &["securityContext", "privileged"])?
+                .is_some_and(|flag| flag.node.boolean() != Some(false))
+        {
+            return Ok(false);
+        }
+        let added =
+            self.list(self.field(container, &["securityContext", "capabilities", "add"])?)?;
+        // The Kubernetes API documents CAP_SYS_ADMIN as allowing escalation.
+        // Kubernetes manifests usually spell capability names without the CAP_ prefix.
+        Ok(added.iter().all(|capability| {
+            capability.node.string_text().is_some_and(|name| {
+                !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                    && !["SYS_ADMIN", "CAP_SYS_ADMIN", "ALL"]
+                        .iter()
+                        .any(|known| name.eq_ignore_ascii_case(known))
+            })
+        }))
     }
 
     fn seccomp_type(
@@ -563,6 +638,24 @@ impl<'a> Manifest<'a> {
         sockets: &BTreeMap<&str, Resolved<'a>>,
         findings: &mut Vec<AgentFinding>,
     ) -> Result<(), Unresolved> {
+        if self.policies.read_only_root {
+            let read_only =
+                self.field(container, &["securityContext", "readOnlyRootFilesystem"])?;
+            let site = match read_only {
+                Some(setting) if setting.node.boolean() == Some(false) => Some(setting),
+                None => Some(container.clone()),
+                _ => None,
+            };
+            if let Some(mut site) = site {
+                site.evidence.push(container.node);
+                findings.push(self.finding(
+                    &READ_ONLY_ROOT,
+                    site,
+                    name,
+                    "Set readOnlyRootFilesystem to true and mount writable paths explicitly when needed.",
+                ));
+            }
+        }
         for (key, rule, advice) in [
             ("privileged", &PRIVILEGED, "Remove privileged mode and grant the specific devices and capabilities this container requires."),
             ("allowPrivilegeEscalation", &ESCALATION, "Set allowPrivilegeEscalation to false if the container does not require setuid or setgid transitions."),
@@ -570,6 +663,16 @@ impl<'a> Manifest<'a> {
             if let Some(flag) = self.true_field(container, &["securityContext", key])? {
                 findings.push(self.finding(rule, flag, name, advice));
             }
+        }
+        if self.policies.disallow_privilege_escalation
+            && self.missing_escalation_prevention(container)?
+        {
+            findings.push(self.finding(
+                &REQUIRE_NO_ESCALATION,
+                container.clone(),
+                name,
+                "Set allowPrivilegeEscalation to false in this container's security context.",
+            ));
         }
         let profile = self.field(container, &["securityContext", "seccompProfile"])?;
         let effective = if profile.is_some() {
