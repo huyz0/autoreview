@@ -64,6 +64,8 @@ pub struct ArtifactChecksConfig {
     pub react_localization: Vec<ReactLocalizationScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_cookies: Vec<PyramidCookieScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pyramid_csrf: Vec<PyramidCsrfScope>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -107,6 +109,21 @@ pub enum PyramidCookieCheck {
     HttpOnly,
     SameSite,
     AuthTktSameSite,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PyramidCsrfScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<PyramidCsrfCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PyramidCsrfCheck {
+    ViewRequireCsrf,
+    DefaultRequireCsrf,
+    DefaultCheckOrigin,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

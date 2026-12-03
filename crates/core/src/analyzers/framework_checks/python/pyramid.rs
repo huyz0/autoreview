@@ -1,4 +1,8 @@
 mod cookie_policy;
+mod csrf_policy;
+
+pub(in crate::analyzers) use csrf_policy::CSRF_POLICY;
+pub use csrf_policy::run_pyramid_csrf_policy;
 
 pub(in crate::analyzers) use cookie_policy::COOKIE_POLICY;
 pub use cookie_policy::run_pyramid_cookie_policy;
