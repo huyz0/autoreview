@@ -954,3 +954,13 @@ named and anonymous pipe writes. Use an explicit culture name or region
 property according to the wire contract. TLS guidance distinguishes a
 requested trust-list flag from effective advertisement on the deployment
 platform.
+
+### Python value origins
+
+The [exact replay](python-value-origins-receipt.json) preserves 59 native
+finding locations and adds 11 across stable Python defaults, generated
+attrs fields, string identity, and repeated primitive tests. Container
+origins are resolved at declaration time. A separately rebound name does
+not alter an already-captured default. Unknown calls and closures with
+locally captured state stay quiet. The replay also records the existing
+initializer rule and its remaining limits for alias returns.
