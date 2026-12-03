@@ -2,7 +2,7 @@ use autoreview_schema::{AgentFinding, Location, Severity, Side};
 use tree_sitter::Node;
 
 use super::{
-    descendants, parts, simple_value, source_lines, strip_parentheses, text, within_extension,
+    application, descendants, parts, simple_value, source_lines, strip_parentheses, text, within_extension,
     Rule, BOOLEAN,
 };
 
@@ -145,19 +145,6 @@ fn disabled_randomization<'tree>(
             .bytes()
             .all(|byte| byte.is_ascii_digit()))
     .then_some((factory, label))
-}
-
-fn application(node: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
-    if node.kind() != "application_expression" {
-        return None;
-    }
-    let function = strip_parentheses(node.child_by_field_name("function")?);
-    let mut cursor = node.walk();
-    let arguments = node
-        .children_by_field_name("argument", &mut cursor)
-        .map(strip_parentheses)
-        .collect();
-    Some((function, arguments))
 }
 
 #[cfg(test)]

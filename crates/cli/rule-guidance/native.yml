@@ -2144,6 +2144,10 @@ python-pyramid-cookie-policy: >-
 python-pyramid-csrf-policy: >-
   Set the required Pyramid view or Configurator CSRF setting to True. Scope
   artifactChecks.pyramidCsrf to code where the repository requires the check.
+ocaml-portability-policy: >-
+  Select OCaml portability requirements for the relevant source paths under
+  artifactChecks.ocamlPortability. Normalize accepted CRLF input, explicitly
+  select a channel's mode, or use the platform temporary directory as required.
 python-django-removed-2-0-api: >-
   Use the replacement API available on the configured Django version.
 python-standard-library-api-requires-version: >-

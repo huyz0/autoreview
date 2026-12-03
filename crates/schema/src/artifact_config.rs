@@ -66,6 +66,8 @@ pub struct ArtifactChecksConfig {
     pub pyramid_cookies: Vec<PyramidCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_csrf: Vec<PyramidCsrfScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ocaml_portability: Vec<OcamlPortabilityScope>,
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
@@ -93,6 +95,22 @@ pub struct DockerfilePackageUpgradePolicy {
     pub paths: Vec<String>,
     #[serde(default)]
     pub include_targeted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OcamlPortabilityScope {
+    pub paths: Vec<String>,
+    pub checks: Vec<OcamlPortabilityCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OcamlPortabilityCheck {
+    NormalizeCrlfInput,
+    ExplicitInputMode,
+    ExplicitOutputMode,
+    PlatformTempDir,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
