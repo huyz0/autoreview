@@ -1,7 +1,7 @@
 use autoreview_schema::AgentFinding;
 
 use super::syntax::{Resource, Source};
-use super::{aws_configuration, aws_encryption, aws_iam, cloud_transport};
+use super::{aws_configuration, aws_data_protection, aws_encryption, aws_iam, cloud_transport};
 use super::{location, resource_finding, TOOL};
 use crate::analyzers::artifact_policy::Rule;
 
@@ -86,6 +86,16 @@ pub(super) fn inspect(
         | "aws_kms_key"
         | "aws_kms_key_policy" => {
             aws_iam::wildcard_resource_principal(path, source, kind, resource, findings);
+        }
+        "aws_cloudwatch_log_group" => {
+            findings.extend(aws_data_protection::cloudwatch_retention(
+                path, source, resource,
+            ));
+        }
+        "aws_dynamodb_table" => {
+            findings.extend(aws_data_protection::dynamodb_restorability(
+                path, source, resource,
+            ));
         }
         "aws_api_gateway_domain_name" => findings.extend(api_gateway_tls(path, source, resource)),
         "aws_cloudfront_distribution" => findings.extend(cloudfront_tls(path, source, resource)),

@@ -1,5 +1,6 @@
 mod aws_configuration;
 mod aws_credentials;
+mod aws_data_protection;
 mod aws_encryption;
 mod aws_iam;
 mod aws_lb_listener;
@@ -47,6 +48,7 @@ pub(super) use aws_configuration::{
     RDS_LITERAL_PASSWORD, RDS_PUBLIC_ACCESS, REDSHIFT_REQUIRES_TLS_DISABLED,
     SEARCH_ENCRYPTION_DISABLED,
 };
+pub(super) use aws_data_protection::{CLOUDWATCH_RETENTION_UNBOUNDED, DYNAMODB_PITR_DISABLED};
 pub(super) use aws_encryption::{
     ATHENA_RESULT_ENCRYPTION_OVERRIDE, CODEBUILD_S3_ENCRYPTION_DISABLED,
     DOCDB_STORAGE_ENCRYPTION_DISABLED, EBS_DEFAULT_ENCRYPTION_DISABLED, EBS_EXPLICIT_FALSE,

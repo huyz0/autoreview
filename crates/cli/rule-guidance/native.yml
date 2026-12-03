@@ -1998,3 +1998,9 @@ semgrep-config-missing-pattern-list-separator: >-
 dockerfile-zypper-metadata-cache-retained: >-
   Clear Zypper metadata with zypper clean --all after the final explicit
   refresh in the same RUN, or mount the metadata cache outside the layer.
+terraform-aws-cloudwatch-log-group-retention-unbounded: >-
+  Set a finite retention_in_days when CloudWatch log events should expire
+  after the period set by your retention policy.
+terraform-aws-dynamodb-point-in-time-recovery-disabled: >-
+  Enable point_in_time_recovery for DynamoDB tables that need continuous
+  recovery from accidental data changes or deletions.
