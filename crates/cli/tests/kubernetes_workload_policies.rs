@@ -40,9 +40,9 @@ fn scoped_kubernetes_policy_observes_inheritance_overrides_and_container_kinds()
 "#,
         ),
         [
-            ("kubernetes-read-only-root-filesystem-policy".into(), 17),
-            ("kubernetes-read-only-root-filesystem-policy".into(), 19),
-            ("kubernetes-run-as-non-root-policy".into(), 16),
+            ("kubernetes-read-only-root-filesystem-policy".into(), 18),
+            ("kubernetes-read-only-root-filesystem-policy".into(), 20),
+            ("kubernetes-run-as-non-root-policy".into(), 17),
         ]
     );
 }
