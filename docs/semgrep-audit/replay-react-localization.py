@@ -248,14 +248,14 @@ def main():
             "excluded_visible_copy": "internal/view.tsx",
         },
         "semantic_notes": [
-            "Four raw fixtures omit API imports and are clean under native binding proof. "
-            "Import-prefixed copies retain every raw byte and enable their proven contexts.",
-            "The unmodified JSX text fixture is in a localized path and requires no API binding. "
-            "The diagnostic anchors the first non-whitespace text, inside the upstream opening element anchor.",
-            "The pinned upstream key format and the user's untranslated-text policy are independently routed. "
-            "Several upstream clean translated text fixtures use keys which violate the pinned key format.",
-            "Technical values, numeric labels, non-visible element contents, translated JSX, and unknown "
-            "identifiers stay quiet in the text check. The application declares its own useSelect module.",
+            ("Four raw fixtures omit API imports and are clean under native binding proof. "
+             "Import-prefixed copies retain every raw byte and enable their proven contexts."),
+            ("The unmodified JSX text fixture is in a localized path and requires no API binding. "
+             "The diagnostic anchors the first non-whitespace text, inside the upstream opening element anchor."),
+            ("The pinned upstream key format and the user's untranslated-text policy are independently routed. "
+             "Several upstream clean translated text fixtures use keys which violate the pinned key format."),
+            ("Technical values, numeric labels, non-visible element contents, translated JSX, and unknown "
+             "identifiers stay quiet in the text check. The application declares its own useSelect module."),
         ],
         "cases": cases,
     }, indent=2))
