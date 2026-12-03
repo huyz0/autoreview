@@ -91,6 +91,7 @@ impl Tool {
                 let config = if rules.contains("java-servlet-session-cookie-missing-http-only")
                     || rules.contains("java-servlet-session-cookie-missing-secure")
                     || rules.contains("openai-chat-completion-output-budget-required")
+                    || rules.contains("django-rest-framework-default-throttling-required")
                 {
                     snapshot_config(source)?.artifact_checks
                 } else {

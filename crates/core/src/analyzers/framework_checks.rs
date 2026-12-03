@@ -284,8 +284,13 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
         "message": rule.message, "references": [rule.reference],
         "metadata": rule.metadata(),
     });
-    if id == ai_output_budget::OPENAI_BUDGET.id {
-        metadata["enabledBy"] = serde_json::json!(ai_output_budget::OPENAI_POLICY_SETTING);
+    let setting = match id {
+        id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
+        python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
+        _ => None,
+    };
+    if let Some(setting) = setting {
+        metadata["enabledBy"] = serde_json::json!(setting);
     }
     Some(RuleDefinition {
         id: rule.id.into(),
@@ -400,7 +405,7 @@ pub fn review_framework_checks_with_config(
             findings
         },
     ));
-    findings.extend(python::run_with_budget_policy(root, changed, config.open_ai_chat_completion_budget));
+    findings.extend(python::run_with_config(root, changed, config));
     findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
