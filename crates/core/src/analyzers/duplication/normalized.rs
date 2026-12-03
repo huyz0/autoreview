@@ -190,6 +190,8 @@ fn local_value(node: Node<'_>) -> bool {
     ) && parent.child_by_field_name("function") != Some(node)
         && parent.child_by_field_name("field") != Some(node)
         && parent.child_by_field_name("method") != Some(node)
+        && !(parent.kind() == "method_invocation"
+            && parent.child_by_field_name("name") == Some(node))
         && !(parent.kind() == "call_expression" && parent.named_child(0) == Some(node))
 }
 

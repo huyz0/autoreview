@@ -486,6 +486,35 @@ mod tests {
     }
 
     #[test]
+    fn reports_one_layer_violation_at_a_resolved_typescript_alias() {
+        let repo = tempfile::tempdir().unwrap();
+        for (path, source) in [
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"paths":{"@data/*":["./web/repository/*"]}}}"#,
+            ),
+            (
+                "web/handler/main.ts",
+                "import { read } from '@data/reader';\nread();",
+            ),
+            ("web/repository/reader.ts", "export function read() {}"),
+        ] {
+            let path = repo.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, source).unwrap();
+        }
+        let findings =
+            run_architecture_check(repo.path(), &["web/handler/main.ts".into()], &make_config());
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        assert_eq!(
+            findings[0].source.rule_id.as_deref(),
+            Some("layer-violation")
+        );
+        assert_eq!(findings[0].location.range.start_line, 1);
+        assert!(findings[0].message.contains("web/repository/reader.ts"));
+    }
+
+    #[test]
     fn layer_for_path_matches_declared_globs() {
         let config = make_config();
         assert_eq!(

@@ -65,7 +65,8 @@ fn origin<'a>(java: &Java<'a>, types: &Hierarchy, receiver: Node<'a>) -> Option<
         return None;
     }
     let qualifier = value.child_by_field_name("object")?;
-    jdk::standard_receiver(java, types, qualifier, "java.util.Arrays").then_some(value)
+    jdk::standard_receiver_with_imports(java, types, qualifier, "java.util.Arrays", true)
+        .then_some(value)
 }
 
 #[cfg(test)]
@@ -74,7 +75,8 @@ mod tests {
 
     #[test]
     fn tracks_a_local_fixed_size_view_through_nested_branches() {
-        let source = r#"import java.util.Arrays;
+        let source = r#"import java.util.*;
+import java.io.*;
 class Example {
     void fixed(String[] input) {
         var values = Arrays.asList(input);
@@ -100,20 +102,22 @@ class Example {
             .unwrap()
             .parse(source, None)
             .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("Example.java"), source).unwrap();
         let findings = findings(
             &Java::new("Example.java", source, &tree),
-            &Hierarchy::default(),
+            &Hierarchy::load(root.path()),
         );
         let lines: Vec<_> = findings
             .iter()
             .map(|finding| finding.location.range.start_line)
             .collect();
-        assert_eq!(lines, [6, 19], "{findings:#?}");
+        assert_eq!(lines, [7, 20], "{findings:#?}");
         assert_eq!(
             findings[0].related_locations.as_ref().unwrap()[0]
                 .range
                 .start_line,
-            4
+            5
         );
     }
 }
