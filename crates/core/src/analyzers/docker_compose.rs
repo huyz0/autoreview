@@ -296,15 +296,15 @@ impl<'a> Service<'a> {
                     return Err(Unresolved);
                 }
                 let option = match text.split_once(['=', ':']) {
-                    Some(("no-new-privileges", "true")) => true,
-                    Some(("no-new-privileges", "false")) => false,
+                    Some(("no-new-privileges", "1" | "t" | "T" | "true" | "TRUE" | "True")) => true,
+                    Some(("no-new-privileges", "0" | "f" | "F" | "false" | "FALSE" | "False")) => {
+                        false
+                    }
                     Some(("no-new-privileges", _)) => return Err(Unresolved),
                     None if text == "no-new-privileges" => true,
                     _ => continue,
                 };
-                if explicit.replace(item.node).is_some() && enabled != option {
-                    return Err(Unresolved);
-                }
+                explicit = Some(item.node);
                 enabled = option;
             }
             if !enabled {
@@ -487,14 +487,14 @@ services:
     image: alpine:3.21
     <<: *common
     read_only: false
-    security_opt: ["no-new-privileges=false"]
+    security_opt: ["no-new-privileges", "no-new-privileges=0"]
   external:
     extends: {file: base.yaml, service: worker}
     image: alpine:3.21
   tmp:
     build: .
     read_only: true
-    security_opt: ["no-new-privileges:true"]
+    security_opt: ["no-new-privileges=f", "no-new-privileges:TRUE"]
     tmpfs: ["/tmp"]
 "#;
         assert!(review(source).findings.is_empty());
