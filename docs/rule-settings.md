@@ -784,11 +784,12 @@ it also reports upgrades for named packages. If scopes overlap, a matching
 scope with `includeTargeted: true` includes both kinds of upgrade.
 
 Use `autoreview rules describe dockerfile-package-upgrade-policy` to see the
-activation setting. To verify a conditional rule independently of other
-findings, save labeled Git snapshots with and without the setting and run
-`autoreview rules replay --suite <suite.yaml>`. Keep the Dockerfile identical
-when measuring activation and change it in a second case to measure detection.
-[Replay suite example](go-correctness-replay.md)
+activation setting. To verify activation, compare static reviews on two saved
+heads with identical Dockerfiles and different policy settings. Run
+`autoreview diff --base <base> --head <head> --expected-head <head> --static-only --report-json <report.json>`
+and select findings whose `source.ruleId` matches the rule ID. Both heads should
+contain the Dockerfile change relative to the base.
+[Exact-ID fixture example](semgrep-audit/replay-dockerfile-package-upgrades.py)
 
 ### Check Docker Compose files
 
