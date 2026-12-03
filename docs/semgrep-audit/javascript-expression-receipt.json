@@ -1,7 +1,7 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "detector_commit": "171e84facbb44231872c5e77518e43b461da27d6",
-  "cli_sha256": "3d93ffb49f3e041f13b6e04dc1fe77d67ca8a7c2294de9aa3226a1225d8f3232",
+  "detector_commit": "16eb44e8708a871e6b682734f731049160deea01",
+  "cli_sha256": "3e81888bcd85be8fe03e2ca2805e03a786c2d7cd8aafdad8d24df70e71eeb53c",
   "pinned_fixtures": [
     {
       "semgrep_rule_id": "missing-template-string-indicator",
@@ -73,7 +73,7 @@
   "results": [
     {
       "stringified_object_key_policy_enabled": false,
-      "fixture_commit": "2426a26d8118d76acf1aab845eba93079f17b8d6",
+      "fixture_commit": "50234eb5b15a825c5e248dc3fb49eca1143ddbf3",
       "exact_native_hits": [
         [
           "javascript-overwritten-local-assignment",
@@ -138,7 +138,7 @@
     },
     {
       "stringified_object_key_policy_enabled": true,
-      "fixture_commit": "c9e2bc3caec0886dd75cac79c1e061d28e0be2a7",
+      "fixture_commit": "9744575abb0fbf93275f6bdfe221c54e0c83cbb2",
       "exact_native_hits": [
         [
           "javascript-overwritten-local-assignment",
