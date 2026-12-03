@@ -1,3 +1,4 @@
+mod anthropic;
 mod arguments;
 mod attrs_defaults;
 mod bindings;
@@ -674,6 +675,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
     let inspect_asgi_cors = source.contains("CORSMiddleware")
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
+    let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
     let inspect_django_fields = source.contains("django") && source.contains("CharField");
@@ -743,6 +745,9 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                if inspect_anthropic {
+                    findings.extend(anthropic::inspect(&file, node));
+                }
                 if inspect_pymongo {
                     findings.extend(pymongo::inspect(&file, node));
                 }

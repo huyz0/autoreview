@@ -304,3 +304,53 @@ coverage on that broad comparison, mostly in Rust flow analysis. The
 conditional source comparison found no high or blocker findings. The
 Terraform routing refactor addresses the new dispatcher complexity finding.
 Complexity findings on shared dispatch functions remain advisory.
+
+## Detection-parity checkpoints
+
+The first implementation checkpoint distills nine pinned Azure pricing
+definitions into `terraform-azure-defender-standard-pricing-required`.
+A repository can set the policy by Terraform path and Defender plan,
+including the provider's default VirtualMachines plan. All nine annotated
+Free occurrences reported in the byte-identical pins. Policy-off,
+unselected-path, compliant and different-plan controls stayed quiet. The
+generic pricing rule remains partial because AutoReview leaves unresolved
+tier expressions undecided. [Exact Azure replay](azure-defender-pricing-receipt.json)
+
+The second checkpoint adds one path-scoped PostgreSQL flag policy covering
+six pinned Cloud SQL definitions. A shared typed flag reader distinguishes
+missing, explicit, and unresolved declarations and is also used by the
+existing Cloud SQL PostgreSQL and MySQL checks. The opt-in policy supports
+required and forbidden values. All six pinned positives matched under
+their respective settings, with clean, policy-off and excluded-path
+controls quiet. [Exact PostgreSQL replay](gcp-postgres-flags-receipt.json)
+
+The third checkpoint adds a shared explicit encryption-key reference policy
+for AWS and Google Cloud resources. It distills 15 upstream definitions
+with top-level provider key arguments. All 16 annotated omission positives
+matched in static replay. Pinned declarations with explicit arguments,
+nonmatching scopes, other resource types, and policy-off controls stayed
+quiet. The check treats explicit null as omission and leaves key ownership
+and effective deployed encryption to separate evidence.
+[Exact encryption-key replay](explicit-encryption-keys-receipt.json)
+
+The fourth checkpoint extends the explicit encryption-key policy to nested
+provider blocks. Exact static replay matched all ten omissions across eight
+pinned definitions. Bigtable remains partial when multiple cluster blocks are
+present. The same detector ID serves both direct arguments and nested blocks.
+[Exact nested encryption-key replay](nested-encryption-keys-receipt.json)
+
+The fifth checkpoint detects missing `max_tokens` on statically resolved
+Anthropic Messages calls in JavaScript, TypeScript and Python. The pinned
+positives report and both pinned clean calls stay quiet. The mappings remain
+partial because the upstream syntax can also match unrelated clients, while the
+native rule checks SDK ownership and requires a resolved argument shape.
+[Exact Anthropic Messages replay](anthropic-required-budget-receipt.json)
+
+The sixth checkpoint reuses the Dockerfile command parser for one scoped
+package-upgrade policy covering APK, APT, DNF, YUM, and Zypper. Configure
+`artifactChecks.dockerfilePackageUpgrades` with a list of scopes containing
+`paths` and optional `includeTargeted`. With the policy on, global upgrades
+report by default. Enable `includeTargeted` to report package-specific upgrades
+in the same scope. All eleven pinned positives report. The mappings remain
+partial for unresolved commands and unrecognized flags.
+[Exact Dockerfile upgrade replay](dockerfile-package-upgrades-receipt.json)

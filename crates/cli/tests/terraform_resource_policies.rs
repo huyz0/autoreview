@@ -105,6 +105,265 @@ fn an_invalid_policy_glob_reports_incomplete_coverage_for_that_rule_only() {
         .any(|hit| hit.source.rule_id.as_deref() == Some(LOAD_BALANCER)));
 }
 
+#[test]
+fn defender_pricing_matches_only_selected_paths_and_plans() {
+    let configuration = r#"artifactChecks:
+  terraformPolicies:
+    azureDefenderStandardPricing:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        resourceTypes: ["VirtualMachines", "StorageAccounts"]
+      - paths: ["prod/a.tf"]
+        resourceTypes: ["VirtualMachines"]
+      - paths: ["regulated/**/*.tf"]
+"#;
+    let hcl = r#"resource "azurerm_security_center_subscription_pricing" "default_plan" {
+  tier = "Free"
+}
+resource "azurerm_security_center_subscription_pricing" "unselected_plan" {
+  resource_type = "AppServices"
+  tier = "Free"
+}
+resource "azurerm_security_center_subscription_pricing" "unknown_plan" {
+  resource_type = var.plan
+  tier = "Free"
+}
+resource "azurerm_security_center_subscription_pricing" "compliant" {
+  resource_type = "StorageAccounts"
+  tier = "Standard"
+}
+resource "azurerm_security_center_subscription_pricing" "unknown_tier" {
+  resource_type = "StorageAccounts"
+  tier = var.tier
+}
+"#;
+    let json = r#"{"resource":{"azurerm_security_center_subscription_pricing":{
+  "selected":{"resource_type":"StorageAccounts","tier":"Free"},
+  "unselected":{"resource_type":"AppServices","tier":"Free"},
+  "compliant":{"resource_type":"StorageAccounts","tier":"Standard"}
+}}}"#;
+    let inputs = &[
+        ("prod/a.tf", hcl),
+        ("prod/a.tf.json", json),
+        ("regulated/a.tf", hcl),
+        ("dev/a.tf", hcl),
+    ];
+    let defender_hits = |config| {
+        let report = review(config, inputs);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref()
+                    == Some("terraform-azure-defender-standard-pricing-required")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(defender_hits("{}").is_empty());
+    assert_eq!(
+        defender_hits(configuration),
+        [
+            ("prod/a.tf".into(), 2),
+            ("prod/a.tf.json".into(), 2),
+            ("regulated/a.tf".into(), 2),
+            ("regulated/a.tf".into(), 6),
+            ("regulated/a.tf".into(), 10),
+        ]
+    );
+}
+
+#[test]
+fn cloud_sql_flag_policies_distinguish_missing_values_from_unresolved_flags() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    gcpPostgresDatabaseFlags:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        requiredValues: {log_min_duration_statement: "-1"}
+        forbiddenValues: {log_connections: ["off"]}
+"#;
+    let hcl = r#"resource "google_sql_database_instance" "pg" {
+  database_version = "POSTGRES_15"
+  settings {
+    database_flags {
+      name = "log_connections"
+      value = "off"
+    }
+  }
+}
+resource "google_sql_database_instance" "unknown" {
+  database_version = "POSTGRES_15"
+  settings {
+    database_flags {
+      name = "log_min_duration_statement"
+      value = var.duration
+    }
+  }
+}
+resource "google_sql_database_instance" "duplicate" {
+  database_version = "POSTGRES_15"
+  settings {
+    database_flags {
+      name = "log_min_duration_statement"
+      value = "-1"
+    }
+    database_flags {
+      name = "log_min_duration_statement"
+      value = "1"
+    }
+  }
+}
+resource "google_sql_database_instance" "mysql" {
+  database_version = "MYSQL_8_0"
+  settings {
+    database_flags {
+      name = "log_connections"
+      value = "off"
+    }
+  }
+}
+"#;
+    let json = r#"{"resource":{"google_sql_database_instance":{
+  "pg":{"database_version":"POSTGRES_15","settings":{"database_flags":[{"name":"log_min_duration_statement","value":"10"}]}},
+  "clean":{"database_version":"POSTGRES_15","settings":{"database_flags":[{"name":"log_min_duration_statement","value":"-1"}]}}
+}}}"#;
+    let files = [
+        ("prod/a.tf", hcl),
+        ("prod/a.tf.json", json),
+        ("dev/a.tf", hcl),
+    ];
+    let hits = |config| {
+        let report = review(config, &files);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref()
+                    == Some("terraform-gcp-cloud-sql-postgres-flag-policy")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(hits("{}").is_empty());
+    assert_eq!(
+        hits(config),
+        [
+            ("prod/a.tf".into(), 1),
+            ("prod/a.tf".into(), 6),
+            ("prod/a.tf.json".into(), 2),
+        ]
+    );
+}
+
+#[test]
+fn explicit_encryption_key_policy_targets_supported_resources_and_paths() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    explicitEncryptionKeys:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+        resourceTypes: ["aws_cloudwatch_log_group", "google_pubsub_topic"]
+"#;
+    let hcl = r#"resource "aws_cloudwatch_log_group" "omitted" {}
+resource "aws_cloudwatch_log_group" "indirect" { kms_key_id = var.key }
+resource "aws_cloudwatch_log_group" "literal" { kms_key_id = "policy-key" }
+resource "aws_cloudwatch_log_group" "null_key" { kms_key_id = null }
+resource "aws_secretsmanager_secret" "different_resource" {}
+data "aws_cloudwatch_log_group" "existing" {}
+"#;
+    let json = r#"{"resource":{"google_pubsub_topic":{
+  "missing":{},
+  "supplied":{"kms_key_name":"${var.topic_key}"}
+}}}"#;
+    let files = [
+        ("prod/logs.tf", hcl),
+        ("prod/topics.tf.json", json),
+        ("dev/logs.tf", hcl),
+    ];
+    let hits = |config| {
+        let report = review(config, &files);
+        assert!(report.analysis_coverage.is_empty());
+        let mut hits: Vec<_> = report
+            .findings
+            .into_iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref()
+                    == Some("terraform-explicit-encryption-key-required")
+            })
+            .map(|finding| (finding.location.path, finding.location.range.start_line))
+            .collect();
+        hits.sort_unstable();
+        hits
+    };
+    assert!(hits("{}").is_empty());
+    assert_eq!(
+        hits(config),
+        [
+            ("prod/logs.tf".into(), 1),
+            ("prod/logs.tf".into(), 4),
+            ("prod/topics.tf.json".into(), 2),
+        ]
+    );
+}
+
+#[test]
+fn encryption_key_policy_traverses_only_complete_nested_provider_blocks() {
+    let config = r#"artifactChecks:
+  terraformPolicies:
+    explicitEncryptionKeys:
+      - paths: ["prod/**/*.tf", "prod/**/*.tf.json"]
+"#;
+    let hcl = r#"resource "google_dataproc_cluster" "no_encryption" {
+  cluster_config {}
+}
+resource "google_dataproc_cluster" "complete" {
+  cluster_config {
+    encryption_config { kms_key_name = var.key }
+  }
+}
+resource "google_dataproc_cluster" "unknown" {
+  dynamic "cluster_config" {
+    for_each = var.clusters
+    content {}
+  }
+}
+resource "google_bigtable_instance" "multiple" {
+  cluster { cluster_id = "one" }
+  cluster { cluster_id = "two" }
+}
+"#;
+    let json = r#"{"resource":{"aws_dynamodb_table":{
+  "missing":{"server_side_encryption":[{"enabled":true}]},
+  "clean":{"server_side_encryption":[{"kms_key_arn":"${var.key}"}]},
+  "invalid":{"server_side_encryption":[{"enabled":true},null]}
+}}}"#;
+    let report = review(
+        config,
+        &[("prod/data.tf", hcl), ("prod/tables.tf.json", json)],
+    );
+    assert!(report.analysis_coverage.is_empty());
+    let mut hits: Vec<_> = report
+        .findings
+        .into_iter()
+        .filter(|finding| {
+            finding.source.rule_id.as_deref() == Some("terraform-explicit-encryption-key-required")
+        })
+        .map(|finding| (finding.location.path, finding.location.range.start_line))
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(
+        hits,
+        [
+            ("prod/data.tf".into(), 1),
+            ("prod/tables.tf.json".into(), 2)
+        ]
+    );
+}
+
 fn review(configuration: &str, files: &[(&str, &str)]) -> ReviewReport {
     let mut head = vec![(".autoreview/config.yaml", configuration)];
     head.extend_from_slice(files);

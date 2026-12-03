@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use autoreview_schema::artifact_config::ArtifactChecksConfig;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 use tree_sitter::{Node, Parser};
 
@@ -129,6 +130,17 @@ pub struct Review {
 }
 
 pub fn run(root: &Path, paths: &[String], require_digest: bool) -> Result<Review> {
+    run_with_config(root, paths, &ArtifactChecksConfig {
+        dockerfile_image_digests: require_digest,
+        ..Default::default()
+    })
+}
+
+pub fn run_with_config(
+    root: &Path,
+    paths: &[String],
+    config: &ArtifactChecksConfig,
+) -> Result<Review> {
     let mut paths = paths
         .iter()
         .filter(|path| is_dockerfile(Path::new(path)))
@@ -146,6 +158,7 @@ pub fn run(root: &Path, paths: &[String], require_digest: bool) -> Result<Review
         .set_language(&tree_sitter_bash::LANGUAGE.into())
         .context("could not load the Bash grammar for Dockerfile RUN")?;
     let mut review = Review::default();
+    let upgrade_policies = run_commands::upgrade::compile(&config.dockerfile_package_upgrades, &mut review.coverage);
     for path in paths {
         let Some(mut source) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
@@ -176,11 +189,18 @@ pub fn run(root: &Path, paths: &[String], require_digest: bool) -> Result<Review
             });
             continue;
         };
+        let upgrade_mode = upgrade_policies
+            .iter()
+            .filter(|(paths, _)| paths.is_match(path))
+            .map(|(_, mode)| *mode)
+            .max()
+            .unwrap_or_default();
         review.findings.extend(inspect(
             path,
             &source,
             tree.root_node(),
-            require_digest,
+            config.dockerfile_image_digests,
+            upgrade_mode,
             &mut shell_parser,
         ));
     }
@@ -204,6 +224,7 @@ fn inspect(
     source: &str,
     root: Node<'_>,
     require_digest: bool,
+    upgrade_mode: run_commands::upgrade::Mode,
     shell_parser: &mut Parser,
 ) -> Vec<AgentFinding> {
     let mut aliases = HashMap::<String, (Node<'_>, Runtime<'_>)>::new();
@@ -222,6 +243,7 @@ fn inspect(
                         instruction,
                         stage.runtime.effective_shell(),
                         stage.runtime.pip,
+                        upgrade_mode,
                         shell_parser,
                     ));
                 }

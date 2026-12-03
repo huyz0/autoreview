@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14,6 +16,8 @@ pub struct ArtifactChecksConfig {
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dockerfile_package_upgrades: Vec<DockerfilePackageUpgradePolicy>,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,
     #[serde(default, skip_serializing_if = "TerraformPolicies::is_empty")]
@@ -45,6 +49,14 @@ pub struct ArtifactChecksConfig {
     pub express_route_policies: Vec<ExpressRoutePolicy>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DockerfilePackageUpgradePolicy {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub include_targeted: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerraformPolicies {
@@ -54,6 +66,12 @@ pub struct TerraformPolicies {
     pub aws_load_balancer_deletion_protection: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_storage_versioning: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_defender_standard_pricing: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcp_postgres_database_flags: Vec<TerraformPostgresFlagPolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub explicit_encryption_keys: Vec<TerraformResourcePolicyScope>,
 }
 
 impl TerraformPolicies {
@@ -61,7 +79,28 @@ impl TerraformPolicies {
         self.aws_rds_multi_az.is_empty()
             && self.aws_load_balancer_deletion_protection.is_empty()
             && self.gcp_storage_versioning.is_empty()
+            && self.azure_defender_standard_pricing.is_empty()
+            && self.gcp_postgres_database_flags.is_empty()
+            && self.explicit_encryption_keys.is_empty()
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformResourcePolicyScope {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resource_types: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformPostgresFlagPolicy {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub required_values: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub forbidden_values: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

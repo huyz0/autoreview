@@ -1,3 +1,6 @@
+anthropic-messages-missing-max-tokens: >-
+  Supply max_tokens in the Anthropic Messages create request. Choose a budget
+  suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
 github-actions-mutable-reference: >-
@@ -838,6 +841,9 @@ go-weak-hash: >-
   For fingerprints that must resist collisions, use SHA-256. For authenticity,
   use a keyed MAC or signature. For passwords, use a password-hashing algorithm.
   Check interoperability requirements where external protocols require legacy hashes.
+dockerfile-package-upgrade-policy: >-
+  Use the repository-approved base image and pin build dependencies.
+  Apply targeted upgrades only where the selected policy permits them.
 dockerfile-base-image-without-tag: >-
   Choose an explicit image version or digest for external FROM instructions.
   Local stage references and scratch do not resolve to registry images.
@@ -1825,12 +1831,22 @@ terraform-aws-sns-topic-omits-server-side-encryption: >-
 terraform-aws-documentdb-storage-unencrypted: >-
   Enable storage_encrypted before creating the cluster. Use an encrypted
   migration path for an existing cluster.
+terraform-explicit-encryption-key-required: >-
+  Set the indicated resource argument to a key reference approved by the
+  repository. Check ownership, permissions, and the effective encryption
+  configuration before applying the Terraform change.
+terraform-azure-defender-standard-pricing-required: >-
+  Set tier to Standard for the selected Defender plan. Review the plan and
+  subscription cost implications before applying the Terraform change.
 terraform-aws-rds-multi-az-required: >-
   Enable multi_az for RDS instances matched by the repository's availability
   policy. Scope the policy to resources that need Multi-AZ deployment.
 terraform-aws-load-balancer-deletion-protection-required: >-
   Enable enable_deletion_protection on application and network load balancers
   in the repository policy's selected infrastructure files.
+terraform-gcp-cloud-sql-postgres-flag-policy:
+  Set the PostgreSQL flag to a value permitted by the repository policy.
+  Verify the configuration and the effect of the flag before applying it.
 terraform-gcp-cloud-sql-postgres-log-min-messages-invalid: >-
   Set log_min_messages to a value accepted by PostgreSQL, such as warning,
   error, or debug5. Choose a valid level that meets the deployment's logging

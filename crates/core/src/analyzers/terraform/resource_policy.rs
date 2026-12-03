@@ -1,8 +1,12 @@
-use autoreview_schema::{artifact_config::TerraformPolicies, AgentFinding, AnalysisCoverageIssue};
+use autoreview_schema::{
+    artifact_config::{TerraformPolicies, TerraformResourcePolicyScope},
+    AgentFinding, AnalysisCoverageIssue,
+};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use tree_sitter::Node;
 
 use super::{
+    cloud_sql_flag_policy::PostgresFlagPolicies,
     resource_finding,
     syntax::{Resource, Source},
     Rule, TOOL,
@@ -35,11 +39,60 @@ pub(in crate::analyzers) const GCP_BUCKET_VERSIONING: Rule = Rule {
     ..AWS_RDS_MULTI_AZ
 };
 
+pub(in crate::analyzers) const AZURE_DEFENDER_STANDARD_PRICING: Rule = Rule {
+    id: "terraform-azure-defender-standard-pricing-required",
+    subcategory: "configuration.cloud-policy",
+    title: "Repository policy requires Standard pricing for this Azure Defender plan",
+    reference: "https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/security_center_subscription_pricing",
+    enabled_by: "artifactChecks.terraformPolicies.azureDefenderStandardPricing",
+    ..AWS_RDS_MULTI_AZ
+};
+
+pub(in crate::analyzers) const EXPLICIT_ENCRYPTION_KEY: Rule = Rule {
+    id: "terraform-explicit-encryption-key-required",
+    subcategory: "data-protection.encryption",
+    title: "Repository policy requires an explicit encryption key reference",
+    reference: "https://developer.hashicorp.com/terraform/language/expressions/references",
+    enabled_by: "artifactChecks.terraformPolicies.explicitEncryptionKeys",
+    ..AWS_RDS_MULTI_AZ
+};
+
+struct ResourceScope {
+    paths: GlobSet,
+    resource_types: Vec<String>,
+}
+
+impl ResourceScope {
+    fn compile(
+        scopes: &[TerraformResourcePolicyScope],
+        rule: &Rule,
+        coverage: &mut Vec<AnalysisCoverageIssue>,
+    ) -> Vec<Self> {
+        scopes
+            .iter()
+            .map(|scope| Self {
+                paths: matcher(&scope.paths, rule, coverage),
+                resource_types: scope.resource_types.clone(),
+            })
+            .collect()
+    }
+
+    fn matches(&self, path: &str, target: Option<&str>) -> bool {
+        self.paths.is_match(path)
+            && (self.resource_types.is_empty()
+                || target
+                    .is_some_and(|target| self.resource_types.iter().any(|item| item == target)))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Policies {
     rds_multi_az: GlobSet,
     load_balancer_deletion_protection: GlobSet,
     gcp_bucket_versioning: GlobSet,
+    azure_defender_pricing: Vec<ResourceScope>,
+    gcp_postgres_flags: PostgresFlagPolicies,
+    explicit_encryption_keys: Vec<ResourceScope>,
 }
 
 impl Policies {
@@ -59,21 +112,42 @@ impl Policies {
                 &GCP_BUCKET_VERSIONING,
                 coverage,
             ),
+            azure_defender_pricing: ResourceScope::compile(
+                &config.azure_defender_standard_pricing,
+                &AZURE_DEFENDER_STANDARD_PRICING,
+                coverage,
+            ),
+            explicit_encryption_keys: ResourceScope::compile(
+                &config.explicit_encryption_keys,
+                &EXPLICIT_ENCRYPTION_KEY,
+                coverage,
+            ),
+            gcp_postgres_flags: PostgresFlagPolicies::compile(
+                &config.gcp_postgres_database_flags,
+                coverage,
+            ),
         }
     }
 
-    pub(super) fn for_path(&self, path: &str) -> ActivePolicies {
+    pub(super) fn for_path(&self, path: &str) -> ActivePolicies<'_> {
         ActivePolicies {
             rds_multi_az: self.rds_multi_az.is_match(path),
             load_balancer_deletion_protection: self
                 .load_balancer_deletion_protection
                 .is_match(path),
             gcp_bucket_versioning: self.gcp_bucket_versioning.is_match(path),
+            azure_defender_pricing: &self.azure_defender_pricing,
+            gcp_postgres_flags: &self.gcp_postgres_flags,
+            explicit_encryption_keys: &self.explicit_encryption_keys,
         }
     }
 }
 
-fn matcher(patterns: &[String], rule: &Rule, coverage: &mut Vec<AnalysisCoverageIssue>) -> GlobSet {
+pub(super) fn matcher(
+    patterns: &[String],
+    rule: &Rule,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> GlobSet {
     let build = || {
         let mut globs = GlobSetBuilder::new();
         for pattern in patterns {
@@ -98,13 +172,55 @@ fn matcher(patterns: &[String], rule: &Rule, coverage: &mut Vec<AnalysisCoverage
     }
 }
 
-pub(super) struct ActivePolicies {
+pub(super) struct ActivePolicies<'policy> {
     rds_multi_az: bool,
     load_balancer_deletion_protection: bool,
     gcp_bucket_versioning: bool,
+    azure_defender_pricing: &'policy [ResourceScope],
+    gcp_postgres_flags: &'policy PostgresFlagPolicies,
+    explicit_encryption_keys: &'policy [ResourceScope],
 }
 
-impl ActivePolicies {
+impl ActivePolicies<'_> {
+    pub(super) fn inspect_key_reference(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+    ) -> Option<AgentFinding> {
+        if !self
+            .explicit_encryption_keys
+            .iter()
+            .any(|scope| scope.matches(path, Some(kind)))
+        {
+            return None;
+        }
+        let (blocks, argument) = encryption_key_argument(kind)?;
+        let site = missing_encryption_key(source, resource, blocks, argument)?;
+        Some(resource_finding(
+            &EXPLICIT_ENCRYPTION_KEY,
+            path,
+            resource,
+            site,
+            argument,
+            &format!(
+                "Set {argument} to the encryption key reference required by repository policy."
+            ),
+        ))
+    }
+
+    pub(super) fn inspect_postgres_flags(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        resource: &Resource<'_>,
+        findings: &mut Vec<AgentFinding>,
+    ) {
+        self.gcp_postgres_flags
+            .inspect(path, source, resource, findings);
+    }
+
     pub(super) fn inspect(
         &self,
         path: &str,
@@ -132,11 +248,100 @@ impl ActivePolicies {
                 "versioning is disabled or omitted",
                 "Enable object versioning for Cloud Storage buckets covered by the repository's recovery policy.",
             ),
+            "azurerm_security_center_subscription_pricing" => (
+                &AZURE_DEFENDER_STANDARD_PRICING,
+                defender_pricing_setting(self.azure_defender_pricing, path, source, resource)?,
+                "tier is omitted or is not Standard",
+                "Select the Standard tier for this Azure Defender plan as required by repository policy.",
+            ),
             _ => return None,
         };
         Some(resource_finding(
             rule, path, resource, site, snippet, message,
         ))
+    }
+}
+
+fn defender_pricing_setting<'tree>(
+    scopes: &[ResourceScope],
+    path: &str,
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let body = resource.body;
+    let resource_type = match source.field(body, "resource_type") {
+        Some(field) => source.string(field.value),
+        None if !source.has_field(body, "resource_type") => Some("VirtualMachines".into()),
+        _ => None,
+    };
+    if !scopes
+        .iter()
+        .any(|scope| scope.matches(path, resource_type.as_deref()))
+    {
+        return None;
+    }
+    match source.field(body, "tier") {
+        Some(field)
+            if source
+                .string(field.value)
+                .is_some_and(|tier| tier != "Standard") =>
+        {
+            Some(field.site)
+        }
+        None if !source.has_field(body, "tier") => Some(resource.name),
+        _ => None,
+    }
+}
+
+fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static str], &'static str)> {
+    let setting: (&[&str], &str) = match resource_type {
+        "aws_backup_vault" => (&[], "kms_key_arn"),
+        "aws_codebuild_project" => (&[], "encryption_key"),
+        "aws_cloudtrail"
+        | "aws_cloudwatch_log_group"
+        | "aws_docdb_cluster"
+        | "aws_ebs_volume"
+        | "aws_efs_file_system"
+        | "aws_kinesis_video_stream"
+        | "aws_sagemaker_domain"
+        | "aws_secretsmanager_secret"
+        | "aws_timestreamwrite_database" => (&[], "kms_key_id"),
+        "google_artifact_registry_repository" | "google_dataflow_job" | "google_pubsub_topic" => {
+            (&[], "kms_key_name")
+        }
+        "aws_dynamodb_table" => (&["server_side_encryption"], "kms_key_arn"),
+        "google_bigquery_dataset" => (&["default_encryption_configuration"], "kms_key_name"),
+        "google_bigquery_table" => (&["encryption_configuration"], "kms_key_name"),
+        "google_bigtable_instance" => (&["cluster"], "kms_key_name"),
+        "google_dataproc_cluster" => (&["cluster_config", "encryption_config"], "kms_key_name"),
+        "google_spanner_database" => (&["encryption_config"], "kms_key_name"),
+        "google_vertex_ai_dataset" | "google_vertex_ai_metadata_store" => {
+            (&["encryption_spec"], "kms_key_name")
+        }
+        _ => return None,
+    };
+    Some(setting)
+}
+
+fn missing_encryption_key<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+    blocks: &[&str],
+    argument: &str,
+) -> Option<Node<'tree>> {
+    let mut body = resource.body;
+    for name in blocks {
+        let children = source.complete_blocks(body, name)?;
+        body = match children.as_slice() {
+            [child] => *child,
+            [] => return Some(resource.name),
+            _ => return None,
+        };
+    }
+    match source.field(body, argument) {
+        Some(field) if source.is_null(field.value) => Some(field.site),
+        None if !source.has_field(body, argument) => Some(resource.name),
+        _ => None,
     }
 }
 

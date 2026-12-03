@@ -1,0 +1,184 @@
+"""Replay the pinned Azure Defender, PostgreSQL flag, and encryption key policies."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+AZURE_PLANS = {
+    "azure-defenderon-appservices": "AppServices",
+    "azure-defenderon-container-registry": "ContainerRegistry",
+    "azure-defenderon-keyvaults": "KeyVaults",
+    "azure-defenderon-kubernetes": "KubernetesService",
+    "azure-defenderon-servers": "VirtualMachines",
+    "azure-defenderon-sqlservers-vms": "SqlServerVirtualMachines",
+    "azure-defenderon-sqlservers": "SqlServers",
+    "azure-defenderon-storage": "StorageAccounts",
+    "azure-securitycenter-standard-pricing": "VirtualMachines",
+}
+POSTGRES_FLAGS = {
+    "checkpoints": ("log_checkpoints", "forbiddenValues", ["off"], 13),
+    "connection": ("log_connections", "forbiddenValues", ["off"], 17),
+    "disconnection": ("log_disconnections", "forbiddenValues", ["off"], 21),
+    "lock-waits": ("log_lock_waits", "forbiddenValues", ["off"], 29),
+    "min-duration": ("log_min_duration_statement", "requiredValues", "-1", 37),
+    "temp": ("log_temp_files", "requiredValues", "0", 33),
+}
+KEY_REFERENCE_FIXTURES = {
+    "aws/security/aws-backup-vault-unencrypted": ("aws_backup_vault", [2]),
+    "aws/security/aws-cloudtrail-encrypted-with-cmk": ("aws_cloudtrail", [2]),
+    "aws/security/aws-cloudwatch-log-group-unencrypted": ("aws_cloudwatch_log_group", [6]),
+    "aws/security/aws-codebuild-project-unencrypted": ("aws_codebuild_project", [24, 44]),
+    "aws/security/aws-docdb-encrypted-with-cmk": ("aws_docdb_cluster", [2]),
+    "aws/security/aws-ebs-volume-encrypted-with-cmk": ("aws_ebs_volume", [12]),
+    "aws/security/aws-efs-filesystem-encrypted-with-cmk": ("aws_efs_file_system", [6]),
+    "aws/security/aws-kinesis-video-stream-encrypted-with-cmk": ("aws_kinesis_video_stream", [9]),
+    "aws/security/aws-sagemaker-domain-encrypted-with-cmk": ("aws_sagemaker_domain", [17]),
+    "aws/security/aws-secretsmanager-secret-unencrypted": ("aws_secretsmanager_secret", [17]),
+    "aws/security/aws-timestream-database-encrypted-with-cmk": ("aws_timestreamwrite_database", [11]),
+    "aws/best-practice/missing-cloudwatch-log-group-kms-key": ("aws_cloudwatch_log_group", [2]),
+    "gcp/security/gcp-artifact-registry-encrypted-with-cmk": ("google_artifact_registry_repository", [3]),
+    "gcp/security/gcp-pubsub-encrypted-with-cmk": ("google_pubsub_topic", [3]),
+    "gcp/security/gcp-dataflow-job-encrypted-with-cmk": ("google_dataflow_job", [3]),
+}
+
+NESTED_KEY_REFERENCE_FIXTURES = {
+    "aws/security/aws-dynamodb-table-unencrypted": ("aws_dynamodb_table", [24, 38, 57]),
+    "gcp/security/gcp-bigquery-dataset-encrypted-with-cmk": ("google_bigquery_dataset", [3]),
+    "gcp/security/gcp-bigquery-table-encrypted-with-cmk": ("google_bigquery_table", [3]),
+    "gcp/security/gcp-bigtable-instance-encrypted-with-cmk": ("google_bigtable_instance", [3]),
+    "gcp/security/gcp-dataproc-cluster-encrypted-with-cmk": ("google_dataproc_cluster", [3]),
+    "gcp/security/gcp-spanner-database-encrypted-with-cmk": ("google_spanner_database", [3]),
+    "gcp/security/gcp-vertexai-dataset-encrypted-with-cmk": ("google_vertex_ai_dataset", [3]),
+    "gcp/security/gcp-vertexai-metadata-store-encrypted-with-cmk": ("google_vertex_ai_metadata_store", [3]),
+}
+
+
+def git(root, *args):
+    return subprocess.check_output(
+        ["git", "-C", root, "-c", "user.name=Fixture replay",
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+        stderr=subprocess.PIPE,
+    )
+
+
+def fixture_cases(family):
+    if family == "azure-defender":
+        for upstream_id, plan in AZURE_PLANS.items():
+            yield f"azure/best-practice/{upstream_id}", {"resourceTypes": [plan]}, [4]
+    elif family == "postgres-flags":
+        for suffix, (flag, mode, value, line) in POSTGRES_FLAGS.items():
+            yield f"gcp/best-practice/gcp-postgresql-log-{suffix}", {mode: {flag: value}}, [line]
+    else:
+        fixtures = (NESTED_KEY_REFERENCE_FIXTURES if family == "nested-encryption-keys"
+                    else KEY_REFERENCE_FIXTURES)
+        for upstream, (kind, lines) in fixtures.items():
+            yield upstream, {"resourceTypes": [kind]}, lines
+
+
+def replay(args, repo, cache, base, label, setting, rule, entries):
+    (repo / ".autoreview" / "config.yaml").write_text(
+        json.dumps({"artifactChecks": {"terraformPolicies": {setting: entries}}})
+    )
+    git(repo, "add", "--all")
+    git(repo, "commit", "-qm", label)
+    head = git(repo, "rev-parse", "HEAD").decode().strip()
+    report = cache.parent / "report.json"
+    subprocess.run(
+        [args.cli, "diff", "--base", base, "--head", head, "--expected-head", head,
+         "--static-only", "--report-json", report],
+        cwd=repo, capture_output=True, check=True,
+        env=dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=rule, XDG_CACHE_HOME=str(cache)),
+    )
+    data = json.loads(report.read_bytes())
+    assert data["target"]["commits"]["head"] == head
+    assert not data.get("analysisCoverage"), (label, data.get("analysisCoverage"))
+    observed = {}
+    for finding in data["findings"]:
+        if finding["source"].get("ruleId") == rule:
+            location = finding["location"]
+            observed.setdefault(location["path"], []).append(location["range"]["startLine"])
+    for lines in observed.values():
+        lines.sort()
+    return {"case": label, "fixture_commit": head, "exact_native_hits": observed}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("family", choices=["azure-defender", "postgres-flags", "encryption-keys", "nested-encryption-keys"])
+    parser.add_argument("cli", type=lambda arg: Path(arg).resolve(strict=True))
+    parser.add_argument("upstream", type=lambda arg: Path(arg).resolve(strict=True))
+    parser.add_argument("detector")
+    args = parser.parse_args()
+    rule, setting = {
+        "azure-defender": (
+            "terraform-azure-defender-standard-pricing-required", "azureDefenderStandardPricing"
+        ),
+        "postgres-flags": (
+            "terraform-gcp-cloud-sql-postgres-flag-policy", "gcpPostgresDatabaseFlags"
+        ),
+        "encryption-keys": (
+            "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
+        ),
+        "nested-encryption-keys": (
+            "terraform-explicit-encryption-key-required", "explicitEncryptionKeys"
+        ),
+    }[args.family]
+    with tempfile.TemporaryDirectory(prefix="autoreview-cloud-policy-parity-") as directory:
+        output = Path(directory)
+        repo = output / "repo"
+        repo.mkdir()
+        git(repo, "init", "-q")
+        git(repo, "commit", "--allow-empty", "-qm", "Empty fixture base")
+        base = git(repo, "rev-parse", "HEAD").decode().strip()
+        (repo / ".autoreview").mkdir()
+        expected, upstream_paths, scopes = {}, {}, []
+        for upstream, policy, lines in fixture_cases(args.family):
+            filename = Path(upstream).name + ".tf"
+            upstream_path = f"terraform/{upstream}.tf"
+            pinned = git(args.upstream, "show", f"{PIN}:{upstream_path}")
+            for folder in ("prod", "dev"):
+                path = repo / folder / filename
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(pinned)
+            selected = f"prod/{filename}"
+            expected[selected] = lines
+            upstream_paths[selected] = upstream_path
+            scopes.append({"paths": [selected], **policy})
+
+        cases = [
+            ("policy off", [], {}),
+            ("matching policy", scopes, expected),
+            ("nonmatching path", [{**scope, "paths": ["staging/**/*.tf"]} for scope in scopes], {}),
+        ]
+        if args.family == "azure-defender":
+            cases.extend([
+                ("different plan", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["CloudPosture"]}], {}),
+                ("all plans", [{"paths": ["prod/**/*.tf"]}], expected),
+            ])
+        if args.family in {"encryption-keys", "nested-encryption-keys"}:
+            cases.extend([
+                ("different resource", [{"paths": ["prod/**/*.tf"], "resourceTypes": ["aws_lb"]}], {}),
+                ("all supported resources", [{"paths": ["prod/**/*.tf"]}], expected),
+            ])
+        receipts = []
+        for label, entries, expected_hits in cases:
+            receipt = replay(args, repo, output / "cache", base, label, setting, rule, entries)
+            assert receipt["exact_native_hits"] == expected_hits, (receipt, expected_hits)
+            receipts.append(receipt)
+        print(json.dumps({
+            "semgrep_pin": PIN,
+            "detector_commit": args.detector,
+            "cli_sha256": hashlib.file_digest(args.cli.open("rb"), "sha256").hexdigest(),
+            "rule_id": rule,
+            "upstream_paths": upstream_paths,
+            "cases": receipts,
+        }, indent=2))
+
+
+if __name__ == "__main__":
+    main()

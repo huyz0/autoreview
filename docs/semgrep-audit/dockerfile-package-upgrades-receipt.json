@@ -1,0 +1,70 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "083fa3b16687ac4dbb627332341c1478b7236f05",
+  "cli_sha256": "eac0b96b6774ab4d57bbb0ee2e636315d81668382686856629a555ff937622a9",
+  "rule_id": "dockerfile-package-upgrade-policy",
+  "upstream_paths": {
+    "prod/avoid-apk-upgrade.Dockerfile": "dockerfile/best-practice/avoid-apk-upgrade.dockerfile",
+    "prod/avoid-apt-get-upgrade.Dockerfile": "dockerfile/best-practice/avoid-apt-get-upgrade.dockerfile",
+    "prod/avoid-dnf-update.Dockerfile": "dockerfile/best-practice/avoid-dnf-update.dockerfile",
+    "prod/avoid-yum-update.Dockerfile": "dockerfile/best-practice/avoid-yum-update.dockerfile",
+    "prod/avoid-zypper-update.Dockerfile": "dockerfile/best-practice/avoid-zypper-update.dockerfile"
+  },
+  "pinned_run_lines": {
+    "avoid-apk-upgrade": [
+      4,
+      10,
+      13
+    ],
+    "avoid-apt-get-upgrade": [
+      7,
+      10,
+      13,
+      16
+    ],
+    "avoid-dnf-update": [
+      6
+    ],
+    "avoid-yum-update": [
+      6
+    ],
+    "avoid-zypper-update": [
+      6,
+      9
+    ]
+  },
+  "cases": [
+    {
+      "case": "matching policy",
+      "fixture_commit": "71c63810df910af347201d70b0916aed65b83dec",
+      "exact_native_hits": {
+        "prod/avoid-apk-upgrade.Dockerfile": [
+          5,
+          10,
+          13
+        ],
+        "prod/avoid-apt-get-upgrade.Dockerfile": [
+          7,
+          10,
+          13,
+          16
+        ],
+        "prod/avoid-dnf-update.Dockerfile": [
+          6
+        ],
+        "prod/avoid-yum-update.Dockerfile": [
+          6
+        ],
+        "prod/avoid-zypper-update.Dockerfile": [
+          6,
+          9
+        ]
+      }
+    },
+    {
+      "case": "policy disabled",
+      "fixture_commit": "4d90ca4cc9dc1803f9c845d252e54e4ac29865b8",
+      "exact_native_hits": {}
+    }
+  ]
+}

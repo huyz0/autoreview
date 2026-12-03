@@ -1,0 +1,50 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "5ab6999a65d98542a094df1ca65964787bbef3e1",
+  "cli_sha256": "792483cd13988d64470b99e37349ecc0aac6e57be87e2c19ec17fcf44f5e7347",
+  "rule_id": "terraform-gcp-cloud-sql-postgres-flag-policy",
+  "upstream_paths": {
+    "prod/gcp-postgresql-log-checkpoints.tf": "terraform/gcp/best-practice/gcp-postgresql-log-checkpoints.tf",
+    "prod/gcp-postgresql-log-connection.tf": "terraform/gcp/best-practice/gcp-postgresql-log-connection.tf",
+    "prod/gcp-postgresql-log-disconnection.tf": "terraform/gcp/best-practice/gcp-postgresql-log-disconnection.tf",
+    "prod/gcp-postgresql-log-lock-waits.tf": "terraform/gcp/best-practice/gcp-postgresql-log-lock-waits.tf",
+    "prod/gcp-postgresql-log-min-duration.tf": "terraform/gcp/best-practice/gcp-postgresql-log-min-duration.tf",
+    "prod/gcp-postgresql-log-temp.tf": "terraform/gcp/best-practice/gcp-postgresql-log-temp.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "a2131281f8420cd4a16bf1d19fc3f3dae93fa1e8",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "2d08830c3356b893d1da0a634738a6063a87b5dd",
+      "exact_native_hits": {
+        "prod/gcp-postgresql-log-checkpoints.tf": [
+          13
+        ],
+        "prod/gcp-postgresql-log-connection.tf": [
+          17
+        ],
+        "prod/gcp-postgresql-log-disconnection.tf": [
+          21
+        ],
+        "prod/gcp-postgresql-log-lock-waits.tf": [
+          29
+        ],
+        "prod/gcp-postgresql-log-min-duration.tf": [
+          37
+        ],
+        "prod/gcp-postgresql-log-temp.tf": [
+          33
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "6bd52aa714f3dd06a42e628550258b1af0f13fd9",
+      "exact_native_hits": {}
+    }
+  ]
+}

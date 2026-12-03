@@ -1,0 +1,97 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "81e78553eb28f57c2508de9fb9bc31cabe2ecfec",
+  "cli_sha256": "a51cb942b80debf2cf94cb5049b64ef4e2e2ce449dd3e2af3eccea0137273d28",
+  "rule_id": "terraform-explicit-encryption-key-required",
+  "upstream_paths": {
+    "prod/aws-dynamodb-table-unencrypted.tf": "terraform/aws/security/aws-dynamodb-table-unencrypted.tf",
+    "prod/gcp-bigquery-dataset-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-bigquery-dataset-encrypted-with-cmk.tf",
+    "prod/gcp-bigquery-table-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-bigquery-table-encrypted-with-cmk.tf",
+    "prod/gcp-bigtable-instance-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-bigtable-instance-encrypted-with-cmk.tf",
+    "prod/gcp-dataproc-cluster-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-dataproc-cluster-encrypted-with-cmk.tf",
+    "prod/gcp-spanner-database-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-spanner-database-encrypted-with-cmk.tf",
+    "prod/gcp-vertexai-dataset-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-vertexai-dataset-encrypted-with-cmk.tf",
+    "prod/gcp-vertexai-metadata-store-encrypted-with-cmk.tf": "terraform/gcp/security/gcp-vertexai-metadata-store-encrypted-with-cmk.tf"
+  },
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "3dfc6b4774f57961a2b9081b4fdb89e19427bc50",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "matching policy",
+      "fixture_commit": "a6d5d4ed3680134bd3b1346c0287af70d4408f20",
+      "exact_native_hits": {
+        "prod/aws-dynamodb-table-unencrypted.tf": [
+          24,
+          38,
+          57
+        ],
+        "prod/gcp-bigquery-dataset-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-bigquery-table-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-bigtable-instance-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-dataproc-cluster-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-spanner-database-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-vertexai-dataset-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-vertexai-metadata-store-encrypted-with-cmk.tf": [
+          3
+        ]
+      }
+    },
+    {
+      "case": "nonmatching path",
+      "fixture_commit": "2ed58393a69b8c4e42399e509cf3f00505c9553c",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "different resource",
+      "fixture_commit": "bea04717282366e17701f2184454157ef4926446",
+      "exact_native_hits": {}
+    },
+    {
+      "case": "all supported resources",
+      "fixture_commit": "c9d00d652409c180dea33a84ad421026165e8a04",
+      "exact_native_hits": {
+        "prod/aws-dynamodb-table-unencrypted.tf": [
+          24,
+          38,
+          57
+        ],
+        "prod/gcp-bigquery-dataset-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-bigquery-table-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-bigtable-instance-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-dataproc-cluster-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-spanner-database-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-vertexai-dataset-encrypted-with-cmk.tf": [
+          3
+        ],
+        "prod/gcp-vertexai-metadata-store-encrypted-with-cmk.tf": [
+          3
+        ]
+      }
+    }
+  ]
+}

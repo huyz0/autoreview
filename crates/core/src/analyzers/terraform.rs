@@ -13,6 +13,7 @@ mod azure_app_service;
 mod azure_data;
 mod azure_exposure;
 mod azure_waf;
+mod cloud_sql_flag_policy;
 mod cloud_transport;
 mod gcp_exposure;
 mod gcp_hardening;
@@ -85,6 +86,7 @@ pub(super) use azure_exposure::{
     AZURE_STORAGE_CONTAINER_ANONYMOUS_ACCESS, AZURE_STORAGE_FIREWALL_DEFAULT_ALLOW,
 };
 pub(super) use azure_waf::AZURE_WAF_POLICY_DISABLED;
+pub(super) use cloud_sql_flag_policy::GCP_POSTGRES_FLAG_POLICY;
 pub(super) use cloud_transport::{
     AWS_OPENSEARCH_LEGACY_TLS, AWS_OPENSEARCH_NODE_TRANSPORT_UNENCRYPTED, AZURE_STORAGE_HTTP,
     GCP_CLOUD_SQL_CLEARTEXT,
@@ -115,7 +117,8 @@ pub(super) use lambda_permissions::{
 };
 pub(super) use log_subscriptions::LOG_SUBSCRIPTION_PERMISSION_ORDER;
 pub(super) use resource_policy::{
-    AWS_LOAD_BALANCER_DELETION_PROTECTION, AWS_RDS_MULTI_AZ, GCP_BUCKET_VERSIONING,
+    AWS_LOAD_BALANCER_DELETION_PROTECTION, AWS_RDS_MULTI_AZ, AZURE_DEFENDER_STANDARD_PRICING,
+    EXPLICIT_ENCRYPTION_KEY, GCP_BUCKET_VERSIONING,
 };
 
 const TOOL: &str = "autoreview-terraform";
@@ -251,6 +254,11 @@ pub fn run_with_config(
                 };
                 if primary_module_source {
                     review.findings.extend(active_policies.inspect(path, &syntax, &kind, &resource));
+                    review.findings.extend(active_policies.inspect_key_reference(path, &syntax, &kind, &resource));
+                    if kind == "google_sql_database_instance" {
+                        active_policies.inspect_postgres_flags(path, &syntax, &resource, &mut review.findings);
+                    }
+
                 }
                 if correctness && primary_module_source {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
