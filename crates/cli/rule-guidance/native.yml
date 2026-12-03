@@ -1984,3 +1984,9 @@ wp-csrf-audit: >-
 npm-project-minimum-release-age-policy: >-
   Set min-release-age = 7 or higher in the project .npmrc to delay resolution
   of newly published package versions.
+claude-code-project-mcp-auto-approval: >-
+  Disable blanket approval and approve individual project MCP servers after
+  reviewing their definitions.
+claude-code-project-sandbox-weakened: >-
+  Keep standard nested sandbox isolation unless an outer container provides
+  the required isolation.

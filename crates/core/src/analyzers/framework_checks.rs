@@ -7,6 +7,7 @@ mod nestjs_cors;
 mod aws_cdk;
 mod c_checks;
 mod csharp_checks;
+mod claude_settings;
 mod discarded_strings;
 mod elixir_checks;
 mod fetch;
@@ -15,6 +16,7 @@ mod gradle_kotlin;
 mod grpc_target;
 mod java;
 mod jest;
+mod json_config;
 mod jquery_markup;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
@@ -198,6 +200,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &php_hash_loose::LOOSE_HASH_EQUALITY,
         &php_wordpress_nonce::DISCARDED_NONCE_CHECK,
         &mcp_config::RULE,
+        &claude_settings::AUTO_APPROVAL,
+        &claude_settings::WEAKER_SANDBOX,
         &csharp_checks::DOUBLE_EPSILON,
         &csharp_checks::INTERPOLATED_MESSAGE,
         &csharp_checks::INFINITE_TIMEOUT,
@@ -417,6 +421,7 @@ pub fn review_framework_checks(
         web_findings
     }));
     findings.extend(mcp_config::run(root, changed, &mut sensitive));
+    findings.extend(claude_settings::run(root, changed));
     sensitive.redact(&mut findings);
     FrameworkReview {
         findings,

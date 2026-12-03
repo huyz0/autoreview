@@ -1,13 +1,13 @@
 use std::path::Path;
 
 use autoreview_schema::{AgentFinding, Location, Side};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
-use super::{text, Rule};
-use crate::analyzers::{
-    artifact_policy::{read_snapshot_file, source_lines},
-    sensitive_excerpts::SensitiveExcerpts,
+use super::{
+    json_config::{inspect_files, members, string, Syntax},
+    Rule,
 };
+use crate::analyzers::{artifact_policy::source_lines, sensitive_excerpts::SensitiveExcerpts};
 
 pub const RULE_ID: &str = "mcp-config-literal-credential";
 
@@ -25,41 +25,15 @@ pub(super) fn run(
     paths: &[String],
     sensitive: &mut SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
-    let mut files = paths.iter().filter(|path| is_target(path)).peekable();
-    if files.peek().is_none() {
-        return Vec::new();
-    }
-    let Ok(root) = root.canonicalize() else {
-        return Vec::new();
-    };
-    let mut parser = Parser::new();
-    if parser
-        .set_language(&tree_sitter_json::LANGUAGE.into())
-        .is_err()
-    {
-        return Vec::new();
-    }
-    let mut findings = Vec::new();
-    for path in files {
-        let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
-            continue;
-        };
-        let Some(tree) = parser.parse(&source, None) else {
-            continue;
-        };
-        let document = tree.root_node();
-        if document.has_error() {
-            continue;
-        }
-        let mut cursor = document.walk();
-        let mut values = document
-            .named_children(&mut cursor)
-            .filter(|child| child.kind() != "comment");
-        if let (Some(config), None) = (values.next(), values.next()) {
-            inspect(path, &source, config, sensitive, &mut findings);
-        }
-    }
-    findings
+    inspect_files(
+        root,
+        paths,
+        is_target,
+        Syntax::WithComments,
+        |path, source, config, findings| {
+            inspect(path, source, config, sensitive, findings);
+        },
+    )
 }
 
 fn is_target(path: &str) -> bool {
@@ -116,25 +90,6 @@ fn inspect(
             ));
         }
     }
-}
-
-fn members(object: Node<'_>) -> impl Iterator<Item = (Node<'_>, Node<'_>)> {
-    // Node child indices preserve source order and allow the iterator to own its state.
-    (0..object.named_child_count())
-        .filter(move |_| object.kind() == "object")
-        .filter_map(move |index| {
-            let pair = object.named_child(index as u32)?;
-            Some((
-                pair.child_by_field_name("key")?,
-                pair.child_by_field_name("value")?,
-            ))
-        })
-}
-
-fn string(node: Node<'_>, source: &str) -> Option<String> {
-    (node.kind() == "string")
-        .then(|| serde_json::from_str(text(node, source)).ok())
-        .flatten()
 }
 
 fn bearer_token(value: &str) -> Option<&str> {
