@@ -1,7 +1,4 @@
-use std::sync::LazyLock;
-
 use autoreview_schema::{AgentFinding, Severity};
-use regex::Regex;
 use tree_sitter::Node;
 
 use super::web::node_calls::{unparenthesized, NodeCalls};
@@ -114,35 +111,37 @@ fn unexpanded_placeholder<'tree>(
     {
         return None;
     }
-    static MEMBER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\{([A-Za-z_$][A-Za-z0-9_$]*)\.([A-Za-z_$][A-Za-z0-9_$]*)\}").unwrap()
-    });
     children(template)
         .filter(|part| part.kind() == "string_fragment")
         .find_map(|part| {
-            let fragment = text(part, source);
-            MEMBER.captures_iter(fragment).find_map(|capture| {
-                let span = capture.get(0)?;
-                if span
-                    .start()
-                    .checked_sub(1)
-                    .and_then(|p| fragment.as_bytes().get(p))
-                    == Some(&b'{')
-                    || fragment.as_bytes().get(span.end()) == Some(&b'}')
-                {
-                    return None;
-                }
-                let value = unparenthesized(
-                    calls.const_named_initializer(capture.get(1)?.as_str(), template)?,
-                )?;
-                known_record(value, source)?;
-                let name = capture.get(2)?.as_str();
-                children(value).find(|field| {
-                    field
-                        .child_by_field_name("key")
-                        .is_some_and(|key| text(key, source) == name)
+            text(part, source)
+                .split_inclusive('}')
+                .scan(part.start_byte(), |offset, chunk| {
+                    let start = *offset;
+                    *offset += chunk.len();
+                    Some((start, chunk))
                 })
-            })
+                .find_map(|(offset, chunk)| {
+                    let opening = chunk.rfind('{')?;
+                    let opening_byte = offset + opening;
+                    let closing_byte = offset + chunk.len();
+                    if opening_byte
+                        .checked_sub(1)
+                        .and_then(|p| source.as_bytes().get(p))
+                        .is_some_and(|previous| matches!(previous, b'{' | b'\\'))
+                        || source.as_bytes().get(closing_byte) == Some(&b'}')
+                    {
+                        return None;
+                    }
+                    let (base, name) = chunk[opening + 1..].strip_suffix('}')?.split_once('.')?;
+                    let value = unparenthesized(calls.const_named_initializer(base, template)?)?;
+                    known_record(value, source)?;
+                    children(value).find(|field| {
+                        field
+                            .child_by_field_name("key")
+                            .is_some_and(|key| text(key, source) == name)
+                    })
+                })
         })
 }
 

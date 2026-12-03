@@ -16,7 +16,8 @@ UPSTREAM = "javascript/lang/correctness"
 TEMPLATE = "javascript-unexpanded-template-placeholder"
 COMPARISON = "javascript-redundant-stable-self-comparison"
 KEY = "javascript-stringified-object-key"
-RULES = (TEMPLATE, COMPARISON, KEY)
+WRITE = "javascript-overwritten-local-assignment"
+RULES = (TEMPLATE, COMPARISON, KEY, WRITE)
 RAW_FIXTURES = (
     (
         "missing-template-string-indicator",
@@ -26,6 +27,7 @@ RAW_FIXTURES = (
     ),
     ("eqeq-is-bad", "useless-eqeq.js", [3], [6, 9]),
     ("no-stringify-keys", "no-stringify-keys.jsx", [6, 9, 12, 15], [18, 21]),
+    ("useless-assignment", "useless-assign.js", [2, 6, 10], [14, 18, 22, 26, 30, 34, 38]),
 )
 
 CASES = {
@@ -38,6 +40,21 @@ CASES = {
   const x = "ready";
   return x == x; // comparison
 }
+""",
+    "private_module_writes": """export {};
+var x1 = 1; // write
+x1 = 2;
+let x2 = 1; // write
+x2 = 2;
+let x3 = 0;
+x3 = 1; // write
+x3 = 2;
+let needsOldValue = 1;
+needsOldValue = needsOldValue + 1;
+""",
+    "exported_writes": """let value = 1;
+value = 2;
+export { value };
 """,
     "stringified_keys": """const obj = { first: 1, second: 2 };
 const hashed = Object.create(null);
@@ -124,7 +141,7 @@ function exactPropertyOrdering() {
 """,
 }
 
-MARKERS = {"// template": TEMPLATE, "// comparison": COMPARISON, "// key": KEY}
+MARKERS = {"// template": TEMPLATE, "// comparison": COMPARISON, "// key": KEY, "// write": WRITE}
 
 
 def git(root, *args):
@@ -239,14 +256,16 @@ def main():
             "cli_sha256": hashlib.file_digest(cli.open("rb"), "sha256").hexdigest(),
             "pinned_fixtures": records,
             "fixture_semantics": [
-                "The raw template and equality fixtures leave start and x unbound. "
-                "Separate adapted cases establish provenance.",
-                "The raw serialized-key fixture leaves obj unbound and redeclares const "
-                "result. The independent adapted cases bind a plain object and correctly "
-                "name both result variables.",
-                "JavaScript and TypeScript counterparts contain identical source. "
-                "Assertions, NaN idioms, tags, doubled braces, ordinary text, stable "
-                "serialization, explicit key ordering, and shadowed globals stay quiet.",
+                ("The raw template and equality fixtures leave start and x unbound. "
+                 "Separate adapted cases establish provenance."),
+                ("The raw serialized-key fixture leaves obj unbound and redeclares const "
+                 "result. The independent adapted cases bind a plain object and correctly "
+                 "name both result variables."),
+                ("JavaScript and TypeScript counterparts contain identical source. "
+                 "Assertions, NaN idioms, tags, doubled braces, ordinary text, stable "
+                 "serialization, explicit key ordering, and shadowed globals stay quiet."),
+                ("The raw overwritten-assignment fixture uses script globals and includes an "
+                 "undeclared assignment. A separate module fixture proves private bindings."),
             ],
             "results": results,
         }, indent=2))

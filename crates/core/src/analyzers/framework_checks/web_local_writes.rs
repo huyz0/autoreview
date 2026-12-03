@@ -20,19 +20,20 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     }
     let mut calls = None;
     let mut findings = Vec::new();
-    for function in descendants(root).filter(|node| {
-        web::is_function(*node)
-            || matches!(
-                node.kind(),
-                "generator_function" | "generator_function_declaration"
-            )
-    }) {
-        let Some(body) = function
-            .child_by_field_name("body")
-            .filter(|node| node.kind() == "statement_block")
-        else {
-            continue;
-        };
+    let function_bodies = descendants(root)
+        .filter(|node| {
+            web::is_function(*node)
+                || matches!(
+                    node.kind(),
+                    "generator_function" | "generator_function_declaration"
+                )
+        })
+        .filter_map(|function| {
+            function
+                .child_by_field_name("body")
+                .filter(|node| node.kind() == "statement_block")
+        });
+    for body in function_bodies.chain(private_module_body(root)) {
         let statements: Vec<_> = children(body).filter(|node| !node.is_extra()).collect();
         for pair in statements.windows(2) {
             let first = pair[0];
@@ -61,6 +62,25 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
         }
     }
     findings
+}
+
+fn private_module_body(root: Node<'_>) -> Option<Node<'_>> {
+    let mut module = false;
+    for statement in children(root) {
+        match statement.kind() {
+            "import_statement" => module = true,
+            "export_statement" => {
+                let mut parts = children(statement).filter(|part| !part.is_extra());
+                let clause = parts.next().filter(|part| part.kind() == "export_clause")?;
+                if parts.next().is_some() || children(clause).any(|part| !part.is_extra()) {
+                    return None;
+                }
+                module = true;
+            }
+            _ => {}
+        }
+    }
+    module.then_some(root)
 }
 
 fn literal_write<'tree>(statement: Node<'tree>, source: &str) -> Option<Node<'tree>> {
