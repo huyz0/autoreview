@@ -826,6 +826,20 @@ findings describe the declared grant. Secret findings cover literal values
 under credential-like keys. Static report excerpts and suggested patches
 that overlap Secret data are omitted.
 
+To require non-root containers or a read-only root filesystem in selected
+workloads, configure either of these path lists.
+
+```yaml
+artifactChecks:
+  kubernetesRunAsNonRoot: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
+  kubernetesReadOnlyRootFilesystem: ["deploy/prod/**/*.yaml", "deploy/prod/**/*.yml"]
+```
+
+The non-root check uses the container setting when present and the pod setting
+otherwise. A read-only root filesystem is set on each container. The policies
+check standard Linux containers, init containers and ephemeral containers.
+Use separate evidence for image user, admission policies, and overlays.
+
 ### Run local Semgrep rules
 
 ```yaml

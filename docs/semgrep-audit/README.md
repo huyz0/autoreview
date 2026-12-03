@@ -361,3 +361,11 @@ SQL databases. Exact replay matched five pinned positives from three
 definitions. The ledger records provider-specific exclusions for unsupported
 nodes, restore and replica modes, and unresolved declarations.
 [Exact database backup replay](database-backups-receipt.json)
+
+The eighth checkpoint uses two path-scoped Kubernetes policies for effective
+`runAsNonRoot` and per-container `readOnlyRootFilesystem`. It shares path scope
+validation with Terraform and Dockerfile policies. Replay matched all six
+pinned definitions. The five non-root mappings remain partial because the
+native check consolidates omissions that Semgrep distributes across sibling
+rules, including some cases labeled clean for an individual upstream rule.
+[Exact Kubernetes workload replay](kubernetes-workload-policies-receipt.json)
