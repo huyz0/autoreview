@@ -44,6 +44,75 @@ class Example {
         var unrelated = new Other();
         unrelated.Key = key;
     }
+
+    void SameConditionalBranch(bool choose) {
+        var rng = new System.Random();
+        SymmetricAlgorithm cipher = Aes.Create();
+        if (choose) {
+            byte[] branchKey = new byte[16];
+            rng.NextBytes(branchKey);
+            cipher.Key = branchKey; // report: csharp-weak-randomness-for-cryptographic-key
+        }
+    }
+
+    void DifferentBranches(bool choose) {
+        var rng = new System.Random();
+        SymmetricAlgorithm cipher = Aes.Create();
+        if (choose) {
+            byte[] sameName = new byte[16];
+            rng.NextBytes(sameName);
+        } else {
+            byte[] sameName = new byte[16];
+            cipher.Key = sameName;
+        }
+    }
+
+    void SeparateBlocks() {
+        var rng = new System.Random();
+        SymmetricAlgorithm cipher = Aes.Create();
+        {
+            byte[] sameName = new byte[16];
+            rng.NextBytes(sameName);
+        }
+        {
+            byte[] sameName = new byte[16];
+            cipher.Key = sameName;
+        }
+    }
+
+    void ConditionalCallWithoutBraces(bool choose) {
+        var rng = new System.Random();
+        SymmetricAlgorithm cipher = Aes.Create();
+        byte[] conditionalKey = new byte[16];
+        if (choose) rng.NextBytes(conditionalKey);
+        cipher.Key = conditionalKey;
+    }
+
+    void OverwrittenBeforeSink() {
+        var rng = new System.Random();
+        byte[] overwritten = new byte[16];
+        rng.NextBytes(overwritten);
+        overwritten = new byte[16];
+        SymmetricAlgorithm cipher = Aes.Create();
+        cipher.Key = overwritten;
+    }
+
+    void OverwrittenAfterSink() {
+        var rng = new System.Random();
+        byte[] retained = new byte[16];
+        rng.NextBytes(retained);
+        SymmetricAlgorithm cipher = Aes.Create();
+        cipher.Key = retained; // report: csharp-weak-randomness-for-cryptographic-key
+        retained = new byte[16];
+    }
+
+    void DeferredClosure() {
+        var rng = new System.Random();
+        byte[] deferredKey = new byte[16];
+        System.Action deferred = () => rng.NextBytes(deferredKey);
+        SymmetricAlgorithm cipher = Aes.Create();
+        cipher.Key = deferredKey;
+    }
 }
 class Other { public byte[] Key { get; set; } }
 "#;

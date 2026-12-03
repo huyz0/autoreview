@@ -128,13 +128,19 @@ fn weak_key_randomness(
             let key_binding = local_receiver(key, source)?;
             if enclosing_method(key) != Some(method)
                 || !is_byte_array(key_binding, source)
-                || key_is_changed(method, identifier(key, source), call, source)
             {
                 return None;
             }
             let sink = descendants(method)
                 .filter(|node| node.start_byte() > call.start_byte())
-                .find(|node| is_key_sink(*node, identifier(key, source), source, crypto))?;
+                .filter(|node| enclosing_method(*node) == Some(method))
+                .find(|node| is_key_sink(*node, key_binding, source, crypto))?;
+            if enclosing_block(call) != enclosing_block(sink)
+                || !compatible_control_path(call, sink, method)
+                || key_is_changed(method, key_binding, call, sink, source)
+            {
+                return None;
+            }
             Some(WEAK_KEY_RANDOM.finding(
                 location(path, sink, source),
                 vec![location(path, call, source), location(path, key, source)],
@@ -165,16 +171,26 @@ fn is_byte_array(binding: Node<'_>, source: &str) -> bool {
     })
 }
 
-fn key_is_changed(method: Node<'_>, name: &str, source_call: Node<'_>, source: &str) -> bool {
+fn key_is_changed(
+    method: Node<'_>,
+    binding: Node<'_>,
+    source_call: Node<'_>,
+    sink: Node<'_>,
+    source: &str,
+) -> bool {
     descendants(method).any(|node| {
         node.start_byte() > source_call.start_byte()
+            && node.start_byte() < sink.start_byte()
             && (node.kind() == "assignment_expression"
                 && node.child_by_field_name("left").is_some_and(|left| {
-                    (left.kind() == "identifier" && identifier(left, source) == name)
-                        || (left.kind() == "element_access_expression"
-                            && children(left).next().is_some_and(|base| {
-                                base.kind() == "identifier" && identifier(base, source) == name
-                            }))
+                    let left = strip_parens(left);
+                    match left.kind() {
+                        "identifier" => local_receiver(left, source) == Some(binding),
+                        "element_access_expression" => left
+                            .child_by_field_name("expression")
+                            .is_some_and(|base| local_receiver(base, source) == Some(binding)),
+                        _ => false,
+                    }
                 })
                 || node.kind() == "invocation_expression"
                     && member_owner(
@@ -183,13 +199,20 @@ fn key_is_changed(method: Node<'_>, name: &str, source_call: Node<'_>, source: &
                         source,
                     )
                     .is_some_and(|_| {
-                        children(node.child_by_field_name("arguments").unwrap_or(node))
-                            .any(|argument| text(argument, source).trim() == name)
+                        node.child_by_field_name("arguments").is_some_and(|arguments| {
+                            children(arguments).any(|argument| {
+                                children(argument)
+                                    .find(|child| !child.is_extra())
+                                    .is_some_and(|value| {
+                                        local_receiver(value, source) == Some(binding)
+                                    })
+                            })
+                        })
                     }))
     })
 }
 
-fn is_key_sink(node: Node<'_>, key: &str, source: &str, crypto: &Names) -> bool {
+fn is_key_sink(node: Node<'_>, key_binding: Node<'_>, source: &str, crypto: &Names) -> bool {
     if node.kind() == "assignment_expression" {
         let Some(left) = node.child_by_field_name("left") else {
             return false;
@@ -200,7 +223,7 @@ fn is_key_sink(node: Node<'_>, key: &str, source: &str, crypto: &Names) -> bool 
         let Some(value) = node.child_by_field_name("right") else {
             return false;
         };
-        if value.kind() != "identifier" || identifier(value, source) != key {
+        if value.kind() != "identifier" || local_receiver(value, source) != Some(key_binding) {
             return false;
         }
         let Some(binding) = local_receiver(owner, source) else {
@@ -224,7 +247,56 @@ fn is_key_sink(node: Node<'_>, key: &str, source: &str, crypto: &Names) -> bool 
     children(arguments)
         .find(|argument| argument.kind() == "argument")
         .and_then(|argument| children(argument).find(|child| !child.is_extra()))
-        .is_some_and(|value| value.kind() == "identifier" && identifier(value, source) == key)
+        .is_some_and(|value| {
+            value.kind() == "identifier" && local_receiver(value, source) == Some(key_binding)
+        })
+}
+
+fn enclosing_block(mut node: Node<'_>) -> Option<Node<'_>> {
+    while let Some(parent) = node.parent() {
+        if parent.kind() == "block" {
+            return Some(parent);
+        }
+        node = parent;
+    }
+    None
+}
+
+fn compatible_control_path(source_call: Node<'_>, sink: Node<'_>, method: Node<'_>) -> bool {
+    fn path<'tree>(
+        mut node: Node<'tree>,
+        method: Node<'tree>,
+    ) -> Option<Vec<(Node<'tree>, Node<'tree>)>> {
+        let mut path = Vec::new();
+        while let Some(parent) = node.parent() {
+            if matches!(
+                parent.kind(),
+                "if_statement"
+                    | "switch_statement"
+                    | "switch_expression"
+                    | "conditional_expression"
+                    | "while_statement"
+                    | "do_statement"
+                    | "for_statement"
+                    | "foreach_statement"
+                    | "for_each_statement"
+                    | "try_statement"
+                    | "catch_clause"
+                    | "finally_clause"
+                    | "using_statement"
+                    | "lock_statement"
+            ) {
+                path.push((parent, node));
+            }
+            if parent == method {
+                path.reverse();
+                return Some(path);
+            }
+            node = parent;
+        }
+        None
+    }
+    path(source_call, method) == path(sink, method)
 }
 
 fn evidence<'tree>(
