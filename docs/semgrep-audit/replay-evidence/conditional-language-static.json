@@ -1,0 +1,33 @@
+{
+  "cli_commit": "e9a7dd4d6cf6ab39d0b9a7ce411d1d51b7d9e6b6",
+  "cli_sha256": "d72495be25821e5a62bd1624aa1da41d9abf469a2545012a2303aa11e7c2f5e6",
+  "head": "d560a68c63706b660982558cfbad445428980595",
+  "status": 1,
+  "coverage": [
+    {
+      "analyzer": "call-sequence",
+      "reason": "typed_promise_source_unavailable",
+      "scope": "rule",
+      "rule": "typescript-factory-promise-unobserved",
+      "detail": "Typed promise source verification is not configured; this rule was skipped."
+    }
+  ],
+  "findings": {
+    "nginx/defaults.conf": [],
+    "nginx/legacy.conf": [
+      [
+        "nginx-legacy-ssl-protocols",
+        6
+      ]
+    ],
+    "nginx/modern.conf": [],
+    "cdk/badge.ts": [],
+    "cdk/public.ts": [
+      [
+        "aws-cdk-codebuild-public-builds",
+        4
+      ]
+    ],
+    "cdk/private.ts": []
+  }
+}

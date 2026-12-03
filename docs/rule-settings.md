@@ -871,3 +871,26 @@ For project-specific specialist checks, edit
 
 For detector syntax and fixtures, see the [rule authoring reference](../.claude/skills/authoring-rules/reference/rule-dsl.md).
 For a worked example, see the [Go correctness fixes and replay](go-correctness-replay.md).
+
+### Scope Terraform availability and recovery policies
+
+Set repository-relative Terraform file globs for each policy in
+`.autoreview/config.yaml`. An empty or omitted list leaves that policy off.
+For example, you can require Multi-AZ and load balancer deletion protection
+for production AWS resources and object versioning for production Google
+Cloud Storage buckets.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsRdsMultiAz: ["infra/prod/aws/**/*.tf"]
+    awsLoadBalancerDeletionProtection: ["infra/prod/aws/**/*.tf"]
+    gcpStorageVersioning: ["infra/prod/gcp/**/*.tf", "infra/prod/gcp/**/*.tf.json"]
+```
+
+The policies check matching primary Terraform files and recognize supported
+resource types and literal settings. Missing settings and literal false
+report when the provider default is disabled. Unresolved values do not
+establish a violation. Invalid globs appear as incomplete coverage for the
+affected rule. Use patterns that select the repositories and deployment
+resources subject to the policy.

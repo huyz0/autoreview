@@ -219,3 +219,41 @@ CLI reran exact replays for the handoff, Claude settings, Semgrep declarations,
 Dockerfile, PHP output, AWS retention and recovery, and the final CORS and
 bidi changes. The handoff replay uses an isolated writable cache. No standalone
 build, live model review, or execution of upstream fixtures was used.
+
+## Conditional reevaluation
+
+The [conditional ledger](conditional-decisions.tsv) records how each pinned
+definition applies and activates independently of the current native match.
+The first tranche revisits all 422 prior exclusions from `677c80d`.
+Work continues across the other 1,730 definitions. The original assessment
+remains in Git history and the published inventory has the same path and
+rule-ID keys.
+
+The first tranche identifies 220 repository policies, 62 automatically
+applicable checks, 37 advisory checks, 35 inventory checks, 48 obsolete
+definitions, and 20 duplicates. Automatic checks require evidence of the
+relevant technology and condition. Repository policies require explicit
+configuration. Advisory and inventory candidates can be exposed on request.
+
+Archived static receipts cover the [Terraform baseline](replay-evidence/conditional-terraform-receipt.json),
+[AI and YAML](replay-evidence/conditional-ai-yaml-receipt.json), and
+[language controls](replay-evidence/conditional-language-static.json).
+Use `python3 docs/semgrep-audit/verify-conditional-ledger.py` to verify rows and
+report the remaining count. Add `--complete` to require decisions for the
+entire pin.
+
+Three opt-in Terraform checks share path routing and typed provider evidence.
+The [exact policy replay](terraform-policy-receipt.json) verifies AWS RDS
+Multi-AZ, AWS load balancer deletion protection, and Google Cloud Storage
+versioning against pinned files, policy-off, compliant, unrelated, and
+unmatched-path controls. AWS matched all six pinned positives. The Google
+fixture's omission matched directly. Its explicit false used an assignment
+form that required adaptation to the provider's versioning block.
+
+Full offline conformance passed with 2116 tests at detector source `66115e0fc59d5138317809eb5902659b2bbc6b57`.
+The same three live API tests and existing ignored historical Promise test
+were excluded. The conditional source diff produced nine medium design
+findings, including existing aggregate functions and the new policy dispatch.
+Static coverage also reports a local Clippy tool failure and unsupported
+Rust analysis cases. The focused integration tests remain the evidence for
+policy activation and exact native findings.
