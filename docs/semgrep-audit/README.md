@@ -876,3 +876,23 @@ metadata. Enable `dockerfileAptRetainedArchives` for paths where the APT
 configuration retains downloads. A clean operation must follow the final
 producer in the same successful layer. A mount covering the archive
 directory supplies an independent clean control.
+
+### AI SDK request attribution
+
+Select the files that originate end-user requests under
+`artifactChecks.aiSdkAttribution`. The [request replay](ai-sdk-attribution-receipt.json)
+checks OpenAI Responses `safety_identifier` and Anthropic Messages
+`metadata.user_id` with independent policy controls.
+
+```yaml
+artifactChecks:
+  aiSdkAttribution:
+    - paths: ["services/end_user/**/*.py", "services/end_user/**/*.ts"]
+      checks: [openAiResponsesSafetyIdentifier, anthropicMessagesUserId]
+```
+
+Native findings require a resolved SDK client and a missing, null, or blank
+attribution field. Unknown object spreads, custom endpoints and unrelated
+receivers stay quiet. Runtime identifier stability and privacy require
+separate evidence. OpenAI documents the optional legacy `user` field and
+the distinct roles of the safety identifier and cache key.

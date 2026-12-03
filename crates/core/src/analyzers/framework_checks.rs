@@ -1,6 +1,7 @@
 mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
+mod ai_attribution;
 mod react_jwt_route;
 mod react_href;
 mod mustache;
@@ -81,6 +82,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &ai_output_budget::ANTHROPIC_REQUIRED,
         &ai_output_budget::OPENAI_BUDGET,
+        &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
+        &ai_attribution::ANTHROPIC_USER_ID,
         &go_cancel::RULE,
         &go_cancel::SPAN_RULE,
         &go_cancel::TRACE_PARENT_RULE,
@@ -308,6 +311,7 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
 fn rule_policy_setting(id: &str) -> Option<&'static str> {
     match id {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
+        id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
@@ -340,6 +344,7 @@ pub fn run_framework_checks_with_cookie_names(
 #[derive(Default)]
 pub struct FrameworkReview {
     pub findings: Vec<AgentFinding>,
+    pub coverage: Vec<autoreview_schema::AnalysisCoverageIssue>,
     sensitive: super::sensitive_excerpts::SensitiveExcerpts,
 }
 
@@ -367,6 +372,7 @@ pub fn review_framework_checks_with_config(
     config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
 ) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
+    let mut coverage = Vec::new();
     let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive);
     findings.extend(rails_config::inspect_legacy_secrets(
         root,
@@ -429,6 +435,7 @@ pub fn review_framework_checks_with_config(
         },
     ));
     findings.extend(python::run_with_config(root, changed, config));
+    findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
     findings.extend(c_checks::run(root, changed));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
@@ -473,6 +480,7 @@ pub fn review_framework_checks_with_config(
     sensitive.redact(&mut findings);
     FrameworkReview {
         findings,
+        coverage,
         sensitive,
     }
 }

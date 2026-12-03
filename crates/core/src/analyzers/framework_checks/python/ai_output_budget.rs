@@ -97,7 +97,7 @@ fn is_generation_request<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tr
     ];
     providers
         .iter()
-        .any(|(members, constructors)| bound_receiver(members, constructors, file, call).is_some())
+        .any(|(members, constructors)| sdk_initializer(members, constructors, file, call, false).is_some())
 }
 
 pub(super) fn inspect<'tree>(
@@ -105,18 +105,19 @@ pub(super) fn inspect<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
-    bound_receiver(sdk.members, sdk.python_constructors, file, call)?;
+    sdk_initializer(sdk.members, sdk.python_constructors, file, call, false)?;
     let (positional, keywords) = call_arguments(file.source, call)?;
     (positional.is_empty() && !sdk.budget_keys.iter().any(|key| keywords.contains_key(key)))
         .then(|| sdk.finding(file.path, file.source, call))
 }
 
-fn bound_receiver<'tree>(
+pub(super) fn sdk_initializer<'tree>(
     members: &[&str],
     constructors: &[&str],
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
-) -> Option<()> {
+    allow_module_client: bool,
+) -> Option<Node<'tree>> {
     let mut client = call.child_by_field_name("function")?;
     for expected in members.iter().rev() {
         let name = text(client.child_by_field_name("attribute")?, file.source);
@@ -125,7 +126,10 @@ fn bound_receiver<'tree>(
         }
         client = client.child_by_field_name("object")?;
     }
-    let (initializer, _) = file.bindings.call_origin(client)?;
+    if file.bindings.has_alias_member_write(client) {
+        return None;
+    }
+    let (initializer, _) = file.bindings.call_origin_in_scope(client, allow_module_client)?;
     let target = file
         .bindings
         .resolve_aliases(initializer.child_by_field_name("function")?)?;
@@ -135,5 +139,5 @@ fn bound_receiver<'tree>(
     {
         return None;
     }
-    Some(())
+    Some(initializer)
 }

@@ -197,6 +197,7 @@ pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool 
         module,
         "_io"
             | "_pickle"
+            | "anthropic"
             | "asyncio"
             | "boto3"
             | "concurrent"
@@ -226,6 +227,7 @@ pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool 
             | "multiprocessing"
             | "mysql"
             | "MySQLdb"
+            | "openai"
             | "OpenSSL"
             | "os"
             | "paramiko"

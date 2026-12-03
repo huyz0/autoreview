@@ -1,4 +1,6 @@
 mod ai_output_budget;
+mod ai_attribution;
+pub(super) use ai_attribution::inspect as inspect_sdk_attribution;
 mod arguments;
 mod attrs_defaults;
 mod bindings;
