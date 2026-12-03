@@ -1,4 +1,4 @@
-mod anthropic;
+mod ai_output_budget;
 mod arguments;
 mod attrs_defaults;
 mod bindings;
@@ -649,16 +649,26 @@ pub(super) const RULES: &[&Rule] = &[
     &django_urls::DUPLICATE_NAME,
 ];
 
-pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+#[cfg(test)]
+fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    run_with_budget_policy(root, paths, false)
+}
+
+#[cfg(test)]
+fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    inspect_with_budget_policy(project, path, source, root, false)
+}
+
+pub(super) fn run_with_budget_policy(root: &Path, paths: &[String], require_openai_budget: bool) -> Vec<AgentFinding> {
     super::run_sources(
         root,
         paths,
         |language| language == Language::Python,
-        |path, source, tree, _| inspect(root, path, source, tree),
+        |path, source, tree, _| inspect_with_budget_policy(root, path, source, tree, require_openai_budget),
     )
 }
 
-fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+fn inspect_with_budget_policy(project: &Path, path: &str, source: &str, root: Node<'_>, require_openai_budget: bool) -> Vec<AgentFinding> {
     let file = PythonBindings::new(root, source, project, path);
     let bindings = &file.bindings;
     let file_checks = files::FileChecks {
@@ -676,6 +686,7 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
+    let inspect_openai = require_openai_budget && source.contains("openai") && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
     let inspect_django_fields = source.contains("django") && source.contains("CharField");
@@ -746,7 +757,10 @@ fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<Agen
             }
             "call" if executable => {
                 if inspect_anthropic {
-                    findings.extend(anthropic::inspect(&file, node));
+                    findings.extend(ai_output_budget::inspect(&super::ai_output_budget::ANTHROPIC, &file, node));
+                }
+                if inspect_openai {
+                    findings.extend(ai_output_budget::inspect(&super::ai_output_budget::OPENAI, &file, node));
                 }
                 if inspect_pymongo {
                     findings.extend(pymongo::inspect(&file, node));
