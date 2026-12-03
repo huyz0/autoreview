@@ -362,6 +362,10 @@ pub enum AwsServiceCheck {
     LoadBalancerAccessLogs,
     ConfigAllRegions,
     KmsAutomaticRotation,
+    RdsLogExports,
+    EksControlPlaneLogs,
+    LambdaActiveTracing,
+    SsmSessionLogProtection,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
