@@ -280,11 +280,26 @@ fn artifact_findings(
     let root = input.source_root;
     let mut findings = Vec::new();
     if input.wants("correctness") || input.wants("performance") {
+        let semgrep_policies = if input.wants("correctness") {
+            &checks.semgrep_authoring[..]
+        } else {
+            &[]
+        };
+        let review = autoreview_core::analyzers::semgrep_config_checks::run_with_policy(
+            root,
+            paths,
+            semgrep_policies,
+        );
         findings.extend(
-            autoreview_core::analyzers::semgrep_config_checks::run(root, paths)
+            review
+                .findings
                 .into_iter()
                 .filter(|finding| input.wants(&finding.category)),
         );
+        for issue in review.coverage {
+            record_warning(warnings, issue.detail.clone());
+            coverage.push(issue);
+        }
     }
     if input.wants("correctness") {
         findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
