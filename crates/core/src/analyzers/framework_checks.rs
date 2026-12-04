@@ -113,6 +113,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::PRIVATE_PATH_PERMISSIONS,
         &go_cancel::THIRD_PARTY_SEND,
         &go_cancel::TEMPLATE_RULE,
+        &go_cancel::HTML_RESPONSE_RULE,
         &go_cancel::LITERAL_CONDITION,
         &go_cancel::REPEATED_ELSE_IF,
         &go_cancel::IDENTICAL_BRANCHES,

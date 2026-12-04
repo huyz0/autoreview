@@ -1,0 +1,120 @@
+{
+  "cli_sha256": "31e43b7966d2f66eb0d7aac10da13587855fc31eb59f38519b39611cdad31161",
+  "controls_sha256": "a8f7a81d7feeed50e9c440ff03b20bf6b0b9bcb01a5d90d470cf748a4d226c19",
+  "findings": [
+    [
+      "native-controls.go",
+      14,
+      [
+        12,
+        13
+      ]
+    ],
+    [
+      "native-controls.go",
+      20,
+      [
+        18,
+        19
+      ]
+    ],
+    [
+      "native-controls.go",
+      25,
+      [
+        24,
+        25
+      ]
+    ],
+    [
+      "native-controls.go",
+      30,
+      [
+        29,
+        30
+      ]
+    ]
+  ],
+  "native_rule": "go-request-data-in-raw-html-response",
+  "pinned_fixtures": [
+    {
+      "definition_sha256": "ab01f9b4f527d78198a1d1e117cf1b0f77a15a3fb20b33e584396075bc8aa2a2",
+      "fixture_sha256": "a1ebcead9f05ad732217b29e5a143938fbd6721f012d0c03c6e502bc3da450c0",
+      "markers": {
+        "ok": [
+          20
+        ],
+        "ruleid": [
+          43,
+          64,
+          70
+        ]
+      },
+      "path": "no-direct-write-to-responsewriter.go",
+      "upstream_rule": "no-direct-write-to-responsewriter"
+    },
+    {
+      "definition_sha256": "8d8e095d1d25bfcb9d44daba3d36afc17b489d43cbb55ae73fd3dc2e624b141c",
+      "fixture_sha256": "d91d56b5d3d93dcb88661b8933c92522a95e1647f44a0e88937321914f43a474",
+      "markers": {
+        "ok": [
+          31,
+          37,
+          51
+        ],
+        "ruleid": [
+          20,
+          48
+        ]
+      },
+      "path": "no-fprintf-to-responsewriter.go",
+      "upstream_rule": "no-fprintf-to-responsewriter"
+    },
+    {
+      "definition_sha256": "cbaaacf04c72b967f665c7daac9080301633b0d5eb72f0febc9fe9ab9274ba41",
+      "fixture_sha256": "f197a10a215a2899967ef05f7becd43f4bf49537ac0ac742c907e40306ce8d1f",
+      "markers": {
+        "ok": [
+          30
+        ],
+        "ruleid": [
+          20
+        ]
+      },
+      "path": "no-io-writestring-to-responsewriter.go",
+      "upstream_rule": "no-io-writestring-to-responsewriter"
+    },
+    {
+      "definition_sha256": "4fef7bed12202e7d3bf398dd08fd558514362430ac5e7356bddce074ee7fc573",
+      "fixture_sha256": "0eff6f87328b419df6f4c8059d13493f1fc6d4e09180b514828884d9080d8894",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          38,
+          59
+        ]
+      },
+      "path": "no-printf-in-responsewriter.go",
+      "upstream_rule": "no-printf-in-responsewriter"
+    },
+    {
+      "definition_sha256": "6e6654e0885aa2296f2d33ce5bc895ca947af75a999204f7d3333f4ffe22a9fb",
+      "fixture_sha256": "467bd409a773c63c718e22cbf19096982c57595a647a1682215a1e80ea0e8c64",
+      "markers": {
+        "ok": [
+          20,
+          43
+        ],
+        "ruleid": [
+          64,
+          85,
+          106,
+          119
+        ]
+      },
+      "path": "raw-html-format.go",
+      "upstream_rule": "raw-html-format"
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

@@ -63,7 +63,7 @@ pub(super) use shared_url::RULE as SHARED_HTTP_URL;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
 pub(super) use sql_format::RULE as SQL_FORMAT_RULE;
-pub(super) use template::RULE as TEMPLATE_RULE;
+pub(super) use template::{HTML_RESPONSE_RULE, RULE as TEMPLATE_RULE};
 pub use tls::run_minimum_policy as run_go_tls_minimum_policy;
 pub(in crate::analyzers) use tls::MINIMUM_POLICY as GO_TLS_MINIMUM_POLICY;
 pub(super) use tls::RULE as TLS_RULE;
