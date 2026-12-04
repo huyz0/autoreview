@@ -89,6 +89,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub django_response_cookies: Vec<DjangoResponseCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub django_csrf_exempt_session_posts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_input_security: Vec<OcamlInputSecurityScope>,

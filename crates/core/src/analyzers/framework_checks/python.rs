@@ -18,6 +18,8 @@ mod database;
 mod defaults;
 mod django;
 mod django_compatibility;
+mod django_csrf_exempt;
+pub(super) use django_csrf_exempt::run as run_django_csrf_session_policy;
 mod django_fields;
 mod django_foreign_key;
 mod django_forms;
@@ -672,6 +674,7 @@ pub(super) const RULES: &[&Rule] = &[
     &shared_temp_path::RULE,
     &private_path_permissions::RULE,
     &django_response_cookies::COOKIE_SECURITY_POLICY,
+    &django_csrf_exempt::RULE,
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,

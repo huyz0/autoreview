@@ -539,6 +539,10 @@ python-django-trusted-html-from-request: >-
   Give format_html the original request text so Django escapes it in the
   replacement field. If the API requires a trusted HTML object, escape the
   text before storing it in the object or returning it from its HTML method.
+python-django-csrf-exempt-session-post: >-
+  Remove the CSRF exemption from the session-authenticated form route.
+  Let the form send Django's CSRF token and keep the matching middleware
+  or view-level validation enabled.
 django-template-backend-autoescape-disabled: >-
   Keep autoescaping enabled for backends that render HTML. Use a dedicated
   backend for templates that require unescaped non-HTML output.

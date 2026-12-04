@@ -1,17 +1,80 @@
 use std::collections::HashSet;
+use std::path::Path;
 
-use autoreview_schema::Location;
+use autoreview_langsupport::Language;
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location};
 use tree_sitter::Node;
 
+use super::super::run_sources;
 use super::arguments::{call_arguments, plain_string};
-use super::bindings::{Scope, Target, scopes};
+use super::bindings::{scopes, Scope, Target};
 use super::calls::local_module;
 use super::django::{annotated_requests, url_pattern_list};
-use super::{PythonBindings, children, descendants, location, text, unparenthesized};
+use super::{children, descendants, location, text, unparenthesized, PythonBindings, Rule};
+use crate::analyzers::artifact_policy::compile_policy_paths;
 
 const EXEMPT: &str = "django.views.decorators.csrf.csrf_exempt";
 const LOGIN: &str = "django.contrib.auth.decorators.login_required";
 const POST: &str = "django.views.decorators.http.require_POST";
+
+pub(super) const RULE: Rule = Rule {
+    id: "python-django-csrf-exempt-session-post",
+    category: "security",
+    subcategories: &["web.csrf"],
+    title: "Django exempts a session-authenticated POST route from CSRF protection",
+    message: "Keep Django CSRF protection enabled for this session-authenticated POST route.",
+    reference: "https://docs.djangoproject.com/en/5.2/ref/csrf/",
+};
+
+pub(in super::super) fn run(
+    project: &Path,
+    paths: &[String],
+    selected_urlconfs: &[String],
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> Vec<AgentFinding> {
+    if selected_urlconfs.is_empty() {
+        return Vec::new();
+    }
+    let patterns = match compile_policy_paths(selected_urlconfs) {
+        Ok(patterns) => patterns,
+        Err(error) => {
+            coverage.push(AnalysisCoverageIssue {
+                analyzer: "autoreview-frameworks".into(),
+                reason: "invalid_policy_glob".into(),
+                scope: "rule".into(),
+                path: Some(".autoreview/config.yaml".into()),
+                line: None,
+                rule: Some(RULE.id.into()),
+                detail: format!("artifactChecks.djangoCsrfExemptSessionPosts contains an invalid path glob ({error})."),
+            });
+            return Vec::new();
+        }
+    };
+    let selected = paths
+        .iter()
+        .filter(|path| patterns.is_match(path))
+        .cloned()
+        .collect::<Vec<_>>();
+    run_sources(
+        project,
+        &selected,
+        |language| language == Language::Python,
+        |path, source, tree, _| {
+            if path.ends_with(".pyi")
+                || !source.contains("csrf_exempt")
+                || !source.contains("urlpatterns")
+            {
+                return Vec::new();
+            }
+            let file = PythonBindings::new(tree, source, project, path);
+            local_routes(&file, tree).into_iter().map(|route| {
+            let mut finding = RULE.finding(route.exemption, route.related);
+            finding.message = format!("Keep Django CSRF protection enabled for this session-authenticated POST to {:?}.", route.route);
+            finding
+        }).collect()
+        },
+    )
+}
 
 pub(super) struct SessionPostRoute<'file> {
     pub(super) route: &'file str,

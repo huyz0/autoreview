@@ -345,6 +345,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
         python::DJANGO_MINIMUM_VERSION_POLICY_ID => Some("artifactChecks.djangoMinimumVersion"),
         python::DJANGO_RESPONSE_COOKIE_POLICY_ID => Some(python::DJANGO_RESPONSE_COOKIE_POLICY_SETTING),
+        "python-django-csrf-exempt-session-post" => Some("artifactChecks.djangoCsrfExemptSessionPosts"),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
         id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
         _ => python::django_field_policy_setting(id),
@@ -512,6 +513,12 @@ fn review_source_checks(
         root,
         changed,
         &config.django_response_cookies,
+        &mut coverage,
+    ));
+    findings.extend(python::run_django_csrf_session_policy(
+        root,
+        changed,
+        &config.django_csrf_exempt_session_posts,
         &mut coverage,
     ));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
