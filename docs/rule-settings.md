@@ -1045,14 +1045,33 @@ artifactChecks:
   terraformPolicies:
     databaseBackups:
       - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
-        resourceTypes: ["aws_elasticache_cluster", "azurerm_postgresql_flexible_server", "google_sql_database_instance"]
+        resourceTypes: ["aws_elasticache_cluster", "aws_elasticache_replication_group", "azurerm_postgresql_flexible_server", "google_sql_database_instance"]
 ```
 
-The policy checks a nonzero Redis snapshot retention, geo-redundant backup
-settings on Azure PostgreSQL Flexible Server in default creation mode, and
+The policy checks nonzero snapshot retention for supported Redis OSS clusters
+and Redis OSS or Valkey replication groups, geo-redundant backup settings on
+Azure Flexible Servers in default creation mode, and
 explicit backup activation on primary Cloud SQL. Select Azure deployments
 where geo-redundant backups are available. Updating that Azure setting can
 require replacement.
+
+Use `awsAthenaResultRequirements` to require a declared encryption option for
+selected Athena results written to S3.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsAthenaResultRequirements:
+      - paths: ["infra/prod/aws/analytics/**/*.tf"]
+        resourceTypes: ["aws_athena_database", "aws_athena_workgroup"]
+        checks: ["explicitResultEncryption"]
+```
+
+The check reports an absent encryption block for a known database query-result
+bucket or an enabled SQL workgroup with a declared, enforced S3 result path.
+Managed results and client-selected destinations are outside this policy.
+Athena and S3 service settings can already encrypt results independently.
+[Athena results stored in S3](https://docs.aws.amazon.com/athena/latest/ug/encrypting-query-results-stored-in-s3.html)
 
 Use `gcpLogging` to require the supported logging configuration on selected
 Google Cloud resource types.

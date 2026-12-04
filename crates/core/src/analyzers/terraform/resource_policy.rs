@@ -1,6 +1,6 @@
 use autoreview_schema::{
     artifact_config::{
-        AppServiceLoggingChannel, AwsNetworkAclCheck, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
+        AppServiceLoggingChannel, AwsAthenaResultCheck, AwsNetworkAclCheck, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
         AzureFlexibleDatabaseCheck, AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
         GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck,
         TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope,
@@ -15,7 +15,7 @@ use tree_sitter::Node;
 use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
-    app_service_policy, aws_network_policy, aws_service_policy, azure_deployment_policy, azure_key_vault_policy,
+    app_service_policy, aws_encryption, aws_network_policy, aws_service_policy, azure_deployment_policy, azure_key_vault_policy,
     azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy,
     gcp_iam, gcp_service_configuration, gcp_storage_protection, gke_operations_policy,
     resource_finding,
@@ -207,6 +207,7 @@ pub(super) struct Policies {
     gcp_postgres_flags: PostgresFlagPolicies,
     explicit_encryption_keys: Vec<ResourceScope>,
     database_backups: Vec<ResourceScope>,
+    aws_athena_result_requirements: ScopedChecks<AwsAthenaResultCheck>,
     gcp_logging: Vec<ResourceScope>,
     azure_explicit_minimum_tls: Vec<ResourceScope>,
     azure_private_endpoints: Vec<ResourceScope>,
@@ -256,6 +257,11 @@ impl Policies {
             database_backups: ResourceScope::compile(
                 &config.database_backups,
                 &DATABASE_BACKUPS,
+                coverage,
+            ),
+            aws_athena_result_requirements: ScopedChecks::compile(
+                &config.aws_athena_result_requirements,
+                &aws_encryption::ATHENA_RESULT_REQUIREMENTS,
                 coverage,
             ),
             gcp_logging: ResourceScope::compile(&config.gcp_logging, &GCP_LOGGING, coverage),
@@ -346,6 +352,7 @@ impl Policies {
             gcp_postgres_flags: &self.gcp_postgres_flags,
             explicit_encryption_keys: &self.explicit_encryption_keys,
             database_backups: &self.database_backups,
+            aws_athena_result_requirements: &self.aws_athena_result_requirements,
             gcp_logging: &self.gcp_logging,
             azure_explicit_minimum_tls: &self.azure_explicit_minimum_tls,
             azure_private_endpoints: &self.azure_private_endpoints,
@@ -399,6 +406,7 @@ pub(super) struct ActivePolicies<'policy> {
     gcp_postgres_flags: &'policy PostgresFlagPolicies,
     explicit_encryption_keys: &'policy [ResourceScope],
     database_backups: &'policy [ResourceScope],
+    aws_athena_result_requirements: &'policy ScopedChecks<AwsAthenaResultCheck>,
     gcp_logging: &'policy [ResourceScope],
     azure_explicit_minimum_tls: &'policy [ResourceScope],
     azure_private_endpoints: &'policy [ResourceScope],
@@ -461,6 +469,14 @@ impl ActivePolicies<'_> {
             for check in self.aws_network_requirements.selected(path, kind) {
                 findings.extend(aws_network_policy::inspect(path, source, kind, resource, check));
             }
+        }
+        if matches!(kind, "aws_athena_database" | "aws_athena_workgroup")
+            && self.aws_athena_result_requirements.selected(path, kind)
+                .contains(&AwsAthenaResultCheck::ExplicitResultEncryption)
+        {
+            findings.extend(aws_encryption::explicit_athena_result_encryption(
+                path, source, kind, resource,
+            ));
         }
         if azure_deployment_policy::supports(kind) {
             for check in self.azure_deployment_requirements.selected(path, kind) {
@@ -925,14 +941,20 @@ fn disabled_database_backups<'tree>(
 ) -> Option<(Node<'tree>, &'static str, &'static str)> {
     let body = resource.body;
     match kind {
-        "aws_elasticache_cluster" => {
+        "aws_elasticache_cluster" | "aws_elasticache_replication_group" => {
             let engine = source.field(body, "engine")?;
-            if source.string(engine.value)?.as_str() != "redis" {
+            let engine = source.string(engine.value)?;
+            let group = kind == "aws_elasticache_replication_group";
+            if !(engine == "redis" || group && engine == "valkey") {
                 return None;
             }
-            if source.has_field(body, "node_type") {
+            if group && source.has_field(body, "global_replication_group_id") {
+                return None;
+            }
+            if group || source.has_field(body, "node_type") {
                 let node_type = source.field(body, "node_type")?;
-                if source.string(node_type.value)?.as_str() == "cache.t1.micro" {
+                let node_type = source.string(node_type.value)?;
+                if node_type == "cache.t1.micro" || group && !node_type.starts_with("cache.") {
                     return None;
                 }
             }
@@ -947,7 +969,7 @@ fn disabled_database_backups<'tree>(
                 None if !source.has_field(body, setting) => resource.name,
                 _ => return None,
             };
-            Some((site, setting, "Set Redis snapshot retention to the nonzero number of days required by the repository."))
+            Some((site, setting, "Set ElastiCache snapshot retention to the nonzero number of days required by the repository."))
         }
         "azurerm_postgresql_flexible_server" | "azurerm_mysql_flexible_server" => {
             if source.has_field(body, "create_mode") {
