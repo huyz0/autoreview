@@ -4,6 +4,8 @@ use autoreview_test_support::init_repo_with_diff;
 
 const EMPTY_MESSAGE: &str = "semgrep-config-empty-rule-message";
 const MISSING_SEPARATOR: &str = "semgrep-config-missing-pattern-list-separator";
+const DUPLICATE_ID: &str = "semgrep-config-duplicate-rule-id";
+const DUPLICATE_PATTERN: &str = "semgrep-config-duplicate-pattern";
 
 fn exact_rule_hits(files: &[(&str, &str)], rule: &str) -> Vec<(String, u32)> {
     let repo = init_repo_with_diff(
@@ -40,6 +42,76 @@ fn exact_rule_hits(files: &[(&str, &str)], rule: &str) -> Vec<(String, u32)> {
         .collect();
     hits.sort_unstable();
     hits
+}
+
+#[test]
+fn semgrep_duplicate_rule_ids_report_each_occurrence_in_the_same_file() {
+    let rules = r#"rules:
+  - id: queue-check
+    severity: WARNING
+    pattern: queue.submit(...)
+  - id: distinct-check
+    severity: WARNING
+    pattern: queue.submit(...)
+  - id: "queue-check"
+    severity: INFO
+    languages: [python]
+    pattern: queue.send(...)
+  - id: queue-check
+    severity: ERROR
+    pattern: queue.flush(...)
+"#;
+    let other_file = r#"rules:
+  - id: queue-check
+    severity: WARNING
+    pattern: queue.submit(...)
+"#;
+    let unrelated = r#"rules:
+  - id: queue-check
+    severity: WARNING
+    condition: queue_depth > 50
+  - id: queue-check
+    severity: WARNING
+    condition: queue_depth > 80
+"#;
+    assert_eq!(
+        exact_rule_hits(
+            &[
+                ("semgrep/queue.yaml", rules),
+                ("semgrep/other.yaml", other_file),
+                ("monitoring/unrelated.yaml", unrelated),
+            ],
+            DUPLICATE_ID,
+        ),
+        [2, 8, 12].map(|line| ("semgrep/queue.yaml".to_owned(), line))
+    );
+}
+
+#[test]
+fn semgrep_repeated_patterns_report_both_copies_without_a_languages_field() {
+    let rules = r#"rules:
+  - id: queue-rule
+    message: Inspect the queue call.
+    severity: INFO
+    patterns:
+      - pattern-either:
+          - pattern: queue.submit(...)
+          - pattern: "queue.submit(...)"
+      - pattern-either:
+          - pattern: queue.submit(...)
+          - pattern: queue.send(...)
+  - id: invalid-languages
+    message: Inspect the queue call.
+    severity: INFO
+    languages: python
+    pattern-either:
+      - pattern: queue.submit(...)
+      - pattern: "queue.submit(...)"
+"#;
+    assert_eq!(
+        exact_rule_hits(&[("semgrep/queue.yaml", rules)], DUPLICATE_PATTERN),
+        [7, 8].map(|line| ("semgrep/queue.yaml".to_owned(), line))
+    );
 }
 
 #[test]

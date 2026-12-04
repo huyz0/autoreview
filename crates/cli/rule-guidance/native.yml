@@ -2167,6 +2167,8 @@ semgrep-config-contradictory-patterns: >-
   Remove or narrow the exclusion so the intended positive matches can survive.
 semgrep-config-duplicate-pattern: >-
   Keep one copy of the repeated pattern in the group.
+semgrep-config-duplicate-rule-id: >-
+  Give each Semgrep rule in the file a distinct ID.
 semgrep-config-bare-metavariable: >-
   Start with a concrete expression that binds the metavariable and constrain
   or focus that bound value.

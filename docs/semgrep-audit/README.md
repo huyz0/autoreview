@@ -1013,3 +1013,14 @@ preserves 11 exact findings and permits host Go linting without the raw
 fixture's unresolved imports. It records the separate typed Go analysis
 limitation. The file permissions, channel ownership, and detached task
 fixtures document three remaining coverage gaps.
+
+### Repeated Semgrep declarations
+
+The [declaration replay](replay-semgrep-declarations.py) verifies both
+repeated rule IDs at pinned lines 18 and 48 and both repeated patterns at
+lines 6 and 9. Each native finding links to another occurrence. The
+unchanged pinned inputs omit `languages`, and the repaired controls
+produce no findings under the corresponding ID. The duplicate-ID check
+looks at one YAML rule sequence at a time. The duplicate-pattern mapping
+remains partial because it compares concrete positive siblings within
+supported legacy search formulas.
