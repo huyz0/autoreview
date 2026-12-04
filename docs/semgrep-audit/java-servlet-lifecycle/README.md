@@ -47,3 +47,13 @@ python3 /workspace/audit-runtime/supervise.py --timeout 180 -- \
     /workspace/semgrep-rules \
     --compare docs/semgrep-audit/java-servlet-lifecycle/baseline.json
 ~~~
+
+## Exact native candidate
+
+The test-built CLI at `bc5020ae6cde9f8eb2d11336122e55d62fe8e986`
+replayed all 13 cases with zero analysis coverage skips. The same rule IDs
+now report the stable Java equality operands and the three effective
+Servlet header declarations described above. Existing Spring wildcard
+configuration calls and the cookie policy findings are preserved. The
+complete exact receipt is `candidate.json`. Replay with the candidate
+commit passed as `--candidate-equality` and add `--candidate-cors`.
