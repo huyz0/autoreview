@@ -5,7 +5,10 @@ use globset::GlobSet;
 use tree_sitter::Node;
 
 use super::{
-    apex_contracts::{in_test_scope, test_path},
+    apex_contracts::{
+        in_test_scope, named_credential_findings, test_path, NAMED_CREDENTIAL,
+        NAMED_CREDENTIAL_SETTING,
+    },
     apex_loops::platform_calls::{Owner, PlatformCalls},
     children, descendants, location, Rule,
 };
@@ -32,14 +35,15 @@ pub(super) const SHARING: Rule = Rule {
     reference: "https://developer.salesforce.com/docs/atlas.en-us.apexcode.meta/apexcode/apex_classes_keywords_sharing.htm",
 };
 
-pub(super) struct Policy {
+pub(super) struct Policy<'config> {
     no_global: GlobSet,
     sharing: GlobSet,
+    named_credentials: Vec<(GlobSet, &'config [String])>,
 }
 
-impl Policy {
+impl<'config> Policy<'config> {
     pub(super) fn compile(
-        config: &ArtifactChecksConfig,
+        config: &'config ArtifactChecksConfig,
         coverage: &mut Vec<AnalysisCoverageIssue>,
     ) -> Self {
         Self {
@@ -55,6 +59,21 @@ impl Policy {
                 &SHARING,
                 coverage,
             ),
+            named_credentials: config
+                .apex_named_credentials
+                .iter()
+                .map(|entry| {
+                    (
+                        scope(
+                            &entry.paths,
+                            NAMED_CREDENTIAL_SETTING,
+                            &NAMED_CREDENTIAL,
+                            coverage,
+                        ),
+                        entry.hosts.as_slice(),
+                    )
+                })
+                .collect(),
         }
     }
 
@@ -67,10 +86,23 @@ impl Policy {
     ) -> Vec<AgentFinding> {
         let no_global = self.no_global.is_match(path);
         let sharing = self.sharing.is_match(path);
-        if (!no_global && !sharing) || test_path(path) {
+        if test_path(path) {
             return Vec::new();
         }
-        let mut findings = Vec::new();
+        let hosts: Vec<_> = self
+            .named_credentials
+            .iter()
+            .filter(|(scope, _)| scope.is_match(path))
+            .flat_map(|(_, hosts)| hosts.iter().map(String::as_str))
+            .collect();
+        let mut findings = if hosts.is_empty() {
+            Vec::new()
+        } else {
+            named_credential_findings(path, source, root, platform, &hosts)
+        };
+        if !no_global && !sharing {
+            return findings;
+        }
         for node in descendants(root).filter(|node| {
             matches!(
                 node.kind(),

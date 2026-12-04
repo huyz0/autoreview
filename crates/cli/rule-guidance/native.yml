@@ -783,6 +783,9 @@ apex-global-visibility-disallowed: >-
 apex-class-sharing-mode-required: >-
   Declare the sharing mode appropriate to the class's access contract and
   callers.
+apex-authorized-callout-requires-named-credential: >-
+  Configure a Salesforce Named Credential for the scoped service and use it
+  as the callout endpoint. Let Salesforce supply the Authorization header.
 apex-fixed-salesforce-instance-url: >-
   Use an org-relative path or resolve the active org domain at runtime.
 apex-http-request-cleartext-endpoint: >-

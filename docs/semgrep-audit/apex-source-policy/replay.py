@@ -1,4 +1,4 @@
-"""Replay path-scoped Apex visibility and sharing policies."""
+"""Replay path-scoped Apex package and callout policies."""
 
 import argparse
 import hashlib
@@ -11,12 +11,18 @@ import tempfile
 PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 GLOBAL = "apex-global-visibility-disallowed"
 SHARING = "apex-class-sharing-mode-required"
+NAMED = "apex-authorized-callout-requires-named-credential"
 RULES = {
-    GLOBAL: ("apexNoGlobalPaths", "apex/lang/best-practice/ncino/accessModifiers/GlobalAccessModifiers",
-             "global-access-modifiers"),
-    SHARING: ("apexExplicitSharingPaths", "apex/lang/security/ncino/sharing/SpecifySharingLevel",
-              "specify-sharing-level"),
+    GLOBAL: "apexNoGlobalPaths",
+    SHARING: "apexExplicitSharingPaths",
+    NAMED: "apexNamedCredentials",
 }
+FIXTURES = (
+    (GLOBAL, "apex/lang/best-practice/ncino/accessModifiers/GlobalAccessModifiers", "global-access-modifiers"),
+    (SHARING, "apex/lang/security/ncino/sharing/SpecifySharingLevel", "specify-sharing-level"),
+    (NAMED, "apex/lang/security/ncino/endpoints/NamedCredentialsConstantMatch", "named-credentials-constant-match"),
+    (NAMED, "apex/lang/security/ncino/endpoints/NamedCredentialsStringMatch", "named-credentials-string-match"),
+)
 CONTROLS = {
     "PolicyControls.cls": (
         "public inherited sharing class PolicyControls {\n"
@@ -32,6 +38,52 @@ CONTROLS = {
     "UnitTest.cls": ("global class UnitTest {}\n", []),
     "binding/Exception.cls": ("public with sharing class Exception {}\n", []),
     "binding/LocalException.cls": ("public class LocalException extends Exception {}\n", [(SHARING, 1)]),
+    "CalloutPolicies.cls": (
+        "public with sharing class CalloutPolicies {\n"
+        "    public void remote(String opaque) {\n"
+        "        HttpRequest req = new HttpRequest();\n"
+        "        Http sender = new Http();\n"
+        "        req.setEndpoint('https://api.example.invalid/path');\n"
+        "        req.setHeader('authorization', opaque);\n"
+        "        sender.send(req);\n"
+        "    }\n"
+        "    public void credential(String opaque) {\n"
+        "        HttpRequest req = new HttpRequest();\n"
+        "        req.setEndpoint('https://api.example.invalid/path');\n"
+        "        req.setHeader('Authorization', opaque);\n"
+        "        req.setEndpoint('callout:ApprovedService/path');\n"
+        "        new Http().send(req);\n"
+        "    }\n"
+        "    public void unconfigured(String opaque) {\n"
+        "        HttpRequest req = new HttpRequest();\n"
+        "        req.setHeader('Authorization', opaque);\n"
+        "        req.setEndpoint('https://api.example.invalid.other.invalid/path');\n"
+        "        new Http().send(req);\n"
+        "    }\n"
+        "    public void rewritten(String opaque) {\n"
+        "        HttpRequest req = new HttpRequest();\n"
+        "        req.setHeader('Authorization', opaque);\n"
+        "        req.setEndpoint('https://api.example.invalid/path');\n"
+        "        configure(req);\n"
+        "        new Http().send(req);\n"
+        "    }\n"
+        "    public void unrelated(String opaque) {\n"
+        "        HttpRequest req = new HttpRequest();\n"
+        "        HttpRequest other = new HttpRequest();\n"
+        "        other.setHeader('Authorization', opaque);\n"
+        "        req.setEndpoint('https://api.example.invalid/path');\n"
+        "        new Http().send(req);\n"
+        "    }\n"
+        "    public void empty(String opaque) {\n"
+        "        HttpRequest req = new HttpRequest();\n"
+        "        req.setHeader('Authorization', opaque);\n"
+        "        req.setHeader('Authorization', '');\n"
+        "        req.setEndpoint('https://api.example.invalid/path');\n"
+        "        new Http().send(req);\n"
+        "    }\n"
+        "}\n",
+        [(NAMED, 6)],
+    ),
 }
 
 
@@ -71,6 +123,9 @@ def observe(cli, repo, report, base, head):
         detector = finding["source"].get("ruleId")
         if detector in RULES:
             site = finding["location"]
+            if detector == NAMED:
+                assert site["snippet"] == "Explicit Authorization header [redacted]", site
+                assert len(finding["relatedLocations"]) == 2, finding
             actual.append((detector, site["path"], site["range"]["startLine"]))
     return sorted(actual)
 
@@ -83,14 +138,14 @@ def replay(cli, upstream, directory):
     for folder in ("pinned", "package", "outside", ".autoreview"):
         (repo / folder).mkdir()
     receipts = []
-    pinned = {}
+    pinned = {rule: [] for rule in RULES}
     expected = []
-    for detector, (_, stem, upstream_rule) in RULES.items():
+    for detector, stem, upstream_rule in FIXTURES:
         source = git(upstream, "show", f"{PIN}:{stem}.cls")
         definition = git(upstream, "show", f"{PIN}:{stem}.yaml")
         assert re.search(rf"^\s*- id: {upstream_rule}\s*$", definition.decode(), re.MULTILINE)
         path = f"pinned/{Path(stem).name}.cls"
-        pinned[detector] = path
+        pinned[detector].append(path)
         (repo / path).write_bytes(source)
         markers = {"ruleid": [], "ok": []}
         for line, value in enumerate(source.decode().splitlines(), 1):
@@ -108,10 +163,19 @@ def replay(cli, upstream, directory):
         expected.extend((rule, f"package/{name}", line) for rule, line in findings)
 
     reports = {}
-    modes = {"off": (), "visibility": (GLOBAL,), "sharing": (SHARING,), "both": tuple(RULES)}
+    modes = {"off": (), "visibility": (GLOBAL,), "sharing": (SHARING,),
+             "named": (NAMED,), "all": tuple(RULES)}
     for mode, enabled in modes.items():
         if enabled:
-            config = "".join(f"  {RULES[rule][0]}: ['{pinned[rule]}', 'package/**']\n" for rule in enabled)
+            config = ""
+            for rule in enabled:
+                paths = json.dumps([*pinned[rule], "package/**"])
+                if rule == NAMED:
+                    config += ("  apexNamedCredentials:\n"
+                               f"    - paths: {paths}\n"
+                               "      hosts: [www.website.com, api.example.invalid]\n")
+                else:
+                    config += f"  {RULES[rule]}: {paths}\n"
             (repo / ".autoreview/config.yaml").write_text("artifactChecks:\n" + config)
         head = commit(repo, f"Apex source policy {mode}")
         actual = observe(cli, repo, directory / "report.json", base, head)

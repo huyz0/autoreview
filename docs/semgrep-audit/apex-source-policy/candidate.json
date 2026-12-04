@@ -1,13 +1,29 @@
 {
-  "cli_sha256": "2630d902a22d5584e4ed0c6dbc90facc2d0039cf581451fd9094bf8b511a880d",
+  "cli_sha256": "e45f1f623b07659b2959d328becfb61b80e5e24592dc4140abfdad432a2bd9c1",
   "controls_sha256": {
+    "CalloutPolicies.cls": "e2101ae8e6d0218c802e0db56d0ed4e5a2df253d3880bede2125c9ee0401fe48",
     "PolicyControls.cls": "9045bf376e85936f43244c772764ccfffe069f375b702383af2ff80d0ccf5739",
     "UnitTest.cls": "93efd422441ce0db82558b6949e3fe33052488ede017fda0863f031e28db0e31",
     "binding/Exception.cls": "c0cdc9150bff2e69b2854a08bb721172e7856fa80e631a42b2c92b39609b0cba",
     "binding/LocalException.cls": "044f9f5ecd2f67b71897018cc4b2249b2e45a719bac908ec7a967a08fb71a9d4"
   },
   "findings": {
-    "both": [
+    "all": [
+      [
+        "apex-authorized-callout-requires-named-credential",
+        "package/CalloutPolicies.cls",
+        6
+      ],
+      [
+        "apex-authorized-callout-requires-named-credential",
+        "pinned/NamedCredentialsConstantMatch.cls",
+        12
+      ],
+      [
+        "apex-authorized-callout-requires-named-credential",
+        "pinned/NamedCredentialsStringMatch.cls",
+        12
+      ],
       [
         "apex-class-sharing-mode-required",
         "package/PolicyControls.cls",
@@ -72,6 +88,23 @@
         "apex-global-visibility-disallowed",
         "pinned/GlobalAccessModifiers.cls",
         42
+      ]
+    ],
+    "named": [
+      [
+        "apex-authorized-callout-requires-named-credential",
+        "package/CalloutPolicies.cls",
+        6
+      ],
+      [
+        "apex-authorized-callout-requires-named-credential",
+        "pinned/NamedCredentialsConstantMatch.cls",
+        12
+      ],
+      [
+        "apex-authorized-callout-requires-named-credential",
+        "pinned/NamedCredentialsStringMatch.cls",
+        12
       ]
     ],
     "off": [],
@@ -191,6 +224,32 @@
           4,
           10,
           16
+        ]
+      }
+    },
+    {
+      "definition_sha256": "2a70d3fded552caa0c1ef341f07fb40b3b0ce53f1d89303db9918d6d2deeda60",
+      "fixture": "apex/lang/security/ncino/endpoints/NamedCredentialsConstantMatch.cls",
+      "fixture_sha256": "440bfef956d53896e117ce5c0ccf784b79727d8ab841b440822e33ed3cef5235",
+      "markers": {
+        "ok": [
+          22
+        ],
+        "ruleid": [
+          12
+        ]
+      }
+    },
+    {
+      "definition_sha256": "d1dd286a120cb1afa4bb639ff3f6218793b1462b071a0f1dfd8bb55f8ac71869",
+      "fixture": "apex/lang/security/ncino/endpoints/NamedCredentialsStringMatch.cls",
+      "fixture_sha256": "958839c2eefda6c5a5b0cd7d72fcf80028a950d0802de1bc05899e325d19e327",
+      "markers": {
+        "ok": [
+          22
+        ],
+        "ruleid": [
+          12
         ]
       }
     }

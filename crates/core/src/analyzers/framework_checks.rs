@@ -166,6 +166,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &apex_contracts::FIXED_IV,
         &apex_source_policy::GLOBAL,
         &apex_source_policy::SHARING,
+        &apex_contracts::NAMED_CREDENTIAL,
         &java::APACHE_OLD_PROTOCOL,
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
@@ -387,6 +388,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == web_source_policy::JSX_SPREAD.id => Some(web_source_policy::JSX_SETTING),
         id if id == apex_source_policy::GLOBAL.id => Some(apex_source_policy::GLOBAL_SETTING),
         id if id == apex_source_policy::SHARING.id => Some(apex_source_policy::SHARING_SETTING),
+        id if id == apex_contracts::NAMED_CREDENTIAL.id => Some(apex_contracts::NAMED_CREDENTIAL_SETTING),
         id if [go_cancel::listeners::HTTP_TLS.id, go_cancel::listeners::GRPC_TLS.id].contains(&id) => {
             Some(go_cancel::listeners::LISTENER_TLS_SETTING)
         }
