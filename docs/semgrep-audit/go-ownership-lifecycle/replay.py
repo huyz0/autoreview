@@ -28,9 +28,16 @@ ADJACENT = (
     "go-stored-loop-closure-captures-reused-variable",
 )
 GOROUTINE_RULE = "go-goroutine-blocked-on-local-channel"
-GOROUTINE_EXPECTED = {
-    "pinned": [],
-    "authored": [("background/sample.go", 14), ("background/sample.go", 21)],
+SHARED_URL_RULE = "go-http-handler-mutates-shared-url"
+CANDIDATE_EXPECTED = {
+    GOROUTINE_RULE: {
+        "pinned": [],
+        "authored": [("background/sample.go", 14), ("background/sample.go", 21)],
+    },
+    SHARED_URL_RULE: {
+        "pinned": [],
+        "authored": [("direct-server/sample.go", 38)],
+    },
 }
 
 
@@ -148,7 +155,8 @@ def main():
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
     parser.add_argument("--candidate", metavar="DETECTOR_COMMIT",
-                        help="verify two exact Go blocked-goroutine findings with a test-built CLI")
+                        help="verify exact native candidate findings with a test-built CLI")
+    parser.add_argument("--candidate-rule", choices=CANDIDATE_EXPECTED, default=GOROUTINE_RULE)
     args = parser.parse_args()
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
@@ -156,7 +164,7 @@ def main():
         assert re.fullmatch("[0-9a-f]{40}", args.candidate), args.candidate
     else:
         assert checksum == CLI_HASH, checksum
-    selected = (GOROUTINE_RULE,) if args.candidate else ADJACENT
+    selected = (args.candidate_rule,) if args.candidate else ADJACENT
     with tempfile.TemporaryDirectory(prefix="go-ownership-replay-") as directory:
         output = Path(directory)
         raw, raw_base = module_repo(output, "pinned", PINS)
@@ -173,13 +181,13 @@ def main():
                                         authored_head, selected)},
         }
     if args.candidate:
-        result["candidate_rule_id"] = GOROUTINE_RULE
+        result["candidate_rule_id"] = args.candidate_rule
         result["compared_adjacent_rule_ids"] = []
         result["candidate_assertions"] = {}
-        for run, expected in GOROUTINE_EXPECTED.items():
+        for run, expected in CANDIDATE_EXPECTED[args.candidate_rule].items():
             seen = [(hit["path"], hit["line"]) for hit in result["runs"][run]["findings"]
-                    if hit["rule"] == GOROUTINE_RULE]
-            assert seen == expected, (run, GOROUTINE_RULE, seen, expected)
+                    if hit["rule"] == args.candidate_rule]
+            assert seen == expected, (run, args.candidate_rule, seen, expected)
             result["candidate_assertions"][run] = seen
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
