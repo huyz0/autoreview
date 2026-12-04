@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::super::{children, location, text, Rule};
+use super::super::{children, descendants, location, text, Rule};
 
 pub(super) const ADDRESS_EQUALITY: Rule = Rule {
     id: "c-string-literal-address-comparison",
@@ -21,6 +21,30 @@ pub(super) const NUMERIC_SCAN: Rule = Rule {
     title: "sscanf cannot report an out-of-range numeric result",
     message: "If the input can exceed the destination's range, use the matching strto conversion and handle end-pointer, range, and conversion errors.",
     reference: "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/error-handling-err/err34-c/",
+};
+
+pub(super) const ARRAY_SCAN: Rule = Rule {
+    id: "c-stdin-scan-exceeds-array",
+    category: "security",
+    subcategories: &["memory.buffer-bounds"],
+    title: "C input conversion can exceed a local character array",
+    message: "Set an input width that fits the array and any terminating null byte.",
+    reference: "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf",
+};
+
+pub(super) const ARRAY_COPY: Rule = Rule {
+    id: "c-string-copy-exceeds-array",
+    title: "C string copy writes beyond a local character array",
+    message:
+        "Use a destination that fits the full copy, including any required terminating null byte.",
+    ..ARRAY_SCAN
+};
+
+pub(super) const ARRAY_APPEND: Rule = Rule {
+    id: "c-string-append-exceeds-array",
+    title: "C string append writes beyond a local character array",
+    message: "Check the remaining destination capacity before concatenating the new text.",
+    ..ARRAY_SCAN
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,22 +76,34 @@ struct Binding<'tree> {
     scope: Node<'tree>,
     declaration_end: usize,
     object: Object,
+    array: Option<CharArray<'tree>>,
+}
+
+struct CharArray<'tree> {
+    name: Node<'tree>,
+    declaration: Node<'tree>,
+    capacity: Option<usize>,
+    initial_len: Option<usize>,
 }
 
 pub(super) struct Checks<'tree, 'source> {
     stdio: bool,
+    string_header: bool,
     bindings: HashMap<(usize, &'source str), Option<Binding<'tree>>>,
     comparisons: Vec<Node<'tree>>,
     scans: Vec<Node<'tree>>,
+    array_writes: Vec<(&'source str, Node<'tree>)>,
 }
 
 impl<'tree, 'source> Checks<'tree, 'source> {
-    pub(super) fn new(stdio: bool) -> Self {
+    pub(super) fn new(stdio: bool, string_header: bool) -> Self {
         Self {
             stdio,
+            string_header,
             bindings: HashMap::new(),
             comparisons: Vec::new(),
             scans: Vec::new(),
+            array_writes: Vec::new(),
         }
     }
 
@@ -89,6 +125,7 @@ impl<'tree, 'source> Checks<'tree, 'source> {
                     scope,
                     declaration_end: declarator.end_byte(),
                     object,
+                    array: char_array(declaration, declarator, source, object),
                 });
         self.bindings
             .entry((function.start_byte(), name))
@@ -105,16 +142,21 @@ impl<'tree, 'source> Checks<'tree, 'source> {
         }
     }
 
-    pub(super) fn record_scan(&mut self, node: Node<'tree>) {
-        if self.stdio {
-            self.scans.push(node);
+    pub(super) fn record_call(&mut self, name: &'source str, node: Node<'tree>) {
+        match name {
+            "sscanf" if self.stdio => self.scans.push(node),
+            "scanf" if self.stdio => self.array_writes.push((name, node)),
+            "strcpy" | "strncpy" | "strcat" | "strncat" if self.string_header => {
+                self.array_writes.push((name, node));
+            }
+            _ => {}
         }
     }
 
     pub(super) fn report(
         self,
         path: &str,
-        source: &str,
+        source: &'source str,
         shadows: &HashSet<&str>,
         macros: &HashSet<&str>,
         findings: &mut Vec<AgentFinding>,
@@ -126,28 +168,103 @@ impl<'tree, 'source> Checks<'tree, 'source> {
                 findings.push(ADDRESS_EQUALITY.finding(location(path, *node, source), Vec::new()));
             }
         }
-        if shadows.contains("sscanf") {
-            return;
-        }
-        for node in &self.scans {
-            if numeric_scan(*node, source).is_some_and(|(identifier, destination)| {
-                self.resolve(identifier, source, macros) == Some(destination)
-            }) {
-                let mut finding = NUMERIC_SCAN.finding(location(path, *node, source), Vec::new());
-                finding.severity = Severity::Info;
-                findings.push(finding);
+        if !shadows.contains("sscanf") {
+            for node in &self.scans {
+                if numeric_scan(*node, source).is_some_and(|(identifier, destination)| {
+                    self.resolve(identifier, source, macros) == Some(destination)
+                }) {
+                    let mut finding =
+                        NUMERIC_SCAN.finding(location(path, *node, source), Vec::new());
+                    finding.severity = Severity::Info;
+                    findings.push(finding);
+                }
             }
         }
+        for &(name, node) in &self.array_writes {
+            if shadows.contains(name) {
+                continue;
+            }
+            let Some((rule, identifier)) = self.exceeds_array(name, node, source, macros) else {
+                continue;
+            };
+            findings.push(rule.finding(
+                location(path, node, source),
+                vec![location(path, identifier, source)],
+            ));
+        }
+    }
+
+    fn exceeds_array(
+        &self,
+        name: &str,
+        node: Node<'tree>,
+        source: &'source str,
+        macros: &HashSet<&str>,
+    ) -> Option<(&'static Rule, Node<'tree>)> {
+        let args: Vec<_> = children(node.child_by_field_name("arguments")?)
+            .filter(|node| !node.is_extra())
+            .map(strip_parens)
+            .collect();
+        if name == "scanf" {
+            let [format, destination] = args.as_slice() else {
+                return None;
+            };
+            let binding = self.binding(*destination, source, macros)?;
+            let array = binding.array.as_ref()?;
+            return scan_exceeds_array(*format, array, source).then_some((&ARRAY_SCAN, array.name));
+        }
+
+        let ([destination, input] | [destination, input, _]) = args.as_slice() else {
+            return None;
+        };
+        let binding = self.binding(*destination, source, macros)?;
+        let array = binding.array.as_ref()?;
+        let capacity = array.capacity?;
+        let (rule, bytes) = match (name, args.as_slice()) {
+            ("strcpy", [_, _]) => (&ARRAY_COPY, literal_length(*input, source)?.checked_add(1)?),
+            ("strncpy", [_, _, count]) => (&ARRAY_COPY, decimal(*count, source)?),
+            ("strcat", [_, _]) => (
+                &ARRAY_APPEND,
+                literal_length(*input, source)?.checked_add(1)?,
+            ),
+            ("strncat", [_, _, count]) => (
+                &ARRAY_APPEND,
+                literal_length(*input, source)?
+                    .min(decimal(*count, source)?)
+                    .checked_add(1)?,
+            ),
+            _ => return None,
+        };
+        let bytes = if rule.id == ARRAY_APPEND.id {
+            let initial_len = array.initial_len?;
+            if initial_len >= capacity || !unchanged_before_append(binding, array, node, source) {
+                return None;
+            }
+            initial_len.checked_add(bytes)?
+        } else {
+            bytes
+        };
+        (bytes > capacity).then_some((rule, array.name))
     }
 
     fn resolve(
         &self,
         identifier: Node<'_>,
-        source: &str,
+        source: &'source str,
         macros: &HashSet<&str>,
     ) -> Option<Object> {
+        self.binding(identifier, source, macros)
+            .map(|binding| binding.object)
+    }
+
+    fn binding(
+        &self,
+        identifier: Node<'_>,
+        source: &'source str,
+        macros: &HashSet<&str>,
+    ) -> Option<&Binding<'tree>> {
         let name = text(identifier, source);
-        if macros.contains(name) {
+        if identifier.kind() != "identifier" || macros.contains(name) {
             return None;
         }
         let function = enclosing_function(identifier)?;
@@ -158,8 +275,131 @@ impl<'tree, 'source> Checks<'tree, 'source> {
         (binding.declaration_end <= identifier.start_byte()
             && binding.scope.start_byte() <= identifier.start_byte()
             && binding.scope.end_byte() >= identifier.end_byte())
-        .then_some(binding.object)
+        .then_some(binding)
     }
+}
+
+fn char_array<'tree>(
+    declaration: Node<'tree>,
+    declarator: Node<'tree>,
+    source: &str,
+    object: Object,
+) -> Option<CharArray<'tree>> {
+    if object != Object::CharacterSequence
+        || declaration.kind() != "declaration"
+        || children(declaration).any(|node| {
+            node.kind() == "type_qualifier"
+                || node.kind() == "storage_class_specifier" && text(node, source) == "extern"
+        })
+    {
+        return None;
+    }
+    let (array, initializer) = if declarator.kind() == "init_declarator" {
+        (
+            declarator.child_by_field_name("declarator")?,
+            declarator.child_by_field_name("value"),
+        )
+    } else {
+        (declarator, None)
+    };
+    if array.kind() != "array_declarator" {
+        return None;
+    }
+    let name = array.child_by_field_name("declarator")?;
+    let initial_len = initializer.and_then(|value| literal_length(value, source));
+    let size = array.child_by_field_name("size");
+    if size.is_none() && initial_len.is_none() {
+        return None;
+    }
+    let capacity = match size {
+        Some(size) => decimal(size, source).filter(|size| *size != 0),
+        None => initial_len.and_then(|len| len.checked_add(1)),
+    };
+    Some(CharArray {
+        name,
+        declaration,
+        capacity,
+        initial_len,
+    })
+}
+
+fn decimal(node: Node<'_>, source: &str) -> Option<usize> {
+    let number = text(node, source);
+    (node.kind() == "number_literal"
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && !(number.len() > 1 && number.starts_with('0')))
+    .then(|| number.parse().ok())
+    .flatten()
+}
+
+fn literal_length(node: Node<'_>, source: &str) -> Option<usize> {
+    let value = ordinary_string(node, source)?;
+    value
+        .bytes()
+        .all(|b| b.is_ascii_graphic() || b == b' ')
+        .then_some(value.len())
+        .filter(|_| !value.contains('\\') && !value.contains("??"))
+}
+
+fn scan_exceeds_array(format: Node<'_>, array: &CharArray<'_>, source: &str) -> bool {
+    let Some((width, conversion)) = ordinary_string(format, source)
+        .and_then(|format| format.trim_ascii().strip_prefix('%'))
+        .and_then(|format| {
+            format
+                .as_bytes()
+                .split_last()
+                .map(|(conversion, width)| (width, *conversion))
+        })
+    else {
+        return false;
+    };
+    if !matches!(conversion, b's' | b'c') {
+        return false;
+    }
+    if width.is_empty() {
+        return conversion == b's';
+    }
+    let Ok(width) = std::str::from_utf8(width) else {
+        return false;
+    };
+    if !width.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(width) = width.parse::<usize>() else {
+        return false;
+    };
+    width > 0
+        && array
+            .capacity
+            .is_some_and(|capacity| width > capacity || conversion == b's' && width == capacity)
+}
+
+fn unchanged_before_append(
+    binding: &Binding<'_>,
+    array: &CharArray<'_>,
+    call: Node<'_>,
+    source: &str,
+) -> bool {
+    let Some(statement) = call.parent() else {
+        return false;
+    };
+    if statement.kind() != "expression_statement"
+        || statement.parent() != Some(binding.scope)
+        || array.declaration.parent() != Some(binding.scope)
+        || descendants(binding.scope).any(|item| item.kind() == "goto_statement")
+    {
+        return false;
+    }
+    let name = text(array.name, source);
+    let uses_array = |node| {
+        descendants(node).any(|item| {
+            item.kind() == "identifier" && item != array.name && text(item, source) == name
+        })
+    };
+    !children(binding.scope)
+        .skip_while(|node| *node != array.declaration)
+        .take_while(|node| *node != statement)
+        .any(uses_array)
 }
 
 fn enclosing_function(mut node: Node<'_>) -> Option<Node<'_>> {
