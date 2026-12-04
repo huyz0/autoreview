@@ -1,0 +1,570 @@
+{
+  "cli_sha256": "eefcd37ce54a863b802dee6ad3376caefd7274d40ffad7beca6dd2d0605c54d2",
+  "compared_adjacent_rule_ids": [
+    "go-context-cancel-on-all-paths",
+    "go-http-handler-discards-request-context",
+    "go-http-server-without-timeouts",
+    "go-stored-loop-closure-captures-reused-variable"
+  ],
+  "controls": {
+    "background/sample.go": {
+      "anchors": [
+        {
+          "contract": "finite-wrapper-needs-api-contract",
+          "line": 9
+        },
+        {
+          "contract": "fresh-local-channel-no-peer",
+          "line": 13
+        },
+        {
+          "contract": "fresh-channel-to-bound-receive-helper",
+          "line": 20
+        },
+        {
+          "contract": "joined-worker",
+          "line": 29
+        },
+        {
+          "contract": "completion-ownership-transferred",
+          "line": 39
+        },
+        {
+          "contract": "stop-ownership-transferred",
+          "line": 50
+        },
+        {
+          "contract": "caller-cancellation",
+          "line": 59
+        },
+        {
+          "contract": "paired-local-close",
+          "line": 69
+        },
+        {
+          "contract": "one-local-buffered-value",
+          "line": 77
+        },
+        {
+          "contract": "receive-only-transfer-preserves-no-sender",
+          "line": 85
+        },
+        {
+          "contract": "bidirectional-channel-ownership-transferred",
+          "line": 93
+        }
+      ],
+      "sha256": "db4dda2e788262f91dd7a451932ae1f4b3d2663081c318a297e06ee53265c4aa"
+    },
+    "direct-server/sample.go": {
+      "anchors": [
+        {
+          "contract": "concurrent-served-global-pointer",
+          "line": 38
+        },
+        {
+          "contract": "explicit-url-value-copy",
+          "line": 44
+        },
+        {
+          "contract": "ordinary-incoming-url-request-owned",
+          "line": 50
+        },
+        {
+          "contract": "clone-copies-url-value",
+          "line": 57
+        },
+        {
+          "contract": "withcontext-preserves-shared-url-pointer",
+          "line": 64
+        },
+        {
+          "contract": "invocation-local-lock-does-not-synchronize-peers",
+          "line": 73
+        },
+        {
+          "contract": "same-package-same-mutex-covers-read-and-write",
+          "line": 83
+        },
+        {
+          "contract": "bound-helper-shared-url-parameter",
+          "line": 95
+        },
+        {
+          "contract": "factory-transfers-fresh-instance",
+          "line": 100
+        },
+        {
+          "contract": "caller-ownership-and-serving-path-unproved",
+          "line": 109
+        }
+      ],
+      "sha256": "ff3b548e874e587c57e2c8a2e4269533768fba4be3dd27487b1090e7eb785dfc"
+    },
+    "helper-server/sample.go": {
+      "anchors": [
+        {
+          "contract": "concurrent-served-global-pointer",
+          "line": 42
+        },
+        {
+          "contract": "explicit-url-value-copy",
+          "line": 48
+        },
+        {
+          "contract": "ordinary-incoming-url-request-owned",
+          "line": 54
+        },
+        {
+          "contract": "clone-copies-url-value",
+          "line": 61
+        },
+        {
+          "contract": "withcontext-preserves-shared-url-pointer",
+          "line": 68
+        },
+        {
+          "contract": "invocation-local-lock-does-not-synchronize-peers",
+          "line": 77
+        },
+        {
+          "contract": "same-package-same-mutex-covers-read-and-write",
+          "line": 87
+        },
+        {
+          "contract": "bound-helper-shared-url-parameter",
+          "line": 99
+        },
+        {
+          "contract": "factory-transfers-fresh-instance",
+          "line": 104
+        },
+        {
+          "contract": "caller-ownership-and-serving-path-unproved",
+          "line": 113
+        }
+      ],
+      "sha256": "f83b20e659fcbd3464dcf5da23487c0e499350e90d4bbb1821f6c6a1a2a1b431"
+    },
+    "lookalike-server/sample.go": {
+      "anchors": [
+        {
+          "contract": "local-method-homonyms-do-not-serve",
+          "line": 20
+        }
+      ],
+      "sha256": "609b15999c26e163964d8b326239a7416280943bb830cc879da8a1b9776ffd6d"
+    },
+    "unserved/sample.go": {
+      "anchors": [
+        {
+          "contract": "handler-escape-without-known-serving-owner",
+          "line": 14
+        }
+      ],
+      "sha256": "49120e939173381f63ee09eb804ab03a2af8dba207717e71f0bed76b0a219455"
+    }
+  },
+  "detector_commit": "76d02c6b687af9d86355f464978c8b7f3fc35bd3",
+  "pinned": {
+    "hidden-goroutine": {
+      "clean_markers": [
+        12,
+        20
+      ],
+      "clean_statement_lines": [
+        13,
+        21
+      ],
+      "definition_sha256": "2954bed17d70b9b47fbb0f614123e9d54b9f1445671a6dbdd73c7cf674657b85",
+      "fixture_sha256": "9d87ed94eda370646a3b577b1f48696f4bf2f546200684c3fbe98304239f2168",
+      "mapped_native_rule_ids": [],
+      "positive_markers": [
+        5
+      ],
+      "positive_statement_lines": [
+        6
+      ],
+      "replay_path": "hidden-goroutine/sample.go",
+      "upstream_definition": "go/lang/best-practice/hidden-goroutine.yaml",
+      "upstream_fixture": "go/lang/best-practice/hidden-goroutine.go"
+    },
+    "shared-url-struct-mutation": {
+      "clean_markers": [
+        44,
+        88,
+        102,
+        104,
+        108
+      ],
+      "clean_statement_lines": [
+        45,
+        89,
+        103,
+        105,
+        109
+      ],
+      "definition_sha256": "77f74f11a30cd26932c61f28dad51eafdc495c6cd2f1c50b328a68820025396c",
+      "fixture_sha256": "2ee2ffa4972fc1dd45d3e6e4878a1d07685a82ddfab84a0650ae0b79976620aa",
+      "mapped_native_rule_ids": [],
+      "positive_markers": [
+        25
+      ],
+      "positive_statement_lines": [
+        26
+      ],
+      "replay_path": "shared-url-struct-mutation/sample.go",
+      "upstream_definition": "go/lang/security/shared-url-struct-mutation.yaml",
+      "upstream_fixture": "go/lang/security/shared-url-struct-mutation.go"
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 10,
+          "path": "background/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 34,
+          "path": "background/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 43,
+          "path": "background/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        }
+      ],
+      "base": "5179eb79cf2d880b6ec92a9936ab82c55c74ee75",
+      "finding_counts": {
+        "duplicate-code-block-cross-file": 3,
+        "go-project-error-result-unobserved": 19,
+        "go-unreferenced-package-declaration": 2,
+        "unused": 2
+      },
+      "findings": [
+        {
+          "line": 39,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 45,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 51,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 58,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 65,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 74,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 86,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 91,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 101,
+          "path": "direct-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 108,
+          "path": "direct-server/sample.go",
+          "rule": "go-unreferenced-package-declaration",
+          "tool": "autoreview-frameworks"
+        },
+        {
+          "line": 108,
+          "path": "direct-server/sample.go",
+          "rule": "unused",
+          "tool": "golangci-lint"
+        },
+        {
+          "line": 1,
+          "path": "helper-server/sample.go",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 17,
+          "path": "helper-server/sample.go",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 35,
+          "path": "helper-server/sample.go",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 43,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 49,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 55,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 62,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 69,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 78,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 90,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 95,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 105,
+          "path": "helper-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 112,
+          "path": "helper-server/sample.go",
+          "rule": "go-unreferenced-package-declaration",
+          "tool": "autoreview-frameworks"
+        },
+        {
+          "line": 112,
+          "path": "helper-server/sample.go",
+          "rule": "unused",
+          "tool": "golangci-lint"
+        },
+        {
+          "line": 23,
+          "path": "lookalike-server/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        }
+      ],
+      "head": "89ded7e8e53b8be97882bab1567ded1180accbd2"
+    },
+    "pinned": {
+      "analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 8,
+          "path": "hidden-goroutine/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 14,
+          "path": "hidden-goroutine/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 16,
+          "path": "hidden-goroutine/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 23,
+          "path": "hidden-goroutine/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 25,
+          "path": "hidden-goroutine/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call.",
+          "line": 8,
+          "path": "shared-url-struct-mutation/sample.go",
+          "reason": "verified_source_unmodeled",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "function"
+        }
+      ],
+      "base": "ac967e9f31f9f67494a1ce23d9da15dadcc680a8",
+      "finding_counts": {
+        "duplicate-code-block": 4,
+        "errcheck": 1,
+        "go-http-server-without-timeouts": 1,
+        "go-literal-boolean-condition": 1,
+        "go-project-error-result-unobserved": 4,
+        "go-unreferenced-package-declaration": 1,
+        "unused": 1
+      },
+      "findings": [
+        {
+          "line": 33,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 35,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "duplicate-code-block",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 56,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "duplicate-code-block",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 66,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "duplicate-code-block",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 73,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-literal-boolean-condition",
+          "tool": "autoreview-frameworks"
+        },
+        {
+          "line": 74,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 78,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "duplicate-code-block",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 96,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-unreferenced-package-declaration",
+          "tool": "autoreview-frameworks"
+        },
+        {
+          "line": 96,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "unused",
+          "tool": "golangci-lint"
+        },
+        {
+          "line": 107,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        },
+        {
+          "line": 117,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "errcheck",
+          "tool": "golangci-lint"
+        },
+        {
+          "line": 117,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-http-server-without-timeouts",
+          "tool": "ast-grep"
+        },
+        {
+          "line": 117,
+          "path": "shared-url-struct-mutation/sample.go",
+          "rule": "go-project-error-result-unobserved",
+          "tool": "autoreview-dataflow"
+        }
+      ],
+      "head": "2fe425829f888769e75e3df02442acb7146d35df"
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
