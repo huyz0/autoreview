@@ -14,8 +14,9 @@ CHECKPOINT = "5f7c4278ce1db30b60b6dcec833c62232ae43983"
 EXACT_CLI_SHA = "ccec23c568124c82f9e99b1f54f33705fd87182dfc3ff72e81919de4ca95a33d"
 CALIBRATION = "c-string-literal-address-comparison"
 CALIBRATION_PATH = "controls/calibration.c"
+RANDOM_READ = "c-unchecked-random-device-read"
 CANDIDATES = (
-    "c-unchecked-random-device-read",
+    RANDOM_READ,
     "c-random-device-handle-leak",
     "c-sensitive-buffer-insecure-erasure",
 )
@@ -76,19 +77,38 @@ def stage(root, upstream):
         data = file.read_bytes()
         path = f"controls/{file.name}"
         (root / path).write_bytes(data)
-        anchors = []
-        for line, text in enumerate(data.decode().splitlines(), 2):
+        anchors, origins = [], {}
+        lines = data.decode().splitlines()
+        for index, text in enumerate(lines, 1):
+            if not text.strip().startswith("// audit:"):
+                continue
+            line = next(i for i in range(index + 1, len(lines) + 1)
+                        if not lines[i - 1].strip().startswith("// audit:"))
             if marker := re.search(pattern, text):
                 verdict, rule, label = marker.groups()
                 assert rule in CANDIDATES
                 anchors.append({"line": line, "expectation": verdict, "candidate_native_id": rule, "control": label})
-        controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "anchors": anchors}
+            elif origin := re.search(r"// audit: origin ([a-z0-9-]+)$", text):
+                origins[origin[1]] = line
+        controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "anchors": anchors, "origins": origins}
     (root / CALIBRATION_PATH).write_text(
         'int literal_address(const char *value) {\n    return value == "fixture";\n}\n')
     return pins, controls
 
 
-def scan(cli, temp, root, base, head, selector):
+def expected_candidate_hits(controls):
+    expected = {
+        ("pinned/random-fd-exhaustion.c", 15, 13),
+        ("pinned/random-fd-exhaustion.c", 43, 41),
+    }
+    for path, control in controls.items():
+        for anchor in control["anchors"]:
+            if anchor["candidate_native_id"] == RANDOM_READ and anchor["expectation"] == "positive":
+                expected.add((path, anchor["line"], control["origins"][anchor["control"]]))
+    return expected
+
+
+def scan(cli, temp, root, base, head, selector, expected):
     json_path = temp / "static.json"
     json_path.unlink(missing_ok=True)
     env = dict(os.environ, XDG_CACHE_HOME=str(temp / "cache"))
@@ -106,12 +126,23 @@ def scan(cli, temp, root, base, head, selector):
         "native_rule_id": item["source"].get("ruleId"),
         "path": item["location"]["path"],
         "line": item["location"]["range"]["startLine"],
+        "related": [(evidence["path"], evidence["range"]["startLine"])
+                    for evidence in item.get("relatedLocations", [])],
     } for item in report["findings"]]
-    calibration = {"native_rule_id": CALIBRATION, "path": CALIBRATION_PATH, "line": 2}
-    assert hits.count(calibration) == 1, hits
+    assert sum(item["native_rule_id"] == CALIBRATION and item["path"] == CALIBRATION_PATH
+               and item["line"] == 2 for item in hits) == 1, hits
     candidate_ids = set(CANDIDATES) | set(RAW)
     exact = [item for item in hits if item["native_rule_id"] in candidate_ids]
-    assert not exact, exact
+    assert len(exact) == len(expected)
+    actual = set()
+    for finding in exact:
+        assert finding["native_rule_id"] == RANDOM_READ
+        path, line = finding["path"], finding["line"]
+        assert len(finding["related"]) == 1
+        origin_path, origin_line = finding["related"][0]
+        assert origin_path == path
+        actual.add((path, line, origin_line))
+    assert actual == expected, (actual, expected)
     coverage = report.get("coverage_issues", report.get("coverageIssues", []))
     assert not coverage, coverage
     return {"exact_selector": selector, "base": base, "head": head, "exact_relevant_hits": exact,
@@ -123,11 +154,12 @@ def main():
     parser.add_argument("cli", type=Path)
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--candidate-sha", help="Verify candidate-mode findings using this CLI digest.")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as archive:
         cli_sha = hashlib.file_digest(archive, "sha256").hexdigest()
-    assert cli_sha == EXACT_CLI_SHA
+    assert cli_sha == (args.candidate_sha or EXACT_CLI_SHA)
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
@@ -139,12 +171,15 @@ def main():
         base = commit(root, "Initial empty fixture")
         pins, controls = stage(root, args.upstream)
         head = commit(root, "Stage C resource and erasure inputs")
+        expected = expected_candidate_hits(controls) if args.candidate_sha else set()
         cases = [
-            scan(cli, temp, root, base, head, selector)
+            scan(cli, temp, root, base, head, selector,
+                 expected if selector is None or RANDOM_READ in selector else set())
             for selector in (None, [CALIBRATION, "random-fd-exhaustion", *CANDIDATES[:2]],
                              [CALIBRATION, "insecure-use-memset", CANDIDATES[2]])
         ]
-    args.receipt.write_text(json.dumps({"archive_commit": CHECKPOINT, "archive_sha256": cli_sha,
+    args.receipt.write_text(json.dumps({"archive_commit": CHECKPOINT if not args.candidate_sha else None,
+                                       "cli_sha256": cli_sha, "candidate": bool(args.candidate_sha),
                                        "semgrep_pin": PIN, "pins": pins, "controls": controls,
                                        "cases": cases}, indent=2) + "\n")
 

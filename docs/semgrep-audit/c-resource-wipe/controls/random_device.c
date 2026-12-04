@@ -6,6 +6,7 @@
 
 int unchecked_random_read(unsigned char *out, size_t size) {
     // audit: clean c-random-device-handle-leak closed-after-read
+    // audit: origin ignored-byte-count
     int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         return -1;
