@@ -87,9 +87,9 @@ def stage(root, upstream):
         controls[path] = {"sha256": sha(data), "anchors": anchors}
     json_path = "controls/selected/json/main.tf.json"
     controls[json_path]["json_provisioner_anchors"] = {
-        "local-exec": 8, "file": 9, "remote-exec": 10,
+        "local-exec": 9, "file": 10, "remote-exec": 11,
     }
-    expected.update({(json_path, 8), (json_path, 10)})
+    expected.update({(json_path, 9), (json_path, 11)})
     pin = {"upstream_path": f"{UPSTREAM}.yaml", "raw_fixture_path": f"{UPSTREAM}.tf",
            "upstream_id": RULE, "definition_sha256": sha(definition), "raw_fixture_sha256": sha(source),
            "structural_fixture_sha256": sha(structural), "sanitized_command_lines": [11, 12],

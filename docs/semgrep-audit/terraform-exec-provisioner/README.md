@@ -20,7 +20,7 @@ The proposed `terraform-exec-provisioner-disallowed` check would use `artifactCh
 | `controls/modules/enforced/main.tf` | 17 local | The declaration is selected by its own source path. |
 | `controls/modules/approved/main.tf` | None | 17 uses the same inert command and resource type in a reviewed path excluded from the scope, even though a selected root calls the module. |
 
-The selected Terraform JSON fixture uses the documented array of single-label provisioner objects. The replay expects the local and remote entries at lines 8 and 10, with the file entry at line 9 quiet. The repository can choose additional managed resource types. The audit checks declared policy applicability without running Terraform validation or establishing deployed behavior. [Terraform JSON block labels](https://developer.hashicorp.com/terraform/language/syntax/json#nested-block-mapping) [Terraform data resource](https://developer.hashicorp.com/terraform/language/resources/terraform-data)
+The selected Terraform JSON fixture uses the documented array of single-label provisioner objects. The replay expects the local and remote labels at lines 9 and 11, with the file label at line 10 quiet. The repository can choose additional managed resource types. The audit checks declared policy applicability without running Terraform validation or establishing deployed behavior. [Terraform JSON block labels](https://developer.hashicorp.com/terraform/language/syntax/json#nested-block-mapping) [Terraform data resource](https://developer.hashicorp.com/terraform/language/resources/terraform-data)
 
 ```bash
 python3 /workspace/audit-runtime/supervise.py --timeout 58 -- \
