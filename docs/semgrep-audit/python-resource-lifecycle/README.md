@@ -31,4 +31,4 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
 
 ## Candidate replay
 
-Run the same command with the test-built CLI and add `--candidate`. It expects three additional executor findings at `controls/executors.py:17`, `adapted/concurrent_python3.py:7`, and `pins/concurrent.py:7`. The candidate socket findings are `controls/sockets.py:18` and `:24`. Add `--socket-shadow-fixed` when the shared module guard is present. That variant also expects the finding at `project_shadow/job.py:6` to disappear.
+Run the same command with the test-built CLI and add `--candidate`. It expects two additional executor findings at `controls/executors.py:17` and `adapted/concurrent_python3.py:7`. The latter links to its stock import at :2 and its context at :5. The original Python 2 fixture remains quiet because the current analyzer does not establish a complete Python 3 syntax tree. The candidate socket findings are `controls/sockets.py:18` and `:24`. Add `--socket-shadow-fixed` when the shared module guard is present. That variant also expects the finding at `project_shadow/job.py:6` to disappear.

@@ -264,11 +264,11 @@ def candidate_findings(baseline, socket_shadow_fixed):
     socket_path = "controls/sockets.py"
     hits = baseline + [
         [EXECUTOR, executor_path, 17, [[executor_path, 1], [executor_path, 16]]],
+        [EXECUTOR, "adapted/concurrent_python3.py", 7,
+         [["adapted/concurrent_python3.py", 2], ["adapted/concurrent_python3.py", 5]]],
         [SOCKET, socket_path, 18, [[socket_path, 17], [socket_path, 19]]],
         [SOCKET, socket_path, 24, [[socket_path, 22], [socket_path, 25]]],
     ]
-    for path in ("adapted/concurrent_python3.py", "pins/concurrent.py"):
-        hits.append([EXECUTOR, path, 7, [[path, 1], [path, 5]]])
     if socket_shadow_fixed:
         hits = [hit for hit in hits if hit[1] != "project_shadow/job.py"]
     return sorted(hits)
@@ -280,10 +280,13 @@ def main():
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
     parser.add_argument("--candidate", action="store_true")
+    parser.add_argument("--candidate-commit")
     parser.add_argument("--socket-shadow-fixed", action="store_true")
     args = parser.parse_args()
     if args.socket_shadow_fixed and not args.candidate:
         parser.error("--socket-shadow-fixed requires --candidate")
+    if args.candidate_commit and not args.candidate:
+        parser.error("--candidate-commit requires --candidate")
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
     if not args.candidate:
@@ -320,6 +323,8 @@ def main():
         receipt["candidate_sha256"] = receipt.pop("archive_sha256")
         receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
         receipt["socket_shadow_fixed"] = args.socket_shadow_fixed
+        if args.candidate_commit:
+            receipt["candidate_commit"] = args.candidate_commit
     print(json.dumps(receipt, indent=2))
 
 
