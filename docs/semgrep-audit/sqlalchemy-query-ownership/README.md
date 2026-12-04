@@ -1,6 +1,6 @@
 # SQLAlchemy query, filter and statement ownership
 
-This fixture-only audit starts at `8fa137b4082abc79f752406b7613080dd7752e59`. The verified test-built archive is `express-ai-scala-8fa137b4`, SHA-256 `ab993a60d020d51ad5e94547796ec15070b8882eebcf27c730b4087face58335`. The Semgrep definitions and companion source are unmodified bytes from `a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2`. Static review used exact rule IDs and checked staged base and head hashes. No Python fixture, Flask application, SQLAlchemy operation or database ran.
+The archived baseline starts at `8fa137b4082abc79f752406b7613080dd7752e59`. The verified test-built archive is `express-ai-scala-8fa137b4`, SHA-256 `ab993a60d020d51ad5e94547796ec15070b8882eebcf27c730b4087face58335`. The Semgrep definitions and companion source are unmodified bytes from `a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2`. Static review used exact rule IDs and checked staged base and head hashes. No Python fixture, Flask application, SQLAlchemy operation or database ran.
 
 | Upstream rule | Raw positive and clean markers | Exact native finding |
 | --- | --- | --- |
@@ -27,3 +27,22 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
   /workspace/audit-runtime/verified-clis/express-ai-scala-8fa137b4 \
   /workspace/semgrep-rules
 ```
+
+## Candidate replay
+
+Pass both switches for a test-built CLI containing both improvements. The switches check the exact primary and related lines in addition to the archived cases.
+
+```bash
+python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
+  python3 docs/semgrep-audit/sqlalchemy-query-ownership/replay.py \
+  /path/to/test-built/autoreview /workspace/semgrep-rules \
+  --candidate-sessionmaker --candidate-chained-delete
+```
+
+| Existing native rule | Additional expected locations |
+| --- | --- |
+| `python-sqlalchemy-python-operator-in-filter` | `controls/stock.py:57`, `controls/session_factory.py:11` |
+| `python-sqlalchemy-count-materializes-query` | `controls/stock.py:58`, `controls/session_factory.py:12` |
+| `python-sqlalchemy-discards-delete-statement` | `controls/stock.py:29` |
+
+The factory proof permits an inline stock factory or the first invocation of a same-suite local binding with bounded aliases and no previous use. Legacy `Session.query` requires the default Query class. Custom Session classes, unknown options, factory configuration or escape, loop-carried changes, and unrelated constructors stay quiet. The DELETE proof accepts a stock `where(...).returning(...)` chain discarded as a bare statement. Returned, assigned, delegated, executed, and lookalike chains stay quiet. All added primary and related locations are on the same lines in these fixtures.

@@ -3,7 +3,7 @@ use tree_sitter::Node;
 use super::super::arguments::{argument_at, plain_string, Argument};
 use super::{
     children, imported_call, is_query, member, stable_call, table_origin, text, unparenthesized,
-    PythonBindings, Rule,
+    PythonBindings, QueryOwner, Rule,
 };
 
 pub(in crate::analyzers::framework_checks::python) const PYTHON_OPERATOR_IN_FILTER: Rule = Rule {
@@ -20,7 +20,7 @@ pub(super) fn python_filter_operator<'tree>(
     call: Node<'tree>,
 ) -> Option<Node<'tree>> {
     let (receiver, method) = member(file, call)?;
-    if method != "filter" || !is_query(file, receiver) {
+    if method != "filter" || !is_query(file, receiver, QueryOwner::SessionOrFactory) {
         return None;
     }
     children(call.child_by_field_name("arguments")?)

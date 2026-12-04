@@ -155,6 +155,86 @@ def modern_web_count():
     return len(db.session.scalars(statement).all())
 """,
 }
+FACTORY_CONTROLS = {
+    "controls/session_factory.py": """from sqlalchemy import Column, Integer, MetaData, Table
+from sqlalchemy.orm import sessionmaker as make_sessions
+
+events = Table("events", MetaData(), Column("id", Integer))
+
+def aliased_local_factory(engine):
+    original = make_sessions(engine, query_cls=None)
+    factory = original
+    with factory() as session:
+        query = session.query(events.c.id)
+        query.filter(events.c.id is None).first()  # native operator
+        return len(query.all())  # native count
+
+def configured_factory(engine, custom_query):
+    factory = make_sessions(bind=engine)
+    factory.configure(query_cls=custom_query)
+    with factory() as session:
+        query = session.query(events.c.id)
+        query.filter(events.c.id is None).first()
+        return len(query.all())
+
+def escaped_factory(engine, configure):
+    factory = make_sessions(bind=engine)
+    configure(factory)
+    with factory() as session:
+        return len(session.query(events.c.id).all())
+
+def custom_factory(engine, session_type):
+    factory = make_sessions(bind=engine, class_=session_type)
+    with factory() as session:
+        return len(session.query(events.c.id).all())
+
+def custom_default_query(engine, query_type):
+    factory = make_sessions(bind=engine, query_cls=query_type)
+    with factory() as session:
+        return len(session.query(events.c.id).all())
+
+def customized_invocation(engine, options):
+    factory = make_sessions(bind=engine)
+    with factory(**options) as session:
+        return len(session.query(events.c.id).all())
+
+def unknown_factory_options(engine, options):
+    factory = make_sessions(bind=engine, **options)
+    with factory() as session:
+        return len(session.query(events.c.id).all())
+
+def unrelated_factory(engine, make_sessions):
+    factory = make_sessions(bind=engine)
+    with factory() as session:
+        return len(session.query(events.c.id).all())
+
+def repeated_factory(engine, pools, custom_query):
+    factory = make_sessions(bind=engine)
+    for pool in pools:
+        with factory() as session:
+            pool.append(len(session.query(events.c.id).all()))
+        factory.configure(query_cls=custom_query)
+""",
+}
+DELETE_CONTROLS = {
+    "controls/delete_continuation.py": """from sqlalchemy import Column, Integer, MetaData, Table, delete
+
+events = Table("events", MetaData(), Column("id", Integer))
+
+def returned(event_id):
+    return delete(events).where(events.c.id == event_id).returning(events.c.id)
+
+def delegated(handler, event_id):
+    statement = delete(events).where(events.c.id == event_id).returning(events.c.id)
+    return handler(statement)
+
+def executed(session, event_id):
+    session.execute(delete(events).where(events.c.id == event_id).returning(events.c.id))
+
+def unrelated(delete, event_id):
+    delete(events).where(events.c.id == event_id).returning(events.c.id)
+""",
+}
 
 
 def safe_environment():
@@ -210,17 +290,23 @@ def stage_pins(repo, upstream, env):
     return evidence
 
 
-def expected_sites():
+def expected_sites(sources, candidate_sessionmaker, candidate_chained_delete):
     labels = {"operator": OPERATOR, "count": COUNT, "delete": DELETE}
-    return sorted(
-        [labels[text.rsplit(" ", 1)[-1]], path, line]
-        for path, source in SOURCES.items()
+    sites = [
+        [labels[text.rsplit(" ", 1)[-1]], path, line, [[path, line]]]
+        for path, source in sources.items()
         for line, text in enumerate(source.splitlines(), 1)
         if "  # native " in text
-    )
+    ]
+    stock = "controls/stock.py"
+    if candidate_sessionmaker:
+        sites.extend([[OPERATOR, stock, 57, [[stock, 57]]], [COUNT, stock, 58, [[stock, 58]]]])
+    if candidate_chained_delete:
+        sites.append([DELETE, stock, 29, [[stock, 29]]])
+    return sorted(sites)
 
 
-def observe(cli, repo, receipt, env, base, head):
+def observe(cli, repo, receipt, env, base, head, expected):
     env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(RULES)),
                XDG_CACHE_HOME=str(receipt.parent / "cache"))
     process = subprocess.run(
@@ -243,7 +329,7 @@ def observe(cli, repo, receipt, env, base, head):
             [other["path"], other["range"]["startLine"]] for other in item.get("relatedLocations") or []
         )])
     hits.sort()
-    assert [row[:3] for row in hits] == expected_sites(), hits
+    assert hits == expected, hits
     return hits, coverage
 
 
@@ -251,10 +337,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--candidate-sessionmaker", action="store_true")
+    parser.add_argument("--candidate-chained-delete", action="store_true")
     args = parser.parse_args()
     with args.cli.open("rb") as archive:
         checksum = file_digest(archive, "sha256").hexdigest()
-    assert checksum == ARCHIVE_HASH, checksum
+    sources = dict(SOURCES)
+    features = []
+    if args.candidate_sessionmaker:
+        features.append("sessionmaker")
+        sources.update(FACTORY_CONTROLS)
+    if args.candidate_chained_delete:
+        features.append("chained-delete")
+        sources.update(DELETE_CONTROLS)
+    identity = {"candidate_features": features, "candidate_sha256": checksum}
+    if not features:
+        assert checksum == ARCHIVE_HASH, checksum
+        identity = {"archive_commit": ARCHIVE, "archive_sha256": checksum}
     env = safe_environment()
     with tempfile.TemporaryDirectory(prefix="autoreview-sqlalchemy-ownership-") as folder:
         stage = Path(folder)
@@ -264,13 +363,14 @@ def main():
         put(repo, "README.md", "Static SQLAlchemy ownership and semantics\n")
         base = commit(repo, env, "Empty fixture baseline")
         pins = stage_pins(repo, args.upstream, env)
-        for path, source in SOURCES.items():
+        for path, source in sources.items():
             put(repo, path, source)
         head = commit(repo, env, "Add stable SQLAlchemy and web-framework controls")
-        findings, coverage = observe(args.cli, repo, stage / "report.json", env, base, head)
-    print(json.dumps({"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
+        expected = expected_sites(sources, args.candidate_sessionmaker, args.candidate_chained_delete)
+        findings, coverage = observe(args.cli, repo, stage / "report.json", env, base, head, expected)
+    print(json.dumps({**identity, "semgrep_pin": PIN,
                       "base": base, "head": head, "pins": pins,
-                      "source_sha256": {p: sha256(s.encode()).hexdigest() for p, s in SOURCES.items()},
+                      "source_sha256": {p: sha256(s.encode()).hexdigest() for p, s in sources.items()},
                       "exact_findings": findings, "analysis_coverage": coverage}, indent=2))
 
 
