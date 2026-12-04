@@ -27,6 +27,11 @@ ADJACENT = (
     "go-http-server-without-timeouts",
     "go-stored-loop-closure-captures-reused-variable",
 )
+GOROUTINE_RULE = "go-goroutine-blocked-on-local-channel"
+GOROUTINE_EXPECTED = {
+    "pinned": [],
+    "authored": [("background/sample.go", 14), ("background/sample.go", 21)],
+}
 
 
 def sha256(source):
@@ -102,11 +107,11 @@ def authored(root):
     return controls
 
 
-def report(cli, root, output, base, head):
+def report(cli, root, output, base, head, selected):
     report_path = output / "report.json"
     report_path.unlink(missing_ok=True)
     env = dict(os.environ, XDG_CACHE_HOME=str(output / "cache"),
-               AUTOREVIEW_FIXTURE_RULE_IDS=",".join(ADJACENT))
+               AUTOREVIEW_FIXTURE_RULE_IDS=",".join(selected))
     run = subprocess.run(
         [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--report-json", report_path],
@@ -142,10 +147,16 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate", metavar="DETECTOR_COMMIT",
+                        help="verify two exact Go blocked-goroutine findings with a test-built CLI")
     args = parser.parse_args()
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_HASH, checksum
+    if args.candidate:
+        assert re.fullmatch("[0-9a-f]{40}", args.candidate), args.candidate
+    else:
+        assert checksum == CLI_HASH, checksum
+    selected = (GOROUTINE_RULE,) if args.candidate else ADJACENT
     with tempfile.TemporaryDirectory(prefix="go-ownership-replay-") as directory:
         output = Path(directory)
         raw, raw_base = module_repo(output, "pinned", PINS)
@@ -155,11 +166,21 @@ def main():
         controls = authored(authored_repo)
         authored_head = commit(authored_repo, "Stage Go ownership and lifetime controls")
         result = {
-            "semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
+            "semgrep_pin": PIN, "detector_commit": args.candidate or DETECTOR, "cli_sha256": checksum,
             "compared_adjacent_rule_ids": ADJACENT, "pinned": pins, "controls": controls,
-            "runs": {"pinned": report(args.cli, raw, output, raw_base, raw_head),
-                     "authored": report(args.cli, authored_repo, output, authored_base, authored_head)},
+            "runs": {"pinned": report(args.cli, raw, output, raw_base, raw_head, selected),
+                     "authored": report(args.cli, authored_repo, output, authored_base,
+                                        authored_head, selected)},
         }
+    if args.candidate:
+        result["candidate_rule_id"] = GOROUTINE_RULE
+        result["compared_adjacent_rule_ids"] = []
+        result["candidate_assertions"] = {}
+        for run, expected in GOROUTINE_EXPECTED.items():
+            seen = [(hit["path"], hit["line"]) for hit in result["runs"][run]["findings"]
+                    if hit["rule"] == GOROUTINE_RULE]
+            assert seen == expected, (run, GOROUTINE_RULE, seen, expected)
+            result["candidate_assertions"][run] = seen
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
     print(json.dumps(result, indent=2, sort_keys=True))
