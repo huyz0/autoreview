@@ -1,0 +1,67 @@
+id: react-tsx-parser-rewritten-dom-nesting
+language: Tsx
+category: correctness
+severity: warning
+message: The HTML parser can rewrite this intrinsic parent and child structure. Use valid HTML nesting so client rendering and hydration see the same tree.
+metadata:
+  references: ["https://react.dev/reference/react-dom/client/hydrateRoot#caveats"]
+  subcategory: [frontend.render-content]
+rule:
+  any:
+    - all:
+        - matches: paragraph-block
+        - inside:
+            kind: jsx_element
+            has:
+              kind: jsx_opening_element
+              has: {field: name, regex: '^p$'}
+    - all:
+        - matches: table-row
+        - inside:
+            kind: jsx_element
+            has:
+              kind: jsx_opening_element
+              has: {field: name, regex: '^table$'}
+    - all:
+        - matches: interactive-element
+        - inside:
+            kind: jsx_element
+            has:
+              kind: jsx_opening_element
+              has:
+                field: name
+                pattern: $TAG
+  not:
+    inside:
+      kind: jsx_element
+      stopBy: end
+      has:
+        kind: jsx_opening_element
+        has: {field: name, regex: '^(svg|math)$'}
+utils:
+  paragraph-block:
+    any:
+      - kind: jsx_self_closing_element
+        has: {field: name, regex: '^(address|article|aside|blockquote|div|dl|fieldset|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|ul)$'}
+      - kind: jsx_element
+        has:
+          kind: jsx_opening_element
+          has: {field: name, regex: '^(address|article|aside|blockquote|div|dl|fieldset|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|ul)$'}
+  table-row:
+    any:
+      - kind: jsx_self_closing_element
+        has: {field: name, regex: '^tr$'}
+      - kind: jsx_element
+        has:
+          kind: jsx_opening_element
+          has: {field: name, regex: '^tr$'}
+  interactive-element:
+    any:
+      - kind: jsx_self_closing_element
+        has: {field: name, pattern: $TAG}
+      - kind: jsx_element
+        has:
+          kind: jsx_opening_element
+          has: {field: name, pattern: $TAG}
+constraints:
+  TAG: {regex: '^(a|button)$'}

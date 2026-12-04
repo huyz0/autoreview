@@ -1,0 +1,41 @@
+id: react-jsx-file-input-literal-value
+language: JavaScript
+category: correctness
+severity: warning
+message: Browsers only allow a file input value to be set programmatically to the empty string. Read selected files from the input change event.
+metadata:
+  references: ["https://html.spec.whatwg.org/multipage/input.html#dom-input-value"]
+  subcategory: [frontend.form-state]
+rule:
+  any: [{kind: jsx_opening_element}, {kind: jsx_self_closing_element}]
+  all:
+    - has: {field: name, regex: '^input$'}
+    - has:
+        pattern:
+          context: 'const view = <input type="file" />'
+          selector: jsx_attribute
+    - has:
+        kind: jsx_attribute
+        all:
+          - has: {kind: property_identifier, regex: '^value$'}
+          - has: {kind: string, regex: '(?s)^.{3,}$'}
+    - not:
+        has: {kind: jsx_expression}
+    - not:
+        has:
+          kind: jsx_attribute
+          all:
+            - has: {kind: property_identifier, regex: '^type$'}
+            - follows:
+                kind: jsx_attribute
+                stopBy: end
+                has: {kind: property_identifier, regex: '^type$'}
+    - not:
+        has:
+          kind: jsx_attribute
+          all:
+            - has: {kind: property_identifier, regex: '^value$'}
+            - follows:
+                kind: jsx_attribute
+                stopBy: end
+                has: {kind: property_identifier, regex: '^value$'}

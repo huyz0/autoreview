@@ -16,8 +16,8 @@ to verify behavior that requires a repository or runtime.
 
 | Area | Existing AutoReview coverage | Extension and evidence needed |
 | --- | --- | --- |
-| JSX and forms | Unstable JSX keys and selected component identity checks. | Pack checks for conflicting literal controlled/default props and literal children with raw HTML. Candidate follow-ups include duplicate sibling keys, form submission behavior, focus, and reset semantics. |
-| Hooks, effects, and state | Selected hooks in loops, timer and listener cleanup, same-state setters, stale prop snapshots. | Use React's ESLint rules for ordering, purity, and dependencies. Extend native cleanup only when setup, ownership, and teardown can be linked. Test stale responses and remounts with real effect scheduling. |
+| JSX and forms | Unstable JSX keys and selected component identity checks. | Pack checks for conflicting literal controlled/default props and literal children with raw HTML. The pack also covers matching literal sibling keys, duplicate JSX props, void-element children, parser-rewritten nesting, file input values, and literal DOM event handlers. Form submission, focus, and reset semantics need rendered evidence. |
+| Hooks, effects, and state | Selected hooks in loops, timer and listener cleanup, same-state setters, stale prop snapshots. | Use React's ESLint rules for ordering, purity, and dependencies. Native effect contracts catch async or literal-returning setup and observer leaks with local ownership. Test stale responses and remounts with real effect scheduling. |
 | Client/server boundaries | Local web import resolution and narrow browser data-flow checks. | Detect static runtime paths from `use client` to an explicit `server-only` import. Model framework entry points, conditional exports, code splitting, and additional bundler config only with matching resolver evidence. |
 | Builds and migrations | npm package checks and selected React and React DOM migration advisories. | Use package-manager lockfile output to establish React/React DOM compatibility, peer dependencies, and duplicate runtimes. Use the configured compiler and production build for version-specific errors. |
 | Routing, SSR, and hydration | Selected React Router findings. | Track versioned route definitions and loaders. Use production builds and browser tests for deep links, SSR, hydration, errors, and redirects. |
@@ -49,3 +49,19 @@ authorization, hydration, and runtime behavior need their own evidence.
 [Next.js server and client components](https://nextjs.org/docs/app/getting-started/server-and-client-components)
 
 [React review setup](react-review.md)
+
+## Further coverage
+
+- Use configured lint results for broader Hooks, accessibility, and ecosystem
+  conventions. Match external tool versions to the project and preserve their
+  rule identifiers.
+- Extend native lifetime analysis to conditional observer cleanup and other
+  resources where setup, ownership, and release can be resolved to the same
+  instance. Include teardown through helpers and intentional ownership
+  transfers in the clean controls.
+- Add version-aware router, package, and render adapters when CI can supply the
+  effective module graph, dependency versions, or production output. Prioritize
+  route regressions, React/React DOM compatibility, and client bundle boundaries.
+- Exercise stale responses, mutation rollback, keyboard behavior, and
+  hydration in browser or component tests. Use repository policy and
+  executable evidence for authorization, cache freshness, and performance.
