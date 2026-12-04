@@ -1,0 +1,290 @@
+{
+  "authored": {
+    "controls/java/BooleanChoices.java": {
+      "anchors": [
+        {
+          "contract": "repeated-logical-and",
+          "line": 3
+        },
+        {
+          "contract": "repeated-logical-or",
+          "line": 7
+        },
+        {
+          "contract": "stable-self-equality",
+          "line": 11
+        },
+        {
+          "contract": "independent-logical-operands",
+          "line": 15
+        },
+        {
+          "contract": "repeated-calls-have-separate-results",
+          "line": 19
+        }
+      ],
+      "sha256": "67dbb837bea5f4b9d84f315fb6b718e7c6b3572f104499e0c3760e3c32992c99"
+    },
+    "controls/js/cleanup_boundaries.js": {
+      "anchors": [
+        {
+          "contract": "javascript-return-leaves-finally",
+          "line": 5
+        },
+        {
+          "contract": "javascript-nested-function-return",
+          "line": 14
+        }
+      ],
+      "sha256": "e8d6560f8b4ca13889060d22a34a2bfedb8a94913b3a3c06864258a8e7e015dc"
+    },
+    "controls/python/cleanup_boundaries.py": {
+      "anchors": [
+        {
+          "contract": "python-transfer-leaves-finally",
+          "line": 5
+        },
+        {
+          "contract": "python-nested-function-return",
+          "line": 13
+        }
+      ],
+      "sha256": "1fbe215aeb59497008adb55351fc4398ea92c427a5a7976d0f30e141dbe6030c"
+    },
+    "controls/python/test_assertion_boundaries.py": {
+      "anchors": [
+        {
+          "contract": "discarded-equality-in-test",
+          "line": 4
+        },
+        {
+          "contract": "literal-success-assertion",
+          "line": 8
+        },
+        {
+          "contract": "meaningful-result-assertion",
+          "line": 14
+        }
+      ],
+      "sha256": "0b1728eeaaa098e8ff48e8ce4547ccb6090d698d6baf19ad4294e7068e66b2c1"
+    },
+    "controls/ruby/cleanup_boundaries.rb": {
+      "anchors": [
+        {
+          "contract": "ruby-return-leaves-ensure",
+          "line": 4
+        },
+        {
+          "contract": "ruby-cleanup-without-transfer",
+          "line": 10
+        }
+      ],
+      "sha256": "8d8040263c0c7b21dc649639dfd3989f520b04c1d070f64948eb380498435a98"
+    }
+  },
+  "cli_sha256": "430e5410101baf398d95f1a687b26afe70866d105f02886192418d7de0be4cc9",
+  "detector_commit": "aa5562c4d3af099f89951b751400adec3de25458",
+  "expected_integrated_authored_hits": {
+    "controls/java/BooleanChoices.java": {
+      "java-repeated-logical-operand": [
+        3,
+        7
+      ],
+      "java-self-comparison": [
+        11
+      ]
+    },
+    "controls/js/cleanup_boundaries.js": {
+      "javascript-return-in-finally": [
+        5
+      ]
+    },
+    "controls/python/cleanup_boundaries.py": {
+      "python-control-flow-exits-finally": [
+        5
+      ]
+    },
+    "controls/python/test_assertion_boundaries.py": {
+      "python-constant-success-assertion": [
+        8
+      ],
+      "python-test-discarded-equality": [
+        4
+      ]
+    },
+    "controls/ruby/cleanup_boundaries.rb": {
+      "ruby-return-in-ensure": [
+        4
+      ]
+    }
+  },
+  "pins": {
+    "eqeq": {
+      "clean_lines": [],
+      "definition_sha256": "24eb2f1337fe76d773e2f6616896cfa2984cd6c671adfc8a4e74bb578ce81b38",
+      "fixture": "java/lang/correctness/eqeq.java",
+      "native_rule_id": "java-self-comparison",
+      "path": "pins/java/lang/correctness/eqeq.java",
+      "positive_lines": [
+        8,
+        13,
+        19
+      ],
+      "raw_sha256": "a49c71cad5c4dc6b99881fe3ec6e2bbeab5961919aca2d719be46a95e5f39ade",
+      "upstream_path": "java/lang/correctness/eqeq.yaml"
+    },
+    "suppressed-exception-handling-finally-break": {
+      "clean_lines": [
+        59
+      ],
+      "definition_sha256": "ec1b1cf673d53f35807a2083b8f9285827c82a37a9a325c992a05b39e44f3672",
+      "fixture": "python/correctness/suppressed-exception-handling-finally-break.py",
+      "native_rule_id": "python-control-flow-exits-finally",
+      "path": "pins/python/correctness/suppressed-exception-handling-finally-break.py",
+      "positive_lines": [
+        4,
+        18,
+        31,
+        45,
+        69
+      ],
+      "raw_sha256": "7a958ac866ae07149a145950a4130ad15d4c02681e46963870e975861bf77c34",
+      "upstream_path": "python/correctness/suppressed-exception-handling-finally-break.yaml"
+    },
+    "test-is-missing-assert": {
+      "clean_lines": [
+        13,
+        16,
+        19,
+        22,
+        25,
+        28,
+        32,
+        35,
+        38,
+        41,
+        44
+      ],
+      "definition_sha256": "5e0c33b2bbee77916a615537db626bcb3a3eb7dd5f45054d72f00941b1042141",
+      "fixture": "python/lang/correctness/test-is-missing-assert.py",
+      "native_rule_id": "python-test-discarded-equality",
+      "path": "pins/python/lang/correctness/test-is-missing-assert.py",
+      "positive_lines": [
+        7,
+        10
+      ],
+      "raw_sha256": "a69fdec6a50d64f1ec42f3911690cbdc18887975a6e65808222d13065ec55c20",
+      "upstream_path": "python/lang/correctness/test-is-missing-assert.yaml"
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "f68cebef9705e8bffe0e3f103bd512099dc5a81c",
+      "exact_native_hits": {
+        "controls/java/BooleanChoices.java": {
+          "java-repeated-logical-operand": [
+            3,
+            7
+          ],
+          "java-self-comparison": [
+            11
+          ]
+        },
+        "controls/js/cleanup_boundaries.js": {
+          "javascript-return-in-finally": [
+            5
+          ]
+        },
+        "controls/python/cleanup_boundaries.py": {
+          "python-control-flow-exits-finally": [
+            5
+          ]
+        },
+        "controls/python/test_assertion_boundaries.py": {
+          "python-constant-success-assertion": [
+            8
+          ],
+          "python-test-discarded-equality": [
+            4
+          ]
+        },
+        "controls/ruby/cleanup_boundaries.rb": {
+          "ruby-return-in-ensure": [
+            4
+          ]
+        }
+      },
+      "head": "3f6c27348d4b2ba9d204e63931efbc0069bf8d0e",
+      "other_findings": [
+        {
+          "line": 1,
+          "path": "controls/java/BooleanChoices.java",
+          "rule": "utility-class-public-constructor"
+        }
+      ]
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "cf5e69b1af4495b2dfcae6d0e9ad94ff800145b1",
+      "exact_native_hits": {
+        "pins/java/lang/correctness/eqeq.java": {
+          "java-self-comparison": [
+            8,
+            13
+          ]
+        },
+        "pins/python/correctness/suppressed-exception-handling-finally-break.py": {
+          "python-control-flow-exits-finally": [
+            10,
+            24
+          ]
+        },
+        "pins/python/lang/correctness/test-is-missing-assert.py": {
+          "python-test-discarded-equality": [
+            7,
+            10
+          ]
+        }
+      },
+      "head": "934196fde3fb185eb4ec5f36c250997e3b015f0f",
+      "other_findings": [
+        {
+          "line": 37,
+          "path": "pins/python/correctness/suppressed-exception-handling-finally-break.py",
+          "rule": "python-return-outside-function"
+        },
+        {
+          "line": 51,
+          "path": "pins/python/correctness/suppressed-exception-handling-finally-break.py",
+          "rule": "python-return-outside-function"
+        },
+        {
+          "line": 71,
+          "path": "pins/python/correctness/suppressed-exception-handling-finally-break.py",
+          "rule": "python-return-outside-function"
+        },
+        {
+          "line": 74,
+          "path": "pins/python/correctness/suppressed-exception-handling-finally-break.py",
+          "rule": "python-return-outside-function"
+        }
+      ]
+    }
+  },
+  "scan_rule_ids": [
+    "java-self-comparison",
+    "python-test-discarded-equality",
+    "python-control-flow-exits-finally",
+    "java-repeated-logical-operand",
+    "python-constant-success-assertion",
+    "javascript-return-in-finally",
+    "ruby-return-in-ensure"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "smell_source": {
+    "commit": "d978e22782d32313a2e9c6dd1c481ff89444f123",
+    "path": "crates/core/rule-families/design-and-reliability.yml",
+    "sha256": "ae2194368bd24a9801ad610f51ee9bee48b06cc32fee735169c351eb2409c875"
+  }
+}
