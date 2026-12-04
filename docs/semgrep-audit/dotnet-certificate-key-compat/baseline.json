@@ -1,0 +1,299 @@
+{
+  "authored": {
+    "modules/legacy/KeyCompatibility.cs": {
+      "anchors": [
+        {
+          "contract": "legacy-provider-specific-setter",
+          "line": 10
+        }
+      ],
+      "sha256": "b8595121b745dd5fe43104f72bf49766e6f437c51067a15f65578618941236bb"
+    },
+    "modules/modern/KeyCompatibility.cs": {
+      "anchors": [
+        {
+          "contract": "stock-typed-getter",
+          "line": 10
+        },
+        {
+          "contract": "stock-modern-setter-always-throws",
+          "line": 13
+        },
+        {
+          "contract": "explicit-stock-cast",
+          "line": 16
+        },
+        {
+          "contract": "stock-array-element",
+          "line": 19
+        },
+        {
+          "contract": "stock-collection-indexer",
+          "line": 22
+        },
+        {
+          "contract": "nullable-stock-array-element",
+          "line": 25
+        },
+        {
+          "contract": "inferred-stock-local-type",
+          "line": 30
+        },
+        {
+          "contract": "reassignment-retains-static-local-type",
+          "line": 37
+        },
+        {
+          "contract": "explicit-foreach-type",
+          "line": 44
+        },
+        {
+          "contract": "stock-collection-enumerator-element",
+          "line": 54
+        },
+        {
+          "contract": "nameof-does-not-read",
+          "line": 61
+        },
+        {
+          "contract": "type-qualified-nameof-does-not-read",
+          "line": 64
+        },
+        {
+          "contract": "supported-rsa-getter",
+          "line": 67
+        },
+        {
+          "contract": "supported-ecdsa-getter",
+          "line": 70
+        },
+        {
+          "contract": "supported-copy-with-key",
+          "line": 73
+        },
+        {
+          "contract": "runtime-receiver-type-unknown",
+          "line": 76
+        },
+        {
+          "contract": "unrelated-array-member",
+          "line": 79
+        }
+      ],
+      "sha256": "75ee4ef751e6d2cf5322288589c35b2b51d35fe77b8cb512419cf6a662115f5b"
+    },
+    "modules/sample/PreviewCertificate.cs": {
+      "anchors": [
+        {
+          "contract": "application-cast-homonym",
+          "line": 11
+        },
+        {
+          "contract": "application-array-homonym",
+          "line": 14
+        }
+      ],
+      "sha256": "7a3dd79ac5d91d131cb03e592a2c0c6a7d9e22418ee377b0c45ad039e75ad0b9"
+    }
+  },
+  "cli_sha256": "cf3124b819b18c6a6981ddb037c2bb7f3ba26d45e8191049fd509d80a0bed9f0",
+  "detector_commit": "3d4318cdbb33d37b2dfc8f23873d6dde050c5e8f",
+  "expected_bounded_candidate": {
+    "modules/legacy/KeyCompatibility.cs": {
+      "csharp-x509certificate2-obsolete-private-key": [
+        10
+      ]
+    },
+    "modules/modern/KeyCompatibility.cs": {
+      "csharp-x509certificate2-obsolete-private-key": [
+        10,
+        13,
+        16,
+        19,
+        22,
+        25,
+        44
+      ]
+    }
+  },
+  "pinned": {
+    "bound_path": "pins/bound/CertSelect.cs",
+    "bound_prefix_lines": 2,
+    "bound_sha256": "c4933af640b4c0b7ef4c3ddf2e8b91147e80dabd3b07634a638ed001a0a3406d",
+    "clean_lines": [],
+    "definition": "csharp/lang/security/cryptography/X509Certificate2-privkey.yaml",
+    "definition_sha256": "7d4fcf25161ac73a9f9d10a2558727ebe958e32ec578e0a08ad411913fb8e298",
+    "fixture": "csharp/lang/security/cryptography/X509Certificate2-privkey.cs",
+    "native_id": "csharp-x509certificate2-obsolete-private-key",
+    "positive_lines": [
+      19,
+      30
+    ],
+    "raw_path": "pins/raw/CertSelect.cs",
+    "raw_sha256": "e284a21748ec997e55d350a85020d8a4c169040d97af0e356d58a2611aadbe68",
+    "upstream_rule_id": "X509Certificate2-privkey"
+  },
+  "projects": {
+    "modules/legacy/CertificateFixture.csproj": {
+      "framework": "net48",
+      "sha256": "49de3ae7dfacd8ba237098dd082cb9033b36254c46d707d77942d89706815fe6"
+    },
+    "modules/modern/CertificateFixture.csproj": {
+      "framework": "net8.0",
+      "sha256": "e44c6aa5d69d0526c6b7961331a2020122c313ee9ea087d1daa3f4e7cab34bad"
+    },
+    "modules/sample/CertificateFixture.csproj": {
+      "framework": "net8.0",
+      "sha256": "e44c6aa5d69d0526c6b7961331a2020122c313ee9ea087d1daa3f4e7cab34bad"
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "9e48d824a09d0d86153eb995348ce2c463dfaf25",
+      "exact_native_hits": {
+        "modules/legacy/KeyCompatibility.cs": {
+          "csharp-x509certificate2-obsolete-private-key": [
+            10
+          ]
+        },
+        "modules/modern/KeyCompatibility.cs": {
+          "csharp-x509certificate2-obsolete-private-key": [
+            10,
+            13,
+            44
+          ]
+        }
+      },
+      "head": "d659f5b87fa86b593f5530e2300d3f24c1fe2e02",
+      "native_evidence": [
+        {
+          "line": 10,
+          "path": "modules/legacy/KeyCompatibility.cs",
+          "related": [
+            {
+              "line": 8,
+              "path": "modules/legacy/KeyCompatibility.cs"
+            },
+            {
+              "line": 2,
+              "path": "modules/legacy/KeyCompatibility.cs"
+            }
+          ],
+          "rule": "csharp-x509certificate2-obsolete-private-key",
+          "severity": "low"
+        },
+        {
+          "line": 10,
+          "path": "modules/modern/KeyCompatibility.cs",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/modern/KeyCompatibility.cs"
+            },
+            {
+              "line": 3,
+              "path": "modules/modern/KeyCompatibility.cs"
+            }
+          ],
+          "rule": "csharp-x509certificate2-obsolete-private-key",
+          "severity": "low"
+        },
+        {
+          "line": 13,
+          "path": "modules/modern/KeyCompatibility.cs",
+          "related": [
+            {
+              "line": 12,
+              "path": "modules/modern/KeyCompatibility.cs"
+            },
+            {
+              "line": 3,
+              "path": "modules/modern/KeyCompatibility.cs"
+            }
+          ],
+          "rule": "csharp-x509certificate2-obsolete-private-key",
+          "severity": "low"
+        },
+        {
+          "line": 44,
+          "path": "modules/modern/KeyCompatibility.cs",
+          "related": [
+            {
+              "line": 42,
+              "path": "modules/modern/KeyCompatibility.cs"
+            },
+            {
+              "line": 3,
+              "path": "modules/modern/KeyCompatibility.cs"
+            }
+          ],
+          "rule": "csharp-x509certificate2-obsolete-private-key",
+          "severity": "low"
+        }
+      ],
+      "other_findings": []
+    },
+    "bound": {
+      "analysis_coverage": [],
+      "base": "bdd1998835b04eff97d149d37828285e036454b0",
+      "exact_native_hits": {
+        "pins/bound/CertSelect.cs": {
+          "csharp-x509certificate2-obsolete-private-key": [
+            21,
+            32
+          ]
+        }
+      },
+      "head": "18e7a1ee5163a9368e516a25aa083c3cbf381012",
+      "native_evidence": [
+        {
+          "line": 21,
+          "path": "pins/bound/CertSelect.cs",
+          "related": [
+            {
+              "line": 16,
+              "path": "pins/bound/CertSelect.cs"
+            },
+            {
+              "line": 2,
+              "path": "pins/bound/CertSelect.cs"
+            }
+          ],
+          "rule": "csharp-x509certificate2-obsolete-private-key",
+          "severity": "low"
+        },
+        {
+          "line": 32,
+          "path": "pins/bound/CertSelect.cs",
+          "related": [
+            {
+              "line": 30,
+              "path": "pins/bound/CertSelect.cs"
+            },
+            {
+              "line": 2,
+              "path": "pins/bound/CertSelect.cs"
+            }
+          ],
+          "rule": "csharp-x509certificate2-obsolete-private-key",
+          "severity": "low"
+        }
+      ],
+      "other_findings": []
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "a170163551783d4612657cffec0db32a770ab340",
+      "exact_native_hits": {},
+      "head": "d77cdf7fb41cdf93064a616a7974ab5575daff04",
+      "native_evidence": [],
+      "other_findings": []
+    }
+  },
+  "scan_rule_ids": [
+    "csharp-x509certificate2-obsolete-private-key",
+    "csharp-httpclient-certificate-subject-only-validation"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
