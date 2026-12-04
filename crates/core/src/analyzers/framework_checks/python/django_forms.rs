@@ -220,7 +220,10 @@ fn post_origin<'file, 'tree>(
     }
     let expression = unparenthesized(expression);
     let mut post = expression;
-    while let Some((value, _)) = file.bindings.value(post) {
+    for _ in 0..12 {
+        let Some((value, _)) = file.bindings.value(post) else {
+            break;
+        };
         post = value;
     }
     let request = member(file, post, "POST")?;
