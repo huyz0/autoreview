@@ -210,6 +210,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::android_xml::NSC_BASE_USER_CA,
         &super::android_xml::NSC_DOMAIN_USER_CA,
         &super::android_xml::NSC_SINGLE_PIN,
+        &super::android_xml::NSC_PIN_EXPIRATION,
         &super::docker_compose::OBSOLETE_VERSION,
         &super::docker_compose::HOST_DOCKER_SOCKET,
         &super::docker_compose::PRIVILEGED_SERVICE,

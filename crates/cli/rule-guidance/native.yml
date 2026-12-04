@@ -1042,6 +1042,9 @@ android-nsc-domain-user-ca: >-
 android-nsc-single-pin: >-
   If you still need certificate pinning for this domain, add a separately managed backup pin and
   check that the deployment can rotate keys without breaking connectivity.
+android-nsc-pin-expiration-required: >-
+  Set the expiration date required by the pin rotation policy. Android stops enforcing the pins
+  after that date, so align it with the deployment plan and review the expected trust fallback.
 aws-cdk-sqs-explicit-unencrypted: >-
   Use SQS-managed encryption or set a KMS encryption mode for the queue.
 aws-cdk-codebuild-public-builds: >-

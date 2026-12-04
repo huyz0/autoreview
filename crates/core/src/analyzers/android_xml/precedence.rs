@@ -6,10 +6,12 @@ use std::{
 };
 
 use autoreview_schema::{AgentFinding, Location, Side};
+use globset::GlobSet;
 use roxmltree::{Attribute, Document, Node};
 
 use super::{
-    finding, named, read_xml_snapshot, source_lines, Rule, ANDROID, MANIFEST_CLEARTEXT, TOOLS,
+    finding, missing_pin_expiration, named, read_xml_snapshot, source_lines, Rule, ANDROID,
+    MANIFEST_CLEARTEXT, TOOLS,
 };
 use crate::analyzers::artifact_policy::snapshot_file_path;
 
@@ -61,14 +63,24 @@ fn owning_module(path: &Path) -> Option<&Path> {
     src.parent()
 }
 
-pub(super) fn inspect(root: &Path, manifests: &BTreeSet<PathBuf>) -> Vec<AgentFinding> {
-    manifests
-        .iter()
-        .filter_map(|manifest| inspect_manifest(root, manifest))
-        .collect()
+pub(super) fn inspect(
+    root: &Path,
+    manifests: &BTreeSet<PathBuf>,
+    pin_expiration: &GlobSet,
+) -> Vec<AgentFinding> {
+    let mut findings = Vec::new();
+    for manifest in manifests {
+        inspect_manifest(root, manifest, pin_expiration, &mut findings);
+    }
+    findings
 }
 
-fn inspect_manifest(root: &Path, manifest: &Path) -> Option<AgentFinding> {
+fn inspect_manifest(
+    root: &Path,
+    manifest: &Path,
+    pin_expiration: &GlobSet,
+    findings: &mut Vec<AgentFinding>,
+) -> Option<()> {
     let module = manifest.parent()?.parent()?.parent()?;
     let manifest_source = read_xml_snapshot(root, manifest)?;
     let document = Document::parse(&manifest_source).ok()?;
@@ -83,7 +95,7 @@ fn inspect_manifest(root: &Path, manifest: &Path) -> Option<AgentFinding> {
         return None;
     }
     let cleartext = android_attribute(application, "usesCleartextTraffic")
-        .filter(|attribute| matches!(attribute.value(), "true" | "false"))?;
+        .filter(|attribute| matches!(attribute.value(), "true" | "false"));
     let linked = android_attribute(application, "networkSecurityConfig")?;
     let name = linked.value().strip_prefix("@xml/")?;
     if name.is_empty()
@@ -96,6 +108,10 @@ fn inspect_manifest(root: &Path, manifest: &Path) -> Option<AgentFinding> {
     }
     let filename = format!("{name}.xml");
     let config = module.join("src/main/res/xml").join(&filename);
+    let expiration_required = pin_expiration.is_match(&config);
+    if cleartext.is_none() && !expiration_required {
+        return None;
+    }
     let config_source = read_xml_snapshot(root, &config)?;
     let config_document = Document::parse(&config_source).ok()?;
     let config_node = config_document.root_element();
@@ -105,30 +121,40 @@ fn inspect_manifest(root: &Path, manifest: &Path) -> Option<AgentFinding> {
         return None;
     }
     let sdk = sdk_evidence(root, module, manifest, &manifest_source, manifest_node)?;
-    let path = portable(manifest);
-    let mut result = finding(
-        &MANIFEST_CLEARTEXT_IGNORED,
-        &path,
+    let reference = location(
+        manifest,
         &manifest_source,
-        cleartext,
-        "The linked Network Security Config controls cleartext traffic at the declared minimum Android API level and above. Define the policy there and remove the redundant manifest attribute.",
+        linked.range(),
+        "Network Security Config reference",
     );
-    result.related_locations = Some(vec![
-        location(
-            manifest,
+    if let Some(cleartext) = cleartext {
+        let mut result = finding(
+            &MANIFEST_CLEARTEXT_IGNORED,
+            &portable(manifest),
             &manifest_source,
-            linked.range(),
-            "Network Security Config reference",
-        ),
-        location(
-            &config,
-            &config_source,
-            config_node.range(),
-            "Linked Network Security Config",
-        ),
-        sdk,
-    ]);
-    Some(result)
+            cleartext,
+            "The linked Network Security Config controls cleartext traffic at the declared minimum Android API level and above. Define the policy there and remove the redundant manifest attribute.",
+        );
+        result.related_locations = Some(vec![
+            reference.clone(),
+            location(
+                &config,
+                &config_source,
+                config_node.range(),
+                "Linked Network Security Config",
+            ),
+            sdk.clone(),
+        ]);
+        findings.push(result);
+    }
+    if expiration_required {
+        let expired_pins = missing_pin_expiration(&portable(&config), &config_source, config_node);
+        findings.extend(expired_pins.into_iter().map(|mut finding| {
+            finding.related_locations = Some(vec![reference.clone(), sdk.clone()]);
+            finding
+        }));
+    }
+    Some(())
 }
 
 fn sdk_evidence(

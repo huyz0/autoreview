@@ -488,7 +488,11 @@ fn artifact_findings(
                 format!("ASP.NET Web.config checks failed: {error:#}"),
             ),
         }
-        match autoreview_core::analyzers::android_xml::run(root, paths) {
+        match autoreview_core::analyzers::android_xml::run_with_pin_expiration_policy(
+            root,
+            paths,
+            &checks.android_pin_expiration_paths,
+        ) {
             Ok(review) => {
                 findings.extend(review.findings);
                 for issue in review.coverage {

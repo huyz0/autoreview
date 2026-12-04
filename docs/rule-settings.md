@@ -724,6 +724,12 @@ classes. The CSRF check reads the selected configuration's effective literal
 framework options. The CORS check follows direct responses and simple local
 header writes, including later replacements.
 
+Use `artifactChecks.androidPinExpirationPaths` to select Android Network
+Security Config paths where every valid pin set requires a rotation deadline.
+The Android check follows the main manifest's local XML resource on projects
+with a proven minimum API of 24 and no competing resource. Findings point to
+pin sets that omit the expiration declaration. Android stops enforcing pins
+after the declared date.
 
 ### Check Dockerfiles
 
