@@ -1,0 +1,2674 @@
+{
+  "source_checkout": "c04359c9e97c7bdc914c6cb0794b489f41649bff",
+  "cli_sha256": "3ea999f95ec8e1867a9cc25697f6ddb5512000048cfa1e00887d966b5576f7f3",
+  "cli_archive_source": "0de360f4d1dfd4944232a13b7468ef44e3efd4df",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream": {
+    "id": "no-fractional-cpu-limits",
+    "path": "yaml/kubernetes/best-practice/no-fractional-cpu-limits.yaml",
+    "definition_sha256": "26b64416690684a21e6195cbf9b75b3e0355fc2a532d75b18fd57f0d24b32f2a",
+    "fixtures": [
+      {
+        "path": "yaml/kubernetes/best-practice/no-fractional-cpu-limits.test.yaml",
+        "sha256": "d11903a6ce593606833dbafc6338e3718a21b5686592373e1b398abc65a096e1",
+        "target": "pinned/no-fractional-cpu-limits.test.yaml",
+        "positive": [
+          33
+        ],
+        "clean": [
+          37,
+          67,
+          129
+        ]
+      },
+      {
+        "path": "yaml/kubernetes/best-practice/no-fractional-cpu-limits.fixed.test.yaml",
+        "sha256": "995631b014b4ebe5ba65b5b0eb217776f73cb52ccf09d657d4717a0b7d746eda",
+        "target": "pinned/no-fractional-cpu-limits.fixed.test.yaml",
+        "positive": [
+          33
+        ],
+        "clean": [
+          37,
+          67,
+          129
+        ]
+      }
+    ]
+  },
+  "proposed_native": "kubernetes-static-cpu-manager-fractional-request",
+  "control_sha256": {
+    "prod/pod-equal-effective.yaml": "6fa33d74aa4f5dd988ebe358ed1956b4ee9ad6f39b9a587c70b497f7c69fcf1f",
+    "prod/deployment-fraction-over-one.yaml": "b704273af506a30881c152db28df8c5d406582258056f18591298eb6dfb29850",
+    "prod/cronjob-template.yaml": "9f3d2aa21068018e6f9c07a933917379d301d3c1e14a377bd3857d36691046bd",
+    "prod/pod-minimum-millicore.yaml": "c34e37149e48e224dfc5b084ece6a4ae6536d04a2db5762fe0b44e67cc19a102",
+    "prod/pod-complete-init-and-sidecar.yaml": "3641f3f5ab17fe36108d3c64b2bef57c09d8287527a3288e68de708ab9a55857",
+    "prod/pod-named-container.yaml": "19119737155abed6036ac4bbb347bb184717b1a9b08a13b3725e916d5a235246",
+    "prod/pod-cpu-mismatch.yaml": "48a9f5c7a40b8b6b9672b8c36d72acbde30e622ebd696aaaf5ef138fb5323c15",
+    "prod/pod-memory-mismatch.yaml": "f34f19085d7c1ed526ee619a11ecebbad8a44b106de436113fb38f6569524706",
+    "prod/pod-incomplete-sidecar.yaml": "49aa85588350fe91079005da3827ccecf77167c30d89a5a28eae0df2b393282d",
+    "prod/pod-incomplete-init.yaml": "b208f9d5d26c139a96d3e77dbfbb551d413b4a4ba94347a615f7f0844a40ee89",
+    "prod/pod-limit-only.yaml": "9f0abd410143c3e33a1c3e2ee3ef3e5dd2557bb803a1b980321f45c70a89367d",
+    "prod/pod-memory-limit-only.yaml": "d2fe8e7032d49b203f31b368c36c774d69e52924e81ce4c8be1aeb2fde3b22a1",
+    "prod/pod-no-limits.yaml": "434d3ebf379983d8785d37c0cc220b123c3147f0fc7f9d24991e2dce52e939c0",
+    "prod/pod-best-effort.yaml": "e59078cc845cdc74addc645c365abeef5532822d8391764a8c556a006c414990",
+    "prod/pod-service-admission.yaml": "ec2a2fbe4318486ccd888f35d01532f406370ba625360af9ee99eba731485c71",
+    "prod/pod-no-namespace.yaml": "19cfc52631fee44db40be5cdd5e61d61521d12153fa32f4c2e13beef7472d0d2",
+    "prod/pod-excluded-namespace.yaml": "77e4e83b2bf6a8e34a04f7ca05e21f33cf584eb0a82367d262623a14b802b5a3",
+    "prod/pod-unknown-os.yaml": "f2ef36a44be5e23be769eb40f5548f962e3aa416cfccfd9ad924cbf64dea6601",
+    "prod/pod-windows.yaml": "022e42fcbcc60b5bacdbef7c1d8ef5604ddd9d0b8dc8720768944dec351c89a8",
+    "prod/pod-controller-kind-excluded.yaml": "01bb41fa5395e696303bfe6a0d744d17f8802fe71eb0c6b5da2e30f60793262d",
+    "prod/pod-unrelated-api.yaml": "9df45151708d7a29eafaaa4a900179102773381552106c0051c8b02cc680dabd",
+    "prod/pod-cpu-integer-decimal.yaml": "28179d5f26477f6fb7ba5622719afc0131753ff7c7850b8e300c3b840933d4dc",
+    "prod/pod-cpu-integer-scientific.yaml": "d12069c576031ff5b7814190b6d8e5e262bd2456b2c3e4230b9d9a8de38cbb6b",
+    "prod/pod-cpu-integer-whole-two.yaml": "25afd38f26d875bc172c1dc6114a9e6e9b930a9dffb053a186e0eaacbf8bb29c",
+    "prod/pod-invalid-quantity.yaml": "e9d16740fda707e47c5eb5739439b75d99df207275baf7989b043a87b545a1cf",
+    "prod/pod-zero-not-guaranteed.yaml": "c4b506a50199811fe3b537d2afd939ec1766fa85157108f6571383346005f79d",
+    "prod/pod-level-resource-manager.yaml": "337e838477d197c697801f2526c812ab3024c9e8508bda149e05602d2757f31d",
+    "prod/pod-independent-nonroot.yaml": "b13bf385f9a00a035a42f2d6379005d40e12b42fb8aaba5c0ef658970359cd60",
+    "dev/pod-equal-effective.yaml": "6fa33d74aa4f5dd988ebe358ed1956b4ee9ad6f39b9a587c70b497f7c69fcf1f",
+    "dev/deployment-fraction-over-one.yaml": "b704273af506a30881c152db28df8c5d406582258056f18591298eb6dfb29850",
+    "dev/cronjob-template.yaml": "9f3d2aa21068018e6f9c07a933917379d301d3c1e14a377bd3857d36691046bd",
+    "dev/pod-minimum-millicore.yaml": "c34e37149e48e224dfc5b084ece6a4ae6536d04a2db5762fe0b44e67cc19a102",
+    "dev/pod-complete-init-and-sidecar.yaml": "3641f3f5ab17fe36108d3c64b2bef57c09d8287527a3288e68de708ab9a55857",
+    "dev/pod-named-container.yaml": "19119737155abed6036ac4bbb347bb184717b1a9b08a13b3725e916d5a235246",
+    "dev/pod-cpu-mismatch.yaml": "48a9f5c7a40b8b6b9672b8c36d72acbde30e622ebd696aaaf5ef138fb5323c15",
+    "dev/pod-memory-mismatch.yaml": "f34f19085d7c1ed526ee619a11ecebbad8a44b106de436113fb38f6569524706",
+    "dev/pod-incomplete-sidecar.yaml": "49aa85588350fe91079005da3827ccecf77167c30d89a5a28eae0df2b393282d",
+    "dev/pod-incomplete-init.yaml": "b208f9d5d26c139a96d3e77dbfbb551d413b4a4ba94347a615f7f0844a40ee89",
+    "dev/pod-limit-only.yaml": "9f0abd410143c3e33a1c3e2ee3ef3e5dd2557bb803a1b980321f45c70a89367d",
+    "dev/pod-memory-limit-only.yaml": "d2fe8e7032d49b203f31b368c36c774d69e52924e81ce4c8be1aeb2fde3b22a1",
+    "dev/pod-no-limits.yaml": "434d3ebf379983d8785d37c0cc220b123c3147f0fc7f9d24991e2dce52e939c0",
+    "dev/pod-best-effort.yaml": "e59078cc845cdc74addc645c365abeef5532822d8391764a8c556a006c414990",
+    "dev/pod-service-admission.yaml": "ec2a2fbe4318486ccd888f35d01532f406370ba625360af9ee99eba731485c71",
+    "dev/pod-no-namespace.yaml": "19cfc52631fee44db40be5cdd5e61d61521d12153fa32f4c2e13beef7472d0d2",
+    "dev/pod-excluded-namespace.yaml": "77e4e83b2bf6a8e34a04f7ca05e21f33cf584eb0a82367d262623a14b802b5a3",
+    "dev/pod-unknown-os.yaml": "f2ef36a44be5e23be769eb40f5548f962e3aa416cfccfd9ad924cbf64dea6601",
+    "dev/pod-windows.yaml": "022e42fcbcc60b5bacdbef7c1d8ef5604ddd9d0b8dc8720768944dec351c89a8",
+    "dev/pod-controller-kind-excluded.yaml": "01bb41fa5395e696303bfe6a0d744d17f8802fe71eb0c6b5da2e30f60793262d",
+    "dev/pod-unrelated-api.yaml": "9df45151708d7a29eafaaa4a900179102773381552106c0051c8b02cc680dabd",
+    "dev/pod-cpu-integer-decimal.yaml": "28179d5f26477f6fb7ba5622719afc0131753ff7c7850b8e300c3b840933d4dc",
+    "dev/pod-cpu-integer-scientific.yaml": "d12069c576031ff5b7814190b6d8e5e262bd2456b2c3e4230b9d9a8de38cbb6b",
+    "dev/pod-cpu-integer-whole-two.yaml": "25afd38f26d875bc172c1dc6114a9e6e9b930a9dffb053a186e0eaacbf8bb29c",
+    "dev/pod-invalid-quantity.yaml": "e9d16740fda707e47c5eb5739439b75d99df207275baf7989b043a87b545a1cf",
+    "dev/pod-zero-not-guaranteed.yaml": "c4b506a50199811fe3b537d2afd939ec1766fa85157108f6571383346005f79d",
+    "dev/pod-level-resource-manager.yaml": "337e838477d197c697801f2526c812ab3024c9e8508bda149e05602d2757f31d",
+    "dev/pod-independent-nonroot.yaml": "b13bf385f9a00a035a42f2d6379005d40e12b42fb8aaba5c0ef658970359cd60"
+  },
+  "proposed_cpu_spans": {
+    "prod/pod-equal-effective.yaml": [
+      17
+    ],
+    "prod/deployment-fraction-over-one.yaml": [
+      25
+    ],
+    "prod/cronjob-template.yaml": [
+      23
+    ],
+    "prod/pod-minimum-millicore.yaml": [
+      17
+    ],
+    "prod/pod-complete-init-and-sidecar.yaml": [
+      37
+    ]
+  },
+  "proposed_limit_evidence": {
+    "prod/pod-equal-effective.yaml": [
+      14
+    ],
+    "prod/deployment-fraction-over-one.yaml": [
+      22
+    ],
+    "prod/cronjob-template.yaml": [
+      20
+    ],
+    "prod/pod-minimum-millicore.yaml": [
+      14
+    ],
+    "prod/pod-complete-init-and-sidecar.yaml": [
+      34
+    ]
+  },
+  "cases": [
+    {
+      "label": "all static rules, policies disabled",
+      "selector": null,
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "eefa11af3398ebd17a2dbf56bee0a78319dcd738",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact nonroot comparator selected",
+      "selector": "kubernetes-run-as-non-root-policy",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "ca7dead208b6c914aa906deecae65b69f5f9d7b2",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {
+        "prod/pod-independent-nonroot.yaml": [
+          13
+        ]
+      },
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact nonroot comparator excluded",
+      "selector": "kubernetes-run-as-non-root-policy",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "0f16767acded1a81edeace4668e5c5130085f653",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact nonroot comparator disabled",
+      "selector": "kubernetes-run-as-non-root-policy",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "2811f47453abdd3187f671e3b42788c457eccf76",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact selected static CPU policy",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "65977c92f21ad736d13e7c4c450950e1fd7a7512",
+      "coverage_skips": [],
+      "exact_cpu": {
+        "prod/cronjob-template.yaml": [
+          23
+        ],
+        "prod/deployment-fraction-over-one.yaml": [
+          25
+        ],
+        "prod/pod-complete-init-and-sidecar.yaml": [
+          37
+        ],
+        "prod/pod-equal-effective.yaml": [
+          17
+        ],
+        "prod/pod-minimum-millicore.yaml": [
+          17
+        ]
+      },
+      "limit_evidence": {
+        "prod/cronjob-template.yaml": [
+          1,
+          2,
+          6,
+          8,
+          9,
+          10,
+          11,
+          15,
+          16,
+          18,
+          19,
+          20,
+          22
+        ],
+        "prod/deployment-fraction-over-one.yaml": [
+          1,
+          2,
+          6,
+          10,
+          14,
+          17,
+          18,
+          20,
+          21,
+          22,
+          24
+        ],
+        "prod/pod-complete-init-and-sidecar.yaml": [
+          1,
+          2,
+          6,
+          29,
+          30,
+          32,
+          33,
+          34,
+          36
+        ],
+        "prod/pod-equal-effective.yaml": [
+          1,
+          2,
+          6,
+          9,
+          10,
+          12,
+          13,
+          14,
+          16
+        ],
+        "prod/pod-minimum-millicore.yaml": [
+          1,
+          2,
+          6,
+          9,
+          10,
+          12,
+          13,
+          14,
+          16
+        ]
+      },
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact selected static CPU policy and independent comparator",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "95403484f4ab0c786f1f42ad3b464147441b3904",
+      "coverage_skips": [],
+      "exact_cpu": {
+        "prod/cronjob-template.yaml": [
+          23
+        ],
+        "prod/deployment-fraction-over-one.yaml": [
+          25
+        ],
+        "prod/pod-complete-init-and-sidecar.yaml": [
+          37
+        ],
+        "prod/pod-equal-effective.yaml": [
+          17
+        ],
+        "prod/pod-minimum-millicore.yaml": [
+          17
+        ]
+      },
+      "limit_evidence": {
+        "prod/cronjob-template.yaml": [
+          1,
+          2,
+          6,
+          8,
+          9,
+          10,
+          11,
+          15,
+          16,
+          18,
+          19,
+          20,
+          22
+        ],
+        "prod/deployment-fraction-over-one.yaml": [
+          1,
+          2,
+          6,
+          10,
+          14,
+          17,
+          18,
+          20,
+          21,
+          22,
+          24
+        ],
+        "prod/pod-complete-init-and-sidecar.yaml": [
+          1,
+          2,
+          6,
+          29,
+          30,
+          32,
+          33,
+          34,
+          36
+        ],
+        "prod/pod-equal-effective.yaml": [
+          1,
+          2,
+          6,
+          9,
+          10,
+          12,
+          13,
+          14,
+          16
+        ],
+        "prod/pod-minimum-millicore.yaml": [
+          1,
+          2,
+          6,
+          9,
+          10,
+          12,
+          13,
+          14,
+          16
+        ]
+      },
+      "exact_comparator": {
+        "prod/pod-independent-nonroot.yaml": [
+          13
+        ]
+      },
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact static CPU policy disabled",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "210a6b2acbfbf8977b748632b3f7a34f91eba66d",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact static CPU owner path excluded",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "bfb015bba6f1c4b87b2b01fcc67b57bae63f5b96",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact static CPU namespace excluded",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "82f30b38f46eae5ec4244952a5f74fdf127ee99d",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact static CPU workload kind excluded",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "832a80abc2a9da7d691afc1f7391499204a3e8cf",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact static CPU container excluded",
+      "selector": "kubernetes-static-cpu-manager-fractional-request",
+      "base": "662258f7770e867ab1cbaeb05e38a758f0e17bbc",
+      "head": "7a9561ba3811e9340d188155b31c720eace38d3c",
+      "coverage_skips": [],
+      "exact_cpu": {},
+      "limit_evidence": {},
+      "exact_comparator": {},
+      "other_findings": {
+        "duplicate-code-block-cross-file": {
+          "dev/deployment-fraction-over-one.yaml": [
+            17
+          ],
+          "dev/pod-best-effort.yaml": [
+            6
+          ],
+          "dev/pod-complete-init-and-sidecar.yaml": [
+            29
+          ],
+          "dev/pod-controller-kind-excluded.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-cpu-integer-decimal.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-scientific.yaml": [
+            5
+          ],
+          "dev/pod-cpu-integer-whole-two.yaml": [
+            5
+          ],
+          "dev/pod-cpu-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-equal-effective.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-excluded-namespace.yaml": [
+            6,
+            14
+          ],
+          "dev/pod-incomplete-init.yaml": [
+            5,
+            12,
+            17
+          ],
+          "dev/pod-incomplete-sidecar.yaml": [
+            5,
+            12,
+            20
+          ],
+          "dev/pod-independent-nonroot.yaml": [
+            5,
+            14
+          ],
+          "dev/pod-invalid-quantity.yaml": [
+            5
+          ],
+          "dev/pod-level-resource-manager.yaml": [
+            16,
+            21
+          ],
+          "dev/pod-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-limit-only.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-memory-mismatch.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-minimum-millicore.yaml": [
+            5
+          ],
+          "dev/pod-named-container.yaml": [
+            5,
+            12,
+            19
+          ],
+          "dev/pod-no-limits.yaml": [
+            5
+          ],
+          "dev/pod-no-namespace.yaml": [
+            5,
+            13
+          ],
+          "dev/pod-service-admission.yaml": [
+            5,
+            12
+          ],
+          "dev/pod-unknown-os.yaml": [
+            7,
+            12
+          ],
+          "dev/pod-unrelated-api.yaml": [
+            14,
+            22
+          ],
+          "dev/pod-windows.yaml": [
+            12
+          ],
+          "dev/pod-zero-not-guaranteed.yaml": [
+            5
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            1,
+            34
+          ],
+          "prod/cronjob-template.yaml": [
+            1
+          ],
+          "prod/deployment-fraction-over-one.yaml": [
+            1
+          ],
+          "prod/pod-best-effort.yaml": [
+            1
+          ],
+          "prod/pod-complete-init-and-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-controller-kind-excluded.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-decimal.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-scientific.yaml": [
+            1
+          ],
+          "prod/pod-cpu-integer-whole-two.yaml": [
+            1
+          ],
+          "prod/pod-cpu-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-equal-effective.yaml": [
+            1
+          ],
+          "prod/pod-excluded-namespace.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-init.yaml": [
+            1
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            1
+          ],
+          "prod/pod-independent-nonroot.yaml": [
+            1
+          ],
+          "prod/pod-invalid-quantity.yaml": [
+            1
+          ],
+          "prod/pod-level-resource-manager.yaml": [
+            1
+          ],
+          "prod/pod-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-limit-only.yaml": [
+            1
+          ],
+          "prod/pod-memory-mismatch.yaml": [
+            1
+          ],
+          "prod/pod-minimum-millicore.yaml": [
+            1
+          ],
+          "prod/pod-named-container.yaml": [
+            1
+          ],
+          "prod/pod-no-limits.yaml": [
+            1
+          ],
+          "prod/pod-no-namespace.yaml": [
+            1
+          ],
+          "prod/pod-service-admission.yaml": [
+            1
+          ],
+          "prod/pod-unknown-os.yaml": [
+            1
+          ],
+          "prod/pod-unrelated-api.yaml": [
+            1
+          ],
+          "prod/pod-windows.yaml": [
+            1
+          ],
+          "prod/pod-zero-not-guaranteed.yaml": [
+            1
+          ]
+        },
+        "duplicate-code-block": {
+          "dev/pod-incomplete-sidecar.yaml": [
+            20
+          ],
+          "pinned/no-fractional-cpu-limits.fixed.test.yaml": [
+            124
+          ],
+          "pinned/no-fractional-cpu-limits.test.yaml": [
+            124
+          ],
+          "prod/pod-incomplete-sidecar.yaml": [
+            20
+          ]
+        }
+      }
+    }
+  ]
+}
