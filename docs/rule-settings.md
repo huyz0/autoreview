@@ -1052,6 +1052,22 @@ keep the Terraform source identical and turn the policy off in the after
 commit to exercise activation independently of the detector. The same suite
 can test a compliant configuration with the policy still enabled.
 
+To check AWS Auto Scaling group tags, select Terraform paths and the exact,
+case-sensitive tag keys that those groups must declare.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsAutoScalingRequiredTags:
+      - paths: ["infra/prod/aws/**/*.tf", "infra/prod/aws/**/*.tf.json"]
+        requiredKeys: ["Owner", "CostCenter"]
+```
+
+Matching scopes combine their required keys. The check reads static `tag`
+blocks and literal lists in legacy `tags` configurations. Dynamic blocks and
+computed tag lists leave missing keys unresolved. The setting covers tags
+declared on the group. Propagation to new instances is a separate setting.
+
 For Azure Defender pricing, a repository can select Terraform paths and
 individual plan names. Omitting `resourceTypes` applies the policy to every
 Defender plan declared in the selected files. An omitted AzureRM

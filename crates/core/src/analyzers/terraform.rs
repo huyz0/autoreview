@@ -1,4 +1,5 @@
 mod app_service_policy;
+mod aws_auto_scaling_tags;
 mod aws_configuration;
 mod aws_bucket_owner;
 mod aws_credentials;
@@ -82,6 +83,7 @@ pub(super) use aws_encryption::{
     KINESIS_UNENCRYPTED_STREAM, SNS_TOPIC_ENCRYPTION_OMITTED, SQS_QUEUE_ENCRYPTION_DISABLED,
     WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
+pub(super) use aws_auto_scaling_tags::RULE as AWS_AUTO_SCALING_REQUIRED_TAGS;
 pub(super) use aws_github_oidc::RULE as AWS_GITHUB_OIDC_UNRESTRICTED_SUBJECT;
 pub(super) use aws_iam::{
     AWS_ECR_WILDCARD_PRINCIPAL, AWS_GLACIER_WILDCARD_PRINCIPAL, AWS_IAM_PASSROLE_WILDCARD_RESOURCE,

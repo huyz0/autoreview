@@ -1,0 +1,27 @@
+{
+  "cli_commit": "734771a886cc141dc84ccac5d4f0ee25d8a58fad",
+  "cli_sha256": "20d66ef59d95c131200976986149938207db5389d39d69b4114673f6fde78552",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "definition_sha256": "dfe143f4314e1e8a56caa1ab430be386aecebb935bb6ec173297d3a184af47f8",
+  "pinned_markers": [
+    52
+  ],
+  "source_sha256": {
+    "pins/autoscaling.tf": "348d686ebf9947e39c102031b9f0e0f6c2e2630d125e56e89d3d36bef0c25fb7",
+    "prod/groups.tf": "3f54a3254d11781f835412c588e95a641c84f064097c0c034391ba5144c536f0",
+    "prod/groups.tf.json": "3eb719e632f2d883bc5b6aba597521ea630daa92732150029b66b371e85da307",
+    "examples/groups.tf": "6e2ac6a74e78cf06b0e55afa8699929cc74af5ee109b40a6817fab1b10d2d4ee"
+  },
+  "runs": {
+    "policy_off": {
+      "base": "a69ed7e461d0376934c43bab84787fd1e010b815",
+      "head": "d94c4c359f2d6ae3899c9eedf1619ab3ff9cd38a",
+      "exact_findings": {},
+      "observed_ids": [
+        "duplicate-code-block",
+        "duplicate-code-block-cross-file"
+      ],
+      "analysis_coverage": []
+    }
+  }
+}
