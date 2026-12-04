@@ -8,6 +8,7 @@ pub mod aspnet_web_config;
 pub mod ast_grep;
 pub mod aws_json;
 pub mod bash;
+pub mod bicep;
 pub mod bidi_check;
 pub mod call_order_rules;
 pub mod cargo_audit;

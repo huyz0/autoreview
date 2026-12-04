@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,11 @@ CLI_SHA = "cf3124b819b18c6a6981ddb037c2bb7f3ba26d45e8191049fd509d80a0bed9f0"
 ID = "secure-parameter-for-secrets"
 PROPOSED = "bicep-secure-parameter-for-secrets"
 CALIBRATION = "c-string-literal-address-comparison"
+EXPECTED = {
+    "controls/direct.bicep": [2, 5, 8],
+    "controls/local-types.bicep": [14],
+    "pinned/secure-parameter-for-secrets.bicep": [9, 12],
+}
 UPSTREAM_DIR = "generic/bicep/security"
 AST_GREP = Path("/workspace/audit-runtime/test-tools/node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep")
 GENERIC_IDS = {
@@ -68,7 +74,7 @@ def parser_probe(ast_grep):
     return {"ast_grep": version, "exit": parsed.returncode, "diagnostic": diagnostic.splitlines()[0]}
 
 
-def replay(cli, repo, temp, base, head, selector):
+def replay(cli, repo, temp, base, head, selector, expected):
     report_path = temp / "report.json"
     report_path.unlink(missing_ok=True)
     env = dict(os.environ, XDG_CACHE_HOME=str(temp / "cache"))
@@ -87,11 +93,12 @@ def replay(cli, repo, temp, base, head, selector):
         rule = finding["source"]["ruleId"]
         loc = finding["location"]
         findings.setdefault(rule, {}).setdefault(loc["path"], []).append(loc["range"]["startLine"])
-        assert not loc["path"].endswith(".bicep") or rule in GENERIC_IDS, (rule, loc)
-    assert ID not in findings and PROPOSED not in findings, findings
+        assert not loc["path"].endswith(".bicep") or rule in GENERIC_IDS | {PROPOSED}, (rule, loc)
+    assert ID not in findings and findings.get(PROPOSED, {}) == expected, findings
     assert findings.get(CALIBRATION) == {"controls/calibration.c": [2]}, findings
     return {"selector": selector, "base": base, "head": head, "status": result.returncode,
-            "findings": findings, "bicep_semantic_findings": {}, "coverage_skips": []}
+            "findings": findings, "bicep_semantic_findings": findings.get(PROPOSED, {}),
+            "coverage_skips": []}
 
 
 def main():
@@ -100,13 +107,18 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--ast-grep", type=Path, default=AST_GREP)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--candidate-commit")
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto",
                       GIT_CONFIG_VALUE_1="0")
     cli = args.cli.resolve(strict=True)
-    cli_sha = digest(cli.read_bytes())
-    assert cli_sha == CLI_SHA
+    with cli.open("rb") as binary:
+        cli_sha = hashlib.file_digest(binary, "sha256").hexdigest()
+    assert cli_sha == (args.candidate_sha or CLI_SHA)
+    if args.candidate_sha:
+        assert re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit or "")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
     if args.ast_grep.is_file():
         os.environ["PATH"] = str(args.ast_grep.parent.resolve()) + os.pathsep + os.environ["PATH"]
@@ -119,10 +131,12 @@ def main():
         base = commit(repo, "Initial empty fixture")
         pin = stage(repo, args.upstream)
         head = commit(repo, "Add Bicep controls and C calibration")
-        runs = [replay(cli, repo, temp, base, head, selector)
+        expected = EXPECTED if args.candidate_sha else {}
+        runs = [replay(cli, repo, temp, base, head, selector, expected)
                 for selector in (None, ",".join((ID, PROPOSED, CALIBRATION)))]
     receipt = {"semgrep_pin": PIN, "pin": pin, "archived_cli_commit": ARCHIVED_CHECKPOINT,
-               "archived_cli_sha256": cli_sha, "external_tools_in_path": availability,
+               "cli_sha256": cli_sha, "candidate_commit": args.candidate_commit,
+               "external_tools_in_path": availability,
                "ast_grep_probe": parser_probe(args.ast_grep), "static": runs}
     args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
     print(json.dumps(receipt, indent=2))

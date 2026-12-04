@@ -71,6 +71,12 @@ pub(super) fn collect(
             input.source_root,
             changed_files,
         ));
+        let bicep = autoreview_core::analyzers::bicep::run(input.source_root, changed_files);
+        findings.extend(bicep.findings);
+        for issue in bicep.coverage {
+            record_warning(&mut warnings, issue.detail.clone());
+            coverage.push(issue);
+        }
     }
     match input.semgrep {
         Some(Ok(config)) => match config.scan(input.source_root, changed_files) {

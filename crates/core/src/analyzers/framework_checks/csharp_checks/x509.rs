@@ -4,8 +4,8 @@ use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
 use super::{
-    binding_initializer, binding_type, descendants, enclosing_method, identifier, local_receiver,
-    location, member_owner, names::Names, strip_parens, text, Rule,
+    binding_initializer, binding_type, children, descendants, enclosing_method, identifier,
+    local_receiver, location, member_owner, names::Names, strip_parens, text, Rule,
 };
 
 const NAMESPACE: &str = "System.Security.Cryptography.X509Certificates";
@@ -74,11 +74,14 @@ fn certificate_type<'tree>(
     source: &str,
     names: &Names,
 ) -> Option<Node<'tree>> {
-    if receiver.kind() == "object_creation_expression" {
-        return names.new_type(receiver, source, CERTIFICATE);
-    }
-    if receiver.kind() != "identifier" {
-        return None;
+    match receiver.kind() {
+        "object_creation_expression" => return names.new_type(receiver, source, CERTIFICATE),
+        "cast_expression" => {
+            return explicit_type(receiver.child_by_field_name("type")?, names, source)
+        }
+        "element_access_expression" => return indexed_certificate_type(receiver, source, names),
+        "identifier" => {}
+        _ => return None,
     }
     if let Some(binding) = local_receiver(receiver, source) {
         let ty = binding_type(binding)?;
@@ -103,6 +106,45 @@ fn certificate_type<'tree>(
             .then_some(statement)
         })
         .and_then(|statement| explicit_type(statement.child_by_field_name("type")?, names, source))
+}
+
+fn indexed_certificate_type<'tree>(
+    receiver: Node<'tree>,
+    source: &str,
+    names: &Names,
+) -> Option<Node<'tree>> {
+    let owner = strip_parens(receiver.child_by_field_name("expression")?);
+    let ty = binding_type(local_receiver(owner, source)?)?;
+    let arguments = receiver.child_by_field_name("subscript")?;
+    let mut arguments = children(arguments).filter(|node| !node.is_extra());
+    let argument = arguments.next()?;
+    if arguments.next().is_some() || argument.child_by_field_name("name").is_some() {
+        return None;
+    }
+    let index = strip_parens(children(argument).find(|node| !node.is_extra())?);
+    let scalar_index = match index.kind() {
+        "integer_literal" => true,
+        "identifier" => local_receiver(index, source)
+            .and_then(binding_type)
+            .is_some_and(|ty| ty.kind() == "predefined_type" && text(ty, source) == "int"),
+        _ => false,
+    };
+    if !scalar_index {
+        return None;
+    }
+    if ty.kind() == "array_type" {
+        let rank = ty.child_by_field_name("rank")?;
+        if rank
+            .children(&mut rank.walk())
+            .any(|part| part.kind() == ",")
+        {
+            return None;
+        }
+        return explicit_type(ty.child_by_field_name("type")?, names, source);
+    }
+    names
+        .resolves(ty, source, &["X509Certificate2Collection"], false)
+        .then_some(ty)
 }
 
 fn explicit_type<'tree>(ty: Node<'tree>, names: &Names, source: &str) -> Option<Node<'tree>> {

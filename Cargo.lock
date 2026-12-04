@@ -320,6 +320,7 @@ dependencies = [
  "toml_edit",
  "tree-sitter",
  "tree-sitter-bash",
+ "tree-sitter-bicep",
  "tree-sitter-dockerfile-updated",
  "tree-sitter-hcl",
  "tree-sitter-html",
@@ -1812,6 +1813,16 @@ name = "tree-sitter-bash"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e5ec769279cc91b561d3df0d8a5deb26b0ad40d183127f409494d6d8fc53062"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-bicep"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c02553520c500f552f1dee90d02a29717c82d5b395204b3995d356c6d15931f9"
 dependencies = [
  "cc",
  "tree-sitter-language",

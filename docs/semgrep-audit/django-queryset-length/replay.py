@@ -196,10 +196,14 @@ def main():
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate-sha")
+    parser.add_argument("--candidate-commit")
     args = parser.parse_args()
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    assert checksum == ARCHIVE_SHA256, checksum
+    assert checksum == (args.candidate_sha or ARCHIVE_SHA256), checksum
+    if args.candidate_sha:
+        assert re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit or "")
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -216,8 +220,19 @@ def main():
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "fixture_base": FIXTURE_BASE,
                "semgrep_pin": PIN, "upstream": upstream, "source_sha256": hashes,
                "exact_findings": hits, "analysis_coverage": coverage}
-    if args.expected:
-        expected = json.loads(args.expected.read_bytes())
+    if args.expected or args.candidate_sha:
+        expected_path = args.expected or Path(__file__).with_name("baseline.json")
+        expected = json.loads(expected_path.read_bytes())
+        if args.candidate_sha:
+            receipt["candidate_commit"] = args.candidate_commit
+            expected["candidate_commit"] = args.candidate_commit
+            expected["archive_sha256"] = checksum
+            expected["exact_findings"] = sorted(expected["exact_findings"] + [
+                [NATIVE, "controls/querysets.py", line, [["controls/querysets.py", 4]]]
+                for line in (17, 20, 24, 27)
+            ] + [
+                [NATIVE, "reports/queries.py", 7, [["reports/models.py", 3]]],
+            ])
         assert receipt == expected, {"expected": expected, "actual": receipt}
     print(json.dumps(receipt, indent=2))
 

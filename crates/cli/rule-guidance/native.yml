@@ -2514,3 +2514,6 @@ terraform-azure-flexible-database-settings: >-
   Apply the configured transport, logging, throttling, or TLS floor policy
   to the declared Flexible Server parameter. Use values supported by the
   server version and verify downstream log routing and client compatibility.
+bicep-secure-parameter-for-secrets: >-
+  Use the secure decorator on this sensitive string or object parameter, or
+  declare it with a secure type. Keep sensitive values out of parameter defaults.

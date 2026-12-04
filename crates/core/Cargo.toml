@@ -23,6 +23,7 @@ tempfile = "3"
 rusqlite = { version = "0.41", features = ["bundled"] }
 tree-sitter.workspace = true
 tree-sitter-bash = "0.25.1"
+tree-sitter-bicep = "=1.1.0"
 tree-sitter-dockerfile-updated = "0.2.0"
 tree-sitter-hcl = "1.1.0"
 tree-sitter-html = "0.23.2"
