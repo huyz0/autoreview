@@ -1,3 +1,5 @@
+mod response;
+
 use std::collections::HashSet;
 
 use autoreview_schema::AgentFinding;
@@ -5,7 +7,9 @@ use tree_sitter::Node;
 
 use super::super::{children, descendants, location, text, Rule};
 use super::http::request_parameter;
-use super::package::{local_names, package_alias, File};
+use super::package::{local_names, package_alias, package_declares, File};
+
+pub(in crate::analyzers::framework_checks) use response::RULE as HTML_RESPONSE_RULE;
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "go-request-data-as-trusted-template-type",
@@ -17,13 +21,13 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
 };
 
 pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
-    let Some(template) = package_alias(file, "html/template", "template") else {
-        return Vec::new();
-    };
+    let template = package_alias(file, "html/template", "template");
     let Some(http) = package_alias(file, "net/http", "http") else {
         return Vec::new();
     };
     let fmt = package_alias(file, "fmt", "fmt");
+    let io = package_alias(file, "io", "io");
+    let package_byte = package_declares(file, "byte");
     let source = &file.source;
     let mut findings = Vec::new();
     for function in file.functions() {
@@ -44,7 +48,7 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
                 })
                 .map(|name| text(name, source)),
         );
-        if locals.contains(template) || locals.contains(http) {
+        if locals.contains(http) {
             continue;
         }
         let Some(params) = function.child_by_field_name("parameters") else {
@@ -67,12 +71,25 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         if requests.is_empty() {
             continue;
         }
-        let input = Input {
+        let fmt = fmt.filter(|alias| !locals.contains(alias));
+        let mut input = Input {
             source,
-            fmt: fmt.filter(|alias| !locals.contains(alias)),
+            fmt,
+            raw_html: true,
             requests,
             addressed,
         };
+        let packages = response::Packages {
+            io: io.filter(|alias| !locals.contains(alias)),
+            byte_unshadowed: !package_byte && !locals.contains("byte"),
+        };
+        findings.extend(response::finding(
+            &input, &file.path, params, body, http, packages,
+        ));
+        let Some(template) = template.filter(|alias| !locals.contains(alias)) else {
+            continue;
+        };
+        input.raw_html = false;
         for call in descendants(body).filter(|node| node.kind() == "call_expression") {
             if std::iter::successors(call.parent(), |parent| parent.parent())
                 .take_while(|parent| *parent != body)
@@ -143,6 +160,7 @@ fn selector<'tree, 'source>(
 struct Input<'source> {
     source: &'source str,
     fmt: Option<&'source str>,
+    raw_html: bool,
     requests: HashSet<&'source str>,
     addressed: HashSet<&'source str>,
 }
@@ -176,9 +194,12 @@ impl Input<'_> {
                 {
                     return None;
                 }
-                children(node.child_by_field_name("arguments")?)
-                    .filter(|arg| !arg.is_extra())
-                    .find_map(|argument| self.origin(argument, depth + 1))
+                let mut args =
+                    children(node.child_by_field_name("arguments")?).filter(|arg| !arg.is_extra());
+                if self.raw_html && method == "Sprintf" {
+                    return response::format_origin(self, args.next()?, args, depth + 1);
+                }
+                args.find_map(|argument| self.origin(argument, depth + 1))
             }
             "index_expression" => {
                 let slice = node.child_by_field_name("operand")?;
