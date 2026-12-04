@@ -34,3 +34,9 @@ It expects `controls/lifetime.c:55` with release evidence at line 53 when the
 other operand is a literal. The opaque sibling call and unevaluated `sizeof`
 controls stay quiet. The proof stops when another argument might have side
 effects, so argument ordering remains irrelevant to the reported case.
+
+Use `--candidate-allocation-guard` for the early-return extension. It covers
+a same-pointer null condition followed by a return, with no alternative
+branch. That check keeps the allocation proof on the continued path.
+Conditional reassignment and conditional release still need their own
+lifetime analysis.

@@ -36,7 +36,7 @@ def commit(path, title):
     return git(path, "rev-parse", "HEAD").decode().strip()
 
 
-def stage(root, upstream, candidate_mode, multiple_arguments):
+def stage(root, upstream, candidate_mode, multiple_arguments, allocation_guard):
     (root / "pinned").mkdir()
     (root / "controls").mkdir()
     pins, controls, expected_raw, expected_control = {}, {}, set(), {}
@@ -72,7 +72,8 @@ def stage(root, upstream, candidate_mode, multiple_arguments):
         for marker in markers:
             if (marker["kind"] == "native"
                 or candidate_mode and marker["label"] == "separated-releases"
-                or multiple_arguments and marker["label"] == "nonfirst-argument"):
+                or multiple_arguments and marker["label"] == "nonfirst-argument"
+                or allocation_guard and marker["label"] in ("guarded-allocation", "null-guard-release")):
                 expected_control[(marker["native_id"], path, marker["line"])] = (path, origins[marker["label"]])
         controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "markers": markers, "origins": origins}
     return pins, controls, expected_raw, expected_control
@@ -120,8 +121,9 @@ def main():
     parser.add_argument("--candidate-sha")
     parser.add_argument("--candidate-commit")
     parser.add_argument("--candidate-multiple-arguments", action="store_true")
+    parser.add_argument("--candidate-allocation-guard", action="store_true")
     args = parser.parse_args()
-    if (args.candidate_commit or args.candidate_multiple_arguments) and not args.candidate_sha:
+    if (args.candidate_commit or args.candidate_multiple_arguments or args.candidate_allocation_guard) and not args.candidate_sha:
         parser.error("candidate replay requires --candidate-sha")
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
@@ -138,6 +140,7 @@ def main():
         base = commit(root, "Initial empty fixture")
         pins, controls, raw, contextual = stage(
             root, args.upstream, bool(args.candidate_sha), args.candidate_multiple_arguments,
+            args.candidate_allocation_guard,
         )
         head = commit(root, "Stage C memory lifetime fixtures")
         cases = [

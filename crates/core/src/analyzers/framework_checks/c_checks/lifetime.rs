@@ -59,9 +59,16 @@ pub(super) fn inspect(
                 continue;
             }
             let mut preceding = statements[..index].iter().rev().copied();
-            let Some(assignment) = next_lifetime_statement(&mut preceding, source, macros) else {
+            let Some(mut assignment) = next_lifetime_statement(&mut preceding, source, macros)
+            else {
                 continue;
             };
+            if allocation_failure_return(assignment, name, source, shadows) {
+                let Some(prior) = next_lifetime_statement(&mut preceding, source, macros) else {
+                    continue;
+                };
+                assignment = prior;
+            }
             if !owns_allocation(assignment, preceding.next(), name, source, shadows) {
                 continue;
             }
@@ -86,6 +93,55 @@ pub(super) fn inspect(
             }
         }
     }
+}
+
+fn allocation_failure_return(
+    statement: Node<'_>,
+    name: &str,
+    source: &str,
+    shadows: &HashSet<&str>,
+) -> bool {
+    let proof = || {
+        if statement.kind() != "if_statement"
+            || statement.child_by_field_name("alternative").is_some()
+        {
+            return None;
+        }
+        let condition = unparenthesized(statement.child_by_field_name("condition")?)?;
+        let operator = condition.child_by_field_name("operator")?.kind();
+        let pointer = |operand| {
+            unparenthesized(operand)
+                .is_some_and(|value| value.kind() == "identifier" && text(value, source) == name)
+        };
+        let null = |operand| {
+            unparenthesized(operand).is_some_and(|value| {
+                (value.kind() == "number_literal" && text(value, source) == "0")
+                    || (value.kind() == "null"
+                        && text(value, source) == "NULL"
+                        && !shadows.contains("NULL"))
+            })
+        };
+        let failure = match (condition.kind(), operator) {
+            ("unary_expression", "!") => pointer(condition.child_by_field_name("argument")?),
+            ("binary_expression", "==") => {
+                let left = condition.child_by_field_name("left")?;
+                let right = condition.child_by_field_name("right")?;
+                (pointer(left) && null(right)) || (null(left) && pointer(right))
+            }
+            _ => false,
+        };
+        if !failure {
+            return None;
+        }
+        let consequence = statement.child_by_field_name("consequence")?;
+        let exit = if consequence.kind() == "compound_statement" {
+            sole_part(consequence)?
+        } else {
+            consequence
+        };
+        (exit.kind() == "return_statement").then_some(())
+    };
+    proof().is_some()
 }
 
 fn next_lifetime_statement<'tree>(

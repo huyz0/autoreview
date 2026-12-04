@@ -138,3 +138,22 @@ int unevaluated_argument(void) {
     // audit: nonapplicable c-local-pointer-use-after-free unevaluated-multiple-arguments
     return consume_two(sizeof(*record), 0);
 }
+
+void release_after_allocation_check(void) {
+    int *record = malloc(sizeof(*record));
+    if (!record)
+        return;
+    free(record); /* audit: origin null-guard-release */
+    // audit: gap c-local-pointer-double-free null-guard-release
+    free(record);
+}
+
+int allocation_replaced_on_failure(void) {
+    int *record = malloc(sizeof(*record));
+    if (record == NULL) {
+        record = calloc(1, sizeof(*record));
+    }
+    free(record);
+    // audit: unresolved c-local-pointer-use-after-free conditional-replacement
+    return *record;
+}
