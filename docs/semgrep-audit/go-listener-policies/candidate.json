@@ -1,0 +1,171 @@
+{
+  "cli_sha256": "99b12b92613fe67f0c4894c766bd5528f42f7edbe10f4cb3fe0a6148dcae5ce1",
+  "controls_sha256": "0cfe500d5b27d2fa6483fbb201c254c25617a2f93f801c5794e89a30b9306180",
+  "fixtures": [
+    {
+      "definition": "go/lang/security/audit/net/bind_all.yaml",
+      "definition_sha256": "da11467b6bb3a8886c4b42f6f14c2d636d328f0ef9eea8fdc7f486088d3f2e53",
+      "markers": {
+        "ok": [
+          28
+        ],
+        "ruleid": [
+          10,
+          19
+        ]
+      },
+      "native": "go-listener-wildcard-bind",
+      "path": "pinned/bind_all.go",
+      "source_sha256": "7f9d8016b9eb0404053b3cd4a761cbf6cf9eef241e5271d6f6f102abc60b4b77",
+      "upstream_rule": "avoid-bind-to-all-interfaces"
+    },
+    {
+      "definition": "go/lang/security/audit/net/use-tls.yaml",
+      "definition_sha256": "b808cb196205d28f146cb6892fb2b287534097b89bf7d58a55ed3004f4dee14f",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          16
+        ]
+      },
+      "native": "go-http-listener-requires-tls",
+      "path": "pinned/use-tls.go",
+      "source_sha256": "e81bc32011e0ad023abaeee6b209f28ff6f926a69427fb07120aa4c258b2f85d",
+      "upstream_rule": "use-tls"
+    },
+    {
+      "definition": "go/lang/security/audit/net/use-tls.yaml",
+      "definition_sha256": "b808cb196205d28f146cb6892fb2b287534097b89bf7d58a55ed3004f4dee14f",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          16
+        ]
+      },
+      "native": "go-http-listener-requires-tls",
+      "path": "pinned/use-tls.fixed.go",
+      "source_sha256": "d615bd4cb4ceb080a9be24f969c4e07f7fb8e165304dd297a87dd1f88db5a864",
+      "upstream_rule": "use-tls"
+    },
+    {
+      "definition": "go/grpc/security/grpc-server-insecure-connection.yaml",
+      "definition_sha256": "03eabccf9ea55d2387a07cb152c0da02fbd9e89edb286f1ca99c5dec9c504519",
+      "markers": {
+        "ok": [
+          27,
+          46,
+          57,
+          69,
+          86
+        ],
+        "ruleid": [
+          17
+        ]
+      },
+      "native": "go-grpc-listener-requires-tls",
+      "path": "pinned/grpc-server-insecure-connection.go",
+      "source_sha256": "131d4f4ea97d42509791b56ac42326b4f073fb411d2f871547c9c731a389819e",
+      "upstream_rule": "grpc-server-insecure-connection"
+    }
+  ],
+  "runs": {
+    "bind": {
+      "findings": [
+        [
+          "go-listener-wildcard-bind",
+          "pinned/bind_all.go",
+          10
+        ],
+        [
+          "go-listener-wildcard-bind",
+          "pinned/bind_all.go",
+          19
+        ],
+        [
+          "go-listener-wildcard-bind",
+          "service/controls.go",
+          15
+        ]
+      ],
+      "grpc_related": []
+    },
+    "both": {
+      "findings": [
+        [
+          "go-grpc-listener-requires-tls",
+          "service/controls.go",
+          51
+        ],
+        [
+          "go-http-listener-requires-tls",
+          "pinned/use-tls.go",
+          16
+        ],
+        [
+          "go-http-listener-requires-tls",
+          "service/controls.go",
+          31
+        ],
+        [
+          "go-listener-wildcard-bind",
+          "pinned/bind_all.go",
+          10
+        ],
+        [
+          "go-listener-wildcard-bind",
+          "pinned/bind_all.go",
+          19
+        ],
+        [
+          "go-listener-wildcard-bind",
+          "service/controls.go",
+          15
+        ]
+      ],
+      "grpc_related": [
+        [
+          "service/controls.go",
+          47
+        ],
+        [
+          "service/controls.go",
+          52
+        ]
+      ]
+    },
+    "off": {
+      "findings": [],
+      "grpc_related": []
+    },
+    "tls": {
+      "findings": [
+        [
+          "go-grpc-listener-requires-tls",
+          "service/controls.go",
+          51
+        ],
+        [
+          "go-http-listener-requires-tls",
+          "pinned/use-tls.go",
+          16
+        ],
+        [
+          "go-http-listener-requires-tls",
+          "service/controls.go",
+          31
+        ]
+      ],
+      "grpc_related": [
+        [
+          "service/controls.go",
+          47
+        ],
+        [
+          "service/controls.go",
+          52
+        ]
+      ]
+    }
+  },
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

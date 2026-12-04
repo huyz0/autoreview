@@ -294,7 +294,7 @@ pub(super) fn selector<'s>(node: Node<'_>, source: &'s str) -> Option<(&'s str, 
 
 pub(super) use super::values::string;
 
-fn non_loopback(addr: &str) -> bool {
+pub(super) fn non_loopback(addr: &str) -> bool {
     if addr.is_empty() {
         return true;
     }

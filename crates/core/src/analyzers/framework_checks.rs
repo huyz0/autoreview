@@ -122,6 +122,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::CIPHER_RULE,
         &go_cancel::PROTOCOL_RULE,
         &go_cancel::GRPC_TRANSPORT_RULE,
+        &go_cancel::listeners::EXPLICIT_BIND,
+        &go_cancel::listeners::HTTP_TLS,
+        &go_cancel::listeners::GRPC_TLS,
         &go_cancel::DES_RULE,
         &go_cancel::HASH_RULE,
         &go_cancel::RC4_RULE,
@@ -366,6 +369,12 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
+        id if id == go_cancel::listeners::EXPLICIT_BIND.id => {
+            Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
+        }
+        id if [go_cancel::listeners::HTTP_TLS.id, go_cancel::listeners::GRPC_TLS.id].contains(&id) => {
+            Some(go_cancel::listeners::LISTENER_TLS_SETTING)
+        }
         id if id == python::PRIVATE_PATH_PERMISSIONS.id => Some(python::PRIVATE_PATH_PERMISSIONS_SETTING),
         id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
         id if id == php_symfony::CSRF.id => Some(php_symfony::CSRF_SETTING),
@@ -466,6 +475,7 @@ fn review_source_checks(
         &config.go_private_path_permissions,
         &mut coverage,
     ));
+    findings.extend(go_cancel::listeners::run(root, changed, config, &mut coverage));
     findings.extend(python::run_private_path_permissions(
         root,
         changed,

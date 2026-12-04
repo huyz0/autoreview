@@ -356,6 +356,56 @@ mod tests {
     }
 
     #[test]
+    fn go_listener_replay_loads_policy_for_each_selected_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = "listener.go";
+        std::fs::write(
+            dir.path().join(path),
+            r#"package service
+import (
+    "net"
+    "net/http"
+    "google.golang.org/grpc"
+)
+func httpService() error { return http.ListenAndServe(":8080", nil) }
+func grpcService() error {
+    listener, err := net.Listen("tcp", ":7443")
+    if err != nil { return err }
+    server := grpc.NewServer()
+    return server.Serve(listener)
+}
+"#,
+        )
+        .unwrap();
+        let config = dir.path().join(".autoreview");
+        std::fs::create_dir(&config).unwrap();
+        for id in [
+            "go-listener-wildcard-bind",
+            "go-http-listener-requires-tls",
+            "go-grpc-listener-requires-tls",
+        ] {
+            let rules = BTreeSet::from([id.to_owned()]);
+            let scan = || {
+                Tool::AutoreviewFrameworks
+                    .scan(dir.path(), &[path.to_owned()], &rules)
+                    .unwrap()
+                    .into_iter()
+                    .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+                    .count()
+            };
+            let settings = config.join("config.yaml");
+            assert_eq!(scan(), 0, "{id}");
+            std::fs::write(
+                &settings,
+                "artifactChecks:\n  goExplicitListenerBindPaths: [listener.go]\n  goListenerTlsPaths: [listener.go]\n",
+            )
+            .unwrap();
+            assert_eq!(scan(), 1, "{id}");
+            std::fs::remove_file(settings).unwrap();
+        }
+    }
+
+    #[test]
     fn servlet_cookie_replay_applies_the_snapshot_policy() {
         let dir = tempfile::tempdir().unwrap();
         let path = "CookieIssuer.java";
