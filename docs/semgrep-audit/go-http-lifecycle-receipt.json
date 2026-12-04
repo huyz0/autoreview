@@ -1,0 +1,398 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "ec61dc7a",
+  "cli_sha256": "9d82d37f24c0b26a41e5c8e744a06c80dccb71cffec92fe984b8d65aa697ae40",
+  "pins": {
+    "raw": [
+      {
+        "upstream_definition": "problem-based-packs/insecure-transport/go-stdlib/http-request.yaml",
+        "upstream_fixture": "problem-based-packs/insecure-transport/go-stdlib/http-request.go",
+        "upstream_rule_id": "http-request",
+        "native_rule_ids": [
+          "go-http-client-cleartext-request",
+          "go-http-request-constructed-with-cleartext-url"
+        ],
+        "definition_sha256": "26889e41caabc9886638572851efd12288140a33b896ea345193bfbf2be49c8b",
+        "raw_sha256": "be3fb6c02563233f4559b6101d12458b16cfd039cc8722c16957ff612ee69b4c",
+        "replay_path": "pins/http-request/http-request.go",
+        "replay_sha256": "be3fb6c02563233f4559b6101d12458b16cfd039cc8722c16957ff612ee69b4c",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          3,
+          5,
+          7,
+          9,
+          18
+        ],
+        "clean_anchors": [
+          23,
+          25,
+          27,
+          29,
+          31,
+          33,
+          35,
+          44,
+          47,
+          50,
+          53
+        ]
+      },
+      {
+        "upstream_definition": "problem-based-packs/insecure-transport/go-stdlib/http-customized-request.yaml",
+        "upstream_fixture": "problem-based-packs/insecure-transport/go-stdlib/http-customized-request.go",
+        "upstream_rule_id": "http-customized-request",
+        "native_rule_ids": [
+          "go-http-client-cleartext-request",
+          "go-http-request-constructed-with-cleartext-url"
+        ],
+        "definition_sha256": "3d4ba7b21487d3a6f9ef21f9f9c651cd532abf7777a08f0deced172c0bf387da",
+        "raw_sha256": "329895438cd279ffc632bf6d1056dd9c4c5cb7624ce2a7becea486517089e830",
+        "replay_path": "pins/http-customized-request/http-customized-request.go",
+        "replay_sha256": "329895438cd279ffc632bf6d1056dd9c4c5cb7624ce2a7becea486517089e830",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          3
+        ],
+        "clean_anchors": [
+          8
+        ]
+      },
+      {
+        "upstream_definition": "go/lang/security/decompression_bomb.yaml",
+        "upstream_fixture": "go/lang/security/decompression_bomb.go",
+        "upstream_rule_id": "potential-dos-via-decompression-bomb",
+        "native_rule_ids": [
+          "go-http-request-decompression-unbounded"
+        ],
+        "definition_sha256": "9c45d9ca144aca25aeba1fd41d23cee10cdc79f455fe7ce5f96dc5c3f5a6a5ef",
+        "raw_sha256": "66105bd975f85b04790b1a7a66a0c9b91ce9ebd500d229207148f94197ed4156",
+        "replay_path": "pins/decompression_bomb/decompression_bomb.go",
+        "replay_sha256": "66105bd975f85b04790b1a7a66a0c9b91ce9ebd500d229207148f94197ed4156",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          19,
+          36,
+          59
+        ],
+        "clean_anchors": [
+          80,
+          96
+        ]
+      },
+      {
+        "upstream_definition": "go/lang/security/shared-url-struct-mutation.yaml",
+        "upstream_fixture": "go/lang/security/shared-url-struct-mutation.go",
+        "upstream_rule_id": "shared-url-struct-mutation",
+        "native_rule_ids": [],
+        "definition_sha256": "77f74f11a30cd26932c61f28dad51eafdc495c6cd2f1c50b328a68820025396c",
+        "raw_sha256": "2ee2ffa4972fc1dd45d3e6e4878a1d07685a82ddfab84a0650ae0b79976620aa",
+        "replay_path": "pins/shared-url-struct-mutation/shared-url-struct-mutation.go",
+        "replay_sha256": "2ee2ffa4972fc1dd45d3e6e4878a1d07685a82ddfab84a0650ae0b79976620aa",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          26
+        ],
+        "clean_anchors": [
+          45,
+          89,
+          103,
+          105,
+          109
+        ]
+      },
+      {
+        "upstream_definition": "go/lang/security/audit/net/dynamic-httptrace-clienttrace.yaml",
+        "upstream_fixture": "go/lang/security/audit/net/dynamic-httptrace-clienttrace.go",
+        "upstream_rule_id": "dynamic-httptrace-clienttrace",
+        "native_rule_ids": [],
+        "definition_sha256": "9ce5ef514a958df6c6cc088f1c4b3c7500228dd19bfbd4aa026a126fb1e408bb",
+        "raw_sha256": "1f12f23c82f0a8f6614078117c03d9ae9a478c9f60980c58e9847880c791ecff",
+        "replay_path": "pins/dynamic-httptrace-clienttrace/dynamic-httptrace-clienttrace.go",
+        "replay_sha256": "1f12f23c82f0a8f6614078117c03d9ae9a478c9f60980c58e9847880c791ecff",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          12
+        ],
+        "clean_anchors": []
+      }
+    ],
+    "normalized": [
+      {
+        "upstream_definition": "problem-based-packs/insecure-transport/go-stdlib/http-request.yaml",
+        "upstream_fixture": "problem-based-packs/insecure-transport/go-stdlib/http-request.go",
+        "upstream_rule_id": "http-request",
+        "native_rule_ids": [
+          "go-http-client-cleartext-request",
+          "go-http-request-constructed-with-cleartext-url"
+        ],
+        "definition_sha256": "26889e41caabc9886638572851efd12288140a33b896ea345193bfbf2be49c8b",
+        "raw_sha256": "be3fb6c02563233f4559b6101d12458b16cfd039cc8722c16957ff612ee69b4c",
+        "replay_path": "pins/http-request/http-request.go",
+        "replay_sha256": "286ac368e6ff9f107e423b4de053a4355c38bacc0a01b08630a588a5ddf897f6",
+        "prepended_lines": 4,
+        "positive_anchors": [
+          3,
+          5,
+          7,
+          9,
+          18
+        ],
+        "clean_anchors": [
+          23,
+          25,
+          27,
+          29,
+          31,
+          33,
+          35,
+          44,
+          47,
+          50,
+          53
+        ]
+      },
+      {
+        "upstream_definition": "problem-based-packs/insecure-transport/go-stdlib/http-customized-request.yaml",
+        "upstream_fixture": "problem-based-packs/insecure-transport/go-stdlib/http-customized-request.go",
+        "upstream_rule_id": "http-customized-request",
+        "native_rule_ids": [
+          "go-http-client-cleartext-request",
+          "go-http-request-constructed-with-cleartext-url"
+        ],
+        "definition_sha256": "3d4ba7b21487d3a6f9ef21f9f9c651cd532abf7777a08f0deced172c0bf387da",
+        "raw_sha256": "329895438cd279ffc632bf6d1056dd9c4c5cb7624ce2a7becea486517089e830",
+        "replay_path": "pins/http-customized-request/http-customized-request.go",
+        "replay_sha256": "dc34ecbc589fd73b812e64dc8237f4dc02f9515b939f1c6a2dd4a29c5f93e5bb",
+        "prepended_lines": 4,
+        "positive_anchors": [
+          3
+        ],
+        "clean_anchors": [
+          8
+        ]
+      },
+      {
+        "upstream_definition": "go/lang/security/decompression_bomb.yaml",
+        "upstream_fixture": "go/lang/security/decompression_bomb.go",
+        "upstream_rule_id": "potential-dos-via-decompression-bomb",
+        "native_rule_ids": [
+          "go-http-request-decompression-unbounded"
+        ],
+        "definition_sha256": "9c45d9ca144aca25aeba1fd41d23cee10cdc79f455fe7ce5f96dc5c3f5a6a5ef",
+        "raw_sha256": "66105bd975f85b04790b1a7a66a0c9b91ce9ebd500d229207148f94197ed4156",
+        "replay_path": "pins/decompression_bomb/decompression_bomb.go",
+        "replay_sha256": "66105bd975f85b04790b1a7a66a0c9b91ce9ebd500d229207148f94197ed4156",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          19,
+          36,
+          59
+        ],
+        "clean_anchors": [
+          80,
+          96
+        ]
+      },
+      {
+        "upstream_definition": "go/lang/security/shared-url-struct-mutation.yaml",
+        "upstream_fixture": "go/lang/security/shared-url-struct-mutation.go",
+        "upstream_rule_id": "shared-url-struct-mutation",
+        "native_rule_ids": [],
+        "definition_sha256": "77f74f11a30cd26932c61f28dad51eafdc495c6cd2f1c50b328a68820025396c",
+        "raw_sha256": "2ee2ffa4972fc1dd45d3e6e4878a1d07685a82ddfab84a0650ae0b79976620aa",
+        "replay_path": "pins/shared-url-struct-mutation/shared-url-struct-mutation.go",
+        "replay_sha256": "2ee2ffa4972fc1dd45d3e6e4878a1d07685a82ddfab84a0650ae0b79976620aa",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          26
+        ],
+        "clean_anchors": [
+          45,
+          89,
+          103,
+          105,
+          109
+        ]
+      },
+      {
+        "upstream_definition": "go/lang/security/audit/net/dynamic-httptrace-clienttrace.yaml",
+        "upstream_fixture": "go/lang/security/audit/net/dynamic-httptrace-clienttrace.go",
+        "upstream_rule_id": "dynamic-httptrace-clienttrace",
+        "native_rule_ids": [],
+        "definition_sha256": "9ce5ef514a958df6c6cc088f1c4b3c7500228dd19bfbd4aa026a126fb1e408bb",
+        "raw_sha256": "1f12f23c82f0a8f6614078117c03d9ae9a478c9f60980c58e9847880c791ecff",
+        "replay_path": "pins/dynamic-httptrace-clienttrace/dynamic-httptrace-clienttrace.go",
+        "replay_sha256": "1f12f23c82f0a8f6614078117c03d9ae9a478c9f60980c58e9847880c791ecff",
+        "prepended_lines": 0,
+        "positive_anchors": [
+          12
+        ],
+        "clean_anchors": []
+      }
+    ]
+  },
+  "control_sha256": {
+    "transport/requests.go": "cdc09da323d8c32ba1a24a304f1d64973e50ee3f6212aafd3442bc374deb2731",
+    "decoder/handlers.go": "e2a83202aa4f9832d753662039a38f38d446656c58b3b5e288502ca0c25796da",
+    "ownership/requests.go": "4965bdbae591e6245465400c7539a7cd9992c6e8575e83aea7552d81e3d03096",
+    "tracing/hooks.go": "78f96460f0c0979d0ac8e027e232f083857c0879846795298fd151e36aa46479"
+  },
+  "candidate_decompression": true,
+  "cases": [
+    {
+      "case": "raw",
+      "fixture_commit": "8e3cc4c7894e5dbae9bb70f58ab17fb7e57ca8a0",
+      "analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/decompression_bomb",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/dynamic-httptrace-clienttrace",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/http-customized-request",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/http-request",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "verified_source_unmodeled",
+          "scope": "function",
+          "path": "pins/shared-url-struct-mutation/shared-url-struct-mutation.go",
+          "line": 8,
+          "rule": "go-project-error-result-unobserved",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call."
+        }
+      ],
+      "incidental_findings": [
+        {
+          "rule": "go-http-server-without-timeouts",
+          "path": "pins/shared-url-struct-mutation/shared-url-struct-mutation.go",
+          "line": 117
+        }
+      ],
+      "exact_native_hits": {}
+    },
+    {
+      "case": "normalized",
+      "fixture_commit": "138a7d3a7aa2fe2bc18d3f667237a368124b9608",
+      "analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/decompression_bomb",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/dynamic-httptrace-clienttrace",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/http-customized-request",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "go_error_package_load_incomplete",
+          "scope": "package",
+          "path": "pins/http-request",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "The Go error checker could not load the complete package and its dependencies; result-use analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "verified_source_unmodeled",
+          "scope": "function",
+          "path": "pins/shared-url-struct-mutation/shared-url-struct-mutation.go",
+          "line": 8,
+          "rule": "go-project-error-result-unobserved",
+          "detail": "A verified result source is outside modeled function flow; result-use analysis skipped this call."
+        }
+      ],
+      "incidental_findings": [
+        {
+          "rule": "go-http-server-without-timeouts",
+          "path": "pins/shared-url-struct-mutation/shared-url-struct-mutation.go",
+          "line": 117
+        }
+      ],
+      "exact_native_hits": {
+        "pins/http-customized-request/http-customized-request.go": {
+          "go-http-request-constructed-with-cleartext-url": [
+            7
+          ]
+        },
+        "pins/http-request/http-request.go": {
+          "go-http-client-cleartext-request": [
+            7,
+            9,
+            11,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "case": "controls",
+      "fixture_commit": "8e621928238da719280542d0aef7c7f64dc056e6",
+      "analysis_coverage": [],
+      "incidental_findings": [],
+      "exact_native_hits": {
+        "decoder/handlers.go": {
+          "go-http-request-decompression-unbounded": [
+            17,
+            45,
+            55,
+            65,
+            75,
+            84,
+            93
+          ]
+        },
+        "transport/requests.go": {
+          "go-http-client-cleartext-request": [
+            9,
+            14
+          ],
+          "go-http-request-constructed-with-cleartext-url": [
+            30,
+            38,
+            46
+          ]
+        }
+      }
+    }
+  ]
+}
