@@ -12,6 +12,10 @@ anthropic-messages-missing-max-tokens: >-
   suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
+terraform-aws-autoscaling-required-tags: >-
+  Declare the tag keys required by repository policy on the selected Auto
+  Scaling group. Set instance propagation separately when the instances
+  need those tags.
 rust-predictable-shared-temp-file: >-
   Create a unique file with tempfile, or use OpenOptions::create_new to
   create it atomically and handle an existing path.
