@@ -1,0 +1,66 @@
+{
+  "cases": [
+    {
+      "case": "raw pinned hidden definitions",
+      "exact_hits": [],
+      "fixture_base": "1ec4d39ff699028aa0cd9371faa253a4b6b751b8",
+      "fixture_head": "f710214e045a3ca44e26d3187eb7696abb5441a2"
+    },
+    {
+      "case": "direct scheduled jobs and clean comparators",
+      "exact_hits": [
+        [
+          4,
+          7
+        ],
+        [
+          14,
+          16
+        ]
+      ],
+      "fixture_base": "1ec4d39ff699028aa0cd9371faa253a4b6b751b8",
+      "fixture_head": "a9e5e443489d6b847e104aef07164aaba1a875b4"
+    },
+    {
+      "case": "unloaded YAML",
+      "exact_hits": [],
+      "fixture_base": "1ec4d39ff699028aa0cd9371faa253a4b6b751b8",
+      "fixture_head": "035ec19ef491822496d38503857a0f519a500341"
+    },
+    {
+      "case": "unresolved global workflow",
+      "exact_hits": [],
+      "fixture_base": "08c898c6d37e22774b82313cbc84e5b5d432e288",
+      "fixture_head": "1fb883ec0582ae60c56201855a9d368916670c92"
+    },
+    {
+      "case": "unresolved included configuration",
+      "exact_hits": [],
+      "fixture_base": "08c898c6d37e22774b82313cbc84e5b5d432e288",
+      "fixture_head": "a2eefcc7f7465ed77eca084dce89a5e67162ae89"
+    },
+    {
+      "case": "scheduled inclusion edited",
+      "exact_hits": [
+        [
+          4,
+          7
+        ]
+      ],
+      "fixture_base": "9dc5b5e50eb5bf3555cfcc0aa78ab0df32be24c4",
+      "fixture_head": "4f6d81aad43888dd8d268430624f39141b7ba11b"
+    }
+  ],
+  "cli_sha256": "17ef01967c3c337bee116555a37b3f9585452dffc74420bc8ed58d7cd182ee60",
+  "definition_sha256": "2a1831d69399cc088460e666fa910cabbea1851d83598fadc2c55d5041d3bc72",
+  "detector_commit": "b7b9eda11ab6415f22d5e8d898b799cbf4be8b0a",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned_clean_lines": [
+    17
+  ],
+  "pinned_fixture_sha256": "63796812344091c5a3f3f66f43f91000e20415d6847c456de74823bc22921c6c",
+  "pinned_positive_lines": [
+    4
+  ],
+  "rule_id": "gitlab-ci-schedule-excluded-by-changes"
+}

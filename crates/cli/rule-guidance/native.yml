@@ -324,6 +324,14 @@ go-channel-receive-blocked-by-held-mutex: >-
   channel. If the caller still needs shared state afterward, acquire the mutex
   again before reading it. Changing buffer capacity does not let a producer
   advance past a mutex the receiver still holds.
+go-goroutine-blocked-on-local-channel: >-
+  Give a sender or closer access to the channel before the receive, or
+  remove the wait if the goroutine has nothing to receive. Make the owner
+  responsible for cancellation when a background wait needs a deadline.
+go-http-handler-mutates-shared-url: >-
+  Copy the URL value into a request-local variable before changing it.
+  Use one shared synchronization mechanism for all readers and writers
+  if the application needs a single mutable URL.
 go-http-handler-discards-request-context: >-
   If a Go handler fetches a profile from another service, pass r.Context() to
   http.NewRequestWithContext. To cap the upstream call, derive a timeout from
@@ -531,6 +539,10 @@ python-django-trusted-html-from-request: >-
   Give format_html the original request text so Django escapes it in the
   replacement field. If the API requires a trusted HTML object, escape the
   text before storing it in the object or returning it from its HTML method.
+python-django-csrf-exempt-session-post: >-
+  Remove the CSRF exemption from the session-authenticated form route.
+  Let the form send Django's CSRF token and keep the matching middleware
+  or view-level validation enabled.
 django-template-backend-autoescape-disabled: >-
   Keep autoescaping enabled for backends that render HTML. Use a dedicated
   backend for templates that require unescaped non-HTML output.
@@ -540,6 +552,9 @@ django-hashids-uses-secret-key: >-
 python-flask-hashids-signing-secret: >-
   Configure an independent Hashids salt. Keep Flask's SECRET_KEY dedicated to
   application signing.
+django-template-translation-attribute-unescaped: >-
+  Escape catalog text for its quoted HTML attribute. Apply force_escape to
+  the attribute value or to the completed translation block.
 django-template-autoescape-block-disabled: >-
   Keep autoescaping enabled where the template renders HTML variables.
   Explicitly escape any dynamic value in a block that must keep autoescape off.
@@ -875,6 +890,10 @@ go-private-path-permissions: >-
   Remove group and other permission bits on configured private paths. Use an
   owner-only mode such as 0600 for a regular private file or 0700 for a
   directory the owner needs to traverse.
+python-private-path-permissions: >-
+  Remove group and other bits from the chmod mode for this private
+  path. Use an owner-only mode such as 0o600 for a private file or 0o700
+  for a directory the owner needs to traverse.
 go-rsa-undersized-key: >-
   If a protocol requires RSA, set the requested key size to at least 2048 bits.
   This check can resolve a literal size or a simple file-level constant.
@@ -1163,6 +1182,9 @@ node-ftp-cleartext-connection: >-
   transfers.
 node-telnet-client-cleartext-connection: >-
   Use SSH with server identity verification for remote connections.
+java-commons-email-smtp-hostname-verification-disabled: >-
+  Enable mail.smtp.ssl.checkserveridentity in the SMTP session used for
+  delivery and use a certificate matching the configured relay hostname.
 java-commons-net-ftp-cleartext-connection: >-
   Use SFTP or an FTPS client that verifies the server identity for the remote
   transfer.
@@ -1865,6 +1887,14 @@ terraform-azure-service-fabric-weak-cluster-protection: >-
   Set ClusterProtectionLevel to EncryptAndSign in the Security fabric
   settings. Follow the service's cluster security change procedure when
   applying the setting to an existing deployment.
+terraform-azure-storage-trusted-service-bypass-required: >-
+  For the selected storage account, add AzureServices to the one effective
+  firewall bypass declaration. Keep the Deny fallback and require the
+  service's intended identity and data-plane permissions.
+terraform-azure-storage-queue-logging-required: >-
+  Configure StorageRead, StorageWrite, and StorageDelete on the selected
+  Queue service and send the logs to the intended workspace. An existing
+  supported classic Queue logging resource can also cover all three actions.
 terraform-azure-aks-unrestricted-api-server: >-
   Make the AKS cluster private or authorize only the networks that need to
   reach its public API server.
@@ -2283,6 +2313,9 @@ github-actions-reusable-secrets-inherit-policy: >-
   reusable workflow reference in the repository policy.
 github-actions-push-branch-allowlist: >-
   Declare the branches that should run this workflow on push.
+gitlab-ci-schedule-excluded-by-changes: >-
+  Move the scheduled inclusion above the changes exclusion when it should take
+  priority or constrain the exclusion to its intended pipeline source.
 dependabot-version-update-cooldown: >-
   Set the version update cooldown and any supported SemVer overrides to
   values that meet the configured minimum. Security updates are independent.

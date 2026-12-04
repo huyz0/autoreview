@@ -1,4 +1,5 @@
 mod csrf;
+mod translation;
 
 use std::{
     collections::BTreeMap,
@@ -34,8 +35,9 @@ const SAFESEQ_JOIN: Rule = Rule {
     ..AUTOESCAPE_DISABLED
 };
 
-pub(in crate::analyzers) const RULES: [&Rule; 4] =
-    [&AUTOESCAPE_DISABLED, &DEBUG_TAG, &SAFESEQ_JOIN, &csrf::RULE];
+pub(in crate::analyzers) const RULES: [&Rule; 5] = [
+    &AUTOESCAPE_DISABLED, &DEBUG_TAG, &SAFESEQ_JOIN, &csrf::RULE, &translation::RULE,
+];
 
 pub(super) fn is_template(
     root: &Path,
@@ -177,6 +179,9 @@ pub(super) fn inspect(
         return Vec::new();
     };
     findings.extend(csrf::inspect(path, source, html, &template));
+    if matches!(Path::new(path).extension().and_then(|ext| ext.to_str()), Some("django" | "djhtml")) {
+        findings.extend(translation::inspect(path, source, html, &template));
+    }
     findings
 }
 

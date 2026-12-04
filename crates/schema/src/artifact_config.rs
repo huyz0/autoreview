@@ -22,6 +22,8 @@ pub struct ArtifactChecksConfig {
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub go_private_path_permissions: Vec<GoPrivatePathScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_private_path_permissions: Vec<PrivatePathScope>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -87,6 +89,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub django_response_cookies: Vec<DjangoResponseCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub django_csrf_exempt_session_posts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_input_security: Vec<OcamlInputSecurityScope>,
@@ -130,10 +134,12 @@ impl DependencyReleaseAge {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GoPrivatePathScope {
+pub struct PrivatePathScope {
     pub paths: Vec<String>,
     pub destinations: Vec<String>,
 }
+
+pub type GoPrivatePathScope = PrivatePathScope;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -341,6 +347,10 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_private_endpoints: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_storage_trusted_service_bypass: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_storage_queue_logging: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_app_service_logging: Vec<TerraformAppServiceLoggingPolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_app_service_requirements: Vec<TerraformCheckScope<AzureAppServiceCheck>>,
@@ -385,6 +395,8 @@ impl TerraformPolicies {
             && self.gcp_logging.is_empty()
             && self.azure_explicit_minimum_tls.is_empty()
             && self.azure_private_endpoints.is_empty()
+            && self.azure_storage_trusted_service_bypass.is_empty()
+            && self.azure_storage_queue_logging.is_empty()
             && self.azure_app_service_logging.is_empty()
             && self.azure_app_service_requirements.is_empty()
             && self.gcp_gke_operations.is_empty()
@@ -573,6 +585,7 @@ pub enum AzureDeploymentCheck {
     ApiManagementClassicVnetInjection,
     AutomationVariableEncryption,
     ServiceFabricEntraAuthentication,
+    DisableVmExtensionOperations,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

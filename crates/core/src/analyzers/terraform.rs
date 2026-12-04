@@ -14,13 +14,17 @@ mod aws_network_policy;
 mod aws_service_policy;
 mod azure_access;
 mod azure_app_service;
+mod azure_batch_key;
 mod azure_data;
 mod azure_deployment_policy;
 mod azure_key_vault_policy;
 mod azure_security_notifications;
 mod azure_service_fabric;
+mod azure_storage_bypass;
+mod azure_queue_logging;
 mod azure_exposure;
 mod azure_flexible_database;
+mod azure_flexible_backups;
 mod azure_frontdoor_waf;
 mod azure_gateway_waf;
 mod azure_waf;
@@ -110,6 +114,8 @@ pub(super) use azure_deployment_policy::RULE as AZURE_DEPLOYMENT_REQUIREMENTS;
 pub(super) use azure_key_vault_policy::RULE as AZURE_KEY_VAULT_REQUIREMENTS;
 pub(super) use azure_security_notifications::RULE as AZURE_SECURITY_NOTIFICATIONS;
 pub(super) use azure_service_fabric::TRANSPORT_RULE as AZURE_SERVICE_FABRIC_TRANSPORT;
+pub(super) use azure_storage_bypass::RULE as AZURE_STORAGE_TRUSTED_SERVICE_BYPASS;
+pub(super) use azure_queue_logging::RULE as AZURE_STORAGE_QUEUE_LOGGING;
 pub(super) use azure_exposure::{
     AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
     AZURE_KEY_VAULT_PURGE_UNPROTECTED, AZURE_STORAGE_ACCOUNT_ANONYMOUS_ACCESS,
@@ -187,8 +193,12 @@ struct RelatedModule {
     log_subscriptions: log_subscriptions::Module,
     network_acls: aws_network_acl::Module,
     azure_databases: azure_flexible_database::Module,
+    azure_flexible_backups: azure_flexible_backups::Module,
     azure_gateways: azure_gateway_waf::Module,
     azure_front_doors: azure_frontdoor_waf::Module,
+    azure_storage_bypass: azure_storage_bypass::Module,
+    azure_queue_logging: azure_queue_logging::Module,
+    azure_batch_keys: azure_batch_key::Module,
     gcp_guests: gcp_guest_policy::Module,
 }
 
@@ -332,6 +342,12 @@ pub fn run_with_config(
                         .network_acls
                         .inspect(path, &syntax, &kind, &resource, policies.aws_acl_checks(path, &kind));
                 }
+                if primary_module_source && policies.has_azure_flexible_backup_checks() && azure_flexible_backups::supports(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_flexible_backups.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_azure_flexible_backup(path, &kind), true,
+                    );
+                }
                 if primary_module_source && policies.has_azure_database_checks() && azure_flexible_database::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
                     related_modules
@@ -355,6 +371,24 @@ pub fn run_with_config(
                         .or_default()
                         .azure_front_doors
                         .inspect(path, &syntax, &kind, &resource, policies.azure_perimeter_checks(path, &kind).contains(&AzurePerimeterCheck::FrontDoorWafAssociation));
+                }
+                if primary_module_source && policies.has_azure_storage_bypass() && azure_storage_bypass::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_storage_bypass.inspect(
+                        path, &syntax, &kind, &resource, true, policies.requires_azure_storage_bypass(path, &kind),
+                    );
+                }
+                if primary_module_source && policies.has_azure_queue_logging() && azure_queue_logging::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_queue_logging.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_azure_queue_logging(path, &kind), true,
+                    );
+                }
+                if primary_module_source && policies.has_azure_batch_key_checks() && azure_batch_key::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_batch_keys.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_azure_batch_key(path, &kind), true,
+                    );
                 }
                 if primary_module_source && policies.has_gcp_guest_checks() && gcp_guest_policy::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
@@ -630,10 +664,26 @@ pub fn run_with_config(
             let subscription_order_needed = module.log_subscriptions.needs_siblings();
             let network_acls_needed = module.network_acls.needs_siblings();
             let azure_database_needed = module.azure_databases.needs_siblings();
+            let azure_flexible_backups_needed = module.azure_flexible_backups.needs_siblings();
             let azure_gateway_needed = module.azure_gateways.needs_siblings();
             let azure_front_door_needed = module.azure_front_doors.needs_siblings();
+            let azure_storage_bypass_needed = module.azure_storage_bypass.needs_siblings();
+            let azure_queue_logging_needed = module.azure_queue_logging.needs_siblings();
+            let azure_batch_keys_needed = module.azure_batch_keys.needs_siblings();
             let guest_metadata_needed = module.gcp_guests.needs_siblings();
-            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed && !azure_gateway_needed && !azure_front_door_needed && !guest_metadata_needed {
+            if !listeners_needed
+                && !versioning_needed
+                && !subscription_order_needed
+                && !network_acls_needed
+                && !azure_database_needed
+                && !azure_flexible_backups_needed
+                && !azure_gateway_needed
+                && !azure_front_door_needed
+                && !azure_storage_bypass_needed
+                && !azure_queue_logging_needed
+                && !azure_batch_keys_needed
+                && !guest_metadata_needed
+            {
                 continue;
             }
             if siblings.visit(
@@ -660,6 +710,10 @@ pub fn run_with_config(
                             .network_acls
                             .inspect(path, source, kind, resource, BTreeSet::new());
                     }
+                    if azure_flexible_backups_needed && azure_flexible_backups::supports(kind) {
+                        module.azure_flexible_backups.inspect(path, source, kind, resource,
+                            policies.requires_azure_flexible_backup(path, kind), false);
+                    }
                     if azure_database_needed {
                         module
                             .azure_databases
@@ -671,6 +725,18 @@ pub fn run_with_config(
                     if azure_front_door_needed {
                         module.azure_front_doors.inspect(path, source, kind, resource, false);
                     }
+                    if azure_storage_bypass_needed && azure_storage_bypass::relates_to(kind) {
+                        module.azure_storage_bypass.inspect(path, source, kind, resource, false,
+                            policies.requires_azure_storage_bypass(path, kind));
+                    }
+                    if azure_queue_logging_needed && azure_queue_logging::relates_to(kind) {
+                        module.azure_queue_logging.inspect(path, source, kind, resource,
+                            policies.requires_azure_queue_logging(path, kind), false);
+                    }
+                    if azure_batch_keys_needed && azure_batch_key::relates_to(kind) {
+                        module.azure_batch_keys.inspect(path, source, kind, resource,
+                            policies.requires_azure_batch_key(path, kind), false);
+                    }
                     if guest_metadata_needed {
                         module.gcp_guests.inspect(path, source, kind, resource, BTreeSet::new());
                     }
@@ -681,8 +747,12 @@ pub fn run_with_config(
                 review.findings.extend(module.log_subscriptions.findings());
                 review.findings.extend(module.network_acls.findings());
                 review.findings.extend(module.azure_databases.findings());
+                review.findings.extend(module.azure_flexible_backups.findings());
                 review.findings.extend(module.azure_gateways.findings());
                 review.findings.extend(module.azure_front_doors.findings());
+                review.findings.extend(module.azure_storage_bypass.findings());
+                review.findings.extend(module.azure_queue_logging.findings());
+                review.findings.extend(module.azure_batch_keys.findings());
                 review.findings.extend(module.gcp_guests.findings());
             }
         }

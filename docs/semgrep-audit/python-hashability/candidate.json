@@ -1,0 +1,356 @@
+{
+  "detector_commit": "84ea1e2d2b399b89caffd38259d185f93a9386cb",
+  "archive_sha256": "2561c3d0f897d5ab05c995017112622536cfb34bb8bbdca33be9347013f8e8a1",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "missing-hash-with-eq": {
+      "path": "pins/missing-hash-with-eq.py",
+      "definition": "python/lang/best-practice/missing-hash-with-eq.yaml",
+      "source": "python/lang/best-practice/missing-hash-with-eq.py",
+      "definition_sha256": "1fdb7c0e9800c6f9fecc9427e16fb5bda564a70b55f17e9003b2f685fa56f398",
+      "source_sha256": "3a3a06ccb7378e6e8ca00184a567f50eebcc6b5b41e5f8c0bdb5356fb1408f93",
+      "markers": {
+        "ruleid": [
+          3
+        ],
+        "ok": [
+          9
+        ]
+      }
+    },
+    "useless-literal": {
+      "path": "pins/useless-literal.py",
+      "definition": "python/lang/maintainability/useless-literal.yaml",
+      "source": "python/lang/maintainability/useless-literal.py",
+      "definition_sha256": "535a4dfae62e84a0db6739865d209bfe8e9742932814c0c233626d59cf09a0e7",
+      "source_sha256": "b92e005a3d20ca0d531a5d684ecc2d47f41de4188dd26fa6a9a2c943cdb579f5",
+      "markers": {
+        "ruleid": [
+          2,
+          6,
+          12,
+          15,
+          18,
+          21
+        ],
+        "ok": [
+          24
+        ]
+      }
+    },
+    "useless-literal-set": {
+      "path": "pins/useless-literal-set.py",
+      "definition": "python/lang/maintainability/useless-literal-set.yaml",
+      "source": "python/lang/maintainability/useless-literal-set.py",
+      "definition_sha256": "854142e5afaafb21702644e04cc851dcbf3ab6650d97cebe4b02165f12c0bdde",
+      "source_sha256": "370c0e6c2dbe336222c75a292bc145e1c2fb4c854f0ea3b7974ae5e74a18df57",
+      "markers": {
+        "ruleid": [
+          2
+        ],
+        "ok": [
+          5
+        ]
+      }
+    }
+  },
+  "authored_sources": {
+    "controls/hashability.py": "876cfebfb2d4fe504eb5b1b4ec8e5c1a5aba82bdb77f80df777f79ce054673da",
+    "controls/keys.py": "44f03b7012aab73be6941e500eb897ce4dc4d69642394501e9a8062d60486ef9"
+  },
+  "scans": {
+    "full": {
+      "base": "4556abb74d7b46a9a21a504dcc3bef58ac3c4a76",
+      "head": "52f00748b6f9f276faa8f78a40fd1656da3b1476",
+      "exact_findings": [
+        [
+          "python-duplicate-literal-dict-key",
+          "controls/keys.py",
+          6,
+          [
+            [
+              "controls/keys.py",
+              5
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-dict-key",
+          "controls/keys.py",
+          7,
+          [
+            [
+              "controls/keys.py",
+              6
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-dict-key",
+          "controls/keys.py",
+          11,
+          [
+            [
+              "controls/keys.py",
+              10
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-dict-key",
+          "controls/keys.py",
+          17,
+          [
+            [
+              "controls/keys.py",
+              17
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-dict-key",
+          "pins/useless-literal.py",
+          12,
+          [
+            [
+              "pins/useless-literal.py",
+              12
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-dict-key",
+          "pins/useless-literal.py",
+          18,
+          [
+            [
+              "pins/useless-literal.py",
+              15
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-dict-key",
+          "pins/useless-literal.py",
+          21,
+          [
+            [
+              "pins/useless-literal.py",
+              21
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-set-element",
+          "controls/keys.py",
+          15,
+          [
+            [
+              "controls/keys.py",
+              15
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-set-element",
+          "controls/keys.py",
+          15,
+          [
+            [
+              "controls/keys.py",
+              15
+            ]
+          ]
+        ],
+        [
+          "python-duplicate-literal-set-element",
+          "controls/keys.py",
+          18,
+          [
+            [
+              "controls/keys.py",
+              18
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          36,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              34
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          37,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              34
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          38,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              34
+            ],
+            [
+              "controls/hashability.py",
+              35
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          39,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              34
+            ],
+            [
+              "controls/hashability.py",
+              35
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          44,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              43
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          45,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              43
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          46,
+          [
+            [
+              "controls/hashability.py",
+              4
+            ],
+            [
+              "controls/hashability.py",
+              43
+            ]
+          ]
+        ],
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/hashability.py",
+          72,
+          [
+            [
+              "controls/hashability.py",
+              15
+            ],
+            [
+              "controls/hashability.py",
+              17
+            ],
+            [
+              "controls/hashability.py",
+              71
+            ]
+          ]
+        ]
+      ],
+      "analysis_coverage": []
+    },
+    "boundary_whole_file": {
+      "base": "b197e0a4443c5f0899adab4215d8872785d787a6",
+      "head": "8676eb544ce3c84441d284b9f09319bb24720a00",
+      "exact_findings": [
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/changed_origin.py",
+          14,
+          [
+            [
+              "controls/changed_origin.py",
+              9
+            ],
+            [
+              "controls/changed_origin.py",
+              13
+            ]
+          ]
+        ]
+      ],
+      "analysis_coverage": []
+    },
+    "boundary_changed_lines": {
+      "base": "b197e0a4443c5f0899adab4215d8872785d787a6",
+      "head": "8676eb544ce3c84441d284b9f09319bb24720a00",
+      "exact_findings": [
+        [
+          "python-hashes-unhashable-equality-class",
+          "controls/changed_origin.py",
+          14,
+          [
+            [
+              "controls/changed_origin.py",
+              9
+            ],
+            [
+              "controls/changed_origin.py",
+              13
+            ]
+          ]
+        ]
+      ],
+      "analysis_coverage": []
+    }
+  }
+}

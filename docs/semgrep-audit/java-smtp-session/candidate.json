@@ -1,0 +1,183 @@
+{
+  "cli_sha256": "a8b037fcd257229ef9bc6d68b2bc6b7a47aba3edbe7cc75888611688db41dd62",
+  "compared_adjacent_rule_ids": [
+    "java-tls-verification-disabled",
+    "java-jsse-client-obsolete-tls-protocol",
+    "java-plain-socket-cleartext-write"
+  ],
+  "controls": {
+    "legacy/src/main/java/audit/delivery/Delivery.java": {
+      "anchors": [
+        {
+          "contract": "implicit-tls-builder-host-check-unset",
+          "line": 18
+        },
+        {
+          "contract": "implicit-tls-explicit-host-check",
+          "line": 30
+        },
+        {
+          "contract": "same-object-later-false",
+          "line": 43
+        },
+        {
+          "contract": "same-object-later-true",
+          "line": 56
+        },
+        {
+          "contract": "host-check-on-different-object",
+          "line": 69
+        },
+        {
+          "contract": "host-check-through-stable-alias",
+          "line": 82
+        },
+        {
+          "contract": "replacement-discards-host-check",
+          "line": 97
+        },
+        {
+          "contract": "required-starttls-host-check-unset",
+          "line": 109
+        },
+        {
+          "contract": "required-starttls-host-check-enabled",
+          "line": 122
+        },
+        {
+          "contract": "required-only-omits-host-check-property-commons-email-1-6",
+          "line": 134
+        },
+        {
+          "contract": "opportunistic-upgrade-outside-required-transport",
+          "line": 145
+        },
+        {
+          "contract": "port-alone-does-not-enable-tls",
+          "line": 156
+        },
+        {
+          "contract": "constructed-without-smtp-send",
+          "line": 167
+        },
+        {
+          "contract": "prepared-message-reuses-secure-session",
+          "line": 180
+        },
+        {
+          "contract": "late-setter-prevents-send",
+          "line": 193
+        },
+        {
+          "contract": "send-after-build-rejects-before-smtp",
+          "line": 205
+        },
+        {
+          "contract": "fresh-explicit-session-enforces-host-verification",
+          "line": 220
+        },
+        {
+          "contract": "fresh-explicit-session-disables-host-verification",
+          "line": 235
+        },
+        {
+          "contract": "container-or-caller-session-unknown",
+          "line": 246
+        },
+        {
+          "contract": "local-relay-outside-bound-tls-scope",
+          "line": 257
+        }
+      ],
+      "sha256": "47f2955b8b23450a07f14cc7241d058c9bcd74be5d0a9672fe3c06d31da1cc6f"
+    },
+    "modern/src/main/java/audit/modern/ModernDelivery.java": {
+      "anchors": [
+        {
+          "contract": "jakarta-implicit-tls-builder-host-check-unset",
+          "line": 16
+        },
+        {
+          "contract": "jakarta-implicit-tls-explicit-host-check",
+          "line": 28
+        }
+      ],
+      "sha256": "9cd05be36f24f9351515b67b6f8cf23192d55c04bb2bfa46783fe8a4b43f49ca"
+    },
+    "preview/src/main/java/audit/preview/Preview.java": {
+      "anchors": [
+        {
+          "contract": "local-homonym-has-no-smtp-operation",
+          "line": 12
+        }
+      ],
+      "sha256": "63d6d88bee28dfed6c758e5ad30bbe218a72f91163f2816897e489d6fd3b18c5"
+    }
+  },
+  "detector_commit": "008a0168e55fbc85e93e703c3c4690bb72384d80",
+  "pinned": {
+    "bound_path": "legacy/src/main/java/audit/bound/Cls.java",
+    "bound_positive_statement_lines": [
+      22
+    ],
+    "bound_prefix_lines": 7,
+    "bound_sha256": "fece5400c79833de873f2852179b356e018b2b07de6dd234d2cb7d039d3fd515",
+    "bound_throws_additions_at_raw_lines": [
+      5,
+      18
+    ],
+    "bound_unmarked_clean_statement_lines": [
+      36
+    ],
+    "definition_sha256": "4765bc5a91d21329e8e47766656f97f42d3b01a71f67ffdfb3aa5ba4051693b5",
+    "mapped_native_rule_ids": [],
+    "raw_path": "upstream/raw/Cls.java",
+    "raw_positive_statement_lines": [
+      15
+    ],
+    "raw_sha256": "16ce5b45b1bc55d68247ca8ba3248323f81f5e5006e10e44f7b89bc3ff64ea1e",
+    "raw_unmarked_clean_statement_lines": [
+      29
+    ],
+    "upstream_definition": "java/lang/security/audit/insecure-smtp-connection.yaml",
+    "upstream_fixture": "java/lang/security/audit/insecure-smtp-connection.java",
+    "upstream_rule_id": "insecure-smtp-connection"
+  },
+  "project_manifests": {
+    "legacy/pom.xml": "00fbdee558bafa151c36460b771f24d135e27e3bda925a6ae372adacafef856d",
+    "modern/pom.xml": "a83fa921fb3ae88dcb94e864638dd8e1d1aa54dc5cd8c0b7ca8d0c4aae5f488c"
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "78e100385170188baf3be12f6c1ed38de7d38178",
+      "finding_counts": {
+        "java-commons-email-smtp-hostname-verification-disabled": 1
+      },
+      "findings": [
+        {
+          "line": 235,
+          "path": "legacy/src/main/java/audit/delivery/Delivery.java",
+          "rule": "java-commons-email-smtp-hostname-verification-disabled",
+          "tool": "autoreview-frameworks"
+        }
+      ],
+      "head": "b161ddbdd4f844a88ebc52b1f86a463f7dd5c47f"
+    },
+    "bound": {
+      "analysis_coverage": [],
+      "base": "f93a9492a07515c7e34171f19c81404d2c2f273c",
+      "finding_counts": {},
+      "findings": [],
+      "head": "98c59acee2dfaaed08bf9cf0fd6e417ebc9e1da6"
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "6bcabd37595525d1971c97c4f7df130693bdcb22",
+      "finding_counts": {},
+      "findings": [],
+      "head": "b49775d8bf6bdde4587c70eb2949c25f83f8f35e"
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

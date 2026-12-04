@@ -141,10 +141,12 @@ impl ResourceScope {
     }
 
     fn matches(&self, path: &str, target: Option<&str>) -> bool {
-        self.paths.is_match(path)
-            && (self.resource_types.is_empty()
-                || target
-                    .is_some_and(|target| self.resource_types.iter().any(|item| item == target)))
+        self.paths.is_match(path) && self.matches_type(target)
+    }
+
+    fn matches_type(&self, target: Option<&str>) -> bool {
+        self.resource_types.is_empty()
+            || target.is_some_and(|target| self.resource_types.iter().any(|item| item == target))
     }
 }
 
@@ -208,6 +210,8 @@ pub(super) struct Policies {
     gcp_logging: Vec<ResourceScope>,
     azure_explicit_minimum_tls: Vec<ResourceScope>,
     azure_private_endpoints: Vec<ResourceScope>,
+    azure_storage_trusted_service_bypass: Vec<ResourceScope>,
+    azure_storage_queue_logging: Vec<ResourceScope>,
     azure_app_service_logging: Vec<(ResourceScope, Vec<AppServiceLoggingChannel>)>,
     azure_app_service_requirements: ScopedChecks<AzureAppServiceCheck>,
     gcp_gke_operations: ScopedChecks<GkeOperationCheck>,
@@ -245,6 +249,16 @@ impl Policies {
             azure_defender_pricing: ResourceScope::compile(
                 &config.azure_defender_standard_pricing,
                 &AZURE_DEFENDER_STANDARD_PRICING,
+                coverage,
+            ),
+            azure_storage_trusted_service_bypass: ResourceScope::compile(
+                &config.azure_storage_trusted_service_bypass,
+                &super::azure_storage_bypass::RULE,
+                coverage,
+            ),
+            azure_storage_queue_logging: ResourceScope::compile(
+                &config.azure_storage_queue_logging,
+                &super::azure_queue_logging::RULE,
                 coverage,
             ),
             explicit_encryption_keys: ResourceScope::compile(
@@ -389,12 +403,52 @@ impl Policies {
         self.aws_network_acl_requirements.selected(path, kind)
     }
 
+    pub(super) fn has_azure_flexible_backup_checks(&self) -> bool {
+        self.database_backups.iter().any(|scope| {
+            scope.resource_types.is_empty()
+                || scope.resource_types.iter().any(|kind| super::azure_flexible_backups::supports(kind))
+        })
+    }
+
+    pub(super) fn requires_azure_flexible_backup(&self, path: &str, kind: &str) -> bool {
+        self.database_backups.iter().any(|scope| scope.matches(path, Some(kind)))
+    }
+
     pub(super) fn has_azure_database_checks(&self) -> bool {
         !self.azure_flexible_database_settings.0.is_empty()
     }
 
     pub(super) fn has_azure_perimeter_checks(&self) -> bool {
         !self.azure_perimeter_requirements.0.is_empty()
+    }
+
+    pub(super) fn has_azure_storage_bypass(&self) -> bool {
+        !self.azure_storage_trusted_service_bypass.is_empty()
+    }
+
+    pub(super) fn requires_azure_storage_bypass(&self, path: &str, kind: &str) -> bool {
+        kind == super::azure_storage_bypass::ACCOUNT
+            && self.azure_storage_trusted_service_bypass.iter().any(|scope| scope.matches(path, Some(kind)))
+    }
+
+    pub(super) fn has_azure_batch_key_checks(&self) -> bool {
+        self.explicit_encryption_keys
+            .iter()
+            .any(|scope| scope.matches_type(Some(super::azure_batch_key::ACCOUNT)))
+    }
+
+    pub(super) fn requires_azure_batch_key(&self, path: &str, kind: &str) -> bool {
+        kind == super::azure_batch_key::ACCOUNT
+            && self.explicit_encryption_keys.iter().any(|scope| scope.matches(path, Some(kind)))
+    }
+
+    pub(super) fn has_azure_queue_logging(&self) -> bool {
+        !self.azure_storage_queue_logging.is_empty()
+    }
+
+    pub(super) fn requires_azure_queue_logging(&self, path: &str, kind: &str) -> bool {
+        kind == super::azure_queue_logging::ACCOUNT
+            && self.azure_storage_queue_logging.iter().any(|scope| scope.matches(path, Some(kind)))
     }
 
     pub(super) fn azure_perimeter_checks(&self, path: &str, kind: &str) -> BTreeSet<AzurePerimeterCheck> {
@@ -926,7 +980,7 @@ fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static st
     Some(setting)
 }
 
-fn manages_key_argument(source: &Source<'_>, body: Node<'_>, argument: &str) -> Option<bool> {
+pub(super) fn manages_key_argument(source: &Source<'_>, body: Node<'_>, argument: &str) -> Option<bool> {
     let Some(lifecycle) = nested_body(source, body, &["lifecycle"])? else {
         return Some(true);
     };
@@ -1016,16 +1070,9 @@ fn disabled_database_backups<'tree>(
             };
             Some((site, setting, "Set ElastiCache snapshot retention to the nonzero number of days required by the repository."))
         }
-        "azurerm_postgresql_flexible_server" | "azurerm_mysql_flexible_server" => {
-            if source.has_field(body, "create_mode") {
-                let mode = source.field(body, "create_mode")?;
-                if source.string(mode.value)?.as_str() != "Default" {
-                    return None;
-                }
-            }
-            let setting = "geo_redundant_backup_enabled";
-            let site = omitted_or_false(source, body, setting, resource.name)?;
-            Some((site, setting, "Enable geo-redundant backups for this Azure Flexible Server. Changing the setting on an existing server can require replacement."))
+        kind if super::azure_flexible_backups::supports(kind) => {
+            let site = super::azure_flexible_backups::disabled_default(source, resource)?;
+            Some((site, super::azure_flexible_backups::GEO_BACKUP, "Enable geo-redundant backups for this Azure Flexible Server. Changing the setting on an existing server can require replacement."))
         }
         "google_sql_database_instance" => {
             if source.has_field(body, "master_instance_name")

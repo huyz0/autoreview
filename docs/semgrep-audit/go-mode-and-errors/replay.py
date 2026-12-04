@@ -29,6 +29,37 @@ UPSTREAM = {
 }
 EXACT = sorted({ERROR, POLICY, NATIVE_POLICY, *[native for _, ids in UPSTREAM.values() for native in ids]})
 CANDIDATE_ONLY = {"mode/constants.go", "mode/platform_windows.go", "outside_scope/check.go"}
+BOUNDARY_PATH = "mode/changed.go"
+BOUNDARY_BEFORE = '''package checks
+
+import "os"
+
+func ChangedDestination() error {
+    return os.Chmod(
+        "/srv/public/destination.bin",
+        0o644,
+    )
+}
+
+func ChangedFlags() error {
+    file, err := os.OpenFile(
+        "/srv/private/creation-flag.bin",
+        os.O_WRONLY,
+        0o644,
+    )
+    if err != nil {
+        return err
+    }
+    return file.Close()
+}
+
+func ChangedMode() error {
+    return os.Chmod(
+        "/srv/private/changed-mode.bin",
+        0o600,
+    )
+}
+'''
 
 
 def git(root, *args):
@@ -71,7 +102,7 @@ def pinned_fixtures(repo, upstream):
     return inventory
 
 
-def observe(cli, repo, output, base, head, typed):
+def observe(cli, repo, output, base, head, typed, *, changed_lines=False):
     report = output / "report.json"
     report.unlink(missing_ok=True)
     env = dict(os.environ, XDG_CACHE_HOME=str(output / "cache"),
@@ -81,8 +112,11 @@ def observe(cli, repo, output, base, head, typed):
     if typed:
         env["AUTOREVIEW_GO_ERROR_PROBE"] = env["AUTOREVIEW_TEST_GO_PROBE"]
         env["AUTOREVIEW_GO_BINARY"] = env["AUTOREVIEW_TEST_GO_BINARY"]
-    run = subprocess.run([cli, "diff", "--base", base, "--head", head, "--expected-head", head,
-                          "--static-only", "--report-json", report], cwd=repo, capture_output=True, env=env)
+    command = [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
+               "--static-only", "--report-json", report]
+    if changed_lines:
+        command.append("--changed-lines")
+    run = subprocess.run(command, cwd=repo, capture_output=True, env=env)
     assert report.is_file(), run.stderr.decode()
     data = json.loads(report.read_bytes())
     assert data["target"]["commits"]["head"] == head
@@ -93,7 +127,12 @@ def observe(cli, repo, output, base, head, typed):
         location = finding["location"]
         findings.append([finding["source"].get("ruleId") or "", location["path"],
                          location["range"]["startLine"], finding["message"]])
-    return {"base": base, "head": head,
+    related = {finding["location"]["range"]["startLine"]: sorted(
+        site["range"]["startLine"] for site in finding.get("relatedLocations") or []
+        if site["path"] == BOUNDARY_PATH)
+        for finding in data["findings"] if finding["source"].get("ruleId") == NATIVE_POLICY
+        and finding["location"]["path"] == BOUNDARY_PATH}
+    return {"base": base, "head": head, "related_boundary_lines": related,
             "exact_findings": sorted(finding for finding in findings if finding[0] in EXACT),
             "comparison_findings": sorted(f for f in findings if f[0] in {"go-discarded-atoi-error", "errcheck",
                                                                          "go-identical-conditional-values"}),
@@ -177,6 +216,25 @@ def native_candidate(cli, upstream, output):
     return inventory, runs
 
 
+def verify_changed_provenance(cli, output):
+    repo = output / "boundary"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    put(repo, "go.mod", "module fixture.test/go-mode\n\ngo 1.23\n")
+    put(repo, ".autoreview/config.yaml", policy(["mode/*.go"], ["/srv/private/**"]))
+    put(repo, BOUNDARY_PATH, BOUNDARY_BEFORE)
+    base = commit(repo, "Existing mode calls with clean path, flags, and mode")
+    source = BOUNDARY_BEFORE.replace("/srv/public/", "/srv/private/")
+    source = source.replace("os.O_WRONLY,", "os.O_WRONLY|os.O_CREATE,").replace("0o600,", "0o644,")
+    put(repo, BOUNDARY_PATH, source)
+    head = commit(repo, "Change the path, create flag and mode separately")
+    report = observe(cli, repo, output, base, head, True, changed_lines=True)
+    assert [(path, line) for rule, path, line, _ in report["exact_findings"]
+            if rule == NATIVE_POLICY] == [(BOUNDARY_PATH, line) for line in (8, 16, 27)], report
+    assert report["related_boundary_lines"] == {8: [7], 16: [14, 15], 27: [26]}, report
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path)
@@ -184,7 +242,10 @@ def main():
     parser.add_argument("--compare-baseline", type=Path)
     parser.add_argument("--native-candidate", action="store_true")
     parser.add_argument("--detector-commit", default=BASELINE)
+    parser.add_argument("--verify-changed-provenance", action="store_true")
     args = parser.parse_args()
+    if args.verify_changed_provenance and not args.native_candidate:
+        parser.error("--verify-changed-provenance requires --native-candidate")
     with args.cli.open("rb") as executable:
         digest = hashlib.file_digest(executable, "sha256").hexdigest()
     if args.native_candidate:
@@ -194,6 +255,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="autoreview-go-mode-errors-") as directory:
         run = native_candidate if args.native_candidate else replay
         inventory, runs = run(args.cli.resolve(), args.upstream.resolve(), Path(directory))
+        if args.verify_changed_provenance:
+            runs["changed_provenance"] = verify_changed_provenance(args.cli.resolve(), Path(directory))
     if args.compare_baseline:
         previous = json.loads(args.compare_baseline.read_bytes())["runs"]
         for mode, report in runs.items():

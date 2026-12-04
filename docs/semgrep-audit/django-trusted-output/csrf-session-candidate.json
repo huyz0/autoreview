@@ -1,0 +1,790 @@
+{
+  "cases": {
+    "excluded URLConf": {
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 13,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 19,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 33,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 12,
+          "path": "controls/csrf_class_view.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 14,
+          "path": "controls/csrf_shadow.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        }
+      ],
+      "counts": {
+        "cognitive-complexity": 1,
+        "cyclomatic-complexity": 1,
+        "django-template-post-form-without-csrf-token": 1,
+        "duplicate-code-block": 2,
+        "duplicate-code-block-cross-file": 1,
+        "python-django-mark-safe-dynamic-html": 1,
+        "python-django-request-to-html-response": 12,
+        "python-django-trusted-html-from-request": 4,
+        "too-many-returns": 2
+      },
+      "exact_comparators": [
+        [
+          "django-template-post-form-without-csrf-token",
+          "controls/templates/csrf_policy.html",
+          5
+        ],
+        [
+          "python-django-mark-safe-dynamic-html",
+          "controls/native_mark_safe.py",
+          8
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_magic.py",
+          25
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_magic.py",
+          28
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          40
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          43
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          49
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/native_mark_safe.py",
+          8
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/native_mark_safe.py",
+          11
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/output_shadow.py",
+          17
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          17
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          21
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          25
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          32
+        ]
+      ],
+      "fixture_head": "e73f1eada523e6a7e16c0031b8fdfc909cb0e9a2",
+      "other_findings": [
+        [
+          "cognitive-complexity",
+          "pinned/filter-with-is-safe.py",
+          227
+        ],
+        [
+          "cyclomatic-complexity",
+          "pinned/filter-with-is-safe.py",
+          227
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/filter-with-is-safe.py",
+          105
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/filter-with-is-safe.py",
+          131
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/csrf_shadow.py",
+          12
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/html_magic.py",
+          25
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          17
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          21
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          25
+        ],
+        [
+          "too-many-returns",
+          "pinned/filter-with-is-safe.py",
+          146
+        ],
+        [
+          "too-many-returns",
+          "pinned/filter-with-is-safe.py",
+          227
+        ]
+      ]
+    },
+    "policy off": {
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 13,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 19,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 33,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 12,
+          "path": "controls/csrf_class_view.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 14,
+          "path": "controls/csrf_shadow.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        }
+      ],
+      "counts": {
+        "cognitive-complexity": 1,
+        "cyclomatic-complexity": 1,
+        "django-template-post-form-without-csrf-token": 1,
+        "duplicate-code-block": 2,
+        "duplicate-code-block-cross-file": 1,
+        "python-django-mark-safe-dynamic-html": 1,
+        "python-django-request-to-html-response": 12,
+        "python-django-trusted-html-from-request": 4,
+        "too-many-returns": 2
+      },
+      "exact_comparators": [
+        [
+          "django-template-post-form-without-csrf-token",
+          "controls/templates/csrf_policy.html",
+          5
+        ],
+        [
+          "python-django-mark-safe-dynamic-html",
+          "controls/native_mark_safe.py",
+          8
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_magic.py",
+          25
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_magic.py",
+          28
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          40
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          43
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          49
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/native_mark_safe.py",
+          8
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/native_mark_safe.py",
+          11
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/output_shadow.py",
+          17
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          17
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          21
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          25
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          32
+        ]
+      ],
+      "fixture_head": "ec00e777b14d521db8fe9bb78b02f64a1889e018",
+      "other_findings": [
+        [
+          "cognitive-complexity",
+          "pinned/filter-with-is-safe.py",
+          227
+        ],
+        [
+          "cyclomatic-complexity",
+          "pinned/filter-with-is-safe.py",
+          227
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/filter-with-is-safe.py",
+          105
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/filter-with-is-safe.py",
+          131
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/csrf_shadow.py",
+          12
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/html_magic.py",
+          25
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          17
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          21
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          25
+        ],
+        [
+          "too-many-returns",
+          "pinned/filter-with-is-safe.py",
+          146
+        ],
+        [
+          "too-many-returns",
+          "pinned/filter-with-is-safe.py",
+          227
+        ]
+      ]
+    },
+    "selected URLConf": {
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 13,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 19,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 33,
+          "path": "controls/browser_views.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 12,
+          "path": "controls/csrf_class_view.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        },
+        {
+          "analyzer": "dataflow",
+          "detail": "Python dataflow cannot analyze subscript in this function.",
+          "line": 14,
+          "path": "controls/csrf_shadow.py",
+          "reason": "unsupported_python_flow",
+          "rule": "python-django-request-to-html-response",
+          "scope": "function"
+        }
+      ],
+      "counts": {
+        "cognitive-complexity": 1,
+        "cyclomatic-complexity": 1,
+        "django-template-post-form-without-csrf-token": 1,
+        "duplicate-code-block": 2,
+        "duplicate-code-block-cross-file": 1,
+        "python-django-csrf-exempt-session-post": 2,
+        "python-django-mark-safe-dynamic-html": 1,
+        "python-django-request-to-html-response": 12,
+        "python-django-trusted-html-from-request": 4,
+        "too-many-returns": 2
+      },
+      "exact_comparators": [
+        [
+          "django-template-post-form-without-csrf-token",
+          "controls/templates/csrf_policy.html",
+          5
+        ],
+        [
+          "python-django-csrf-exempt-session-post",
+          "controls/browser_views.py",
+          9
+        ],
+        [
+          "python-django-csrf-exempt-session-post",
+          "controls/browser_views.py",
+          22
+        ],
+        [
+          "python-django-mark-safe-dynamic-html",
+          "controls/native_mark_safe.py",
+          8
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_magic.py",
+          25
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_magic.py",
+          28
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          40
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          43
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/html_safe.py",
+          49
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/native_mark_safe.py",
+          8
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/native_mark_safe.py",
+          11
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/output_shadow.py",
+          17
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          17
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          21
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          25
+        ],
+        [
+          "python-django-request-to-html-response",
+          "controls/safe_subclasses.py",
+          32
+        ]
+      ],
+      "fixture_head": "22e4d4a890b1be8c8b2ec61a73a86033246e423c",
+      "other_findings": [
+        [
+          "cognitive-complexity",
+          "pinned/filter-with-is-safe.py",
+          227
+        ],
+        [
+          "cyclomatic-complexity",
+          "pinned/filter-with-is-safe.py",
+          227
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/filter-with-is-safe.py",
+          105
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/filter-with-is-safe.py",
+          131
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/csrf_shadow.py",
+          12
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/html_magic.py",
+          25
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          17
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          21
+        ],
+        [
+          "python-django-trusted-html-from-request",
+          "controls/safe_subclasses.py",
+          25
+        ],
+        [
+          "too-many-returns",
+          "pinned/filter-with-is-safe.py",
+          146
+        ],
+        [
+          "too-many-returns",
+          "pinned/filter-with-is-safe.py",
+          227
+        ]
+      ]
+    }
+  },
+  "cli_sha256": "4c5b3a940abf1a1de97096cef7904bddd80871fab0786d408ed36f9507b53ff7",
+  "controls": {
+    "controls/CSRF_settings.py": {
+      "anchors": {},
+      "sha256": "5fc71ef4b80cd9e6faa7cefb1538a28760a1e0222766dd2ae44bdd1722e4b124"
+    },
+    "controls/browser_views.py": {
+      "anchors": {
+        "22": "contextual application form",
+        "24": "quiet proved read-only",
+        "29": "quiet deliberate CSRF protection",
+        "36": "contextual exception protected by independently checked configured token",
+        "45": "unresolved never registered by this URLConf",
+        "9": "contextual ambient login and session mutation"
+      },
+      "sha256": "73610f18713345a3c65ec8a4203b510dfd0c560586d67527ac695e645df83934"
+    },
+    "controls/csrf_class_view.py": {
+      "anchors": {
+        "7": "contextual class dispatch proof"
+      },
+      "sha256": "978e6b6c5468a2b7f7c3531b5acc6c4b68f5899cb1eee4f8a6e9fcfb2e270ea5"
+    },
+    "controls/csrf_shadow.py": {
+      "anchors": {
+        "11": "quiet shadowed decorator"
+      },
+      "sha256": "bf2b4579174ea7b2dcbe3e2e06b401769e4f90f2e6f70dffc0ee2b3cedd0dcd6"
+    },
+    "controls/filter_views.py": {
+      "anchors": {},
+      "sha256": "e6823d4368a40302cd6ad135e718595560ab91f4154d79b2274ba0585b4a4bf6"
+    },
+    "controls/html_magic.py": {
+      "anchors": {
+        "13": "quiet explicit unconditional escape",
+        "17": "quiet constant boundary",
+        "21": "unresolved no Django renderer in this fixture",
+        "25": "contextual HTML consumer",
+        "28": "quiet escaped protocol",
+        "31": "quiet literal protocol",
+        "9": "contextual returns caller data under trusted protocol"
+      },
+      "sha256": "a3e6ca2049da274db835bd89b48fd283d9bf77478bc3d3d7f063ca9e4cdbc93d"
+    },
+    "controls/html_safe.py": {
+      "anchors": {
+        "17": "contextual explicit callable form",
+        "19": "quiet constant",
+        "24": "quiet data escaped before marking",
+        "33": "unresolved factory-owned decorator",
+        "40": "contextual decorator consumed",
+        "43": "contextual explicit wrapper consumed",
+        "46": "quiet literal class consumed",
+        "49": "quiet escaped class consumed",
+        "5": "contextual dynamic __str__ becomes trusted HTML"
+      },
+      "sha256": "145399ccdbab5d2f5c9080024a2fe1ee69db2e933e5dd8792f45a2ee5d692f6a"
+    },
+    "controls/manage.py": {
+      "anchors": {},
+      "sha256": "cbd096e08e71bd2b8609e7195ab3484014e456d1c978bdf55be56abf59ac4814"
+    },
+    "controls/native_mark_safe.py": {
+      "anchors": {
+        "11": "quiet fixed format escaping plain input",
+        "8": "native mark_safe comparator"
+      },
+      "sha256": "e882a2ecf1efb31ccac412e883369ad5ab39ee114d2d244d2a0c2624f82a5a43"
+    },
+    "controls/output_shadow.py": {
+      "anchors": {
+        "12": "quiet local decorator",
+        "13": "quiet unrelated str subclass",
+        "17": "quiet ordinary escaping"
+      },
+      "sha256": "15e64f9940ecad3e9d23631846759119254f1cafa951674711cdc5976ee2d759"
+    },
+    "controls/safe_subclasses.py": {
+      "anchors": {
+        "17": "contextual trusted raw subclass",
+        "21": "contextual trusted alias subclass",
+        "25": "contextual SafeData protocol",
+        "28": "quiet literal",
+        "32": "quiet escaped value",
+        "36": "quiet JSON consumer"
+      },
+      "sha256": "944af257a73c0e26277c802031c57c17ba98a96cb9527cf952e64dfb276519bf"
+    },
+    "controls/templates/csrf_policy.html": {
+      "anchors": {},
+      "sha256": "52131dec98fa060f192977e849c8aa6ee3c890ab45c2189892e48a52e346aad0"
+    },
+    "controls/templates/trust_providers.html": {
+      "anchors": {
+        "2": "contextual safe input and raw argument",
+        "3": "contextual explicit registration and safe input",
+        "4": "quiet input not promoted",
+        "5": "quiet no promotion",
+        "6": "quiet dynamic output escaped",
+        "7": "quiet preserves original content"
+      },
+      "sha256": "dce1bd4422ea2df1032c47b836dec37cdaeb17235aace289137e9e5ce2d39580"
+    },
+    "controls/templatetags/trust_labels.py": {
+      "anchors": {
+        "13": "contextual explicit registration",
+        "15": "quiet result is not promoted",
+        "19": "quiet explicitly escaped inserted value",
+        "23": "quiet identity-preserving filter",
+        "28": "quiet unproved registry",
+        "6": "contextual unescaped argument mixed into safe input"
+      },
+      "sha256": "9e40ab7bfaf3538c07d1aeb4d4d4d2f51d7c134039fc77ecd335576ded190216"
+    },
+    "controls/urls.py": {
+      "anchors": {},
+      "sha256": "44a0589af76202e90c1144da4cd8ed6ba56f381b0f695a12eb39f012b51556a0"
+    }
+  },
+  "detector_commit": "6533969e447f50a16376d0f3aa550113be7b6d36",
+  "pinned": {
+    "class-extends-safestring": {
+      "anchors": {
+        "ok": [
+          19
+        ],
+        "ruleid": [
+          4,
+          9,
+          14
+        ]
+      },
+      "definition_sha256": "046fe8cddbb50d72bd37bd33ba68e36f89853c6b2a806c0c6f37c87b0bfca6c1",
+      "fixture_path": "pinned/class-extends-safestring.py",
+      "source_sha256": "16ff58a3c0f394551810dc1d235bcbe07c86737bca346205cfccffe3c0776e37",
+      "upstream_definition": "python/django/security/audit/xss/class-extends-safestring.yaml",
+      "upstream_source": "python/django/security/audit/xss/class-extends-safestring.py"
+    },
+    "filter-with-is-safe": {
+      "anchors": {
+        "ok": [
+          99,
+          145,
+          172
+        ],
+        "ruleid": [
+          20,
+          61,
+          126
+        ]
+      },
+      "definition_sha256": "8e684ca36ce8f39588536946170947c3f03dd5a0661c2c4fd871d978bc72b6fa",
+      "fixture_path": "pinned/filter-with-is-safe.py",
+      "source_sha256": "07d5ac4c8f6bb98fd917c3fb7502ff4ead93a287b031d13dd6183d5387565e66",
+      "upstream_definition": "python/django/security/audit/xss/filter-with-is-safe.yaml",
+      "upstream_source": "python/django/security/audit/xss/filter-with-is-safe.py"
+    },
+    "html-magic-method": {
+      "anchors": {
+        "ok": [
+          18
+        ],
+        "ruleid": [
+          11
+        ]
+      },
+      "definition_sha256": "abc639e9560b5d2c687b9599ca44edb3c687b62dbae07d3fc61610e870c607c7",
+      "fixture_path": "pinned/html-magic-method.py",
+      "source_sha256": "d40a5fda9eeded0f12f8b422f2ca0fe6fb9c3a47a54a7d156952526100bc6e7e",
+      "upstream_definition": "python/django/security/audit/xss/html-magic-method.yaml",
+      "upstream_source": "python/django/security/audit/xss/html-magic-method.py"
+    },
+    "html-safe": {
+      "anchors": {
+        "ok": [
+          15
+        ],
+        "ruleid": [
+          9,
+          20
+        ]
+      },
+      "definition_sha256": "7073f9aa524874503eee7a9394a156e066bc588a6caba16535d8cc9c61c13158",
+      "fixture_path": "pinned/html-safe.py",
+      "source_sha256": "398deb3bb5a980d58d83c16bab38825a9daa2bd5ed8e18a4743300b737a79426",
+      "upstream_definition": "python/django/security/audit/xss/html-safe.yaml",
+      "upstream_source": "python/django/security/audit/xss/html-safe.py"
+    },
+    "no-csrf-exempt": {
+      "anchors": {
+        "ok": [],
+        "ruleid": [
+          5,
+          12
+        ]
+      },
+      "definition_sha256": "b47ee2693d0173bd53ca66fb036def96fc118c305962b58f7d4f668524a3031f",
+      "fixture_path": "pinned/csrf-exempt.py",
+      "source_sha256": "ac7d57f14b3c7b4f32174dfe956679e82b2bd6444caff574db22c8b00f0160e5",
+      "upstream_definition": "python/django/security/audit/csrf-exempt.yaml",
+      "upstream_source": "python/django/security/audit/csrf-exempt.py"
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

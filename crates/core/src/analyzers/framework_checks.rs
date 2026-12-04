@@ -32,6 +32,7 @@ mod php_hash_loose;
 mod php_wordpress_nonce;
 mod prisma;
 mod promise_value;
+mod private_paths;
 mod repeated_query;
 pub(super) mod python;
 mod rabbitmq;
@@ -89,6 +90,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &ai_attribution::ANTHROPIC_USER_ID,
         &go_cancel::RULE,
         &go_cancel::CHANNEL_MUTEX_RULE,
+        &go_cancel::GOROUTINE_LOCAL_CHANNEL_RULE,
+        &go_cancel::SHARED_HTTP_URL,
         &go_cancel::SPAN_RULE,
         &go_cancel::TRACE_PARENT_RULE,
         &go_cancel::TRANSACTION_RULE,
@@ -267,6 +270,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(std::iter::once(&java::UNIREST_TRANSPORT_RULE))
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
+    .chain([&java::SMTP_SESSION_RULE])
     .chain([&java::SPRING_RESTTEMPLATE_RULE])
     .chain(java::AUTH0_JWT_RULES)
     .chain(java::JJWT_RULES)
@@ -334,6 +338,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
+        id if id == python::PRIVATE_PATH_PERMISSIONS.id => Some(python::PRIVATE_PATH_PERMISSIONS_SETTING),
         id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
@@ -341,6 +346,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
         python::DJANGO_MINIMUM_VERSION_POLICY_ID => Some("artifactChecks.djangoMinimumVersion"),
         python::DJANGO_RESPONSE_COOKIE_POLICY_ID => Some(python::DJANGO_RESPONSE_COOKIE_POLICY_SETTING),
+        "python-django-csrf-exempt-session-post" => Some("artifactChecks.djangoCsrfExemptSessionPosts"),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
         id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
         _ => python::django_field_policy_setting(id),
@@ -429,6 +435,12 @@ fn review_source_checks(
         &config.go_private_path_permissions,
         &mut coverage,
     ));
+    findings.extend(python::run_private_path_permissions(
+        root,
+        changed,
+        &config.python_private_path_permissions,
+        &mut coverage,
+    ));
     findings.extend(rails_config::inspect_legacy_secrets(
         root,
         changed,
@@ -502,6 +514,12 @@ fn review_source_checks(
         root,
         changed,
         &config.django_response_cookies,
+        &mut coverage,
+    ));
+    findings.extend(python::run_django_csrf_session_policy(
+        root,
+        changed,
+        &config.django_csrf_exempt_session_posts,
         &mut coverage,
     ));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));

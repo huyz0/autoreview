@@ -8,6 +8,21 @@ use super::super::{children, descendants, parse_source, text};
 use super::flow::{Check, Helper, Helpers};
 use super::two_result_call;
 
+pub(super) fn direct_statements(block: Node<'_>) -> Option<Vec<Node<'_>>> {
+    let list = only_named_child(block)?;
+    (list.kind() == "statement_list").then(|| ordinary_children(list).collect())
+}
+
+pub(super) fn only_named_child(node: Node<'_>) -> Option<Node<'_>> {
+    let mut children = ordinary_children(node);
+    let child = children.next()?;
+    children.next().is_none().then_some(child)
+}
+
+pub(super) fn ordinary_children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    children(node).filter(|child| !child.is_extra())
+}
+
 pub(super) struct File {
     pub path: String,
     pub package: String,

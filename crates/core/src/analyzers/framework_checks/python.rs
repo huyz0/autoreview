@@ -18,6 +18,8 @@ mod database;
 mod defaults;
 mod django;
 mod django_compatibility;
+mod django_csrf_exempt;
+pub(super) use django_csrf_exempt::run as run_django_csrf_session_policy;
 mod django_fields;
 mod django_foreign_key;
 mod django_forms;
@@ -34,6 +36,7 @@ mod django_urls;
 mod django_view_import_identity;
 mod duplicates;
 mod dynamodb;
+mod file_permission_facts;
 mod files;
 mod flask;
 mod hashids;
@@ -44,11 +47,17 @@ mod language_correctness;
 mod mail;
 mod objects;
 mod outbound;
+mod path_literals;
 mod pyramid;
 
 pub use pyramid::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
 pub(in crate::analyzers) use pyramid::{COOKIE_POLICY, CSRF_POLICY};
 mod pymongo;
+mod private_path_permissions;
+pub(super) use private_path_permissions::{
+    RULE as PRIVATE_PATH_PERMISSIONS, SETTING as PRIVATE_PATH_PERMISSIONS_SETTING,
+    run as run_private_path_permissions,
+};
 mod pytest_snapshot;
 mod redirects;
 mod requirements;
@@ -663,7 +672,9 @@ pub(super) const RULES: &[&Rule] = &[
     &django_forms::RAW_POST_AFTER_VALIDATION,
     &django_trusted_output::TRUSTED_HTML,
     &shared_temp_path::RULE,
+    &private_path_permissions::RULE,
     &django_response_cookies::COOKIE_SECURITY_POLICY,
+    &django_csrf_exempt::RULE,
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,

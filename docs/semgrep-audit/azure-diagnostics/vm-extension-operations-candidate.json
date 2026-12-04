@@ -1,0 +1,482 @@
+{
+  "cases": [
+    {
+      "coverage_skips": [],
+      "exact_selector": null,
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "ae036866944097e2454485c576ebc3443a2eee83",
+      "hits": {
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "all native rules, policies off",
+      "policy_configuration": {}
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-storage-allows-http",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "93dcd8a7df0febb687df2eb6a4a191803759333b",
+      "hits": {
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact neighboring Azure Storage HTTP rule",
+      "policy_configuration": {}
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "184eac323fa48c3a2f10e6683951fe3bd2d12b91",
+      "hits": {
+        "terraform-azure-deployment-requirements": {
+          "prod/controls/disk/main.tf": [
+            1
+          ]
+        },
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact neighboring Azure deployment policy on",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "checks": [
+              "diskEncryptionSet"
+            ],
+            "paths": [
+              "prod/controls/disk/**"
+            ],
+            "resourceTypes": [
+              "azurerm_managed_disk"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "05b0ef3f101b28572517aac69116dbd18e7530e3",
+      "hits": {
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact neighboring Azure deployment policy excluded",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "checks": [
+              "diskEncryptionSet"
+            ],
+            "paths": [
+              "unselected/**"
+            ],
+            "resourceTypes": [
+              "azurerm_managed_disk"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "ab7361bc18acbd62cfef25f75d5cdc3711f50d71",
+      "hits": {
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact neighboring Azure deployment policy off",
+      "policy_configuration": {}
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "4f8c3011b495bfbb5fdd406cbced357a544c97de",
+      "hits": {
+        "terraform-azure-deployment-requirements": {
+          "pinned/azure-instance-extensions/main.tf": [
+            45,
+            82,
+            87,
+            124
+          ],
+          "prod/vm/linux-default/main.tf": [
+            1
+          ],
+          "prod/vm/linux-enabled/main.tf": [
+            18
+          ],
+          "prod/vm/windows-default/main.tf": [
+            1
+          ],
+          "prod/vm/windows-enabled/main.tf": [
+            15
+          ],
+          "prod/vm/windows-null/main.tf": [
+            1
+          ]
+        },
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact selected VM extension operations",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "checks": [
+              "disableVmExtensionOperations"
+            ],
+            "paths": [
+              "prod/vm/linux-*/**",
+              "prod/vm/windows-*/**",
+              "prod/vm/no-agent/**",
+              "prod/vm/agent-unknown/**",
+              "prod/vm/computed/**",
+              "prod/vm/specialized-*/**",
+              "pinned/azure-instance-extensions/**"
+            ],
+            "resourceTypes": [
+              "azurerm_linux_virtual_machine",
+              "azurerm_windows_virtual_machine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "b7c7b4c59c8d8bbb5a3a99d2ab3207072dcbd6be",
+      "hits": {
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact VM operations, excluded kind",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "checks": [
+              "disableVmExtensionOperations"
+            ],
+            "paths": [
+              "prod/vm/linux-*/**",
+              "prod/vm/windows-*/**",
+              "prod/vm/no-agent/**",
+              "prod/vm/agent-unknown/**",
+              "prod/vm/computed/**",
+              "prod/vm/specialized-*/**",
+              "pinned/azure-instance-extensions/**"
+            ],
+            "resourceTypes": [
+              "azurerm_virtual_machine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "coverage_skips": [],
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "d2b82526b04621c4a43517722f1a8fc98454ae61",
+      "fixture_head": "592c9351be93cff234a233b137371c13b8902c26",
+      "hits": {
+        "terraform-azure-storage-allows-http": {
+          "dev/queue/independent-http/account.tf": [
+            9
+          ],
+          "prod/queue/independent-http/account.tf": [
+            9
+          ]
+        }
+      },
+      "label": "exact VM operations, excluded path",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "checks": [
+              "disableVmExtensionOperations"
+            ],
+            "paths": [
+              "excluded/**"
+            ],
+            "resourceTypes": [
+              "azurerm_linux_virtual_machine",
+              "azurerm_windows_virtual_machine"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "cli_commit": "be7f8b63ee1607efc72e55b35791eec046437b1d",
+  "cli_sha256": "2252542a9709cf10bf514b9e77b9b313b29289d9f735733fd7cbf15f0715905f",
+  "control_files": {
+    "dev/controls/disk/main.tf": "e23e0be230d47682b8844a0fef3f919e0db8e5b038a6ace9240fc7b9c2d96f25",
+    "dev/queue/absent/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/account-target/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/account-target/diagnostic.tf": "0d46fc232f97a8542e06d21434ea4ec011e15215a0421b288ac9244967085ee8",
+    "dev/queue/computed-category/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/computed-category/diagnostic.tf": "9d862a06e9879a1bcb11909896a9beba8525fdb25a7af58c61f3b050182c5798",
+    "dev/queue/dynamic-categories/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/dynamic-categories/diagnostic.tf": "8eddb1758d6bfd88551616ce80c85adc71b3b1e806fd59c524e950601454b9ba",
+    "dev/queue/external-target/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/external-target/diagnostic.tf": "7aed76c23d1d015110c9b4d03f983f388abf8a040351b6b49f879e59e8bc3a9f",
+    "dev/queue/group-unproven/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/group-unproven/diagnostic.tf": "96e863803615a6249cc0ee3d6c8ddb4a59b3159df7c0ea68a89ba79582bf017c",
+    "dev/queue/independent-http/account.tf": "f9329219106e6e215269828b126738c10c3b114285de78f25d725d85a1859635",
+    "dev/queue/independent-http/diagnostic.tf": "f0e50defe6b68df49c657bb49b8be9c86624e39ca2686dbdba1c0df49bf223c8",
+    "dev/queue/legacy-disabled-action/account.tf": "b7d2c0bab5f4a0191e7216f9ad0e8f6c7ee21c9c53d55c73cf8c2ac431fc28fa",
+    "dev/queue/legacy-disabled-action/versions.tf": "801a964726409490c02116897d0ff0dee605b4c807e4b7fb738aa49c97c377f6",
+    "dev/queue/legacy-full/account.tf": "9b5821ba7eb51daf194e3cf2d9f6f470388bd5912136c80ebf34ab61ff0eebf3",
+    "dev/queue/legacy-full/versions.tf": "801a964726409490c02116897d0ff0dee605b4c807e4b7fb738aa49c97c377f6",
+    "dev/queue/legacy-removed-inline/account.tf": "9b5821ba7eb51daf194e3cf2d9f6f470388bd5912136c80ebf34ab61ff0eebf3",
+    "dev/queue/linked-classic-disabled/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/linked-classic-disabled/analytics.tf": "772af9e57527f8b9eadac028587b91eb71aa0769a34a6e70729f9f702a5e9dc7",
+    "dev/queue/linked-classic-duplicate/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/linked-classic-duplicate/analytics.tf": "772af9e57527f8b9eadac028587b91eb71aa0769a34a6e70729f9f702a5e9dc7",
+    "dev/queue/linked-classic-duplicate/other.tf": "fa09f3c8b0e500bbf3f10df108ebe8f6a0b1c02c9113526c86eb4e261360b4e4",
+    "dev/queue/linked-classic-full/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/linked-classic-full/analytics.tf": "1fcdf522cf2c5c442879a2487ff42907e2c54bd70b2b75c5a2b1e8abf1e39440",
+    "dev/queue/linked-classic-unknown-owner/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/linked-classic-unknown-owner/analytics.tf": "2ca7883f17cb9969358eb2b33f90eed5cc1bd23c61f754ab44eabc72c70946b1",
+    "dev/queue/matched-json/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/matched-json/diagnostic.tf.json": "6828123964c48a0ab15107e27c1e1338760940dbb25c134399efe8094096edd2",
+    "dev/queue/matched/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/matched/diagnostic.tf": "f0e50defe6b68df49c657bb49b8be9c86624e39ca2686dbdba1c0df49bf223c8",
+    "dev/queue/metrics-only/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/metrics-only/diagnostic.tf": "c448ba49a41e90e59e0f0885eca6400ae5fc816c1d30cead216c34f15c64d6ed",
+    "dev/queue/no-queue-blob/account.tf": "d1c02fe9106c0d6782d58641bff123af7a8af25053953fbd93b3d3d415de85d0",
+    "dev/queue/no-queue-file/account.tf": "8904b93a3766d0611a3fc98f600e87894c4cba872b4c9ad1b91469db903e53e0",
+    "dev/queue/other-owner-azapi/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/other-owner-azapi/diagnostic.tf": "c43c4bb1e66dde813f3f3f41bb973c25d856ad037d82434aaf63364c86e8ba9b",
+    "dev/queue/partial/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/partial/diagnostic.tf": "821ae7ba6e5b415c75c22860a517ee94dbff07c15e10456844033b2417c2fc3e",
+    "dev/queue/sibling-split/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/sibling-split/delete.tf": "f37906760c1711864761294d7d4e00a7c2b4af6ee2189d3d99cfb113a41e3b3f",
+    "dev/queue/sibling-split/primary.tf": "821ae7ba6e5b415c75c22860a517ee94dbff07c15e10456844033b2417c2fc3e",
+    "dev/queue/sink-unproven/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/sink-unproven/diagnostic.tf": "5e3c37f45f158f6fdd2837ea82261f24e4a7d41e3667521a213a9242edc453e7",
+    "dev/queue/wrong-owner/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/wrong-owner/diagnostic.tf": "20a6f76640bf7945d83cd009c9cee239f6735867ad2022f93b63f6fc475e56c5",
+    "dev/queue/wrong-owner/other.tf": "5d8ae122e9e6d2a7a2f18cd05f07c3da95c9c010f0f1d4439f4c4ce7dc1c9307",
+    "dev/queue/wrong-service/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "dev/queue/wrong-service/diagnostic.tf": "802d1d83d4699f626e4bdf3656f7f7384c84af00ada60848b9cf0b66c5559123",
+    "dev/vm/agent-unknown/main.tf": "1ae4ba640628d975ab9fecce0e386829ec406a4d9fe5ccef57ec5523da5c2178",
+    "dev/vm/approved-extension-required/main.tf": "bbea0293c417dd3250c34a82cde7c393b3f8d5fd5ed044fb4961a493525ce0e7",
+    "dev/vm/computed/main.tf": "f3d5737323eaa659990b8ef75566d4db08d1b305eacb0eecc14d7820428af7cd",
+    "dev/vm/linux-default/main.tf": "77d3e90acbfb73134c03185bde54af763efc11da53b3f6c4aaca2b258d061dce",
+    "dev/vm/linux-disabled/main.tf": "5de494efad5e3f64c92404c7982a4cecaa2a7b08360e10afe9056bdf10583725",
+    "dev/vm/linux-enabled/main.tf": "d24e1cd08b27a777a6f3b95a5d21e9a800694cd4d5e1db647349c6277c9f4a99",
+    "dev/vm/no-agent/main.tf": "789b24a70cb0ca8bc5f55defbbfc8d832c238872b81b4424d1d9c01cd06726f1",
+    "dev/vm/specialized-linux/main.tf": "f6e882795c7287eda4530fd603ce514768f70e428afda12e7a5bb42e01db5627",
+    "dev/vm/specialized-windows/main.tf": "f0f70560a58de9e57de3ac59aa80457fc15a6ce2d897a37f0d816ad0f97a90bf",
+    "dev/vm/windows-default/main.tf": "43ec904578a9fe16d1869014c5df571b70348144cdf0198ea41238a188d53b37",
+    "dev/vm/windows-disabled/main.tf": "b75a9dab4d86edf2feb94b0cb841d8275db2ca608db9f3370ec1d50136f8647f",
+    "dev/vm/windows-enabled/main.tf": "897dc2020691157151b7b5ef7af7044a99d1f09d5ef3046eeed4c003066fae77",
+    "dev/vm/windows-null/main.tf": "b6d87066e1ef0adf5e8b773014f6757cb35b0eb24030a2aa3904a3b944e7b1db",
+    "prod/controls/disk/main.tf": "e23e0be230d47682b8844a0fef3f919e0db8e5b038a6ace9240fc7b9c2d96f25",
+    "prod/queue/absent/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/account-target/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/account-target/diagnostic.tf": "0d46fc232f97a8542e06d21434ea4ec011e15215a0421b288ac9244967085ee8",
+    "prod/queue/computed-category/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/computed-category/diagnostic.tf": "9d862a06e9879a1bcb11909896a9beba8525fdb25a7af58c61f3b050182c5798",
+    "prod/queue/dynamic-categories/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/dynamic-categories/diagnostic.tf": "8eddb1758d6bfd88551616ce80c85adc71b3b1e806fd59c524e950601454b9ba",
+    "prod/queue/external-target/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/external-target/diagnostic.tf": "7aed76c23d1d015110c9b4d03f983f388abf8a040351b6b49f879e59e8bc3a9f",
+    "prod/queue/group-unproven/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/group-unproven/diagnostic.tf": "96e863803615a6249cc0ee3d6c8ddb4a59b3159df7c0ea68a89ba79582bf017c",
+    "prod/queue/independent-http/account.tf": "f9329219106e6e215269828b126738c10c3b114285de78f25d725d85a1859635",
+    "prod/queue/independent-http/diagnostic.tf": "f0e50defe6b68df49c657bb49b8be9c86624e39ca2686dbdba1c0df49bf223c8",
+    "prod/queue/legacy-disabled-action/account.tf": "b7d2c0bab5f4a0191e7216f9ad0e8f6c7ee21c9c53d55c73cf8c2ac431fc28fa",
+    "prod/queue/legacy-disabled-action/versions.tf": "801a964726409490c02116897d0ff0dee605b4c807e4b7fb738aa49c97c377f6",
+    "prod/queue/legacy-full/account.tf": "9b5821ba7eb51daf194e3cf2d9f6f470388bd5912136c80ebf34ab61ff0eebf3",
+    "prod/queue/legacy-full/versions.tf": "801a964726409490c02116897d0ff0dee605b4c807e4b7fb738aa49c97c377f6",
+    "prod/queue/legacy-removed-inline/account.tf": "9b5821ba7eb51daf194e3cf2d9f6f470388bd5912136c80ebf34ab61ff0eebf3",
+    "prod/queue/linked-classic-disabled/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/linked-classic-disabled/analytics.tf": "772af9e57527f8b9eadac028587b91eb71aa0769a34a6e70729f9f702a5e9dc7",
+    "prod/queue/linked-classic-duplicate/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/linked-classic-duplicate/analytics.tf": "772af9e57527f8b9eadac028587b91eb71aa0769a34a6e70729f9f702a5e9dc7",
+    "prod/queue/linked-classic-duplicate/other.tf": "fa09f3c8b0e500bbf3f10df108ebe8f6a0b1c02c9113526c86eb4e261360b4e4",
+    "prod/queue/linked-classic-full/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/linked-classic-full/analytics.tf": "1fcdf522cf2c5c442879a2487ff42907e2c54bd70b2b75c5a2b1e8abf1e39440",
+    "prod/queue/linked-classic-unknown-owner/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/linked-classic-unknown-owner/analytics.tf": "2ca7883f17cb9969358eb2b33f90eed5cc1bd23c61f754ab44eabc72c70946b1",
+    "prod/queue/matched-json/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/matched-json/diagnostic.tf.json": "6828123964c48a0ab15107e27c1e1338760940dbb25c134399efe8094096edd2",
+    "prod/queue/matched/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/matched/diagnostic.tf": "f0e50defe6b68df49c657bb49b8be9c86624e39ca2686dbdba1c0df49bf223c8",
+    "prod/queue/metrics-only/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/metrics-only/diagnostic.tf": "c448ba49a41e90e59e0f0885eca6400ae5fc816c1d30cead216c34f15c64d6ed",
+    "prod/queue/no-queue-blob/account.tf": "d1c02fe9106c0d6782d58641bff123af7a8af25053953fbd93b3d3d415de85d0",
+    "prod/queue/no-queue-file/account.tf": "8904b93a3766d0611a3fc98f600e87894c4cba872b4c9ad1b91469db903e53e0",
+    "prod/queue/other-owner-azapi/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/other-owner-azapi/diagnostic.tf": "c43c4bb1e66dde813f3f3f41bb973c25d856ad037d82434aaf63364c86e8ba9b",
+    "prod/queue/partial/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/partial/diagnostic.tf": "821ae7ba6e5b415c75c22860a517ee94dbff07c15e10456844033b2417c2fc3e",
+    "prod/queue/sibling-split/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/sibling-split/delete.tf": "f37906760c1711864761294d7d4e00a7c2b4af6ee2189d3d99cfb113a41e3b3f",
+    "prod/queue/sibling-split/primary.tf": "821ae7ba6e5b415c75c22860a517ee94dbff07c15e10456844033b2417c2fc3e",
+    "prod/queue/sink-unproven/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/sink-unproven/diagnostic.tf": "5e3c37f45f158f6fdd2837ea82261f24e4a7d41e3667521a213a9242edc453e7",
+    "prod/queue/wrong-owner/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/wrong-owner/diagnostic.tf": "20a6f76640bf7945d83cd009c9cee239f6735867ad2022f93b63f6fc475e56c5",
+    "prod/queue/wrong-owner/other.tf": "5d8ae122e9e6d2a7a2f18cd05f07c3da95c9c010f0f1d4439f4c4ce7dc1c9307",
+    "prod/queue/wrong-service/account.tf": "992fc08a8b879d486ebcd06619c0b1592d137861a5d206fe0ff2383e21116ce4",
+    "prod/queue/wrong-service/diagnostic.tf": "802d1d83d4699f626e4bdf3656f7f7384c84af00ada60848b9cf0b66c5559123",
+    "prod/vm/agent-unknown/main.tf": "1ae4ba640628d975ab9fecce0e386829ec406a4d9fe5ccef57ec5523da5c2178",
+    "prod/vm/approved-extension-required/main.tf": "bbea0293c417dd3250c34a82cde7c393b3f8d5fd5ed044fb4961a493525ce0e7",
+    "prod/vm/computed/main.tf": "f3d5737323eaa659990b8ef75566d4db08d1b305eacb0eecc14d7820428af7cd",
+    "prod/vm/linux-default/main.tf": "77d3e90acbfb73134c03185bde54af763efc11da53b3f6c4aaca2b258d061dce",
+    "prod/vm/linux-disabled/main.tf": "5de494efad5e3f64c92404c7982a4cecaa2a7b08360e10afe9056bdf10583725",
+    "prod/vm/linux-enabled/main.tf": "d24e1cd08b27a777a6f3b95a5d21e9a800694cd4d5e1db647349c6277c9f4a99",
+    "prod/vm/no-agent/main.tf": "789b24a70cb0ca8bc5f55defbbfc8d832c238872b81b4424d1d9c01cd06726f1",
+    "prod/vm/specialized-linux/main.tf": "f6e882795c7287eda4530fd603ce514768f70e428afda12e7a5bb42e01db5627",
+    "prod/vm/specialized-windows/main.tf": "f0f70560a58de9e57de3ac59aa80457fc15a6ce2d897a37f0d816ad0f97a90bf",
+    "prod/vm/windows-default/main.tf": "43ec904578a9fe16d1869014c5df571b70348144cdf0198ea41238a188d53b37",
+    "prod/vm/windows-disabled/main.tf": "b75a9dab4d86edf2feb94b0cb841d8275db2ca608db9f3370ec1d50136f8647f",
+    "prod/vm/windows-enabled/main.tf": "897dc2020691157151b7b5ef7af7044a99d1f09d5ef3046eeed4c003066fae77",
+    "prod/vm/windows-null/main.tf": "b6d87066e1ef0adf5e8b773014f6757cb35b0eb24030a2aa3904a3b944e7b1db"
+  },
+  "expected": {
+    "http": {
+      "dev/queue/independent-http/account.tf": [
+        9
+      ],
+      "prod/queue/independent-http/account.tf": [
+        9
+      ]
+    },
+    "queue": {
+      "prod/queue/absent/account.tf": [
+        1
+      ],
+      "prod/queue/account-target/account.tf": [
+        1
+      ],
+      "prod/queue/legacy-disabled-action/account.tf": [
+        1
+      ],
+      "prod/queue/linked-classic-disabled/account.tf": [
+        1
+      ],
+      "prod/queue/metrics-only/account.tf": [
+        1
+      ],
+      "prod/queue/partial/account.tf": [
+        1
+      ],
+      "prod/queue/wrong-owner/account.tf": [
+        1
+      ],
+      "prod/queue/wrong-service/account.tf": [
+        1
+      ]
+    },
+    "scope_calibration": {
+      "prod/controls/disk/main.tf": [
+        1
+      ]
+    },
+    "vm": {
+      "prod/vm/linux-default/main.tf": [
+        1
+      ],
+      "prod/vm/linux-enabled/main.tf": [
+        18
+      ],
+      "prod/vm/windows-default/main.tf": [
+        1
+      ],
+      "prod/vm/windows-enabled/main.tf": [
+        15
+      ],
+      "prod/vm/windows-null/main.tf": [
+        1
+      ]
+    }
+  },
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "raw_pins": [
+    {
+      "definition_hash": "249f404ea5a1c1cf37bc04c709b44c3cda3ed9bea87c1428a3a7285bea92e12a",
+      "definition_path": "terraform/azure/security/storage/storage-queue-services-logging.yaml",
+      "fixture_path": "pinned/storage-queue-services-logging/main.tf",
+      "pinned_clean_lines": [
+        1
+      ],
+      "pinned_positive_lines": [
+        19
+      ],
+      "tf_fixture_hash": "4daf15b346ac2ee28fda5e7bbd523428fe393d62c148ca055c5e065bd075a490",
+      "upstream_id": "storage-queue-services-logging"
+    },
+    {
+      "definition_hash": "8afc5f49259e599c8ab1a502cdf827f823ef97a4472076bcf424ddcd8ca16a1e",
+      "definition_path": "terraform/azure/security/azure-instance-extensions.yaml",
+      "fixture_path": "pinned/azure-instance-extensions/main.tf",
+      "pinned_clean_lines": [
+        2,
+        23
+      ],
+      "pinned_positive_lines": [
+        45,
+        65,
+        87,
+        107
+      ],
+      "tf_fixture_hash": "4d65ec12d71383c53bacf251dc22d4c7b93a5f54efaf9f3a9f96c2d3d58d1e68",
+      "upstream_id": "azure-instance-extensions"
+    }
+  ],
+  "source_checkout": "be7f8b63ee1607efc72e55b35791eec046437b1d"
+}

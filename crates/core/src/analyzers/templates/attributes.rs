@@ -116,6 +116,42 @@ pub(super) fn whole_unquoted_output(
         && !opaque_html_scope(tag, source, masked)
 }
 
+pub(super) fn quoted_text_attribute<'source>(
+    root: Node<'_>,
+    source: &'source str,
+    masked: &[u8],
+    tags: &lex::Tags<'_>,
+    span: &Range<usize>,
+) -> Option<&'source str> {
+    let (attribute, value) = attribute_at(root, span)?;
+    let tag = attribute.parent()?;
+    let key = literal_name(attribute, "attribute_name", source, masked)?;
+    let name = literal_name(tag, "tag_name", source, masked)?;
+    let value = value.byte_range();
+    let quote = *source.as_bytes().get(value.start)?;
+    if !matches!(quote, b'\'' | b'"')
+        || source.as_bytes().get(value.end.checked_sub(1)?) != Some(&quote)
+        || span.start <= value.start
+        || span.end >= value.end
+        || tag.has_error()
+        || ["script", "style"].iter().any(|kind| kind.eq_ignore_ascii_case(name))
+        || !["title", "aria-label", "placeholder", "alt"]
+            .iter()
+            .any(|attribute| attribute.eq_ignore_ascii_case(key))
+        || tag_has_multiple_attributes(tag, key, source, masked)
+        || has_output_outside_values(root, tag, &tags.output, 0)
+        || opaque_html_scope(tag, source, masked)
+        || tags.mask.iter().any(|mask| {
+            let tag_span = tag.byte_range();
+            mask.start < tag_span.end && tag_span.start < mask.end
+                && !(value.start < mask.start && mask.end < value.end)
+        })
+    {
+        return None;
+    }
+    Some(key)
+}
+
 pub(super) fn ordinary_text_output(
     root: Node<'_>,
     source: &str,

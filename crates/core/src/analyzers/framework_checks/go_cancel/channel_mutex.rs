@@ -1,9 +1,14 @@
+pub(super) mod unowned_receive;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{Rule, children, descendants, location, text};
+use super::super::{descendants, location, text, Rule};
 use super::package::{
-    File, declaration_names, local_names, package_alias, package_declares, unsigned_integer,
+    declaration_names, local_names, package_alias, package_declares, unsigned_integer, File,
+};
+use super::package::{
+    direct_statements as statements, only_named_child as only, ordinary_children as parts,
 };
 use super::package_calls::selector;
 
@@ -252,19 +257,4 @@ fn imports_name(file: &File, name: &str) -> bool {
 
 fn is_identifier(node: Node<'_>, name: &str, source: &str) -> bool {
     node.kind() == "identifier" && text(node, source) == name
-}
-
-fn statements(body: Node<'_>) -> Option<Vec<Node<'_>>> {
-    let body = only(body)?;
-    (body.kind() == "statement_list").then(|| parts(body).collect())
-}
-
-fn only(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = parts(node);
-    let first = parts.next()?;
-    parts.next().is_none().then_some(first)
-}
-
-fn parts(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    children(node).filter(|node| !node.is_extra())
 }

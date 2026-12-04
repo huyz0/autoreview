@@ -670,6 +670,7 @@ verify the configuration. Other artifact settings take these values.
 | `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |
 | `goTlsMinimumVersion` | Set to `"1.2"` or `"1.3"` to require an explicit `MinVersion` at least that high in Go `crypto/tls.Config` literals. Omit the setting to leave this policy disabled. |
 | `goPrivatePathPermissions` | A list of scopes with repository-relative source globs in `paths` and POSIX runtime path globs in `destinations`. In scope, bound Go file operations with statically known destinations and modes report requested group or other permission bits. `OpenFile` must include `O_CREATE`. |
+| `pythonPrivatePathPermissions` | A list of scopes with source globs in `paths` and absolute POSIX runtime path globs in `destinations`. In scope, bound `os.chmod` and `pathlib.Path.chmod` calls with known modes report requested group or other permission bits. |
 | `laravelSessionCookies` | A list of scopes with `paths` for Laravel `config/session.php` files. Select `requireSecure`, `hostOnly`, `requireSameSiteLaxOrStrict`, or a positive `maxPersistentCookieMinutes`. Policies use effective literal settings in the selected file. A browser-session cookie has a separate server-side lifetime. |
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
 | `dockerfilePackageUpgrades` | List Dockerfile path scopes that enforce a package upgrade policy. Set `includeTargeted: true` in a scope to include package-specific updates. |
@@ -677,6 +678,7 @@ verify the configuration. Other artifact settings take these values.
 | `terraformS3VersioningRequired` | Set to `true` when the repository requires S3 object versioning for recovery. Reports explicit inline disablement and `Suspended` or `Disabled` declarations linked to a bucket in the same Terraform module. Buckets whose versioning setting is omitted, dynamic, or managed outside the module remain unresolved. |
 | `djangoRestFrameworkDefaultThrottling` | Set to `true` when the project requires default throttling in its Django REST framework settings. Checks final literal `REST_FRAMEWORK` declarations for default classes and matching rates for built-in user and anonymous scopes. |
 | `djangoResponseCookies` | Select deployment paths and exact cookie names for `secure`, `httpOnly`, and `sameSite` checks on bound Django responses. |
+| `djangoCsrfExemptSessionPosts` | List path globs for active URLConf modules that use Django session authentication in the deployment. The policy checks proved local login-required POST routes that write to the session and explicitly exempt CSRF. |
 | `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
 | `aiSdkAttribution` | Select source path globs and required attribution checks. Supported checks are `openAiResponsesSafetyIdentifier` and `anthropicMessagesUserId`. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
@@ -1041,6 +1043,13 @@ For AzureRM-owned Cosmos DB accounts, use a versionless `key_vault_key_id`.
 Exclude accounts managed through an external writer. A lifecycle declaration
 that delegates this property leaves the account outside the check.
 
+For selected `azurerm_batch_account` declarations, the policy checks the
+Batch service data key. The pool allocation vault and auto-storage account
+have separate encryption settings. A singleton account can declare
+`encryption.key_vault_key_id` directly or delegate encryption to a typed
+AzAPI update bound to that account. Unknown or competing writers leave
+the effective key unresolved.
+
 Select provider-specific database backup requirements with `databaseBackups`.
 The matching Terraform paths can include `.tf` and `.tf.json` files.
 
@@ -1054,8 +1063,9 @@ artifactChecks:
 
 The policy checks nonzero snapshot retention for supported Redis OSS clusters
 and Redis OSS or Valkey replication groups, geo-redundant backup settings on
-Azure Flexible Servers in default creation mode, and
-explicit backup activation on primary Cloud SQL. Select Azure deployments
+Azure Flexible Servers, and explicit backup activation on primary Cloud SQL.
+Azure checks apply to directly managed default-mode servers and point-in-time
+restores from a uniquely linked, same-engine source in the same Terraform module. Select Azure deployments
 where geo-redundant backups are available. Updating that Azure setting can
 require replacement.
 
@@ -1129,6 +1139,39 @@ default for these resource types. Verify private connections and DNS
 independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
 
+Use `azureStorageTrustedServiceBypass` only for storage accounts that require
+the trusted Azure service exception. Scope the account declaration, including
+when its firewall lives in a separate `azurerm_storage_account_network_rules`
+resource in the same module. The check covers a unique firewall that declares
+`Deny` and a complete literal `bypass` list without `AzureServices`.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureStorageTrustedServiceBypass:
+      - paths: ["infra/prod/storage/account.tf"]
+        resourceTypes: ["azurerm_storage_account"]
+```
+
+[Azure Storage network exceptions](https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security-manage-exceptions)
+
+Use `azureStorageQueueLogging` for selected Standard Storage or StorageV2
+accounts that use Queue service. The check resolves diagnostic settings on
+the exact Queue service ID and verifies StorageRead, StorageWrite, and
+StorageDelete for one declared Log Analytics workspace. A linked classic
+Queue logging resource can satisfy the policy when all three operations are
+enabled. Unknown owners, destinations and selectors stay unresolved.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureStorageQueueLogging:
+      - paths: ["infra/prod/queue/account.tf"]
+        resourceTypes: ["azurerm_storage_account"]
+```
+
+[Azure Queue log categories](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-logs/microsoft-storage-storageaccounts-queueservices-logs)
+
 Use `azureDeploymentRequirements` for Azure Container Group ingress and
 classic API Management network injection requirements, or to require encrypted
 Automation variables in selected scopes.
@@ -1147,6 +1190,8 @@ artifactChecks:
         checks: ["automationVariableEncryption"]
       - paths: ["infra/prod/azure/service-fabric/**/*.tf"]
         checks: ["serviceFabricEntraAuthentication"]
+      - paths: ["infra/prod/azure/extension-free-vms/**/*.tf"]
+        checks: ["disableVmExtensionOperations"]
     azurePerimeterRequirements:
       - paths: ["infra/prod/azure/gateway/**/*.tf"]
         checks: ["applicationGatewayWaf"]
@@ -1168,6 +1213,12 @@ can require replacing it. [Azure Automation variables](https://learn.microsoft.c
 The Service Fabric policy checks selected classic clusters that use client
 certificates and have no Entra client configuration. Use a scope whose
 authentication requirements call for Entra. [Service Fabric Microsoft Entra setup](https://learn.microsoft.com/en-us/azure/service-fabric/service-fabric-cluster-creation-setup-azure-ad-via-arm)
+
+The VM policy applies to selected extension-free AzureRM Linux and Windows
+VMs with a provider-managed OS profile and a known enabled agent. It checks
+whether `allow_extension_operations` explicitly disables extension operations.
+Check for installed extensions and approved service dependencies before
+changing an existing VM. [Azure VM extensions](https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/overview)
 
 The Application Gateway check covers a proven Basic backend route with one HTTP listener.
 It reports Standard_v2 without WAF, an explicit inline disable on WAF_v2,
