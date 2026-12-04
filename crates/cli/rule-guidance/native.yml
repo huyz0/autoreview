@@ -777,6 +777,14 @@ apex-sosl-in-repeated-loop-region: >-
   Check whether the SOSL search can run once or be batched for this transaction.
 apex-governor-metered-call-in-repeated-loop-region: >-
   Move the metered call outside the repeated region or use a supported bulk operation.
+apex-fixed-salesforce-instance-url: >-
+  Use an org-relative path or resolve the active org domain at runtime.
+apex-http-request-cleartext-endpoint: >-
+  Use an HTTPS endpoint or a named credential configured for HTTPS.
+apex-crypto-hardcoded-encryption-key: >-
+  Retrieve the key from protected key storage instead of embedding it in source.
+apex-crypto-hardcoded-initialization-vector: >-
+  Use a fresh IV for encryption and recover the matching IV when decrypting, or use managed IV APIs for new ciphertext.
 jsp-scripting-prohibited-by-web-xml: >-
   Move the Java code out of the JSP scripting element and render through the
   allowed template mechanisms under this JSP property group.

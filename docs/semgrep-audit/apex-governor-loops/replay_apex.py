@@ -116,7 +116,7 @@ def stage_controls(repo):
     return patterns
 
 
-def static(cli, repo, temp, base, title, selector, expected_java, expected_native=None):
+def static(cli, repo, temp, base, title, selector, expected_java, expected_native=None, *, changed_lines=False):
     head = commit(repo, title)
     path = temp / "report.json"
     path.unlink(missing_ok=True)
@@ -124,10 +124,11 @@ def static(cli, repo, temp, base, title, selector, expected_java, expected_nativ
     env.pop("AUTOREVIEW_FIXTURE_RULE_IDS", None)
     if selector:
         env["AUTOREVIEW_FIXTURE_RULE_IDS"] = selector
-    proc = subprocess.run(
-        [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
-         "--static-only", "--report-json", path], cwd=repo, env=env, capture_output=True, timeout=40,
-    )
+    command = [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
+               "--static-only", "--report-json", path]
+    if changed_lines:
+        command.append("--changed-lines")
+    proc = subprocess.run(command, cwd=repo, env=env, capture_output=True, timeout=40)
     assert path.is_file() and proc.returncode in (0, 1), (title, proc.returncode)
     report = json.loads(path.read_bytes())
     assert report["target"]["commits"] == {"base": base, "head": head}

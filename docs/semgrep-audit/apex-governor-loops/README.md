@@ -15,6 +15,21 @@ execution, local objects shadowing platform names and the qualified
 `System.Search` receiver. Wrappers and inherited or externally defined
 receiver types require wider resolution.
 
+## Apex platform configuration
+
+The [platform configuration replay](replay_platform_contracts.py) verifies
+all eight fixed key and IV declarations from the pinned Crypto fixture
+and their clean cases. It also checks the executable and constant
+Salesforce instance URLs and the plaintext `HttpRequest` configuration.
+Comments, unrelated custom-object fields, and unconsumed endpoint
+strings stay quiet. Those differences keep the two URL mappings partial.
+
+The authored controls verify qualified platform names, local assignments,
+reassigned keys and endpoints, named credentials, HTTPS, loopback,
+shadowed platform types, and Apex test annotations. The exact replay also
+checks that findings redact configuration literals. A changed-lines case
+reports the call when only the endpoint declaration changes.
+
 ## Historical baseline
 
 The four definitions are pinned at `a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2`. The source and archived CLI checkpoint are both `0de360f4d1dfd4944232a13b7468ef44e3efd4df`; the archive is `schedule-batch-django-mail-0de360f4` with SHA-256 `2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60`. The exact static replay stages the four original `.cls` fixtures unchanged, four focused Apex classes and one Apex trigger, and a language-dispatch calibration. It verifies raw pin hashes, both Git target commits, exact native IDs, and source anchors. Each run used disabled Git automatic maintenance and auto GC. The six archive cases took 7.977 seconds, reported zero coverage issues, and produced no additional persistent zombies. No Apex code was executed.

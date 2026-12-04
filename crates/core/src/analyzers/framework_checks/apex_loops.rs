@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use super::{children, descendants, location, run_sources, text, Rule};
 
-mod platform_calls;
+pub(super) mod platform_calls;
 
 const LIMITS: &str = "https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-gov-limits.html";
 
@@ -65,30 +65,30 @@ pub(super) fn run(
                 return Vec::new();
             }
             let platform = platform_calls::PlatformCalls::new(project.join(path), root, source);
-            descendants(root)
-                .filter_map(|operation| {
-                    let (rule, kind) = match operation.kind() {
-                        "dml_expression" => (&DML, "Native Apex DML statement"),
-                        "method_invocation" => platform.classify(operation, source)?,
-                        "query_expression" => {
-                            match children(operation).find(|node| !node.is_extra())?.kind() {
-                                "soql_query_body" => (&SOQL, "Apex SOQL query"),
-                                "sosl_query_body" => (&SOSL, "Apex SOSL search"),
-                                _ => return None,
-                            }
+            let mut findings = super::apex_contracts::inspect(path, source, root, &platform);
+            findings.extend(descendants(root).filter_map(|operation| {
+                let (rule, kind) = match operation.kind() {
+                    "dml_expression" => (&DML, "Native Apex DML statement"),
+                    "method_invocation" => platform.classify(operation, source)?,
+                    "query_expression" => {
+                        match children(operation).find(|node| !node.is_extra())?.kind() {
+                            "soql_query_body" => (&SOQL, "Apex SOQL query"),
+                            "sosl_query_body" => (&SOSL, "Apex SOSL search"),
+                            _ => return None,
                         }
-                        _ => return None,
-                    };
-                    let loop_node = repeated_in_loop(operation, source)?;
-                    let mut primary = location(path, operation, source);
-                    primary.snippet = kind.into();
-                    let mut related = location(path, loop_node, source);
-                    related.snippet = "Loop that can repeat the operation".into();
-                    let mut finding = rule.finding(primary, vec![related]);
-                    finding.severity = Severity::Info;
-                    Some(finding)
-                })
-                .collect()
+                    }
+                    _ => return None,
+                };
+                let loop_node = repeated_in_loop(operation, source)?;
+                let mut primary = location(path, operation, source);
+                primary.snippet = kind.into();
+                let mut related = location(path, loop_node, source);
+                related.snippet = "Loop that can repeat the operation".into();
+                let mut finding = rule.finding(primary, vec![related]);
+                finding.severity = Severity::Info;
+                Some(finding)
+            }));
+            findings
         },
     )
 }

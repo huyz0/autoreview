@@ -1042,3 +1042,11 @@ native DML, dynamic SOQL and SOSL, email, async submission, and approval
 operations in repeated loop regions. The metered-operations mapping
 records the difference between the pinned approval request constructors
 and the native findings on actual approval operations.
+
+### Apex platform configuration
+
+The [Apex platform configuration replay](apex-governor-loops/README.md)
+verifies fixed Crypto keys and IVs, concrete cleartext `HttpRequest`
+endpoints, and hard-coded Salesforce instance URLs. Findings redact the
+configuration literals. The URL mappings document the remaining differences
+for comments, custom-object fields, and unconsumed strings.

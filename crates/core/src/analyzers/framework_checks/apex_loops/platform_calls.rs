@@ -6,9 +6,12 @@ use tree_sitter::Node;
 use super::{children, descendants, text, Rule, DML, METERED_CALL, SOQL, SOSL};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Owner {
+pub(in crate::analyzers::framework_checks) enum Owner {
     Approval,
+    Blob,
+    Crypto,
     Database,
+    HttpRequest,
     Messaging,
     Search,
     System,
@@ -18,7 +21,10 @@ impl Owner {
     fn from_name(name: &str) -> Option<Self> {
         Some(match name.to_ascii_lowercase().as_str() {
             "approval" => Self::Approval,
+            "blob" => Self::Blob,
+            "crypto" => Self::Crypto,
             "database" => Self::Database,
+            "httprequest" => Self::HttpRequest,
             "messaging" => Self::Messaging,
             "search" => Self::Search,
             "system" => Self::System,
@@ -27,9 +33,15 @@ impl Owner {
     }
 }
 
-pub(super) struct PlatformCalls {
+pub(in crate::analyzers::framework_checks) struct PlatformCalls {
     sibling_types: Vec<Owner>,
-    shadows: Vec<(Owner, Range<usize>)>,
+    shadows: Vec<Shadow>,
+}
+
+struct Shadow {
+    owner: Owner,
+    scope: Range<usize>,
+    is_type: bool,
 }
 
 impl PlatformCalls {
@@ -54,7 +66,14 @@ impl PlatformCalls {
         let shadows = descendants(root)
             .filter_map(|node| {
                 let (name, scope) = shadow_scope(node)?;
-                Some((Owner::from_name(text(name, source))?, scope))
+                Some(Shadow {
+                    owner: Owner::from_name(text(name, source))?,
+                    scope,
+                    is_type: matches!(
+                        node.kind(),
+                        "class_declaration" | "interface_declaration" | "enum_declaration"
+                    ),
+                })
             })
             .collect();
         Self {
@@ -68,28 +87,7 @@ impl PlatformCalls {
         call: Node<'_>,
         source: &str,
     ) -> Option<(&'static Rule, &'static str)> {
-        if children(call).any(|node| node.kind() == "safe_navigation_operator") {
-            return None;
-        }
-        let receiver = call.child_by_field_name("object")?;
-        let owner = match receiver.kind() {
-            "identifier" => {
-                let owner = Owner::from_name(text(receiver, source))?;
-                (!self.is_shadowed(owner, receiver.start_byte())).then_some(owner)?
-            }
-            "field_access" => {
-                let namespace = receiver.child_by_field_name("object")?;
-                if namespace.kind() != "identifier"
-                    || Owner::from_name(text(namespace, source)) != Some(Owner::System)
-                    || self.is_shadowed(Owner::System, namespace.start_byte())
-                    || children(receiver).any(|node| node.kind() == "safe_navigation_operator")
-                {
-                    return None;
-                }
-                Owner::from_name(text(receiver.child_by_field_name("field")?, source))?
-            }
-            _ => return None,
-        };
+        let owner = self.call_owner(call, source)?;
         let method = text(call.child_by_field_name("name")?, source).to_ascii_lowercase();
         let arity = children(call.child_by_field_name("arguments")?)
             .filter(|argument| !argument.is_extra())
@@ -97,12 +95,65 @@ impl PlatformCalls {
         platform_operation(owner, &method, arity)
     }
 
-    fn is_shadowed(&self, owner: Owner, offset: usize) -> bool {
+    pub(in crate::analyzers::framework_checks) fn call_owner(
+        &self,
+        call: Node<'_>,
+        source: &str,
+    ) -> Option<Owner> {
+        if children(call).any(|node| node.kind() == "safe_navigation_operator") {
+            return None;
+        }
+        let receiver = call.child_by_field_name("object")?;
+        match receiver.kind() {
+            "identifier" => {
+                let owner = Owner::from_name(text(receiver, source))?;
+                (!self.is_shadowed(owner, receiver.start_byte(), false)).then_some(owner)
+            }
+            "field_access" => {
+                let namespace = receiver.child_by_field_name("object")?;
+                if namespace.kind() != "identifier"
+                    || Owner::from_name(text(namespace, source)) != Some(Owner::System)
+                    || self.is_shadowed(Owner::System, namespace.start_byte(), false)
+                    || children(receiver).any(|node| node.kind() == "safe_navigation_operator")
+                {
+                    return None;
+                }
+                Owner::from_name(text(receiver.child_by_field_name("field")?, source))
+            }
+            _ => None,
+        }
+    }
+
+    pub(in crate::analyzers::framework_checks) fn type_owner(
+        &self,
+        kind: Node<'_>,
+        source: &str,
+    ) -> Option<Owner> {
+        match kind.kind() {
+            "type_identifier" => {
+                let owner = Owner::from_name(text(kind, source))?;
+                (!self.is_shadowed(owner, kind.start_byte(), true)).then_some(owner)
+            }
+            "scoped_type_identifier" => {
+                let (namespace, name) = text(kind, source).split_once('.')?;
+                if !namespace.trim().eq_ignore_ascii_case("System")
+                    || self.is_shadowed(Owner::System, kind.start_byte(), true)
+                {
+                    return None;
+                }
+                Owner::from_name(name.trim())
+            }
+            _ => None,
+        }
+    }
+
+    fn is_shadowed(&self, owner: Owner, offset: usize, types_only: bool) -> bool {
         self.sibling_types.contains(&owner)
-            || self
-                .shadows
-                .iter()
-                .any(|(shadow, scope)| *shadow == owner && scope.contains(&offset))
+            || self.shadows.iter().any(|shadow| {
+                shadow.owner == owner
+                    && (!types_only || shadow.is_type)
+                    && shadow.scope.contains(&offset)
+            })
     }
 }
 
