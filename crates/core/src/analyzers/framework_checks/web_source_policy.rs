@@ -7,7 +7,7 @@ use globset::GlobSet;
 use tree_sitter::Node;
 
 use super::{
-    children, descendants, location,
+    aws_cdk, children, descendants, location,
     node_security::aead,
     node_tls::sequelize,
     web::{
@@ -61,6 +61,8 @@ pub(super) fn run(
         && config.argon2id_required_paths.is_empty()
         && config.sequelize_explicit_postgres_tls_paths.is_empty()
         && config.node_gcm_explicit_tag_length_paths.is_empty()
+        && config.aws_cdk_bucket_explicit_encryption_paths.is_empty()
+        && config.aws_cdk_codebuild_no_badge_paths.is_empty()
     {
         return Vec::new();
     }
@@ -94,6 +96,18 @@ pub(super) fn run(
         &aead::EXPLICIT_TAG_LENGTH,
         coverage,
     );
+    let bucket_paths = scope(
+        &config.aws_cdk_bucket_explicit_encryption_paths,
+        aws_cdk::EXPLICIT_BUCKET_ENCRYPTION_SETTING,
+        &aws_cdk::EXPLICIT_BUCKET_ENCRYPTION,
+        coverage,
+    );
+    let codebuild_paths = scope(
+        &config.aws_cdk_codebuild_no_badge_paths,
+        aws_cdk::CODEBUILD_BADGE_SETTING,
+        &aws_cdk::CODEBUILD_BADGE,
+        coverage,
+    );
     let selected: Vec<_> = paths
         .iter()
         .filter(|path| {
@@ -102,6 +116,8 @@ pub(super) fn run(
                 || argon2_paths.is_match(path)
                 || sequelize_paths.is_match(path)
                 || gcm_paths.is_match(path)
+                || bucket_paths.is_match(path)
+                || codebuild_paths.is_match(path)
         })
         .cloned()
         .collect();
@@ -121,6 +137,11 @@ pub(super) fn run(
         }
         if gcm_paths.is_match(path) {
             findings.extend(aead::inspect_tag_length(path, source, root));
+        }
+        let encryption = bucket_paths.is_match(path);
+        let badge = codebuild_paths.is_match(path);
+        if encryption || badge {
+            findings.extend(aws_cdk::inspect_policy(path, source, root, encryption, badge));
         }
         findings
     })

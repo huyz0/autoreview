@@ -1242,6 +1242,10 @@ android-nsc-pin-expiration-required: >-
   after that date, so align it with the deployment plan and review the expected trust fallback.
 aws-cdk-sqs-explicit-unencrypted: >-
   Use SQS-managed encryption or set a KMS encryption mode for the queue.
+aws-cdk-s3-explicit-encryption-required: >-
+  Set the bucket's encryption mode explicitly or supply a KMS key on constructs covered by repository policy.
+aws-cdk-codebuild-badge-disallowed: >-
+  Omit the CodeBuild badge setting or set it to false on projects whose build status must stay within the allowed audience.
 aws-cdk-codebuild-public-builds: >-
   Set private project visibility if build logs and results should be restricted
   to users with project access.

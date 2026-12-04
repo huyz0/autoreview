@@ -429,6 +429,10 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
             Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
         }
         id if id == digest_policy::RULE.id => Some(digest_policy::SETTING),
+        id if id == aws_cdk::EXPLICIT_BUCKET_ENCRYPTION.id => {
+            Some(aws_cdk::EXPLICIT_BUCKET_ENCRYPTION_SETTING)
+        }
+        id if id == aws_cdk::CODEBUILD_BADGE.id => Some(aws_cdk::CODEBUILD_BADGE_SETTING),
         id if id == web_source_policy::DIALOG.id => Some(web_source_policy::DIALOG_SETTING),
         id if id == web_source_policy::JSX_SPREAD.id => Some(web_source_policy::JSX_SETTING),
         id if id == apex_source_policy::GLOBAL.id => Some(apex_source_policy::GLOBAL_SETTING),
