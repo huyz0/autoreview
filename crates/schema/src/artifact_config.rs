@@ -572,6 +572,7 @@ pub enum AzureDeploymentCheck {
     ContainerGroupPrivateNetwork,
     ApiManagementClassicVnetInjection,
     AutomationVariableEncryption,
+    ServiceFabricEntraAuthentication,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

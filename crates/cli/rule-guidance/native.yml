@@ -1849,6 +1849,10 @@ terraform-azure-waf-policy-disabled: >-
   Enable the WAF policy where it must protect traffic. Verify its association
   with the intended gateway or Front Door domains and choose the required
   detection or prevention mode.
+terraform-azure-service-fabric-weak-cluster-protection: >-
+  Set ClusterProtectionLevel to EncryptAndSign in the Security fabric
+  settings. Follow the service's cluster security change procedure when
+  applying the setting to an existing deployment.
 terraform-azure-aks-unrestricted-api-server: >-
   Make the AKS cluster private or authorize only the networks that need to
   reach its public API server.

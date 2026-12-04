@@ -1145,6 +1145,8 @@ artifactChecks:
         checks: ["apiManagementClassicVnetInjection"]
       - paths: ["infra/prod/azure/automation/**/*.tf"]
         checks: ["automationVariableEncryption"]
+      - paths: ["infra/prod/azure/service-fabric/**/*.tf"]
+        checks: ["serviceFabricEntraAuthentication"]
     azurePerimeterRequirements:
       - paths: ["infra/prod/azure/gateway/**/*.tf"]
         checks: ["applicationGatewayWaf"]
@@ -1162,6 +1164,10 @@ The Automation check covers declared string, datetime, and integer variable
 resources with `encrypted` omitted or explicitly false. Scope the policy to
 assets that require encryption. Changing the setting on an existing variable
 can require replacing it. [Azure Automation variables](https://learn.microsoft.com/en-us/azure/automation/shared-resources/variables)
+
+The Service Fabric policy checks selected classic clusters that use client
+certificates and have no Entra client configuration. Use a scope whose
+authentication requirements call for Entra. [Service Fabric Microsoft Entra setup](https://learn.microsoft.com/en-us/azure/service-fabric/service-fabric-cluster-creation-setup-azure-ad-via-arm)
 
 The Application Gateway check covers a proven Basic backend route with one HTTP listener.
 It reports Standard_v2 without WAF, an explicit inline disable on WAF_v2,

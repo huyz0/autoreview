@@ -267,6 +267,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AZURE_KEY_VAULT_OPEN_FIREWALL,
         &super::terraform::AZURE_KEY_VAULT_PURGE_UNPROTECTED,
         &super::terraform::AZURE_WAF_POLICY_DISABLED,
+        &super::terraform::AZURE_SERVICE_FABRIC_TRANSPORT,
         &super::terraform::AZURE_COSMOSDB_UNRESTRICTED_PUBLIC_ACCESS,
         &super::terraform::AZURE_COSMOSDB_KEY_METADATA_WRITES,
         &super::terraform::AZURE_REDIS_CLEARTEXT,
