@@ -1,0 +1,16 @@
+{
+  "resource": {
+    "aws_instance": {
+      "json_example": {
+        "ami": "ami-00000000000000001",
+        "instance_type": "t3.micro",
+        "metadata_options": {"http_tokens": "required"},
+        "provisioner": [
+          {"local-exec": {"command": "echo fixture-marker"}},
+          {"file": {"content": "fixture-marker", "destination": "/tmp/autoreview-fixture", "connection": {"type": "ssh", "host": "fixture.invalid", "user": "fixture"}}},
+          {"remote-exec": {"inline": ["echo fixture-marker"], "connection": {"type": "ssh", "host": "fixture.invalid", "user": "fixture"}}}
+        ]
+      }
+    }
+  }
+}
