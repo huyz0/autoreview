@@ -129,6 +129,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &super::agent_instruction_unicode::RULE,
         &super::bicep::SECURE_PARAMETER,
+        &super::semgrep_ignore::RULE,
         &super::workflow_policy::RULE,
         &super::workflow_policy::DOCKER_IMAGE,
         &super::workflow_contracts::RULE,

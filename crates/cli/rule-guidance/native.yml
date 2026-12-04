@@ -2517,3 +2517,6 @@ terraform-azure-flexible-database-settings: >-
 bicep-secure-parameter-for-secrets: >-
   Use the secure decorator on this sensitive string or object parameter, or
   declare it with a secure type. Keep sensitive values out of parameter defaults.
+semgrep-ignore-exclusion-added: >-
+  Confirm that the new exclusion is needed. Narrow it to the intended paths
+  and keep separate review coverage for any security-sensitive files it excludes.

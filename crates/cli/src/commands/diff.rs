@@ -274,6 +274,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     append_protobuf_findings(run, &mut diff_findings, &mut warnings);
     append_postgres_required_columns(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_openapi_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
+    append_semgrep_ignore_changes(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
     credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
@@ -347,6 +348,39 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
             credential_redaction,
         },
     )
+}
+
+fn append_semgrep_ignore_changes(
+    run: &ReviewRun<'_>,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) {
+    use autoreview_core::analyzers::semgrep_ignore;
+
+    if !run.changed_files.iter().any(|path| path == semgrep_ignore::PATH)
+        || run.options.aspects.as_ref().is_some_and(|aspects| {
+            !aspects.iter().any(|aspect| aspect == "security")
+        })
+    {
+        return;
+    }
+    let result = super::revision::merge_base_snapshot(
+        &run.options.repo_root,
+        &run.facts.base_ref,
+        &run.facts.head_ref,
+    )
+    .and_then(|base| semgrep_ignore::compare(base.path(), run.source_root));
+    match result {
+        Ok(detected) => findings.extend(detected),
+        Err(error) => super::static_review::record_tool_issue(
+            warnings,
+            coverage,
+            "autoreview-semgrep-ignore",
+            "scope_unavailable",
+            format!("Semgrep ignore declarations could not be compared: {error:#}"),
+        ),
+    }
 }
 
 fn append_postgres_required_columns(

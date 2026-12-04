@@ -211,7 +211,11 @@ pub(super) fn compare_java_nullability(
     ))
 }
 
-fn merge_base_snapshot(repo: &Path, base: &str, head: &str) -> anyhow::Result<tempfile::TempDir> {
+pub(super) fn merge_base_snapshot(
+    repo: &Path,
+    base: &str,
+    head: &str,
+) -> anyhow::Result<tempfile::TempDir> {
     let merge_base = merge_base(repo, base, head)?;
     checkout_snapshot(repo, &merge_base)
 }

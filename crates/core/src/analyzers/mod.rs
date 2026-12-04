@@ -49,6 +49,7 @@ pub mod rust_review;
 pub mod sarif;
 pub mod semgrep;
 pub mod semgrep_config_checks;
+pub mod semgrep_ignore;
 pub mod servlet_descriptor;
 mod sensitive_excerpts;
 pub mod shadow_rules;
