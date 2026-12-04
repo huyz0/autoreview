@@ -1,0 +1,54 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "d41b2049b70162bca7e66dc249c01afcf7aa6951a0c20970ebff20523c27b5c0",
+  "base": "4563d342fe3a9412a62846fb44d1912a56e5980b",
+  "head": "9e2e18173e799be6592f7b203410498d5bb9e05e",
+  "pins": {
+    "xss-html-email-body": {
+      "definition_sha256": "5a1ea0eea1067be5d3af0794d786cdec47aaeba1c9b2269921b59f3bc1075285",
+      "source_sha256": "e828d2c7a5d49fed8a27cd802dcba36b1a59663a5f777b58bc2fe89891ad8363",
+      "annotation_targets": {
+        "ruleid": [
+          25
+        ],
+        "ok": [
+          58
+        ]
+      }
+    },
+    "xss-send-mail-html-message": {
+      "definition_sha256": "e8ef7013b18417c860f9e771e438af5f00e76699f779a783e9cac4b2bbc885d0",
+      "source_sha256": "03d2fc3db5bf330ca6e1b4638be882278000f35ef1c85259f291c0d4a121aa9f",
+      "annotation_targets": {
+        "ruleid": [
+          26
+        ],
+        "ok": [
+          46
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/mail_views.py": "b5b6e7cb547ba092ec9dc1da081c993c19308a7bb039205c69fc728191f12c58"
+  },
+  "findings": [
+    {
+      "rule": "django-mail-unescaped-request-html",
+      "path": "controls/mail_views.py",
+      "send_line": 8,
+      "related_lines": [
+        7
+      ]
+    },
+    {
+      "rule": "django-mail-unescaped-request-html",
+      "path": "controls/mail_views.py",
+      "send_line": 15,
+      "related_lines": [
+        12,
+        14
+      ]
+    }
+  ]
+}
