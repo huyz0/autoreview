@@ -253,7 +253,7 @@ fn queue_target(source: &Source<'_>, body: Node<'_>, field: &str) -> Target {
             {
                 Target::Other
             }
-            Some((kind, _, "id")) if kind.starts_with("azurerm_") && suffix.is_empty() => {
+            Some((kind, _, "id")) if is_other_azure_target(kind) && suffix.is_empty() => {
                 Target::Other
             }
             _ => Target::Unknown,
@@ -263,11 +263,15 @@ fn queue_target(source: &Source<'_>, body: Node<'_>, field: &str) -> Target {
         .reference_text(expression)
         .as_deref()
         .and_then(direct_reference)
-        .is_some_and(|(kind, _, field)| kind.starts_with("azurerm_") && field == "id")
+        .is_some_and(|(kind, _, field)| is_other_azure_target(kind) && field == "id")
     {
         return Target::Other;
     }
     Target::Unknown
+}
+
+fn is_other_azure_target(kind: &str) -> bool {
+    kind.starts_with("azurerm_") && kind != CLASSIC
 }
 
 fn azapi_target(source: &Source<'_>, body: Node<'_>) -> Target {

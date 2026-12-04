@@ -347,6 +347,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_storage_trusted_service_bypass: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_storage_queue_logging: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_app_service_logging: Vec<TerraformAppServiceLoggingPolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_app_service_requirements: Vec<TerraformCheckScope<AzureAppServiceCheck>>,
@@ -392,6 +394,7 @@ impl TerraformPolicies {
             && self.azure_explicit_minimum_tls.is_empty()
             && self.azure_private_endpoints.is_empty()
             && self.azure_storage_trusted_service_bypass.is_empty()
+            && self.azure_storage_queue_logging.is_empty()
             && self.azure_app_service_logging.is_empty()
             && self.azure_app_service_requirements.is_empty()
             && self.gcp_gke_operations.is_empty()

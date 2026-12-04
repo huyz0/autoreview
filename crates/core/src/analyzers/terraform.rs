@@ -20,6 +20,7 @@ mod azure_key_vault_policy;
 mod azure_security_notifications;
 mod azure_service_fabric;
 mod azure_storage_bypass;
+mod azure_queue_logging;
 mod azure_exposure;
 mod azure_flexible_database;
 mod azure_frontdoor_waf;
@@ -112,6 +113,7 @@ pub(super) use azure_key_vault_policy::RULE as AZURE_KEY_VAULT_REQUIREMENTS;
 pub(super) use azure_security_notifications::RULE as AZURE_SECURITY_NOTIFICATIONS;
 pub(super) use azure_service_fabric::TRANSPORT_RULE as AZURE_SERVICE_FABRIC_TRANSPORT;
 pub(super) use azure_storage_bypass::RULE as AZURE_STORAGE_TRUSTED_SERVICE_BYPASS;
+pub(super) use azure_queue_logging::RULE as AZURE_STORAGE_QUEUE_LOGGING;
 pub(super) use azure_exposure::{
     AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
     AZURE_KEY_VAULT_PURGE_UNPROTECTED, AZURE_STORAGE_ACCOUNT_ANONYMOUS_ACCESS,
@@ -192,6 +194,7 @@ struct RelatedModule {
     azure_gateways: azure_gateway_waf::Module,
     azure_front_doors: azure_frontdoor_waf::Module,
     azure_storage_bypass: azure_storage_bypass::Module,
+    azure_queue_logging: azure_queue_logging::Module,
     gcp_guests: gcp_guest_policy::Module,
 }
 
@@ -363,6 +366,12 @@ pub fn run_with_config(
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
                     related_modules.entry(directory.to_path_buf()).or_default().azure_storage_bypass.inspect(
                         path, &syntax, &kind, &resource, true, policies.requires_azure_storage_bypass(path, &kind),
+                    );
+                }
+                if primary_module_source && policies.has_azure_queue_logging() && azure_queue_logging::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_queue_logging.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_azure_queue_logging(path, &kind), true,
                     );
                 }
                 if primary_module_source && policies.has_gcp_guest_checks() && gcp_guest_policy::relates_to(&kind) {
@@ -642,8 +651,19 @@ pub fn run_with_config(
             let azure_gateway_needed = module.azure_gateways.needs_siblings();
             let azure_front_door_needed = module.azure_front_doors.needs_siblings();
             let azure_storage_bypass_needed = module.azure_storage_bypass.needs_siblings();
+            let azure_queue_logging_needed = module.azure_queue_logging.needs_siblings();
             let guest_metadata_needed = module.gcp_guests.needs_siblings();
-            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed && !azure_gateway_needed && !azure_front_door_needed && !azure_storage_bypass_needed && !guest_metadata_needed {
+            if !listeners_needed
+                && !versioning_needed
+                && !subscription_order_needed
+                && !network_acls_needed
+                && !azure_database_needed
+                && !azure_gateway_needed
+                && !azure_front_door_needed
+                && !azure_storage_bypass_needed
+                && !azure_queue_logging_needed
+                && !guest_metadata_needed
+            {
                 continue;
             }
             if siblings.visit(
@@ -685,6 +705,10 @@ pub fn run_with_config(
                         module.azure_storage_bypass.inspect(path, source, kind, resource, false,
                             policies.requires_azure_storage_bypass(path, kind));
                     }
+                    if azure_queue_logging_needed && azure_queue_logging::relates_to(kind) {
+                        module.azure_queue_logging.inspect(path, source, kind, resource,
+                            policies.requires_azure_queue_logging(path, kind), false);
+                    }
                     if guest_metadata_needed {
                         module.gcp_guests.inspect(path, source, kind, resource, BTreeSet::new());
                     }
@@ -698,6 +722,7 @@ pub fn run_with_config(
                 review.findings.extend(module.azure_gateways.findings());
                 review.findings.extend(module.azure_front_doors.findings());
                 review.findings.extend(module.azure_storage_bypass.findings());
+                review.findings.extend(module.azure_queue_logging.findings());
                 review.findings.extend(module.gcp_guests.findings());
             }
         }

@@ -1881,6 +1881,10 @@ terraform-azure-storage-trusted-service-bypass-required: >-
   For the selected storage account, add AzureServices to the one effective
   firewall bypass declaration. Keep the Deny fallback and require the
   service's intended identity and data-plane permissions.
+terraform-azure-storage-queue-logging-required: >-
+  Configure StorageRead, StorageWrite, and StorageDelete on the selected
+  Queue service and send the logs to the intended workspace. An existing
+  supported classic Queue logging resource can also cover all three actions.
 terraform-azure-aks-unrestricted-api-server: >-
   Make the AKS cluster private or authorize only the networks that need to
   reach its public API server.

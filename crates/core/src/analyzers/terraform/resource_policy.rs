@@ -209,6 +209,7 @@ pub(super) struct Policies {
     azure_explicit_minimum_tls: Vec<ResourceScope>,
     azure_private_endpoints: Vec<ResourceScope>,
     azure_storage_trusted_service_bypass: Vec<ResourceScope>,
+    azure_storage_queue_logging: Vec<ResourceScope>,
     azure_app_service_logging: Vec<(ResourceScope, Vec<AppServiceLoggingChannel>)>,
     azure_app_service_requirements: ScopedChecks<AzureAppServiceCheck>,
     gcp_gke_operations: ScopedChecks<GkeOperationCheck>,
@@ -251,6 +252,11 @@ impl Policies {
             azure_storage_trusted_service_bypass: ResourceScope::compile(
                 &config.azure_storage_trusted_service_bypass,
                 &super::azure_storage_bypass::RULE,
+                coverage,
+            ),
+            azure_storage_queue_logging: ResourceScope::compile(
+                &config.azure_storage_queue_logging,
+                &super::azure_queue_logging::RULE,
                 coverage,
             ),
             explicit_encryption_keys: ResourceScope::compile(
@@ -410,6 +416,15 @@ impl Policies {
     pub(super) fn requires_azure_storage_bypass(&self, path: &str, kind: &str) -> bool {
         kind == super::azure_storage_bypass::ACCOUNT
             && self.azure_storage_trusted_service_bypass.iter().any(|scope| scope.matches(path, Some(kind)))
+    }
+
+    pub(super) fn has_azure_queue_logging(&self) -> bool {
+        !self.azure_storage_queue_logging.is_empty()
+    }
+
+    pub(super) fn requires_azure_queue_logging(&self, path: &str, kind: &str) -> bool {
+        kind == super::azure_queue_logging::ACCOUNT
+            && self.azure_storage_queue_logging.iter().any(|scope| scope.matches(path, Some(kind)))
     }
 
     pub(super) fn azure_perimeter_checks(&self, path: &str, kind: &str) -> BTreeSet<AzurePerimeterCheck> {

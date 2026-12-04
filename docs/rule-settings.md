@@ -1146,6 +1146,23 @@ artifactChecks:
 
 [Azure Storage network exceptions](https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security-manage-exceptions)
 
+Use `azureStorageQueueLogging` for selected Standard Storage or StorageV2
+accounts that use Queue service. The check resolves diagnostic settings on
+the exact Queue service ID and verifies StorageRead, StorageWrite, and
+StorageDelete for one declared Log Analytics workspace. A linked classic
+Queue logging resource can satisfy the policy when all three operations are
+enabled. Unknown owners, destinations and selectors stay unresolved.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureStorageQueueLogging:
+      - paths: ["infra/prod/queue/account.tf"]
+        resourceTypes: ["azurerm_storage_account"]
+```
+
+[Azure Queue log categories](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-logs/microsoft-storage-storageaccounts-queueservices-logs)
+
 Use `azureDeploymentRequirements` for Azure Container Group ingress and
 classic API Management network injection requirements, or to require encrypted
 Automation variables in selected scopes.
