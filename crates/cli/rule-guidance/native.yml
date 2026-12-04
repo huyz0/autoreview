@@ -1057,6 +1057,9 @@ dockerfile-run-sudo: >-
 dockerfile-remote-add-without-checksum: >-
   Download over HTTPS and set ADD --checksum to the expected SHA-256 digest
   so Docker can verify the downloaded file.
+dockerfile-local-tar-add-policy: >-
+  Use COPY if the build should keep the archive intact. Make any intended
+  extraction explicit in the build steps for this selected Dockerfile.
 dockerfile-pip-cache-retained: >-
   Mount the pip cache as a build cache, or disable it for the install when
   the image should contain only the installed packages.
@@ -1590,6 +1593,9 @@ python-blocking-sleep-in-async: >-
 python-subprocess-call-status-discarded: >-
   Check or propagate the exit status. When a nonzero status should fail
   the operation, call subprocess.run with check=True.
+python-subprocess-posix-argv-collapsed-to-string: >-
+  Pass the argument vector as a list or tuple so the process receives the
+  executable name and each argument separately.
 python-tempfile-mktemp: >-
   Use tempfile.NamedTemporaryFile for a managed file or tempfile.mkstemp
   when you need the file descriptor and path. The creating operation

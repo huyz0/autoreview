@@ -10,6 +10,7 @@ use tree_sitter::{Node, Parser};
 use super::artifact_policy::{read_snapshot_file, Rule};
 
 pub(super) mod add;
+pub(super) mod local_archives;
 mod pip_environment;
 pub(super) mod run_commands;
 mod shell;
@@ -174,6 +175,9 @@ pub fn run_with_config(
         &run_commands::APT_ARCHIVES_RETAINED,
         &mut review.coverage,
     );
+    let archive_policies = local_archives::Policies::compile(
+        &root, &config.dockerfile_local_archive_adds, &mut review.coverage,
+    );
     for path in paths {
         let Some(mut source) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
@@ -229,6 +233,11 @@ pub fn run_with_config(
             },
             &mut shell_parser,
         ));
+        if let Some(context) = archive_policies.for_dockerfile(&root, path) {
+            review.findings.extend(local_archives::inspect(
+                context, path, &source, tree.root_node(),
+            ));
+        }
     }
     Ok(review)
 }
