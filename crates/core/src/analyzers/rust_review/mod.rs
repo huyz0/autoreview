@@ -1,6 +1,7 @@
 mod basics;
 mod collections;
 mod design;
+mod executable_origin;
 mod manifest;
 mod mocking;
 mod panics;
@@ -54,6 +55,7 @@ impl RustReviewRule {
             "rust-rsa-signing-weak-digest" | "rust-weak-digest-for-prehash-signature" => {
                 &["cryptography.weak-algorithm"]
             }
+            "rust-process-launch-uses-unverified-executable-origin" => &["execution.origin"],
             "rust-predictable-shared-temp-file" => &["filesystem.temporary-files"],
             _ => &[],
         }
@@ -84,6 +86,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
             &select_io::RULE,
             &reqwest_headers::RULE,
             &temp_file::RULE,
+            &executable_origin::RULE,
             &weak_rsa::RULE,
             &weak_prehash::RULE,
         ])
@@ -213,6 +216,7 @@ fn analyze_with_manifest(
             tls::check(&mut review, node);
             reqwest_headers::check(&mut review, node);
             temp_file::check(&mut review, node);
+            executable_origin::check(&mut review, node);
         }
         if let Some(manifest) = manifest {
             weak_rsa::check(&mut review, node, manifest);

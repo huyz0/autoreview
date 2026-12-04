@@ -1,0 +1,61 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "5cffe518664dbcc353ec8a008e343b229ea33df456e2af53540c0d42fe6552ad",
+  "base": "eeb797bcbebb0187226fb1ae94cbf9869b578c13",
+  "head": "646b9ee4c67496326dbd147c4d2d75a7a215379e",
+  "pins": {
+    "args": {
+      "definition_sha256": "c84ef972cc47e8739ca4052d65136a44715561190a5dfcd67a0c7498c816cb6e",
+      "source_sha256": "2c1dd4824c1885ecd899ef65f716b7b88c1e2ef14e8f7e2551bbd255803dc5d6",
+      "annotation_targets": {
+        "ruleid": [
+          4
+        ],
+        "ok": []
+      }
+    },
+    "args-os": {
+      "definition_sha256": "24a9fb8d86f4a749a921f7a9b687fcdbef168d4a18e52c5471bcf5db232bfdf5",
+      "source_sha256": "cb73c15772fda52b5a64dba07221b95a45857b66b74ec69231ebacac00b13ff8",
+      "annotation_targets": {
+        "ruleid": [
+          4
+        ],
+        "ok": []
+      }
+    },
+    "current-exe": {
+      "definition_sha256": "3eac3039fadf1817f0dac73df173cbe579ac8edf20312ff10db24cf8f5aaa9e0",
+      "source_sha256": "e2afe96fcf266570497c084468d9f8c6a5886e74fc49f85ef35fbf5e9de8ff72",
+      "annotation_targets": {
+        "ruleid": [
+          4
+        ],
+        "ok": []
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/main.rs": "d6851bce5b2589a5b0311cc3bb085323c4833b32354fbb86514f9afc2facfeaa"
+  },
+  "findings": [
+    {
+      "rule": "rust-process-launch-uses-unverified-executable-origin",
+      "path": "controls/main.rs",
+      "launch_line": 6,
+      "source_line": 5
+    },
+    {
+      "rule": "rust-process-launch-uses-unverified-executable-origin",
+      "path": "controls/main.rs",
+      "launch_line": 12,
+      "source_line": 11
+    },
+    {
+      "rule": "rust-process-launch-uses-unverified-executable-origin",
+      "path": "controls/main.rs",
+      "launch_line": 18,
+      "source_line": 17
+    }
+  ]
+}
