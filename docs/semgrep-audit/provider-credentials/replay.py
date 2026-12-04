@@ -16,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "azure-flexible-
 from replay import PIN, commit, digest, git, write  # noqa: E402
 
 SDK = "go-provider-sdk-literal-credential"
+NODE_SDK = "node-provider-sdk-literal-credential"
+PYTHON_SDK = "python-provider-sdk-literal-credential"
 ASSIGNMENT = "provider-literal-credential-assignment"
+NATIVE_IDS = (SDK, NODE_SDK, PYTHON_SDK, ASSIGNMENT)
 PIN_IDS = {
     "anthropic-hardcoded-api-key-go": SDK,
     "gemini-hardcoded-api-key-go": SDK,
@@ -25,6 +28,12 @@ PIN_IDS = {
     "llm-api-key-in-source-javascript": ASSIGNMENT,
     "llm-api-key-in-source-python": ASSIGNMENT,
     "llm-api-key-in-source-ruby": ASSIGNMENT,
+    "openai-hardcoded-api-key-javascript": NODE_SDK,
+    "openai-hardcoded-api-key-python": PYTHON_SDK,
+    "cohere-hardcoded-api-key-javascript": NODE_SDK,
+    "cohere-hardcoded-api-key-python": PYTHON_SDK,
+    "mistral-hardcoded-api-key-javascript": NODE_SDK,
+    "mistral-hardcoded-api-key-python": PYTHON_SDK,
 }
 POSITIONS = {
     "anthropic-hardcoded-api-key-go": ([10], [13, 16]),
@@ -34,6 +43,17 @@ POSITIONS = {
     "llm-api-key-in-source-javascript": ([2, 5, 8, 11, 14], [17, 20, 23]),
     "llm-api-key-in-source-python": ([4, 7, 10, 13, 16], [19, 22, 25, 28]),
     "llm-api-key-in-source-ruby": ([2, 5, 8, 11], [14, 17, 20]),
+    "openai-hardcoded-api-key-javascript": ([4, 7], [10, 13, 16, 19]),
+    "openai-hardcoded-api-key-python": ([5, 8], [11, 14, 17, 20]),
+    "cohere-hardcoded-api-key-javascript": ([4], [7, 10, 13]),
+    "cohere-hardcoded-api-key-python": ([5, 8], [11, 14, 17]),
+    "mistral-hardcoded-api-key-javascript": ([4], [7, 10, 13]),
+    "mistral-hardcoded-api-key-python": ([5, 8], [11, 14, 17]),
+}
+PIN_LIMITATIONS = {
+    "openai-hardcoded-api-key-javascript": {7: "Project key body below the native minimum length"},
+    "openai-hardcoded-api-key-python": {8: "Project key body below the native minimum length"},
+    "mistral-hardcoded-api-key-python": {8: "Legacy MistralClient identifier lacks an upstream import"},
 }
 ANTHROPIC = "github.com/anthropics/anthropic-sdk-go/option"
 OPENAI = "github.com/sashabaranov/go-openai"
@@ -65,9 +85,41 @@ SCRIPT_CONTROLS = {
     "ruby-interpolated": ("rb", 'material = "{key}#{{runtime}}"', "AIza", False),
 }
 
+SDK_CONTROLS = {
+    "node-openai-default": (
+        "js", 'import Client from "openai";\nnew Client({{apiKey: "{key}"}});', "sk-proj-", NODE_SDK
+    ),
+    "node-openai-shadowed": (
+        "js",
+        'import Client from "openai";\nfunction use(Client) {{ new Client({{apiKey: "{key}"}}); }}',
+        "sk-proj-", None,
+    ),
+    "node-cohere-v2": (
+        "js", 'import {{CohereClientV2 as Client}} from "cohere-ai";\nnew Client({{token: "{key}"}});', "", NODE_SDK
+    ),
+    "node-cohere-wrong-option": (
+        "js", 'import {{CohereClient}} from "cohere-ai";\nnew CohereClient({{apiKey: "{key}"}});', "", None
+    ),
+    "node-mistral-overwritten": (
+        "js", 'import {{Mistral}} from "@mistralai/mistralai";\nnew Mistral({{apiKey: "{key}", ...runtime}});', "", None
+    ),
+    "python-openai-async": (
+        "py", 'from openai import AsyncOpenAI as Client\nClient(api_key="{key}")', "sk-proj-", PYTHON_SDK
+    ),
+    "python-cohere-rebound": (
+        "py", 'from cohere import ClientV2\nfrom internal import ClientV2\nClientV2(api_key="{key}")', "", None
+    ),
+    "python-mistral-legacy": (
+        "py", 'from mistralai.client import MistralClient as Client\nClient(api_key="{key}")', "", PYTHON_SDK
+    ),
+    "python-mistral-wrong-keyword": (
+        "py", 'from mistralai import Mistral\nMistral(server_url="{key}")', "", None
+    ),
+}
+
 
 def stage(repo, upstream):
-    pins, controls, expected, protected = {}, {}, {SDK: {}, ASSIGNMENT: {}}, {}
+    pins, controls, expected, protected = {}, {}, {rule: {} for rule in NATIVE_IDS}, {}
     for upstream_id, native_id in PIN_IDS.items():
         family, language = upstream_id.rsplit("-", 1)
         extension = {"go": "go", "javascript": "js", "python": "py", "ruby": "rb"}[language]
@@ -83,8 +135,10 @@ def stage(repo, upstream):
         assert positions == POSITIONS[upstream_id], (upstream_id, positions)
         path = f"pinned/{family}/main.{extension}"
         write(repo, path, source)
-        expected[native_id][path] = positions[0]
-        for line in positions[0]:
+        limitations = PIN_LIMITATIONS.get(upstream_id, {})
+        assert limitations.keys() <= set(positions[0]), upstream_id
+        expected[native_id][path] = [line for line in positions[0] if line not in limitations]
+        for line in expected[native_id][path]:
             values = re.findall(r'"([^"]+)"', lines[line - 1])
             assert len(values) == 1, (upstream_id, line)
             protected[f"{path}:{line}"] = values[0].encode()
@@ -95,6 +149,7 @@ def stage(repo, upstream):
             "path": path,
             "positive": positions[0],
             "clean": positions[1],
+            "expected_unmatched": limitations,
         }
 
     for name, (import_path, code, prefix, rule) in CONTROLS.items():
@@ -119,6 +174,16 @@ def stage(repo, upstream):
         if positive:
             expected[rule][path] = [1]
             protected[f"{path}:1"] = key.encode()
+    for name, (extension, body, prefix, rule) in SDK_CONTROLS.items():
+        key = prefix + hashlib.sha256(f"fixture-only/{name}".encode()).hexdigest()[:35]
+        path = f"controls/{name}/main.{extension}"
+        source = (body.format(key=key) + "\n").encode()
+        write(repo, path, source)
+        line = len(source.splitlines())
+        controls[name] = {"path": path, "line": line, "rule": rule, "source_sha256": digest(source)}
+        if rule:
+            expected[rule][path] = [line]
+            protected[f"{path}:{line}"] = key.encode()
     return pins, controls, expected, protected
 
 
@@ -149,7 +214,7 @@ def replay(cli, repo, base, head, protected):
     }
     assert all((item["analyzer"], item["rule"], item["reason"]) in allowed_coverage
                for item in coverage), coverage
-    observed = {SDK: defaultdict(list), ASSIGNMENT: defaultdict(list)}
+    observed = {rule: defaultdict(list) for rule in NATIVE_IDS}
     overlap = defaultdict(list)
     for finding in report["findings"]:
         rule = finding["source"].get("ruleId")
@@ -192,7 +257,9 @@ def main():
         "unrelated_analysis_coverage": coverage,
     }
     args.receipt.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-    print(f"Verified {len(pins)} pinned mappings and {len(controls)} controls with credential redaction")
+    misses = sum(len(pinned["expected_unmatched"]) for pinned in pins.values())
+    print(f"Replayed {len(pins)} pinned mappings and {len(controls)} controls with credential redaction")
+    print(f"Recorded {misses} expected unmatched positive markers")
 
 
 if __name__ == "__main__":

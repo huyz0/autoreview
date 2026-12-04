@@ -48,6 +48,36 @@
       "rule": "provider-literal-credential-assignment",
       "source_sha256": "41401facc8535f6d8bb9cc2bb5eb6858ce464531d2a0e199922d40908668cad6"
     },
+    "node-cohere-v2": {
+      "line": 2,
+      "path": "controls/node-cohere-v2/main.js",
+      "rule": "node-provider-sdk-literal-credential",
+      "source_sha256": "87fe48045a9b82e89bd6fd03f1aae60f72e892237de49ed4ba1045c567b085f4"
+    },
+    "node-cohere-wrong-option": {
+      "line": 2,
+      "path": "controls/node-cohere-wrong-option/main.js",
+      "rule": null,
+      "source_sha256": "514dfa2fe34f29cbd3f69dae19cbbc1451b3da4085790191e2a19942e7d96288"
+    },
+    "node-mistral-overwritten": {
+      "line": 2,
+      "path": "controls/node-mistral-overwritten/main.js",
+      "rule": null,
+      "source_sha256": "a30a320af4cde9749b33fb6d7ad8d6d8dd48536425a9e3c4f358fa4f550069f2"
+    },
+    "node-openai-default": {
+      "line": 2,
+      "path": "controls/node-openai-default/main.js",
+      "rule": "node-provider-sdk-literal-credential",
+      "source_sha256": "2bd530254e4329f93141bda144a1357f9652d43520cca30e201f9d7814f60d4f"
+    },
+    "node-openai-shadowed": {
+      "line": 2,
+      "path": "controls/node-openai-shadowed/main.js",
+      "rule": null,
+      "source_sha256": "4c3edf1fa691a5a5d643cd7e1740e5c3c895eb8b0dce0e2a071141afb01ab569"
+    },
     "openai-current": {
       "line": 4,
       "path": "controls/openai-current/main.go",
@@ -59,6 +89,12 @@
       "path": "controls/placeholder/main.go",
       "rule": null,
       "source_sha256": "e78e0630fe2be1d3732da1052280bdefea92a17f0f0c7e881c55cda59ad8f6a5"
+    },
+    "python-cohere-rebound": {
+      "line": 3,
+      "path": "controls/python-cohere-rebound/main.py",
+      "rule": null,
+      "source_sha256": "877d1bfab3f9fee3a491d7f1287a5fc5a73135d7e892271a13b5229b9b5ab508"
     },
     "python-direct": {
       "line": 1,
@@ -77,6 +113,24 @@
       "path": "controls/python-low-diversity/main.py",
       "rule": null,
       "source_sha256": "450c08542c2d3db80107ad72c91defcfce2b4b66ccc77a6bfbdf6ff8c4a0c238"
+    },
+    "python-mistral-legacy": {
+      "line": 2,
+      "path": "controls/python-mistral-legacy/main.py",
+      "rule": "python-provider-sdk-literal-credential",
+      "source_sha256": "0a89cd9121d4c37ea8f1d984fa1c3ad95466d99939d9f5836025166c90979b0b"
+    },
+    "python-mistral-wrong-keyword": {
+      "line": 2,
+      "path": "controls/python-mistral-wrong-keyword/main.py",
+      "rule": null,
+      "source_sha256": "63866f54f839684b203facd46b1f49421ffa3608156b143b08249a0f1dbfe079"
+    },
+    "python-openai-async": {
+      "line": 2,
+      "path": "controls/python-openai-async/main.py",
+      "rule": "python-provider-sdk-literal-credential",
+      "source_sha256": "72fc8703affc0140b445ec72239f296368d3c4cb71e5eacf6104583486e022a9"
     },
     "ruby-direct": {
       "line": 1,
@@ -136,6 +190,23 @@
         7
       ]
     },
+    "node-provider-sdk-literal-credential": {
+      "controls/node-cohere-v2/main.js": [
+        2
+      ],
+      "controls/node-openai-default/main.js": [
+        2
+      ],
+      "pinned/cohere-hardcoded-api-key/main.js": [
+        4
+      ],
+      "pinned/mistral-hardcoded-api-key/main.js": [
+        4
+      ],
+      "pinned/openai-hardcoded-api-key/main.js": [
+        4
+      ]
+    },
     "provider-literal-credential-assignment": {
       "controls/generic-redaction-overlap/main.go": [
         3
@@ -178,6 +249,24 @@
         8,
         11
       ]
+    },
+    "python-provider-sdk-literal-credential": {
+      "controls/python-mistral-legacy/main.py": [
+        2
+      ],
+      "controls/python-openai-async/main.py": [
+        2
+      ],
+      "pinned/cohere-hardcoded-api-key/main.py": [
+        5,
+        8
+      ],
+      "pinned/mistral-hardcoded-api-key/main.py": [
+        5
+      ],
+      "pinned/openai-hardcoded-api-key/main.py": [
+        5
+      ]
     }
   },
   "pinned_cases": {
@@ -187,11 +276,43 @@
         16
       ],
       "definition_sha256": "adaf733dba574ea98dd7309c9a71942bc2b863c82e7a03f57d54f42656dea42c",
+      "expected_unmatched": {},
       "fixture_sha256": "52427eba7e694219ebde464a2d853d88679f46fea9bea04ba62b7e8631de9e0a",
       "native_rule_id": "go-provider-sdk-literal-credential",
       "path": "pinned/anthropic-hardcoded-api-key/main.go",
       "positive": [
         10
+      ]
+    },
+    "cohere-hardcoded-api-key-javascript": {
+      "clean": [
+        7,
+        10,
+        13
+      ],
+      "definition_sha256": "241bb04016b457ada28eb93936f99bbba5de6962922d273731903e5bee938919",
+      "expected_unmatched": {},
+      "fixture_sha256": "8951641e3a517ea402603540de243f6ca007e3048363dcbd76a6639ab53f0827",
+      "native_rule_id": "node-provider-sdk-literal-credential",
+      "path": "pinned/cohere-hardcoded-api-key/main.js",
+      "positive": [
+        4
+      ]
+    },
+    "cohere-hardcoded-api-key-python": {
+      "clean": [
+        11,
+        14,
+        17
+      ],
+      "definition_sha256": "d46fc1214f5a8acd8f2781ac67b4101ac426efc27d8a6665cc884f8d9695b438",
+      "expected_unmatched": {},
+      "fixture_sha256": "d4b979fa4e2ef4c312edce8d39589291f0bb553ef93cbd277fa96ceda9111ed2",
+      "native_rule_id": "python-provider-sdk-literal-credential",
+      "path": "pinned/cohere-hardcoded-api-key/main.py",
+      "positive": [
+        5,
+        8
       ]
     },
     "gemini-hardcoded-api-key-go": {
@@ -200,6 +321,7 @@
         16
       ],
       "definition_sha256": "c0ae052fea3f5f439f5a9a3393bfa1c149deb8e30c4e49979aa7073a600a0fa5",
+      "expected_unmatched": {},
       "fixture_sha256": "1015b2ccb4dd2efd3b053733cc0206f71670c4c545b08bc83b1a3e11460679bb",
       "native_rule_id": "go-provider-sdk-literal-credential",
       "path": "pinned/gemini-hardcoded-api-key/main.go",
@@ -214,6 +336,7 @@
         23
       ],
       "definition_sha256": "eeceb6e386c31ee2e2d3e8f43cb99bbf9166e34677039feeb3f61efbdaa7fa1f",
+      "expected_unmatched": {},
       "fixture_sha256": "f13a091fd04a627fe98c8120f16f64d6aebec99290f11e2917ef4195c18b4b3e",
       "native_rule_id": "provider-literal-credential-assignment",
       "path": "pinned/llm-api-key-in-source/main.go",
@@ -231,6 +354,7 @@
         23
       ],
       "definition_sha256": "09691535bd898b212e1e33bb2587b5d135e09994129b286365aa306501a165cb",
+      "expected_unmatched": {},
       "fixture_sha256": "599f892a40d3b85f355a756ed15bd1418e72fee85cefe717abb3ba6de79665b3",
       "native_rule_id": "provider-literal-credential-assignment",
       "path": "pinned/llm-api-key-in-source/main.js",
@@ -250,6 +374,7 @@
         28
       ],
       "definition_sha256": "42dc8275e7dbc70144f87bf0ca1278fd7069c4e367af56d9ff3bf94da8f520cf",
+      "expected_unmatched": {},
       "fixture_sha256": "6854dce98eec519eb9de948f4320374dae110b70adc5252c0ed5abbbe179bc77",
       "native_rule_id": "provider-literal-credential-assignment",
       "path": "pinned/llm-api-key-in-source/main.py",
@@ -268,6 +393,7 @@
         20
       ],
       "definition_sha256": "59f0c73b31ef62e55094aa747ba2eb3bcd1b4cdc80233cf9ed02ae665ec3e0c6",
+      "expected_unmatched": {},
       "fixture_sha256": "ca5e7645ba16259f412b48552e62fee1ef0ee23677881041697316f0a8ee1a31",
       "native_rule_id": "provider-literal-credential-assignment",
       "path": "pinned/llm-api-key-in-source/main.rb",
@@ -278,6 +404,39 @@
         11
       ]
     },
+    "mistral-hardcoded-api-key-javascript": {
+      "clean": [
+        7,
+        10,
+        13
+      ],
+      "definition_sha256": "23c0d57cd3194d7f9bbf0fd86656055a155c726c7e8c62674eeccd4e91eab2c7",
+      "expected_unmatched": {},
+      "fixture_sha256": "8469ccbf99c27b6c22c6d6accfc1c1f4ed8d71e86d4adb44a372bda17a544ced",
+      "native_rule_id": "node-provider-sdk-literal-credential",
+      "path": "pinned/mistral-hardcoded-api-key/main.js",
+      "positive": [
+        4
+      ]
+    },
+    "mistral-hardcoded-api-key-python": {
+      "clean": [
+        11,
+        14,
+        17
+      ],
+      "definition_sha256": "8cdba0f0f62713f9da3478a41c0590c7e4360760a565a022d41472d18e102f90",
+      "expected_unmatched": {
+        "8": "Legacy MistralClient identifier lacks an upstream import"
+      },
+      "fixture_sha256": "47f3fa5966a8e9ed60aae98b2c29cb95e19de5f7bcd662bdc6bc641551d64e55",
+      "native_rule_id": "python-provider-sdk-literal-credential",
+      "path": "pinned/mistral-hardcoded-api-key/main.py",
+      "positive": [
+        5,
+        8
+      ]
+    },
     "openai-hardcoded-api-key-go": {
       "clean": [
         10,
@@ -285,11 +444,50 @@
         16
       ],
       "definition_sha256": "10af6ebb15e8d13eb9db21a4fb28c81d00b47173e16c7c48ed19a16b946f0500",
+      "expected_unmatched": {},
       "fixture_sha256": "cd395af2b23c0a045090f8e0c5560dec4733feca17136b5da299b49ea9b3bf06",
       "native_rule_id": "go-provider-sdk-literal-credential",
       "path": "pinned/openai-hardcoded-api-key/main.go",
       "positive": [
         7
+      ]
+    },
+    "openai-hardcoded-api-key-javascript": {
+      "clean": [
+        10,
+        13,
+        16,
+        19
+      ],
+      "definition_sha256": "c9d567b5029c4f1299f4736d05c9815d343bfc375472046dd99f6818b3ca220e",
+      "expected_unmatched": {
+        "7": "Project key body below the native minimum length"
+      },
+      "fixture_sha256": "39b29c16a288403723ef20ccef75748f94eee488b66b623043dde84c8d0116d5",
+      "native_rule_id": "node-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.js",
+      "positive": [
+        4,
+        7
+      ]
+    },
+    "openai-hardcoded-api-key-python": {
+      "clean": [
+        11,
+        14,
+        17,
+        20
+      ],
+      "definition_sha256": "31a17a175b885599696b2b480c9f999c8b43091bb52dc28c79ab3793ee1db3de",
+      "expected_unmatched": {
+        "8": "Project key body below the native minimum length"
+      },
+      "fixture_sha256": "e84f820f53f1e614f0918fe2308f5dcad059fab0099a9711b5d2bc7b2d8e24ea",
+      "native_rule_id": "python-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.py",
+      "positive": [
+        5,
+        8
       ]
     }
   },
