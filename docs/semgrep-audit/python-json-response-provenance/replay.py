@@ -340,7 +340,7 @@ def stage(repo, env, upstream):
     return evidence, dict(sorted(hashes.items()))
 
 
-def observe(cli, repo, report, env, base, head):
+def observe(cli, repo, report, env, base, head, expected_coverage):
     rules = {DJANGO, FLASK}
     child_env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(rules)),
                      XDG_CACHE_HOME=str(report.parent / "cache"))
@@ -353,7 +353,9 @@ def observe(cli, repo, report, env, base, head):
     result = json.loads(report.read_bytes())
     assert result["target"]["commits"] == {"base": base, "head": head}
     coverage = result.get("analysisCoverage", [])
-    assert process.returncode == 0 and not coverage, (coverage, process.stderr.decode())
+    assert process.returncode == int(bool(expected_coverage)) and coverage == expected_coverage, (
+        coverage, process.stderr.decode()
+    )
     hits = []
     for finding in result["findings"]:
         rule = finding["source"].get("ruleId")
@@ -431,7 +433,20 @@ def main():
             additional_hashes[path] = sha256(data).hexdigest()
         hashes.update(additional_hashes)
         head = commit(repo, env, "Stage exact and authored JSON response controls")
-        hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head)
+        expected_coverage = []
+        if args.candidate_flask_context:
+            expected_coverage = [{
+                "analyzer": "dataflow",
+                "reason": "unsupported_python_flow",
+                "scope": "function",
+                "path": "controls/flask_context_overrides.py",
+                "line": 9,
+                "rule": "python-flask-request-to-html-response",
+                "detail": "Python dataflow cannot analyze with_statement in this function.",
+            }]
+        hits, coverage = observe(
+            args.cli, repo, stage_dir / "report.json", env, base, head, expected_coverage
+        )
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
                "pins": pins, "source_sha256": hashes, "exact_findings": hits,
                "analysis_coverage": coverage}
@@ -445,6 +460,7 @@ def main():
         expected = json.loads(expected_path.read_bytes())
         if candidate:
             expected["archive_sha256"] = checksum
+            expected["analysis_coverage"] = expected_coverage
             if args.candidate_commit:
                 expected["candidate_commit"] = args.candidate_commit
             expected["source_sha256"].update(additional_hashes)
