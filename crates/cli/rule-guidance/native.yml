@@ -1,3 +1,6 @@
+npm-manifest-exact-dependency-version: >-
+  Declare the project-approved exact registry version for this dependency.
+  Update the lockfile with the manifest change when the project tracks one.
 claude-code-unapproved-provider-endpoint: >-
   Use the default provider endpoint or an endpoint approved for this repository
   scope. Review the configured trust boundary before approving an override.

@@ -26,6 +26,7 @@ mod grpc_target;
 mod java;
 mod jest;
 mod json_config;
+mod npm_dependency_versions;
 mod jquery_markup;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
@@ -105,6 +106,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &ai_safety_settings::MISTRAL,
         &ai_toolchain_policies::CLAUDE_ENDPOINT,
         &ai_toolchain_policies::IDE_EXECUTABLE,
+        &npm_dependency_versions::RULE,
         &ai_output_budget::OPENAI_BUDGET,
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
         &ai_attribution::ANTHROPIC_USER_ID,
@@ -397,6 +399,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if ai_safety_settings::checks_rule(id) => Some(ai_safety_settings::SETTING),
         id if id == ai_toolchain_policies::CLAUDE_ENDPOINT.id => Some(ai_toolchain_policies::CLAUDE_SETTING),
         id if id == ai_toolchain_policies::IDE_EXECUTABLE.id => Some(ai_toolchain_policies::IDE_SETTING),
+        id if id == npm_dependency_versions::RULE.id => Some(npm_dependency_versions::SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
         id if id == go_cancel::listeners::EXPLICIT_BIND.id => {
             Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
@@ -683,6 +686,12 @@ fn review_source_checks(
     findings.extend(mcp_config::run(root, changed, &mut sensitive));
     findings.extend(claude_settings::run(root, changed));
     findings.extend(ai_toolchain_policies::run(root, changed, config, &mut coverage));
+    findings.extend(npm_dependency_versions::run(
+        root,
+        changed,
+        &config.npm_exact_dependency_versions,
+        &mut coverage,
+    ));
     sensitive.redact(&mut findings);
     FrameworkReview {
         findings,

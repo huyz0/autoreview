@@ -145,6 +145,8 @@ pub struct ArtifactChecksConfig {
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub npm_exact_dependency_versions: Vec<NpmExactDependencyVersionScope>,
     #[serde(default)]
     pub transactional_postgres_migrations: Vec<String>,
     #[serde(default)]
@@ -303,6 +305,22 @@ pub struct IdeRelativeExecutableScope {
     pub paths: Vec<String>,
     #[serde(default)]
     pub approved_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NpmExactDependencyVersionScope {
+    pub paths: Vec<String>,
+    pub groups: Vec<NpmDependencyGroup>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NpmDependencyGroup {
+    Dependencies,
+    DevDependencies,
+    OptionalDependencies,
+    PeerDependencies,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
