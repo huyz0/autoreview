@@ -1,0 +1,1499 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "c1918cc110646d829bc9299200afed2adaca5809",
+  "cli_sha256": "3e0fd8bb91a3019e10da6e13f569df1d24fd400011b52a401dd548f66f4f1d6e",
+  "pinned": {
+    "flask-deprecated-apis": {
+      "upstream_definition": "python/flask/maintainability/deprecated/deprecated-apis.yaml",
+      "fixture_path": "pinned/deprecated-apis.py",
+      "definition_sha256": "4e4d0fb0a23fafa8ed28abc1c0fc5b6556f9392810484cc8332dac28a78f9862",
+      "fixture_sha256": "6393c6f81faed3eb5ec49178f92b908ebfdfd3321807c2ef674acf2bbf679352",
+      "positive_lines": [
+        4,
+        7,
+        11,
+        14,
+        17,
+        20,
+        23,
+        26,
+        29,
+        32,
+        35
+      ]
+    },
+    "avoid-accessing-request-in-wrong-handler": {
+      "upstream_definition": "python/flask/correctness/access-request-in-wrong-handler.yaml",
+      "fixture_path": "pinned/access-request-in-wrong-handler.py",
+      "definition_sha256": "0d416c469b7a96c2cb7c7a57c814d8aeed4eefaeeded65a0d1b63f433bbad0fc",
+      "fixture_sha256": "9f0e2c1033685ed3beba3d5bd595d5f5c9c4c13d782a6acd11075a09f780d271",
+      "positive_lines": [
+        9,
+        15,
+        21
+      ]
+    }
+  },
+  "native_mapping_ids": [
+    "python-flask-legacy-api-for-declared-version",
+    "python-flask-strict-json-on-proven-non-json-request"
+  ],
+  "runs": {
+    "pinned": {
+      "fixture_head": "c1426164eb2c1a1d00ea7da36090f631dbf61086",
+      "all_findings": [],
+      "finding_counts": {},
+      "coverage": []
+    },
+    "legacy": {
+      "fixture_head": "fd3622e2159b88cef159ba9c583b3bd32a88dc7b",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_bound_attribute.py",
+          4,
+          "flask.json_available is deprecated in declared Flask 1.1.4. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_import_alias.py",
+          1,
+          "flask.json_available is deprecated in declared Flask 1.1.4. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder.py",
+          6,
+          "flask.testing.make_test_environ_builder is deprecated in declared Flask 1.1.4. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder_import.py",
+          1,
+          "flask.testing.make_test_environ_builder is deprecated in declared Flask 1.1.4. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/legacy_import_with_compatible_fallback.py",
+          2,
+          "flask.json_available is deprecated in declared Flask 1.1.4. Remove the JSON availability check. Flask provides JSON support."
+        ]
+      ],
+      "finding_counts": {
+        "python-flask-legacy-api-for-declared-version": 5,
+        "duplicate-code-block-cross-file": 5
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": "Flask==1.1.4\nWerkzeug==1.0.1\nJinja2==2.11.3\nMarkupSafe==2.0.1\nitsdangerous==1.1.0\nclick==7.1.2\n",
+        "flask": "1.1.4",
+        "werkzeug": "1.0.1",
+        "wrong_media": "none",
+        "json_available": "deprecated",
+        "builder": "deprecated",
+        "config": "supported"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "supported"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "supported"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "supported"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "none"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "none"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "none"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "flask_20_werkzeug_20": {
+      "fixture_head": "e6b99388fe65e0099dac152afea4f092abd03229",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json.py",
+          4,
+          "flask.config.Config.from_json is deprecated in declared Flask 2.0.3. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json_alias.py",
+          6,
+          "flask.config.Config.from_json is deprecated in declared Flask 2.0.3. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_independent_instance.py",
+          5,
+          "flask.config.Config.from_json is deprecated in declared Flask 2.0.3. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_bound_attribute.py",
+          4,
+          "flask.json_available is removed in declared Flask 2.0.3. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_import_alias.py",
+          1,
+          "flask.json_available is removed in declared Flask 2.0.3. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder.py",
+          6,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.0.3. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder_import.py",
+          1,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.0.3. Use flask.testing.EnvironBuilder."
+        ]
+      ],
+      "finding_counts": {
+        "python-flask-legacy-api-for-declared-version": 7,
+        "duplicate-code-block-cross-file": 5
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": "Flask==2.0.3\nWerkzeug==2.0.3\n",
+        "flask": "2.0.3",
+        "werkzeug": "2.0.3",
+        "wrong_media": "none",
+        "json_available": "removed",
+        "builder": "removed",
+        "config": "deprecated"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "import_fallback"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_file.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "modern_replacement"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "none"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "none"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "none"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "flask_20_werkzeug_21": {
+      "fixture_head": "d7215b4931a9ddc13ffeede9b01ff403f0ac0628",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json.py",
+          4,
+          "flask.config.Config.from_json is deprecated in declared Flask 2.0.3. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json_alias.py",
+          6,
+          "flask.config.Config.from_json is deprecated in declared Flask 2.0.3. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_independent_instance.py",
+          5,
+          "flask.config.Config.from_json is deprecated in declared Flask 2.0.3. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_bound_attribute.py",
+          4,
+          "flask.json_available is removed in declared Flask 2.0.3. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_import_alias.py",
+          1,
+          "flask.json_available is removed in declared Flask 2.0.3. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder.py",
+          6,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.0.3. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder_import.py",
+          1,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.0.3. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_call_post.py",
+          8,
+          "The default request parser raises HTTP 400 for non-JSON media with declared Flask 2.0.3 and Werkzeug 2.1.0. Handle the non-JSON request before calling the strict JSON parser."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_property.py",
+          8,
+          "The default request parser raises HTTP 400 for non-JSON media with declared Flask 2.0.3 and Werkzeug 2.1.0. Handle the non-JSON request before calling the strict JSON parser."
+        ]
+      ],
+      "finding_counts": {
+        "python-flask-legacy-api-for-declared-version": 7,
+        "duplicate-code-block-cross-file": 5,
+        "python-flask-strict-json-on-proven-non-json-request": 2
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": "Flask==2.0.3\nWerkzeug==2.1.0\n",
+        "flask": "2.0.3",
+        "werkzeug": "2.1.0",
+        "wrong_media": "400_bad_request",
+        "json_available": "removed",
+        "builder": "removed",
+        "config": "deprecated"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "import_fallback"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "deprecated"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_file.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "modern_replacement"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "400_bad_request"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "400_bad_request"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "caught_400"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "flask_21_werkzeug_21": {
+      "fixture_head": "f92990d6d602eca49fca806fbebe0265592e5ffd",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json.py",
+          4,
+          "flask.config.Config.from_json is removed in declared Flask 2.1.0. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json_alias.py",
+          6,
+          "flask.config.Config.from_json is removed in declared Flask 2.1.0. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_independent_instance.py",
+          5,
+          "flask.config.Config.from_json is removed in declared Flask 2.1.0. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_bound_attribute.py",
+          4,
+          "flask.json_available is removed in declared Flask 2.1.0. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_import_alias.py",
+          1,
+          "flask.json_available is removed in declared Flask 2.1.0. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder.py",
+          6,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.1.0. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder_import.py",
+          1,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.1.0. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_call_post.py",
+          8,
+          "The default request parser raises HTTP 400 for non-JSON media with declared Flask 2.1.0 and Werkzeug 2.1.0. Handle the non-JSON request before calling the strict JSON parser."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_property.py",
+          8,
+          "The default request parser raises HTTP 400 for non-JSON media with declared Flask 2.1.0 and Werkzeug 2.1.0. Handle the non-JSON request before calling the strict JSON parser."
+        ]
+      ],
+      "finding_counts": {
+        "python-flask-legacy-api-for-declared-version": 7,
+        "duplicate-code-block-cross-file": 5,
+        "python-flask-strict-json-on-proven-non-json-request": 2
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": "Flask==2.1.0\nWerkzeug==2.1.0\n",
+        "flask": "2.1.0",
+        "werkzeug": "2.1.0",
+        "wrong_media": "400_bad_request",
+        "json_available": "removed",
+        "builder": "removed",
+        "config": "removed"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "import_fallback"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_file.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "modern_replacement"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "400_bad_request"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "400_bad_request"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "caught_400"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "flask_23_werkzeug_23": {
+      "fixture_head": "403c6e936dfeb2d931530766d9bc9339c581c598",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json.py",
+          4,
+          "flask.config.Config.from_json is removed in declared Flask 2.3.0. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_from_json_alias.py",
+          6,
+          "flask.config.Config.from_json is removed in declared Flask 2.3.0. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_config_independent_instance.py",
+          5,
+          "flask.config.Config.from_json is removed in declared Flask 2.3.0. Use Config.from_file with json.load."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_bound_attribute.py",
+          4,
+          "flask.json_available is removed in declared Flask 2.3.0. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_json_available_import_alias.py",
+          1,
+          "flask.json_available is removed in declared Flask 2.3.0. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder.py",
+          6,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.3.0. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "probes/flask_removed_builder_import.py",
+          1,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.3.0. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          10,
+          "The default request parser raises HTTP 415 for non-JSON media with declared Flask 2.3.0 and Werkzeug 2.3.0. Handle the non-JSON request before calling the strict JSON parser."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_call_post.py",
+          8,
+          "The default request parser raises HTTP 415 for non-JSON media with declared Flask 2.3.0 and Werkzeug 2.3.0. Handle the non-JSON request before calling the strict JSON parser."
+        ],
+        [
+          "python-flask-strict-json-on-proven-non-json-request",
+          "probes/strict_json_wrong_media_property.py",
+          8,
+          "The default request parser raises HTTP 415 for non-JSON media with declared Flask 2.3.0 and Werkzeug 2.3.0. Handle the non-JSON request before calling the strict JSON parser."
+        ]
+      ],
+      "finding_counts": {
+        "python-flask-legacy-api-for-declared-version": 7,
+        "duplicate-code-block-cross-file": 5,
+        "python-flask-strict-json-on-proven-non-json-request": 3
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": "Flask==2.3.0\nWerkzeug==2.3.0\n",
+        "flask": "2.3.0",
+        "werkzeug": "2.3.0",
+        "wrong_media": "415_unsupported_media_type",
+        "json_available": "removed",
+        "builder": "removed",
+        "config": "removed"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "import_fallback"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "removed"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_file.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "modern_replacement"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "415_unsupported_media_type"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "415_unsupported_media_type"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "415_unsupported_media_type"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "range_straddles_behavior_change": {
+      "fixture_head": "3d371833b203c8e84be44050649917a18b12540c",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ]
+      ],
+      "finding_counts": {
+        "duplicate-code-block-cross-file": 5
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": "Flask>=1.1,<2.3\nWerkzeug>=1,<2.3\n",
+        "flask": null,
+        "werkzeug": null,
+        "wrong_media": "unresolved",
+        "json_available": "unresolved",
+        "builder": "unresolved",
+        "config": "unresolved"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "unversioned": {
+      "fixture_head": "9d27970e9d860797a7cee4557c86a2ad97e37812",
+      "all_findings": [
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_correct_media.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_media_unknown.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_bad_request_handler.py",
+          3,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_call_post.py",
+          2,
+          "This block duplicates code already at probes/forced_json_wrong_media.py:2 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "probes/strict_json_wrong_media_property.py",
+          1,
+          "This block duplicates code already at probes/silent_json_wrong_media.py:1 \u2014 consider extracting a shared function."
+        ]
+      ],
+      "finding_counts": {
+        "duplicate-code-block-cross-file": 5
+      },
+      "coverage": [],
+      "profile": {
+        "requirements": null,
+        "flask": null,
+        "werkzeug": null,
+        "wrong_media": "unresolved",
+        "json_available": "unresolved",
+        "builder": "unresolved",
+        "config": "unresolved"
+      },
+      "anchors": {
+        "probes/flask_json_available_import_alias.py": {
+          "line": 1,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_json_available_bound_attribute.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/same_attribute_local_object.py": {
+          "line": 4,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/legacy_import_with_compatible_fallback.py": {
+          "line": 2,
+          "group": "json_available",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_removed_builder.py": {
+          "line": 6,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_removed_builder_import.py": {
+          "line": 1,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_supported_test_builder.py": {
+          "line": 7,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_unresolved_receiver.py": {
+          "line": 2,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/builder_module_shadow.py": {
+          "line": 4,
+          "group": "builder",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_from_json.py": {
+          "line": 4,
+          "group": "config",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_config_from_json_alias.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_config_independent_instance.py": {
+          "line": 5,
+          "group": "config",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/flask_config_local_lookalike.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/flask_config_shadowed_app.py": {
+          "line": 6,
+          "group": "config",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_wrong_media_property.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/strict_json_wrong_media_call_post.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/strict_json_wrong_media_bad_request_handler.py": {
+          "line": 10,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "unresolved"
+        },
+        "probes/strict_json_media_unknown.py": {
+          "line": 7,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_correct_media.py": {
+          "line": 9,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/silent_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/forced_json_wrong_media.py": {
+          "line": 8,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_for_media_type_only"
+        },
+        "probes/strict_json_shadowed_receiver.py": {
+          "line": 5,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet"
+        },
+        "probes/strict_json_request_class_override.py": {
+          "line": 13,
+          "group": "json_parsing",
+          "expected_api_behavior_from_sources": "quiet_without_class_proof"
+        }
+      }
+    },
+    "pinned_declared": {
+      "fixture_head": "8f16a2a021abb0871a656a6766a03e2a913e749c",
+      "all_findings": [
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "pinned/deprecated-apis.py",
+          1,
+          "flask.json_available is removed in declared Flask 2.3.0. Remove the JSON availability check. Flask provides JSON support."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "pinned/deprecated-apis.py",
+          14,
+          "flask.testing.make_test_environ_builder is removed in declared Flask 2.3.0. Use flask.testing.EnvironBuilder."
+        ],
+        [
+          "python-flask-legacy-api-for-declared-version",
+          "pinned/deprecated-apis.py",
+          35,
+          "flask.config.Config.from_json is removed in declared Flask 2.3.0. Use Config.from_file with json.load."
+        ]
+      ],
+      "finding_counts": {
+        "python-flask-legacy-api-for-declared-version": 3
+      },
+      "coverage": []
+    }
+  }
+}
