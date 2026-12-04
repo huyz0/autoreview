@@ -1,0 +1,109 @@
+{
+  "archive_commit": "1ee5973ce1f1e25e0c1a858b6a289de76ea7bf9b",
+  "archive_sha256": "caae90a35b578397c342d951550b3f213ec55a5431af0380c5248c5849bb714b",
+  "fixture_base": "7a34c1df11cf95b316ec3646f3f19d2473d4cda2",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "metadata-cwe-prohibited-or-discouraged": {
+      "definition": "yaml/semgrep/metadata-cwe-prohibited-or-discouraged.yaml",
+      "source": "yaml/semgrep/metadata-cwe-prohibited-or-discouraged.test.yaml",
+      "fixture": "pins/metadata-cwe-prohibited-or-discouraged.yaml",
+      "definition_sha256": "a68fb0f138c9ac522813209d48454a12fa02fafc6c65d617f592802f747493de",
+      "markers": {
+        "ruleid": [
+          19
+        ],
+        "ok": [
+          9
+        ]
+      }
+    },
+    "metadata-incorrect-option": {
+      "definition": "yaml/semgrep/metadata-incorrect-option.yaml",
+      "source": "yaml/semgrep/metadata-incorrect-option.test.yaml",
+      "fixture": "pins/metadata-incorrect-option.yaml",
+      "definition_sha256": "54a3dc7f0497a8250bc589691904f1ef0f9d3ef23f42c44340612cbaabf30572",
+      "markers": {
+        "ruleid": [
+          35,
+          37
+        ],
+        "ok": []
+      }
+    }
+  },
+  "source_sha256": {
+    "adapted/metadata-incorrect-option-with-pattern.yaml": "0299f9c4e54605795959e6a3827e4f331b70e1463b45402d63f0a684a36c8d5a",
+    "examples/nonrule.yaml": "1f739b79a91ab41cb7ec2a693aacf5570aa0205c01b586093a5f21acbf4ef5c3",
+    "examples/unscoped-metadata.yaml": "449330181193867d44d132d66a6a8c0755e69db61a9cda45bb4fec6a0b66c90a",
+    "pins/metadata-cwe-prohibited-or-discouraged.yaml": "fe86df2143c60c1709ef89b2324dda9e3df7cb82fed083a7f376cde0e1c2be40",
+    "pins/metadata-incorrect-option.yaml": "f55c5c808bc4cbf21c852f54850a16c9afe716b156e6d162172ef19f840db54b",
+    "rules/cwe-policy.yaml": "449330181193867d44d132d66a6a8c0755e69db61a9cda45bb4fec6a0b66c90a",
+    "rules/engine-options.yaml": "48897b23986f110382de807adda91bf89dba68c5f5856390e9f9f81af603dfbc"
+  },
+  "pinned_registry_metadata_schema": {
+    "path": "metadata-schema.yaml.schm",
+    "sha256": "194af928c3fb9003a8403b1a580db71cde7654306eb1d0442f9bd780cbde19c5"
+  },
+  "pinned_option_regex_matches": {
+    "constant_propagation": false,
+    "constant_propagation_typo": false,
+    "strict_mvar_name_binding": true,
+    "taint_propagation": true,
+    "value": true
+  },
+  "unscoped": {
+    "exact_findings": [
+      [
+        "semgrep-config-interfile-under-metadata",
+        "rules/engine-options.yaml",
+        51,
+        [
+          [
+            "rules/engine-options.yaml",
+            52
+          ]
+        ]
+      ]
+    ],
+    "analysis_coverage": []
+  },
+  "cwe_format_on": {
+    "exact_findings": [
+      [
+        "semgrep-config-interfile-under-metadata",
+        "rules/engine-options.yaml",
+        51,
+        [
+          [
+            "rules/engine-options.yaml",
+            52
+          ]
+        ]
+      ],
+      [
+        "semgrep-config-registry-metadata",
+        "rules/cwe-policy.yaml",
+        21,
+        [
+          [
+            "rules/cwe-policy.yaml",
+            13
+          ]
+        ]
+      ],
+      [
+        "semgrep-config-registry-metadata",
+        "rules/cwe-policy.yaml",
+        22,
+        [
+          [
+            "rules/cwe-policy.yaml",
+            13
+          ]
+        ]
+      ]
+    ],
+    "analysis_coverage": []
+  }
+}
