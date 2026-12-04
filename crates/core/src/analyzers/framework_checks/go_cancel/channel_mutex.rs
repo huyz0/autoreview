@@ -3,7 +3,7 @@ pub(super) mod unowned_receive;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{children, descendants, location, text, Rule};
+use super::super::{descendants, location, text, Rule};
 use super::package::{
     declaration_names, local_names, package_alias, package_declares, unsigned_integer, File,
 };
