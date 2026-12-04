@@ -41,6 +41,23 @@ EXPECTED = {
     },
 }
 
+CANDIDATE = {
+    "raw": EXPECTED["raw"],
+    "normalized": {
+        **EXPECTED["normalized"],
+        "normalized/open-directory-listing/1/Startup.cs": {DIRECTORY: [19]},
+    },
+    "controls": {
+        **EXPECTED["controls"],
+        "core/directory-startup/Startup.cs": {DIRECTORY: [12, 22]},
+        "core/directory-direct/Program.cs": {DIRECTORY: [6]},
+        "core/directory-fileserver/Program.cs": {DIRECTORY: [6]},
+        "core/exception-pipeline/Program.cs": {EXCEPTION: [5]},
+        "core/exception-nondevelopment/Program.cs": {EXCEPTION: [6]},
+        "core/exception-bound-startup/Program.cs": {EXCEPTION: [19]},
+    },
+}
+
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -177,13 +194,14 @@ def main():
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("detector_commit")
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--candidate", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="autoreview-aspnet-diagnostics-") as work:
         output = Path(work)
         matrix = []
         evidence = []
         controls = {}
-        for label, expected in EXPECTED.items():
+        for label, expected in (CANDIDATE if args.candidate else EXPECTED).items():
             repo = output / label
             repo.mkdir()
             git(repo, "init", "-q")
