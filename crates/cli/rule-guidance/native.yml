@@ -777,6 +777,21 @@ apex-sosl-in-repeated-loop-region: >-
   Check whether the SOSL search can run once or be batched for this transaction.
 apex-governor-metered-call-in-repeated-loop-region: >-
   Move the metered call outside the repeated region or use a supported bulk operation.
+apex-global-visibility-disallowed: >-
+  Keep managed-package API visibility as narrow as possible. Scope explicitly
+  published extension interfaces separately.
+apex-class-sharing-mode-required: >-
+  Declare the sharing mode appropriate to the class's access contract and
+  callers.
+apex-authorized-callout-requires-named-credential: >-
+  Configure a Salesforce Named Credential for the scoped service and use it
+  as the callout endpoint. Let Salesforce supply the Authorization header.
+visualforce-csp-api-version-required: >-
+  Upgrade the Visualforce page metadata to API version 55.0 or newer before
+  enabling its CSP header.
+visualforce-csp-header-required: >-
+  Set cspHeader to true on the Visualforce page and check the page against
+  the organization's CSP trusted sites configuration.
 apex-fixed-salesforce-instance-url: >-
   Use an org-relative path or resolve the active org domain at runtime.
 apex-http-request-cleartext-endpoint: >-

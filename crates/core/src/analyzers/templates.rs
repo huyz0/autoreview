@@ -8,6 +8,7 @@ mod jsf;
 mod jsp;
 mod jsp_policy;
 mod lex;
+mod visualforce;
 
 use std::path::Path;
 
@@ -21,6 +22,8 @@ pub(super) use attributes::RULES as ATTRIBUTE_RULES;
 pub(super) use django::RULES as DJANGO_RULES;
 pub use document::{is_html_document, run_html, run_html_with_config};
 pub use jsp_policy::run as run_jsp_scripting_policy;
+pub use visualforce::run as run_visualforce_csp_policy;
+pub(super) use visualforce::{API_VERSION as VISUALFORCE_API_VERSION, CSP_HEADER as VISUALFORCE_CSP_HEADER};
 pub(super) use document::{META_HTTP_EQUIV, MISSING_INTEGRITY, PLAINTEXT_LINK, ROBOTS_NOINDEX};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
 pub(super) use flask::{

@@ -355,6 +355,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::templates::META_HTTP_EQUIV,
         &super::templates::ROBOTS_NOINDEX,
         &super::templates::MISSING_INTEGRITY,
+        &super::templates::VISUALFORCE_API_VERSION,
+        &super::templates::VISUALFORCE_CSP_HEADER,
         &super::templates::PLAINTEXT_LINK,
         &super::templates::MUSTACHE_UNESCAPED,
         &super::templates::EJS_SCRIPT_OUTPUT,

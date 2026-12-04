@@ -4,6 +4,12 @@ use super::apex_loops::platform_calls::{Owner, PlatformCalls};
 use super::web_cleartext::remote_url;
 use super::{children, descendants, location, text, AgentFinding, Rule};
 
+mod named_credentials;
+pub(super) use named_credentials::{
+    findings as named_credential_findings, RULE as NAMED_CREDENTIAL,
+    SETTING as NAMED_CREDENTIAL_SETTING,
+};
+
 pub(super) const INSTANCE_URL: Rule = Rule {
     id: "apex-fixed-salesforce-instance-url",
     category: "correctness",
@@ -281,7 +287,7 @@ fn is_instance_url(value: &str) -> bool {
         })
 }
 
-fn test_path(path: &str) -> bool {
+pub(super) fn test_path(path: &str) -> bool {
     path.rsplit('/')
         .next()
         .is_some_and(|file| file.eq_ignore_ascii_case("test.cls"))
@@ -292,8 +298,8 @@ fn test_path(path: &str) -> bool {
             .any(|part| part.eq_ignore_ascii_case("test") || part.eq_ignore_ascii_case("tests"))
 }
 
-fn in_test_scope(node: Node<'_>, source: &str) -> bool {
-    std::iter::successors(node.parent(), |owner| owner.parent())
+pub(super) fn in_test_scope(node: Node<'_>, source: &str) -> bool {
+    std::iter::successors(Some(node), |owner| owner.parent())
         .filter(|owner| matches!(owner.kind(), "class_declaration" | "method_declaration"))
         .filter_map(|owner| children(owner).find(|node| node.kind() == "modifiers"))
         .any(|modifiers| {

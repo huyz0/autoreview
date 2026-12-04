@@ -245,6 +245,10 @@ fn constant_url<'tree>(
 }
 
 pub(super) fn remote_url(url: &str, expected: &str) -> Option<()> {
+    remote_url_host(url, expected).map(|_| ())
+}
+
+pub(super) fn remote_url_host<'url>(url: &'url str, expected: &str) -> Option<&'url str> {
     let (scheme, rest) = url.trim().split_once("://")?;
     if !scheme.eq_ignore_ascii_case(expected) || (expected == "ws" && rest.contains('#')) {
         return None;
@@ -297,7 +301,7 @@ pub(super) fn remote_url(url: &str, expected: &str) -> Option<()> {
             return None;
         }
     }
-    (!host.is_empty()).then_some(())
+    (!host.is_empty()).then_some(host)
 }
 
 fn local_ipv4(ip: Ipv4Addr) -> bool {

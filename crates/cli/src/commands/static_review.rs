@@ -482,6 +482,28 @@ fn artifact_findings(
     findings.extend(container_configuration_findings(
         input, paths, warnings, coverage,
     ));
+    if input.wants("security") && !checks.visualforce_csp_paths.is_empty() {
+        match autoreview_core::analyzers::templates::run_visualforce_csp_policy(
+            root,
+            paths,
+            &checks.visualforce_csp_paths,
+        ) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-templates",
+                "policy_invalid",
+                format!("Visualforce CSP policy could not run: {error:#}"),
+            ),
+        }
+    }
     if input.wants("security") {
         findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
         findings.extend(autoreview_core::analyzers::renovate::run(root, paths));

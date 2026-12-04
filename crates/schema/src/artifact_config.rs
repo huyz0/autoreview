@@ -92,6 +92,14 @@ pub struct ArtifactChecksConfig {
     pub html_indexable_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub html_subresource_integrity: Vec<HtmlIntegrityScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apex_no_global_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apex_explicit_sharing_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apex_named_credentials: Vec<ApexNamedCredentialScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visualforce_csp_paths: Vec<String>,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -161,6 +169,13 @@ pub struct HtmlIntegrityScope {
     pub paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exempt_hosts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApexNamedCredentialScope {
+    pub paths: Vec<String>,
+    pub hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
