@@ -724,6 +724,23 @@ classes. The CSRF check reads the selected configuration's effective literal
 framework options. The CORS check follows direct responses and simple local
 header writes, including later replacements.
 
+Use `artifactChecks.expressSessionCookies` to enforce session cookie
+configuration in selected Express middleware source files.
+
+```yaml
+artifactChecks:
+  expressSessionCookies:
+    - paths: ["apps/accounts/src/session.ts"]
+      expectedName: "accounts.sid"
+      expectedPath: "/accounts"
+      maxAgeMilliseconds: 3600000
+```
+
+Each field after `paths` is optional. The check follows bounded literal or
+local options passed to stock `express-session` or `cookie-session`. Select
+the source scope that corresponds to the relevant deployment. Cookie expiry
+and server-side session retention are separate settings.
+
 Use `artifactChecks.androidPinExpirationPaths` to select Android Network
 Security Config paths where every valid pin set requires a rotation deadline.
 The Android check follows the main manifest's local XML resource on projects

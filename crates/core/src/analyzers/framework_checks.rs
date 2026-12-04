@@ -534,6 +534,8 @@ fn review_source_checks(
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
     findings.extend(c_checks::run(root, changed));
     let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));
+    let session_cookies =
+        node_security::session_cookie::Policy::new(&config.express_session_cookies, &mut coverage);
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
         if let Some(queries) = &mut web_queries {
@@ -551,7 +553,13 @@ fn review_source_checks(
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
         web_findings.extend(testing_library::inspect(root, path, source, file));
-        web_findings.extend(node_security::inspect(path, source, file, &mut sensitive));
+        web_findings.extend(node_security::inspect(
+            path,
+            source,
+            file,
+            &mut sensitive,
+            &session_cookies,
+        ));
         web_findings.extend(node_tls::inspect(path, source, file));
         web_findings.extend(node_tls::sequelize::inspect(root, path, source, file));
         web_findings.extend(web::grpc::inspect(path, source, file));

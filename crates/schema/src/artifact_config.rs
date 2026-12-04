@@ -125,6 +125,17 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub express_session_cookies: Vec<ExpressSessionCookieScope>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpressSessionCookieScope {
+    pub paths: Vec<String>,
+    pub expected_name: Option<String>,
+    pub expected_path: Option<String>,
+    pub max_age_milliseconds: Option<std::num::NonZeroU64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

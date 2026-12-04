@@ -311,6 +311,14 @@ express-request-to-pg-query-text: >-
 express-session-cookie-without-http-only: >-
   In a session middleware setup, keep cookie.httpOnly enabled. Expose any UI preference
   the frontend must read through separate data so it never needs the session identifier.
+express-session-cookie-name-policy: >-
+  Use the session cookie name assigned to this application in the selected
+  deployment scope.
+express-session-cookie-path-policy: >-
+  Set the session cookie Path to the configured application path.
+express-session-cookie-max-age-policy: >-
+  Set an explicit maxAge within the configured limit and verify server-side
+  expiry separately.
 express-session-cookie-without-secure: >-
   When deploying Express behind HTTPS, enable cookie.secure and set trust proxy for the
   actual trusted proxy topology. Verify the session response through that proxy includes
