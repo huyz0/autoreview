@@ -1,0 +1,690 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "e74c388fd1a334bb4be7911f298009635ac1d2d9",
+  "cli_sha256": "1ede733adc76b6428b531ff33f13b06edf89b4e23f27faf4906e25587278f583",
+  "exact_native_and_local_ids": [
+    "fixture-go-private-report-mode",
+    "go-identical-if-branches",
+    "go-no-self-comparison",
+    "go-private-path-permissions",
+    "go-project-error-result-unobserved",
+    "go-redundant-else-if-condition",
+    "go-stored-loop-closure-captures-reused-variable",
+    "loopvar-address-pre-1.22",
+    "loopvar-capture-pre-1.22"
+  ],
+  "pinned": {
+    "incorrect-default-permission": {
+      "upstream_path": "go/lang/correctness/permissions/file_permission.yaml",
+      "native_ids": [],
+      "definition_sha256": "c2c208c4527c400e72c7e6f48c774911b073302dd6d4e43f3a9970ecb304a021",
+      "fixtures": [
+        {
+          "path": "pinned/file_permission/file_permission.go",
+          "sha256": "25772c33f83f5102b81ddde230559b09554cb77bea72bfd0c822e1fa39f55c2f",
+          "markers": {
+            "ruleid": [
+              14,
+              30,
+              37,
+              53,
+              69
+            ],
+            "ok": [
+              21,
+              44,
+              60
+            ]
+          }
+        },
+        {
+          "path": "pinned/file_permission/file_permission.fixed.go",
+          "sha256": "c1da58c729fc94170bee6faee3a2f4655728289c2649aa0ba8f2ec1220970708",
+          "markers": {
+            "ruleid": [
+              14,
+              30,
+              37,
+              53,
+              69
+            ],
+            "ok": [
+              21,
+              44,
+              60
+            ]
+          }
+        }
+      ]
+    },
+    "exported_loop_pointer": {
+      "upstream_path": "go/lang/correctness/looppointer.yaml",
+      "native_ids": [
+        "loopvar-address-pre-1.22",
+        "loopvar-capture-pre-1.22",
+        "go-stored-loop-closure-captures-reused-variable"
+      ],
+      "definition_sha256": "c4deab587211975725c4ae174bdc7659280a1f3f1990d7417e6675f8874c6200",
+      "fixtures": [
+        {
+          "path": "pinned/looppointer/looppointer.go",
+          "sha256": "5ac08df7139a6f0a3d4212391affb9c9384bffe4a0c8c21e37a6d4fe1197ee64",
+          "markers": {
+            "ruleid": [
+              5,
+              14
+            ],
+            "ok": [
+              24,
+              36
+            ]
+          }
+        }
+      ]
+    },
+    "eqeq-is-bad": {
+      "upstream_path": "go/lang/correctness/useless-eqeq.yaml",
+      "native_ids": [
+        "go-no-self-comparison"
+      ],
+      "definition_sha256": "8a5f5d13c3e14c2d0deeac6077a80636e61ae330bb7e91ee8c22db04bbd8a64e",
+      "fixtures": [
+        {
+          "path": "pinned/useless-eqeq/useless-eqeq.go",
+          "sha256": "8b0a461dfa6d914d4f766f7785597631ecb864c164159822d27c2beb2cf2481f",
+          "markers": {
+            "ruleid": [
+              8
+            ],
+            "ok": [
+              10
+            ]
+          }
+        }
+      ]
+    },
+    "useless-if-conditional": {
+      "upstream_path": "go/lang/maintainability/useless-ifelse.yaml",
+      "native_ids": [
+        "go-redundant-else-if-condition"
+      ],
+      "definition_sha256": "d2b248fa493d3cb70ee0748c4686dce4cd105c1dfff64473874b7d996c7ab324",
+      "fixtures": [
+        {
+          "path": "pinned/useless-ifelse/useless-ifelse.go",
+          "sha256": "6825925fef6b38bae430e26f0415b1df86dca5141ef978f4185dfada0c894007",
+          "markers": {
+            "ruleid": [
+              14
+            ],
+            "ok": []
+          }
+        }
+      ]
+    },
+    "useless-if-body": {
+      "upstream_path": "go/lang/maintainability/useless-ifelse.yaml",
+      "native_ids": [
+        "go-identical-if-branches"
+      ],
+      "definition_sha256": "d2b248fa493d3cb70ee0748c4686dce4cd105c1dfff64473874b7d996c7ab324",
+      "fixtures": [
+        {
+          "path": "pinned/useless-ifelse/useless-ifelse.go",
+          "sha256": "6825925fef6b38bae430e26f0415b1df86dca5141ef978f4185dfada0c894007",
+          "markers": {
+            "ruleid": [
+              21
+            ],
+            "ok": []
+          }
+        }
+      ]
+    }
+  },
+  "control_lines": {
+    "comparison/check.go": {
+      "same_text": 4,
+      "not_equal": 7,
+      "different_values": 10,
+      "deliberate_nan": 13,
+      "deliberate_negated_nan": 16,
+      "explicit_nan": 19,
+      "effectful_self_comparison": 22,
+      "upstream_assert_exception": 25
+    },
+    "condition/check.go": {
+      "repeats_simple": 5,
+      "repeats_alias": 14,
+      "distinct_condition": 22,
+      "may_advance": 30,
+      "shadowed_condition": 38,
+      "same_effectful_condition": 47,
+      "repeated_sequence": 55,
+      "different_statement": 63
+    },
+    "loops/check.go": {
+      "short_decl_range": 4,
+      "short_decl_address": 5,
+      "fresh_copy": 13,
+      "short_decl_callback_range": 19,
+      "short_decl_callback": 20,
+      "assigned_callback_range": 27,
+      "assigned_callback": 28,
+      "immediate_call": 35
+    },
+    "mode/check.go": {
+      "creates_private": 8,
+      "does_not_create": 11,
+      "private_file": 14,
+      "owner_only_file": 17,
+      "private_directory_broad": 20,
+      "private_directory_owner_traverse": 23,
+      "private_directory_no_traverse": 26,
+      "private_legacy": 29,
+      "private_chmod": 32,
+      "public_destination": 35,
+      "unknown_mode": 38,
+      "local_lookalike": 41,
+      "shadowed_receiver": 44
+    },
+    "errors/check.go": {
+      "unobserved_stock_write": 9,
+      "observed_stock_write": 12,
+      "unobserved_stock_parse": 18,
+      "unobserved_local_write": 22,
+      "observed_local_write": 25,
+      "unobserved_local_parse": 28,
+      "status_not_error": 32
+    }
+  },
+  "runs": {
+    "pinned": {
+      "base": "8872f2472df66f3c91c174d14fb44a712e39de3d",
+      "head": "53f303ac37d27d667a20d596f05c974968c2947c",
+      "exact_findings": [
+        [
+          "go-identical-if-branches",
+          "pinned/useless-ifelse/useless-ifelse.go",
+          24,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "pinned/useless-eqeq/useless-eqeq.go",
+          8,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "pinned/useless-eqeq/useless-eqeq.go",
+          10,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "pinned/useless-ifelse/useless-ifelse.go",
+          16,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ]
+      ],
+      "comparison_findings": [],
+      "other_findings": {
+        "typecheck": 18,
+        "duplicate-code-block": 4,
+        "go-predictable-shared-temp-file": 2,
+        "duplicate-code-block-cross-file": 6,
+        "go-literal-boolean-condition": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    "go121_stock": {
+      "base": "3ef201baa510647ff4c22d084b9c9cdef76f5980",
+      "head": "b0116dd4fd506e734dae1faa47fb357b2f16cc72",
+      "exact_findings": [
+        [
+          "go-identical-if-branches",
+          "condition/check.go",
+          47,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          4,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          16,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          22,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          25,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "condition/check.go",
+          5,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ],
+        [
+          "go-stored-loop-closure-captures-reused-variable",
+          "loops/check.go",
+          20,
+          "Copy this range value into a new local inside the loop before storing a callback that takes its address."
+        ],
+        [
+          "go-stored-loop-closure-captures-reused-variable",
+          "loops/check.go",
+          28,
+          "Copy this range value into a new local inside the loop before storing a callback that takes its address."
+        ],
+        [
+          "loopvar-address-pre-1.22",
+          "loops/check.go",
+          4,
+          "This takes `&item` inside the loop that declares `item`, and `go.mod` targets a Go version before 1.22. Before 1.22, `for`/`range` loop variables have per-loop (not per-iteration) scope \u2014 every `&item` taken across iterations points at the same shared variable, so a slice/map built from these pointers ends up holding N copies of the loop's final value instead of each iteration's own value. Shadow the variable first (`item := item`) before taking its address, or upgrade the module's Go version."
+        ]
+      ],
+      "comparison_findings": [
+        [
+          "errcheck",
+          "errors/check.go",
+          9,
+          "Error return value of `os.WriteFile` is not checked"
+        ],
+        [
+          "errcheck",
+          "errors/check.go",
+          22,
+          "Error return value of `project.WriteFile` is not checked"
+        ],
+        [
+          "go-discarded-atoi-error",
+          "errors/check.go",
+          18,
+          "This conversion discards strconv.Atoi's error. Even a digits-only input can overflow int. Check the error before using the converted number."
+        ],
+        [
+          "go-identical-conditional-values",
+          "condition/check.go",
+          44,
+          "Both branches of this conditional produce the same expression."
+        ]
+      ],
+      "other_findings": {
+        "staticcheck": 6,
+        "go-identical-conditional-values": 1,
+        "errcheck": 2,
+        "go-discarded-atoi-error": 1,
+        "govet": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    "go123_stock": {
+      "base": "3ef201baa510647ff4c22d084b9c9cdef76f5980",
+      "head": "2ff17ca1012a8d1780c20fdf4608751bfe458bcb",
+      "exact_findings": [
+        [
+          "go-identical-if-branches",
+          "condition/check.go",
+          47,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          4,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          16,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          22,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          25,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "condition/check.go",
+          5,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ],
+        [
+          "go-stored-loop-closure-captures-reused-variable",
+          "loops/check.go",
+          28,
+          "Copy this range value into a new local inside the loop before storing a callback that takes its address."
+        ]
+      ],
+      "comparison_findings": [
+        [
+          "errcheck",
+          "errors/check.go",
+          9,
+          "Error return value of `os.WriteFile` is not checked"
+        ],
+        [
+          "errcheck",
+          "errors/check.go",
+          22,
+          "Error return value of `project.WriteFile` is not checked"
+        ],
+        [
+          "go-discarded-atoi-error",
+          "errors/check.go",
+          18,
+          "This conversion discards strconv.Atoi's error. Even a digits-only input can overflow int. Check the error before using the converted number."
+        ],
+        [
+          "go-identical-conditional-values",
+          "condition/check.go",
+          44,
+          "Both branches of this conditional produce the same expression."
+        ]
+      ],
+      "other_findings": {
+        "staticcheck": 6,
+        "go-identical-conditional-values": 1,
+        "errcheck": 2,
+        "go-discarded-atoi-error": 1,
+        "govet": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    "go123_typed": {
+      "base": "3ef201baa510647ff4c22d084b9c9cdef76f5980",
+      "head": "2ff17ca1012a8d1780c20fdf4608751bfe458bcb",
+      "exact_findings": [
+        [
+          "go-identical-if-branches",
+          "condition/check.go",
+          47,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          4,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          16,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          22,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          25,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          9,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          18,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          22,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          28,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "condition/check.go",
+          5,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ],
+        [
+          "go-stored-loop-closure-captures-reused-variable",
+          "loops/check.go",
+          28,
+          "Copy this range value into a new local inside the loop before storing a callback that takes its address."
+        ]
+      ],
+      "comparison_findings": [
+        [
+          "errcheck",
+          "errors/check.go",
+          9,
+          "Error return value of `os.WriteFile` is not checked"
+        ],
+        [
+          "errcheck",
+          "errors/check.go",
+          22,
+          "Error return value of `project.WriteFile` is not checked"
+        ],
+        [
+          "go-discarded-atoi-error",
+          "errors/check.go",
+          18,
+          "This conversion discards strconv.Atoi's error. Even a digits-only input can overflow int. Check the error before using the converted number."
+        ],
+        [
+          "go-identical-conditional-values",
+          "condition/check.go",
+          44,
+          "Both branches of this conditional produce the same expression."
+        ]
+      ],
+      "other_findings": {
+        "staticcheck": 6,
+        "go-identical-conditional-values": 1,
+        "errcheck": 2,
+        "go-discarded-atoi-error": 1,
+        "govet": 1
+      },
+      "coverage": []
+    },
+    "go123_typed_local_policy": {
+      "base": "3ef201baa510647ff4c22d084b9c9cdef76f5980",
+      "head": "b40717d993d5a5d62007a4a9fc59e022f8439af8",
+      "exact_findings": [
+        [
+          "fixture-go-private-report-mode",
+          "mode/check.go",
+          8,
+          "The fixture repository requires owner-only access for this report."
+        ],
+        [
+          "fixture-go-private-report-mode",
+          "mode/check.go",
+          14,
+          "The fixture repository requires owner-only access for this report."
+        ],
+        [
+          "fixture-go-private-report-mode",
+          "mode/check.go",
+          20,
+          "The fixture repository requires owner-only access for this report."
+        ],
+        [
+          "fixture-go-private-report-mode",
+          "mode/check.go",
+          29,
+          "The fixture repository requires owner-only access for this report."
+        ],
+        [
+          "fixture-go-private-report-mode",
+          "mode/check.go",
+          32,
+          "The fixture repository requires owner-only access for this report."
+        ],
+        [
+          "fixture-go-private-report-mode",
+          "mode/check.go",
+          44,
+          "The fixture repository requires owner-only access for this report."
+        ],
+        [
+          "go-identical-if-branches",
+          "condition/check.go",
+          47,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          4,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          16,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          22,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "comparison/check.go",
+          25,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          9,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          18,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          22,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-project-error-result-unobserved",
+          "errors/check.go",
+          28,
+          "Observe, return, or explicitly handle the error returned by this call."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "condition/check.go",
+          5,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ],
+        [
+          "go-stored-loop-closure-captures-reused-variable",
+          "loops/check.go",
+          28,
+          "Copy this range value into a new local inside the loop before storing a callback that takes its address."
+        ]
+      ],
+      "comparison_findings": [
+        [
+          "errcheck",
+          "errors/check.go",
+          9,
+          "Error return value of `os.WriteFile` is not checked"
+        ],
+        [
+          "errcheck",
+          "errors/check.go",
+          22,
+          "Error return value of `project.WriteFile` is not checked"
+        ],
+        [
+          "go-discarded-atoi-error",
+          "errors/check.go",
+          18,
+          "This conversion discards strconv.Atoi's error. Even a digits-only input can overflow int. Check the error before using the converted number."
+        ],
+        [
+          "go-identical-conditional-values",
+          "condition/check.go",
+          44,
+          "Both branches of this conditional produce the same expression."
+        ]
+      ],
+      "other_findings": {
+        "staticcheck": 6,
+        "go-identical-conditional-values": 1,
+        "errcheck": 2,
+        "go-discarded-atoi-error": 1,
+        "govet": 1
+      },
+      "coverage": []
+    }
+  }
+}

@@ -43,3 +43,13 @@ For classic ASP.NET, an explicit XML flag documents the declaration in the chang
 - Microsoft documents `retail`, its trace and debug effects, and the remaining request timeout behavior. The trace section specifies `Enabled`, `LocalOnly`, and `PageOutput` independently. [Retail property](https://learn.microsoft.com/en-us/dotnet/api/system.web.configuration.deploymentsection.retail?view=netframework-4.8.1) · [IIS TraceSection](https://learn.microsoft.com/en-us/iis/wmi-provider/tracesection-class)
 - ASP.NET Core registers directory-browser services separately from middleware. `UseFileServer` can also activate directory browsing when the option is enabled. [Serve static files in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/static-files?view=aspnetcore-10.0)
 - ASP.NET Core's stock minimal host adds the Developer Exception Page automatically in Development. Earlier templates register it explicitly under an environment guard. [ASP.NET Core middleware](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware) · [Handle errors in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling?view=aspnetcore-8.0)
+
+## Candidate replay
+
+Use `--candidate` to verify the two expanded ASP.NET Core IDs with a
+test-built CLI. Candidate `4b7ef8bd` reports the normalized directory
+options call at line 19 and the authored top-level and typed startup forms.
+The developer exception page findings include a stock pipeline with HTTPS
+redirection and proven negative Development checks on modern and legacy
+hosts. The classic XML anchors and all clean controls remain unchanged.
+The run completed without analysis skips.
