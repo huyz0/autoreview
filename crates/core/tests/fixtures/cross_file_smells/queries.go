@@ -2,12 +2,16 @@ package querycounts
 
 import "database/sql"
 
-func listIDs(db *sql.DB) ([]int, error) {
+func listIDs(db *sql.DB) (_ []int, err error) {
 	rows, err := db.Query("SELECT id FROM accounts")
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); err == nil {
+			err = closeErr
+		}
+	}()
 	var ids []int
 	for rows.Next() {
 		var id int

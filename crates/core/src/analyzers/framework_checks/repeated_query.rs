@@ -1,7 +1,7 @@
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location};
 use tree_sitter::Node;
 
-use super::Rule;
+use super::{children, Rule};
 
 pub(super) const GO: Rule = Rule {
     id: "go-query-in-loop-through-helper",
@@ -39,6 +39,23 @@ pub(super) fn enclosing_loop<'t>(
         node = parent;
     }
     None
+}
+
+pub(super) fn returned_expression(body: Node<'_>) -> Option<Node<'_>> {
+    let mut statements = children(body).filter(|node| !node.is_extra());
+    let ret = statements
+        .next()
+        .filter(|node| node.kind() == "return_statement")?;
+    if statements.next().is_some() {
+        return None;
+    }
+    let expression = children(ret).find(|node| !node.is_extra())?;
+    if expression.kind() == "expression_list" {
+        let mut values = children(expression).filter(|node| !node.is_extra());
+        let first = values.next()?;
+        return values.next().is_none().then_some(first);
+    }
+    Some(expression)
 }
 
 pub(super) fn finding(

@@ -380,9 +380,29 @@ pub fn review_framework_checks_with_config(
     changed: &[String],
     config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
 ) -> FrameworkReview {
+    review_source_checks(root, changed, config, false)
+}
+
+/// Static diff and rule replay also include design and performance smells.
+pub fn review_with_cross_file_smells(
+    root: &Path,
+    changed: &[String],
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+) -> FrameworkReview {
+    review_source_checks(root, changed, config, true)
+}
+
+fn review_source_checks(
+    root: &Path,
+    changed: &[String],
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+    cross_file_smells: bool,
+) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut coverage = Vec::new();
-    let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive, &mut coverage);
+    let mut findings = go_cancel::run_with_sensitive_excerpts(
+        root, changed, &mut sensitive, cross_file_smells.then_some(&mut coverage),
+    );
     findings.extend(rails_config::inspect_legacy_secrets(
         root,
         changed,
@@ -393,7 +413,7 @@ pub fn review_framework_checks_with_config(
         changed,
         &config.java_servlet_session_cookie_names,
         &mut sensitive,
-        &mut coverage,
+        cross_file_smells.then_some(&mut coverage),
     ));
     findings.extend(scala_play_config::run(root, changed));
     findings.extend(run_sources(
@@ -402,7 +422,9 @@ pub fn review_framework_checks_with_config(
         |language| language != Language::Python,
         |path, source, syntax, language| {
             let mut findings = discarded_strings::inspect(path, source, syntax, language);
-            findings.extend(unused_declarations::inspect(path, source, syntax, language, &mut coverage));
+            if cross_file_smells {
+                findings.extend(unused_declarations::inspect(path, source, syntax, language, &mut coverage));
+            }
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
@@ -448,10 +470,12 @@ pub fn review_framework_checks_with_config(
     findings.extend(python::run_with_config(root, changed, config));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
     findings.extend(c_checks::run(root, changed));
-    let mut web_queries = web::repeated_queries::Queries::new(root);
+    let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
-        web_findings.extend(web_queries.inspect(path, source, file, &mut coverage));
+        if let Some(queries) = &mut web_queries {
+            web_findings.extend(queries.inspect(path, source, file, &mut coverage));
+        }
         web_findings.extend(react_jwt_route::inspect(path, source, file));
         web_findings.extend(react_href::inspect(path, source, file));
         web_findings.extend(angular_sanitizer::inspect(path, source, file));

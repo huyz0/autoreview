@@ -72,7 +72,7 @@ pub(super) const RULE: Rule = Rule {
 #[cfg(test)]
 fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut sensitive = SensitiveExcerpts::default();
-    let mut findings = run_with_sensitive_excerpts(root, paths, &mut sensitive, &mut Vec::new());
+    let mut findings = run_with_sensitive_excerpts(root, paths, &mut sensitive, None);
     sensitive.redact(&mut findings);
     findings
 }
@@ -81,7 +81,7 @@ pub(super) fn run_with_sensitive_excerpts(
     root: &Path,
     paths: &[String],
     sensitive: &mut SensitiveExcerpts,
-    coverage: &mut Vec<AnalysisCoverageIssue>,
+    mut coverage: Option<&mut Vec<AnalysisCoverageIssue>>,
 ) -> Vec<AgentFinding> {
     let directories: BTreeSet<_> = paths
         .iter()
@@ -105,13 +105,10 @@ pub(super) fn run_with_sensitive_excerpts(
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
                 findings.extend(package_findings(&peers, paths, go_version, sensitive));
-                findings.extend(repeated_queries::findings(&peers, paths, loaded.incomplete, coverage));
-                findings.extend(unused::findings(
-                    &peers,
-                    paths,
-                    loaded.incomplete || loaded.assembly,
-                    coverage,
-                ));
+                if let Some(coverage) = coverage.as_deref_mut() {
+                    findings.extend(repeated_queries::findings(&peers, paths, loaded.incomplete, coverage));
+                    findings.extend(unused::findings(&peers, paths, loaded.incomplete || loaded.assembly, coverage));
+                }
             }
             findings
         })

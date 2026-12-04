@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
-use autoreview_core::analyzers::framework_checks::{review_framework_checks_with_config, FrameworkReview};
+use autoreview_core::analyzers::framework_checks::{review_with_cross_file_smells, FrameworkReview};
 use autoreview_core::analyzers::gitleaks;
 use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
 use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, ResolvedRulePack};
@@ -198,7 +198,7 @@ pub(super) fn collect(
             format!("Kubernetes checks failed: {error:#}"),
         ),
     }
-    let mut framework = review_framework_checks_with_config(
+    let mut framework = review_with_cross_file_smells(
         input.source_root,
         changed_files,
         input.artifact_checks,

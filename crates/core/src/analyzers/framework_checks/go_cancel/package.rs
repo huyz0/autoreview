@@ -254,24 +254,29 @@ impl<'a> Summaries<'a> {
     }
 }
 
+pub(super) fn functions<'a, 'files>(
+    files: &'files [&'a File],
+) -> impl Iterator<Item = (&'a str, &'a File, Node<'a>)> + use<'a, 'files> {
+    files.iter().copied().flat_map(|file| {
+        file.functions().filter_map(move |node| {
+            if node.kind() != "function_declaration" {
+                return None;
+            }
+            let name = text(node.child_by_field_name("name")?, &file.source);
+            Some((name, file, node))
+        })
+    })
+}
+
 pub(super) fn summaries<'a>(files: &[&'a File]) -> Summaries<'a> {
     let mut sites = HashMap::new();
     let mut ambiguous = HashSet::new();
-    for &file in files {
-        for function in file
-            .functions()
-            .filter(|node| node.kind() == "function_declaration")
-        {
-            let Some(name) = function.child_by_field_name("name") else {
-                continue;
-            };
-            let name = text(name, &file.source).to_owned();
-            if sites.insert(name.clone(), (file, function)).is_some() {
-                ambiguous.insert(name);
-            }
+    for (name, file, function) in functions(files) {
+        if sites.insert(name.to_owned(), (file, function)).is_some() {
+            ambiguous.insert(name);
         }
     }
-    sites.retain(|name, _| !ambiguous.contains(name));
+    sites.retain(|name, _| !ambiguous.contains(name.as_str()));
     let wrappers = sites
         .iter()
         .filter(|(_, (file, function))| file.forwards_factory(*function))

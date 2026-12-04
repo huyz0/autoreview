@@ -5,7 +5,9 @@ use autoreview_langsupport::{language_for_path, parser_for, Language};
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location};
 use tree_sitter::Node;
 
-use super::super::repeated_query::{enclosing_loop, finding, incomplete, TYPESCRIPT};
+use super::super::repeated_query::{
+    enclosing_loop, finding, incomplete, returned_expression, TYPESCRIPT,
+};
 use super::super::{children, descendants, location, parse_source, text};
 use super::{field_text, is_function, named_imports, BindingScopes};
 
@@ -239,15 +241,7 @@ fn direct_query<'t>(
     scopes: &BindingScopes<'_, '_>,
     clients: &[&str],
 ) -> Option<Node<'t>> {
-    let mut statements =
-        children(function.child_by_field_name("body")?).filter(|node| !node.is_extra());
-    let ret = statements
-        .next()
-        .filter(|node| node.kind() == "return_statement")?;
-    if statements.next().is_some() {
-        return None;
-    }
-    let mut call = children(ret).find(|node| !node.is_extra())?;
+    let mut call = returned_expression(function.child_by_field_name("body")?)?;
     if call.kind() == "await_expression" {
         call = children(call).find(|node| !node.is_extra())?;
     }

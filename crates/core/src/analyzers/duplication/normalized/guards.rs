@@ -27,15 +27,10 @@ fn is_early_return(node: Node<'_>) -> bool {
     {
         return false;
     }
-    let Some(condition) = node.child_by_field_name("condition") else {
-        return false;
-    };
-    let condition = if condition.kind() == "parenthesized_expression" {
-        condition.named_child(0).unwrap_or(condition)
-    } else {
-        condition
-    };
-    if condition.kind() != "identifier" {
+    if !node
+        .child_by_field_name("condition")
+        .is_some_and(identifier_condition)
+    {
         return false;
     }
     let Some(body) = node.child_by_field_name("consequence") else {
@@ -49,6 +44,15 @@ fn is_early_return(node: Node<'_>) -> bool {
         },
         _ => false,
     }
+}
+
+fn identifier_condition(condition: Node<'_>) -> bool {
+    if condition.kind() == "parenthesized_expression" {
+        return condition
+            .named_child(0)
+            .is_some_and(|part| part.kind() == "identifier");
+    }
+    condition.kind() == "identifier"
 }
 
 fn bare_return(node: Node<'_>) -> bool {

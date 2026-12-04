@@ -4,11 +4,13 @@ use std::path::Path;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location};
 use tree_sitter::Node;
 
-use super::super::repeated_query::{enclosing_loop, finding, incomplete, JAVA};
+use super::super::repeated_query::{
+    enclosing_loop, finding, incomplete, returned_expression, JAVA,
+};
 use super::hierarchy::{Candidate, Lookup, Type};
 use super::{
-    bindings, children, class_members, containing, descendants, parse_source, parser_for, sql,
-    Hierarchy, Java, Language,
+    bindings, class_members, containing, descendants, parse_source, parser_for, sql, Hierarchy,
+    Java, Language,
 };
 
 pub(super) struct Queries<'a> {
@@ -30,50 +32,63 @@ impl<'a> Queries<'a> {
         hierarchy: &Hierarchy,
         coverage: &mut Vec<AnalysisCoverageIssue>,
     ) -> Vec<AgentFinding> {
-        let mut findings = Vec::new();
-        for class in descendants(java.root).filter(|node| node.kind() == "class_declaration") {
-            let Some(owner) = hierarchy.owner(java, class) else {
-                continue;
-            };
-            let lookup = Lookup::new(hierarchy, owner);
-            for caller in class_members(class).filter(|node| node.kind() == "method_declaration") {
-                for (call, loop_node) in loop_calls(caller) {
-                    let target = match call.child_by_field_name("object") {
-                        Some(receiver) if receiver.kind() != "this" => {
-                            static_target(java, hierarchy, owner, receiver, call)
-                        }
-                        _ => lookup.resolve(java, caller, call, false),
-                    };
-                    let Some(target) = target else { continue };
-                    // Dynamic dispatch can replace an instance helper outside the snapshot.
-                    if target.overridable() {
-                        continue;
-                    }
-                    let key = (target.method.location.path.clone(), target.method.start);
-                    match self
-                        .sites
-                        .entry(key)
-                        .or_insert_with(|| query_site(self.root, java, hierarchy, target))
-                    {
-                        Ok(Some(query)) => findings.push(finding(
-                            &JAVA,
-                            java.location(call),
-                            java.location(loop_node),
-                            query.clone(),
-                        )),
-                        Ok(None) => {}
-                        Err(()) => coverage.push(incomplete(
+        descendants(java.root)
+            .filter(|node| node.kind() == "class_declaration")
+            .flat_map(|class| resolved_calls(java, hierarchy, class))
+            .filter_map(|(call, loop_node, target)| {
+                let key = (target.method.location.path.clone(), target.method.start);
+                match self
+                    .sites
+                    .entry(key)
+                    .or_insert_with(|| query_site(self.root, java, hierarchy, target))
+                {
+                    Ok(Some(query)) => Some(finding(
+                        &JAVA,
+                        java.location(call),
+                        java.location(loop_node),
+                        query.clone(),
+                    )),
+                    Ok(None) => None,
+                    Err(()) => {
+                        coverage.push(incomplete(
                             &JAVA,
                             java.path,
                             call,
                             "Resolved Java helper source could not be read",
-                        )),
+                        ));
+                        None
                     }
                 }
-            }
-        }
-        findings
+            })
+            .collect()
     }
+}
+
+fn resolved_calls<'t, 'index>(
+    java: &Java<'t>,
+    hierarchy: &'index Hierarchy,
+    class: Node<'t>,
+) -> Vec<(Node<'t>, Node<'t>, Candidate<'index>)> {
+    let Some(owner) = hierarchy.owner(java, class) else {
+        return Vec::new();
+    };
+    let lookup = Lookup::new(hierarchy, owner);
+    class_members(class)
+        .filter(|node| node.kind() == "method_declaration")
+        .flat_map(|caller| {
+            loop_calls(caller).map(move |(call, loop_node)| (caller, call, loop_node))
+        })
+        .filter_map(|(caller, call, loop_node)| {
+            let target = match call.child_by_field_name("object") {
+                Some(receiver) if receiver.kind() != "this" => {
+                    static_target(java, hierarchy, owner, receiver, call)
+                }
+                _ => lookup.resolve(java, caller, call, false),
+            }?;
+            // Dynamic dispatch can replace an instance helper outside the snapshot.
+            (!target.overridable()).then_some((call, loop_node, target))
+        })
+        .collect()
 }
 
 fn loop_calls(caller: Node<'_>) -> impl Iterator<Item = (Node<'_>, Node<'_>)> {
@@ -150,16 +165,7 @@ fn direct_query(
         .find(|node| node.kind() == "method_declaration" && node.start_byte() == start)
         .ok_or(())?;
     let query = method.child_by_field_name("body").and_then(|body| {
-        let mut statements = children(body).filter(|node| !node.is_extra());
-        let statement = statements
-            .next()
-            .filter(|node| node.kind() == "return_statement")?;
-        if statements.next().is_some() {
-            return None;
-        }
-        let call = children(statement)
-            .find(|node| !node.is_extra())
-            .filter(|node| node.kind() == "method_invocation")?;
+        let call = returned_expression(body).filter(|node| node.kind() == "method_invocation")?;
         let member = java.field(call, "name")?;
         let receiver = call.child_by_field_name("object")?;
         let owners: &[&str] = match member {

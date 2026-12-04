@@ -56,7 +56,11 @@ func TestQueryCounts(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			driver := &counter{}
 			db := sql.OpenDB(driver)
-			defer db.Close()
+			t.Cleanup(func() {
+				if err := db.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			if err := test.list(db); err != nil {
 				t.Fatal(err)
 			}
