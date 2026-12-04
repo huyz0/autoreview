@@ -21,6 +21,37 @@ use tree_sitter::Node;
 
 use super::{children, descendants, text};
 
+pub(in crate::analyzers) fn source_imports<'tree>(
+    root: Node<'tree>,
+    source: &str,
+) -> Vec<(Node<'tree>, Node<'tree>)> {
+    let calls = node_calls::NodeCalls::new(root, source);
+    descendants(root)
+        .filter_map(|node| {
+            let path = match node.kind() {
+                "import_statement" | "export_statement" => node
+                    .child_by_field_name("source")
+                    .or_else(|| {
+                        children(node)
+                            .find(|child| child.kind() == "import_require_clause")?
+                            .child_by_field_name("source")
+                    })?,
+                "call_expression" => {
+                    let callee = node.child_by_field_name("function")?;
+                    if callee.kind() != "import"
+                        && (text(callee, source) != "require" || !calls.unshadowed(callee))
+                    {
+                        return None;
+                    }
+                    first_argument(node)?
+                }
+                _ => return None,
+            };
+            (path.kind() == "string").then_some((node, path))
+        })
+        .collect()
+}
+
 pub(super) fn imports_from<'t, 's>(
     root: Node<'t>,
     source: &'s str,

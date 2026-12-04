@@ -296,7 +296,7 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
     Ok(snapshot)
 }
 
-fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
+pub(super) fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = Command::new("git")
         .args(args)
         .current_dir(repo_root)

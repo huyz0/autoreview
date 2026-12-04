@@ -48,6 +48,8 @@ enum Commands {
     Report(commands::report::ReportArgs),
     /// Browse discovered and saved invariants without running checks
     Invariants(commands::invariants::InvariantsArgs),
+    /// Collect structured dependency observations from a Git revision
+    Inventory(commands::inventory::InventoryArgs),
     /// Record a verdict on a finding, or report a missed finding. --fp/--tp
     /// are the quick/generic verdicts; --doesnt-apply/--accepted-risk/
     /// --fix-in-followup record a more specific reason a finding wasn't
@@ -431,6 +433,7 @@ fn main() -> anyhow::Result<()> {
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
         Commands::Report(args) => commands::report::run(&repo, args)?,
         Commands::Invariants(args) => commands::invariants::run(&repo, args)?,
+        Commands::Inventory(args) => commands::inventory::run(&repo, args)?,
         Commands::Feedback(args) => record_feedback(&repo, args)?,
         Commands::Rules { action } => run_rules(&repo, action)?,
         Commands::Skills { action } => run_skills(&repo, action)?,

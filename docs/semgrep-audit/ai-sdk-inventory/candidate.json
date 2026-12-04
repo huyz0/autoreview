@@ -1,0 +1,593 @@
+{
+  "cli_sha256": "15318f30a721c7953b8fbc4ddedf221471d3e4e87aae2d04de407aade507e6b5",
+  "controls_sha256": {
+    "controls/broken.ts": "16cd72c189ba3d903eb42f589993ad84f0a84555f77448fe18b7d737e2aeb628",
+    "controls/broken/package.json": "02cf8a43c6ce0a5c66b564ed658722f359d913c878f8e3bf8ed075e2d9862d48",
+    "controls/package.json": "6e591843fa2c557c949f1893dfafce855b1ba78938724b0e70d5a0724bc43446",
+    "controls/pyproject.toml": "7865faa1d36fec234b8f8289a9db2672adabc787619488ce5520799ea0bdac28",
+    "controls/reference.go": "6cea318e31c5a8adadf5bc18863129d66a3cfb51b1a4bbb5aa7a563c6fe88f74",
+    "controls/reference.py": "3838055199c1cab827a9d7968024659275f04d6411ea32cec6af4f1b3b018571",
+    "controls/reference.ts": "e8a44f927ca8328c7e1bfde8fbf664587b30d38ccc7341f03ad63b61ce70f5b1"
+  },
+  "coverage": [
+    {
+      "path": "controls/broken.ts",
+      "reason": "parse_failed"
+    },
+    {
+      "path": "controls/broken/package.json",
+      "reason": "parse_failed"
+    }
+  ],
+  "declarations": [
+    {
+      "detectorId": "ai-sdk-dependency-inventory",
+      "ecosystem": "npm",
+      "family": "openai",
+      "group": "dependencies",
+      "line": 3,
+      "package": "openai",
+      "path": "controls/package.json"
+    },
+    {
+      "detectorId": "ai-sdk-dependency-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "group": "dependencies",
+      "line": 5,
+      "package": "@ai-sdk/openai",
+      "path": "controls/package.json"
+    },
+    {
+      "detectorId": "ai-sdk-dependency-inventory",
+      "ecosystem": "npm",
+      "family": "promptfoo",
+      "group": "devDependencies",
+      "line": 8,
+      "package": "promptfoo",
+      "path": "controls/package.json"
+    },
+    {
+      "detectorId": "ai-sdk-dependency-inventory",
+      "ecosystem": "python",
+      "family": "openai",
+      "group": "dependencies",
+      "line": 3,
+      "package": "openai",
+      "path": "controls/pyproject.toml"
+    },
+    {
+      "detectorId": "ai-sdk-dependency-inventory",
+      "ecosystem": "python",
+      "family": "tensorflow",
+      "group": "dependencies",
+      "line": 5,
+      "package": "tensorflow",
+      "path": "controls/pyproject.toml"
+    },
+    {
+      "detectorId": "ai-sdk-dependency-inventory",
+      "ecosystem": "python",
+      "family": "huggingface",
+      "group": "optional-dependencies.eval",
+      "line": 9,
+      "package": "huggingface-hub",
+      "path": "controls/pyproject.toml"
+    }
+  ],
+  "fixtures": [
+    {
+      "definition_sha256": "320a0c74b9b38ef50a5e09bbe5687a18b07c06560d467e2e9c32e2b6cf13d500",
+      "fixture_sha256": "8f14bba868e48d66126ac1ce8523cdb03632ae3e5403f0723884734cdde8c0a6",
+      "markers": [
+        2,
+        5,
+        11
+      ],
+      "path": "ai/python/detect-anthropic.py",
+      "upstream_rule": "detect-anthropic"
+    },
+    {
+      "definition_sha256": "5eb5fbeef2b290c63233481e4efa06d936dcf9f3e6f47530b87d38c33e9cc68f",
+      "fixture_sha256": "891700d5d7b419e9bb06b9cd14261d7c972c243487dcbe7ab696579869b713b2",
+      "markers": [
+        2
+      ],
+      "path": "ai/python/detect-gemini.py",
+      "upstream_rule": "detect-gemini"
+    },
+    {
+      "definition_sha256": "16ca376f73b3dec47c41bb561eb56bc7658df08fb6d2cc45ff1270be92e0891f",
+      "fixture_sha256": "d3c579012fd7d4f49ada069fe4354af066c617532b620217a0e540c1a3b9dcf5",
+      "markers": [
+        2
+      ],
+      "path": "ai/python/detect-huggingface.py",
+      "upstream_rule": "detect-huggingface"
+    },
+    {
+      "definition_sha256": "7d41bf50f061b519aa44bc7ba8cb392989ea3f84e9dc354db664b23897f1320f",
+      "fixture_sha256": "9346b29576c1abb0f7cad9afeaf8c4fc0be6c1596726631b2827cc7fd28af225",
+      "markers": [
+        2,
+        5,
+        8,
+        10,
+        13,
+        16,
+        19,
+        22
+      ],
+      "path": "ai/python/detect-langchain.py",
+      "upstream_rule": "detect-langchain"
+    },
+    {
+      "definition_sha256": "c0062674738b0790648891f253d0809a4dcbfdb8b27a29eb51876e169b8c532c",
+      "fixture_sha256": "25035c4f1dc6f4361d5a8209e61b776f92f78358a95312d439e471308e268c79",
+      "markers": [
+        3,
+        5,
+        11,
+        14
+      ],
+      "path": "ai/python/detect-mistral.py",
+      "upstream_rule": "detect-mistral"
+    },
+    {
+      "definition_sha256": "cc22c01eeb1e973dd2c336a45bf447f5ebe4214fc567b6a07af701adf1d385d4",
+      "fixture_sha256": "938c1990f72978932faeb86f3819fe87fa6e0129036a29ff680bd3f1147363c6",
+      "markers": [
+        3,
+        5,
+        9
+      ],
+      "path": "ai/python/detect-openai.py",
+      "upstream_rule": "detect-openai"
+    },
+    {
+      "definition_sha256": "4ba076980dbdd5e8d108403d652e1ab9b21a742612caba65bd12aad87d556ffe",
+      "fixture_sha256": "f9ea909df78496cd3536b7007c8f7babe1ae11a2f3fdcce26b7737268c279b72",
+      "markers": [
+        2,
+        4
+      ],
+      "path": "ai/python/detect-pytorch.py",
+      "upstream_rule": "detect-pytorch"
+    },
+    {
+      "definition_sha256": "cf7ab5bb7eb9648eeb1298dd4505c63d84ff586b36fbc221d64744164367e1b3",
+      "fixture_sha256": "55ecadb74d79bdb8ad02997a6aa96e2e2ebc6ec4ed0667fa97889d50b2fe2efd",
+      "markers": [
+        2,
+        6,
+        8
+      ],
+      "path": "ai/python/detect-tensorflow.py",
+      "upstream_rule": "detect-tensorflow"
+    },
+    {
+      "definition_sha256": "83a19410aaa17a4381e24d876e3b03658d2e40b344cdfe3652ce077658e0ba85",
+      "fixture_sha256": "8355dc223f01036ecb53b0be03f1a27e9e86bf9cf512793bc8ab722538046876",
+      "markers": [
+        2,
+        5,
+        10
+      ],
+      "path": "ai/typescript/detect-anthropic.ts",
+      "upstream_rule": "detect-anthropic"
+    },
+    {
+      "definition_sha256": "1690d8c0215ebbf38a4244ea67eed08fe615f3d41a74990e6aaec86aa78d0d30",
+      "fixture_sha256": "ef9f2a50f40edf7c7199c1cbd43be23bdf2ec97833d63f0efc3b310279e54458",
+      "markers": [
+        2,
+        6,
+        9
+      ],
+      "path": "ai/typescript/detect-gemini.ts",
+      "upstream_rule": "detect-gemini"
+    },
+    {
+      "definition_sha256": "f0943643fba7e233e7be2dc40f2d562e71c5ff55ab8784aa89256cfbe76c0bf1",
+      "fixture_sha256": "9fd3d109baa41c0219a82ef177e58194e1ccb6898d3dd5fbedc2a7325cdae5c9",
+      "markers": [
+        2,
+        7,
+        10
+      ],
+      "path": "ai/typescript/detect-mistral.ts",
+      "upstream_rule": "detect-mistral"
+    },
+    {
+      "definition_sha256": "9597baaac15208338a759a1db0b23e61bbf164d72de249a841ba4e943bf459a8",
+      "fixture_sha256": "138a42e0d5f22d3661f96c6bd088b890232b65309767d025bbd7636abf795099",
+      "markers": [
+        2,
+        7,
+        12
+      ],
+      "path": "ai/typescript/detect-openai.ts",
+      "upstream_rule": "detect-openai"
+    },
+    {
+      "definition_sha256": "d9f4dcb241f2444b96beca5f2a256ad1c788bc134371ff1ac67de61eaef1fd0f",
+      "fixture_sha256": "4dd82292594a2cdd3e6a1476b6c4c00059f27048a0fc9fff7c6d868c6de2422b",
+      "markers": [
+        2,
+        5
+      ],
+      "path": "ai/typescript/detect-promptfoo.ts",
+      "upstream_rule": "detect-promptfoo"
+    },
+    {
+      "definition_sha256": "46c57e209cdde43a48bc9ca44d8b7cccc2bf0b6cfe953a1cf7f74628b2fda289",
+      "fixture_sha256": "28285ed6b055ad3892bbcda19206598ce1b6162b83d993a24041ed65d867ed57",
+      "markers": [
+        2,
+        4,
+        6,
+        12,
+        14,
+        16,
+        22,
+        24,
+        26,
+        32,
+        34,
+        36,
+        42,
+        44,
+        46
+      ],
+      "path": "ai/typescript/detect-vercel-ai.ts",
+      "upstream_rule": "detect-vercel-ai"
+    },
+    {
+      "definition_sha256": "d34b183d21b8e90f5616c1813e161a7ddfb866153628e41fd3d83805ec33ac78",
+      "fixture_sha256": "a3de1d9955cb735c9f238b30dc98a10cf8fafec6efa0fe3dd6d21cb93f5d8f9b",
+      "markers": [
+        2,
+        8
+      ],
+      "path": "ai/go/detect-gemini.go",
+      "upstream_rule": "detect-gemini"
+    },
+    {
+      "definition_sha256": "6683b203b5889f267636eb5a926f6412169b2e1eccb42536191eb854c1ed7a62",
+      "fixture_sha256": "cb24c39559c5e8b5b80b0d9b905416af8feb4d0f629719110edebd31de234ff3",
+      "markers": [
+        4,
+        48
+      ],
+      "path": "ai/go/detect-openai.go",
+      "upstream_rule": "detect-openai"
+    }
+  ],
+  "observations": [
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "go",
+      "family": "gemini",
+      "importedModule": "github.com/google/generative-ai-go/genai",
+      "line": 2,
+      "package": "github.com/google/generative-ai-go",
+      "path": "controls/reference.go"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "gemini",
+      "importedModule": "google.generativeai",
+      "line": 1,
+      "package": "google.generativeai",
+      "path": "controls/reference.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "anthropic",
+      "importedModule": "anthropic",
+      "line": 3,
+      "package": "anthropic",
+      "path": "controls/reference.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "tensorflow",
+      "importedModule": "tensorflow.keras",
+      "line": 5,
+      "package": "tensorflow",
+      "path": "controls/reference.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "openai",
+      "importedModule": "openai",
+      "line": 1,
+      "package": "openai",
+      "path": "controls/reference.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "gemini",
+      "importedModule": "@google/genai",
+      "line": 2,
+      "package": "@google/genai",
+      "path": "controls/reference.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "go",
+      "family": "gemini",
+      "importedModule": "github.com/google/generative-ai-go/genai",
+      "line": 2,
+      "package": "github.com/google/generative-ai-go",
+      "path": "pinned/go/detect-gemini.go"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "go",
+      "family": "openai",
+      "importedModule": "github.com/sashabaranov/go-openai",
+      "line": 13,
+      "package": "github.com/sashabaranov/go-openai",
+      "path": "pinned/go/detect-openai.go"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "anthropic",
+      "importedModule": "anthropic",
+      "line": 2,
+      "package": "anthropic",
+      "path": "pinned/python/detect-anthropic.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "gemini",
+      "importedModule": "google.generativeai",
+      "line": 2,
+      "package": "google.generativeai",
+      "path": "pinned/python/detect-gemini.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "huggingface",
+      "importedModule": "huggingface_hub",
+      "line": 2,
+      "package": "huggingface_hub",
+      "path": "pinned/python/detect-huggingface.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "langchain",
+      "importedModule": "langchain_openai",
+      "line": 2,
+      "package": "langchain_openai",
+      "path": "pinned/python/detect-langchain.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "langchain",
+      "importedModule": "langchain_community.llms",
+      "line": 8,
+      "package": "langchain_community",
+      "path": "pinned/python/detect-langchain.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "langchain",
+      "importedModule": "langchain_anthropic",
+      "line": 13,
+      "package": "langchain_anthropic",
+      "path": "pinned/python/detect-langchain.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "langchain",
+      "importedModule": "langchain_cohere",
+      "line": 19,
+      "package": "langchain_cohere",
+      "path": "pinned/python/detect-langchain.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "mistral",
+      "importedModule": "mistralai.client",
+      "line": 3,
+      "package": "mistralai",
+      "path": "pinned/python/detect-mistral.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "mistral",
+      "importedModule": "mistralai.models.chat_completion",
+      "line": 5,
+      "package": "mistralai",
+      "path": "pinned/python/detect-mistral.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "openai",
+      "importedModule": "openai",
+      "line": 3,
+      "package": "openai",
+      "path": "pinned/python/detect-openai.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "pytorch",
+      "importedModule": "torch",
+      "line": 2,
+      "package": "torch",
+      "path": "pinned/python/detect-pytorch.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "tensorflow",
+      "importedModule": "tensorflow",
+      "line": 2,
+      "package": "tensorflow",
+      "path": "pinned/python/detect-tensorflow.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "tensorflow",
+      "importedModule": "tensorflow.keras",
+      "line": 6,
+      "package": "tensorflow",
+      "path": "pinned/python/detect-tensorflow.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "python",
+      "family": "tensorflow",
+      "importedModule": "tensorflow.keras",
+      "line": 8,
+      "package": "tensorflow",
+      "path": "pinned/python/detect-tensorflow.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "anthropic",
+      "importedModule": "@anthropic-ai/sdk",
+      "line": 2,
+      "package": "@anthropic-ai/sdk",
+      "path": "pinned/typescript/detect-anthropic.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "gemini",
+      "importedModule": "@google/generative-ai",
+      "line": 2,
+      "package": "@google/generative-ai",
+      "path": "pinned/typescript/detect-gemini.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "mistral",
+      "importedModule": "@mistralai/mistralai",
+      "line": 2,
+      "package": "@mistralai/mistralai",
+      "path": "pinned/typescript/detect-mistral.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "openai",
+      "importedModule": "openai",
+      "line": 2,
+      "package": "openai",
+      "path": "pinned/typescript/detect-openai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "promptfoo",
+      "importedModule": "promptfoo",
+      "line": 2,
+      "package": "promptfoo",
+      "path": "pinned/typescript/detect-promptfoo.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "ai",
+      "line": 2,
+      "package": "ai",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "@ai-sdk/openai",
+      "line": 4,
+      "package": "@ai-sdk/openai",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "ai",
+      "line": 12,
+      "package": "ai",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "@ai-sdk/anthropic",
+      "line": 14,
+      "package": "@ai-sdk/anthropic",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "ai",
+      "line": 22,
+      "package": "ai",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "@ai-sdk/google",
+      "line": 24,
+      "package": "@ai-sdk/google",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "ai",
+      "line": 32,
+      "package": "ai",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "@ai-sdk/mistral",
+      "line": 34,
+      "package": "@ai-sdk/mistral",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "npm",
+      "family": "vercel-ai",
+      "importedModule": "ai",
+      "line": 42,
+      "package": "ai",
+      "path": "pinned/typescript/detect-vercel-ai.ts"
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
