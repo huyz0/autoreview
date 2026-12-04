@@ -1,0 +1,545 @@
+{
+  "archive_cli_source": "9e4a4035a373d37ab64154f3b1f93b6469e7da3a",
+  "cases": [
+    {
+      "analysis_coverage": [],
+      "exact_selector": null,
+      "fixture_base": "cdb10675121ef65dae343a6e92c49a8cc62b806f",
+      "fixture_head": "e7caf61456c0f4802a4e333b69f64ad9fba9c4ad",
+      "label": "all native rules, policies off",
+      "native_hits": {},
+      "other_finding_counts": {
+        "duplicate-code-block": 8,
+        "duplicate-code-block-cross-file": 269
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "cdb10675121ef65dae343a6e92c49a8cc62b806f",
+      "fixture_head": "d1182b786691d7077cbc505f0419730b28f60028",
+      "label": "exact database backup, selected target",
+      "native_hits": {
+        "terraform-database-backup-policy": {
+          "pinned/azure-postgresql-flexi-server-geo-backup-enabled/main.tf": [
+            35,
+            44
+          ],
+          "prod/mysql/default-ignore-tags/target.tf": [
+            11
+          ],
+          "prod/mysql/default-owned-false/target.tf": [
+            11
+          ],
+          "prod/mysql/null-geo/target.tf": [
+            11
+          ],
+          "prod/mysql/null-mode-omitted-geo/target.tf": [
+            1
+          ],
+          "prod/mysql/null-mode/target.tf": [
+            11
+          ],
+          "prod/mysql/pitr-hcl-owner-json-target/target.tf.json": [
+            4
+          ],
+          "prod/mysql/pitr-known-local-default/target.tf": [
+            1
+          ],
+          "prod/mysql/pitr-known-local-off/target.tf": [
+            1
+          ],
+          "prod/postgres/default-ignore-tags/target.tf": [
+            11
+          ],
+          "prod/postgres/default-owned-false/target.tf": [
+            11
+          ],
+          "prod/postgres/null-geo/target.tf": [
+            11
+          ],
+          "prod/postgres/null-mode-omitted-geo/target.tf": [
+            1
+          ],
+          "prod/postgres/null-mode/target.tf": [
+            11
+          ],
+          "prod/postgres/pitr-hcl-owner-json-target/target.tf.json": [
+            4
+          ],
+          "prod/postgres/pitr-known-local-default/target.tf": [
+            1
+          ],
+          "prod/postgres/pitr-known-local-off/target.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block": 8,
+        "duplicate-code-block-cross-file": 269
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "cdb10675121ef65dae343a6e92c49a8cc62b806f",
+      "fixture_head": "91eb13dbd8d05d3626872a97669cdec5d4a866c4",
+      "label": "exact database backup, excluded path",
+      "native_hits": {},
+      "other_finding_counts": {
+        "duplicate-code-block": 8,
+        "duplicate-code-block-cross-file": 269
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "cdb10675121ef65dae343a6e92c49a8cc62b806f",
+      "fixture_head": "87e53551d9d08f3c2dc5d7d907bcfb0fbf7b15cc",
+      "label": "exact database backup, excluded kind",
+      "native_hits": {},
+      "other_finding_counts": {
+        "duplicate-code-block": 8,
+        "duplicate-code-block-cross-file": 269
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "d96212407dfd6dd6dd7783fb2807ab9e22d762fb",
+      "fixture_head": "5c69e5242311dbb137b03d4c9619b915095c0dc2",
+      "label": "azurerm_mysql_flexible_server: changed target, unchanged local source",
+      "native_hits": {
+        "terraform-database-backup-policy": {
+          "target.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {
+        "target.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "989b310a2b09fcf1412a30c413ff47d0db2ef915",
+      "fixture_head": "97fce399876e83b6151be3682aae2a9358464831",
+      "label": "azurerm_mysql_flexible_server: changed target, unchanged geo source",
+      "native_hits": {},
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {}
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "989b310a2b09fcf1412a30c413ff47d0db2ef915",
+      "fixture_head": "45c3bffc3fa9271a48b285c40590967fbf22be81",
+      "label": "azurerm_mysql_flexible_server: changed source, unchanged selected target",
+      "native_hits": {
+        "terraform-database-backup-policy": {
+          "target.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {
+        "target.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "f247f82ef00b5983a46d371850e9686b7623f4ff",
+      "fixture_head": "359b27e2b48479238b6b0c0a2f134e3dfa6a08dd",
+      "label": "azurerm_mysql_flexible_server: changed target, unchanged Terraform override",
+      "native_hits": {},
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {}
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "ae79cb8374c9c092069d91db03c04477a69ef059",
+      "fixture_head": "cf4db8370566b5d201986f8c4e0850ed4e297378",
+      "label": "azurerm_postgresql_flexible_server: changed target, unchanged local source",
+      "native_hits": {
+        "terraform-database-backup-policy": {
+          "target.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {
+        "target.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "428c2113957268f17e7dd73f80530812b9fb11f2",
+      "fixture_head": "5745f62dd7b3ef9c87dd5510ac8b7b58c3cd8a42",
+      "label": "azurerm_postgresql_flexible_server: changed target, unchanged geo source",
+      "native_hits": {},
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {}
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "428c2113957268f17e7dd73f80530812b9fb11f2",
+      "fixture_head": "10a187402aba4f574eadcbf97cf3b43341a9d704",
+      "label": "azurerm_postgresql_flexible_server: changed source, unchanged selected target",
+      "native_hits": {
+        "terraform-database-backup-policy": {
+          "target.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {
+        "target.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_base": "4bab67af86688f034097414682320c7b7498bcf2",
+      "fixture_head": "771a7e620d7b6ec4144c9f0532b91f6771503bbf",
+      "label": "azurerm_postgresql_flexible_server: changed target, unchanged Terraform override",
+      "native_hits": {},
+      "other_finding_counts": {},
+      "proposed_inherited_findings": {}
+    }
+  ],
+  "checkout": "51837816c391ab101ad9658ed48b3fce3101ed27",
+  "cli_sha256": "a74c1cd0606230dbea740d238130f8735547c79532f2598be147c970c14ce462",
+  "control_files": {
+    "dev/mysql/default-delegated/target.tf": "14339f91b7404c17abe8c8572130383592b37e3e079b70ea2680e21b43a40213",
+    "dev/mysql/default-ignore-all/target.tf": "2cd94f066abf59579f2268f7f7088274d0223e0153109677f731dc695ac3079a",
+    "dev/mysql/default-ignore-own-omission/target.tf": "46b2df542057254bf1f98f0ddb7069b6326eba79bde2cae191d1d84ce4943dfc",
+    "dev/mysql/default-ignore-tags/target.tf": "826157428183b08189ff02ad2cb61172df02187b0baf2aa39b1f1554b0481a7a",
+    "dev/mysql/default-owned-false/target.tf": "e84a8d0c1d98705cbdbb31c7ccf32d509353cf3f07fc8b6322c9c65baadcaa3e",
+    "dev/mysql/default-unresolved-mode/target.tf": "289958429d30a8ab5d60009c1bb8f21b508678fcc9c811a7f76e143b7618a436",
+    "dev/mysql/geo-genuine-geo-target/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/geo-genuine-geo-target/target.tf": "138cb70be89ccf52027b7ab48976d9ab4325351bf63909509578d34d7f500906",
+    "dev/mysql/geo-outage-local-fallback/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/geo-outage-local-fallback/target.tf": "580fda75602efd85b62eec89efdb0bc244f122436538f9da3c976d43c6b240f4",
+    "dev/mysql/null-geo/target.tf": "b6e7c4f331c3e8cbead60485811055b9c3bf8376b5a855abb1cef026d77a8a50",
+    "dev/mysql/null-mode-omitted-geo/target.tf": "a360fd5fc921d7741d0ce2f0fc5a95f969dd86de538107a59046282c5a74a652",
+    "dev/mysql/null-mode/target.tf": "9880b5b1c5a0d02ad2040938f4bfc058a7299cdd831c188f6ffeb9460562c003",
+    "dev/mysql/pitr-ambiguous-source/other.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/pitr-ambiguous-source/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/mysql/pitr-ambiguous-source/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-hcl-owner-json-target/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/mysql/pitr-hcl-owner-json-target/target.tf.json": "aae24b9742e28faa59c52e169ffac6e57ee94de6540114a702e4e0071fcc27f2",
+    "dev/mysql/pitr-known-local-default/source.tf": "509e89242fb56f6a41a4658a37103a65160be67f6a191b198a4ad14a3545d1e4",
+    "dev/mysql/pitr-known-local-default/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-known-local-off/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/mysql/pitr-known-local-off/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-known-local-on/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/pitr-known-local-on/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-other-engine/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/mysql/pitr-other-engine/target.tf": "df8a6eec6a69140db36c3480ae353326b042ab6262f6553b0975da785a799f64",
+    "dev/mysql/pitr-overridden-source/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/mysql/pitr-overridden-source/source_override.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/pitr-overridden-source/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-source-delegation/source.tf": "b63139070d445caf5fff551dc3e845931d312b04db8e961dc878c06078844df4",
+    "dev/mysql/pitr-source-delegation/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-source-is-replica/source.tf": "5c4b455aaea9ae0f89fef1b477819bf70729c77494483a0773c4d51f79adff5c",
+    "dev/mysql/pitr-source-is-replica/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/pitr-target-conflicting-option/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/pitr-target-conflicting-option/target.tf": "bb7f188209f8b76d636d4a22315cbbcf89a781fdcb6936382d4e9a1fa89b35e8",
+    "dev/mysql/pitr-target-delegated/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/mysql/pitr-target-delegated/target.tf": "fde6dce3a3dc558d6b0f7262443d5858754feea3fb3cf7fb757bfad50524cb85",
+    "dev/mysql/pitr-unresolved-source-ID/target.tf": "25d1cc941b25de6d38c4318b8a673b9a48f03c02ddfb8f9d85676aecb962ad61",
+    "dev/mysql/pitr-unresolved-source-flag/source.tf": "ee4746231393e7e549f15a677be95dac2c776b8430b9f68811dcdccf2b163915",
+    "dev/mysql/pitr-unresolved-source-flag/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "dev/mysql/replica-source-geo/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "dev/mysql/replica-source-geo/target.tf": "d79ac1944d06e03814784b521dc648869d0e7c7e3ceded666cfd3789cfb88e8f",
+    "dev/mysql/replica-source-local-only/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/mysql/replica-source-local-only/target.tf": "d79ac1944d06e03814784b521dc648869d0e7c7e3ceded666cfd3789cfb88e8f",
+    "dev/postgres/default-delegated/target.tf": "66108309b4e74febd51ad8e02a936b4a152124be72d4a21bfff5ac1bf5cabc00",
+    "dev/postgres/default-ignore-all/target.tf": "ab3cc8b3bd96a6211c6adce5683d1bcd730c14aa4c27575f0e9de7c7ebba7b33",
+    "dev/postgres/default-ignore-own-omission/target.tf": "669d113bdad602dcbece078869dea84bfc71dd6c2a6206896663899cb9a3307d",
+    "dev/postgres/default-ignore-tags/target.tf": "409e1a0aa8242bc9280543ecddcab587258851d0d5ce237e181258b17e1244bd",
+    "dev/postgres/default-owned-false/target.tf": "117cd719f249c263fd26ac27ce198d6f29f9814d98ed035064fed5ddb9b296a9",
+    "dev/postgres/default-unresolved-mode/target.tf": "024c556dde17ba8548959c046cea75f829fe85dac67ee97e6bf88b0d76b13a9b",
+    "dev/postgres/geo-genuine-geo-target/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/geo-genuine-geo-target/target.tf": "4b17a308933e13f224d8e09a92652bd38078823026d7d87dea8b785a5a4fd1be",
+    "dev/postgres/geo-outage-local-fallback/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/geo-outage-local-fallback/target.tf": "3b381ccfe44c9f9f0c8675ab7c1e67a6fd23ad14f5863ace40c12b95b9211ef7",
+    "dev/postgres/null-geo/target.tf": "5c7be3331ed17a096eb899594f68d49f901ca1914db08abb6c264285d94052d3",
+    "dev/postgres/null-mode-omitted-geo/target.tf": "25ca0f777ca9dea881ccad6b38c86df957f004d42cb852d20b2cc97630e6768d",
+    "dev/postgres/null-mode/target.tf": "ff163be2ff70f19ab3012b7acf66c95502553a75ae0f99fbdbba71e52f64d695",
+    "dev/postgres/pitr-ambiguous-source/other.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/pitr-ambiguous-source/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/postgres/pitr-ambiguous-source/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-hcl-owner-json-target/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/postgres/pitr-hcl-owner-json-target/target.tf.json": "7c3b0e4a5c21ee73ee7f11974b75d2558db1cdb0a579c62912fe83af70cc4e8c",
+    "dev/postgres/pitr-known-local-default/source.tf": "2c5be79beb881d70b5cad3a917825b7e8b16dd875c239794590c7eb899c068b6",
+    "dev/postgres/pitr-known-local-default/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-known-local-off/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/postgres/pitr-known-local-off/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-known-local-on/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/pitr-known-local-on/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-other-engine/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "dev/postgres/pitr-other-engine/target.tf": "eb357e0f09e4f73ef025c13fcbfcd35b9d84f407ecc1bd0dd42245445ba0fc77",
+    "dev/postgres/pitr-overridden-source/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/postgres/pitr-overridden-source/source_override.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/pitr-overridden-source/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-source-delegation/source.tf": "3eb1060d22b1874ae37c4493381c3a12588d7480c6036c149a87ea631cb5966f",
+    "dev/postgres/pitr-source-delegation/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-source-is-replica/source.tf": "a1f8ce972ec78dd50e5f8ccccf235dc9a9bfb1781e75c6671a5eecead8b15aed",
+    "dev/postgres/pitr-source-is-replica/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/pitr-target-conflicting-option/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/pitr-target-conflicting-option/target.tf": "bc4f366246e9c0e31463c2f6149b3e9ae2396622746e27d1f6dee70f151ec932",
+    "dev/postgres/pitr-target-delegated/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/postgres/pitr-target-delegated/target.tf": "01bb44ca91213388ba17e83fa9ba397882e7e8704d7ccb402749686a34a9fe32",
+    "dev/postgres/pitr-unresolved-source-ID/target.tf": "53ab89307bc31ffd9f149fb9e42a0510f7c03cbbe64d12e88482aab54d1f8146",
+    "dev/postgres/pitr-unresolved-source-flag/source.tf": "6e8e5c226e60dedc19962d3167a9d54a3f724d9b1dc2190a780e815bfe2d9131",
+    "dev/postgres/pitr-unresolved-source-flag/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "dev/postgres/replica-source-geo/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "dev/postgres/replica-source-geo/target.tf": "2aabcc2df65202fc8a3fc9ebf8f09573720d29b8fc6ab42fd9a7293f2f6ce998",
+    "dev/postgres/replica-source-local-only/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "dev/postgres/replica-source-local-only/target.tf": "2aabcc2df65202fc8a3fc9ebf8f09573720d29b8fc6ab42fd9a7293f2f6ce998",
+    "prod/mysql/default-delegated/target.tf": "14339f91b7404c17abe8c8572130383592b37e3e079b70ea2680e21b43a40213",
+    "prod/mysql/default-ignore-all/target.tf": "2cd94f066abf59579f2268f7f7088274d0223e0153109677f731dc695ac3079a",
+    "prod/mysql/default-ignore-own-omission/target.tf": "46b2df542057254bf1f98f0ddb7069b6326eba79bde2cae191d1d84ce4943dfc",
+    "prod/mysql/default-ignore-tags/target.tf": "826157428183b08189ff02ad2cb61172df02187b0baf2aa39b1f1554b0481a7a",
+    "prod/mysql/default-owned-false/target.tf": "e84a8d0c1d98705cbdbb31c7ccf32d509353cf3f07fc8b6322c9c65baadcaa3e",
+    "prod/mysql/default-unresolved-mode/target.tf": "289958429d30a8ab5d60009c1bb8f21b508678fcc9c811a7f76e143b7618a436",
+    "prod/mysql/geo-genuine-geo-target/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/geo-genuine-geo-target/target.tf": "138cb70be89ccf52027b7ab48976d9ab4325351bf63909509578d34d7f500906",
+    "prod/mysql/geo-outage-local-fallback/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/geo-outage-local-fallback/target.tf": "580fda75602efd85b62eec89efdb0bc244f122436538f9da3c976d43c6b240f4",
+    "prod/mysql/null-geo/target.tf": "b6e7c4f331c3e8cbead60485811055b9c3bf8376b5a855abb1cef026d77a8a50",
+    "prod/mysql/null-mode-omitted-geo/target.tf": "a360fd5fc921d7741d0ce2f0fc5a95f969dd86de538107a59046282c5a74a652",
+    "prod/mysql/null-mode/target.tf": "9880b5b1c5a0d02ad2040938f4bfc058a7299cdd831c188f6ffeb9460562c003",
+    "prod/mysql/pitr-ambiguous-source/other.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/pitr-ambiguous-source/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/mysql/pitr-ambiguous-source/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-hcl-owner-json-target/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/mysql/pitr-hcl-owner-json-target/target.tf.json": "aae24b9742e28faa59c52e169ffac6e57ee94de6540114a702e4e0071fcc27f2",
+    "prod/mysql/pitr-known-local-default/source.tf": "509e89242fb56f6a41a4658a37103a65160be67f6a191b198a4ad14a3545d1e4",
+    "prod/mysql/pitr-known-local-default/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-known-local-off/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/mysql/pitr-known-local-off/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-known-local-on/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/pitr-known-local-on/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-other-engine/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/mysql/pitr-other-engine/target.tf": "df8a6eec6a69140db36c3480ae353326b042ab6262f6553b0975da785a799f64",
+    "prod/mysql/pitr-overridden-source/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/mysql/pitr-overridden-source/source_override.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/pitr-overridden-source/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-source-delegation/source.tf": "b63139070d445caf5fff551dc3e845931d312b04db8e961dc878c06078844df4",
+    "prod/mysql/pitr-source-delegation/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-source-is-replica/source.tf": "5c4b455aaea9ae0f89fef1b477819bf70729c77494483a0773c4d51f79adff5c",
+    "prod/mysql/pitr-source-is-replica/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/pitr-target-conflicting-option/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/pitr-target-conflicting-option/target.tf": "bb7f188209f8b76d636d4a22315cbbcf89a781fdcb6936382d4e9a1fa89b35e8",
+    "prod/mysql/pitr-target-delegated/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/mysql/pitr-target-delegated/target.tf": "fde6dce3a3dc558d6b0f7262443d5858754feea3fb3cf7fb757bfad50524cb85",
+    "prod/mysql/pitr-unresolved-source-ID/target.tf": "25d1cc941b25de6d38c4318b8a673b9a48f03c02ddfb8f9d85676aecb962ad61",
+    "prod/mysql/pitr-unresolved-source-flag/source.tf": "ee4746231393e7e549f15a677be95dac2c776b8430b9f68811dcdccf2b163915",
+    "prod/mysql/pitr-unresolved-source-flag/target.tf": "cd74650d6da15feaec62333ee0009c9d6118463e6a01616f50d39be57c0fedd7",
+    "prod/mysql/replica-source-geo/source.tf": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+    "prod/mysql/replica-source-geo/target.tf": "d79ac1944d06e03814784b521dc648869d0e7c7e3ceded666cfd3789cfb88e8f",
+    "prod/mysql/replica-source-local-only/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/mysql/replica-source-local-only/target.tf": "d79ac1944d06e03814784b521dc648869d0e7c7e3ceded666cfd3789cfb88e8f",
+    "prod/postgres/default-delegated/target.tf": "66108309b4e74febd51ad8e02a936b4a152124be72d4a21bfff5ac1bf5cabc00",
+    "prod/postgres/default-ignore-all/target.tf": "ab3cc8b3bd96a6211c6adce5683d1bcd730c14aa4c27575f0e9de7c7ebba7b33",
+    "prod/postgres/default-ignore-own-omission/target.tf": "669d113bdad602dcbece078869dea84bfc71dd6c2a6206896663899cb9a3307d",
+    "prod/postgres/default-ignore-tags/target.tf": "409e1a0aa8242bc9280543ecddcab587258851d0d5ce237e181258b17e1244bd",
+    "prod/postgres/default-owned-false/target.tf": "117cd719f249c263fd26ac27ce198d6f29f9814d98ed035064fed5ddb9b296a9",
+    "prod/postgres/default-unresolved-mode/target.tf": "024c556dde17ba8548959c046cea75f829fe85dac67ee97e6bf88b0d76b13a9b",
+    "prod/postgres/geo-genuine-geo-target/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/geo-genuine-geo-target/target.tf": "4b17a308933e13f224d8e09a92652bd38078823026d7d87dea8b785a5a4fd1be",
+    "prod/postgres/geo-outage-local-fallback/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/geo-outage-local-fallback/target.tf": "3b381ccfe44c9f9f0c8675ab7c1e67a6fd23ad14f5863ace40c12b95b9211ef7",
+    "prod/postgres/null-geo/target.tf": "5c7be3331ed17a096eb899594f68d49f901ca1914db08abb6c264285d94052d3",
+    "prod/postgres/null-mode-omitted-geo/target.tf": "25ca0f777ca9dea881ccad6b38c86df957f004d42cb852d20b2cc97630e6768d",
+    "prod/postgres/null-mode/target.tf": "ff163be2ff70f19ab3012b7acf66c95502553a75ae0f99fbdbba71e52f64d695",
+    "prod/postgres/pitr-ambiguous-source/other.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/pitr-ambiguous-source/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/postgres/pitr-ambiguous-source/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-hcl-owner-json-target/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/postgres/pitr-hcl-owner-json-target/target.tf.json": "7c3b0e4a5c21ee73ee7f11974b75d2558db1cdb0a579c62912fe83af70cc4e8c",
+    "prod/postgres/pitr-known-local-default/source.tf": "2c5be79beb881d70b5cad3a917825b7e8b16dd875c239794590c7eb899c068b6",
+    "prod/postgres/pitr-known-local-default/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-known-local-off/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/postgres/pitr-known-local-off/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-known-local-on/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/pitr-known-local-on/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-other-engine/source.tf": "4f6df7d8dd3a576184eae5ef0287344f0949ffa722a7cdbdd38f259d5aaba7c4",
+    "prod/postgres/pitr-other-engine/target.tf": "eb357e0f09e4f73ef025c13fcbfcd35b9d84f407ecc1bd0dd42245445ba0fc77",
+    "prod/postgres/pitr-overridden-source/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/postgres/pitr-overridden-source/source_override.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/pitr-overridden-source/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-source-delegation/source.tf": "3eb1060d22b1874ae37c4493381c3a12588d7480c6036c149a87ea631cb5966f",
+    "prod/postgres/pitr-source-delegation/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-source-is-replica/source.tf": "a1f8ce972ec78dd50e5f8ccccf235dc9a9bfb1781e75c6671a5eecead8b15aed",
+    "prod/postgres/pitr-source-is-replica/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/pitr-target-conflicting-option/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/pitr-target-conflicting-option/target.tf": "bc4f366246e9c0e31463c2f6149b3e9ae2396622746e27d1f6dee70f151ec932",
+    "prod/postgres/pitr-target-delegated/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/postgres/pitr-target-delegated/target.tf": "01bb44ca91213388ba17e83fa9ba397882e7e8704d7ccb402749686a34a9fe32",
+    "prod/postgres/pitr-unresolved-source-ID/target.tf": "53ab89307bc31ffd9f149fb9e42a0510f7c03cbbe64d12e88482aab54d1f8146",
+    "prod/postgres/pitr-unresolved-source-flag/source.tf": "6e8e5c226e60dedc19962d3167a9d54a3f724d9b1dc2190a780e815bfe2d9131",
+    "prod/postgres/pitr-unresolved-source-flag/target.tf": "e0016517143be935a66a49200bb1d3a6acf0009b290edf4d0125eda8107bf178",
+    "prod/postgres/replica-source-geo/source.tf": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+    "prod/postgres/replica-source-geo/target.tf": "2aabcc2df65202fc8a3fc9ebf8f09573720d29b8fc6ab42fd9a7293f2f6ce998",
+    "prod/postgres/replica-source-local-only/source.tf": "58b0dcc7733d9ee90a0a0d3b9ae114ee4dc86a5d78b8a6af919c1dec9d1cdc54",
+    "prod/postgres/replica-source-local-only/target.tf": "2aabcc2df65202fc8a3fc9ebf8f09573720d29b8fc6ab42fd9a7293f2f6ce998"
+  },
+  "existing_policy_locations": {
+    "pinned/azure-postgresql-flexi-server-geo-backup-enabled/main.tf": [
+      35,
+      44
+    ],
+    "prod/mysql/default-delegated/target.tf": [
+      11
+    ],
+    "prod/mysql/default-ignore-all/target.tf": [
+      11
+    ],
+    "prod/mysql/default-ignore-own-omission/target.tf": [
+      1
+    ],
+    "prod/mysql/default-ignore-tags/target.tf": [
+      11
+    ],
+    "prod/mysql/default-owned-false/target.tf": [
+      11
+    ],
+    "prod/postgres/default-delegated/target.tf": [
+      11
+    ],
+    "prod/postgres/default-ignore-all/target.tf": [
+      11
+    ],
+    "prod/postgres/default-ignore-own-omission/target.tf": [
+      1
+    ],
+    "prod/postgres/default-ignore-tags/target.tf": [
+      11
+    ],
+    "prod/postgres/default-owned-false/target.tf": [
+      11
+    ]
+  },
+  "mode": "both",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": [
+    {
+      "clean_lines": [
+        40
+      ],
+      "def_sha256": "d28210927531d77d49723ddfaa3a23f619d570ff8d9f4013d04265fa5363c331",
+      "definition": "terraform/azure/best-practice/azure-mysql-geo-backup-enabled.yaml",
+      "fixture": "terraform/azure/best-practice/azure-mysql-geo-backup-enabled.tf",
+      "fixture_sha256": "8a4836cf65093d1790c0fed14c69dab15e0208a122db8a263839fd76f837f61e",
+      "id": "azure-mysql-geo-backup-enabled",
+      "positive_lines": [
+        3,
+        23
+      ],
+      "replay_path": "pinned/azure-mysql-geo-backup-enabled/main.tf"
+    },
+    {
+      "clean_lines": [
+        2
+      ],
+      "def_sha256": "a489d1879f69435537c48682dea6767ba1465d72da9ae7e231e46b3f60d2c2d2",
+      "definition": "terraform/azure/best-practice/azure-postgresql-flexi-server-geo-backup-enabled.yaml",
+      "fixture": "terraform/azure/best-practice/azure-postgresql-flexi-server-geo-backup-enabled.tf",
+      "fixture_sha256": "06537d62927629c8812edf0b307bc819a5ac9d99a81d09190eed57d8910455d8",
+      "id": "azure-postgresql-flexi-server-geo-backup-enabled",
+      "positive_lines": [
+        23,
+        44
+      ],
+      "replay_path": "pinned/azure-postgresql-flexi-server-geo-backup-enabled/main.tf"
+    },
+    {
+      "clean_lines": [
+        45
+      ],
+      "def_sha256": "02ce74da4112aa11857d9a206e169a52a17ac7754007ad2645f94c5b6de3b3e4",
+      "definition": "terraform/azure/best-practice/azure-postgresql-geo-backup-enabled.yaml",
+      "fixture": "terraform/azure/best-practice/azure-postgresql-geo-backup-enabled.tf",
+      "fixture_sha256": "5ff9c0c64cafa8adf67c0ef97e042a965829712dfdba238287623e0337973251",
+      "id": "azure-postgresql-geo-backup-enabled",
+      "positive_lines": [
+        3,
+        26
+      ],
+      "replay_path": "pinned/azure-postgresql-geo-backup-enabled/main.tf"
+    }
+  ],
+  "proposed_direct_locations": {
+    "prod/mysql/default-ignore-tags/target.tf": [
+      11
+    ],
+    "prod/mysql/default-owned-false/target.tf": [
+      11
+    ],
+    "prod/mysql/null-geo/target.tf": [
+      11
+    ],
+    "prod/mysql/null-mode-omitted-geo/target.tf": [
+      1
+    ],
+    "prod/mysql/null-mode/target.tf": [
+      11
+    ],
+    "prod/postgres/default-ignore-tags/target.tf": [
+      11
+    ],
+    "prod/postgres/default-owned-false/target.tf": [
+      11
+    ],
+    "prod/postgres/null-geo/target.tf": [
+      11
+    ],
+    "prod/postgres/null-mode-omitted-geo/target.tf": [
+      1
+    ],
+    "prod/postgres/null-mode/target.tf": [
+      11
+    ]
+  },
+  "proposed_inherited_locations": {
+    "prod/mysql/pitr-hcl-owner-json-target/target.tf.json": [
+      4
+    ],
+    "prod/mysql/pitr-known-local-default/target.tf": [
+      1
+    ],
+    "prod/mysql/pitr-known-local-off/target.tf": [
+      1
+    ],
+    "prod/postgres/pitr-hcl-owner-json-target/target.tf.json": [
+      4
+    ],
+    "prod/postgres/pitr-known-local-default/target.tf": [
+      1
+    ],
+    "prod/postgres/pitr-known-local-off/target.tf": [
+      1
+    ]
+  }
+}
