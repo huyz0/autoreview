@@ -26,3 +26,7 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
   /workspace/audit-runtime/verified-clis/oidc-servlet-sql-rust-e9f44218 /workspace/semgrep-rules \
   --expected docs/semgrep-audit/python-json-response-provenance/baseline.json
 ```
+
+## Django header candidate
+
+Use a test-built CLI and `--candidate-django-headers` to verify new diagnostics at `controls/django_views.py:10,15,21`, with the conflict at :44 quiet. The replay retains the bound custom encoder at :57 and the typed, mutated, escaped, duplicate-case, and unknown controls. Use the independent `--json-shadow-fixed` switch for the shared stock-module fix, which removes the two findings under `shadow/`. Both switches can be combined.

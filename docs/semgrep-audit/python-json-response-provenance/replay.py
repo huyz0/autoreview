@@ -265,15 +265,34 @@ def observe(cli, repo, report, env, base, head):
     return sorted(hits), coverage
 
 
+def candidate_findings(baseline, django_headers, json_shadow_fixed):
+    hits = baseline
+    if django_headers:
+        path = "controls/django_views.py"
+        hits = [hit for hit in hits if hit[:3] != [DJANGO, path, 44]]
+        hits.extend([
+            [DJANGO, path, 10, [[path, 11]]],
+            [DJANGO, path, 15, [[path, 14], [path, 16]]],
+            [DJANGO, path, 21, [[path, 19], [path, 21]]],
+        ])
+    if json_shadow_fixed:
+        hits = [hit for hit in hits if hit[1] not in {"shadow/django_views.py", "shadow/flask_views.py"}]
+    return sorted(hits)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate-django-headers", action="store_true")
+    parser.add_argument("--json-shadow-fixed", action="store_true")
     args = parser.parse_args()
+    candidate = args.candidate_django_headers or args.json_shadow_fixed
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    assert checksum == ARCHIVE_SHA256, checksum
+    if not candidate:
+        assert checksum == ARCHIVE_SHA256, checksum
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -290,9 +309,22 @@ def main():
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
                "pins": pins, "source_sha256": hashes, "exact_findings": hits,
                "analysis_coverage": coverage}
-    if args.expected:
-        expected = json.loads(args.expected.read_bytes())
+    expected_path = args.expected
+    if candidate and expected_path is None:
+        expected_path = Path(__file__).with_name("baseline.json")
+    if expected_path:
+        expected = json.loads(expected_path.read_bytes())
+        if candidate:
+            expected["archive_sha256"] = checksum
+            expected["exact_findings"] = candidate_findings(
+                expected["exact_findings"], args.candidate_django_headers, args.json_shadow_fixed
+            )
         assert receipt == expected, {"expected": expected, "actual": receipt}
+    if candidate:
+        receipt["candidate_sha256"] = receipt.pop("archive_sha256")
+        receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
+        receipt["django_headers"] = args.candidate_django_headers
+        receipt["json_shadow_fixed"] = args.json_shadow_fixed
     print(json.dumps(receipt, indent=2))
 
 
