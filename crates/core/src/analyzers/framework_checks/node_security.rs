@@ -1,3 +1,4 @@
+mod aead;
 mod jose;
 mod jwt_packages;
 mod jwt_payload;
@@ -108,6 +109,7 @@ pub(super) const RULES: &[&Rule] = &[
     &ECB,
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
+    &aead::RULE,
     &SPAWN_SHELL,
 ];
 const SECRET_MODULES: &[&str] = &["express-session", "express-jwt"];
@@ -120,6 +122,8 @@ const TRACKED_SECURITY_MODULES: &[&str] = &[
     "jwt-simple",
     "passport-jwt",
     "passport-facebook",
+    "node:crypto",
+    "crypto",
 ];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
@@ -137,6 +141,9 @@ pub(super) fn inspect(
     root: Node<'_>,
     sensitive: &mut SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
+    let inspect_aead = source.contains("setAuthTag")
+        && source.contains("update")
+        && aead::MODULES.iter().any(|module| source.contains(module));
     let inspect_secrets = SECRET_MODULES.iter().any(|module| source.contains(module));
     let inspect_jose = source.contains("jose");
     let inspect_passport = passport::MODULES
@@ -154,9 +161,14 @@ pub(super) fn inspect(
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
-    let writes = (inspect_secrets || inspect_jose || inspect_jwt_packages || inspect_passport)
+    let writes = (inspect_secrets || inspect_jose || inspect_jwt_packages || inspect_passport || inspect_aead)
         .then(|| BindingWrites::new(root, &calls, TRACKED_SECURITY_MODULES));
     let mut findings = Vec::new();
+    if inspect_aead {
+        if let Some(writes) = &writes {
+            findings.extend(aead::inspect(path, source, root, &calls, writes));
+        }
+    }
     for call in descendants(root).filter(|node| {
         node.kind() == "call_expression" || inspect_passport && node.kind() == "new_expression"
     }) {

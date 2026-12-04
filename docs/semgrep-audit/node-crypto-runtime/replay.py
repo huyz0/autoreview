@@ -13,10 +13,19 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 ARCHIVE = "9e4a4035a373d37ab64154f3b1f93b6469e7da3a"
 ARCHIVE_HASH = "dac33c0cbe0833952b64644870c12e702da538ae16b991f9f64a60bfdbbb852d"
 LEGACY = "node-legacy-cipher-with-derived-iv"
-NATIVE_IDS = {LEGACY, "node-aes-ecb-encryption", "node-hmac-hardcoded-key"}
+RULE = "node-decipher-returns-before-aead-final"
+NATIVE_IDS = {RULE, LEGACY, "node-aes-ecb-encryption", "node-hmac-hardcoded-key"}
 PINS = ("aead-no-final", "create-de-cipher-no-iv", "gcm-no-tag-length")
 
 SOURCES = {
+    "controls/direct.cjs": """const { createDecipheriv: build } = require("node:crypto");
+module.exports = function open(key, iv, tag, input) {
+    const decoder = build("aes-256-gcm", key, iv, { authTagLength: 16 });
+    decoder.setAuthTag(tag);
+    return decoder.update(input);
+};
+""",
+
     "controls/completion.mjs": """import { Buffer } from "node:buffer";
 import { createDecipheriv as create } from "node:crypto";
 
@@ -159,7 +168,8 @@ EXPECTED = {
 def git(repo, *args):
     return subprocess.run(
         ["git", "-C", repo, "-c", "user.name=Fixture Replay",
-         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+         "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
         capture_output=True, check=True, timeout=12,
     ).stdout
 
@@ -195,7 +205,7 @@ def pinned(repo, upstream):
     return findings
 
 
-def review(cli, repo, receipt, base, head):
+def review(cli, repo, receipt, base, head, candidate):
     env = dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(NATIVE_IDS)),
                XDG_CACHE_HOME=str(receipt.parent / "cache"))
     run = subprocess.run(
@@ -214,12 +224,21 @@ def review(cli, repo, receipt, base, head):
         if rule not in NATIVE_IDS:
             continue
         location = result["location"]
+        if rule == RULE:
+            related = {entry["range"]["startLine"] for entry in result["relatedLocations"]}
+            if location["path"] == "controls/completion.mjs":
+                assert {4, 8, 9, 10} <= related, related
+            elif location["path"] == "controls/direct.cjs":
+                assert {3, 4, 5} <= related, related
         findings.setdefault(rule, {}).setdefault(location["path"], []).append(
             location["range"]["startLine"])
     for paths in findings.values():
         for lines in paths.values():
             lines.sort()
-    assert findings == EXPECTED, findings
+    expected = dict(EXPECTED)
+    if candidate:
+        expected[RULE] = {"controls/completion.mjs": [11], "controls/direct.cjs": [5]}
+    assert findings == expected, findings
     return findings, coverage
 
 
@@ -227,10 +246,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
+    assert git(args.upstream, "rev-parse", "HEAD").decode().strip() == PIN
     with args.cli.open("rb") as archive:
         digest = file_digest(archive, "sha256").hexdigest()
-    assert digest == ARCHIVE_HASH, digest
+    if not args.candidate_sha:
+        assert digest == ARCHIVE_HASH, digest
     with tempfile.TemporaryDirectory(prefix="autoreview-node-crypto-") as folder:
         stage = Path(folder)
         repo = stage / "repo"
@@ -242,8 +264,8 @@ def main():
         for path, source in SOURCES.items():
             put(repo, path, source)
         head = commit(repo, "Add pinned source and static runtime controls")
-        exact, coverage = review(args.cli, repo, stage / "report.json", base, head)
-    print(json.dumps({"archive_commit": ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
+        exact, coverage = review(args.cli, repo, stage / "report.json", base, head, bool(args.candidate_sha))
+    print(json.dumps({"archive_commit": args.candidate_sha or ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
                       "base": base, "head": head, "pins": pins,
                       "controls_sha256": {path: sha256(text.encode()).hexdigest() for path, text in SOURCES.items()},
                       "exact_findings": exact, "analysis_coverage": coverage}, indent=2))

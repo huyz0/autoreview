@@ -644,6 +644,9 @@ node-passport-facebook-hardcoded-secret: >-
 node-jwt-simple-verification-disabled: >-
   Keep verification enabled and pass the expected signing algorithm in the
   algorithm argument. Verify the signature before using JWT claims.
+node-decipher-returns-before-aead-final: >-
+  Wait for successful decipher.final() before returning the plaintext
+  produced by decipher.update().
 node-legacy-cipher-with-derived-iv: >-
   Derive the key independently from the IV. Use createCipheriv or createDecipheriv
   with an explicit nonce and review the format migration for existing encrypted data.
