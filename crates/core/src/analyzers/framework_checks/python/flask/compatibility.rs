@@ -160,35 +160,38 @@ pub(super) fn catches<'tree>(
 ) -> bool {
     let mut child = node;
     while let Some(parent) = child.parent() {
-        match parent.kind() {
-            "function_definition" | "lambda" | "class_definition" => return false,
-            "try_statement" if parent.child_by_field_name("body") == Some(child) => {
-                if children(parent).any(|clause| {
-                    clause.kind() == "except_clause"
-                        && clause.child_by_field_name("value").is_some_and(|value| {
-                            let value = if value.kind() == "as_pattern" {
-                                children(value).next().unwrap_or(value)
-                            } else {
-                                value
-                            };
-                            let accepted = |candidate| {
-                                file.bindings
-                                    .resolve(candidate)
-                                    .is_some_and(|target| matches_exception(&target.name))
-                            };
-                            if value.kind() == "tuple" {
-                                children(value)
-                                    .filter(|item| !item.is_extra())
-                                    .any(accepted)
-                            } else {
-                                accepted(value)
-                            }
-                        })
-                }) {
-                    return true;
-                }
-            }
-            _ => {}
+        if matches!(
+            parent.kind(),
+            "function_definition" | "lambda" | "class_definition"
+        ) {
+            return false;
+        }
+        if parent.kind() == "try_statement"
+            && parent.child_by_field_name("body") == Some(child)
+            && children(parent).any(|clause| {
+                clause.kind() == "except_clause"
+                    && clause.child_by_field_name("value").is_some_and(|value| {
+                        let value = if value.kind() == "as_pattern" {
+                            children(value).next().unwrap_or(value)
+                        } else {
+                            value
+                        };
+                        let accepted = |candidate| {
+                            file.bindings
+                                .resolve(candidate)
+                                .is_some_and(|target| matches_exception(&target.name))
+                        };
+                        if value.kind() == "tuple" {
+                            children(value)
+                                .filter(|item| !item.is_extra())
+                                .any(accepted)
+                        } else {
+                            accepted(value)
+                        }
+                    })
+            })
+        {
+            return true;
         }
         child = parent;
     }
