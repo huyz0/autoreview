@@ -3,6 +3,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.junit.Assert.assertEquals;
 
 public class FooTest {
+    private MockMvc mvc;
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsInvalidArgument() {
         parseInvalidArgument();

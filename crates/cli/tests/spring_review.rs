@@ -101,6 +101,121 @@ fn spring_configuration_tracks_a_removed_profile_override_and_keeps_changed_line
 }
 
 #[test]
+fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
+    const CONFIG: &str =
+        "spring:\n  enabled: true\n  profiles: [[prod]]\n  allowedActuatorEndpoints: [health]\n";
+    const WILDCARD: &str = "management.endpoints.web.exposure.include=*\n";
+    const EXCLUDED: &str = "management.endpoints.web.exposure.exclude=env\n";
+    const INHERITED_EXCLUSION: &str = concat!(
+        "management.endpoints.web.exposure.include=*\n",
+        "management.endpoints.web.exposure.exclude=env\n",
+    );
+    const LIST: &str = "management.endpoints.web.exposure.include:\n  - health\n";
+    const DOC: &str =
+        "management.endpoints.web.exposure.include: '*'\n---\nspring.config.activate.on-profile: ";
+    let cases = [
+        (
+            "list",
+            "application.yml",
+            LIST.to_owned(),
+            format!("{LIST}  - env\n"),
+            3,
+        ),
+        (
+            "empty",
+            "application-prod.yml",
+            "management.endpoints.web.exposure.exclude: [env]\n".to_owned(),
+            "management.endpoints.web.exposure.exclude: []\n".to_owned(),
+            1,
+        ),
+        (
+            "activation",
+            "application.yml",
+            format!("{DOC}prod\nmanagement.endpoints.web.exposure.exclude: env\n"),
+            format!("{DOC}staging\nmanagement.endpoints.web.exposure.exclude: env\n"),
+            3,
+        ),
+        (
+            "import",
+            "application-prod.yml",
+            "spring.config.import: restrictions.properties\n".to_owned(),
+            "spring.config.import: fallback.properties\n".to_owned(),
+            1,
+        ),
+    ];
+    let paths: Vec<_> = cases
+        .iter()
+        .map(|(module, file, ..)| format!("{module}/src/main/resources/{file}"))
+        .collect();
+    let mut before = vec![
+        (".autoreview/config.yaml", CONFIG),
+        (
+            "empty/src/main/resources/application.properties",
+            INHERITED_EXCLUSION,
+        ),
+        ("import/src/main/resources/application.properties", WILDCARD),
+        (
+            "import/src/main/resources/restrictions.properties",
+            EXCLUDED,
+        ),
+        (
+            "import/src/main/resources/fallback.properties",
+            "known.setting=true\n",
+        ),
+    ];
+    before.extend(
+        paths
+            .iter()
+            .zip(&cases)
+            .map(|(path, (_, _, base, _, _))| (path.as_str(), base.as_str())),
+    );
+    let after: Vec<_> = paths
+        .iter()
+        .zip(&cases)
+        .map(|(path, (_, _, _, head, _))| (path.as_str(), head.as_str()))
+        .collect();
+    let repo = init_repo_with_diff(&before, &after, "Broaden configured Actuator exposure");
+    let run = Command::cargo_bin("autoreview")
+        .unwrap()
+        .current_dir(repo.path())
+        .args([
+            "diff",
+            "--static-only",
+            "--changed-lines",
+            "--base",
+            "HEAD~1",
+            "--head",
+            "HEAD",
+        ])
+        .assert()
+        .success();
+    let path = report_path_from_stdout(&String::from_utf8_lossy(&run.get_output().stdout));
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let findings: Vec<_> = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["source"]["ruleId"] == "spring-actuator-exposure-policy")
+        .collect();
+
+    assert_eq!(findings.len(), cases.len(), "{findings:#?}");
+    for (path, (module, _, _, _, line)) in paths.iter().zip(&cases) {
+        let item = findings
+            .iter()
+            .find(|item| item["meta"]["module"] == *module)
+            .unwrap();
+        assert!(
+            std::iter::once(&item["location"])
+                .chain(item["relatedLocations"].as_array().into_iter().flatten())
+                .any(|location| location["path"] == *path
+                    && location["side"] == "new"
+                    && location["range"]["startLine"] == *line),
+            "{module}: {item:#?}"
+        );
+    }
+}
+
+#[test]
 fn spring_pattern_pack_stays_within_the_selected_module() {
     if !ast_grep_available() {
         return;
@@ -265,7 +380,9 @@ fn spring_java_exporter_resolves_implicit_path_variables_for_registered_custom_c
             "package example;\nimport org.springframework.web.bind.annotation.*;\n",
             "@CustomController\n@RequestMapping(\"/{other}\")\n",
             "class Routes {\n  @GetMapping(\"/health\")\n  void health(@PathVariable String id) {}\n",
-            "  @GetMapping(\"/optional\")\n  void optional(@PathVariable java.util.Optional<String> opt) {}\n}\n",
+            "  @GetMapping(\"/optional\")\n  void optional(@PathVariable java.util.Optional<String> opt) {}\n",
+            "  @GetMapping(\"/all\")\n  void all(@PathVariable java.util.Map<String, String> vars) {}\n",
+            "  @GetMapping(\"/named/{entry}\")\n  void named(@PathVariable(\"entry\") java.util.Map<String, String> vars) {}\n}\n",
         )),
         ("app/src/main/java/example/CustomController.java", "package example; public @interface CustomController {}"),
         ("app/src/main/java/org/springframework/web/bind/annotation/RequestMapping.java", concat!(
@@ -306,12 +423,13 @@ fn spring_java_exporter_resolves_implicit_path_variables_for_registered_custom_c
     };
     let marker = "--controller-annotation=example.CustomController";
     assert_eq!(
-        run(&[marker])["jvm"]["routes"]["routes"],
-        serde_json::json!([])
+        run(&[marker])["jvm"]["routes"]["routes"][0]["requiredVariables"],
+        serde_json::json!(["entry"])
     );
     let routed = run(&[marker, "--parameter-names"]);
     let routes = routed["jvm"]["routes"]["routes"].as_array().unwrap();
-    assert_eq!(routes.len(), 1);
+    assert_eq!(routes.len(), 2);
+    assert_eq!(routes[1]["requiredVariables"], serde_json::json!(["entry"]));
     assert_eq!(routes[0]["path"], "/{other}/health");
     assert_eq!(routes[0]["requiredVariables"], serde_json::json!(["id"]));
     assert!(routes[0]["site"]["related"]

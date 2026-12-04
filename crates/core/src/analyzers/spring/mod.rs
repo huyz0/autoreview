@@ -273,6 +273,29 @@ fn finding(
     }
 }
 
+fn add_related(item: &mut AgentFinding, origin: &Origin, side: Side) {
+    let matches = |location: &autoreview_schema::Location| {
+        location.path == origin.path
+            && location.range.start_line == origin.line
+            && location.side == side
+    };
+    if matches(&item.location) {
+        return;
+    }
+    let locations = item.related_locations.get_or_insert_with(Vec::new);
+    if !locations.iter().any(matches) {
+        locations.push(autoreview_schema::Location {
+            path: origin.path.clone(),
+            range: autoreview_schema::LocationRange {
+                start_line: origin.line,
+                ..Default::default()
+            },
+            snippet: String::new(),
+            side,
+        });
+    }
+}
+
 struct SnapshotFiles {
     git: Child,
     input: Option<ChildStdin>,

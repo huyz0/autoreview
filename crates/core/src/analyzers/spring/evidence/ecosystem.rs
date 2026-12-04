@@ -4,21 +4,21 @@ use anyhow::Result;
 use autoreview_schema::{Side, SpringReviewConfig, SpringRuleFamily};
 use serde::Deserialize;
 
-use super::{Site, Violation};
+use super::{comparable, Site, Violation};
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Ecosystem {
     build: Option<Build>,
-    reactive: Vec<ReactiveSite>,
-    clients: Vec<Client>,
-    queries: Vec<Query>,
+    reactive: Option<Vec<ReactiveSite>>,
+    clients: Option<Vec<Client>>,
+    queries: Option<Vec<Query>>,
     migrations: Option<Vec<Migration>>,
-    kafka: Vec<KafkaListener>,
-    batch: Vec<BatchStep>,
+    kafka: Option<Vec<KafkaListener>>,
+    batch: Option<Vec<BatchStep>>,
     openapi: Option<Vec<Operation>>,
-    graphql: Vec<GraphqlField>,
-    modulith: Vec<ModuleDependency>,
+    graphql: Option<Vec<GraphqlField>>,
+    modulith: Option<Vec<ModuleDependency>>,
 }
 
 #[derive(Deserialize)]
@@ -133,11 +133,23 @@ struct ModuleDependency {
 }
 
 impl Ecosystem {
-    pub(super) fn violations(&self, config: &SpringReviewConfig) -> Vec<Violation<'_>> {
+    pub(super) fn violations(
+        &self,
+        prior: &Self,
+        config: &SpringReviewConfig,
+        missing: &mut Vec<&'static str>,
+    ) -> Vec<Violation<'_>> {
         let mut result = Vec::new();
-        if let Some(build) = self.build.as_ref().filter(|build| {
-            config.enables(SpringRuleFamily::Dependencies) && !build.cloud_train.is_empty()
-        }) {
+        if let Some(build) = covered(
+            &self.build,
+            &prior.build,
+            SpringRuleFamily::Dependencies,
+            config,
+            "ecosystem.build",
+            missing,
+        )
+        .filter(|build| !build.cloud_train.is_empty())
+        {
             if !build.supported_boot_lines.is_empty()
                 && !build.supported_boot_lines.contains(&build.boot_line)
             {
@@ -145,7 +157,17 @@ impl Ecosystem {
                     "The resolved Spring Boot version is outside the supported Boot lines for this Spring Cloud train."));
             }
         }
-        for item in selected(&self.reactive, SpringRuleFamily::Reactive, config) {
+        for item in covered(
+            &self.reactive,
+            &prior.reactive,
+            SpringRuleFamily::Reactive,
+            config,
+            "ecosystem.reactive",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if item.blocking && item.scheduler == Scheduler::NonBlocking {
                 result.push(item.site.violation(
                     "spring-blocking-on-reactive-thread",
@@ -161,7 +183,17 @@ impl Ecosystem {
                 ));
             }
         }
-        for client in selected(&self.clients, SpringRuleFamily::Reactive, config) {
+        for client in covered(
+            &self.clients,
+            &prior.clients,
+            SpringRuleFamily::Reactive,
+            config,
+            "ecosystem.clients",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if config
                 .client_deadlines
                 .get(&client.policy_key)
@@ -177,7 +209,17 @@ impl Ecosystem {
                 ));
             }
         }
-        for query in selected(&self.queries, SpringRuleFamily::Persistence, config) {
+        for query in covered(
+            &self.queries,
+            &prior.queries,
+            SpringRuleFamily::Persistence,
+            config,
+            "ecosystem.queries",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if query
                 .named_parameters
                 .as_ref()
@@ -192,7 +234,17 @@ impl Ecosystem {
                     "The resolved paginated query fetches a collection. Check how this provider applies the page limit."));
             }
         }
-        for listener in selected(&self.kafka, SpringRuleFamily::Messaging, config) {
+        for listener in covered(
+            &self.kafka,
+            &prior.kafka,
+            SpringRuleFamily::Messaging,
+            config,
+            "ecosystem.kafka",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if listener.uses_explicit_ack && listener.ack_mode == AckMode::ContainerManaged {
                 result.push(listener.site.violation("spring-kafka-manual-ack-mode-mismatch", "correctness",
                     "This listener explicitly acknowledges records while its resolved container manages acknowledgments."));
@@ -207,19 +259,49 @@ impl Ecosystem {
                 ));
             }
         }
-        for step in selected(&self.batch, SpringRuleFamily::Messaging, config) {
+        for step in covered(
+            &self.batch,
+            &prior.batch,
+            SpringRuleFamily::Messaging,
+            config,
+            "ecosystem.batch",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if step.must_resume && !step.tracks_restart_state {
                 result.push(step.site.violation("spring-batch-restart-state-missing", "correctness",
                     "The step is required to resume, but the resolved job configuration saves no restart state."));
             }
         }
-        for field in selected(&self.graphql, SpringRuleFamily::Contracts, config) {
+        for field in covered(
+            &self.graphql,
+            &prior.graphql,
+            SpringRuleFamily::Contracts,
+            config,
+            "ecosystem.graphql",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if field.explicit_resolver_required && !field.resolver_bound {
                 result.push(field.site.violation("spring-graphql-unmapped-field", "correctness",
                     "This GraphQL field requires an explicit resolver and has none in the resolved schema mapping."));
             }
         }
-        for dependency in selected(&self.modulith, SpringRuleFamily::Architecture, config) {
+        for dependency in covered(
+            &self.modulith,
+            &prior.modulith,
+            SpringRuleFamily::Architecture,
+            config,
+            "ecosystem.modulith",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if dependency.crosses_module && !dependency.allowed {
                 result.push(dependency.site.violation("spring-modulith-internal-dependency", "design",
                     "This dependency crosses a module boundary outside its declared API or allowed dependencies."));
@@ -294,16 +376,18 @@ impl Ecosystem {
     }
 }
 
-fn selected<'a, T>(
-    items: &'a [T],
+fn covered<'a, T>(
+    current: &'a Option<T>,
+    prior: &Option<T>,
     family: SpringRuleFamily,
     config: &SpringReviewConfig,
-) -> &'a [T] {
-    if config.enables(family) {
-        items
-    } else {
-        &[]
+    label: &'static str,
+    missing: &mut Vec<&'static str>,
+) -> Option<&'a T> {
+    if !config.enables(family) {
+        return None;
     }
+    comparable(current, prior, label, missing)
 }
 
 fn index<'a, T>(

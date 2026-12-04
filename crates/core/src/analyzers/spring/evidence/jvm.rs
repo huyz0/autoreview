@@ -3,19 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::Result;
 use serde::Deserialize;
 
-use super::{Site, Span, Violation};
+use super::{comparable, Site, Span, Violation};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Jvm {
-    #[serde(default)]
-    methods: Vec<Method>,
-    #[serde(default)]
-    invocations: Vec<Invocation>,
-    #[serde(default)]
-    writes: Vec<Write>,
-    #[serde(default)]
-    injection_sites: Vec<Injection>,
+    methods: Option<Vec<Method>>,
+    invocations: Option<Vec<Invocation>>,
+    writes: Option<Vec<Write>>,
+    injection_sites: Option<Vec<Injection>>,
     pub routes: Option<Routes>,
 }
 
@@ -103,16 +99,27 @@ impl Jvm {
             .is_some_and(|routes| routes.chains_complete)
     }
 
-    pub(super) fn violations(&self) -> Result<Vec<Violation<'_>>> {
+    pub(super) fn violations(
+        &self,
+        prior: &Self,
+        missing: &mut Vec<&'static str>,
+    ) -> Result<Vec<Violation<'_>>> {
         let mut findings = Vec::new();
         let mut methods = BTreeMap::new();
-        for method in &self.methods {
+        let method_facts = comparable(&self.methods, &prior.methods, "jvm.methods", missing);
+        let invocation_facts = comparable(
+            &self.invocations,
+            &prior.invocations,
+            "jvm.invocations",
+            missing,
+        );
+        for method in method_facts.into_iter().flatten() {
             anyhow::ensure!(
                 methods.insert(&method.id, method).is_none(),
                 "duplicate typed Spring method ID"
             );
         }
-        for invocation in &self.invocations {
+        for invocation in invocation_facts.into_iter().flatten() {
             let (Some(from), Some(target)) = (
                 methods.get(&invocation.caller),
                 methods.get(&invocation.callee),
@@ -142,7 +149,10 @@ impl Jvm {
                 findings.push(issue);
             }
         }
-        for write in &self.writes {
+        for write in comparable(&self.writes, &prior.writes, "jvm.writes", missing)
+            .into_iter()
+            .flatten()
+        {
             let tx = &write.effective_transaction;
             if tx.read_only {
                 let mut issue = write.site.violation(
@@ -164,7 +174,15 @@ impl Jvm {
                 findings.push(issue);
             }
         }
-        for injection in &self.injection_sites {
+        for injection in comparable(
+            &self.injection_sites,
+            &prior.injection_sites,
+            "jvm.injectionSites",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
             if !injection.candidates_complete || injection.multiple {
                 continue;
             }
@@ -176,7 +194,7 @@ impl Jvm {
                     "The resolved application context has multiple candidates without a unique selection."));
             }
         }
-        if let Some(routes) = &self.routes {
+        if let Some(routes) = comparable(&self.routes, &prior.routes, "jvm.routes", missing) {
             findings.extend(routes.violations());
         }
         Ok(findings)

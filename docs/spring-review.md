@@ -66,7 +66,7 @@ Use repeated `--before` and `--after` arguments for multiple module/profile pair
 
 ### Evidence contract
 
-`version` is `1`. Each item in `before` and `after` is a unique `module` and `profile` pair with optional `jvm` and `ecosystem` objects. A `site` has a stable `id`, `at: {path, line}`, and optional `related: [{path, line}]`. Use repository-relative paths with forward slashes and one-based lines. Include a related source location when a property, registration, or dependency change can affect a declaration in another file. Keep both snapshots comparable and omit sections whose inputs you cannot establish. A supplied empty collection means the producer checked that collection and found no entries.
+`version` is `1`. Each item in `before` and `after` is a unique `module` and `profile` pair with optional `jvm` and `ecosystem` objects. A `site` has a stable `id`, `at: {path, line}`, and optional `related: [{path, line}]`. Use repository-relative paths with forward slashes and one-based lines. Include a related source location when a property, registration, or dependency change can affect a declaration in another file. Keep both snapshots comparable and omit sections whose inputs you cannot establish. A supplied empty collection means the producer checked that collection and found no entries. The reviewer compares a collection only when both revisions supply it.
 
 | Input | Required coverage |
 | --- | --- |

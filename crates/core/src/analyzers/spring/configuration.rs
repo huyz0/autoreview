@@ -7,7 +7,7 @@ use autoreview_schema::{AgentFinding, Side, SpringReviewConfig};
 use sha2::{Digest, Sha256};
 
 use super::source::{self, Document, Origin, Property};
-use super::{finding, SnapshotFiles};
+use super::{add_related, finding, SnapshotFiles};
 
 const INCLUDE: &str = "management.endpoints.web.exposure.include";
 const EXCLUDE: &str = "management.endpoints.web.exposure.exclude";
@@ -63,6 +63,7 @@ struct Effective {
     properties: BTreeMap<String, Property>,
     duplicates: BTreeMap<String, Vec<Origin>>,
     visited: BTreeSet<String>,
+    controls: BTreeMap<(String, usize, String), Property>,
     incomplete: BTreeSet<String>,
 }
 
@@ -166,11 +167,15 @@ impl<'a> ConfigSnapshot<'a> {
                 return;
             }
         };
-        for doc in documents.iter() {
+        for (index, doc) in documents.iter().enumerate() {
             let active = doc
                 .properties
                 .get(ACTIVATE)
                 .map_or(Some(true), |activation| {
+                    output.controls.insert(
+                        (path.to_owned(), index, ACTIVATE.to_owned()),
+                        activation.clone(),
+                    );
                     profile_active(&activation.value, profiles)
                 });
             match active {
@@ -219,6 +224,15 @@ impl<'a> ConfigSnapshot<'a> {
                 }
             }
             for (key, item) in &doc.properties {
+                if key == IMPORT
+                    || key
+                        .strip_prefix(IMPORT)
+                        .is_some_and(|suffix| suffix.starts_with('['))
+                {
+                    output
+                        .controls
+                        .insert((path.to_owned(), index, key.clone()), item.clone());
+                }
                 output.properties.insert(key.clone(), item.clone());
             }
             for import in list(&doc.properties, IMPORT).into_iter().flatten() {
@@ -304,6 +318,18 @@ fn resolve_import(root: &str, referring: &str, value: &str) -> Option<String> {
 }
 
 fn list<'a>(properties: &'a BTreeMap<String, Property>, key: &str) -> Option<Vec<&'a str>> {
+    Some(
+        list_entries(properties, key)?
+            .into_iter()
+            .map(|(value, _)| value)
+            .collect(),
+    )
+}
+
+fn list_entries<'a>(
+    properties: &'a BTreeMap<String, Property>,
+    key: &str,
+) -> Option<Vec<(&'a str, &'a Origin)>> {
     if let Some(property) = properties.get(key) {
         return Some(
             property
@@ -311,6 +337,7 @@ fn list<'a>(properties: &'a BTreeMap<String, Property>, key: &str) -> Option<Vec
                 .split(',')
                 .map(str::trim)
                 .filter(|word| !word.is_empty())
+                .map(|word| (word, &property.origin))
                 .collect(),
         );
     }
@@ -320,7 +347,7 @@ fn list<'a>(properties: &'a BTreeMap<String, Property>, key: &str) -> Option<Vec
         let Some(property) = properties.get(&name) else {
             break;
         };
-        result.push(property.value.trim());
+        result.push((property.value.trim(), &property.origin));
     }
     (!result.is_empty()).then_some(result)
 }
@@ -444,33 +471,7 @@ impl Case<'_> {
 
     fn policy_findings(&self) -> Vec<AgentFinding> {
         let mut findings = Vec::new();
-        if let Some(allowed) = &self.config.allowed_actuator_endpoints {
-            if let (Some(before), Some(after)) = (
-                self.disallowed(self.before, allowed),
-                self.disallowed(self.after, allowed),
-            ) {
-                let removed_exclusion = after.contains("*")
-                    && before.contains("*")
-                    && list(&self.before.properties, EXCLUDE)
-                        .into_iter()
-                        .flatten()
-                        .any(|previous| {
-                            !allowed.iter().any(|endpoint| endpoint == previous)
-                                && !list(&self.after.properties, EXCLUDE)
-                                    .unwrap_or_default()
-                                    .contains(&previous)
-                        });
-                if removed_exclusion || after.difference(&before).next().is_some() {
-                    let origin = list_origin(&self.after.properties, INCLUDE);
-                    let cause = self.cause(EXCLUDE).or_else(|| self.cause(INCLUDE));
-                    if let (Some(origin), Some(cause)) = (origin, cause) {
-                        findings.push(finding("spring-actuator-exposure-policy", "security",
-                            "This change broadens the configured Actuator web exposure beyond the endpoint allowlist.",
-                            (origin, Side::New), Some(cause), (self.module, self.scope)));
-                    }
-                }
-            }
-        }
+        findings.extend(self.actuator_exposure());
         for (key, limit) in &self.config.client_deadlines {
             let Some(item) = self.after.properties.get(key) else {
                 continue;
@@ -528,6 +529,86 @@ impl Case<'_> {
             }
         }
         findings
+    }
+
+    fn actuator_exposure(&self) -> Option<AgentFinding> {
+        let allowed = self.config.allowed_actuator_endpoints.as_ref()?;
+        let before = self.disallowed(self.before, allowed)?;
+        let after = self.disallowed(self.after, allowed)?;
+        let include = list_entries(&self.after.properties, INCLUDE)?;
+        let dropped_exclusion = after.contains("*") && before.contains("*") && {
+            let before = list(&self.before.properties, EXCLUDE).unwrap_or_default();
+            let after = list(&self.after.properties, EXCLUDE).unwrap_or_default();
+            before.iter().any(|endpoint| {
+                !after.contains(endpoint) && !allowed.iter().any(|allowed| allowed == endpoint)
+            })
+        };
+        let primary = include.into_iter().find_map(|(endpoint, origin)| {
+            ((after.contains(endpoint) && !before.contains(endpoint))
+                || (endpoint == "*" && dropped_exclusion))
+                .then_some(origin)
+        })?;
+
+        let mut causes = self.changed_list_entries(INCLUDE);
+        causes.extend(self.changed_list_entries(EXCLUDE));
+        causes.extend(self.control_causes());
+        if causes.is_empty() {
+            return None;
+        }
+
+        let mut item = finding(
+            "spring-actuator-exposure-policy",
+            "security",
+            "This change broadens the configured Actuator web exposure beyond the endpoint allowlist.",
+            (primary, Side::New),
+            None,
+            (self.module, self.scope),
+        );
+        for (origin, side) in causes {
+            add_related(&mut item, origin, side);
+        }
+        Some(item)
+    }
+
+    fn changed_list_entries(&self, key: &str) -> Vec<(&Origin, Side)> {
+        let before = list_entries(&self.before.properties, key).unwrap_or_default();
+        let after = list_entries(&self.after.properties, key).unwrap_or_default();
+        let mut changes = Vec::new();
+        for (entries, other, state, side) in [
+            (&after, &before, self.after, Side::New),
+            (&before, &after, self.before, Side::Old),
+        ] {
+            changes.extend(entries.iter().filter_map(|(value, origin)| {
+                (!other.iter().any(|(value_other, _)| value == value_other)
+                    && self.changed.contains(origin.path.as_str()))
+                .then_some((*origin, side))
+            }));
+            if entries.is_empty() && !other.is_empty() {
+                if let Some(origin) = list_origin(&state.properties, key)
+                    .filter(|origin| self.changed.contains(origin.path.as_str()))
+                {
+                    changes.push((origin, side));
+                }
+            }
+        }
+        changes
+    }
+
+    fn control_causes(&self) -> impl Iterator<Item = (&Origin, Side)> {
+        [
+            (&self.after.controls, &self.before.controls, Side::New),
+            (&self.before.controls, &self.after.controls, Side::Old),
+        ]
+        .into_iter()
+        .flat_map(move |(current, other, side)| {
+            current.iter().filter_map(move |(id, property)| {
+                (self.changed.contains(property.origin.path.as_str())
+                    && other
+                        .get(id)
+                        .is_none_or(|previous| previous.value != property.value))
+                .then_some((&property.origin, side))
+            })
+        })
     }
 
     fn disallowed<'a>(

@@ -12,7 +12,7 @@ use autoreview_schema::{AgentFinding, Side, SpringReviewConfig, SpringRuleFamily
 use serde::Deserialize;
 
 use super::source::Origin;
-use super::{finding, in_module};
+use super::{add_related, finding, in_module};
 
 const MAX_ARTIFACT: u64 = 8 * 1024 * 1024;
 
@@ -183,6 +183,22 @@ pub(super) fn eligible_path(path: &str) -> bool {
     .any(|extension| path.ends_with(extension))
 }
 
+// An omitted collection was not examined. An explicit empty collection
+// is a valid baseline and can be compared to a newly populated collection.
+fn comparable<'a, T>(
+    current: &'a Option<T>,
+    baseline: &Option<T>,
+    label: &'static str,
+    missing: &mut Vec<&'static str>,
+) -> Option<&'a T> {
+    let current = current.as_ref()?;
+    if baseline.is_none() {
+        missing.push(label);
+        return None;
+    }
+    Some(current)
+}
+
 fn evaluate(
     evidence: &Bundle,
     changed: &BTreeSet<&str>,
@@ -197,6 +213,7 @@ fn evaluate(
             continue;
         }
         let previous = before.get(&(module, profile)).copied();
+        let mut missing = Vec::new();
         let mut prior_violations = BTreeSet::new();
         let mut next_violations = Vec::new();
         if let Some(jvm) = scope
@@ -205,17 +222,24 @@ fn evaluate(
             .filter(|_| config.enables(SpringRuleFamily::Jvm))
         {
             if let Some(prior) = previous.and_then(|scope| scope.jvm.as_ref()) {
-                prior_violations.extend(prior.violations()?.iter().map(Violation::key));
+                prior_violations.extend(
+                    prior
+                        .violations(jvm, &mut Vec::new())?
+                        .iter()
+                        .map(Violation::key),
+                );
                 let comparable_chains = prior.has_complete_chains() && jvm.has_complete_chains();
-                next_violations.extend(jvm.violations()?.into_iter().filter(|item| {
-                    comparable_chains
-                        || !matches!(
-                            item.rule,
-                            "spring-route-security-chain-gap"
-                                | "spring-route-auth-policy-regression"
-                                | "spring-session-route-with-csrf-disabled"
-                        )
-                }));
+                next_violations.extend(jvm.violations(prior, &mut missing)?.into_iter().filter(
+                    |item| {
+                        comparable_chains
+                            || !matches!(
+                                item.rule,
+                                "spring-route-security-chain-gap"
+                                    | "spring-route-auth-policy-regression"
+                                    | "spring-session-route-with-csrf-disabled"
+                            )
+                    },
+                ));
                 if jvm.routes.is_some() && !comparable_chains {
                     warnings.push(format!("module {module}, profile {profile}: security chain inventory is incomplete"));
                 }
@@ -227,14 +251,25 @@ fn evaluate(
         }
         if let Some(ecosystem) = &scope.ecosystem {
             if let Some(prior) = previous.and_then(|scope| scope.ecosystem.as_ref()) {
-                prior_violations.extend(prior.violations(config).iter().map(Violation::key));
-                next_violations.extend(ecosystem.violations(config));
+                prior_violations.extend(
+                    prior
+                        .violations(ecosystem, config, &mut Vec::new())
+                        .iter()
+                        .map(Violation::key),
+                );
+                next_violations.extend(ecosystem.violations(prior, config, &mut missing));
                 next_violations.extend(ecosystem.regressions(prior, config)?);
             } else {
                 warnings.push(format!(
                     "module {module}, profile {profile}: no baseline ecosystem facts"
                 ));
             }
+        }
+        if !missing.is_empty() {
+            warnings.push(format!(
+                "module {module}, profile {profile}: no baseline facts for {}",
+                missing.join(", "),
+            ));
         }
         let mut emitted = BTreeSet::new();
         for violation in next_violations {
@@ -247,28 +282,37 @@ fn evaluate(
             if violation.site.id.is_empty() || !module_path(&origin.path, module) {
                 continue;
             }
-            let cause = if changed.contains(origin.path.as_str()) {
-                Some((origin.clone(), violation.side))
-            } else {
-                violation
-                    .related
-                    .into_iter()
-                    .chain(&violation.site.related)
-                    .filter_map(Span::origin)
-                    .find(|location| changed.contains(location.path.as_str()))
-                    .map(|location| (location, Side::New))
-            };
-            let Some((cause, side)) = cause else { continue };
+            let related: Vec<_> = violation
+                .related
+                .into_iter()
+                .filter_map(Span::origin)
+                .map(|location| (location, Side::New))
+                .chain(
+                    violation
+                        .site
+                        .related
+                        .iter()
+                        .filter_map(Span::origin)
+                        .map(|location| (location, violation.side)),
+                )
+                .collect();
+            if !changed.contains(origin.path.as_str())
+                && !related
+                    .iter()
+                    .any(|(location, _)| changed.contains(location.path.as_str()))
+            {
+                continue;
+            }
             let mut item = finding(
                 violation.rule,
                 violation.category,
                 violation.message,
                 (&origin, violation.side),
-                Some((&cause, side)),
+                None,
                 (module, profile),
             );
-            if let Some(related) = violation.related.and_then(Span::origin) {
-                add_related(&mut item, related);
+            for (location, side) in related {
+                add_related(&mut item, &location, side);
             }
             add_provenance(&mut item, evidence, module, profile);
             findings.push(item);
@@ -341,27 +385,6 @@ fn relative(path: &str) -> bool {
         && Path::new(path)
             .components()
             .all(|part| matches!(part, Component::Normal(_)))
-}
-
-fn add_related(item: &mut AgentFinding, origin: Origin) {
-    if item.location.path == origin.path && item.location.range.start_line == origin.line {
-        return;
-    }
-    let locations = item.related_locations.get_or_insert_with(Vec::new);
-    if locations
-        .iter()
-        .all(|location| location.path != origin.path || location.range.start_line != origin.line)
-    {
-        locations.push(autoreview_schema::Location {
-            path: origin.path,
-            range: autoreview_schema::LocationRange {
-                start_line: origin.line,
-                ..Default::default()
-            },
-            snippet: String::new(),
-            side: Side::New,
-        });
-    }
 }
 
 fn add_provenance(item: &mut AgentFinding, evidence: &Bundle, module: &str, profile: &str) {

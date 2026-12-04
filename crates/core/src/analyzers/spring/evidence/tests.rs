@@ -98,9 +98,70 @@ fn resolves_first_chain_and_self_calls_with_related_evidence() {
 }
 
 #[test]
+fn preserves_each_related_span_when_the_declaration_file_also_changed() {
+    let route = |variable| {
+        json!({
+            "module": "app", "profile": "prod", "jvm": {"routes": {"chainsComplete": false, "chains": [], "routes": [{
+                "site": {"id": "orders", "at": {"path": "app/Routes.java", "line": 20},
+                    "related": [
+                        {"path": "app/Routes.java", "line": 10},
+                        {"path": "app/Mapping.java", "line": 2}
+                    ]},
+                "path": "/orders/{id}", "method": "GET", "requiredVariables": [variable]
+            }]}}
+        })
+    };
+    let changes = BTreeSet::from(["app/Routes.java", "app/Mapping.java"]);
+    let (findings, _) = evaluate(
+        &bundle(route("id"), route("other")),
+        &changes,
+        &SpringReviewConfig::default(),
+    )
+    .unwrap();
+    assert_eq!(findings.len(), 1);
+    let related = findings[0].related_locations.as_ref().unwrap();
+    assert_eq!(related.len(), 2);
+    assert_eq!(related[0].range.start_line, 10);
+    assert_eq!(related[1].path, "app/Mapping.java");
+}
+
+#[test]
+fn distinguishes_missing_baseline_facts_from_examined_empty_collections() {
+    let head = json!({"module": "app", "profile": "prod",
+        "jvm": {"injectionSites": [{"site": site("dependency", "app/Service.java"),
+            "optional": false, "multiple": false, "candidatesComplete": true, "candidates": []}]},
+        "ecosystem": {"queries": [{"site": site("query", "app/Service.java"),
+            "namedParameters": ["id"], "boundParameters": ["other"],
+            "paginated": false, "fetchesCollection": false}]}
+    });
+    let changes = BTreeSet::from(["app/Service.java"]);
+    let missing = json!({"module": "app", "profile": "prod", "jvm": {}, "ecosystem": {}});
+    let (findings, warnings) = evaluate(
+        &bundle(missing, head.clone()),
+        &changes,
+        &SpringReviewConfig::default(),
+    )
+    .unwrap();
+    assert!(findings.is_empty());
+    assert!(warnings[0].contains("jvm.injectionSites, ecosystem.queries"));
+
+    let empty = json!({"module": "app", "profile": "prod",
+        "jvm": {"injectionSites": []}, "ecosystem": {"queries": []}});
+    let (findings, warnings) = evaluate(
+        &bundle(empty, head),
+        &changes,
+        &SpringReviewConfig::default(),
+    )
+    .unwrap();
+    assert_eq!(findings.len(), 2);
+    assert!(warnings.is_empty());
+}
+
+#[test]
 fn compares_ecosystem_facts_and_preserves_removal_locations() {
     let before = json!({"module": "app", "profile": "prod", "ecosystem": {
         "openapi": [{"site": site("GET /orders", "app/api.yml"), "requiredRequests": [], "knownResponses": ["200"]}],
+        "reactive": [], "kafka": [],
         "migrations": [{"site": site("v001", "app/V001.sql"), "released": true, "checksum": "one"}],
         "reactive": [{"site": site("blocking", "app/Orders.kt"), "blocking": true, "scheduler": "blocking-allowed"}],
         "kafka": [{"site": site("listener", "app/Orders.kt"), "ackMode": "manual", "usesExplicitAck": true,

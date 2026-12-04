@@ -33,7 +33,9 @@ import javax.tools.JavaFileObject;
 import javax.tools.ToolProvider;
 
 /** Exports Java facts without running annotation processors or loading application classes. */
-public class ExportSpringJvmFacts {
+public final class ExportSpringJvmFacts {
+    private ExportSpringJvmFacts() {}
+
     private static final Set<String> COMPONENTS = Set.of(
         "org.springframework.stereotype.Component",
         "org.springframework.stereotype.Service",
@@ -81,7 +83,7 @@ public class ExportSpringJvmFacts {
         boolean parameterNames = false;
         for (int index = 6; index < args.length; index++) {
             String option = args[index];
-            if (option.equals("--parameter-names")) {
+            if ("--parameter-names".equals(option)) {
                 parameterNames = true;
             } else if (option.startsWith("--controller-annotation=")) {
                 String name = option.substring("--controller-annotation=".length());
@@ -184,7 +186,9 @@ public class ExportSpringJvmFacts {
                         if (name.isEmpty()) {
                             name = (String) annotationValue(annotation, "value");
                         }
-                        if (name.isEmpty() && parameterNames) {
+                        if (name.isEmpty() && parameterNames
+                            && !types.isAssignable(types.erasure(parameter.asType()),
+                                types.erasure(elements.getTypeElement("java.util.Map").asType()))) {
                             name = parameter.getSimpleName().toString();
                         }
                         if (!name.isEmpty()) {

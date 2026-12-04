@@ -114,12 +114,12 @@ fn flatten(
             input.next();
         }
         Event::SequenceStart(_, _) => {
+            anyhow::ensure!(
+                !prefix.is_empty(),
+                "expected a YAML mapping at the document root"
+            );
             let mut index = 0;
             while !matches!(input.peek(), Some((Event::SequenceEnd, _))) {
-                anyhow::ensure!(
-                    !prefix.is_empty(),
-                    "expected a YAML mapping at the document root"
-                );
                 flatten(
                     input,
                     path,
@@ -129,6 +129,18 @@ fn flatten(
                     depth + 1,
                 )?;
                 index += 1;
+            }
+            if index == 0 {
+                document.properties.insert(
+                    prefix.to_owned(),
+                    Property {
+                        value: String::new(),
+                        origin: Origin {
+                            path: path.to_owned(),
+                            line: marker.line() as u32,
+                        },
+                    },
+                );
             }
             input.next();
         }
