@@ -367,6 +367,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::servlet_descriptor::UNCOVERED_METHODS,
     ]
     .into_iter()
+    .chain(super::go_project::RULES.iter().copied())
     .chain(super::kubernetes::RULES.iter().copied())
     .chain(super::ocaml::RULES)
     .chain(super::bash::RULES)

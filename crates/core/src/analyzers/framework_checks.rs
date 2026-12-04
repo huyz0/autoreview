@@ -85,6 +85,11 @@ pub use python::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
 pub use react_localization::run_react_localization;
 pub use route_policy::run_express_route_policy;
 
+pub(super) fn go_transaction_write_finding(rule_id: &str, anchor: &Location) -> Option<AgentFinding> {
+    (rule_id == go_cancel::TRANSACTION_RULE.id)
+        .then(|| go_cancel::TRANSACTION_RULE.finding(anchor.clone(), Vec::new()))
+}
+
 use std::path::Path;
 
 use autoreview_langsupport::Language;
