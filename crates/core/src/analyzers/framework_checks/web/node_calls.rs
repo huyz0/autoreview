@@ -568,6 +568,11 @@ pub(in crate::analyzers::framework_checks) fn string_literal<'s>(
     (content.kind() == "string_fragment").then(|| text(content, source))
 }
 
+pub(in crate::analyzers::framework_checks) fn blank_string_literal(node: Node<'_>, source: &str) -> bool {
+    (node.kind() == "string" && matches!(text(node, source), "\"\"" | "''"))
+        || string_literal(node, source).is_some_and(|value| value.trim().is_empty())
+}
+
 pub(in crate::analyzers::framework_checks) fn inside_named_expression(
     node: Node<'_>,
     expected: &str,

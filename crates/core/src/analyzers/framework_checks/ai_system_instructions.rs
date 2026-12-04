@@ -5,8 +5,10 @@ use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Severity};
 use tree_sitter::Node;
 
 use super::ai_output_budget::{node_client_initializer, node_receiver_origin, ANTHROPIC};
-use super::web::node_calls::{literal_property, string_literal, BindingWrites, NodeCalls};
-use super::{children, descendants, location, run_sources, Rule};
+use super::web::node_calls::{
+    blank_string_literal, literal_property, string_literal, BindingWrites, NodeCalls,
+};
+use super::{descendants, location, run_sources, Rule};
 use crate::analyzers::artifact_policy::compile_policy_paths;
 
 pub(super) const ANTHROPIC_INSTRUCTION: Rule = Rule {
@@ -213,12 +215,15 @@ fn empty_instruction<'tree>(
     let Some(value) = super::web::node_calls::unparenthesized(value) else {
         return false;
     };
+    let mut cursor = value.walk();
     value.kind() == "null"
-        || (value.kind() == "array" && children(value).all(|item| item.is_extra()))
+        || (value.kind() == "array"
+            && value
+                .children(&mut cursor)
+                .all(|item| item.is_extra() || matches!(item.kind(), "[" | "]")))
         || calls
             .string_value(value, writes)
-            .and_then(|node| string_literal(node, source))
-            .is_some_and(|value| value.trim().is_empty())
+            .is_some_and(|node| blank_string_literal(node, source))
 }
 
 pub(super) fn finding(
