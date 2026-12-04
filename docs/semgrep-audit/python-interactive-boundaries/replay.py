@@ -281,16 +281,57 @@ def candidate_pdb_findings(baseline):
     ])
 
 
+BRANCH_PATH = "controls/literal_branches.py"
+BRANCHES = """import pdb
+from .settings import should_pause
+
+if not None:
+    pass
+elif should_pause:
+    pdb.set_trace()
+else:
+    exit(1)
+
+if should_pause:
+    pass
+elif not False:
+    pdb.set_trace()
+else:
+    pdb.set_trace()
+
+while False:
+    exit(1)
+"""
+
+
+def candidate_reachability_findings(hits):
+    unreachable = {("controls/debugging.py", 45), ("controls/guarded_probe.py", 8),
+                   ("controls/guarded_probe.py", 9)}
+    hits = [hit for hit in hits if (hit[1], hit[2]) not in unreachable]
+    return sorted(hits + [
+        [EXIT, "pins/use-sys-exit/exit.py", 9, []],
+        [EXIT, "pins/use-sys-exit/exit.py", 14, []],
+        [EXIT, "controls/unreachable_module_import.py", 7, []],
+        [EXIT, "controls/unreachable_module_import.py", 10, []],
+        [DEBUGGER, BRANCH_PATH, 14, [[BRANCH_PATH, 1]]],
+    ])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
     parser.add_argument("--candidate-pdb-instance", action="store_true")
+    parser.add_argument("--candidate-reachability", action="store_true")
+    parser.add_argument("--candidate-commit")
     args = parser.parse_args()
+    candidate = args.candidate_pdb_instance or args.candidate_reachability
+    if args.candidate_commit and not candidate:
+        parser.error("--candidate-commit requires a candidate replay mode")
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    if not args.candidate_pdb_instance:
+    if not candidate:
         assert checksum == ARCHIVE_SHA256, checksum
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
@@ -306,24 +347,33 @@ def main():
         if args.candidate_pdb_instance:
             put(repo, PDB_EDGES_PATH, PDB_EDGES.encode())
             hashes[PDB_EDGES_PATH] = sha256(PDB_EDGES.encode()).hexdigest()
+        if args.candidate_reachability:
+            put(repo, BRANCH_PATH, BRANCHES.encode())
+            hashes[BRANCH_PATH] = sha256(BRANCHES.encode()).hexdigest()
         head = commit(repo, env, "Stage pinned and authored controls")
         hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head)
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
                "pins": pins, "source_sha256": hashes, "exact_findings": hits,
                "analysis_coverage": coverage}
     expected_path = args.expected
-    if args.candidate_pdb_instance and expected_path is None:
+    if candidate and expected_path is None:
         expected_path = Path(__file__).with_name("baseline.json")
     if expected_path:
         expected = json.loads(expected_path.read_bytes())
-        if args.candidate_pdb_instance:
+        if candidate:
             expected["archive_sha256"] = checksum
+        if args.candidate_pdb_instance:
             expected["source_sha256"][PDB_EDGES_PATH] = sha256(PDB_EDGES.encode()).hexdigest()
             expected["exact_findings"] = candidate_pdb_findings(expected["exact_findings"])
+        if args.candidate_reachability:
+            expected["source_sha256"][BRANCH_PATH] = sha256(BRANCHES.encode()).hexdigest()
+            expected["exact_findings"] = candidate_reachability_findings(expected["exact_findings"])
         assert receipt == expected, {"expected": expected, "actual": receipt}
-    if args.candidate_pdb_instance:
+    if candidate:
         receipt["candidate_sha256"] = receipt.pop("archive_sha256")
         receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
+        if args.candidate_commit:
+            receipt["candidate_commit"] = args.candidate_commit
     print(json.dumps(receipt, indent=2))
 
 
