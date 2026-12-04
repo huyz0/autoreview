@@ -5446,6 +5446,133 @@ def shadow(client):
 }
 
 #[test]
+fn python_provider_refusal_rules_require_bound_unchecked_json_consumption() {
+    let positive = r#"from anthropic import Anthropic
+from openai import OpenAI as ChatClient
+from json import loads as parse_json
+import json
+
+def anthropic_data():
+    client = Anthropic()
+    response = client.messages.create(model=model, messages=[], max_tokens=64)
+    payload = response.content[0].text
+    return parse_json(payload)
+
+def openai_data():
+    client = ChatClient()
+    response = client.chat.completions.create(model=model, messages=[])
+    return json.loads(response.choices[0].message.content)
+"#;
+    let clean = r#"from anthropic import Anthropic
+from openai import OpenAI
+import json
+
+def guarded_anthropic():
+    client = Anthropic()
+    response = client.messages.create(model=model, messages=[], max_tokens=64)
+    if response.stop_reason != "end_turn":
+        return None
+    return json.loads(response.content[0].text)
+
+def guarded_openai():
+    client = OpenAI()
+    response = client.chat.completions.create(model=model, messages=[])
+    if response.choices[0].message.refusal is None:
+        return json.loads(response.choices[0].message.content)
+
+def display_only():
+    client = OpenAI()
+    response = client.chat.completions.create(model=model, messages=[])
+    return response.choices[0].message.content
+
+def delegated():
+    client = OpenAI()
+    response = client.chat.completions.create(model=model, messages=[])
+    validate_response(response)
+    return json.loads(response.choices[0].message.content)
+
+def guarded_parse_error():
+    client = OpenAI()
+    response = client.chat.completions.create(model=model, messages=[])
+    try:
+        return json.loads(response.choices[0].message.content)
+    except (TypeError, json.JSONDecodeError):
+        return None
+
+def shadowed(client, json):
+    response = client.messages.create(model=model, messages=[], max_tokens=64)
+    return json.loads(response.content[0].text)
+
+def streamed():
+    client = OpenAI()
+    response = client.chat.completions.create(model=model, messages=[], stream=True)
+    return json.loads(response.choices[0].message.content)
+"#;
+    let findings = scan(
+        &[("positive.py", positive), ("clean.py", clean)],
+        &["positive.py", "clean.py"],
+    );
+    let mut matched: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let rule = finding.source.rule_id.as_deref()?;
+            rule.ends_with("-parse-without-refusal-check").then_some((
+                rule,
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+            ))
+        })
+        .collect();
+    matched.sort_unstable();
+    assert_eq!(
+        matched,
+        [
+            (
+                "python-anthropic-parse-without-refusal-check",
+                "positive.py",
+                10
+            ),
+            (
+                "python-openai-parse-without-refusal-check",
+                "positive.py",
+                15
+            ),
+        ]
+    );
+}
+
+#[test]
+fn node_provider_refusal_rules_require_bound_unchecked_json_consumption() {
+    let source = include_str!("../../../docs/semgrep-audit/ai-refusal/javascript.js");
+    let findings = scan(&[("application.js", source)], &["application.js"]);
+    let mut matched: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let rule = finding.source.rule_id.as_deref()?;
+            rule.ends_with("-parse-without-refusal-check")
+                .then_some((rule, finding.location.range.start_line))
+        })
+        .collect();
+    matched.sort_unstable();
+    assert_eq!(
+        matched,
+        [
+            ("node-anthropic-parse-without-refusal-check", 8),
+            ("node-openai-parse-without-refusal-check", 14),
+        ],
+    );
+    let custom_json = format!("JSON.parse = parseOtherFormat;\n{source}");
+    let findings = scan(&[("application.js", &custom_json)], &["application.js"]);
+    assert!(findings.iter().all(|finding| {
+        !finding
+            .source
+            .rule_id
+            .as_deref()
+            .is_some_and(|id| id.ends_with("-parse-without-refusal-check"))
+    }));
+}
+
+#[test]
 fn django_json_and_queryset_checks_require_bound_framework_receivers() {
     let workspace = tempfile::tempdir().unwrap();
     let source = r#"from django.http import HttpResponse, JsonResponse

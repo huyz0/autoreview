@@ -1,0 +1,88 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "7c60db5da5f3d75424362d2c7abbe033c6d5f5a004aa41d1cd3442f37ff6f913",
+  "base": "71ea68dce467c389e9997dfb6caa0fd23ddc9be5",
+  "head": "aeb36c1cf304cec9b6cdbd707cb115ad0edf9857",
+  "pins": {
+    "anthropic-missing-refusal-check-python": {
+      "definition_sha256": "6ac5e032188e6c6d05925b87ab508a55356fd3544f3b2f9e03bf7c21bef9fae1",
+      "source_sha256": "1a1b6fdbd4842c63c3b332790e1adf752fdf53a81f0958b37cdc93f72a141da8",
+      "annotation_targets": {
+        "ruleid": [
+          11
+        ],
+        "ok": [
+          20,
+          31
+        ]
+      }
+    },
+    "openai-missing-refusal-check-python": {
+      "definition_sha256": "d64e1eec58d2209a7a6a7c6f97a701bccf971c29759d7b9311c9bdf0a15b4084",
+      "source_sha256": "d770f5fe11f472a82e7ecdc2c6c32a580b3187297f09353dc0adc9e9cb63dcba",
+      "annotation_targets": {
+        "ruleid": [
+          11
+        ],
+        "ok": [
+          14,
+          20
+        ]
+      }
+    },
+    "anthropic-missing-refusal-check-javascript": {
+      "definition_sha256": "8d5f66d1cb3857cb5341ca6335ea583336d826787e9d31aa2585e48a59564665",
+      "source_sha256": "cb5970cbde43293814222c8e2db3e8cd2cf703a82d57cc4e5e2077736582c019",
+      "annotation_targets": {
+        "ruleid": [
+          12
+        ],
+        "ok": [
+          21
+        ]
+      }
+    },
+    "openai-missing-refusal-check-javascript": {
+      "definition_sha256": "c3d663e4d3ed6f874786d85aa284d9c3fb56a84d6f437f759f57fd7f4a02e997",
+      "source_sha256": "ed6fb60f1b2f5be943d70e5e2a9b59862fcaab4d15d12c31e3c40f48b505b2a9",
+      "annotation_targets": {
+        "ruleid": [
+          12
+        ],
+        "ok": [
+          15
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/python.py": "1d21fb614482c06f1d9c9ae65cbd545b8e2be1f3b813789a80ea0901d1f013fa",
+    "controls/javascript.js": "976084bdd8e3bfc7e6cb326ebf68a341606876921fb5417fe096718f27f35bd5"
+  },
+  "findings": [
+    {
+      "rule": "node-anthropic-parse-without-refusal-check",
+      "path": "controls/javascript.js",
+      "line": 8,
+      "request_line": 6
+    },
+    {
+      "rule": "node-openai-parse-without-refusal-check",
+      "path": "controls/javascript.js",
+      "line": 14,
+      "request_line": 13
+    },
+    {
+      "rule": "python-anthropic-parse-without-refusal-check",
+      "path": "controls/python.py",
+      "line": 11,
+      "request_line": 9
+    },
+    {
+      "rule": "python-openai-parse-without-refusal-check",
+      "path": "controls/python.py",
+      "line": 17,
+      "request_line": 16
+    }
+  ]
+}

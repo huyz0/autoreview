@@ -64,6 +64,18 @@ gemini-system-instruction-required: >-
 anthropic-messages-missing-max-tokens: >-
   Supply max_tokens in the Anthropic Messages create request. Choose a budget
   suitable for the operation and the model's output limit.
+node-anthropic-parse-without-refusal-check: >-
+  Check the Messages response stop_reason for a completion your application
+  accepts. Handle refusals and incomplete results before decoding a text block.
+node-openai-parse-without-refusal-check: >-
+  Check refusal on the selected Chat Completions message and handle unavailable
+  content before passing the message content to JSON.parse.
+python-anthropic-parse-without-refusal-check: >-
+  Check the Messages response stop_reason for a completion your application
+  accepts. Handle refusals and incomplete results before calling json.loads.
+python-openai-parse-without-refusal-check: >-
+  Check refusal on the selected Chat Completions message and handle unavailable
+  content before passing the message content to json.loads.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
 terraform-exec-provisioner-disallowed: >-
