@@ -1,0 +1,514 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "no-iam-creds-exposure": {
+      "definition": "terraform/lang/security/iam/no-iam-creds-exposure.yaml",
+      "fixture": "terraform/lang/security/iam/no-iam-creds-exposure.tf",
+      "definition_sha256": "b83bf8df7d7f7b920e83c31a465ee777eaf1f165cdeb40f188f9aa79ff9b2225",
+      "fixture_sha256": "ca1f81b28af1bbdc3c6f296b494b0f13e9901cca602ade661020efe4d6ab3128",
+      "positive_marker_targets": [
+        42,
+        62,
+        93
+      ],
+      "clean_marker_targets": [
+        12,
+        25,
+        82,
+        105
+      ]
+    },
+    "no-iam-data-exfiltration": {
+      "definition": "terraform/lang/security/iam/no-iam-data-exfiltration.yaml",
+      "fixture": "terraform/lang/security/iam/no-iam-data-exfiltration.tf",
+      "definition_sha256": "4205af112fe92b69c35effec6e468774277791a4fdb28d6e92519c2aebf93eac",
+      "fixture_sha256": "33a6c22802d0ac66fe4d50bcd933d8331e65e7167fe91bf10be865c1e0377250",
+      "positive_marker_targets": [
+        46,
+        57
+      ],
+      "clean_marker_targets": [
+        12,
+        25
+      ]
+    }
+  },
+  "archived_source": "1ee5973ce1f1e25e0c1a858b6a289de76ea7bf9b",
+  "cli_sha256": "122a72d246704d60f0e50a39f326e3e13519cbe9671b2c35b281a4fcdbd9d40f",
+  "candidate": true,
+  "runs": [
+    {
+      "policy_enabled": false,
+      "selector": null,
+      "base": "44cf23466e2e46c37fb5135e3b530b850b3c04a2",
+      "head": "399a0bc353534429b3cf8ec8a0121d9ef56cebd2",
+      "findings": {
+        "duplicate-code-block-cross-file": {
+          "approved/identity.tf": [
+            28
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            1,
+            18,
+            31,
+            50,
+            58
+          ],
+          "policies/selected/clean.tf": [
+            1
+          ],
+          "policies/selected/identity.tf": [
+            1
+          ],
+          "policies/selected/literal.tf.json": [
+            1
+          ]
+        },
+        "terraform-aws-iam-unrestricted-allow": {
+          "calibration/main.tf": [
+            4
+          ]
+        },
+        "terraform-aws-iam-wildcard-action": {
+          "calibration/main.tf": [
+            12
+          ]
+        },
+        "terraform-aws-iam-passrole-wildcard-resource": {
+          "calibration/main.tf": [
+            20
+          ]
+        },
+        "duplicate-code-block": {
+          "policies/pins/no-iam-creds-exposure/main.tf": [
+            34,
+            48,
+            66,
+            86,
+            100,
+            105
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            38,
+            50
+          ]
+        }
+      },
+      "declaration_references": [],
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": false,
+      "selector": "no-iam-creds-exposure,no-iam-data-exfiltration,terraform-aws-iam-sensitive-action-unrestricted,terraform-aws-iam-unrestricted-allow,terraform-aws-iam-wildcard-action,terraform-aws-iam-passrole-wildcard-resource",
+      "base": "44cf23466e2e46c37fb5135e3b530b850b3c04a2",
+      "head": "399a0bc353534429b3cf8ec8a0121d9ef56cebd2",
+      "findings": {
+        "duplicate-code-block-cross-file": {
+          "approved/identity.tf": [
+            28
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            1,
+            18,
+            31,
+            50,
+            58
+          ],
+          "policies/selected/clean.tf": [
+            1
+          ],
+          "policies/selected/identity.tf": [
+            1
+          ],
+          "policies/selected/literal.tf.json": [
+            1
+          ]
+        },
+        "terraform-aws-iam-unrestricted-allow": {
+          "calibration/main.tf": [
+            4
+          ]
+        },
+        "terraform-aws-iam-wildcard-action": {
+          "calibration/main.tf": [
+            12
+          ]
+        },
+        "terraform-aws-iam-passrole-wildcard-resource": {
+          "calibration/main.tf": [
+            20
+          ]
+        },
+        "duplicate-code-block": {
+          "policies/pins/no-iam-creds-exposure/main.tf": [
+            34,
+            48,
+            66,
+            86,
+            100,
+            105
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            38,
+            50
+          ]
+        }
+      },
+      "declaration_references": [],
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": true,
+      "selector": null,
+      "base": "44cf23466e2e46c37fb5135e3b530b850b3c04a2",
+      "head": "0725b7ed1238c21fd064c471e14475025bd142de",
+      "findings": {
+        "duplicate-code-block-cross-file": {
+          "approved/identity.tf": [
+            28
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            1,
+            18,
+            31,
+            50,
+            58
+          ],
+          "policies/selected/clean.tf": [
+            1
+          ],
+          "policies/selected/identity.tf": [
+            1
+          ],
+          "policies/selected/literal.tf.json": [
+            1
+          ]
+        },
+        "terraform-aws-iam-unrestricted-allow": {
+          "calibration/main.tf": [
+            4
+          ]
+        },
+        "terraform-aws-iam-wildcard-action": {
+          "calibration/main.tf": [
+            12
+          ]
+        },
+        "terraform-aws-iam-passrole-wildcard-resource": {
+          "calibration/main.tf": [
+            20
+          ]
+        },
+        "duplicate-code-block": {
+          "policies/pins/no-iam-creds-exposure/main.tf": [
+            34,
+            48,
+            66,
+            86,
+            100,
+            105
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            38,
+            50
+          ]
+        },
+        "terraform-aws-iam-sensitive-action-unrestricted": {
+          "policies/pins/no-iam-creds-exposure/main.tf": [
+            62
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            46
+          ],
+          "policies/selected/clean.tf": [
+            55
+          ],
+          "policies/selected/identity.tf": [
+            20,
+            29,
+            45,
+            54
+          ]
+        }
+      },
+      "declaration_references": [
+        {
+          "path": "policies/pins/no-iam-creds-exposure/main.tf",
+          "line": 62,
+          "related": [
+            [
+              "policies/pins/no-iam-creds-exposure/main.tf",
+              50
+            ],
+            [
+              "policies/pins/no-iam-creds-exposure/main.tf",
+              64
+            ]
+          ]
+        },
+        {
+          "path": "policies/pins/no-iam-data-exfiltration/main.tf",
+          "line": 46,
+          "related": [
+            [
+              "policies/pins/no-iam-data-exfiltration/main.tf",
+              34
+            ],
+            [
+              "policies/pins/no-iam-data-exfiltration/main.tf",
+              48
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/clean.tf",
+          "line": 55,
+          "related": [
+            [
+              "policies/selected/clean.tf",
+              50
+            ],
+            [
+              "policies/selected/clean.tf",
+              55
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 20,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              13
+            ],
+            [
+              "policies/selected/identity.tf",
+              21
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 29,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              26
+            ],
+            [
+              "policies/selected/identity.tf",
+              30
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 45,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              40
+            ],
+            [
+              "policies/selected/identity.tf",
+              45
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 54,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              51
+            ],
+            [
+              "policies/selected/identity.tf",
+              55
+            ]
+          ]
+        }
+      ],
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": true,
+      "selector": "no-iam-creds-exposure,no-iam-data-exfiltration,terraform-aws-iam-sensitive-action-unrestricted,terraform-aws-iam-unrestricted-allow,terraform-aws-iam-wildcard-action,terraform-aws-iam-passrole-wildcard-resource",
+      "base": "44cf23466e2e46c37fb5135e3b530b850b3c04a2",
+      "head": "0725b7ed1238c21fd064c471e14475025bd142de",
+      "findings": {
+        "duplicate-code-block-cross-file": {
+          "approved/identity.tf": [
+            28
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            1,
+            18,
+            31,
+            50,
+            58
+          ],
+          "policies/selected/clean.tf": [
+            1
+          ],
+          "policies/selected/identity.tf": [
+            1
+          ],
+          "policies/selected/literal.tf.json": [
+            1
+          ]
+        },
+        "terraform-aws-iam-unrestricted-allow": {
+          "calibration/main.tf": [
+            4
+          ]
+        },
+        "terraform-aws-iam-wildcard-action": {
+          "calibration/main.tf": [
+            12
+          ]
+        },
+        "terraform-aws-iam-passrole-wildcard-resource": {
+          "calibration/main.tf": [
+            20
+          ]
+        },
+        "duplicate-code-block": {
+          "policies/pins/no-iam-creds-exposure/main.tf": [
+            34,
+            48,
+            66,
+            86,
+            100,
+            105
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            38,
+            50
+          ]
+        },
+        "terraform-aws-iam-sensitive-action-unrestricted": {
+          "policies/pins/no-iam-creds-exposure/main.tf": [
+            62
+          ],
+          "policies/pins/no-iam-data-exfiltration/main.tf": [
+            46
+          ],
+          "policies/selected/clean.tf": [
+            55
+          ],
+          "policies/selected/identity.tf": [
+            20,
+            29,
+            45,
+            54
+          ]
+        }
+      },
+      "declaration_references": [
+        {
+          "path": "policies/pins/no-iam-creds-exposure/main.tf",
+          "line": 62,
+          "related": [
+            [
+              "policies/pins/no-iam-creds-exposure/main.tf",
+              50
+            ],
+            [
+              "policies/pins/no-iam-creds-exposure/main.tf",
+              64
+            ]
+          ]
+        },
+        {
+          "path": "policies/pins/no-iam-data-exfiltration/main.tf",
+          "line": 46,
+          "related": [
+            [
+              "policies/pins/no-iam-data-exfiltration/main.tf",
+              34
+            ],
+            [
+              "policies/pins/no-iam-data-exfiltration/main.tf",
+              48
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/clean.tf",
+          "line": 55,
+          "related": [
+            [
+              "policies/selected/clean.tf",
+              50
+            ],
+            [
+              "policies/selected/clean.tf",
+              55
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 20,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              13
+            ],
+            [
+              "policies/selected/identity.tf",
+              21
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 29,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              26
+            ],
+            [
+              "policies/selected/identity.tf",
+              30
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 45,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              40
+            ],
+            [
+              "policies/selected/identity.tf",
+              45
+            ]
+          ]
+        },
+        {
+          "path": "policies/selected/identity.tf",
+          "line": 54,
+          "related": [
+            [
+              "policies/selected/identity.tf",
+              51
+            ],
+            [
+              "policies/selected/identity.tf",
+              55
+            ]
+          ]
+        }
+      ],
+      "coverage_skips": []
+    }
+  ],
+  "detector_commit": "9a2bbe02371b66298088e15eb9361cbb6f7344ad"
+}

@@ -30,13 +30,15 @@ The data fixtures contain 40 direct keys for Semgrep CE 1.100.0 and 42 for CE 1.
 | 1.100.0 | `3119761d00567a4e44db583774987eb17dd28b87b4f8bd5d023fbb10ef7c5a29` |
 | 1.150.0 | `5d1106a1f4b055fc843147541987434657b6be37820e2b06b4dcd8112a4ca18c` |
 
-To regenerate a fixture, save the exact tagged source as `v<VERSION>-Rule_options.atd` and run `derive_option_keys.py VERSION DIRECTORY`. The command emits the version's JSON fixture on standard output.
+To regenerate a manifest, save the exact tagged source as `v<VERSION>-Rule_options.atd` and run `derive_option_keys.py VERSION DIRECTORY`. The command emits the version's JSON manifest on standard output. The analyzer embeds both manifests from [the core source directory](../../../crates/core/src/analyzers/semgrep_config_checks).
 
 ## Candidate replay
 
 Use `--candidate` with the test-built CLI to check the proposed `artifactChecks.semgrepRegistryPolicies` policy alongside the two archive cases. The candidate uses independent per-path selections for versions 1.100.0 and 1.150.0. The older version warns on the two newer fields. The newer version accepts both fields and warns on the exact `constant_propagation_typo` key. The two unknown pinned option keys also report under the selected 1.150.0 policy with the preserved search formula. All option findings use `semgrep-config-engine-option-unknown` and relate to their rule declaration.
 
 The candidate uses `semgrep-config-cwe-mapping-restricted` only for explicitly configured prohibited ID 320 and discouraged ID 20. It exercises scalar and list metadata, an unconfigured numeric prefix, a string containing an ID in commentary, and identical files outside selected paths. The fixture classifies IDs through user policy. It makes no claim about Registry membership. Both candidate IDs stay quiet with the proposed policy disabled while the existing native checks continue to report.
+
+The [candidate receipt](candidate.json) records nine exact findings under the two new IDs, with related rule declarations and zero skipped checks.
 
 ```bash
 source /workspace/audit-runtime/conformance-env.sh
