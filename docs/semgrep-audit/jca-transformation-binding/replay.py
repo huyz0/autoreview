@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 
-from fixtures import AUTHORED, JAVA, JAVA_STATIC, KOTLIN, KOTLIN_SHADOW
+from fixtures import AUTHORED, CONSTANT_BINDINGS, JAVA, JAVA_STATIC, KOTLIN, KOTLIN_CONSTANT, KOTLIN_SHADOW
 
 
 PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
@@ -45,6 +45,10 @@ BOUNDED_CANDIDATE = {
     JAVA_STATIC: {ECB: [9]},
     KOTLIN: {ECB: [11, 14, 17, 20]},
     KOTLIN_SHADOW: {ECB: [6]},
+}
+CONSTANT_CANDIDATE = {
+    JAVA: BOUNDED_CANDIDATE[JAVA],
+    KOTLIN: BOUNDED_CANDIDATE[KOTLIN],
 }
 
 
@@ -144,11 +148,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
+    candidate = parser.add_mutually_exclusive_group()
+    candidate.add_argument("--candidate-commit", metavar="SHA",
+                           help="verify the constant resolver with a test-built candidate CLI")
+    candidate.add_argument("--check-constant-controls", action="store_true",
+                           help="replay the supplemental controls against the archived CLI")
     parser.add_argument("--compare", type=Path)
     args = parser.parse_args()
+    if args.candidate_commit and not re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit):
+        parser.error("--candidate-commit requires a full Git commit SHA")
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA, checksum
+    if not args.candidate_commit:
+        assert checksum == CLI_SHA, checksum
     files, expected, pins = pinned_fixtures(args.upstream)
     authored = {path: {
         "sha256": digest(source),
@@ -160,12 +172,21 @@ def main():
         assert all(set(lines) <= anchors for lines in rules.values()), (path, rules)
     with tempfile.TemporaryDirectory(prefix="autoreview-jca-transformations-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_commit or DETECTOR,
+                  "cli_sha256": checksum,
                   "scan_rule_ids": SCAN_IDS, "pins": pins, "authored": authored,
                   "expected_bounded_candidate": BOUNDED_CANDIDATE,
                   "runs": {"raw": report(args.cli, output, "raw", files["raw"], expected["raw"]),
                            "bound": report(args.cli, output, "bound", files["bound"], expected["bound"]),
-                           "authored": report(args.cli, output, "authored", AUTHORED, ACTUAL)}}
+                           "authored": report(args.cli, output, "authored", AUTHORED,
+                                              CONSTANT_CANDIDATE if args.candidate_commit else ACTUAL)}}
+        if args.candidate_commit or args.check_constant_controls:
+            controls_expected = {KOTLIN_CONSTANT: {ECB: [9]}} if args.candidate_commit else {}
+            result["constant_control_source_sha256"] = {path: digest(source)
+                                                        for path, source in CONSTANT_BINDINGS.items()}
+            result["runs"]["constant_controls"] = report(
+                args.cli, output, "constant_controls", CONSTANT_BINDINGS, controls_expected,
+            )
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
     print(json.dumps(result, indent=2, sort_keys=True))

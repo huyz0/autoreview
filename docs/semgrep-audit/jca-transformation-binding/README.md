@@ -29,6 +29,12 @@ Java bare AES warnings should retain their existing provider-dependent wording. 
 
 One bounded extension can resolve same-owner Java string constants and Kotlin same-file `const val` strings, accepting plain literals and pure string concatenation only after verifying lexical identity. Reuse the current transformation classifier with that value. Java static-import matching needs unambiguous member ownership, and Kotlin qualification needs scope-specific binding. These are separate improvements from constant evaluation. The candidate anchors record all three proof categories. Provider preference configuration, runtime operands, competing named members and general string evaluation remain contextual. [Java constant expressions, JLS §15.29](https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.29) · [Kotlin compile-time constants](https://kotlinlang.org/docs/properties.html#compile-time-constants)
 
+## Constant-resolution candidate
+
+The candidate reuses the stock factory binding and classifier. It expects Java default-AES hits at 40 and 45 and Java explicit ECB at 49 and 53. Kotlin gains explicit ECB at 20. A supplemental fixture expects one finding at `ConstantBinding.kt:9`, where a parenthesized expression names a typed top-level constant. The matching parameter, extension receiver and lambda receiver remain quiet. The supplemental controls produce no exact findings on the archived CLI.
+
+Java resolution accepts earlier final locals and same-class static final string fields. Kotlin resolves unambiguous top-level `const val` initializers inside ordinary top-level functions. The call shapes at `StaticFactory.java:9` and `ShadowedFactory.kt:6` still require separate binding work. Direct factory behavior and the provider-dependent default-AES wording remain intact.
+
 ## Replay
 
 The three static runs had zero coverage skips. Raw, import-bound and authored phases respectively had 2, 7 and 9 exact native hits. Every reported hit and unrelated finding is recorded in `baseline.json`.
@@ -42,3 +48,5 @@ python3 /workspace/audit-runtime/supervise.py --timeout 45 -- \
     /workspace/semgrep-rules \
     --compare docs/semgrep-audit/jca-transformation-binding/baseline.json
 ~~~
+
+Pass the test-built candidate CLI and `--candidate-commit <full-sha>` to verify the constant-resolution expectations and emit a separate receipt. The same runner accepts `--check-constant-controls` with the archived CLI to replay the supplemental baseline controls.

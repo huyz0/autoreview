@@ -8,6 +8,7 @@ JAVA_STATIC = "modules/java/src/main/java/audit/crypto/StaticFactory.java"
 JAVA_PREVIEW = "modules/java/src/main/java/audit/crypto/PreviewFactory.java"
 KOTLIN = "modules/kotlin/src/main/kotlin/audit/crypto/Transformations.kt"
 KOTLIN_SHADOW = "modules/kotlin/src/main/kotlin/audit/crypto/ShadowedFactory.kt"
+KOTLIN_CONSTANT = "modules/kotlin/src/main/kotlin/audit/binding/ConstantBinding.kt"
 
 
 def source(text):
@@ -183,5 +184,35 @@ AUTHORED = {
         class FormatPreview {
             fun getInstance(label: String): String = label
         }
+        '''),
+}
+
+
+CONSTANT_BINDINGS = {
+    KOTLIN_CONSTANT: source('''
+        package audit.binding
+
+        import javax.crypto.Cipher as Crypto
+
+        private const val LEGACY: String = "AES/ECB/NoPadding"
+        private const val SHADOWED = "AES/ECB/NoPadding"
+
+        fun bound(): Crypto =
+            Crypto.getInstance((LEGACY)) // control: typed-parenthesized-constant
+
+        fun shadowed(SHADOWED: String): Crypto =
+            Crypto.getInstance(SHADOWED) // control: parameter-shadows-file-constant
+
+        fun ExternalFormat.extension(): Crypto =
+            Crypto.getInstance(LEGACY) // control: extension-receiver-shadows-file-constant
+
+        fun selected(current: ExternalFormat): Crypto = with(current) {
+            Crypto.getInstance(LEGACY) // control: lambda-receiver-shadows-file-constant
+        }
+        '''),
+    "modules/kotlin/src/main/kotlin/audit/binding/ExternalFormat.kt": source('''
+        package audit.binding
+
+        class ExternalFormat(val LEGACY: String)
         '''),
 }

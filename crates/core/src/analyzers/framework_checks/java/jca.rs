@@ -6,6 +6,7 @@ use crate::analyzers::framework_checks::Rule;
 
 mod kotlin;
 mod parameters;
+mod transformation;
 pub(in crate::analyzers::framework_checks) use kotlin::inspect as inspect_kotlin;
 pub(in crate::analyzers::framework_checks) use kotlin::{
     KOTLIN_APACHE_DEPRECATED, KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER,
@@ -17,6 +18,7 @@ pub(in crate::analyzers::framework_checks) use parameters::RULES as FIXED_PARAME
 const CIPHER: &str = "javax.crypto.Cipher";
 const KEY_GENERATOR: &str = "javax.crypto.KeyGenerator";
 const SSL_CONTEXT: &str = "javax.net.ssl.SSLContext";
+const MAX_CONSTANT_NODES: u8 = 32;
 const CIPHER_REFERENCE: &str =
     "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/javax/crypto/Cipher.html";
 
@@ -94,21 +96,37 @@ fn inspect<'tree>(
     let receiver = call.child_by_field_name("object")?;
     let mut arguments = children(call.child_by_field_name("arguments")?)
         .filter(|argument| !matches!(argument.kind(), "line_comment" | "block_comment"));
-    let value = jdk::literal(java, arguments.next()?)?;
+    let value = arguments.next()?;
     if arguments.count() > 1 {
         return None;
     }
     let (owner, snippet, rules) = match java.text(receiver) {
-        "Cipher" | CIPHER => (CIPHER, "Cipher.getInstance(…)", cipher_rules(value)),
+        "Cipher" | CIPHER => {
+            let rules = if let Some(literal) = jdk::literal(java, value) {
+                cipher_rules(literal)
+            } else {
+                let [mode, _] = cipher_rules(&transformation::value(java, types, value)?);
+                [
+                    mode.filter(|rule| {
+                        matches!(
+                            rule.id,
+                            "java-cipher-ecb-mode" | "java-cipher-default-aes-mode"
+                        )
+                    }),
+                    None,
+                ]
+            };
+            (CIPHER, "Cipher.getInstance(…)", rules)
+        }
         "KeyGenerator" | KEY_GENERATOR => (
             KEY_GENERATOR,
             "KeyGenerator.getInstance(…)",
-            [key_rule(value), None],
+            [key_rule(jdk::literal(java, value)?), None],
         ),
         "SSLContext" | SSL_CONTEXT => (
             SSL_CONTEXT,
             "SSLContext.getInstance(…)",
-            [protocol_rule(value), None],
+            [protocol_rule(jdk::literal(java, value)?), None],
         ),
         _ => return None,
     };
