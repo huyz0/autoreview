@@ -1,0 +1,52 @@
+id: react-jsx-void-element-children
+language: JavaScript
+category: correctness
+severity: warning
+message: This intrinsic void element supplies children. Move that content outside the element.
+metadata:
+  references: ["https://html.spec.whatwg.org/multipage/syntax.html#void-elements"]
+  subcategory: [frontend.render-content]
+rule:
+  any:
+    - all:
+        - kind: jsx_element
+        - has:
+            kind: jsx_opening_element
+            matches: void-tag
+        - matches: explicit-children
+    - all:
+        - kind: jsx_self_closing_element
+        - matches: void-tag
+        - has:
+            kind: jsx_attribute
+            all:
+              - has: {kind: property_identifier, regex: '^children$'}
+              - has:
+                  any:
+                    - kind: string
+                    - kind: jsx_expression
+                      has:
+                        any: [{kind: jsx_element}, {kind: jsx_self_closing_element}]
+        - not:
+            has: {kind: jsx_expression}
+        - not:
+            has:
+              kind: jsx_attribute
+              all:
+                - has: {kind: property_identifier, regex: '^children$'}
+                - follows:
+                    kind: jsx_attribute
+                    stopBy: end
+                    has: {kind: property_identifier, regex: '^children$'}
+utils:
+  void-tag:
+    has:
+      field: name
+      regex: '^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$'
+  explicit-children:
+    has:
+      any:
+        - kind: jsx_element
+        - kind: jsx_self_closing_element
+        - kind: jsx_text
+          regex: '\S'

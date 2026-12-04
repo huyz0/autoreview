@@ -1,0 +1,37 @@
+id: react-tsx-non-function-dom-event-handler
+language: Tsx
+category: correctness
+severity: warning
+message: This intrinsic React DOM event handler is a literal value. Pass a function to handle the event.
+metadata:
+  references: ["https://react.dev/learn/responding-to-events"]
+  subcategory: [frontend.render-events]
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        pattern:
+          context: 'const view = <X $EVENT />'
+          selector: property_identifier
+    - has:
+        any:
+          - kind: string
+          - kind: jsx_expression
+            has:
+              any: [{kind: string}, {kind: number}, {kind: object}, {kind: array}]
+    - inside:
+        any: [{kind: jsx_opening_element}, {kind: jsx_self_closing_element}]
+        all:
+          - has: {field: name, regex: '^[a-z][a-zA-Z0-9]*$'}
+          - not:
+              has: {kind: jsx_expression}
+    - not:
+        precedes:
+          kind: jsx_attribute
+          stopBy: end
+          has:
+            pattern:
+              context: 'const view = <X $EVENT />'
+              selector: property_identifier
+constraints:
+  EVENT: {regex: '^on(Click|DoubleClick|Input|Change|Submit|Focus|Blur|KeyDown|KeyUp|MouseDown|MouseUp|PointerDown|PointerUp)(Capture)?$'}

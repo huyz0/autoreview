@@ -1,3 +1,5 @@
+pub(super) mod async_results;
+
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
@@ -59,6 +61,7 @@ pub(super) fn inspect(repo: &Path, path: &str, source: &str, root: Node<'_>) -> 
         BTreeMap::new()
     };
     let mut findings = wait_for_side_effects(&calls, &libraries, &interactions, path, source);
+    findings.extend(async_results::inspect(path, source, root, &libraries));
     if !interactions.is_empty() && uses_user_event_v14(repo, Path::new(path)) {
         findings.extend(
             interactions

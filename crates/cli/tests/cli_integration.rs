@@ -6191,3 +6191,87 @@ const withSpread = <input value="now" defaultValue="before" {...props} />;
         }
     }
 }
+
+#[test]
+fn react_review_pack_checks_structure_identity_forms_and_events() {
+    if !ast_grep_available() {
+        return;
+    }
+    let source = r#"const prop = <Panel value={first} value={second} />;
+const keys = <div><Row key="same" /><Row key="same">two</Row></div>;
+const scopedKeys = <div><div><Row key="same" /></div><div><Row key="same" /></div></div>;
+const dynamicKey = <div><Row key="same" {...props} /><Row key="same" /></div>;
+const overriddenKey = <div><Row key="same" key="replacement" /><Row key="same" /></div>;
+const img = <img>Image</img>;
+const input = <input children={<span />} />;
+const voidClean = <input children={null} />;
+const custom = <Input children="Allowed" />;
+const voidOverride = <input children="wrong" children={null} />;
+const paragraph = <p><div /></p>;
+const table = <table><tr /></table>;
+const link = <a href="/"><a href="/another" /></a>;
+const button = <button><button /></button>;
+const customBoundary = <p><Widget><div /></Widget></p>;
+const goodTable = <table><tbody><tr /></tbody></table>;
+const svg = <svg><a><a /></a></svg>;
+const file = <input type="file" value="example.txt" />;
+const empty = <input type="file" value="" />;
+const fileOverride = <input type="file" type="text" value="example.txt" />;
+const event = <button onClick="activate" />;
+const eventObject = <button onBlur={{}} />;
+const eventClean = <button onClick={() => activate()} />;
+const eventOverride = <button onClick="wrong" onClick={activate} />;
+const eventSpread = <button onClick="wrong" {...props} />;
+const eventCustom = <custom-widget onClick="custom" />;
+const literalNumbers = <div>{[<Row key={1} />, <Row key={1} />]}</div>;
+const generatedArray = [<Row key={1} />, <Row key={1} />];
+"#;
+    let repo = init_repo_with_diff(
+        &[("README.md", "# Example\n")],
+        &[("App.jsx", source), ("App.tsx", source)],
+        "add React DOM rule cases",
+    );
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packs/react-review")
+        .canonicalize()
+        .unwrap();
+    std::fs::create_dir_all(repo.path().join(".autoreview")).unwrap();
+    std::fs::write(
+        repo.path().join(".autoreview/rulepacks.yaml"),
+        format!(
+            "packs:\n  - id: react-review\n    source:\n      kind: local\n      path: {}\n",
+            serde_json::to_string(&pack).unwrap()
+        ),
+    )
+    .unwrap();
+
+    for (category, expected) in [
+        ("frontend.render-content", vec![
+            ("duplicate-jsx-prop", 1), ("duplicate-jsx-prop", 5),
+            ("void-element-children", 6), ("void-element-children", 7),
+            ("duplicate-jsx-prop", 10), ("parser-rewritten-dom-nesting", 11),
+            ("parser-rewritten-dom-nesting", 12), ("parser-rewritten-dom-nesting", 13),
+            ("parser-rewritten-dom-nesting", 14), ("duplicate-jsx-prop", 20),
+            ("duplicate-jsx-prop", 24),
+        ]),
+        ("frontend.render-identity", vec![("duplicate-literal-sibling-key", 2), ("duplicate-literal-sibling-key", 27)]),
+        ("frontend.form-state", vec![("file-input-literal-value", 18)]),
+        ("frontend.render-events", vec![
+            ("non-function-dom-event-handler", 21), ("non-function-dom-event-handler", 22),
+        ]),
+    ] {
+        let report = scoped_static_diff(repo.path(), category);
+        for ext in ["jsx", "tsx"] {
+            let prefix = format!("react-{ext}-");
+            let mut actual: Vec<_> = report.findings.iter()
+                .filter(|finding| finding.location.path == format!("App.{ext}"))
+                .map(|finding| {
+                    let id = finding.source.rule_id.as_deref().unwrap();
+                    (id.strip_prefix(&prefix).unwrap(), finding.location.range.start_line)
+                })
+                .collect();
+            actual.sort_by_key(|(_, line)| *line);
+            assert_eq!(actual, expected, "{ext}: {category}, coverage: {:?}", report.analysis_coverage);
+        }
+    }
+}

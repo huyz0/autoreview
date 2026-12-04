@@ -1,3 +1,6 @@
+pub(super) mod dom_root;
+pub(super) mod effect_contract;
+pub(super) mod observer;
 mod interval;
 mod listener;
 pub(super) mod migration;
@@ -43,6 +46,8 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     let mut findings = migration::inspect(path, source, root);
     findings.extend(state_noop::inspect(path, source, root));
     findings.extend(prop_snapshot::inspect(path, source, root));
+    findings.extend(dom_root::inspect(path, source, root));
+    findings.extend(effect_contract::inspect(path, source, root));
     if !source.contains("react") {
         return findings;
     }
