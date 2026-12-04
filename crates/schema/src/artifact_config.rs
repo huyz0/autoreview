@@ -577,6 +577,7 @@ pub enum AzureDeploymentCheck {
 #[serde(rename_all = "camelCase")]
 pub enum AzurePerimeterCheck {
     ApplicationGatewayWaf,
+    FrontDoorWafAssociation,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -2368,6 +2368,10 @@ terraform-azure-deployment-requirements: >-
 terraform-azure-perimeter-requirements: >-
   Apply an enabled WAF policy to the selected gateway listener or gateway.
   Verify which association applies and choose a supported WAF tier.
+terraform-azure-front-door-waf-association: >-
+  Associate an enabled Front Door WAF policy with the affected route
+  domain on its profile. Verify the association covers the intended paths
+  and that the policy uses the profile's tier.
 terraform-azure-key-vault-requirements: >-
   Apply the selected metadata, expiration, or key protection requirement to
   the scoped Key Vault object. Coordinate expiration and key replacement with

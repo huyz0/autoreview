@@ -20,6 +20,7 @@ mod azure_key_vault_policy;
 mod azure_security_notifications;
 mod azure_exposure;
 mod azure_flexible_database;
+mod azure_frontdoor_waf;
 mod azure_gateway_waf;
 mod azure_waf;
 mod cloud_sql_flag_policy;
@@ -49,7 +50,7 @@ use std::{
 };
 
 use anyhow::Result;
-use autoreview_schema::artifact_config::ArtifactChecksConfig;
+use autoreview_schema::artifact_config::{ArtifactChecksConfig, AzurePerimeterCheck};
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 use tree_sitter::{Node, Tree};
 
@@ -84,6 +85,7 @@ pub(super) use azure_flexible_database::RULE as AZURE_FLEXIBLE_DATABASE_SETTINGS
 pub(super) use aws_encryption::ATHENA_RESULT_REQUIREMENTS;
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
 pub(super) use azure_gateway_waf::RULE as AZURE_PERIMETER_REQUIREMENTS;
+pub(super) use azure_frontdoor_waf::RULE as AZURE_FRONT_DOOR_WAF_ASSOCIATION;
 pub(super) use aws_network_policy::RULE as AWS_NETWORK_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
 pub(super) use gcp_service_configuration::RULE as GCP_SERVICE_CONFIGURATION;
@@ -184,6 +186,7 @@ struct RelatedModule {
     network_acls: aws_network_acl::Module,
     azure_databases: azure_flexible_database::Module,
     azure_gateways: azure_gateway_waf::Module,
+    azure_front_doors: azure_frontdoor_waf::Module,
     gcp_guests: gcp_guest_policy::Module,
 }
 
@@ -341,7 +344,15 @@ pub fn run_with_config(
                         .entry(directory.to_path_buf())
                         .or_default()
                         .azure_gateways
-                        .inspect(path, &syntax, &kind, &resource, policies.checks_azure_gateway_waf(path, &kind));
+                        .inspect(path, &syntax, &kind, &resource, policies.azure_perimeter_checks(path, &kind).contains(&AzurePerimeterCheck::ApplicationGatewayWaf));
+                }
+                if primary_module_source && policies.has_azure_perimeter_checks() && azure_frontdoor_waf::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules
+                        .entry(directory.to_path_buf())
+                        .or_default()
+                        .azure_front_doors
+                        .inspect(path, &syntax, &kind, &resource, policies.azure_perimeter_checks(path, &kind).contains(&AzurePerimeterCheck::FrontDoorWafAssociation));
                 }
                 if primary_module_source && policies.has_gcp_guest_checks() && gcp_guest_policy::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
@@ -613,8 +624,9 @@ pub fn run_with_config(
             let network_acls_needed = module.network_acls.needs_siblings();
             let azure_database_needed = module.azure_databases.needs_siblings();
             let azure_gateway_needed = module.azure_gateways.needs_siblings();
+            let azure_front_door_needed = module.azure_front_doors.needs_siblings();
             let guest_metadata_needed = module.gcp_guests.needs_siblings();
-            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed && !azure_gateway_needed && !guest_metadata_needed {
+            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed && !azure_gateway_needed && !azure_front_door_needed && !guest_metadata_needed {
                 continue;
             }
             if siblings.visit(
@@ -649,6 +661,9 @@ pub fn run_with_config(
                     if azure_gateway_needed {
                         module.azure_gateways.inspect(path, source, kind, resource, false);
                     }
+                    if azure_front_door_needed {
+                        module.azure_front_doors.inspect(path, source, kind, resource, false);
+                    }
                     if guest_metadata_needed {
                         module.gcp_guests.inspect(path, source, kind, resource, BTreeSet::new());
                     }
@@ -660,6 +675,7 @@ pub fn run_with_config(
                 review.findings.extend(module.network_acls.findings());
                 review.findings.extend(module.azure_databases.findings());
                 review.findings.extend(module.azure_gateways.findings());
+                review.findings.extend(module.azure_front_doors.findings());
                 review.findings.extend(module.gcp_guests.findings());
             }
         }
