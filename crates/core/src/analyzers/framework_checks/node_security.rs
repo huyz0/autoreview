@@ -134,6 +134,9 @@ const TRACKED_SECURITY_MODULES: &[&str] = &[
     "@huggingface/inference",
     "@google/genai",
     "@google/generative-ai",
+    "openai",
+    "cohere-ai",
+    "@mistralai/mistralai",
 ];
 const MODULES: &[&str] = &[
     "jsonwebtoken",

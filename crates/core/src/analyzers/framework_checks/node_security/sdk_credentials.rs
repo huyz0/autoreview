@@ -9,6 +9,9 @@ pub(super) const MODULES: &[&str] = &[
     "@huggingface/inference",
     "@google/genai",
     "@google/generative-ai",
+    "openai",
+    "cohere-ai",
+    "@mistralai/mistralai",
 ];
 
 pub(super) fn inspect<'tree>(
@@ -18,13 +21,16 @@ pub(super) fn inspect<'tree>(
     sensitive: &mut SensitiveExcerpts,
 ) -> Option<AgentFinding> {
     let (module, factory) = calls.stable_api_method(site.call, MODULES, writes)?;
-    let (provider, api_key_option) = match (module, factory) {
-        ("@anthropic-ai/sdk", "default" | "Anthropic") => (Provider::Anthropic, true),
+    let (provider, credential_property) = match (module, factory) {
+        ("@anthropic-ai/sdk", "default" | "Anthropic") => (Provider::Anthropic, Some("apiKey")),
         ("@huggingface/inference", "InferenceClient" | "HfInference") => {
-            (Provider::HuggingFace, false)
+            (Provider::HuggingFace, None)
         }
-        ("@google/genai", "GoogleGenAI") => (Provider::Gemini, true),
-        ("@google/generative-ai", "GoogleGenerativeAI") => (Provider::Gemini, false),
+        ("@google/genai", "GoogleGenAI") => (Provider::Gemini, Some("apiKey")),
+        ("@google/generative-ai", "GoogleGenerativeAI") => (Provider::Gemini, None),
+        ("openai", "default" | "OpenAI") => (Provider::OpenAi, Some("apiKey")),
+        ("cohere-ai", "CohereClient" | "CohereClientV2") => (Provider::Cohere, Some("token")),
+        ("@mistralai/mistralai", "Mistral") => (Provider::Mistral, Some("apiKey")),
         _ => return None,
     };
     if children(site.call.child_by_field_name("arguments")?)
@@ -33,9 +39,9 @@ pub(super) fn inspect<'tree>(
         return None;
     }
     let first = argument(site.call, 0)?;
-    let credential = if api_key_option {
+    let credential = if let Some(property) = credential_property {
         let options = calls.options_object(first, site.call)?;
-        literal_property(options, "apiKey", site.source)??
+        literal_property(options, property, site.source)??
     } else {
         first
     };

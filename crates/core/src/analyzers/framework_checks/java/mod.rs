@@ -27,6 +27,7 @@ mod pagination;
 mod posix_permissions;
 mod raw_socket;
 mod regex;
+mod sdk_credentials;
 mod repeated_queries;
 mod servlet_cookie;
 mod servlet_cors;
@@ -134,6 +135,7 @@ pub(super) fn run_with_cookie_names(
         let java = Java::new(path, &source, &tree);
         findings.extend(conditions::findings(&java));
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
+        findings.extend(sdk_credentials::findings(&java, types, sensitive));
         if let (Some(queries), Some(coverage)) = (&mut queries, coverage.as_deref_mut()) {
             findings.extend(queries.findings(&java, types, coverage));
         }

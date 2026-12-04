@@ -1,0 +1,771 @@
+{
+  "controls": {
+    "anthropic-aliased": {
+      "line": 4,
+      "path": "controls/anthropic-aliased/main.go",
+      "rule": "go-provider-sdk-literal-credential",
+      "source_sha256": "eed9177b5c4a9f14ae5ee03f1ce4234bfbbe33ecb6b00e7a985d04717b771587"
+    },
+    "cross-provider": {
+      "line": 4,
+      "path": "controls/cross-provider/main.go",
+      "rule": null,
+      "source_sha256": "b9669ed18774590c124489f83ba218c331752bc2777491fdff12e407802fcd00"
+    },
+    "generic-redaction-overlap": {
+      "line": 3,
+      "path": "controls/generic-redaction-overlap/main.go",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "0e5c6b6a9e1ee0de64bbc054d7064c1c4d207ed19ec22ad9f322ab4bfcedcd0a"
+    },
+    "google-standalone-options": {
+      "line": 4,
+      "path": "controls/google-standalone-options/main.go",
+      "rule": "go-provider-sdk-literal-credential",
+      "source_sha256": "0c9af6feb2fe9666e3397f65e8ca852f1ced28f0caedf8ed7a38faa2dd1d4f90"
+    },
+    "java-anthropic-current": {
+      "line": 2,
+      "path": "controls/java-anthropic-current/main.java",
+      "rule": "java-provider-sdk-literal-credential",
+      "source_sha256": "53a6042467c5a55761fa64c8b37fdfee7a4eb524db91d84f522153781645acfa"
+    },
+    "java-foreign-builder": {
+      "line": 2,
+      "path": "controls/java-foreign-builder/main.java",
+      "rule": null,
+      "source_sha256": "14292304978aeff83cbf897f4d8b6db346563ac31fbd70be2059a7e5a7a1cb0a"
+    },
+    "java-google-current": {
+      "line": 2,
+      "path": "controls/java-google-current/main.java",
+      "rule": "java-provider-sdk-literal-credential",
+      "source_sha256": "c13f452eebc6a1710da2312219ab5fc9c0fab996ae58538197d6b3454d9481c7"
+    },
+    "java-openai-current": {
+      "line": 2,
+      "path": "controls/java-openai-current/main.java",
+      "rule": "java-provider-sdk-literal-credential",
+      "source_sha256": "4daa8a9d6d2749fac8acae8348b3bc7b69910b6e5f4f3a8f5ee60de878a00419"
+    },
+    "java-shadowed-builder": {
+      "line": 2,
+      "path": "controls/java-shadowed-builder/main.java",
+      "rule": null,
+      "source_sha256": "ad7c83435aaf45f43bb894a301ae8bcfd43e5708aec3b51ae19cd9adf8c70dd3"
+    },
+    "javascript-direct": {
+      "line": 1,
+      "path": "controls/javascript-direct/main.js",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "16688e0b3333fa714ca3a1a40b7d53f1dc663fd576eebef58fff5e43ab3af6d3"
+    },
+    "javascript-embedded": {
+      "line": 1,
+      "path": "controls/javascript-embedded/main.js",
+      "rule": null,
+      "source_sha256": "af07ea341d3592f151744b19cdcfe47e700d5f907e12c7b3e348bfa810aea45f"
+    },
+    "javascript-template": {
+      "line": 1,
+      "path": "controls/javascript-template/main.js",
+      "rule": null,
+      "source_sha256": "3a9620e8119370dfa403fe3ad22ce3e379fc5a4d6dd912651381228f1b6ca1c7"
+    },
+    "local-var-initializer": {
+      "line": 3,
+      "path": "controls/local-var-initializer/main.go",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "41401facc8535f6d8bb9cc2bb5eb6858ce464531d2a0e199922d40908668cad6"
+    },
+    "node-cohere-v2": {
+      "line": 2,
+      "path": "controls/node-cohere-v2/main.js",
+      "rule": "node-provider-sdk-literal-credential",
+      "source_sha256": "87fe48045a9b82e89bd6fd03f1aae60f72e892237de49ed4ba1045c567b085f4"
+    },
+    "node-cohere-wrong-option": {
+      "line": 2,
+      "path": "controls/node-cohere-wrong-option/main.js",
+      "rule": null,
+      "source_sha256": "514dfa2fe34f29cbd3f69dae19cbbc1451b3da4085790191e2a19942e7d96288"
+    },
+    "node-mistral-overwritten": {
+      "line": 2,
+      "path": "controls/node-mistral-overwritten/main.js",
+      "rule": null,
+      "source_sha256": "a30a320af4cde9749b33fb6d7ad8d6d8dd48536425a9e3c4f358fa4f550069f2"
+    },
+    "node-openai-default": {
+      "line": 2,
+      "path": "controls/node-openai-default/main.js",
+      "rule": "node-provider-sdk-literal-credential",
+      "source_sha256": "2bd530254e4329f93141bda144a1357f9652d43520cca30e201f9d7814f60d4f"
+    },
+    "node-openai-shadowed": {
+      "line": 2,
+      "path": "controls/node-openai-shadowed/main.js",
+      "rule": null,
+      "source_sha256": "4c3edf1fa691a5a5d643cd7e1740e5c3c895eb8b0dce0e2a071141afb01ab569"
+    },
+    "openai-current": {
+      "line": 4,
+      "path": "controls/openai-current/main.go",
+      "rule": "go-provider-sdk-literal-credential",
+      "source_sha256": "e9a33b74ccdb7ff6f063b966026d00a4882fdcdc7a71b3ca67a855696b176f7d"
+    },
+    "placeholder": {
+      "line": 4,
+      "path": "controls/placeholder/main.go",
+      "rule": null,
+      "source_sha256": "e78e0630fe2be1d3732da1052280bdefea92a17f0f0c7e881c55cda59ad8f6a5"
+    },
+    "python-cohere-rebound": {
+      "line": 3,
+      "path": "controls/python-cohere-rebound/main.py",
+      "rule": null,
+      "source_sha256": "877d1bfab3f9fee3a491d7f1287a5fc5a73135d7e892271a13b5229b9b5ab508"
+    },
+    "python-direct": {
+      "line": 1,
+      "path": "controls/python-direct/main.py",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "ce23c2c7bf4f039c82714543bc8ccd137a0f761120497bd1c373990a6c2a20b9"
+    },
+    "python-interpolated": {
+      "line": 1,
+      "path": "controls/python-interpolated/main.py",
+      "rule": null,
+      "source_sha256": "90cb93f07cbb38b9d979101670ad4c61a250b44b62f4914c10c15bd71c459c3f"
+    },
+    "python-low-diversity": {
+      "line": 1,
+      "path": "controls/python-low-diversity/main.py",
+      "rule": null,
+      "source_sha256": "450c08542c2d3db80107ad72c91defcfce2b4b66ccc77a6bfbdf6ff8c4a0c238"
+    },
+    "python-mistral-legacy": {
+      "line": 2,
+      "path": "controls/python-mistral-legacy/main.py",
+      "rule": "python-provider-sdk-literal-credential",
+      "source_sha256": "0a89cd9121d4c37ea8f1d984fa1c3ad95466d99939d9f5836025166c90979b0b"
+    },
+    "python-mistral-wrong-keyword": {
+      "line": 2,
+      "path": "controls/python-mistral-wrong-keyword/main.py",
+      "rule": null,
+      "source_sha256": "63866f54f839684b203facd46b1f49421ffa3608156b143b08249a0f1dbfe079"
+    },
+    "python-openai-async": {
+      "line": 2,
+      "path": "controls/python-openai-async/main.py",
+      "rule": "python-provider-sdk-literal-credential",
+      "source_sha256": "72fc8703affc0140b445ec72239f296368d3c4cb71e5eacf6104583486e022a9"
+    },
+    "ruby-anthropic-required": {
+      "line": 2,
+      "path": "controls/ruby-anthropic-required/main.rb",
+      "rule": "ruby-provider-sdk-literal-credential",
+      "source_sha256": "2d0e45ffdd8cc8656b0df02de8568dc51178e342dccbe8677e9ab6ec8aa74b3f"
+    },
+    "ruby-direct": {
+      "line": 1,
+      "path": "controls/ruby-direct/main.rb",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "1cdb95e175ecd3dcec4da29d8234b66b9c9c16ec3a4dbd5c369c14cd4c720997"
+    },
+    "ruby-interpolated": {
+      "line": 1,
+      "path": "controls/ruby-interpolated/main.rb",
+      "rule": null,
+      "source_sha256": "94d91456023e786885f0c797ed10b99a55f16f3fb883864a9cbd7a280898b146"
+    },
+    "ruby-local-constant": {
+      "line": 3,
+      "path": "controls/ruby-local-constant/main.rb",
+      "rule": null,
+      "source_sha256": "13646a97bc51b7149d0b428bd9a8be40fe8a6dff92bf5b0bd936a59ce5693236"
+    },
+    "ruby-openai-ambiguous-keywords": {
+      "line": 2,
+      "path": "controls/ruby-openai-ambiguous-keywords/main.rb",
+      "rule": null,
+      "source_sha256": "ff8317506a8ec3e380bdfe8c0f3601e9686088850a990f5e77ea93c7d1585550"
+    },
+    "ruby-openai-current-required": {
+      "line": 2,
+      "path": "controls/ruby-openai-current-required/main.rb",
+      "rule": "ruby-provider-sdk-literal-credential",
+      "source_sha256": "a278e073b017ea8ee174f16d16bea5bf11d038e10cc5e1a2949da7586f3938ae"
+    },
+    "ruby-openai-legacy-required": {
+      "line": 2,
+      "path": "controls/ruby-openai-legacy-required/main.rb",
+      "rule": "ruby-provider-sdk-literal-credential",
+      "source_sha256": "6e2c92c1d6f5e1db8dc44c18c3716ab30c2acab14d842a925c046a9d6a5dcb30"
+    },
+    "runtime": {
+      "line": 4,
+      "path": "controls/runtime/main.go",
+      "rule": null,
+      "source_sha256": "6d36f7f776bf5b465adc806a9cbf7faf4a32967451d8c814031cb3134256d9ea"
+    },
+    "shadowed-package": {
+      "line": 4,
+      "path": "controls/shadowed-package/main.go",
+      "rule": null,
+      "source_sha256": "87a95cd818417faa018453a7d9261f57309baba6ec3135bd7408c904034e964a"
+    },
+    "unrelated-import": {
+      "line": 4,
+      "path": "controls/unrelated-import/main.go",
+      "rule": null,
+      "source_sha256": "0c4fabfa4e30833cd15f867854742eb2ad66ab231cb3fa9cc506c984ef9bd81f"
+    },
+    "wrong-member": {
+      "line": 4,
+      "path": "controls/wrong-member/main.go",
+      "rule": null,
+      "source_sha256": "d4b8f52dc5a887331c6ea9653ad7c74bf8afecb95f9a7024240d454caef2af33"
+    }
+  },
+  "observed": {
+    "go-provider-sdk-literal-credential": {
+      "controls/anthropic-aliased/main.go": [
+        4
+      ],
+      "controls/google-standalone-options/main.go": [
+        4
+      ],
+      "controls/openai-current/main.go": [
+        4
+      ],
+      "pinned/anthropic-hardcoded-api-key/main.go": [
+        10
+      ],
+      "pinned/gemini-hardcoded-api-key/main.go": [
+        10
+      ],
+      "pinned/openai-hardcoded-api-key/main.go": [
+        7
+      ]
+    },
+    "java-provider-sdk-literal-credential": {
+      "adapted/anthropic-hardcoded-api-key/main.java": [
+        7
+      ],
+      "adapted/gemini-hardcoded-api-key/main.java": [
+        6
+      ],
+      "controls/java-anthropic-current/main.java": [
+        2
+      ],
+      "controls/java-google-current/main.java": [
+        2
+      ],
+      "controls/java-openai-current/main.java": [
+        2
+      ],
+      "pinned/openai-hardcoded-api-key/main.java": [
+        6
+      ]
+    },
+    "node-provider-sdk-literal-credential": {
+      "controls/node-cohere-v2/main.js": [
+        2
+      ],
+      "controls/node-openai-default/main.js": [
+        2
+      ],
+      "pinned/cohere-hardcoded-api-key/main.js": [
+        4
+      ],
+      "pinned/mistral-hardcoded-api-key/main.js": [
+        4
+      ],
+      "pinned/openai-hardcoded-api-key/main.js": [
+        4
+      ]
+    },
+    "provider-literal-credential-assignment": {
+      "controls/generic-redaction-overlap/main.go": [
+        3
+      ],
+      "controls/javascript-direct/main.js": [
+        1
+      ],
+      "controls/local-var-initializer/main.go": [
+        3
+      ],
+      "controls/python-direct/main.py": [
+        1
+      ],
+      "controls/ruby-direct/main.rb": [
+        1
+      ],
+      "pinned/llm-api-key-in-source/main.go": [
+        5,
+        8,
+        11,
+        14
+      ],
+      "pinned/llm-api-key-in-source/main.java": [
+        4,
+        7,
+        10,
+        13
+      ],
+      "pinned/llm-api-key-in-source/main.js": [
+        2,
+        5,
+        8,
+        11,
+        14
+      ],
+      "pinned/llm-api-key-in-source/main.py": [
+        4,
+        7,
+        10,
+        13,
+        16
+      ],
+      "pinned/llm-api-key-in-source/main.rb": [
+        2,
+        5,
+        8,
+        11
+      ]
+    },
+    "python-provider-sdk-literal-credential": {
+      "controls/python-mistral-legacy/main.py": [
+        2
+      ],
+      "controls/python-openai-async/main.py": [
+        2
+      ],
+      "pinned/cohere-hardcoded-api-key/main.py": [
+        5,
+        8
+      ],
+      "pinned/mistral-hardcoded-api-key/main.py": [
+        5
+      ],
+      "pinned/openai-hardcoded-api-key/main.py": [
+        5
+      ]
+    },
+    "ruby-provider-sdk-literal-credential": {
+      "adapted/anthropic-hardcoded-api-key/main.rb": [
+        3
+      ],
+      "adapted/openai-hardcoded-api-key/main.rb": [
+        3
+      ],
+      "controls/ruby-anthropic-required/main.rb": [
+        2
+      ],
+      "controls/ruby-openai-current-required/main.rb": [
+        2
+      ],
+      "controls/ruby-openai-legacy-required/main.rb": [
+        2
+      ]
+    }
+  },
+  "pinned_cases": {
+    "anthropic-hardcoded-api-key-go": {
+      "clean": [
+        13,
+        16
+      ],
+      "definition_sha256": "adaf733dba574ea98dd7309c9a71942bc2b863c82e7a03f57d54f42656dea42c",
+      "expected_unmatched": {},
+      "fixture_sha256": "52427eba7e694219ebde464a2d853d88679f46fea9bea04ba62b7e8631de9e0a",
+      "native_rule_id": "go-provider-sdk-literal-credential",
+      "path": "pinned/anthropic-hardcoded-api-key/main.go",
+      "positive": [
+        10
+      ]
+    },
+    "anthropic-hardcoded-api-key-java": {
+      "adapted": {
+        "clean": [
+          10,
+          13
+        ],
+        "path": "adapted/anthropic-hardcoded-api-key/main.java",
+        "positive": [
+          7
+        ],
+        "sha256": "153bb8757d6e1e57e8ed37a0e78a637bf55a91af8d88298527a91aa50216506f"
+      },
+      "clean": [
+        9,
+        12
+      ],
+      "definition_sha256": "ec179de32fac0ffc739a439f77fcfea79ed7b87beebe7c9a09cc93bc35bcb910",
+      "expected_unmatched": {
+        "6": "Current Anthropic Java builder is on AnthropicOkHttpClient"
+      },
+      "fixture_sha256": "bccf59eb06f94d4374ec00163c17d7b70374a9f8e7cdaa0e35e5e5e630b3b1fa",
+      "native_rule_id": "java-provider-sdk-literal-credential",
+      "path": "pinned/anthropic-hardcoded-api-key/main.java",
+      "positive": [
+        6
+      ]
+    },
+    "anthropic-hardcoded-api-key-ruby": {
+      "adapted": {
+        "clean": [
+          6,
+          9,
+          12
+        ],
+        "path": "adapted/anthropic-hardcoded-api-key/main.rb",
+        "positive": [
+          3
+        ],
+        "sha256": "acb08b8aeedf658160bddf416971a4d6224b8653ce7a69b4d66bafe90ecca4db"
+      },
+      "clean": [
+        5,
+        8,
+        11
+      ],
+      "definition_sha256": "69ce13e892ac1f9ed350cd2b1b1973c872f039cdb4bf6ecfb5a3bcdf2af41967",
+      "expected_unmatched": {
+        "2": "Upstream fixture does not bind the Anthropic library"
+      },
+      "fixture_sha256": "4df4ae15d5f62f0ff2272fbe122b97843de888358868909659a10e7839405cbf",
+      "native_rule_id": "ruby-provider-sdk-literal-credential",
+      "path": "pinned/anthropic-hardcoded-api-key/main.rb",
+      "positive": [
+        2
+      ]
+    },
+    "cohere-hardcoded-api-key-javascript": {
+      "clean": [
+        7,
+        10,
+        13
+      ],
+      "definition_sha256": "241bb04016b457ada28eb93936f99bbba5de6962922d273731903e5bee938919",
+      "expected_unmatched": {},
+      "fixture_sha256": "8951641e3a517ea402603540de243f6ca007e3048363dcbd76a6639ab53f0827",
+      "native_rule_id": "node-provider-sdk-literal-credential",
+      "path": "pinned/cohere-hardcoded-api-key/main.js",
+      "positive": [
+        4
+      ]
+    },
+    "cohere-hardcoded-api-key-python": {
+      "clean": [
+        11,
+        14,
+        17
+      ],
+      "definition_sha256": "d46fc1214f5a8acd8f2781ac67b4101ac426efc27d8a6665cc884f8d9695b438",
+      "expected_unmatched": {},
+      "fixture_sha256": "d4b979fa4e2ef4c312edce8d39589291f0bb553ef93cbd277fa96ceda9111ed2",
+      "native_rule_id": "python-provider-sdk-literal-credential",
+      "path": "pinned/cohere-hardcoded-api-key/main.py",
+      "positive": [
+        5,
+        8
+      ]
+    },
+    "gemini-hardcoded-api-key-go": {
+      "clean": [
+        13,
+        16
+      ],
+      "definition_sha256": "c0ae052fea3f5f439f5a9a3393bfa1c149deb8e30c4e49979aa7073a600a0fa5",
+      "expected_unmatched": {},
+      "fixture_sha256": "1015b2ccb4dd2efd3b053733cc0206f71670c4c545b08bc83b1a3e11460679bb",
+      "native_rule_id": "go-provider-sdk-literal-credential",
+      "path": "pinned/gemini-hardcoded-api-key/main.go",
+      "positive": [
+        10
+      ]
+    },
+    "gemini-hardcoded-api-key-java": {
+      "adapted": {
+        "clean": [
+          9,
+          12
+        ],
+        "path": "adapted/gemini-hardcoded-api-key/main.java",
+        "positive": [
+          6
+        ],
+        "sha256": "15542a52fe22a4413fa59d7df46a4181ff65284085ce2383930ee5ac78e3e048"
+      },
+      "clean": [
+        9,
+        12
+      ],
+      "definition_sha256": "4d5ef03554ee12f71a61653be4451561f995545202022848530a09c9232eb285",
+      "expected_unmatched": {
+        "6": "Google Gen AI credentials configure the Client builder"
+      },
+      "fixture_sha256": "98bc85e086cac41552e55cd087287086eb83e7fdd3c2a4729b6debf9106f6ac3",
+      "native_rule_id": "java-provider-sdk-literal-credential",
+      "path": "pinned/gemini-hardcoded-api-key/main.java",
+      "positive": [
+        6
+      ]
+    },
+    "llm-api-key-in-source-go": {
+      "clean": [
+        17,
+        20,
+        23
+      ],
+      "definition_sha256": "eeceb6e386c31ee2e2d3e8f43cb99bbf9166e34677039feeb3f61efbdaa7fa1f",
+      "expected_unmatched": {},
+      "fixture_sha256": "f13a091fd04a627fe98c8120f16f64d6aebec99290f11e2917ef4195c18b4b3e",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.go",
+      "positive": [
+        5,
+        8,
+        11,
+        14
+      ]
+    },
+    "llm-api-key-in-source-java": {
+      "clean": [
+        16,
+        19,
+        22
+      ],
+      "definition_sha256": "b1a2b044a1a3c330da3d94ccc86c441ad9c29251898b80c5f85f099dd64d0fe2",
+      "expected_unmatched": {},
+      "fixture_sha256": "db39ee1e87174852c703301278ece48c4c3d3c98f49da49f95d9217a1aa714d8",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.java",
+      "positive": [
+        4,
+        7,
+        10,
+        13
+      ]
+    },
+    "llm-api-key-in-source-javascript": {
+      "clean": [
+        17,
+        20,
+        23
+      ],
+      "definition_sha256": "09691535bd898b212e1e33bb2587b5d135e09994129b286365aa306501a165cb",
+      "expected_unmatched": {},
+      "fixture_sha256": "599f892a40d3b85f355a756ed15bd1418e72fee85cefe717abb3ba6de79665b3",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.js",
+      "positive": [
+        2,
+        5,
+        8,
+        11,
+        14
+      ]
+    },
+    "llm-api-key-in-source-python": {
+      "clean": [
+        19,
+        22,
+        25,
+        28
+      ],
+      "definition_sha256": "42dc8275e7dbc70144f87bf0ca1278fd7069c4e367af56d9ff3bf94da8f520cf",
+      "expected_unmatched": {},
+      "fixture_sha256": "6854dce98eec519eb9de948f4320374dae110b70adc5252c0ed5abbbe179bc77",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.py",
+      "positive": [
+        4,
+        7,
+        10,
+        13,
+        16
+      ]
+    },
+    "llm-api-key-in-source-ruby": {
+      "clean": [
+        14,
+        17,
+        20
+      ],
+      "definition_sha256": "59f0c73b31ef62e55094aa747ba2eb3bcd1b4cdc80233cf9ed02ae665ec3e0c6",
+      "expected_unmatched": {},
+      "fixture_sha256": "ca5e7645ba16259f412b48552e62fee1ef0ee23677881041697316f0a8ee1a31",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.rb",
+      "positive": [
+        2,
+        5,
+        8,
+        11
+      ]
+    },
+    "mistral-hardcoded-api-key-javascript": {
+      "clean": [
+        7,
+        10,
+        13
+      ],
+      "definition_sha256": "23c0d57cd3194d7f9bbf0fd86656055a155c726c7e8c62674eeccd4e91eab2c7",
+      "expected_unmatched": {},
+      "fixture_sha256": "8469ccbf99c27b6c22c6d6accfc1c1f4ed8d71e86d4adb44a372bda17a544ced",
+      "native_rule_id": "node-provider-sdk-literal-credential",
+      "path": "pinned/mistral-hardcoded-api-key/main.js",
+      "positive": [
+        4
+      ]
+    },
+    "mistral-hardcoded-api-key-python": {
+      "clean": [
+        11,
+        14,
+        17
+      ],
+      "definition_sha256": "8cdba0f0f62713f9da3478a41c0590c7e4360760a565a022d41472d18e102f90",
+      "expected_unmatched": {
+        "8": "Legacy MistralClient identifier lacks an upstream import"
+      },
+      "fixture_sha256": "47f3fa5966a8e9ed60aae98b2c29cb95e19de5f7bcd662bdc6bc641551d64e55",
+      "native_rule_id": "python-provider-sdk-literal-credential",
+      "path": "pinned/mistral-hardcoded-api-key/main.py",
+      "positive": [
+        5,
+        8
+      ]
+    },
+    "openai-hardcoded-api-key-go": {
+      "clean": [
+        10,
+        13,
+        16
+      ],
+      "definition_sha256": "10af6ebb15e8d13eb9db21a4fb28c81d00b47173e16c7c48ed19a16b946f0500",
+      "expected_unmatched": {},
+      "fixture_sha256": "cd395af2b23c0a045090f8e0c5560dec4733feca17136b5da299b49ea9b3bf06",
+      "native_rule_id": "go-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.go",
+      "positive": [
+        7
+      ]
+    },
+    "openai-hardcoded-api-key-java": {
+      "clean": [
+        9,
+        12,
+        15
+      ],
+      "definition_sha256": "49b024185352412a575a21d32711d54932b0eef850602f8116afa444491d4adb",
+      "expected_unmatched": {},
+      "fixture_sha256": "385d8f417d317d3a94c2447ee737f45a1c5325c5db32d9b88b933f196e649029",
+      "native_rule_id": "java-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.java",
+      "positive": [
+        6
+      ]
+    },
+    "openai-hardcoded-api-key-javascript": {
+      "clean": [
+        10,
+        13,
+        16,
+        19
+      ],
+      "definition_sha256": "c9d567b5029c4f1299f4736d05c9815d343bfc375472046dd99f6818b3ca220e",
+      "expected_unmatched": {
+        "7": "Project key body below the native minimum length"
+      },
+      "fixture_sha256": "39b29c16a288403723ef20ccef75748f94eee488b66b623043dde84c8d0116d5",
+      "native_rule_id": "node-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.js",
+      "positive": [
+        4,
+        7
+      ]
+    },
+    "openai-hardcoded-api-key-python": {
+      "clean": [
+        11,
+        14,
+        17,
+        20
+      ],
+      "definition_sha256": "31a17a175b885599696b2b480c9f999c8b43091bb52dc28c79ab3793ee1db3de",
+      "expected_unmatched": {
+        "8": "Project key body below the native minimum length"
+      },
+      "fixture_sha256": "e84f820f53f1e614f0918fe2308f5dcad059fab0099a9711b5d2bc7b2d8e24ea",
+      "native_rule_id": "python-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.py",
+      "positive": [
+        5,
+        8
+      ]
+    },
+    "openai-hardcoded-api-key-ruby": {
+      "adapted": {
+        "clean": [
+          6,
+          9,
+          12
+        ],
+        "path": "adapted/openai-hardcoded-api-key/main.rb",
+        "positive": [
+          3
+        ],
+        "sha256": "9d3cc9135c96187713723dbab168ed92663f5097177a0f97fee3133a8d69de99"
+      },
+      "clean": [
+        5,
+        8,
+        11
+      ],
+      "definition_sha256": "6601946cd5cceecd99a4ff16a40be547e56d1f743359dbb6f918d4c9ee05f8c0",
+      "expected_unmatched": {
+        "2": "Upstream fixture does not bind the OpenAI library"
+      },
+      "fixture_sha256": "475559fc2711880ed2407c101ec5ee67ceacdef8b32486d7f35e9e7db98f8ecb",
+      "native_rule_id": "ruby-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.rb",
+      "positive": [
+        2
+      ]
+    }
+  },
+  "redacted_channels": [
+    "stdout",
+    "stderr",
+    "report"
+  ],
+  "redacted_existing_rule_overlap": {
+    "controls/generic-redaction-overlap/main.go": [
+      3
+    ],
+    "pinned/llm-api-key-in-source/main.go": [
+      5,
+      14
+    ]
+  },
+  "unrelated_analysis_coverage": [
+    {
+      "analyzer": "golangci-lint",
+      "path": null,
+      "reason": "tool_failed",
+      "rule": null
+    },
+    {
+      "analyzer": "call-sequence",
+      "path": null,
+      "reason": "typed_go_error_source_unavailable",
+      "rule": "go-project-error-result-unobserved"
+    }
+  ],
+  "upstream_commit": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

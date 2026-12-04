@@ -1701,6 +1701,18 @@ python-provider-sdk-literal-credential: >-
 node-provider-sdk-literal-credential: >-
   Load the provider SDK key through the configured secret source and rotate
   any key committed to source.
+go-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
+java-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
+ruby-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
+provider-literal-credential-assignment: >-
+  Remove the literal provider key from the assignment, load it through the
+  configured secret source, and rotate any key committed to source.
 python-boto3-hardcoded-credential: >-
   Remove literal AWS credentials from the SDK call. Use the Boto3 credential
   provider chain with a workload role or an approved local profile. Rotate

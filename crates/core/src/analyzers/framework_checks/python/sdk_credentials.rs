@@ -22,12 +22,22 @@ pub(super) fn inspect<'tree>(
             (Provider::HuggingFace, &["token"])
         }
         "google.genai.Client" | "google.generativeai.configure" => (Provider::Gemini, &["api_key"]),
+        "openai.OpenAI"
+        | "openai.AsyncOpenAI"
+        | "openai.AzureOpenAI"
+        | "openai.AsyncAzureOpenAI" => (Provider::OpenAi, &["api_key"]),
+        "cohere.Client" | "cohere.ClientV2" | "cohere.AsyncClient" | "cohere.AsyncClientV2" => {
+            (Provider::Cohere, &["api_key"])
+        }
+        "mistralai.Mistral"
+        | "mistralai.client.MistralClient"
+        | "mistralai.async_client.MistralAsyncClient" => (Provider::Mistral, &["api_key"]),
         _ => return None,
     };
     if calls::local_module(file.project, file.path, &callee.name) {
         return None;
     }
-    // Provider credentials in these Python APIs are keyword-only.
+    // Check the effective named credential argument, including literal keyword unpacking.
     let mut effective_arg = None;
     for keyword in keywords {
         if let Argument::Value(value) = argument_at(call, usize::MAX, keyword, file.source)? {

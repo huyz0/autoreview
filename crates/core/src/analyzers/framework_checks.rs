@@ -52,6 +52,7 @@ mod ruby_http;
 mod ruby_integer;
 mod ruby_digest_security;
 mod ruby_jwt;
+mod ruby_sdk_credentials;
 mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
@@ -305,7 +306,14 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
-    .chain([&sdk_credentials::PYTHON, &sdk_credentials::NODE])
+    .chain([
+        &sdk_credentials::PYTHON,
+        &sdk_credentials::NODE,
+        &sdk_credentials::JAVA,
+        &sdk_credentials::RUBY,
+        &go_cancel::GO_SDK,
+        &sdk_credentials::ASSIGNMENT,
+    ])
     .chain(rails_config::RULES)
     .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
@@ -538,6 +546,7 @@ fn review_source_checks(
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
+                findings.extend(sdk_credentials::assignment_findings(path, source, syntax, &mut sensitive));
                 findings.extend(rails_config::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_model_format(
                     root, path, source, syntax,
@@ -561,6 +570,7 @@ fn review_source_checks(
                 findings.extend(ruby_http::inspect(path, source, syntax));
                 findings.extend(ruby_digest_security::inspect(path, source, syntax));
                 findings.extend(ruby_jwt::inspect(path, source, syntax, &mut sensitive));
+                findings.extend(ruby_sdk_credentials::inspect(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_transport::inspect(
                     path,
                     source,
@@ -608,6 +618,7 @@ fn review_source_checks(
         node_security::session_cookie::Policy::new(&config.express_session_cookies, &mut coverage);
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
+        web_findings.extend(sdk_credentials::assignment_findings(path, source, file, &mut sensitive));
         if let Some(queries) = &mut web_queries {
             web_findings.extend(queries.inspect(path, source, file, &mut coverage));
         }
