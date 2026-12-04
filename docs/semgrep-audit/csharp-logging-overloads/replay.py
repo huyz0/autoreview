@@ -39,7 +39,8 @@ def digest(source):
 def git(root, *args):
     return subprocess.run(
         ["git", "-C", root, "-c", "user.name=Fixture Replay",
-         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+         "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
         env=dict(os.environ, GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
                  GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"),
         capture_output=True, check=True, timeout=20,
@@ -56,7 +57,7 @@ def location(item):
     return {"path": item["path"], "line": item["range"]["startLine"]}
 
 
-def report(cli, output, phase, sources, manifests):
+def report(cli, output, phase, sources, manifests, candidate):
     root = output / phase
     root.mkdir()
     git(root, "init", "-q")
@@ -95,7 +96,13 @@ def report(cli, output, phase, sources, manifests):
             incidental.append(hit)
     hits.sort(key=lambda hit: (hit["path"], hit["line"]))
     actual = [(hit["path"], hit["line"]) for hit in hits]
-    assert actual == EXPECTED[phase], (phase, actual, EXPECTED[phase])
+    expected = list(EXPECTED[phase])
+    if candidate and phase == "authored":
+        expected.extend(("microsoft/ImportWorker.cs", line) for line in (11, 12, 13, 14, 16, 17))
+        expected.extend(("serilog/ImportWorker.cs", line) for line in (11, 12))
+        expected.append(("nlog/ImportWorker.cs", 10))
+    assert actual == sorted(expected), (phase, actual, sorted(expected))
+    assert not coverage, coverage
     return {"base": base, "head": head, "analysis_coverage": coverage,
             "exact_native_hits": hits,
             "other_findings": sorted(incidental, key=lambda hit: (hit["path"], hit["line"], hit["rule"] or ""))}
@@ -111,10 +118,13 @@ def main():
     parser.add_argument("cli", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
+    assert git(args.upstream, "rev-parse", "HEAD").decode().strip() == PIN
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA, checksum
+    if not args.candidate_sha:
+        assert checksum == CLI_SHA, checksum
     raw = git(args.upstream, "show", f"{PIN}:{STEM}.cs")
     yaml = git(args.upstream, "show", f"{PIN}:{STEM}.yaml")
     assert re.search(rb"\bid:\s*" + RULE.encode() + rb"[ \t]*$", yaml, re.MULTILINE)
@@ -131,11 +141,11 @@ def main():
     } for path, source in FILES.items()}
     with tempfile.TemporaryDirectory(prefix="autoreview-csharp-logging-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_sha or DETECTOR, "cli_sha256": checksum,
                   "pinned": pin, "controls": controls,
                   "project_manifests": {path: digest(source) for path, source in PROJECTS.items()},
-                  "runs": {"pinned": report(args.cli, output, "pinned", {PINNED: raw}, {}),
-                           "authored": report(args.cli, output, "authored", FILES, PROJECTS)}}
+                  "runs": {"pinned": report(args.cli, output, "pinned", {PINNED: raw}, {}, bool(args.candidate_sha)),
+                           "authored": report(args.cli, output, "authored", FILES, PROJECTS, bool(args.candidate_sha))}}
     if args.compare:
         assert result == json.loads(args.compare.read_bytes()), "Receipt differs"
     print(json.dumps(result, sort_keys=True, indent=2))
