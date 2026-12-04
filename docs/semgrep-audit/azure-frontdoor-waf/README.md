@@ -30,3 +30,7 @@ python3 /workspace/audit-runtime/supervise.py --timeout 100 -- \
 ```
 
 Add `--event-grid-private-endpoints` if the same candidate extends the existing private endpoint policy to Event Grid domains. This keeps the baseline private endpoint comparison scoped to the original types while testing Front Door independently.
+
+The exact candidate at  passed all 12 replay cases without
+coverage issues. The separate AWS ACL replay also passed all 15 cases,
+including rule-specific diagnostics for deliberately invalid path globs.
