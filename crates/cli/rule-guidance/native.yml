@@ -12,6 +12,9 @@ anthropic-messages-missing-max-tokens: >-
   suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
+terraform-exec-provisioner-disallowed: >-
+  Move the local or remote exec provisioner to a provisioning mechanism
+  authorized by the repository policy for this managed resource.
 terraform-aws-autoscaling-required-tags: >-
   Declare the tag keys required by repository policy on the selected Auto
   Scaling group. Set instance propagation separately when the instances
