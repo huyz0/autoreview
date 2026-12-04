@@ -1,0 +1,278 @@
+"""Static-only replay of SQLAlchemy query, predicate, and DML ownership controls."""
+
+import argparse
+import ast
+from hashlib import file_digest, sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+ARCHIVE = "8fa137b4082abc79f752406b7613080dd7752e59"
+ARCHIVE_HASH = "ab993a60d020d51ad5e94547796ec15070b8882eebcf27c730b4087face58335"
+OPERATOR = "python-sqlalchemy-python-operator-in-filter"
+DELETE = "python-sqlalchemy-discards-delete-statement"
+COUNT = "python-sqlalchemy-count-materializes-query"
+RULES = {OPERATOR, DELETE, COUNT}
+PINS = {
+    "bad-operator-in-filter": "correctness/bad-operator-in-filter",
+    "delete-where-no-execute": "correctness/delete-where",
+    "len-all-count": "performance/performance-improvements",
+}
+SOURCES = {
+    "controls/stock.py": """from sqlalchemy import Column, Integer, MetaData, Table, and_, delete, select
+from sqlalchemy.orm import Session, sessionmaker
+
+events = Table("events", MetaData(), Column("id", Integer), Column("status", Integer))
+
+def legacy(engine, session_id):
+    with Session(bind=engine) as session:
+        query = session.query(events.c.id)
+        query.filter(events.c.id is None).first()  # native operator
+        query.filter(events.c.id.in_([session_id])).first()
+        query.filter(and_(events.c.id == session_id, events.c.status != 1)).first()
+        query.filter(events.c.id == session_id and events.c.status != 1).first()  # native operator
+        return len(query.all())  # native count
+
+def legacy_replacement(engine):
+    with Session(bind=engine) as session:
+        query = session.query(events.c.id)
+        return query.count()
+
+def delete_naked(event_id):
+    events.delete().where(events.c.id == event_id)  # native delete
+    delete(events).where(events.c.id == event_id)  # native delete
+
+def delete_unused(event_id):
+    statement = delete(events).where(events.c.id == event_id)
+    return "Pending"
+
+def delete_appended_builder(event_id):
+    delete(events).where(events.c.id == event_id).returning(events.c.id)
+
+def delete_returned(event_id):
+    return delete(events).where(events.c.id == event_id)
+
+def delete_delegated(handler, event_id):
+    statement = delete(events).where(events.c.id == event_id)
+    return handler(statement)
+
+def delete_executed(engine, event_id):
+    with Session(bind=engine) as session:
+        statement = delete(events).where(events.c.id == event_id)
+        session.execute(statement)
+
+def modern_select():
+    return select(events.c.id).where(events.c.id is None)
+
+def modern_sql():
+    return select(events.c.id).where(events.c.id.is_(None))
+
+def modern_count(engine):
+    with Session(bind=engine) as session:
+        return len(session.scalars(select(events.c.id)).all())
+
+def factory_count(engine):
+    factory = sessionmaker(bind=engine)
+    with factory() as session:
+        query = session.query(events.c.id)
+        query.filter(events.c.id is None).first()
+        return len(query.all())
+
+def custom_session(engine, custom_query):
+    with Session(bind=engine, query_cls=custom_query) as session:
+        return len(session.query(events.c.id).all())
+
+def unrelated(table, query):
+    table.delete().where(table.id > 0)
+    query.filter(table.id is None)
+    return len(query.all())
+
+def collection_count():
+    class Data:
+        def all(self):
+            return [1, 2, 3]
+    return len(Data().all())
+""",
+    "controls/orm.py": """from sqlalchemy import ForeignKey, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+class Base(DeclarativeBase):
+    pass
+
+class Event(Base):
+    __tablename__ = "event"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[int | None] = mapped_column()
+
+class Signal(Base):
+    __tablename__ = "signal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey(Event.id))
+
+def joined_entity_count(engine):
+    with Session(bind=engine) as session:
+        result = session.query(Event).join(Signal, Signal.event_id == Event.id)
+        return len(result.all())
+
+def ordinary_entity_count(engine):
+    with Session(bind=engine) as session:
+        result = session.query(Event)
+        return len(result.all())  # native count
+
+def modern_filtered():
+    return select(Event).where(Event.status is None)
+
+def legacy_filtered(engine):
+    with Session(bind=engine) as session:
+        return session.query(Event).filter(Event.status is None).first()
+
+def modern_unique_count(engine):
+    with Session(bind=engine) as session:
+        result = session.scalars(select(Event).join(Signal, Signal.event_id == Event.id)).unique()
+        return len(result.all())
+""",
+    "controls/flask_models.py": """from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import Mapped, mapped_column
+
+db = SQLAlchemy()
+
+class Event(db.Model):
+    id: Mapped[int] = mapped_column(primary_key=True)
+    status: Mapped[int | None] = mapped_column()
+
+def legacy_web_filtered():
+    return Event.query.filter(Event.status is None).first()
+
+def legacy_web_count():
+    return len(Event.query.all())
+
+def modern_web_count():
+    statement = db.select(Event.id)
+    return len(db.session.scalars(statement).all())
+""",
+}
+
+
+def safe_environment():
+    env = dict(os.environ)
+    start = int(env.get("GIT_CONFIG_COUNT", "0"))
+    for i, (key, value) in enumerate((("maintenance.auto", "false"), ("gc.auto", "0")), start):
+        env[f"GIT_CONFIG_KEY_{i}"] = key
+        env[f"GIT_CONFIG_VALUE_{i}"] = value
+    env["GIT_CONFIG_COUNT"] = str(start + 2)
+    return env
+
+
+def git(repo, env, *args):
+    return subprocess.run(
+        ["git", "-C", repo, "-c", "user.name=Fixture Replay",
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+        env=env, capture_output=True, check=True, timeout=15,
+    ).stdout
+
+
+def put(repo, path, content):
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    source = content.encode() if isinstance(content, str) else content
+    if target.suffix == ".py":
+        ast.parse(source, filename=path)
+    target.write_bytes(source)
+
+
+def commit(repo, env, title):
+    git(repo, env, "add", "--all")
+    git(repo, env, "commit", "-qm", title)
+    return git(repo, env, "rev-parse", "HEAD").decode().strip()
+
+
+def stage_pins(repo, upstream, env):
+    evidence = {}
+    for rule, path in PINS.items():
+        stem = f"python/sqlalchemy/{path}"
+        definition = git(upstream, env, "show", f"{PIN}:{stem}.yaml")
+        source = git(upstream, env, "show", f"{PIN}:{stem}.py")
+        all_ids = {name.decode() for name in re.findall(rb"^\s*- id: (.+)$", definition, re.MULTILINE)}
+        assert rule in all_ids
+        staged = f"pins/{path.split('/')[-1]}.py"
+        put(repo, staged, source)
+        markers = {"ruleid": [], "ok": []}
+        for line, value in enumerate(source.decode().splitlines(), 1):
+            if match := re.fullmatch(rf"\s*#\s*(ruleid|ok):\s*{rule}\s*", value):
+                markers[match[1]].append(line + 1)
+        evidence[rule] = {"definition": f"{stem}.yaml", "source": f"{stem}.py", "staged_path": staged,
+                          "source_sha256": sha256(source).hexdigest(), "definition_sha256": sha256(definition).hexdigest(),
+                          "markers": markers}
+    return evidence
+
+
+def expected_sites():
+    labels = {"operator": OPERATOR, "count": COUNT, "delete": DELETE}
+    return sorted(
+        [labels[text.rsplit(" ", 1)[-1]], path, line]
+        for path, source in SOURCES.items()
+        for line, text in enumerate(source.splitlines(), 1)
+        if "  # native " in text
+    )
+
+
+def observe(cli, repo, receipt, env, base, head):
+    env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(RULES)),
+               XDG_CACHE_HOME=str(receipt.parent / "cache"))
+    process = subprocess.run(
+        [cli, "diff", "--static-only", "--base", base, "--head", head, "--expected-head", head,
+         "--report-json", receipt],
+        cwd=repo, env=env, capture_output=True, timeout=55,
+    )
+    assert receipt.is_file(), process.stderr.decode()
+    result = json.loads(receipt.read_bytes())
+    assert result["target"]["commits"] == {"base": base, "head": head}
+    coverage = result.get("analysisCoverage", [])
+    assert process.returncode == 0 and not coverage, (coverage, process.stderr.decode())
+    hits = []
+    for item in result["findings"]:
+        rule = item["source"].get("ruleId")
+        if rule not in RULES:
+            continue
+        loc = item["location"]
+        hits.append([rule, loc["path"], loc["range"]["startLine"], sorted(
+            [other["path"], other["range"]["startLine"]] for other in item.get("relatedLocations") or []
+        )])
+    hits.sort()
+    assert [row[:3] for row in hits] == expected_sites(), hits
+    return hits, coverage
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
+    args = parser.parse_args()
+    with args.cli.open("rb") as archive:
+        checksum = file_digest(archive, "sha256").hexdigest()
+    assert checksum == ARCHIVE_HASH, checksum
+    env = safe_environment()
+    with tempfile.TemporaryDirectory(prefix="autoreview-sqlalchemy-ownership-") as folder:
+        stage = Path(folder)
+        repo = stage / "repo"
+        repo.mkdir()
+        git(repo, env, "init", "-q")
+        put(repo, "README.md", "Static SQLAlchemy ownership and semantics\n")
+        base = commit(repo, env, "Empty fixture baseline")
+        pins = stage_pins(repo, args.upstream, env)
+        for path, source in SOURCES.items():
+            put(repo, path, source)
+        head = commit(repo, env, "Add stable SQLAlchemy and web-framework controls")
+        findings, coverage = observe(args.cli, repo, stage / "report.json", env, base, head)
+    print(json.dumps({"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
+                      "base": base, "head": head, "pins": pins,
+                      "source_sha256": {p: sha256(s.encode()).hexdigest() for p, s in SOURCES.items()},
+                      "exact_findings": findings, "analysis_coverage": coverage}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

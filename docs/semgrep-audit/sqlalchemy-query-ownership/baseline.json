@@ -1,0 +1,132 @@
+{
+  "archive_commit": "8fa137b4082abc79f752406b7613080dd7752e59",
+  "archive_sha256": "ab993a60d020d51ad5e94547796ec15070b8882eebcf27c730b4087face58335",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "base": "39600ae2cd5e89c72324db842320b320aa71ed20",
+  "head": "b361c956b7eb2ecdbd5c04d056097003840b34a4",
+  "pins": {
+    "bad-operator-in-filter": {
+      "definition": "python/sqlalchemy/correctness/bad-operator-in-filter.yaml",
+      "source": "python/sqlalchemy/correctness/bad-operator-in-filter.py",
+      "staged_path": "pins/bad-operator-in-filter.py",
+      "source_sha256": "3965bb84cbc79d1f84a8dc94e7c3fdfe3088e72d881c96a9bb1a976e098edac2",
+      "definition_sha256": "13b1549cbe2eb09ae86e1aa23f31f3a2f5e1a6b3ae5fa0f95422e32f9b5b14fc",
+      "markers": {
+        "ruleid": [
+          3,
+          7,
+          11,
+          15,
+          19,
+          23,
+          27,
+          31,
+          35
+        ],
+        "ok": [
+          40
+        ]
+      }
+    },
+    "delete-where-no-execute": {
+      "definition": "python/sqlalchemy/correctness/delete-where.yaml",
+      "source": "python/sqlalchemy/correctness/delete-where.py",
+      "staged_path": "pins/delete-where.py",
+      "source_sha256": "bef4f175086e80d3c9730fd6480f586f0a1835269b033817d7c50a799bd89746",
+      "definition_sha256": "03d4b0b8fe63012cc85db61cd678d11fc428ff7b3b92cdb774cb52ab6b95c2cd",
+      "markers": {
+        "ruleid": [
+          3
+        ],
+        "ok": []
+      }
+    },
+    "len-all-count": {
+      "definition": "python/sqlalchemy/performance/performance-improvements.yaml",
+      "source": "python/sqlalchemy/performance/performance-improvements.py",
+      "staged_path": "pins/performance-improvements.py",
+      "source_sha256": "4c4d708b70162770659b4ac09552de11673624db3fc92cbee4ecebbb3b8fc355",
+      "definition_sha256": "334d139432cd589def132087403a209db2b47aaff6b607af6f3e2ee43716ba5a",
+      "markers": {
+        "ruleid": [
+          6
+        ],
+        "ok": []
+      }
+    }
+  },
+  "source_sha256": {
+    "controls/stock.py": "283c425cd594055631ac3dd9d6ea3445618c27ae7d19658563f8e66fa6293678",
+    "controls/orm.py": "8515b470341d2d8727a79a88b6e10ee0d153d4140ea26828264ed81420e6efa3",
+    "controls/flask_models.py": "503e2140ac33fc97aaa72648c1d01989b5f39d21dfeeaf3bcd047d170af7fb26"
+  },
+  "exact_findings": [
+    [
+      "python-sqlalchemy-count-materializes-query",
+      "controls/orm.py",
+      25,
+      [
+        [
+          "controls/orm.py",
+          25
+        ]
+      ]
+    ],
+    [
+      "python-sqlalchemy-count-materializes-query",
+      "controls/stock.py",
+      13,
+      [
+        [
+          "controls/stock.py",
+          13
+        ]
+      ]
+    ],
+    [
+      "python-sqlalchemy-discards-delete-statement",
+      "controls/stock.py",
+      21,
+      [
+        [
+          "controls/stock.py",
+          21
+        ]
+      ]
+    ],
+    [
+      "python-sqlalchemy-discards-delete-statement",
+      "controls/stock.py",
+      22,
+      [
+        [
+          "controls/stock.py",
+          22
+        ]
+      ]
+    ],
+    [
+      "python-sqlalchemy-python-operator-in-filter",
+      "controls/stock.py",
+      9,
+      [
+        [
+          "controls/stock.py",
+          9
+        ]
+      ]
+    ],
+    [
+      "python-sqlalchemy-python-operator-in-filter",
+      "controls/stock.py",
+      12,
+      [
+        [
+          "controls/stock.py",
+          12
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": []
+}
