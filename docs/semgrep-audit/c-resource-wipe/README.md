@@ -28,4 +28,6 @@ python3 /workspace/audit-runtime/supervise.py --timeout 58 -- \
   /workspace/semgrep-rules --receipt "$RECEIPT"
 ```
 
-Pass a candidate CLI instead of the archive and add `--candidate-sha "$CLI_SHA256"` to assert the four exact native findings and their related open locations.
+Pass a candidate CLI instead of the archive and add `--candidate-sha "$CLI_SHA256"` to assert the four exact native findings and their related open locations. Native C framework checks run even when `AUTOREVIEW_FIXTURE_RULE_IDS` names an unrelated rule. Replay filters these findings by their emitted native IDs.
+
+The candidate built from `6d833b7ef4c7e4d3d24b482778069567a96fcaf4` had CLI SHA-256 `b7d790cd98b180fc4f7f77ed749a36e443a204706f980af1789c78a5afc90316`. All three static candidate scans produced exactly four `c-unchecked-random-device-read` findings with the expected related opens and zero coverage issues. The supervised one-job offline build took 244.614 seconds and the candidate replay took 1.728 seconds. Both runs adopted no processes and ended with the preexisting 41 zombies.

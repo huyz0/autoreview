@@ -133,7 +133,7 @@ def scan(cli, temp, root, base, head, selector, expected):
                and item["line"] == 2 for item in hits) == 1, hits
     candidate_ids = set(CANDIDATES) | set(RAW)
     exact = [item for item in hits if item["native_rule_id"] in candidate_ids]
-    assert len(exact) == len(expected)
+    assert len(exact) == len(expected), (selector, exact, expected)
     actual = set()
     for finding in exact:
         assert finding["native_rule_id"] == RANDOM_READ
@@ -173,8 +173,7 @@ def main():
         head = commit(root, "Stage C resource and erasure inputs")
         expected = expected_candidate_hits(controls) if args.candidate_sha else set()
         cases = [
-            scan(cli, temp, root, base, head, selector,
-                 expected if selector is None or RANDOM_READ in selector else set())
+            scan(cli, temp, root, base, head, selector, expected)
             for selector in (None, [CALIBRATION, "random-fd-exhaustion", *CANDIDATES[:2]],
                              [CALIBRATION, "insecure-use-memset", CANDIDATES[2]])
         ]
