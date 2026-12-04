@@ -1,4 +1,4 @@
-mod aead;
+pub(super) mod aead;
 mod jose;
 mod jwt_packages;
 mod jwt_payload;
@@ -115,6 +115,7 @@ pub(super) const RULES: &[&Rule] = &[
     &LEGACY_CIPHER,
     &HARDCODED_HMAC,
     &aead::RULE,
+    &aead::EXPLICIT_TAG_LENGTH,
     &SPAWN_SHELL,
 ];
 const SECRET_MODULES: &[&str] = &["express-session", "express-jwt"];

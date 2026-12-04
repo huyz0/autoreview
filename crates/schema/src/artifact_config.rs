@@ -171,6 +171,14 @@ pub struct ArtifactChecksConfig {
     pub express_route_policies: Vec<ExpressRoutePolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub express_session_cookies: Vec<ExpressSessionCookieScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub express_middleware_policies: Vec<ExpressMiddlewareScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub argon2id_required_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sequelize_explicit_postgres_tls_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub node_gcm_explicit_tag_length_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -209,6 +217,23 @@ pub struct ExpressSessionCookieScope {
     pub expected_name: Option<String>,
     pub expected_path: Option<String>,
     pub max_age_milliseconds: Option<std::num::NonZeroU64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpressMiddlewareScope {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_directory_listings: Option<Vec<ExpressDirectoryListing>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jwt_revocation_mounts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpressDirectoryListing {
+    pub mount: String,
+    pub directory: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -8,10 +8,12 @@ use tree_sitter::Node;
 
 use super::{
     children, descendants, location,
+    node_security::aead,
+    node_tls::sequelize,
     web::{
         self,
         ambient::{Ambient, Environment},
-        node_calls::{BindingWrites, NodeCalls},
+        node_calls::{literal_property, unparenthesized, BindingWrites, NodeCalls},
     },
     Rule,
 };
@@ -19,6 +21,7 @@ use crate::analyzers::artifact_policy::compile_policy_paths;
 
 pub(super) const DIALOG_SETTING: &str = "artifactChecks.browserNoNativeDialogPaths";
 pub(super) const JSX_SETTING: &str = "artifactChecks.jsxNoPropSpreadPaths";
+pub(super) const ARGON2_SETTING: &str = "artifactChecks.argon2idRequiredPaths";
 
 pub(super) const DIALOG: Rule = Rule {
     id: "browser-native-dialog-disallowed",
@@ -38,6 +41,15 @@ pub(super) const JSX_SPREAD: Rule = Rule {
     reference: "https://github.com/jsx-eslint/eslint-plugin-react/blob/master/docs/rules/jsx-props-no-spreading.md",
 };
 
+pub(super) const ARGON2_TYPE: Rule = Rule {
+    id: "node-argon2id-required",
+    category: "security",
+    subcategories: &["cryptography.password-hashing"],
+    title: "Password hashing selects a non-Argon2id variant",
+    message: "Select Argon2id for password hashes covered by the repository policy.",
+    reference: "https://github.com/ranisalt/node-argon2#usage",
+};
+
 pub(super) fn run(
     project: &Path,
     paths: &[String],
@@ -46,6 +58,9 @@ pub(super) fn run(
 ) -> Vec<AgentFinding> {
     if config.browser_no_native_dialog_paths.is_empty()
         && config.jsx_no_prop_spread_paths.is_empty()
+        && config.argon2id_required_paths.is_empty()
+        && config.sequelize_explicit_postgres_tls_paths.is_empty()
+        && config.node_gcm_explicit_tag_length_paths.is_empty()
     {
         return Vec::new();
     }
@@ -61,9 +76,33 @@ pub(super) fn run(
         &JSX_SPREAD,
         coverage,
     );
+    let argon2_paths = scope(
+        &config.argon2id_required_paths,
+        ARGON2_SETTING,
+        &ARGON2_TYPE,
+        coverage,
+    );
+    let sequelize_paths = scope(
+        &config.sequelize_explicit_postgres_tls_paths,
+        sequelize::EXPLICIT_SETTING,
+        &sequelize::EXPLICIT,
+        coverage,
+    );
+    let gcm_paths = scope(
+        &config.node_gcm_explicit_tag_length_paths,
+        aead::TAG_LENGTH_SETTING,
+        &aead::EXPLICIT_TAG_LENGTH,
+        coverage,
+    );
     let selected: Vec<_> = paths
         .iter()
-        .filter(|path| dialog_paths.is_match(path) || jsx_paths.is_match(path))
+        .filter(|path| {
+            dialog_paths.is_match(path)
+                || jsx_paths.is_match(path)
+                || argon2_paths.is_match(path)
+                || sequelize_paths.is_match(path)
+                || gcm_paths.is_match(path)
+        })
         .cloned()
         .collect();
     web::run(project, &selected, |path, source, root| {
@@ -73,6 +112,15 @@ pub(super) fn run(
         }
         if jsx_paths.is_match(path) {
             findings.extend(prop_spreads(path, source, root));
+        }
+        if argon2_paths.is_match(path) && source.contains("argon2") {
+            findings.extend(argon2_variants(path, source, root));
+        }
+        if sequelize_paths.is_match(path) {
+            findings.extend(sequelize::inspect_explicit_tls(project, path, source, root));
+        }
+        if gcm_paths.is_match(path) {
+            findings.extend(aead::inspect_tag_length(path, source, root));
         }
         findings
     })
@@ -148,6 +196,40 @@ fn prop_spreads(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
         .filter_map(|spread| {
             let operand = children(spread).find(|node| !node.is_extra())?;
             Some(JSX_SPREAD.finding(location(path, operand, source), Vec::new()))
+        })
+        .collect()
+}
+
+fn argon2_variants(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
+    const MODULES: &[&str] = &["argon2"];
+
+    let calls = NodeCalls::new(root, source);
+    let writes = BindingWrites::new(root, &calls, MODULES);
+    descendants(root)
+        .filter(|call| call.kind() == "call_expression" && !call.has_error())
+        .filter_map(|call| {
+            if calls.stable_api_method(call, MODULES, &writes) != Some(("argon2", "hash")) {
+                return None;
+            }
+            let mut arguments =
+                children(call.child_by_field_name("arguments")?).filter(|arg| !arg.is_extra());
+            if arguments.next()?.kind() == "spread_element" {
+                return None;
+            }
+            let mut options = unparenthesized(arguments.next()?)?;
+            if options.kind() == "identifier" {
+                options = unparenthesized(calls.single_use_const_initializer(options)?)?;
+            }
+            let variant = unparenthesized(literal_property(options, "type", source)??)?;
+            let (_, name) = calls.stable_api_reference(variant, MODULES, &writes)?;
+            if !matches!(name, "argon2i" | "argon2d") {
+                return None;
+            }
+            let callee = call.child_by_field_name("function")?;
+            let anchor = callee.child_by_field_name("property").unwrap_or(callee);
+            let mut site = location(path, anchor, source);
+            site.snippet = format!("argon2.hash selects {name}");
+            Some(ARGON2_TYPE.finding(site, Vec::new()))
         })
         .collect()
 }
