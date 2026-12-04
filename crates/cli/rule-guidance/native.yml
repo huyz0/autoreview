@@ -2238,6 +2238,12 @@ react-next-client-imports-server-only: >-
 semgrep-config-canonical-language: >-
   Use the repository's configured canonical spelling for recognized Semgrep
   language aliases.
+semgrep-config-disallowed-cwe: >-
+  Choose a specific CWE approved by the target rule registry for the weakness
+  this rule detects.
+semgrep-config-unapproved-option-key: >-
+  Use an option supported by the configured Semgrep engine version. Update the
+  repository allowlist when intentionally adopting a new option.
 semgrep-config-registry-metadata: >-
   Match the selected publishing registry's metadata requirements for this rule.
 semgrep-config-message-format: >-

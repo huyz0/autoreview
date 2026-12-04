@@ -56,10 +56,12 @@ const INTERFILE_METADATA: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) const RULES: [&Rule; 16] = [
+pub(super) const RULES: [&Rule; 18] = [
     &authoring_policy::LANGUAGE,
     &authoring_policy::METADATA,
     &authoring_policy::MESSAGE,
+    &authoring_policy::DISALLOWED_CWE,
+    &authoring_policy::OPTION_KEY,
     &DUPLICATE,
     &DUPLICATE_ID,
     &CONTRADICTION,
@@ -97,15 +99,15 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
         if !yaml && !path.ends_with(".json") {
             continue;
         }
-        let mut checks = authoring_policy::selected(&policies, path);
+        let mut policy = authoring_policy::selected(&policies, path);
         if !yaml {
-            checks.retain(|check| {
+            policy.checks.retain(|check| {
                 matches!(
                     check,
                     SemgrepAuthoringCheck::References | SemgrepAuthoringCheck::OwaspFormat
                 )
             });
-            if checks.is_empty() {
+            if policy.checks.is_empty() {
                 continue;
             }
         }
@@ -140,12 +142,16 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
                 continue;
             };
             let matching_formula = has_matching_formula(rule);
-            if !checks.is_empty() {
+            let draft_formula = yaml && has_draft_search_formula(rule);
+            if !policy.checks.is_empty() {
                 if matching_formula {
-                    authoring_policy::inspect(path, rule, id_key, &checks, findings);
-                } else if yaml && has_draft_search_formula(rule) {
-                    authoring_policy::inspect_metadata(path, rule, id_key, &checks, findings);
+                    authoring_policy::inspect(path, rule, id_key, &policy.checks, findings);
+                } else if draft_formula {
+                    authoring_policy::inspect_metadata(path, rule, id_key, &policy.checks, findings);
                 }
+            }
+            if yaml && (matching_formula || draft_formula) {
+                authoring_policy::inspect_registry(path, rule, id_key, &policy, findings);
             }
             if !yaml {
                 continue;

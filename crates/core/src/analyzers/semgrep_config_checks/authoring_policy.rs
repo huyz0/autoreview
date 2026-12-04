@@ -29,38 +29,156 @@ pub(super) const MESSAGE: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) struct Policy {
+pub(super) const DISALLOWED_CWE: Rule = Rule {
+    id: "semgrep-config-disallowed-cwe",
+    title: "Semgrep rule uses a CWE ID disallowed by its registry policy",
+    enabled_by: "artifactChecks.semgrepAuthoring disallowedCweIds",
+    ..SINGLE_CHILD
+};
+
+pub(super) const OPTION_KEY: Rule = Rule {
+    id: "semgrep-config-unapproved-option-key",
+    title: "Semgrep rule uses an option outside the configured engine allowlist",
+    enabled_by: "artifactChecks.semgrepAuthoring allowedOptionKeys",
+    ..SINGLE_CHILD
+};
+
+pub(super) struct Policy<'a> {
     paths: GlobSet,
-    checks: Vec<Check>,
+    scope: &'a SemgrepAuthoringScope,
 }
 
-pub(super) fn compile(
-    scopes: &[SemgrepAuthoringScope],
+#[derive(Default)]
+pub(super) struct Selected<'a> {
+    pub checks: BTreeSet<Check>,
+    disallowed_cwe_ids: BTreeSet<u32>,
+    allowed_option_keys: Option<BTreeSet<&'a str>>,
+}
+
+pub(super) fn compile<'a>(
+    scopes: &'a [SemgrepAuthoringScope],
     coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> Vec<Policy> {
+) -> Vec<Policy<'a>> {
     scopes
         .iter()
         .filter_map(|scope| {
-            let first_check = scope.checks.first()?;
-            let rule = match first_check {
-                Check::CanonicalLanguages => &LANGUAGE,
-                Check::SingleLineMessage | Check::MessageWhitespace => &MESSAGE,
-                _ => &METADATA,
+            let rule = match scope.checks.first() {
+                Some(Check::CanonicalLanguages) => &LANGUAGE,
+                Some(Check::SingleLineMessage | Check::MessageWhitespace) => &MESSAGE,
+                Some(_) => &METADATA,
+                None if !scope.disallowed_cwe_ids.is_empty() => &DISALLOWED_CWE,
+                None if scope.allowed_option_keys.is_some() => &OPTION_KEY,
+                None => return None,
             };
             Some(Policy {
                 paths: match_policy_paths(&scope.paths, rule, coverage),
-                checks: scope.checks.clone(),
+                scope,
             })
         })
         .collect()
 }
 
-pub(super) fn selected(policies: &[Policy], path: &str) -> BTreeSet<Check> {
-    policies
-        .iter()
-        .filter(|policy| policy.paths.is_match(path))
-        .flat_map(|policy| policy.checks.iter().copied())
-        .collect()
+pub(super) fn selected<'a>(policies: &[Policy<'a>], path: &str) -> Selected<'a> {
+    let mut selected = Selected::default();
+    for policy in policies.iter().filter(|policy| policy.paths.is_match(path)) {
+        let scope = policy.scope;
+        selected.checks.extend(scope.checks.iter().copied());
+        selected
+            .disallowed_cwe_ids
+            .extend(scope.disallowed_cwe_ids.iter().copied());
+        if let Some(allowed) = &scope.allowed_option_keys {
+            selected
+                .allowed_option_keys
+                .get_or_insert_with(BTreeSet::new)
+                .extend(allowed.iter().map(String::as_str));
+        }
+    }
+    selected
+}
+
+pub(super) fn inspect_registry(
+    path: &str,
+    rule: &Node,
+    id: &Node,
+    policy: &Selected<'_>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    if !policy.disallowed_cwe_ids.is_empty() {
+        inspect_disallowed_cwe(path, rule, id, &policy.disallowed_cwe_ids, findings);
+    }
+    if let Some(allowed) = &policy.allowed_option_keys {
+        let options = rule.field("options").map(|(_, options)| options);
+        if let Some(options) = options.filter(|options| options.has_unique_direct_fields()) {
+            for (key, _) in options.fields() {
+                if key.is_tagged() {
+                    continue;
+                }
+                if let Some(name) = key.string_text().filter(|name| !allowed.contains(name)) {
+                    findings.push(finding(
+                        &OPTION_KEY,
+                        path,
+                        key,
+                        id,
+                        &format!("The configured Semgrep engine option allowlist does not include {name}."),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn inspect_disallowed_cwe(
+    path: &str,
+    rule: &Node,
+    id: &Node,
+    denied: &BTreeSet<u32>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let Some((_, metadata)) = rule
+        .field("metadata")
+        .filter(|(_, value)| value.has_unique_direct_fields())
+    else {
+        return;
+    };
+    let Some((key, value)) = metadata
+        .field("cwe")
+        .filter(|(_, value)| !value.is_tagged())
+    else {
+        return;
+    };
+    let list = value.is_sequence();
+    let entries = if list {
+        value.sequence()
+    } else {
+        std::slice::from_ref(value)
+    };
+    for entry in entries {
+        if entry.is_tagged() {
+            continue;
+        }
+        let Some(value) = entry
+            .string_text()
+            .and_then(cwe_id)
+            .filter(|id| denied.contains(id))
+        else {
+            continue;
+        };
+        findings.push(finding(
+            &DISALLOWED_CWE,
+            path,
+            if list { entry } else { key },
+            id,
+            &format!("Choose a specific CWE mapping permitted by this registry policy. CWE-{value} is disallowed."),
+        ));
+    }
+}
+
+fn cwe_id(text: &str) -> Option<u32> {
+    let id = text.trim().strip_prefix("CWE-")?.split(':').next()?;
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    id.parse().ok()
 }
 
 pub(super) fn inspect(

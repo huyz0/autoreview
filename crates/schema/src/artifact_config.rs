@@ -430,7 +430,12 @@ pub struct ReactLocalizationImport {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SemgrepAuthoringScope {
     pub paths: Vec<String>,
+    #[serde(default)]
     pub checks: Vec<SemgrepAuthoringCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disallowed_cwe_ids: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_option_keys: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
