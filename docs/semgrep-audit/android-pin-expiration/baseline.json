@@ -1,0 +1,790 @@
+{
+  "build_scripts": {
+    "cases/comment/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/debug-overlay/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/duplicate-app/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/duplicate-date/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/duplicate-domain/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/duplicate-pin-value/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/duplicate-sets/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/empty-date/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/empty-pins/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/excluded/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/external/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/invalid-date/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/low-minimum/app/build.gradle.kts": "e323e628a114d9a1733b84df54cbff87981ea0bea403abda0a1b802af03f8eeb",
+    "cases/malformed-pin/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/manifest-overlay/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/nested/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/past/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/qualified/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/required/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/unlinked/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1",
+    "cases/valid/app/build.gradle.kts": "ad89d73607f9118963aff76d58133c7562bb4e9bb0003755a88638aa3abafff1"
+  },
+  "cli_sha256": "2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60",
+  "controls": {
+    "cases/comment/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/comment/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "commented-pin-set-not-operative",
+          "line": 9
+        }
+      ],
+      "sha256": "6f906bf971988cb3c1e3ff5bbfdc5cb6a5f6f1ffd245f62b575aeafb1ba7069b"
+    },
+    "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "build-type-overlay-has-date",
+          "line": 5
+        }
+      ],
+      "sha256": "bcc09e24e78f46c0a7e9226d6a0d0b0b59a167f4d08e2fd5ad659d264509c382"
+    },
+    "cases/debug-overlay/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/debug-overlay/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "main-resource-has-no-date",
+          "line": 5
+        }
+      ],
+      "sha256": "3aa8beceb38c6503ccd34e39cbdb88f5701913c40827882140baceb67406ccf0"
+    },
+    "cases/duplicate-app/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "27f2b9b3caf571308dd1ee2f1109912187dca31f29a6429bc0b96864215a6780"
+    },
+    "cases/duplicate-app/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "duplicate-application-nodes",
+          "line": 5
+        }
+      ],
+      "sha256": "1e51a0dc65e59225f08274574ebcefb77f3d628b5fe9eefbf9f9fa2fe0a98d91"
+    },
+    "cases/duplicate-date/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/duplicate-date/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "duplicate-xml-attribute",
+          "line": 5
+        }
+      ],
+      "sha256": "1e2897f3a122fdc54310f30b0dff750e035b427fde911f24ecac95d3ad3396cd"
+    },
+    "cases/duplicate-domain/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/duplicate-domain/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "duplicate-case-folded-domain",
+          "line": 5
+        },
+        {
+          "contract": "second-case-folded-domain",
+          "line": 12
+        }
+      ],
+      "sha256": "f738b6c431746098879608f56bee7131885c49d84bb8221845450e5c101b0e10"
+    },
+    "cases/duplicate-pin-value/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/duplicate-pin-value/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "duplicate-encodings-yield-one-pin",
+          "line": 5
+        }
+      ],
+      "sha256": "fd7972736aacb70e281cd5a656aa25cf715b4d4f6cd53b9b4e6531e6b7920bcb"
+    },
+    "cases/duplicate-sets/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/duplicate-sets/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "first-of-two-unusable-sets",
+          "line": 5
+        },
+        {
+          "contract": "second-of-two-unusable-sets",
+          "line": 9
+        }
+      ],
+      "sha256": "2198be4f00b9d5c3e6583c8db7ea7722664cb31944978f8c309ef57e596391d5"
+    },
+    "cases/empty-date/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/empty-date/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "selected-empty-explicit-date",
+          "line": 5
+        }
+      ],
+      "sha256": "cd7569e22f87011cf5dae28203b26d12cb04666b88de0bff0f1b82c8c2d47461"
+    },
+    "cases/empty-pins/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/empty-pins/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "no-operational-pins",
+          "line": 5
+        }
+      ],
+      "sha256": "984132736cee3d9b79f0a08aeb1575df4d43b3cd148b4afb952538cdaf33d2c4"
+    },
+    "cases/excluded/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/excluded/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "selected-but-excluded-from-policy",
+          "line": 5
+        }
+      ],
+      "sha256": "2b5d8b030654f8a24acac3d1e34c67edeebc78d48bad5c5e4f596882a2455ff7"
+    },
+    "cases/external/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "ced8916ef3db257d3e278ce64f2fb176800be0a5a23c14b37fa7d967469f5e91"
+    },
+    "cases/external/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "manifest-ref-does-not-prove-local-ownership",
+          "line": 5
+        }
+      ],
+      "sha256": "ece42d8862c41c3cf48ac2c7eb7b5249cbe734681a8428d5c23524fb7acd03fc"
+    },
+    "cases/invalid-date/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/invalid-date/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "selected-impossible-explicit-date",
+          "line": 5
+        }
+      ],
+      "sha256": "f3180fd7f956ba340743a4a451238014aa28f072f51f810564703345ef0a4843"
+    },
+    "cases/low-minimum/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/low-minimum/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "min-api-before-network-security-config",
+          "line": 5
+        }
+      ],
+      "sha256": "0bf4bc3d14100d092389580c11b9aee6120bcd04885184396216edba61568a88"
+    },
+    "cases/malformed-pin/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/malformed-pin/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "invalid-sha256-pin-content",
+          "line": 5
+        }
+      ],
+      "sha256": "9eeae845f7b29972c7cf4caf18028a278a77210daedad5761dbe916951e505fb"
+    },
+    "cases/manifest-overlay/app/src/debug/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "2696c2c2071ae411d2f0857aea9850aecb596accb95136fd5c5edb8a2d5636f2"
+    },
+    "cases/manifest-overlay/app/src/debug/res/xml/delivery_security.xml": {
+      "anchors": [
+        {
+          "contract": "debug-manifest-selects-other-resource",
+          "line": 5
+        }
+      ],
+      "sha256": "4ac0b6ac163c66951b60d985c1abd624ca726f04a878c4016c91010f9fa996fd"
+    },
+    "cases/manifest-overlay/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/manifest-overlay/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "unproved-merged-manifest-route",
+          "line": 5
+        }
+      ],
+      "sha256": "d41226ea43b3ffd1d044200df5427b88df5a4ce10fae63d2a961e1028d6ef9dd"
+    },
+    "cases/nested/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/nested/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "parent-expiration-inherited",
+          "line": 5
+        },
+        {
+          "contract": "child-declares-its-own-pin-set",
+          "line": 14
+        }
+      ],
+      "sha256": "a51bc3a39c7c6c2f748f51e219bceb57ca85ccfb0a7c579cc0fa8bd061f98963"
+    },
+    "cases/past/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/past/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "selected-explicit-past-date",
+          "line": 5
+        }
+      ],
+      "sha256": "fda3125261ca1849c794a4526ad6a1c91bde7357504e248a5234c7f35ad3849f"
+    },
+    "cases/qualified/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/qualified/app/src/main/res/xml-v28/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "qualifying-resource-has-date",
+          "line": 5
+        }
+      ],
+      "sha256": "40cd0886413595f234777766641269b6cc4dcbdee2310c8a5358b234e43e6721"
+    },
+    "cases/qualified/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "default-resource-has-no-date",
+          "line": 5
+        }
+      ],
+      "sha256": "f1103a91c4b72ec192c5154ef5447691288759d5312888cef6e2feb440df144a"
+    },
+    "cases/required/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "3d0e9026a46b6baf487cb084918d8f2d7b536d3ebe4ddaf6c2e0eecaa5b82b90"
+    },
+    "cases/required/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "selected-without-date",
+          "line": 5
+        }
+      ],
+      "sha256": "0868a4c3442530472a123855acfe8d8ae21e4a88ffd7ce421a953b63cb3c3142"
+    },
+    "cases/unlinked/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "2696c2c2071ae411d2f0857aea9850aecb596accb95136fd5c5edb8a2d5636f2"
+    },
+    "cases/unlinked/app/src/main/res/xml/delivery_security.xml": {
+      "anchors": [
+        {
+          "contract": "selected-alternative-has-date",
+          "line": 5
+        }
+      ],
+      "sha256": "4a5cc09195490306cedf2226775ab858cb32d3e8338cd0dea55cd70295cb0384"
+    },
+    "cases/unlinked/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "changed-resource-is-not-selected",
+          "line": 5
+        }
+      ],
+      "sha256": "2e9a5b33a187b9856cadfa492876bd60025f92732bb06d998cf11f6869201c17"
+    },
+    "cases/valid/app/src/main/AndroidManifest.xml": {
+      "anchors": [],
+      "sha256": "85f4b8b77824fa532815c4a866cc29680ffa1ca1a178f30db0a26b05f562f192"
+    },
+    "cases/valid/app/src/main/res/xml/network_security_config.xml": {
+      "anchors": [
+        {
+          "contract": "selected-future-date",
+          "line": 5
+        }
+      ],
+      "sha256": "ac85c12a9440ebfb56f4b1cf7264b42d52ff187482b63badd38220b7d0b77295"
+    }
+  },
+  "detector_commit": "0de360f4d1dfd4944232a13b7468ef44e3efd4df",
+  "pins": {
+    "clean_lines": [
+      97,
+      108
+    ],
+    "definition": "java/android/best-practice/network-security-config.yml",
+    "definition_sha256": "9249b775e95d614f99d97ce510815fe32c899b73b6580468b075ff4ec397efe3",
+    "fixture": "java/android/best-practice/network-security-config.xml",
+    "positive_lines": [
+      122
+    ],
+    "raw_path": "pins/raw/network-security-config.xml",
+    "raw_sha256": "935d1185e684fac9db9a252db27326f61fedb772a1f22ff2812160fa7910543a",
+    "split_source_map": {
+      "pins/selected-104/app/src/main/res/xml/network_security_config.xml": {
+        "sha256": "382994f75ec9d0cf670a916cb69a124384e5c774943510e80bd2680a6235cd84",
+        "upstream_range": [
+          104,
+          115
+        ]
+      },
+      "pins/selected-118/app/src/main/res/xml/network_security_config.xml": {
+        "sha256": "d3f9bc470087424918a0120beabd4e09d0ba4e9a13a25d3ea7ad2c3e4343a74c",
+        "upstream_range": [
+          118,
+          129
+        ]
+      },
+      "pins/selected-93/app/src/main/res/xml/network_security_config.xml": {
+        "sha256": "d8c4ed2d3e33ba26c18d67e7412fcbce61ec6c7b21627835c9bf126fb8201233",
+        "upstream_range": [
+          93,
+          102
+        ]
+      }
+    },
+    "upstream_rule_id": "nsc-pinning-without-expiration"
+  },
+  "runs": {
+    "authored_off": {
+      "analysis_coverage": [
+        {
+          "analyzer": "autoreview-android-config",
+          "detail": "Could not fully inspect the Android XML configuration.",
+          "line": 5,
+          "path": "cases/duplicate-date/app/src/main/res/xml/network_security_config.xml",
+          "reason": "parse_failed",
+          "scope": "file"
+        }
+      ],
+      "base": "add7755585c00a16c578674cd961e19a6eddf32f",
+      "findings": [
+        {
+          "line": 6,
+          "path": "cases/debug-overlay/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/duplicate-app/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/duplicate-date/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 13,
+          "path": "cases/duplicate-domain/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/duplicate-pin-value/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "cases/duplicate-pin-value/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        },
+        {
+          "line": 10,
+          "path": "cases/duplicate-sets/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/excluded/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/external/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/low-minimum/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/manifest-overlay/app/src/debug/res/xml/delivery_security.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/manifest-overlay/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/past/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "cases/past/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        },
+        {
+          "line": 6,
+          "path": "cases/qualified/app/src/main/res/xml-v28/network_security_config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "cases/qualified/app/src/main/res/xml-v28/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        },
+        {
+          "line": 6,
+          "path": "cases/qualified/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "cases/qualified/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        },
+        {
+          "line": 6,
+          "path": "cases/required/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/unlinked/app/src/main/res/xml/delivery_security.xml",
+          "related": [
+            {
+              "line": 6,
+              "path": "cases/debug-overlay/app/src/debug/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 6,
+          "path": "cases/unlinked/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "cases/unlinked/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        },
+        {
+          "line": 2,
+          "path": "cases/valid/app/src/main/AndroidManifest.xml",
+          "related": [
+            {
+              "line": 2,
+              "path": "cases/valid/app/src/main/AndroidManifest.xml"
+            },
+            {
+              "line": 2,
+              "path": "cases/valid/app/src/main/res/xml/network_security_config.xml"
+            },
+            {
+              "line": 9,
+              "path": "cases/valid/app/build.gradle.kts"
+            }
+          ],
+          "rule": "android-manifest-cleartext-ignored-by-network-security-config"
+        },
+        {
+          "line": 6,
+          "path": "cases/valid/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "cases/valid/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        }
+      ],
+      "head": "9ec9a6e60430d1a3a4ad2d105bd09df37c017974",
+      "policy_paths": []
+    },
+    "raw": {
+      "analysis_coverage": [
+        {
+          "analyzer": "autoreview-android-config",
+          "detail": "Could not fully inspect the Android XML configuration.",
+          "line": 18,
+          "path": "pins/raw/network-security-config.xml",
+          "reason": "parse_failed",
+          "scope": "file"
+        }
+      ],
+      "base": "2d4614b884eaadf1730f7b10a74e9d9b26b5947f",
+      "findings": [
+        {
+          "line": 23,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 38,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 22,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 58,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 5,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 67,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 46,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 78,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 57,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 87,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 66,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 101,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 90,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 123,
+          "path": "pins/raw/network-security-config.xml",
+          "related": [
+            {
+              "line": 109,
+              "path": "pins/raw/network-security-config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block"
+        }
+      ],
+      "head": "a5c246cbdb0508971d7bd8b619e5cb692f4fa6a8",
+      "policy_paths": []
+    },
+    "selected_split": {
+      "analysis_coverage": [],
+      "base": "c380f96f435f20910909324c545e69d81a4056a8",
+      "findings": [
+        {
+          "line": 115,
+          "path": "pins/selected-118/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 101,
+              "path": "pins/selected-104/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 123,
+          "path": "pins/selected-118/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 109,
+              "path": "pins/selected-104/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 90,
+          "path": "pins/selected-93/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 101,
+              "path": "pins/selected-104/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 99,
+          "path": "pins/selected-93/app/src/main/res/xml/network_security_config.xml",
+          "related": [
+            {
+              "line": 97,
+              "path": "pins/selected-93/app/src/main/res/xml/network_security_config.xml"
+            }
+          ],
+          "rule": "android-nsc-single-pin"
+        }
+      ],
+      "head": "3725c0c8c80bf35a072c1597245c0c13f79a12c7",
+      "policy_paths": []
+    }
+  },
+  "selected_rule_ids": [
+    "android-nsc-single-pin",
+    "android-manifest-cleartext-ignored-by-network-security-config"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
