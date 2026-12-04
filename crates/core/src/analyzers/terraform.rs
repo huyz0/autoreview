@@ -19,6 +19,7 @@ mod azure_deployment_policy;
 mod azure_key_vault_policy;
 mod azure_security_notifications;
 mod azure_exposure;
+mod azure_flexible_database;
 mod azure_waf;
 mod cloud_sql_flag_policy;
 mod cloud_transport;
@@ -77,6 +78,7 @@ pub(super) use aws_iam::{
 pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TLS};
 pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
 pub(super) use aws_network_acl::{ALL_PROTOCOLS as AWS_ACL_ALL_PROTOCOLS, WORLD_INGRESS as AWS_ACL_WORLD_INGRESS};
+pub(super) use azure_flexible_database::RULE as AZURE_FLEXIBLE_DATABASE_SETTINGS;
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
 pub(super) use aws_network_policy::RULE as AWS_NETWORK_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
@@ -171,11 +173,12 @@ impl Review {
 }
 
 #[derive(Default)]
-struct AwsModule {
+struct RelatedModule {
     listeners: aws_listener_rules::Module,
     s3_versioning: aws_s3_versioning::Module,
     log_subscriptions: log_subscriptions::Module,
     network_acls: aws_network_acl::Module,
+    azure_databases: azure_flexible_database::Module,
 }
 
 pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Result<Review> {
@@ -226,7 +229,7 @@ pub fn run_with_config(
     let mut hcl = None;
     let mut json = None;
     let mut azure_modules = BTreeMap::new();
-    let mut aws_modules = BTreeMap::<_, AwsModule>::new();
+    let mut related_modules = BTreeMap::<_, RelatedModule>::new();
     let mut aws_provider_locks = BTreeMap::new();
     for (path, format) in files {
         let primary_module_source = Path::new(path)
@@ -296,7 +299,7 @@ pub fn run_with_config(
                 }
                 if correctness && primary_module_source {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
-                    aws_modules
+                    related_modules
                         .entry(directory.to_path_buf())
                         .or_default()
                         .log_subscriptions
@@ -304,7 +307,7 @@ pub fn run_with_config(
                 }
                 if s3_versioning && primary_module_source && aws_s3_versioning::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
-                    aws_modules
+                    related_modules
                         .entry(directory.to_path_buf())
                         .or_default()
                         .s3_versioning
@@ -312,11 +315,19 @@ pub fn run_with_config(
                 }
                 if primary_module_source && policies.has_aws_acl_checks() && aws_network_acl::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
-                    aws_modules
+                    related_modules
                         .entry(directory.to_path_buf())
                         .or_default()
                         .network_acls
                         .inspect(path, &syntax, &kind, &resource, policies.aws_acl_checks(path, &kind));
+                }
+                if primary_module_source && policies.has_azure_database_checks() && azure_flexible_database::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules
+                        .entry(directory.to_path_buf())
+                        .or_default()
+                        .azure_databases
+                        .inspect(path, &syntax, &kind, &resource, policies.azure_database_checks(path, &kind));
                 }
                 aws_configuration::rds_passwords(
                     path,
@@ -356,7 +367,7 @@ pub fn run_with_config(
                         if primary_module_source {
                             let directory =
                                 Path::new(path).parent().unwrap_or_else(|| Path::new(""));
-                            aws_modules
+                            related_modules
                                 .entry(directory.to_path_buf())
                                 .or_default()
                                 .listeners
@@ -564,7 +575,7 @@ pub fn run_with_config(
                 .push(incomplete(path, "parse_failed", line, "Could not parse"));
         }
     }
-    if !azure_modules.is_empty() || !aws_modules.is_empty() {
+    if !azure_modules.is_empty() || !related_modules.is_empty() {
         let selected = paths.iter().map(String::as_str).collect::<BTreeSet<_>>();
         azure_exposure::complete_modules(&root, &selected, azure_modules, &mut review.findings)?;
         let mut siblings = module_context::Siblings {
@@ -573,12 +584,13 @@ pub fn run_with_config(
             hcl: &mut hcl,
             json: &mut json,
         };
-        for (directory, mut module) in aws_modules {
+        for (directory, mut module) in related_modules {
             let listeners_needed = module.listeners.needs_siblings();
             let versioning_needed = module.s3_versioning.needs_siblings();
             let subscription_order_needed = module.log_subscriptions.needs_siblings();
             let network_acls_needed = module.network_acls.needs_siblings();
-            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed {
+            let azure_database_needed = module.azure_databases.needs_siblings();
+            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed {
                 continue;
             }
             if siblings.visit(
@@ -605,12 +617,18 @@ pub fn run_with_config(
                             .network_acls
                             .inspect(path, source, kind, resource, BTreeSet::new());
                     }
+                    if azure_database_needed {
+                        module
+                            .azure_databases
+                            .inspect(path, source, kind, resource, BTreeSet::new());
+                    }
                 },
             )? {
                 review.findings.extend(module.listeners.findings());
                 review.findings.extend(module.s3_versioning.findings());
                 review.findings.extend(module.log_subscriptions.findings());
                 review.findings.extend(module.network_acls.findings());
+                review.findings.extend(module.azure_databases.findings());
             }
         }
     }

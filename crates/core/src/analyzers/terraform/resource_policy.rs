@@ -1,7 +1,7 @@
 use autoreview_schema::{
     artifact_config::{
         AppServiceLoggingChannel, AwsNetworkAclCheck, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
-        AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
+        AzureFlexibleDatabaseCheck, AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
         GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck,
         TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope,
     },
@@ -197,6 +197,7 @@ pub(super) struct Policies {
     aws_service_requirements: ScopedChecks<AwsServiceCheck>,
     aws_network_requirements: ScopedChecks<AwsNetworkCheck>,
     aws_network_acl_requirements: ScopedChecks<AwsNetworkAclCheck>,
+    azure_flexible_database_settings: ScopedChecks<AzureFlexibleDatabaseCheck>,
     azure_deployment_requirements: ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: ScopedChecks<AzureSecurityNotificationCheck>,
     azure_key_vault_requirements: ScopedChecks<AzureKeyVaultCheck>,
@@ -285,6 +286,11 @@ impl Policies {
                 &super::aws_network_acl::ALL_PROTOCOLS,
                 coverage,
             ),
+            azure_flexible_database_settings: ScopedChecks::compile(
+                &config.azure_flexible_database_settings,
+                &super::azure_flexible_database::RULE,
+                coverage,
+            ),
             azure_deployment_requirements: ScopedChecks::compile(
                 &config.azure_deployment_requirements,
                 &azure_deployment_policy::RULE,
@@ -342,6 +348,14 @@ impl Policies {
 
     pub(super) fn aws_acl_checks(&self, path: &str, kind: &str) -> BTreeSet<AwsNetworkAclCheck> {
         self.aws_network_acl_requirements.selected(path, kind)
+    }
+
+    pub(super) fn has_azure_database_checks(&self) -> bool {
+        !self.azure_flexible_database_settings.0.is_empty()
+    }
+
+    pub(super) fn azure_database_checks(&self, path: &str, kind: &str) -> BTreeSet<AzureFlexibleDatabaseCheck> {
+        self.azure_flexible_database_settings.selected(path, kind)
     }
 }
 
@@ -903,7 +917,7 @@ fn disabled_database_backups<'tree>(
             };
             Some((site, setting, "Set Redis snapshot retention to the nonzero number of days required by the repository."))
         }
-        "azurerm_postgresql_flexible_server" => {
+        "azurerm_postgresql_flexible_server" | "azurerm_mysql_flexible_server" => {
             if source.has_field(body, "create_mode") {
                 let mode = source.field(body, "create_mode")?;
                 if source.string(mode.value)?.as_str() != "Default" {
@@ -912,7 +926,7 @@ fn disabled_database_backups<'tree>(
             }
             let setting = "geo_redundant_backup_enabled";
             let site = omitted_or_false(source, body, setting, resource.name)?;
-            Some((site, setting, "Enable geo-redundant backups for this Azure PostgreSQL Flexible Server. Changing the setting on an existing server can require replacement."))
+            Some((site, setting, "Enable geo-redundant backups for this Azure Flexible Server. Changing the setting on an existing server can require replacement."))
         }
         "google_sql_database_instance" => {
             if source.has_field(body, "master_instance_name")

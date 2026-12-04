@@ -1137,3 +1137,21 @@ The checks evaluate world IPv4 and IPv6 prefixes in priority order. Complex
 overrides, computed bindings, and partially covered address ranges stay
 unresolved. Routes and return traffic determine actual connectivity.
 [Amazon VPC network ACLs](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
+
+Use `azureFlexibleDatabaseSettings` for explicit parameters on Azure
+PostgreSQL and MySQL Flexible Server with a directly referenced local server.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureFlexibleDatabaseSettings:
+      - paths: ["infra/prod/azure/db/**/*.tf"]
+        checks: ["secureTransport", "logCheckpoints", "logConnections", "connectionThrottling"]
+```
+
+Transport checks cover supported PostgreSQL and MySQL versions. PostgreSQL
+logging and throttling checks consider the parameter's version support. Add
+`explicitTls13Floor` to flag explicit TLS 1.2 on supported versions. The
+parameter checks leave omitted values, computed values, and ambiguous
+ownership unresolved.
+[Azure PostgreSQL server parameters](https://learn.microsoft.com/en-us/azure/postgresql/server-parameters/concepts-server-parameters)
