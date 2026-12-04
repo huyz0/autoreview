@@ -145,11 +145,14 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--candidate-sha")
+    parser.add_argument("--candidate-commit")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     assert digest == (args.candidate_sha or ARCHIVE_SHA)
+    if args.candidate_commit:
+        assert args.candidate_sha and re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit)
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
@@ -163,6 +166,7 @@ def main():
         cases = [scan(cli, temp, root, base, enabled) for enabled in (False, True)]
     args.receipt.write_text(json.dumps({
         "source_checkpoint": CHECKPOINT, "cli_sha256": digest, "semgrep_pin": PIN,
+        "candidate_commit": args.candidate_commit,
         "candidate_mode": bool(args.candidate_sha),
         "candidate_anchors": [(site, sorted(related)) for site, related in sorted(candidate.items())],
         "pins": pins, "controls": authored, "cases": cases,

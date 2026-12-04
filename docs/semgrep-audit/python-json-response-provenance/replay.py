@@ -313,6 +313,8 @@ def main():
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate-commit")
+    parser.add_argument("--candidate-sha")
     parser.add_argument("--candidate-django-headers", action="store_true")
     parser.add_argument("--json-shadow-fixed", action="store_true")
     args = parser.parse_args()
@@ -321,6 +323,8 @@ def main():
         checksum = file_digest(file, "sha256").hexdigest()
     if not candidate:
         assert checksum == ARCHIVE_SHA256, checksum
+    if args.candidate_sha:
+        assert candidate and checksum == args.candidate_sha, checksum
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -340,6 +344,9 @@ def main():
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
                "pins": pins, "source_sha256": hashes, "exact_findings": hits,
                "analysis_coverage": coverage}
+    if args.candidate_commit:
+        assert candidate and re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit)
+        receipt["candidate_commit"] = args.candidate_commit
     expected_path = args.expected
     if candidate and expected_path is None:
         expected_path = Path(__file__).with_name("baseline.json")
@@ -347,6 +354,8 @@ def main():
         expected = json.loads(expected_path.read_bytes())
         if candidate:
             expected["archive_sha256"] = checksum
+            if args.candidate_commit:
+                expected["candidate_commit"] = args.candidate_commit
             if args.candidate_django_headers:
                 expected["source_sha256"][DJANGO_HEADER_EDGES_PATH] = sha256(
                     DJANGO_HEADER_EDGES.encode()
