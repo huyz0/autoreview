@@ -18,6 +18,7 @@ use super::{
 };
 
 mod policy;
+mod static_cpu;
 pub use policy::ARGO_EVENT_KEY_RULE_ID;
 pub(super) use policy::RULES;
 use policy::*;
@@ -38,10 +39,11 @@ impl Review {
 }
 
 #[derive(Clone, Copy, Default)]
-struct WorkloadPolicies {
+struct WorkloadPolicies<'scope> {
     non_root: bool,
     disallow_privilege_escalation: bool,
     read_only_root: bool,
+    static_cpu: &'scope [&'scope static_cpu::Scope<'scope>],
 }
 
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
@@ -77,12 +79,18 @@ pub fn run_with_config(
         &READ_ONLY_ROOT,
         &mut review.coverage,
     );
+    let static_cpu_limits = static_cpu::compile(&config.kubernetes_static_cpu_manager, &mut review.coverage);
     for path in files {
         if let Some(source) = read_snapshot_file(&root, Path::new(path)) {
+            let static_cpu = static_cpu_limits
+                .iter()
+                .filter(|scope| scope.paths.is_match(path))
+                .collect::<Vec<_>>();
             let policies = WorkloadPolicies {
                 non_root: non_root.is_match(path),
                 disallow_privilege_escalation: disallow_privilege_escalation.is_match(path),
                 read_only_root: read_only_root.is_match(path),
+                static_cpu: &static_cpu,
             };
             inspect(path, &source, policies, &mut review);
         }
@@ -106,7 +114,7 @@ fn is_candidate(path: &Path) -> bool {
         || path.ends_with(".kube/config")
 }
 
-fn inspect(path: &str, source: &str, policies: WorkloadPolicies, review: &mut Review) {
+fn inspect(path: &str, source: &str, policies: WorkloadPolicies<'_>, review: &mut Review) {
     if !source.contains("apiVersion") || !source.contains("kind") {
         return;
     }
@@ -219,13 +227,13 @@ fn issue(path: &str, line: u32, reason: &str, argo: bool) -> AnalysisCoverageIss
     }
 }
 
-struct Manifest<'a> {
+struct Manifest<'a, 'scope> {
     path: &'a str,
     aliases: Aliases<'a>,
-    policies: WorkloadPolicies,
+    policies: WorkloadPolicies<'scope>,
 }
 
-impl<'a> Manifest<'a> {
+impl<'a> Manifest<'a, '_> {
     fn inspect(
         &self,
         root: Resolved<'a>,
@@ -291,6 +299,7 @@ impl<'a> Manifest<'a> {
                 };
                 if let Some(pod) = self.field(&root, fields)? {
                     let name = self.name(&root, &["metadata", "name"], kind_text);
+                    self.static_cpu_manager(&root, &pod, kind_text, name, &mut review.findings);
                     self.pod(&pod, name, &mut review.findings)?;
                 }
             }

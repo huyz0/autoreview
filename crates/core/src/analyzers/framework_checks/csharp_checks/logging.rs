@@ -38,6 +38,7 @@ pub(super) fn inspect(
         (source.contains("ILogger") || source.contains("Serilog") || source.contains("Log."))
             .then(|| names("Serilog"));
     let nlog = source.contains("NLog").then(|| names("NLog"));
+    let system = source.contains("Exception").then(|| names("System"));
     descendants(syntax)
         .filter(|node| node.kind() == "invocation_expression")
         .filter_map(|call| {
@@ -47,6 +48,7 @@ pub(super) fn inspect(
                 microsoft.as_ref(),
                 serilog.as_ref(),
                 nlog.as_ref(),
+                system.as_ref(),
             )?;
             runtime_interpolation(message, source).then(|| {
                 INTERPOLATED_MESSAGE.finding(
@@ -67,17 +69,18 @@ fn log_message<'tree>(
     microsoft: Option<&Names>,
     serilog: Option<&Names>,
     nlog: Option<&Names>,
+    system: Option<&Names>,
 ) -> Option<(Node<'tree>, Node<'tree>)> {
     let target = call
         .child_by_field_name("function")
         .filter(|node| node.kind() == "member_access_expression")?;
     let method = identifier(target.child_by_field_name("name")?, source);
     let receiver = strip_parens(target.child_by_field_name("expression")?);
-    let (owner, position, key) = match method {
+    let (owner, position, key, event_names) = match method {
         "LogTrace" | "LogDebug" | "LogInformation" | "LogWarning" | "LogError" | "LogCritical" => {
             let microsoft = microsoft?;
             if microsoft.resolves(receiver, source, &["LoggerExtensions"], true) {
-                (receiver, 1, "message")
+                (receiver, 1, "message", Some(microsoft))
             } else {
                 if microsoft.has_extension_method(method)
                     || !microsoft.resolves_spelling(
@@ -90,23 +93,23 @@ fn log_message<'tree>(
                 }
                 let receiver = local_receiver(receiver, source)?;
                 let owner = microsoft_logger(receiver, source, microsoft, serilog)?;
-                (owner, 0, "message")
+                (owner, 0, "message", Some(microsoft))
             }
         }
         "Verbose" | "Debug" | "Information" | "Warning" | "Error" | "Fatal" => {
             if serilog.is_some_and(|names| names.resolves(receiver, source, &["Log"], true)) {
-                (receiver, 0, "messageTemplate")
+                (receiver, 0, "messageTemplate", None)
             } else {
                 let ty = binding_type(local_receiver(receiver, source)?)?;
                 if serilog.is_some_and(|names| names.resolves(ty, source, &["ILogger"], false))
                     && !microsoft
                         .is_some_and(|names| names.resolves(ty, source, &["ILogger"], false))
                 {
-                    (ty, 0, "messageTemplate")
+                    (ty, 0, "messageTemplate", None)
                 } else if matches!(method, "Debug" | "Error" | "Fatal")
                     && nlog_logger(ty, source, nlog)
                 {
-                    (ty, 0, "message")
+                    (ty, 0, "message", None)
                 } else {
                     return None;
                 }
@@ -115,11 +118,14 @@ fn log_message<'tree>(
         "Trace" | "Info" | "Warn" => {
             let ty = binding_type(local_receiver(receiver, source)?)?;
             nlog_logger(ty, source, nlog).then_some(())?;
-            (ty, 0, "message")
+            (ty, 0, "message", None)
         }
         _ => return None,
     };
-    Some((owner, message_argument(call, source, position, key)?))
+    Some((
+        owner,
+        message_argument(call, source, position, key, event_names, system)?,
+    ))
 }
 
 fn nlog_logger(ty: Node<'_>, source: &str, nlog: Option<&Names>) -> bool {
@@ -208,6 +214,8 @@ fn message_argument<'tree>(
     source: &str,
     position: usize,
     key: &str,
+    microsoft: Option<&Names>,
+    system: Option<&Names>,
 ) -> Option<Node<'tree>> {
     let argument_list = call.child_by_field_name("arguments")?;
     let args = || children(argument_list).filter(|node| node.kind() == "argument");
@@ -219,14 +227,54 @@ fn message_argument<'tree>(
         Some(argument) if named.next().is_none() => argument,
         Some(_) => return None,
         None if args().all(|arg| arg.child_by_field_name("name").is_none()) => {
-            args().nth(position)?
+            let mut args = args().skip(position);
+            let mut candidate = argument_value(args.next()?)?;
+            if microsoft.is_some_and(|names| is_event_id(candidate, source, names)) {
+                candidate = argument_value(args.next()?)?;
+            }
+            if system.is_some_and(|names| is_exception(candidate, source, names)) {
+                candidate = argument_value(args.next()?)?;
+            }
+            return Some(candidate);
         }
         None => return None,
     };
+    argument_value(argument)
+}
+
+fn argument_value(argument: Node<'_>) -> Option<Node<'_>> {
     let name = argument.child_by_field_name("name");
     let mut values = children(argument).filter(|node| !node.is_extra() && Some(*node) != name);
     let value = values.next()?;
     values.next().is_none().then(|| strip_parens(value))
+}
+
+fn is_event_id(value: Node<'_>, source: &str, names: &Names) -> bool {
+    if value.kind() == "integer_literal" {
+        return text(value, source).parse::<i32>().is_ok();
+    }
+    argument_type(value, source).is_some_and(|typ| {
+        names.resolves(typ, source, &["EventId"], false)
+            || (typ.kind() == "predefined_type" && text(typ, source) == "int")
+    })
+}
+
+fn is_exception(value: Node<'_>, source: &str, names: &Names) -> bool {
+    argument_type(value, source)
+        .is_some_and(|typ| names.resolves(typ, source, &["Exception"], false))
+}
+
+fn argument_type<'tree>(value: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    let typ = match value.kind() {
+        "cast_expression" | "object_creation_expression" => value.child_by_field_name("type"),
+        _ => binding_type(local_receiver(value, source)?),
+    }?;
+    if typ.kind() == "nullable_type" {
+        typ.child_by_field_name("type")
+            .or_else(|| children(typ).find(|node| !node.is_extra()))
+    } else {
+        Some(typ)
+    }
 }
 
 fn runtime_interpolation(message: Node<'_>, source: &str) -> bool {

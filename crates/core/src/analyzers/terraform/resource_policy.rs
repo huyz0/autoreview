@@ -200,6 +200,7 @@ impl<T: Copy + Ord> ScopedChecks<T> {
 #[derive(Default)]
 pub(super) struct Policies {
     rds_multi_az: GlobSet,
+    aws_s3_object_lock: Vec<ResourceScope>,
     load_balancer_deletion_protection: GlobSet,
     gcp_bucket_versioning: GlobSet,
     azure_defender_pricing: Vec<ResourceScope>,
@@ -259,6 +260,11 @@ impl Policies {
             azure_storage_queue_logging: ResourceScope::compile(
                 &config.azure_storage_queue_logging,
                 &super::azure_queue_logging::RULE,
+                coverage,
+            ),
+            aws_s3_object_lock: ResourceScope::compile(
+                &config.aws_s3_object_lock,
+                &super::aws_s3_object_lock::RULE,
                 coverage,
             ),
             explicit_encryption_keys: ResourceScope::compile(
@@ -401,6 +407,15 @@ impl Policies {
 
     pub(super) fn aws_acl_checks(&self, path: &str, kind: &str) -> BTreeSet<AwsNetworkAclCheck> {
         self.aws_network_acl_requirements.selected(path, kind)
+    }
+
+    pub(super) fn has_aws_s3_object_lock_checks(&self) -> bool {
+        !self.aws_s3_object_lock.is_empty()
+    }
+
+    pub(super) fn requires_aws_s3_object_lock(&self, path: &str, kind: &str) -> bool {
+        kind == super::aws_bucket_owner::BUCKET
+            && self.aws_s3_object_lock.iter().any(|scope| scope.matches(path, Some(kind)))
     }
 
     pub(super) fn has_azure_flexible_backup_checks(&self) -> bool {
@@ -586,6 +601,10 @@ impl ActivePolicies<'_> {
             .any(|scope| scope.matches(path, Some(kind)))
         {
             return None;
+        }
+        if matches!(kind, super::aws_service_keys::LAMBDA | super::aws_service_keys::EMR | super::aws_service_keys::OPENSEARCH) {
+            let (site, snippet, message) = super::aws_service_keys::required_key_site(source, kind, resource)?;
+            return Some(resource_finding(&EXPLICIT_ENCRYPTION_KEY, path, resource, site, snippet, message));
         }
         if kind == "aws_fsx_lustre_file_system" {
             let deployment = source.field(resource.body, "deployment_type")?;

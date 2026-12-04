@@ -1,0 +1,288 @@
+{
+  "cli_sha256": "3c00edeb9024a03b21fb5afa33e7b1be9fc3326a4e0753f3977091f7b29efbb7",
+  "controls": {
+    "controls/audit/encoding/DigestText.java": {
+      "anchors": [
+        {
+          "contract": "masked-variable-width",
+          "line": 12
+        },
+        {
+          "contract": "signed-widening-produces-eight-digits",
+          "line": 19
+        },
+        {
+          "contract": "qualified-commuted-mask",
+          "line": 26
+        },
+        {
+          "contract": "bound-unsigned-byte-equivalent",
+          "line": 33
+        },
+        {
+          "contract": "bound-unsigned-radix-16-equivalent",
+          "line": 40
+        },
+        {
+          "contract": "stable-digest-array-alias",
+          "line": 48
+        },
+        {
+          "contract": "builder-capacity-does-not-pad-output",
+          "line": 55
+        },
+        {
+          "contract": "boxed-byte-fixed-width",
+          "line": 62
+        },
+        {
+          "contract": "masked-int-fixed-width",
+          "line": 69
+        },
+        {
+          "contract": "formatter-width-is-minimum-for-signed-int",
+          "line": 76
+        },
+        {
+          "contract": "sentinel-nibble-then-substring-is-fixed-width",
+          "line": 83
+        },
+        {
+          "contract": "unrelated-array-does-not-reach-digest-output",
+          "line": 90
+        },
+        {
+          "contract": "stable-loop-local-mask-equivalent",
+          "line": 99
+        },
+        {
+          "contract": "same-bounded-digest-index",
+          "line": 108
+        },
+        {
+          "contract": "direct-nibble-padding",
+          "line": 118
+        },
+        {
+          "contract": "whole-array-fixed-width",
+          "line": 125
+        },
+        {
+          "contract": "delimited-unambiguous-byte-tokens",
+          "line": 131
+        },
+        {
+          "contract": "single-byte-preview-no-concatenation",
+          "line": 137
+        },
+        {
+          "contract": "bounded-two-digit-diagnostic-subset",
+          "line": 146
+        }
+      ],
+      "sha256": "7c45f5d14b82a1cda7caa6668e6e4d83ba65b464d757beb49031b028d79ebc90"
+    },
+    "controls/audit/preview/Preview.java": {
+      "anchors": [
+        {
+          "contract": "local-homonym-has-fixed-width",
+          "line": 17
+        }
+      ],
+      "sha256": "cb812388db4fda278cca4d1a4deba62942cd6f1ac58071c01cdc99d2fd9925c4"
+    }
+  },
+  "detector_commit": "697b2c8f5ce24386c750de4c209db7d344c891fa",
+  "pinned": {
+    "clean_statement_lines": [
+      15
+    ],
+    "definition_sha256": "b9496c99307de853c9e100617e1d4e1c8d122de916695bf5b927a4878e41aa20",
+    "fixture_sha256": "9f790c8dc3a46bb4fa88e3d76cfc38a3b63a1c7598a0e2e67c35668c38660d71",
+    "native_rule_id": "java-digest-hex-missing-byte-padding",
+    "positive_statement_lines": [
+      28
+    ],
+    "replay_path": "pins/testcode/crypto/BadHexa.java",
+    "upstream_definition": "java/lang/security/audit/bad-hexa-conversion.yaml",
+    "upstream_fixture": "java/lang/security/audit/bad-hexa-conversion.java",
+    "upstream_rule_id": "bad-hexa-conversion"
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "3d38656e77c9ede9dc471077cf1aa6d573c8a4ec",
+      "exact_native_hits": [
+        {
+          "line": 12,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 10,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        },
+        {
+          "line": 19,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 17,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        },
+        {
+          "line": 26,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 24,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        },
+        {
+          "line": 33,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 31,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        },
+        {
+          "line": 40,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 38,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        },
+        {
+          "line": 48,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 45,
+              "path": "controls/audit/encoding/DigestText.java"
+            },
+            {
+              "line": 46,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        },
+        {
+          "line": 99,
+          "path": "controls/audit/encoding/DigestText.java",
+          "related": [
+            {
+              "line": 95,
+              "path": "controls/audit/encoding/DigestText.java"
+            },
+            {
+              "line": 98,
+              "path": "controls/audit/encoding/DigestText.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        }
+      ],
+      "head": "76c40e5b65ee29cd7854fcbdc5e0ee4a0ec61ead",
+      "other_findings": [
+        {
+          "line": 10,
+          "path": "controls/audit/encoding/DigestText.java",
+          "rule": "duplicate-string-literal"
+        },
+        {
+          "line": 26,
+          "path": "controls/audit/encoding/DigestText.java",
+          "rule": "java-magic-number"
+        },
+        {
+          "line": 62,
+          "path": "controls/audit/encoding/DigestText.java",
+          "rule": "duplicate-string-literal"
+        },
+        {
+          "line": 108,
+          "path": "controls/audit/encoding/DigestText.java",
+          "rule": "java-magic-number"
+        },
+        {
+          "line": 117,
+          "path": "controls/audit/encoding/DigestText.java",
+          "rule": "java-magic-number"
+        },
+        {
+          "line": 145,
+          "path": "controls/audit/encoding/DigestText.java",
+          "rule": "java-magic-number"
+        },
+        {
+          "line": 14,
+          "path": "controls/audit/preview/Preview.java",
+          "rule": "duplicate-code-block-normalized"
+        }
+      ]
+    },
+    "pinned": {
+      "analysis_coverage": [],
+      "base": "3d38656e77c9ede9dc471077cf1aa6d573c8a4ec",
+      "exact_native_hits": [
+        {
+          "line": 34,
+          "path": "pins/testcode/crypto/BadHexa.java",
+          "related": [
+            {
+              "line": 30,
+              "path": "pins/testcode/crypto/BadHexa.java"
+            }
+          ],
+          "rule": "java-digest-hex-missing-byte-padding"
+        }
+      ],
+      "head": "f5861f5bad975a9d6ffb3a524ebe6f0f7c99cfb7",
+      "other_findings": [
+        {
+          "line": 7,
+          "path": "pins/testcode/crypto/BadHexa.java",
+          "rule": "utility-class-public-constructor"
+        },
+        {
+          "line": 11,
+          "path": "pins/testcode/crypto/BadHexa.java",
+          "rule": "java-no-standard-streams"
+        },
+        {
+          "line": 16,
+          "path": "pins/testcode/crypto/BadHexa.java",
+          "rule": "java-weak-hash"
+        },
+        {
+          "line": 29,
+          "path": "pins/testcode/crypto/BadHexa.java",
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 29,
+          "path": "pins/testcode/crypto/BadHexa.java",
+          "rule": "java-weak-hash"
+        }
+      ]
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

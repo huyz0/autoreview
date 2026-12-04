@@ -38,7 +38,7 @@ impl SensitiveExcerpts {
                 || finding.related_locations.iter().flatten().any(overlaps)
             {
                 finding.location.snippet =
-                    "Source excerpt omitted because it overlaps credential data".into();
+                    "Source excerpt omitted because it overlaps credential data [redacted]".into();
                 for location in finding.related_locations.iter_mut().flatten() {
                     location.snippet = "Related source excerpt omitted".into();
                 }

@@ -709,6 +709,35 @@ The Go TLS minimum policy checks the value written in the configuration
 literal. An omitted field or explicit zero leaves the minimum to Go and
 triggers the opt-in rule. Values calculated at runtime are unresolved.
 
+Use `symfonyCsrfConfigPaths` to select active browser application configuration
+and `symfonyPrivateCorsPaths` to select PHP files whose returned responses
+require restricted origins.
+
+```yaml
+artifactChecks:
+  symfonyCsrfConfigPaths: ["app/config/packages/prod/framework.php"]
+  symfonyPrivateCorsPaths: ["app/src/PrivateResponse.php"]
+```
+
+The checks require matching Composer dependencies and resolved stock Symfony
+classes. The CSRF check reads the selected configuration's effective literal
+framework options. The CORS check follows direct responses and simple local
+header writes, including later replacements.
+
+Use `artifactChecks.androidPinExpirationPaths` to select Android Network
+Security Config paths where every valid pin set requires a rotation deadline.
+The Android check follows the main manifest's local XML resource on projects
+with a proven minimum API of 24 and no competing resource. Findings point to
+pin sets that omit the expiration declaration. Android stops enforcing pins
+after the declared date.
+
+Use `artifactChecks.hugoPublicProductionSites` to select Hugo project
+directories relative to the repository, using `.` for the repository root.
+Select public builds that use the conventional production configuration and
+have no base URL override at invocation. AutoReview checks
+the effective site-wide `baseURL` from the root, `config/_default` and
+`config/production` declarations and reports loopback hosts.
+
 ### Check Dockerfiles
 
 AutoReview checks literal external `FROM` references in changed Dockerfiles
@@ -887,6 +916,22 @@ the omission check because setting the flag alone cannot limit their access.
 These checks cover regular, init, and ephemeral containers. Use separate
 evidence for the image user, admission policies, and overlays.
 
+Use `artifactChecks.kubernetesStaticCpuManager` to select regular containers
+that need exclusive CPUs on Linux nodes using the static CPU Manager policy.
+
+```yaml
+artifactChecks:
+  kubernetesStaticCpuManager:
+    - paths: ["deploy/compute/**/*.yaml"]
+      namespaces: ["compute"]
+      kinds: ["Deployment", "Job"]
+      containers: ["worker"]
+```
+
+The check verifies explicit equal CPU and memory requests and limits for
+each regular and init container before reporting a fractional CPU request
+for a selected container. Confirm the node policy and placement separately.
+
 ### Run local Semgrep rules
 
 ```yaml
@@ -1023,6 +1068,21 @@ artifactChecks:
 The check uses literal PostgreSQL engine versions, complete settings blocks,
 and unique flag declarations. Dynamic or competing flags stay unresolved.
 
+Select S3 buckets that require Object Lock with `awsS3ObjectLock`.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsS3ObjectLock:
+      - paths: ["infra/releases/**/*.tf", "infra/releases/**/*.tf.json"]
+        resourceTypes: ["aws_s3_bucket"]
+```
+
+The check reports an explicitly disabled modern Object Lock setting on a
+selected, uniquely declared bucket. A linked standalone configuration,
+computed value, legacy inline setting or delegated lifecycle leaves effective
+ownership unresolved. Check retention and existing versioning separately.
+
 Use `explicitEncryptionKeys` when selected Terraform resources must name
 an encryption key rather than relying on the provider's defaults. Use
 `resourceTypes` to select the applicable Terraform resource kinds, or
@@ -1049,6 +1109,11 @@ have separate encryption settings. A singleton account can declare
 `encryption.key_vault_key_id` directly or delegate encryption to a typed
 AzAPI update bound to that account. Unknown or competing writers leave
 the effective key unresolved.
+
+The same policy recognizes Lambda functions with a statically declared
+nonempty environment, active EMRFS S3 encryption configured for SSE-S3,
+and OpenSearch Serverless encryption policies with an AWS-owned key.
+Select the declaration that controls each relevant encryption setting.
 
 Select provider-specific database backup requirements with `databaseBackups`.
 The matching Terraform paths can include `.tf` and `.tf.json` files.

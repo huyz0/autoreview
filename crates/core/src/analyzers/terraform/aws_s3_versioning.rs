@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 
 use autoreview_schema::{AgentFinding, Location};
-use tree_sitter::Node;
-
-use super::module_context::direct_reference;
+use super::aws_bucket_owner::{Owner, Target};
 use super::syntax::{Resource, Source};
 use super::{location, resource_finding, Rule, TOOL};
 
@@ -25,12 +23,10 @@ pub(super) struct Module {
 }
 
 struct Bucket {
-    name: Option<String>,
-    provider_scope: Option<ProviderScope>,
+    owner: Owner,
     declaration: Location,
     inline: bool,
     object_lock: bool,
-    singleton: bool,
     finding: Option<AgentFinding>,
     selected: bool,
 }
@@ -39,17 +35,6 @@ struct Versioning {
     target: Target,
     finding: Option<AgentFinding>,
     selected: bool,
-}
-
-enum Target {
-    Reference(String),
-    Name(String, ProviderScope),
-}
-
-#[derive(PartialEq, Eq)]
-struct ProviderScope {
-    provider: String,
-    region: Option<String>,
 }
 
 pub(super) fn relates_to(kind: &str) -> bool {
@@ -98,7 +83,7 @@ impl Module {
         }
         let mut configurations = BTreeMap::<String, Vec<Versioning>>::new();
         for versioning in self.configurations.into_values().flatten() {
-            if let Some(label) = bucket_label(&self.buckets, &versioning.target) {
+            if let Some(label) = versioning.target.resolve(&self.buckets, |bucket| &bucket.owner) {
                 configurations
                     .entry(label.to_owned())
                     .or_default()
@@ -145,9 +130,8 @@ fn bucket(path: &str, source: &Source<'_>, resource: &Resource<'_>, selected: bo
         || !source
             .complete_blocks(resource.body, "object_lock_configuration")
             .is_some_and(|blocks| blocks.is_empty());
-    let singleton =
-        !source.has_field(resource.body, "count") && !source.has_field(resource.body, "for_each");
-    let finding = if singleton {
+    let owner = Owner::new(source, resource);
+    let finding = if owner.singleton {
         inline.as_deref().and_then(|blocks| match blocks {
             [block] => source.field(*block, "enabled"),
             _ => None,
@@ -162,14 +146,10 @@ fn bucket(path: &str, source: &Source<'_>, resource: &Resource<'_>, selected: bo
         None
     };
     Bucket {
-        name: source
-            .field(resource.body, "bucket")
-            .and_then(|field| source.string(field.value)),
-        provider_scope: provider_scope(source, resource.body),
+        owner,
         declaration: location(path, resource.site, "Managed S3 bucket"),
         inline: inline.is_none_or(|blocks| !blocks.is_empty()),
         object_lock,
-        singleton,
         finding,
         selected,
     }
@@ -181,19 +161,8 @@ fn configuration(
     resource: &Resource<'_>,
     selected: bool,
 ) -> Option<Versioning> {
+    let target = Target::from_resource(source, resource)?;
     let field = source.field(resource.body, "bucket")?;
-    let target = if let Some(name) = source.string(field.value) {
-        if name.is_empty() {
-            return None;
-        }
-        Target::Name(name, provider_scope(source, resource.body)?)
-    } else {
-        let expression = source.reference_text(field.value)?;
-        let ("aws_s3_bucket", name, "id" | "bucket") = direct_reference(&expression)? else {
-            return None;
-        };
-        Target::Reference(name.into())
-    };
     let blocks = source.complete_blocks(resource.body, "versioning_configuration");
     let finding = blocks.as_deref().and_then(|blocks| match blocks {
         [block] => source.field(*block, "status"),
@@ -227,52 +196,6 @@ fn configuration(
     })
 }
 
-fn bucket_label<'a>(buckets: &'a BTreeMap<String, Bucket>, target: &Target) -> Option<&'a str> {
-    if let Target::Reference(label) = target {
-        let (key, bucket) = buckets.get_key_value(label)?;
-        return bucket.singleton.then_some(key.as_str());
-    }
-    let Target::Name(name, scope) = target else {
-        return None;
-    };
-    let mut matching = buckets.iter().filter(|(_, bucket)| {
-        bucket.name.as_ref() == Some(name) && bucket.provider_scope.as_ref() == Some(scope)
-    });
-    let (label, bucket) = matching.next()?;
-    (matching.next().is_none() && bucket.singleton).then_some(label.as_str())
-}
-
-fn provider_scope(source: &Source<'_>, body: Node<'_>) -> Option<ProviderScope> {
-    let provider = match source.field(body, "provider") {
-        Some(field) => source
-            .string(field.value)
-            .or_else(|| source.reference_text(field.value))?,
-        None if !source.has_field(body, "provider") => "aws".into(),
-        None => return None,
-    };
-    let provider = if provider.trim() == "aws" {
-        "aws".into()
-    } else {
-        let (name, alias) = provider.split_once('.')?;
-        let alias = alias.trim();
-        if name.trim() != "aws"
-            || alias.is_empty()
-            || !alias
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
-        {
-            return None;
-        }
-        format!("aws.{alias}")
-    };
-    let region = match source.field(body, "region") {
-        Some(field) if source.is_null(field.value) => None,
-        Some(field) => Some(source.string(field.value)?),
-        None if !source.has_field(body, "region") => None,
-        None => return None,
-    };
-    Some(ProviderScope { provider, region })
-}
 
 #[cfg(test)]
 mod tests {

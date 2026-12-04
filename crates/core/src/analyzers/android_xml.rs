@@ -4,7 +4,7 @@ use anyhow::Result;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, Severity, Side};
 use roxmltree::{Attribute, Document, Node};
 
-use super::artifact_policy::{read_xml_snapshot, source_lines, Rule};
+use super::artifact_policy::{match_policy_paths, read_xml_snapshot, source_lines, Rule};
 
 mod precedence;
 pub(super) use precedence::MANIFEST_CLEARTEXT_IGNORED;
@@ -50,6 +50,13 @@ pub(super) const NSC_SINGLE_PIN: Rule = Rule {
     ..NSC_BASE_USER_CA
 };
 
+pub(super) const NSC_PIN_EXPIRATION: Rule = Rule {
+    id: "android-nsc-pin-expiration-required",
+    title: "Selected Android pin set omits an expiration date",
+    enabled_by: "artifactChecks.androidPinExpirationPaths",
+    ..NSC_BASE_USER_CA
+};
+
 #[derive(Default)]
 pub struct Review {
     pub findings: Vec<AgentFinding>,
@@ -57,6 +64,14 @@ pub struct Review {
 }
 
 pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
+    run_with_pin_expiration_policy(root, paths, &[])
+}
+
+pub fn run_with_pin_expiration_policy(
+    root: &Path,
+    paths: &[String],
+    pin_expiration_paths: &[String],
+) -> Result<Review> {
     let precedence_candidates = precedence::candidate_manifests(paths);
     let mut xml = paths
         .iter()
@@ -71,9 +86,15 @@ pub fn run(root: &Path, paths: &[String]) -> Result<Review> {
     }
     let root = root.canonicalize()?;
     let mut review = Review::default();
-    let precedence_findings = precedence::inspect(&root, &precedence_candidates);
+    let pin_expiration = match_policy_paths(
+        pin_expiration_paths,
+        &NSC_PIN_EXPIRATION,
+        &mut review.coverage,
+    );
+    let precedence_findings = precedence::inspect(&root, &precedence_candidates, &pin_expiration);
     let precedence_manifests: HashSet<_> = precedence_findings
         .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some(MANIFEST_CLEARTEXT_IGNORED.id))
         .map(|finding| Path::new(&finding.location.path))
         .collect();
     for path in xml {
@@ -263,6 +284,15 @@ fn inspect_user_cas(
     }
 }
 
+fn unique_pin_set<'a, 'source>(config: Node<'a, 'source>) -> Option<Node<'a, 'source>> {
+    if !named(config, "domain-config") {
+        return None;
+    }
+    let mut sets = config.children().filter(|node| named(*node, "pin-set"));
+    let set = sets.next()?;
+    sets.next().is_none().then_some(set)
+}
+
 fn inspect_pins(
     path: &str,
     source: &str,
@@ -270,17 +300,12 @@ fn inspect_pins(
     findings: &mut Vec<AgentFinding>,
 ) {
     for &(config, _) in configurations {
-        if !named(config, "domain-config") {
-            continue;
-        }
-        let mut sets = config.children().filter(|node| named(*node, "pin-set"));
-        let Some(set) = sets.next() else {
+        let Some(set) = unique_pin_set(config) else {
             continue;
         };
-        if sets.next().is_some()
-            || set
-                .attribute("expiration")
-                .is_some_and(|date| !valid_pin_date(date))
+        if set
+            .attribute("expiration")
+            .is_some_and(|date| !valid_pin_date(date))
         {
             continue;
         }
@@ -309,6 +334,38 @@ fn inspect_pins(
         }]);
         findings.push(finding);
     }
+}
+
+fn missing_pin_expiration(path: &str, source: &str, root: Node<'_, '_>) -> Vec<AgentFinding> {
+    trust_configurations(root)
+        .into_iter()
+        .flatten()
+        .filter_map(move |(config, _)| {
+            let set = unique_pin_set(config)?;
+            if set.has_attribute("expiration")
+                || ignored(set, "all")
+                || set
+                    .children()
+                    .any(|node| node.is_text() && node.text().is_some_and(|text| !text.trim().is_empty()))
+            {
+                return None;
+            }
+            let mut pins = set.children().filter(Node::is_element);
+            let valid_pin = |pin| named(pin, "pin") && canonical_pin(pin).is_some();
+            if !valid_pin(pins.next()?) || !pins.all(valid_pin) {
+                return None;
+            }
+            let start = set.range().start;
+            let mut finding = NSC_PIN_EXPIRATION.finding(
+                path,
+                source_lines(source, &(start..start + "<pin-set".len())),
+                "pin-set without expiration",
+                "Set an expiration date that matches the pin rotation plan. Android stops enforcing the pins after that date.".into(),
+            );
+            finding.severity = Severity::Info;
+            Some(finding)
+        })
+        .collect()
 }
 
 fn canonical_pin<'a>(pin: Node<'a, '_>) -> Option<&'a str> {

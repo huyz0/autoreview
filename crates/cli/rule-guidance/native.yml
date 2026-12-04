@@ -644,6 +644,9 @@ node-passport-facebook-hardcoded-secret: >-
 node-jwt-simple-verification-disabled: >-
   Keep verification enabled and pass the expected signing algorithm in the
   algorithm argument. Verify the signature before using JWT claims.
+node-decipher-returns-before-aead-final: >-
+  Wait for successful decipher.final() before returning the plaintext
+  produced by decipher.update().
 node-legacy-cipher-with-derived-iv: >-
   Derive the key independently from the IV. Use createCipheriv or createDecipheriv
   with an explicit nonce and review the format migration for existing encrypted data.
@@ -722,6 +725,11 @@ scala-play-csrf-bypass-header-without-content-type-protection: >-
   Remove the header-based bypass and keep Play's CSRF checks enabled.
 scala-play-session-cookie-secure-disabled: >-
   Enable the Secure flag for Play session cookies served over HTTPS.
+php-symfony-production-csrf-disabled: >-
+  Keep framework CSRF protection enabled in the selected Symfony configuration.
+php-symfony-private-response-wildcard-origin: >-
+  Use an approved request origin when the selected Symfony response contains
+  protected data.
 php-permissive-cors-wildcard-origin: >-
   Use a configured allowlist of trusted origins on sensitive endpoints. Keep
   the wildcard for resources intended for public browser access.
@@ -1034,6 +1042,9 @@ android-nsc-domain-user-ca: >-
 android-nsc-single-pin: >-
   If you still need certificate pinning for this domain, add a separately managed backup pin and
   check that the deployment can rotate keys without breaking connectivity.
+android-nsc-pin-expiration-required: >-
+  Set the expiration date required by the pin rotation policy. Android stops enforcing the pins
+  after that date, so align it with the deployment plan and review the expected trust fallback.
 aws-cdk-sqs-explicit-unencrypted: >-
   Use SQS-managed encryption or set a KMS encryption mode for the queue.
 aws-cdk-codebuild-public-builds: >-
@@ -1571,6 +1582,12 @@ python-jinja-autoescape-disabled: >-
   Set autoescape=True for HTML or XML output. Use jinja2.select_autoescape
   with the extensions you render when the same environment handles markup
   and plain text.
+python-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
+node-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
 python-boto3-hardcoded-credential: >-
   Remove literal AWS credentials from the SDK call. Use the Boto3 credential
   provider chain with a workload role or an approved local profile. Rotate
@@ -2000,6 +2017,9 @@ terraform-gcp-cloud-sql-postgres-log-min-messages-invalid: >-
 terraform-gcp-storage-bucket-versioning-required: >-
   Add a versioning block with enabled set to true for buckets matched by the
   recovery policy. Plan object lifecycle rules for older versions.
+terraform-aws-s3-bucket-object-lock-required: >-
+  Enable Object Lock for the selected bucket and verify the intended
+  versioning, retention and deployment requirements.
 terraform-aws-s3-bucket-versioning-not-enabled: >-
   Set status to Enabled in the bucket's aws_s3_bucket_versioning resource.
   Migrate legacy inline versioning before managing it separately.
@@ -2129,6 +2149,9 @@ terraform-aws-iam-role-trust-wildcard-principal: >-
 terraform-aws-kms-key-policy-wildcard-principal: >-
   Grant only the KMS actions each intended key administrator or user needs.
   Preserve required account delegation and key administration during the change.
+hugo-production-base-url-loopback: >-
+  Set the selected production build's baseURL to its public address.
+  Keep loopback addresses in the local development configuration.
 hugo-base-url-missing-scheme-or-host: >-
   Set the site's baseURL to an absolute address with a scheme and host.
   Check which environment or command-line settings apply to the build.
@@ -2208,6 +2231,10 @@ kubernetes-run-as-non-root-policy: >-
   Ensure that the configured user and the image can run as a non-root user.
 kubernetes-require-no-privilege-escalation-policy: >-
   Declare allowPrivilegeEscalation: false in the container security context.
+kubernetes-static-cpu-manager-fractional-request: >-
+  Review CPU sizing and placement for the selected container. Exclusive CPUs
+  under the static CPU Manager policy require a whole-core request in a
+  Guaranteed Pod.
 kubernetes-read-only-root-filesystem-policy: >-
   Set readOnlyRootFilesystem to true for this container and use explicit
   writable volume mounts for application data or temporary files.

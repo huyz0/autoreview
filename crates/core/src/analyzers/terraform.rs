@@ -1,5 +1,6 @@
 mod app_service_policy;
 mod aws_configuration;
+mod aws_bucket_owner;
 mod aws_credentials;
 mod aws_data_protection;
 mod aws_encryption;
@@ -9,9 +10,11 @@ mod aws_listener_rules;
 mod aws_network;
 mod aws_network_acl;
 mod aws_s3_versioning;
+mod aws_s3_object_lock;
 mod aws_security;
 mod aws_network_policy;
 mod aws_service_policy;
+mod aws_service_keys;
 mod azure_access;
 mod azure_app_service;
 mod azure_batch_key;
@@ -96,6 +99,7 @@ pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
 pub(super) use gcp_service_configuration::RULE as GCP_SERVICE_CONFIGURATION;
 pub(super) use gcp_storage_protection::RULE as GCP_STORAGE_PROTECTION;
 pub(super) use aws_s3_versioning::S3_VERSIONING_NOT_ENABLED;
+pub(super) use aws_s3_object_lock::RULE as AWS_S3_OBJECT_LOCK_REQUIRED;
 pub(super) use aws_security::{
     API_GATEWAY_LEGACY_TLS, CLOUDFRONT_LEGACY_TLS, EC2_OPTIONAL_IMDS_TOKEN, S3_BUCKET_PUBLIC_ACL,
 };
@@ -190,6 +194,7 @@ impl Review {
 struct RelatedModule {
     listeners: aws_listener_rules::Module,
     s3_versioning: aws_s3_versioning::Module,
+    s3_object_lock: aws_s3_object_lock::Module,
     log_subscriptions: log_subscriptions::Module,
     network_acls: aws_network_acl::Module,
     azure_databases: azure_flexible_database::Module,
@@ -333,6 +338,12 @@ pub fn run_with_config(
                         .or_default()
                         .s3_versioning
                         .inspect(path, &syntax, &kind, &resource, true);
+                }
+                if primary_module_source && policies.has_aws_s3_object_lock_checks() && aws_s3_object_lock::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().s3_object_lock.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_aws_s3_object_lock(path, &kind),
+                    );
                 }
                 if primary_module_source && policies.has_aws_acl_checks() && aws_network_acl::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
@@ -661,6 +672,7 @@ pub fn run_with_config(
         for (directory, mut module) in related_modules {
             let listeners_needed = module.listeners.needs_siblings();
             let versioning_needed = module.s3_versioning.needs_siblings();
+            let object_lock_needed = module.s3_object_lock.needs_siblings();
             let subscription_order_needed = module.log_subscriptions.needs_siblings();
             let network_acls_needed = module.network_acls.needs_siblings();
             let azure_database_needed = module.azure_databases.needs_siblings();
@@ -673,6 +685,7 @@ pub fn run_with_config(
             let guest_metadata_needed = module.gcp_guests.needs_siblings();
             if !listeners_needed
                 && !versioning_needed
+                && !object_lock_needed
                 && !subscription_order_needed
                 && !network_acls_needed
                 && !azure_database_needed
@@ -699,6 +712,9 @@ pub fn run_with_config(
                         module
                             .s3_versioning
                             .inspect(path, source, kind, resource, false);
+                    }
+                    if object_lock_needed && aws_s3_object_lock::relates_to(kind) {
+                        module.s3_object_lock.inspect(path, source, kind, resource, false);
                     }
                     if subscription_order_needed {
                         module
@@ -744,6 +760,7 @@ pub fn run_with_config(
             )? {
                 review.findings.extend(module.listeners.findings());
                 review.findings.extend(module.s3_versioning.findings());
+                review.findings.extend(module.s3_object_lock.findings());
                 review.findings.extend(module.log_subscriptions.findings());
                 review.findings.extend(module.network_acls.findings());
                 review.findings.extend(module.azure_databases.findings());

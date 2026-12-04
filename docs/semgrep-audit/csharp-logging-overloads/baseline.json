@@ -1,0 +1,306 @@
+{
+  "cli_sha256": "8e34b3d29cb295524233e819a4f568c343b2d2a1c7e1160dc8c79de6979de60e",
+  "controls": {
+    "microsoft/ImportWorker.cs": {
+      "anchors": [
+        {
+          "contract": "microsoft-direct-positional-template",
+          "line": 10
+        },
+        {
+          "contract": "microsoft-exception-before-template",
+          "line": 11
+        },
+        {
+          "contract": "microsoft-event-id-before-template",
+          "line": 12
+        },
+        {
+          "contract": "microsoft-event-id-exception-before-template",
+          "line": 13
+        },
+        {
+          "contract": "microsoft-static-event-id-exception-before-template",
+          "line": 14
+        },
+        {
+          "contract": "microsoft-reordered-named-template",
+          "line": 15
+        },
+        {
+          "contract": "microsoft-int-converts-to-event-id",
+          "line": 16
+        },
+        {
+          "contract": "microsoft-typed-null-exception",
+          "line": 17
+        },
+        {
+          "contract": "filtering-does-not-preserve-template-fields",
+          "line": 19
+        },
+        {
+          "contract": "microsoft-constant-template",
+          "line": 21
+        },
+        {
+          "contract": "microsoft-interpolated-argument-preserves-summary",
+          "line": 22
+        },
+        {
+          "contract": "microsoft-static-interpolated-format-argument",
+          "line": 23
+        },
+        {
+          "contract": "microsoft-named-interpolated-format-argument",
+          "line": 24
+        },
+        {
+          "contract": "compile-time-interpolation-no-runtime-fields",
+          "line": 26
+        },
+        {
+          "contract": "generated-logger-message-preserves-field",
+          "line": 27
+        },
+        {
+          "contract": "generic-logger-formatter-outside-template-overload",
+          "line": 29
+        }
+      ],
+      "sha256": "5c286286b6923bdc687ad7962b47135f0c2091d12f5d1b7b48d31ffdf756090c"
+    },
+    "nlog/ImportWorker.cs": {
+      "anchors": [
+        {
+          "contract": "nlog-direct-template",
+          "line": 9
+        },
+        {
+          "contract": "nlog-exception-before-template",
+          "line": 10
+        },
+        {
+          "contract": "nlog-constant-template",
+          "line": 11
+        },
+        {
+          "contract": "nlog-interpolated-format-argument",
+          "line": 12
+        }
+      ],
+      "sha256": "152eb9e99be04c40d9b6733dca26100baa9cbdd7fdec02cf7664a96d2cdb88c8"
+    },
+    "preview/PreviewLog.cs": {
+      "anchors": [
+        {
+          "contract": "compiler-binds-preview-handler-not-template",
+          "line": 20
+        }
+      ],
+      "sha256": "5ab137002ed77cb0559bf21f28027b9ea99819b3928d43358140c1cf9b09e4d7"
+    },
+    "serilog/ImportWorker.cs": {
+      "anchors": [
+        {
+          "contract": "serilog-direct-template",
+          "line": 10
+        },
+        {
+          "contract": "serilog-exception-before-template",
+          "line": 11
+        },
+        {
+          "contract": "serilog-static-exception-before-template",
+          "line": 12
+        },
+        {
+          "contract": "serilog-reordered-named-template",
+          "line": 13
+        },
+        {
+          "contract": "serilog-constant-template",
+          "line": 14
+        },
+        {
+          "contract": "serilog-interpolated-format-argument",
+          "line": 15
+        }
+      ],
+      "sha256": "4138e2795fc44aed120af03004251bab2f7f4381cbda57a79fecf19c092b9b4e"
+    },
+    "shadow/PreviewWorker.cs": {
+      "anchors": [
+        {
+          "contract": "nearer-lexical-extension-owns-rendering",
+          "line": 13
+        }
+      ],
+      "sha256": "5b26a5f9f7c1bece4949d713aa8ce3d1b4c6e02efc79b4720f355e09bf732a97"
+    }
+  },
+  "detector_commit": "8907ac6244a424b12628b6ee2db5d8cb556243d1",
+  "pinned": {
+    "clean_statement_lines": [
+      15,
+      34,
+      50,
+      68
+    ],
+    "definition_sha256": "4597b2391a01f12756759e71c593414201bcc149959d44d3245753b291a51971",
+    "fixture_sha256": "9e8984b77095e36e28adfd76cfa641b725be38afb2a9fdfb2352edd7225ef0b0",
+    "native_rule_id": "csharp-logger-interpolated-message",
+    "positive_statement_lines": [
+      18,
+      37,
+      53,
+      59
+    ],
+    "replay_path": "pins/Program.cs",
+    "upstream_definition": "csharp/lang/best-practice/structured-logging.yaml",
+    "upstream_fixture": "csharp/lang/best-practice/structured-logging.cs",
+    "upstream_rule_id": "structured-logging"
+  },
+  "project_manifests": {
+    "microsoft/Example.csproj": "766161697039ca7c505735e70cc5bbf64c8dea683989aa2b2695c573ecc7673f",
+    "nlog/Example.csproj": "af9933c90bd1e5c6360219871eb127f90381f65719b548bbfd4290e5360dad55",
+    "preview/Example.csproj": "ec9be9c556c13bfe9282a77bd6fa73e0cbceb5c791ae91d3ed084592fc7a1af0",
+    "serilog/Example.csproj": "24d5589545e5cdbd2a75f377d36fe87a3c82eb72d71406af41e8bbf81ce1874b",
+    "shadow/Example.csproj": "766161697039ca7c505735e70cc5bbf64c8dea683989aa2b2695c573ecc7673f"
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "2a3439ca0f04191264b45283881053e706a67a3a",
+      "exact_native_hits": [
+        {
+          "line": 10,
+          "path": "microsoft/ImportWorker.cs",
+          "related": [
+            {
+              "line": 8,
+              "path": "microsoft/ImportWorker.cs"
+            },
+            {
+              "line": 10,
+              "path": "microsoft/ImportWorker.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        },
+        {
+          "line": 15,
+          "path": "microsoft/ImportWorker.cs",
+          "related": [
+            {
+              "line": 8,
+              "path": "microsoft/ImportWorker.cs"
+            },
+            {
+              "line": 15,
+              "path": "microsoft/ImportWorker.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        },
+        {
+          "line": 19,
+          "path": "microsoft/ImportWorker.cs",
+          "related": [
+            {
+              "line": 8,
+              "path": "microsoft/ImportWorker.cs"
+            },
+            {
+              "line": 19,
+              "path": "microsoft/ImportWorker.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        },
+        {
+          "line": 9,
+          "path": "nlog/ImportWorker.cs",
+          "related": [
+            {
+              "line": 7,
+              "path": "nlog/ImportWorker.cs"
+            },
+            {
+              "line": 9,
+              "path": "nlog/ImportWorker.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        },
+        {
+          "line": 10,
+          "path": "serilog/ImportWorker.cs",
+          "related": [
+            {
+              "line": 8,
+              "path": "serilog/ImportWorker.cs"
+            },
+            {
+              "line": 10,
+              "path": "serilog/ImportWorker.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        },
+        {
+          "line": 13,
+          "path": "serilog/ImportWorker.cs",
+          "related": [
+            {
+              "line": 8,
+              "path": "serilog/ImportWorker.cs"
+            },
+            {
+              "line": 13,
+              "path": "serilog/ImportWorker.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        }
+      ],
+      "head": "1deb536f217f06ece50338227df793089d4b045e",
+      "other_findings": []
+    },
+    "pinned": {
+      "analysis_coverage": [],
+      "base": "e2f53d38ee219857808d317b3f60539091c4dbda",
+      "exact_native_hits": [
+        {
+          "line": 37,
+          "path": "pins/Program.cs",
+          "related": [
+            {
+              "line": 23,
+              "path": "pins/Program.cs"
+            },
+            {
+              "line": 37,
+              "path": "pins/Program.cs"
+            }
+          ],
+          "rule": "csharp-logger-interpolated-message"
+        }
+      ],
+      "head": "93022c59fdd9ca7cac680005c6d8ba772b6ee78e",
+      "other_findings": [
+        {
+          "line": 29,
+          "path": "pins/Program.cs",
+          "rule": "duplicate-code-block"
+        },
+        {
+          "line": 45,
+          "path": "pins/Program.cs",
+          "rule": "duplicate-code-block"
+        }
+      ]
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

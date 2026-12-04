@@ -210,6 +210,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::android_xml::NSC_BASE_USER_CA,
         &super::android_xml::NSC_DOMAIN_USER_CA,
         &super::android_xml::NSC_SINGLE_PIN,
+        &super::android_xml::NSC_PIN_EXPIRATION,
         &super::docker_compose::OBSOLETE_VERSION,
         &super::docker_compose::HOST_DOCKER_SOCKET,
         &super::docker_compose::PRIVILEGED_SERVICE,
@@ -291,6 +292,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::DOCDB_AUDIT_LOGS_NOT_EXPORTED,
         &super::terraform::DOCDB_STORAGE_ENCRYPTION_DISABLED,
         &super::terraform::S3_VERSIONING_NOT_ENABLED,
+        &super::terraform::AWS_S3_OBJECT_LOCK_REQUIRED,
         &super::terraform::AWS_RDS_MULTI_AZ,
         &super::terraform::AWS_LOAD_BALANCER_DELETION_PROTECTION,
         &super::terraform::GCP_BUCKET_VERSIONING,
@@ -368,7 +370,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(super::aws_json::RULES)
     .chain(super::semgrep_config_checks::RULES)
     .chain(super::nginx::RULES)
-    .chain([&super::hugo::BASE_URL])
+    .chain([&super::hugo::BASE_URL, &super::hugo::PRODUCTION_LOOPBACK])
     .chain(super::pnpm_workspace::RULES)
     .chain(std::iter::once(&super::renovate::RELEASE_AGE))
     .chain(std::iter::once(&super::yarn::RELEASE_AGE))

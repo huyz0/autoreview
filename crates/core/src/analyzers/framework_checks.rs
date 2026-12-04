@@ -23,10 +23,12 @@ mod jquery_markup;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
 mod node_security;
+mod sdk_credentials;
 mod node_tls;
 mod node_zlib;
 pub(super) mod outbox;
 mod php_laravel;
+mod php_symfony;
 mod php_cors;
 mod php_hash_loose;
 mod php_wordpress_nonce;
@@ -233,6 +235,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &php_laravel::SAME_SITE_POLICY,
         &php_laravel::LIFETIME_POLICY,
         &php_cors::WILDCARD_ORIGIN,
+        &php_symfony::CSRF,
+        &php_symfony::CORS,
         &php_hash_loose::LOOSE_HASH_EQUALITY,
         &php_wordpress_nonce::DISCARDED_NONCE_CHECK,
         &mcp_config::RULE,
@@ -264,6 +268,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
+    .chain([&sdk_credentials::PYTHON, &sdk_credentials::NODE])
     .chain(rails_config::RULES)
     .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
@@ -340,6 +345,8 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
         id if id == python::PRIVATE_PATH_PERMISSIONS.id => Some(python::PRIVATE_PATH_PERMISSIONS_SETTING),
         id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
+        id if id == php_symfony::CSRF.id => Some(php_symfony::CSRF_SETTING),
+        id if id == php_symfony::CORS.id => Some(php_symfony::CORS_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
@@ -423,6 +430,7 @@ fn review_source_checks(
     let mut coverage = Vec::new();
     let laravel_sessions =
         php_laravel::Policy::compile(&config.laravel_session_cookies, &mut coverage);
+    let symfony = php_symfony::Policy::compile(config, &mut coverage);
     let mut findings = go_cancel::run_with_sensitive_excerpts(
         root,
         changed,
@@ -498,6 +506,7 @@ fn review_source_checks(
                 ));
             } else if language == Language::Php {
                 findings.extend(php_laravel::inspect(root, path, source, syntax, &laravel_sessions));
+                findings.extend(php_symfony::inspect(root, path, source, syntax, &symfony));
                 findings.extend(php_cors::inspect(path, source, syntax));
                 findings.extend(php_hash_loose::inspect(path, source, syntax));
                 findings.extend(php_wordpress_nonce::inspect(path, source, syntax));
@@ -509,7 +518,7 @@ fn review_source_checks(
             findings
         },
     ));
-    findings.extend(python::run_with_config(root, changed, config));
+    findings.extend(python::run_with_config(root, changed, config, &mut sensitive));
     findings.extend(python::run_django_response_cookie_policy(
         root,
         changed,
