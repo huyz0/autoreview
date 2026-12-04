@@ -1,0 +1,781 @@
+{
+  "source_checkpoint": "e74c388fd1a334bb4be7911f298009635ac1d2d9",
+  "cli_commit": "d5e883212948895643254ca740f2037695071993",
+  "cli_sha256": "edde8b07d0a99f674ae5d78097627237cea71f9c531accffb7cbc5e9fef8d56a",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "candidate_policy": "awsNetworkAclRequirements",
+  "candidate_rules": {
+    "terraform-aws-network-acl-effective-all-protocols": "noEffectiveAllProtocols",
+    "terraform-aws-network-acl-effective-world-sensitive-ingress": "noWorldSensitiveIngress"
+  },
+  "pins": [
+    {
+      "id": "aws-network-acl-allows-all-ports",
+      "definition": "terraform/aws/security/aws-network-acl-allows-all-ports.yaml",
+      "fixture": "terraform/aws/security/aws-network-acl-allows-all-ports.tf",
+      "definition_sha256": "4e953ef8e62c3c1d6146d9cb0a256ad09c9e9fa5666502056943e8ae15380a3e",
+      "fixture_sha256": "6d09229024d10c424fdfd318b2d33e3cf1746700b3c21b89dc6b96d919089a6f",
+      "fixture_markers_next_line": {
+        "ruleid": [
+          2,
+          11,
+          20,
+          32,
+          46,
+          60,
+          74,
+          88,
+          102,
+          116,
+          130,
+          144,
+          158,
+          172,
+          186,
+          200,
+          223,
+          246,
+          278,
+          301,
+          324,
+          338,
+          361,
+          384,
+          416,
+          439,
+          462
+        ],
+        "ok": [
+          473,
+          487,
+          497,
+          511,
+          521
+        ]
+      },
+      "replay_path": "pinned/aws-network-acl-allows-all-ports/main.tf"
+    },
+    {
+      "id": "aws-network-acl-allows-public-ingress",
+      "definition": "terraform/aws/security/aws-network-acl-allows-public-ingress.yaml",
+      "fixture": "terraform/aws/security/aws-network-acl-allows-public-ingress.tf",
+      "definition_sha256": "6dcd962d8592f879af08af2c37c175e9825498df54f212148748cec03b2247ab",
+      "fixture_sha256": "ca6c2e786f8b990f7360a039bd7b74039257c6053a3758e275ea297df061a519",
+      "fixture_markers_next_line": {
+        "ruleid": [
+          2,
+          17,
+          31,
+          42,
+          57,
+          68,
+          83,
+          94,
+          109,
+          120,
+          135,
+          146,
+          161,
+          172,
+          187,
+          198,
+          213,
+          224,
+          239,
+          250,
+          265,
+          276,
+          291,
+          302,
+          317,
+          328,
+          343,
+          354,
+          369,
+          380,
+          395,
+          406,
+          421,
+          432,
+          447,
+          458,
+          473,
+          484,
+          499,
+          510,
+          525,
+          536,
+          551,
+          562,
+          577,
+          588,
+          603,
+          614,
+          629,
+          640,
+          655,
+          666,
+          681,
+          692,
+          707,
+          718,
+          733,
+          744,
+          759,
+          770,
+          785,
+          796,
+          811
+        ],
+        "ok": [
+          822,
+          837,
+          851,
+          862,
+          877,
+          888,
+          903,
+          914,
+          929,
+          940,
+          955,
+          966,
+          981,
+          992,
+          1007,
+          1018,
+          1033,
+          1044,
+          1059,
+          1070,
+          1085,
+          1096,
+          1111,
+          1122,
+          1137,
+          1148,
+          1163,
+          1174,
+          1189,
+          1200,
+          1215,
+          1226,
+          1241,
+          1252,
+          1267,
+          1278,
+          1293,
+          1304,
+          1319,
+          1330,
+          1345,
+          1356,
+          1371,
+          1382,
+          1397,
+          1408,
+          1423,
+          1434,
+          1449,
+          1460,
+          1475,
+          1486,
+          1501,
+          1512,
+          1527,
+          1538,
+          1553,
+          1564,
+          1579,
+          1590,
+          1605,
+          1619,
+          1630,
+          1645,
+          1659
+        ]
+      },
+      "replay_path": "pinned/aws-network-acl-allows-public-ingress/main.tf"
+    }
+  ],
+  "controls": {
+    "prod/controls/bounded/inline-world-v4/main.tf": {
+      "phase": "bounded",
+      "sha256": "0e43d507ea3009c0367ef0b45cebcf145371f73ac750647c46cee70ec6d29e14",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          16
+        ]
+      }
+    },
+    "prod/controls/bounded/inline-world-v6/main.tf": {
+      "phase": "bounded",
+      "sha256": "fe0843616c6690673baf14470ab4b82a55df2d18056e68c5c8ee1c096a79d5f3",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          19
+        ]
+      }
+    },
+    "prod/controls/bounded/all-protocol-inbound/main.tf": {
+      "phase": "bounded",
+      "sha256": "69d9fa2d91771b095f930a6663b3366fb8e0a53d4ab5e1b8830f70353007aef0",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-all-protocols": [
+          16
+        ],
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          16
+        ]
+      }
+    },
+    "prod/controls/bounded/all-protocol-egress/main.tf": {
+      "phase": "bounded",
+      "sha256": "8dbd4bd955a3b5cf121d705730fd59a7d6c0ef414b6ab835accfc8121eda2544",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-all-protocols": [
+          16
+        ]
+      }
+    },
+    "prod/controls/bounded/prior-covering-deny-out-of-order/main.tf": {
+      "phase": "bounded",
+      "sha256": "6ba1bc9737b55205acf60b5c5f1583474932efca8cf49149525e9cb0e2945d19",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/later-deny/main.tf": {
+      "phase": "bounded",
+      "sha256": "17d540ad917970696c7b964975d58c3260d064e73aeb52ae378ecb2fbdc981c4",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          24
+        ]
+      }
+    },
+    "prod/controls/bounded/prior-exact-protocol-deny/main.tf": {
+      "phase": "bounded",
+      "sha256": "14c8c7b62ec7b0eac585ad35a82895ca4ae0bfacd0f541fb138bc205749c1351",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/prior-nonoverlapping-denies/main.tf": {
+      "phase": "bounded",
+      "sha256": "c0470001b4b19bef62f7b721e27ce716af5adc96c8b06092cc4566bae6a02363",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          48
+        ]
+      }
+    },
+    "prod/controls/bounded/earlier-identical-allow/main.tf": {
+      "phase": "bounded",
+      "sha256": "acae801f1a8659ab8a15e31bbe05139a5f920a5d8d00caf2cccfffe63223b999",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          24
+        ]
+      }
+    },
+    "prod/controls/bounded/private-range/main.tf": {
+      "phase": "bounded",
+      "sha256": "c17e41552c2483dcb089efb380cf7cd34c25b24247d20d777e7631f14d0d9dc4",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/explicit-non-world-range/main.tf": {
+      "phase": "bounded",
+      "sha256": "7fb4ddb3291f16b60daba5920e5ec777ff711dd93efd5000f71d676d5b6a2a61",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/https-and-icmp/main.tf": {
+      "phase": "bounded",
+      "sha256": "a0eaae892ecc5851a714f1acfb381d1710d9155d59a372cffae715acf4d64242",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/unbound-acl/main.tf": {
+      "phase": "bounded",
+      "sha256": "aa34a16ef47182b82bda30e6fb9389c93db69ba57ee60b421a21b01309b109f1",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/disabled-count/main.tf": {
+      "phase": "bounded",
+      "sha256": "72ed8b93df3ebf2c9a278a2b5d8c7e9c9a9b7dfadc241831826ac7d0d518b3f2",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/default-acl-explicit-subnet/main.tf": {
+      "phase": "bounded",
+      "sha256": "3c175b039b11d101d974b640e026b1add28a21f8a6bff3f8b21bdbd3630d84c6",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          16
+        ]
+      }
+    },
+    "prod/controls/bounded/standalone-associated-cross-file/network.tf": {
+      "phase": "bounded",
+      "sha256": "e6aa4c54ba8b4a64f9d1a133032c61ca8b16fd45e4451ad9be9770f4139d3cd8",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/standalone-associated-cross-file/rules.tf": {
+      "phase": "bounded",
+      "sha256": "b224f546c3a4a54a4c5fe89a22b42ca7b4c59504f7c1e090c98d5f83140ade6d",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          6
+        ]
+      }
+    },
+    "prod/controls/bounded/standalone-association-and-priority/network.tf": {
+      "phase": "bounded",
+      "sha256": "e6aa4c54ba8b4a64f9d1a133032c61ca8b16fd45e4451ad9be9770f4139d3cd8",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/standalone-association-and-priority/rules.tf": {
+      "phase": "bounded",
+      "sha256": "51204cb4b052401ed470e22473353bf58b9a35a8707b468c9ac142cd05885031",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/same-label-different-module-a/main.tf": {
+      "phase": "bounded",
+      "sha256": "efc72fd31821cee7e78aa749d28fa567633c7e833c94635c4f9fb23eb473c3cd",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/same-label-different-module-b/main.tf": {
+      "phase": "bounded",
+      "sha256": "e6aa4c54ba8b4a64f9d1a133032c61ca8b16fd45e4451ad9be9770f4139d3cd8",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/unknown-priority/main.tf": {
+      "phase": "bounded",
+      "sha256": "8e08173952951ef019b01d3af2670e0e4fda314b849cd04fb0093a9c590957dc",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/same-priority-conflict/main.tf": {
+      "phase": "bounded",
+      "sha256": "bf0b006cbc9fba8bef27ebaf3cefaaf721be4059325f81d6f0d9b10168cd2648",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/conditional-association/network.tf": {
+      "phase": "bounded",
+      "sha256": "1334367ed671281e93d63a458acfe9ed2ecce1e98757252119288772520ff4ef",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/conditional-association/rules.tf": {
+      "phase": "bounded",
+      "sha256": "b993bf2c4cc8fa55d9cd59aac8c6dea156dd7bf849398eaaf858107a9a89b6fb",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/conflicting-subnet-owners/network.tf": {
+      "phase": "bounded",
+      "sha256": "818add7d54bce9ab08936a9ab236f1452e15e9160fef2dfc090f3d59f9f76849",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/mixed-inline-and-standalone/main.tf": {
+      "phase": "bounded",
+      "sha256": "2297a169ae4a7af4aca64aaef6a9867ac55f9eb7286e63d339392bcb0264518b",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/override-inline-removes-allow/network.tf": {
+      "phase": "bounded",
+      "sha256": "a82bf4faf43ffad87bfad175d7b4c9332e51730f4165477ad117bf9e4cacda78",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/override-inline-removes-allow/20_policy_override.tf": {
+      "phase": "bounded",
+      "sha256": "f362857e79780f3eade6e5f4f9ed62e615f4223b9139a8d5600839d46e55fd62",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/override-standalone-denies/network.tf": {
+      "phase": "bounded",
+      "sha256": "77506c4d439e74c1309eeee9c208ec97aa36ae7b22ee3822fff37ca764b85d1d",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/override-standalone-denies/override.tf.json": {
+      "phase": "bounded",
+      "sha256": "c93c48103faba479fe383b0e5c910af4e6f839d8f2709db89d168b63c1b6a7a6",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/ordinary-file-is-not-override/main.tf": {
+      "phase": "bounded",
+      "sha256": "0e43d507ea3009c0367ef0b45cebcf145371f73ac750647c46cee70ec6d29e14",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          16
+        ]
+      }
+    },
+    "prod/controls/bounded/ordinary-file-is-not-override/override_labels.tf": {
+      "phase": "bounded",
+      "sha256": "82812200ec531cb37fa4db9c8f81451845db6e85cfd35b0d1b0ec20d259bfdda",
+      "candidate_hits": {}
+    },
+    "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": {
+      "phase": "bounded",
+      "sha256": "8ab3e10e4a91578ff127fd2fe089e9285319d75b7d5111c061412122c73cee0a",
+      "candidate_hits": {}
+    },
+    "prod/controls/deferred/union-deny-v4/main.tf": {
+      "phase": "deferred",
+      "sha256": "708d5d8d93cac22f60e9157c4933eeef40fc7c223f84acc3b28a6b735dffb574",
+      "candidate_hits": {}
+    },
+    "prod/controls/deferred/partial-covering-deny-v4/main.tf": {
+      "phase": "deferred",
+      "sha256": "8317e8734c064c08d35bc0e8a1c5281fc4ba145875e230cfcf04631ce049c036",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          24
+        ]
+      }
+    },
+    "prod/controls/deferred/override-order-restores-allow/network.tf": {
+      "phase": "deferred",
+      "sha256": "77506c4d439e74c1309eeee9c208ec97aa36ae7b22ee3822fff37ca764b85d1d",
+      "candidate_hits": {}
+    },
+    "prod/controls/deferred/override-order-restores-allow/10_deny_override.tf": {
+      "phase": "deferred",
+      "sha256": "4df553e78148b469a1fbb87726ef248016263d555026277b0ce531117fad870c",
+      "candidate_hits": {}
+    },
+    "prod/controls/deferred/override-order-restores-allow/20_allow_override.tf": {
+      "phase": "deferred",
+      "sha256": "f07750df0538b1df19e1e159c01c76a198784e21169383687340652f6bee8cbf",
+      "candidate_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": [
+          2
+        ]
+      }
+    }
+  },
+  "cases": [
+    {
+      "selector": "terraform-aws-network-acl-effective-all-protocols",
+      "fixture_head": "6b1c7f5ebb6024938b3b31c5729f6fe974c5bdcf",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noEffectiveAllProtocols off"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-all-protocols",
+      "fixture_head": "6bb150162bb58f06b9bba10581b42f26c7204333",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        },
+        "terraform-aws-network-acl-effective-all-protocols": {
+          "prod/controls/bounded/all-protocol-egress/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/all-protocol-inbound/main.tf": [
+            16
+          ]
+        }
+      },
+      "label": "candidate noEffectiveAllProtocols matching path and kind"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-all-protocols",
+      "fixture_head": "15a046423d82712265c0c752087b68791be651f2",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noEffectiveAllProtocols other path"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-all-protocols",
+      "fixture_head": "2879f84972d9759a2c2fdb44ae2e7e9eb45c9def",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noEffectiveAllProtocols raw pinned fixture"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-all-protocols",
+      "fixture_head": "87e1f834b890dc11c23da0ee75e8e2a00bf2956a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noEffectiveAllProtocols unrelated kind"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-all-protocols",
+      "fixture_head": "6e47c769d9284f621d67a872656aebe5340aec73",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        },
+        "terraform-aws-network-acl-effective-all-protocols": {
+          "prod/controls/bounded/all-protocol-egress/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/all-protocol-inbound/main.tf": [
+            16
+          ]
+        }
+      },
+      "label": "candidate noEffectiveAllProtocols inferred kinds"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "37737c7a2149c80f7a504d16e741ee2c10dc1672",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noWorldSensitiveIngress off"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "dde64392bb3964a6f2574dfe5b5679b6fb2bbd77",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        },
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": {
+          "prod/controls/bounded/all-protocol-inbound/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/default-acl-explicit-subnet/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/earlier-identical-allow/main.tf": [
+            24
+          ],
+          "prod/controls/bounded/inline-world-v4/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/inline-world-v6/main.tf": [
+            19
+          ],
+          "prod/controls/bounded/later-deny/main.tf": [
+            24
+          ],
+          "prod/controls/bounded/ordinary-file-is-not-override/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/prior-nonoverlapping-denies/main.tf": [
+            48
+          ],
+          "prod/controls/bounded/standalone-associated-cross-file/rules.tf": [
+            6
+          ]
+        }
+      },
+      "label": "candidate noWorldSensitiveIngress matching path and kind"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "0d6a429393ab3346e6e2b270d553c94f9872b90d",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noWorldSensitiveIngress other path"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "5c8e359d437578174ba31c40feb7bfe91e1f5604",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noWorldSensitiveIngress raw pinned fixture"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "1297d8aada805462828f450522fde1a6e6542219",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        }
+      },
+      "label": "candidate noWorldSensitiveIngress unrelated kind"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "b5acf3420d6d772cf4d21ae362d08f16c6cf3ba1",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 172,
+        "duplicate-code-block-cross-file": 141
+      },
+      "native_hits": {
+        "terraform-aws-security-group-world-sensitive-ingress": {
+          "dev/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ],
+          "prod/controls/bounded/shipped-policy-and-sg-controls/main.tf": [
+            17
+          ]
+        },
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": {
+          "prod/controls/bounded/all-protocol-inbound/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/default-acl-explicit-subnet/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/earlier-identical-allow/main.tf": [
+            24
+          ],
+          "prod/controls/bounded/inline-world-v4/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/inline-world-v6/main.tf": [
+            19
+          ],
+          "prod/controls/bounded/later-deny/main.tf": [
+            24
+          ],
+          "prod/controls/bounded/ordinary-file-is-not-override/main.tf": [
+            16
+          ],
+          "prod/controls/bounded/prior-nonoverlapping-denies/main.tf": [
+            48
+          ],
+          "prod/controls/bounded/standalone-associated-cross-file/rules.tf": [
+            6
+          ]
+        }
+      },
+      "label": "candidate noWorldSensitiveIngress inferred kinds"
+    },
+    {
+      "selector": "terraform-aws-network-acl-effective-world-sensitive-ingress",
+      "fixture_head": "2e3ad009aceeade5f7edeba6e6dbdef363e90573",
+      "analysis_coverage": [],
+      "other_finding_counts": {},
+      "native_hits": {
+        "terraform-aws-network-acl-effective-world-sensitive-ingress": {
+          "prod/controls/bounded/standalone-associated-cross-file/rules.tf": [
+            6
+          ]
+        }
+      },
+      "label": "Only rule path changed, same-module association remains in snapshot",
+      "fixture_base": "e17fd8bafb4831ae11c03a8e13b0c8ac16f408a4",
+      "unchanged_association_file": "prod/controls/bounded/standalone-associated-cross-file/network.tf"
+    }
+  ]
+}
