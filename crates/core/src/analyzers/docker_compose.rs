@@ -1,3 +1,5 @@
+mod environment;
+
 use std::{collections::BTreeSet, path::Path};
 
 use anyhow::Result;
@@ -9,6 +11,8 @@ use autoreview_schema::{
 use super::artifact_policy::{match_policy_paths, read_snapshot_file, Rule};
 use super::container_paths::is_docker_unix_socket;
 use super::marked_yaml::{document, Aliases, Node, Resolved, Unresolved};
+
+pub(super) use environment::DUPLICATE_ENVIRONMENT;
 
 const TOOL: &str = "autoreview-docker-compose";
 const REFERENCE: &str = "https://docs.docker.com/reference/compose-file/container-spec/";
@@ -199,6 +203,7 @@ fn inspect(path: &str, source: &str, policies: ServicePolicies, review: &mut Rev
             aliases: &aliases,
         };
         let value = services.child(node);
+        environment::check(&service, value.clone(), review);
         if let Err(Unresolved) = service.check_policy(value.clone(), policies, &mut review.findings)
         {
             review.coverage.push(issue(

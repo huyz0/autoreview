@@ -11,3 +11,15 @@ func query(db *sql.DB) {
 	for rows.Next() {
 	}
 }
+func checked(db *sql.DB) (err error) {
+	rows, err := db.Query("SELECT id FROM accounts")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := rows.Close(); err == nil {
+			err = closeErr
+		}
+	}()
+	return rows.Err()
+}

@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::Path,
+};
 
 use autoreview_archgraph::{
     build_go_import_graph, build_java_kotlin_import_graph, discover_go_module_path,
@@ -7,6 +10,7 @@ use autoreview_archgraph::{
 };
 use autoreview_schema::{AgentFinding, Severity};
 
+use super::super::archgraph_check::web::Edge;
 use super::{architecture_finding, import_location, language_for_file, ImportLanguage};
 
 pub(super) fn check(
@@ -86,9 +90,86 @@ fn finding(
     ))
 }
 
+pub(super) fn check_web(
+    paths: &[String],
+    budgets: &BTreeMap<String, usize>,
+    imports: &HashMap<String, Vec<Edge>>,
+) -> Vec<AgentFinding> {
+    paths
+        .iter()
+        .filter_map(|path| {
+            let &budget = budgets.get(path)?;
+            let mut targets = BTreeMap::new();
+            for edge in imports.get(path)? {
+                if &edge.target != path {
+                    targets.entry(edge.target.as_str()).or_insert(edge);
+                }
+            }
+            (targets.len() > budget).then(|| web_finding(path, budget, targets))
+        })
+        .collect()
+}
+
+fn web_finding(path: &str, budget: usize, targets: BTreeMap<&str, &Edge>) -> AgentFinding {
+    let summary = format!("`{path}` directly imports {} distinct internal modules. Its configured budget is {budget}.", targets.len());
+    let mut imports: Vec<_> = targets.into_values().collect();
+    imports.sort_by_key(|edge| *edge.lines.start());
+    let mut locations = imports.into_iter().map(|edge| {
+        import_location(
+            path,
+            edge.lines.clone(),
+            format!("{} resolves to {}", edge.specifier, edge.target),
+        )
+    });
+    let location = locations
+        .next()
+        .expect("over-budget modules have at least one resolved dependency");
+    let mut finding = architecture_finding(
+        "internal-dependency-budget",
+        Severity::Medium,
+        "Module exceeds its internal dependency budget".into(),
+        summary,
+        location,
+    );
+    let related: Vec<_> = locations.collect();
+    finding.related_locations = (!related.is_empty()).then_some(related);
+    finding
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{load_architecture_config, run_architecture_check};
+
+    #[test]
+    fn counts_distinct_resolved_runtime_modules_and_links_their_imports() {
+        let root = tempfile::tempdir().unwrap();
+        for (path, contents) in [
+            ("entry.ts", "import './one';\nimport './one.ts';\nimport type { T } from './types';\nimport 'library';\nimport './two';\n"),
+            ("one.ts", "export const first = 1;\n"),
+            ("two.ts", "export const second = 2;\n"),
+            ("types.ts", "export type T = string;\n"),
+        ] {
+            std::fs::write(root.path().join(path), contents).unwrap();
+        }
+        let changed = ["entry.ts".into()];
+        let mut config = autoreview_schema::ArchitectureConfig::default();
+        config
+            .internal_dependency_budgets
+            .insert("entry.ts".into(), 2);
+        assert!(run_architecture_check(root.path(), &changed, &config).is_empty());
+        config
+            .internal_dependency_budgets
+            .insert("entry.ts".into(), 1);
+        let findings = run_architecture_check(root.path(), &changed, &config);
+        assert_eq!(findings.len(), 1, "{findings:#?}");
+        let hit = &findings[0];
+        assert!(hit.message.contains("2 distinct internal modules"));
+        assert_eq!(hit.location.range.start_line, 1);
+        assert_eq!(
+            hit.related_locations.as_ref().unwrap()[0].range.start_line,
+            5
+        );
+    }
 
     #[test]
     fn counts_distinct_internal_go_packages_and_anchors_changed_imports() {

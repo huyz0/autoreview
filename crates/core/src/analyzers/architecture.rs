@@ -250,11 +250,25 @@ pub fn run_architecture_check(
         &mut go_graph,
         &mut java_kotlin_graph,
     );
-    if config.layers.is_empty() || config.rules.is_empty() {
+    let checks_layers = !config.layers.is_empty() && !config.rules.is_empty();
+    if !checks_layers && config.internal_dependency_budgets.is_empty() {
         return findings;
     }
 
-    let web_imports = super::archgraph_check::web::resolved_imports(repo_root, changed_files);
+    let budget_files;
+    let web_files = if checks_layers {
+        changed_files
+    } else {
+        budget_files = changed_files.iter()
+            .filter(|path| config.internal_dependency_budgets.contains_key(path.as_str()))
+            .cloned().collect::<Vec<_>>();
+        &budget_files
+    };
+    let web_imports = super::archgraph_check::web::resolved_imports(repo_root, web_files);
+    findings.extend(budgets::check_web(web_files, &config.internal_dependency_budgets, &web_imports));
+    if !checks_layers {
+        return findings;
+    }
     for file in changed_files {
         let Some(language) = language_for_file(file) else {
             continue;
