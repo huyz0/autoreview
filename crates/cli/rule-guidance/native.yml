@@ -1504,6 +1504,10 @@ python-tempfile-mktemp: >-
   Use tempfile.NamedTemporaryFile for a managed file or tempfile.mkstemp
   when you need the file descriptor and path. The creating operation
   reserves the name and opens the file together.
+python-predictable-shared-temp-file: >-
+  Use NamedTemporaryFile for an individual output or TemporaryDirectory
+  when downstream code needs a fixed filename. Keep creation and use
+  inside that owned directory and preserve the necessary cleanup lifetime.
 python-debugger-entrypoint: >-
   Remove unattended debugger calls or guard them with an explicit option
   for interactive debugging sessions.
