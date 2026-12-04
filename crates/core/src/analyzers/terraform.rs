@@ -14,6 +14,7 @@ mod aws_network_policy;
 mod aws_service_policy;
 mod azure_access;
 mod azure_app_service;
+mod azure_batch_key;
 mod azure_data;
 mod azure_deployment_policy;
 mod azure_key_vault_policy;
@@ -195,6 +196,7 @@ struct RelatedModule {
     azure_front_doors: azure_frontdoor_waf::Module,
     azure_storage_bypass: azure_storage_bypass::Module,
     azure_queue_logging: azure_queue_logging::Module,
+    azure_batch_keys: azure_batch_key::Module,
     gcp_guests: gcp_guest_policy::Module,
 }
 
@@ -372,6 +374,12 @@ pub fn run_with_config(
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
                     related_modules.entry(directory.to_path_buf()).or_default().azure_queue_logging.inspect(
                         path, &syntax, &kind, &resource, policies.requires_azure_queue_logging(path, &kind), true,
+                    );
+                }
+                if primary_module_source && policies.has_azure_batch_key_checks() && azure_batch_key::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_batch_keys.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_azure_batch_key(path, &kind), true,
                     );
                 }
                 if primary_module_source && policies.has_gcp_guest_checks() && gcp_guest_policy::relates_to(&kind) {
@@ -652,6 +660,7 @@ pub fn run_with_config(
             let azure_front_door_needed = module.azure_front_doors.needs_siblings();
             let azure_storage_bypass_needed = module.azure_storage_bypass.needs_siblings();
             let azure_queue_logging_needed = module.azure_queue_logging.needs_siblings();
+            let azure_batch_keys_needed = module.azure_batch_keys.needs_siblings();
             let guest_metadata_needed = module.gcp_guests.needs_siblings();
             if !listeners_needed
                 && !versioning_needed
@@ -662,6 +671,7 @@ pub fn run_with_config(
                 && !azure_front_door_needed
                 && !azure_storage_bypass_needed
                 && !azure_queue_logging_needed
+                && !azure_batch_keys_needed
                 && !guest_metadata_needed
             {
                 continue;
@@ -709,6 +719,10 @@ pub fn run_with_config(
                         module.azure_queue_logging.inspect(path, source, kind, resource,
                             policies.requires_azure_queue_logging(path, kind), false);
                     }
+                    if azure_batch_keys_needed && azure_batch_key::relates_to(kind) {
+                        module.azure_batch_keys.inspect(path, source, kind, resource,
+                            policies.requires_azure_batch_key(path, kind), false);
+                    }
                     if guest_metadata_needed {
                         module.gcp_guests.inspect(path, source, kind, resource, BTreeSet::new());
                     }
@@ -723,6 +737,7 @@ pub fn run_with_config(
                 review.findings.extend(module.azure_front_doors.findings());
                 review.findings.extend(module.azure_storage_bypass.findings());
                 review.findings.extend(module.azure_queue_logging.findings());
+                review.findings.extend(module.azure_batch_keys.findings());
                 review.findings.extend(module.gcp_guests.findings());
             }
         }

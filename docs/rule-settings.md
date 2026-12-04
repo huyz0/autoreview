@@ -1043,6 +1043,13 @@ For AzureRM-owned Cosmos DB accounts, use a versionless `key_vault_key_id`.
 Exclude accounts managed through an external writer. A lifecycle declaration
 that delegates this property leaves the account outside the check.
 
+For selected `azurerm_batch_account` declarations, the policy checks the
+Batch service data key. The pool allocation vault and auto-storage account
+have separate encryption settings. A singleton account can declare
+`encryption.key_vault_key_id` directly or delegate encryption to a typed
+AzAPI update bound to that account. Unknown or competing writers leave
+the effective key unresolved.
+
 Select provider-specific database backup requirements with `databaseBackups`.
 The matching Terraform paths can include `.tf` and `.tf.json` files.
 

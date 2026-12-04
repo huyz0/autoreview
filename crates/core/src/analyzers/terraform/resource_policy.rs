@@ -141,10 +141,12 @@ impl ResourceScope {
     }
 
     fn matches(&self, path: &str, target: Option<&str>) -> bool {
-        self.paths.is_match(path)
-            && (self.resource_types.is_empty()
-                || target
-                    .is_some_and(|target| self.resource_types.iter().any(|item| item == target)))
+        self.paths.is_match(path) && self.matches_type(target)
+    }
+
+    fn matches_type(&self, target: Option<&str>) -> bool {
+        self.resource_types.is_empty()
+            || target.is_some_and(|target| self.resource_types.iter().any(|item| item == target))
     }
 }
 
@@ -416,6 +418,17 @@ impl Policies {
     pub(super) fn requires_azure_storage_bypass(&self, path: &str, kind: &str) -> bool {
         kind == super::azure_storage_bypass::ACCOUNT
             && self.azure_storage_trusted_service_bypass.iter().any(|scope| scope.matches(path, Some(kind)))
+    }
+
+    pub(super) fn has_azure_batch_key_checks(&self) -> bool {
+        self.explicit_encryption_keys
+            .iter()
+            .any(|scope| scope.matches_type(Some(super::azure_batch_key::ACCOUNT)))
+    }
+
+    pub(super) fn requires_azure_batch_key(&self, path: &str, kind: &str) -> bool {
+        kind == super::azure_batch_key::ACCOUNT
+            && self.explicit_encryption_keys.iter().any(|scope| scope.matches(path, Some(kind)))
     }
 
     pub(super) fn has_azure_queue_logging(&self) -> bool {
@@ -956,7 +969,7 @@ fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static st
     Some(setting)
 }
 
-fn manages_key_argument(source: &Source<'_>, body: Node<'_>, argument: &str) -> Option<bool> {
+pub(super) fn manages_key_argument(source: &Source<'_>, body: Node<'_>, argument: &str) -> Option<bool> {
     let Some(lifecycle) = nested_body(source, body, &["lifecycle"])? else {
         return Some(true);
     };
