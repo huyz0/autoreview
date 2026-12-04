@@ -28,6 +28,7 @@ mod raw_socket;
 mod regex;
 mod repeated_queries;
 mod servlet_cookie;
+mod servlet_cors;
 mod spel;
 mod spring;
 mod spring_transport;
@@ -90,6 +91,7 @@ pub(super) use raw_socket::RULES as JVM_PLAIN_SOCKET_RULES;
 pub(super) use servlet_cookie::{
     HTTP_ONLY as SERVLET_COOKIE_HTTP_ONLY, SECURE as SERVLET_COOKIE_SECURE,
 };
+pub(super) use servlet_cors::RULE as SERVLET_CORS_RULE;
 pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
 pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
@@ -205,6 +207,12 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("addCookie") {
             findings.extend(servlet_cookie::findings(&java, types, session_cookie_names));
+        }
+        if ["setHeader", "addHeader", "allowedOrigins", "addAllowedOrigin"]
+            .iter()
+            .any(|method| source.contains(method))
+        {
+            findings.extend(servlet_cors::findings(&java, types));
         }
         findings.extend(constructor::findings(&java, types));
         findings.extend(spring::findings(&java, types));

@@ -8,7 +8,7 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "java-permissive-cors",
     category: "security",
     subcategories: &["web.cors"],
-    title: "Servlet response declares a permissive CORS origin",
+    title: "Java declares a permissive CORS origin",
     message: "This Servlet response declares a wildcard CORS origin for credential-free reads. Use an explicit origin allowlist for endpoints intended for specific clients.",
     reference: "https://fetch.spec.whatwg.org/#cors-check",
 };
@@ -61,10 +61,38 @@ impl<'tree> Header<'tree> {
 }
 
 pub(super) fn findings<'tree>(java: &Java<'tree>, types: &Hierarchy) -> Vec<AgentFinding> {
-    descendants(java.root)
-        .filter(|method| method.kind() == "method_declaration" && !method.has_error())
-        .filter_map(|method| inspect_method(java, types, method))
-        .collect()
+    let mut findings: Vec<_> = descendants(java.root)
+        .filter_map(|node| match node.kind() {
+            "method_declaration" if !node.has_error() => inspect_method(java, types, node),
+            "method_invocation" => configured_wildcard(java, node),
+            _ => None,
+        })
+        .collect();
+    for finding in &mut findings {
+        if let Some(meta) = &mut finding.meta {
+            meta.insert("cwe".into(), serde_json::json!(["CWE-942"]));
+        }
+    }
+    findings
+}
+
+fn configured_wildcard<'tree>(java: &Java<'tree>, call: Node<'tree>) -> Option<AgentFinding> {
+    if !matches!(
+        java.field(call, "name")?,
+        "allowedOrigins" | "addAllowedOrigin"
+    ) || call.child_by_field_name("object").is_none()
+    {
+        return None;
+    }
+    let mut values =
+        children(call.child_by_field_name("arguments")?).filter(|value| !value.is_extra());
+    let value = values.next()?;
+    if values.next().is_some() || jdk::literal(java, value) != Some("*") {
+        return None;
+    }
+    let mut finding = RULE.finding(java.location(call), Vec::new());
+    finding.message = "This wildcard origin allows cross-origin reads from any origin for requests without browser credentials. Use an explicit origin allowlist for endpoints intended for specific clients.".into();
+    Some(finding)
 }
 
 fn inspect_method<'tree>(

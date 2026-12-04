@@ -263,4 +263,19 @@ CONTROLS = {
     "src/main/java/audit/numeric/Equality.java": EQUALITY,
 }
 
+SPRING_CORS = {
+    "src/main/java/audit/headers/SpringCors.java": """package audit.headers;
+
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.servlet.config.annotation.CorsRegistration;
+
+class SpringCors {
+    void configure(CorsRegistration registration, CorsConfiguration config) {
+        registration.allowedOrigins("*");  // registry-wildcard
+        config.addAllowedOrigin("*");  // configuration-wildcard
+    }
+}
+"""
+}
+
 DESCRIPTOR = "src/main/webapp/WEB-INF/web.xml"

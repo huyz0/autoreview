@@ -164,6 +164,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::ASSIGNED_CONDITION_RULE,
         &java::CONSTANT_CONDITION_RULE,
         &java::SELF_COMPARISON_RULE,
+        &java::SERVLET_CORS_RULE,
         &jest::RULE,
         &testing_library::USER_EVENT_RULE,
         &testing_library::WAIT_FOR_RULE,

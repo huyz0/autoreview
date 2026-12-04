@@ -155,9 +155,14 @@ def pinned_cases(cli, upstream, output):
     return evidence, runs
 
 
-def authored_cases(cli, output):
+def authored_cases(cli, output, *, include_spring=False):
+    if include_spring:
+        from fixtures import SPRING_CORS
+        sources = CONTROLS | SPRING_CORS
+    else:
+        sources = CONTROLS
     controls, runs = {}, {}
-    for path, source in CONTROLS.items():
+    for path, source in sources.items():
         controls[path] = {"sha256": digest(source.encode()), "anchors": {
             line.partition("  // ")[2]: index
             for index, line in enumerate(source.splitlines(), 1) if "  // " in line
@@ -169,7 +174,7 @@ def authored_cases(cli, output):
         ("authored-name-wrong-case-no-descriptor", ("app_session",), None),
     ):
         repo, base = fixture_repo(output, label, names)
-        for path, source in CONTROLS.items():
+        for path, source in sources.items():
             put(repo, path, source)
         if tracking is not None:
             second = "    <tracking-mode>URL</tracking-mode>\n" if tracking else ""
@@ -189,7 +194,10 @@ def main():
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
     parser.add_argument("--candidate-equality", metavar="COMMIT")
+    parser.add_argument("--candidate-cors", action="store_true")
     args = parser.parse_args()
+    if args.candidate_cors and not args.candidate_equality:
+        parser.error("--candidate-cors requires the combined candidate commit")
     with args.cli.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     if not args.candidate_equality:
@@ -197,7 +205,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="autoreview-java-servlet-") as directory:
         output = Path(directory)
         pins, raw = pinned_cases(args.cli, args.upstream, output)
-        controls, authored = authored_cases(args.cli, output)
+        controls, authored = authored_cases(args.cli, output, include_spring=args.candidate_cors)
     if args.candidate_equality:
         path = pins["eqeq"]["replay_path"]
         assert raw["raw-eqeq"]["exact_native_hits"].get(path, {}).get(EQUALITY) == [8, 13]
@@ -205,6 +213,13 @@ def main():
         for case, report in authored.items():
             assert report["exact_native_hits"].get(path, {}).get(EQUALITY) == [7, 11, 15], case
         assert all(not item["analysis_coverage"] for item in (raw | authored).values())
+    if args.candidate_cors:
+        response = "src/main/java/audit/headers/ResponseHeaders.java"
+        spring = "src/main/java/audit/headers/SpringCors.java"
+        for case, report in authored.items():
+            hits = report["exact_native_hits"]
+            assert hits.get(response, {}).get(CORS) == [7, 12, 16], (case, hits)
+            assert hits.get(spring, {}).get(CORS) == [8, 9], (case, hits)
     result = {"semgrep_pin": PIN, "detector_commit": args.candidate_equality or CHECKPOINT,
               "cli_sha256": checksum,
               "exact_fixture_rule_ids": sorted(NATIVE), "pins": pins,
