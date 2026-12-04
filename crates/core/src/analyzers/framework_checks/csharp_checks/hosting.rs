@@ -113,8 +113,8 @@ fn directory_evidence<'tree>(
     source: &str,
     names: &Names,
 ) -> Option<Node<'tree>> {
-    let method = identifier(function.child_by_field_name("name")?, source);
-    if !directory_options_enable(call, method, source, names) {
+    let middleware = identifier(function.child_by_field_name("name")?, source);
+    if !directory_options_enable(call, middleware, source, names) {
         return None;
     }
     let statement = call
@@ -138,7 +138,7 @@ fn directory_evidence<'tree>(
     {
         return None;
     }
-    let ty = receiver_type(function, method, source)?;
+    let ty = receiver_type(function, middleware, source)?;
     names
         .resolves(
             ty,
