@@ -38,7 +38,7 @@ const GOTO: Rule = Rule {
     reference: "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/recommendations/expressions/exp19-c/",
 };
 
-pub(super) const RULES: [&Rule; 8] = [
+pub(super) const RULES: [&Rule; 11] = [
     &GETS,
     &ATO,
     &GOTO,
@@ -47,6 +47,9 @@ pub(super) const RULES: [&Rule; 8] = [
     &random_device::UNCHECKED_READ,
     &strings::ADDRESS_EQUALITY,
     &strings::NUMERIC_SCAN,
+    &strings::ARRAY_SCAN,
+    &strings::ARRAY_COPY,
+    &strings::ARRAY_APPEND,
 ];
 
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
@@ -93,7 +96,10 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let mut macros = HashSet::new();
     let mut functions = HashSet::new();
     let mut calls = Vec::new();
-    let mut strings = strings::Checks::new(includes.contains("<stdio.h>"));
+    let mut strings = strings::Checks::new(
+        includes.contains("<stdio.h>"),
+        includes.contains("<string.h>"),
+    );
     let mut nodes = vec![root];
     while let Some(node) = nodes.pop() {
         if matches!(node.kind(), "preproc_if" | "preproc_elif") {
@@ -152,9 +158,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                             calls.push((callee, rule));
                         }
                     }
-                    if name == "sscanf" {
-                        strings.record_scan(node);
-                    }
+                    strings.record_call(name, node);
                 }
             }
             "binary_expression" if !node.has_error() => strings.record_comparison(node),
@@ -243,6 +247,78 @@ fn declared_name(mut declarator: Node<'_>) -> Option<(Node<'_>, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn c_library_bounds_match_local_arrays_and_keep_bounded_writes_clean() {
+        let source = r#"#include <stdio.h>
+#include <string.h>
+void inputs(int width) {
+    char unbounded[width];
+    scanf("%s", unbounded); /* scan */
+    char bounded[8];
+    scanf("%8s", bounded); /* scan */
+    scanf("%7s", bounded);
+    scanf("%8c", bounded);
+    scanf("%9c", bounded); /* scan */
+    scanf("%ls", bounded);
+    char *ptr = bounded;
+    scanf("%s", ptr);
+}
+void copies(const char *value) {
+    char exact[4];
+    strcpy(exact, "abc");
+    strcpy(exact, "abcd"); /* copy */
+    strcpy(exact, value);
+    strncpy(exact, value, 5); /* copy */
+    strncpy(exact, value, 4);
+}
+void appends(void) {
+    char short_buffer[4] = "ab";
+    strcat(short_buffer, "cd"); /* append */
+    char limited[4] = "ab";
+    strncat(limited, "cd", 2); /* append */
+    char fits[4] = "ab";
+    strncat(fits, "cd", 1);
+    char used[4] = "ab";
+    consume(used);
+    strcat(used, "cd");
+}
+"#;
+        let tree = parser_for(Language::C)
+            .unwrap()
+            .parse(source, None)
+            .unwrap();
+        assert!(!tree.root_node().has_error());
+        let mut findings = Vec::new();
+        inspect("array.c", source, tree.root_node(), &mut findings);
+        let mut actual: Vec<_> = findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.range.start_line as usize,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        actual.sort_unstable();
+        let expected: Vec<_> = source
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| {
+                let rule = if line.ends_with("/* scan */") {
+                    strings::ARRAY_SCAN.id
+                } else if line.ends_with("/* copy */") {
+                    strings::ARRAY_COPY.id
+                } else if line.ends_with("/* append */") {
+                    strings::ARRAY_APPEND.id
+                } else {
+                    return None;
+                };
+                Some((index + 1, rule))
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn c_string_checks_resolve_operands_and_numeric_formats() {

@@ -1,0 +1,104 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "f90438d1b3ceecfe01b44815eea1c3f4306c2bf6d84c89acb439ebb35c169deb",
+  "base": "bcc59136f3565aa72dc830b70efef89f03a42d6e",
+  "head": "c7b16a040d0c890c1d3eec5107dceb348a795e8a",
+  "pins": {
+    "insecure-use-scanf-fn": {
+      "definition_sha256": "d799e9c15714ebf429038b9d7525a64807fbccb9978331cc67268d50f7cd9d71",
+      "source_sha256": "524bb2013f2c1208bb0b49702a532abea2b1952d5c7ab608bd9a823fcc7bc272",
+      "annotation_targets": {
+        "ruleid": [
+          8
+        ],
+        "ok": [
+          16
+        ]
+      }
+    },
+    "insecure-use-strcat-fn": {
+      "definition_sha256": "6cfbbdabedfa459656965582aed15ee8efd952a064aa957b3aa696b9c17fe3fa",
+      "source_sha256": "8238cd7e03e1260bb573bebedd4f76e228c4f5ccd4f12fdd87b0baf7ece4c028",
+      "annotation_targets": {
+        "ruleid": [
+          10,
+          13
+        ],
+        "ok": []
+      }
+    },
+    "insecure-use-string-copy-fn": {
+      "definition_sha256": "a81c657d2db8ac8abd51b4ef775e8c2019add23efdc7cda5ba2502debc06978e",
+      "source_sha256": "b77013b5c5352d46f08040eff232bdc8c5a941a6cb0dda3e9bc80677df4ef41b",
+      "annotation_targets": {
+        "ruleid": [
+          10,
+          13
+        ],
+        "ok": []
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/checks.c": "8cd6553b190c6c88be807cb472b052bcf3fe34152c7f0e45ed012402cd46640c",
+    "controls/shadow.c": "b67db1664e7fac3a01fd3aadc4fb8f4f4626c848e611a57a749136bd5e733cc9"
+  },
+  "findings": [
+    {
+      "rule": "c-stdin-scan-exceeds-array",
+      "path": "controls/checks.c",
+      "line": 6,
+      "related_lines": [
+        5
+      ]
+    },
+    {
+      "rule": "c-stdin-scan-exceeds-array",
+      "path": "controls/checks.c",
+      "line": 7,
+      "related_lines": [
+        5
+      ]
+    },
+    {
+      "rule": "c-stdin-scan-exceeds-array",
+      "path": "pins/insecure-use-scanf-fn.c",
+      "line": 8,
+      "related_lines": [
+        6
+      ]
+    },
+    {
+      "rule": "c-string-append-exceeds-array",
+      "path": "controls/checks.c",
+      "line": 23,
+      "related_lines": [
+        22
+      ]
+    },
+    {
+      "rule": "c-string-append-exceeds-array",
+      "path": "controls/checks.c",
+      "line": 25,
+      "related_lines": [
+        24
+      ]
+    },
+    {
+      "rule": "c-string-copy-exceeds-array",
+      "path": "controls/checks.c",
+      "line": 14,
+      "related_lines": [
+        13
+      ]
+    },
+    {
+      "rule": "c-string-copy-exceeds-array",
+      "path": "controls/checks.c",
+      "line": 16,
+      "related_lines": [
+        15
+      ]
+    }
+  ]
+}
