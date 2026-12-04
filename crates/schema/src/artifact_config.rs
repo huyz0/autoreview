@@ -83,6 +83,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_csrf: Vec<PyramidCsrfScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub laravel_session_cookies: Vec<LaravelSessionCookieScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_input_security: Vec<OcamlInputSecurityScope>,
@@ -129,6 +131,19 @@ impl DependencyReleaseAge {
 pub struct GoPrivatePathScope {
     pub paths: Vec<String>,
     pub destinations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LaravelSessionCookieScope {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub require_secure: bool,
+    #[serde(default)]
+    pub host_only: bool,
+    #[serde(default)]
+    pub require_same_site_lax_or_strict: bool,
+    pub max_persistent_cookie_minutes: Option<NonZeroU32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

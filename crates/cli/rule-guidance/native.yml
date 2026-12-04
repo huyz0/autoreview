@@ -1597,6 +1597,21 @@ python-flask-cors-wildcard-credentials: >-
 php-laravel-session-cookie-disables-http-only: >-
   Set http_only to true in the Laravel session configuration unless browser
   scripts need access to the session cookie.
+php-laravel-session-cookie-incompatible-same-site: >-
+  Use a supported SameSite setting. A cookie that uses None for cross-site
+  requests also needs Secure to be accepted by browsers.
+php-laravel-session-cookie-secure-policy: >-
+  Keep Secure enabled for the selected HTTPS application. Verify the
+  proxy and deployment recognize the original request scheme.
+php-laravel-session-cookie-host-only-policy: >-
+  Remove the cookie Domain option for an application that requires
+  host-only cookies. Remove deployment overrides that restore the domain.
+php-laravel-session-cookie-same-site-policy: >-
+  Choose Lax or Strict as required by the selected repository scope.
+  Review cross-site redirects and embedded flows before changing this setting.
+php-laravel-session-cookie-lifetime-policy: >-
+  Set the persistent cookie lifetime within the configured minute limit.
+  Check the server-side session expiration separately.
 python-flask-cookie-security-flags: >-
   Mark session and authentication cookies Secure and HttpOnly. Set a SameSite
   policy consistent with where the cookie must be sent.
