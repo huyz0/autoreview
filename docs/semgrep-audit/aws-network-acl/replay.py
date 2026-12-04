@@ -170,6 +170,15 @@ def candidate(cli, repo, output, base, controls):
             assert not case["analysis_coverage"], (label, case["analysis_coverage"])
             case["label"] = label
             cases.append(case)
+        configure(repo, CANDIDATE_POLICY, [{"paths": ["invalid["], "checks": [check]}])
+        label = f"candidate {check} invalid glob"
+        case = replay(cli, repo, output, base, commit(repo, label), rule)
+        assert not case["native_hits"].get(rule), (label, case)
+        assert [(item["reason"], item.get("rule")) for item in case["analysis_coverage"]] == [
+            ("invalid_policy_glob", rule)
+        ], (label, case)
+        case["label"] = label
+        cases.append(case)
     return cases
 
 

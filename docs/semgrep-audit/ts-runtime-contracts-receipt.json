@@ -1,0 +1,222 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "d5797ce869d214b00975174f4f2a4bd1f5bb5ec4",
+  "cli_sha256": "f4ab3a00902e7793099a36a6860317a945c07aec23cab9d59d9fa59638e75f4b",
+  "pinned_fixtures": {
+    "pinned": [
+      {
+        "upstream_definition": "javascript/lang/best-practice/zlib-async-loop.yaml",
+        "upstream_fixture": "javascript/lang/best-practice/zlib-async-loop.js",
+        "upstream_rule_id": "zlib-async-loop",
+        "native_rule_id": "javascript-zlib-large-callback-loop",
+        "fixture_path": "pinned/zlib-async-loop.js",
+        "definition_sha256": "9796dcc6f67b104fd3af24e815eb16c8579ebb60870969d8dd4dc772a160b053",
+        "fixture_sha256": "d9bf682bf89e7e26be7fbf01086a4eb5c9cabbade203bbec5bf07f1fe15a2729",
+        "positive_anchors": [
+          7,
+          12
+        ],
+        "clean_anchors": [
+          17,
+          21
+        ]
+      },
+      {
+        "upstream_definition": "javascript/lang/best-practice/lazy-load-module.yaml",
+        "upstream_fixture": "javascript/lang/best-practice/lazy-load-module.js",
+        "upstream_rule_id": "lazy-load-module",
+        "native_rule_id": null,
+        "fixture_path": "pinned/lazy-load-module.js",
+        "definition_sha256": "b6dcbf9aab4afd5298dae741bf3874b292adbc78d9c13e49d49c1718a615b5ec",
+        "fixture_sha256": "772fc27eb518c4977c309ad515d1d56280f8e9a565d6f838b823901e52eaa638",
+        "positive_anchors": [
+          6
+        ],
+        "clean_anchors": [
+          2
+        ]
+      },
+      {
+        "upstream_definition": "javascript/lang/correctness/no-replaceall.yaml",
+        "upstream_fixture": "javascript/lang/correctness/no-replaceall.js",
+        "upstream_rule_id": "no-replaceall",
+        "native_rule_id": null,
+        "fixture_path": "pinned/no-replaceall.js",
+        "definition_sha256": "4c4e0dc8c7c2de7e909a9ba8a474a76d4f8d1e0db0217bd3e6e71fe5d27b5e59",
+        "fixture_sha256": "24af1b2c8df76923ee1fedbabb5d48058befa7bf0a1c83520b0eb5247fbd055f",
+        "positive_anchors": [
+          3,
+          7
+        ],
+        "clean_anchors": [
+          5,
+          9
+        ]
+      },
+      {
+        "upstream_definition": "typescript/lang/best-practice/moment-deprecated.yaml",
+        "upstream_fixture": "typescript/lang/best-practice/moment-deprecated.tsx",
+        "upstream_rule_id": "moment-deprecated",
+        "native_rule_id": null,
+        "fixture_path": "pinned/moment-deprecated.tsx",
+        "definition_sha256": "10043a0e5724c4a260acf3e33d3404b375ac6e0e34ab8b23750bd3b92d948926",
+        "fixture_sha256": "6cec079b6a077137920e3a79cca3514ab41c1c1ef66776eda722da7405bfcd0a",
+        "positive_anchors": [
+          2,
+          4,
+          6,
+          8
+        ],
+        "clean_anchors": [
+          11
+        ]
+      }
+    ],
+    "typescript": [
+      {
+        "upstream_definition": "javascript/lang/best-practice/zlib-async-loop.yaml",
+        "upstream_fixture": "javascript/lang/best-practice/zlib-async-loop.js",
+        "upstream_rule_id": "zlib-async-loop",
+        "native_rule_id": "javascript-zlib-large-callback-loop",
+        "fixture_path": "typescript/zlib-async-loop.ts",
+        "definition_sha256": "9796dcc6f67b104fd3af24e815eb16c8579ebb60870969d8dd4dc772a160b053",
+        "fixture_sha256": "d9bf682bf89e7e26be7fbf01086a4eb5c9cabbade203bbec5bf07f1fe15a2729",
+        "positive_anchors": [
+          7,
+          12
+        ],
+        "clean_anchors": [
+          17,
+          21
+        ]
+      },
+      {
+        "upstream_definition": "javascript/lang/best-practice/lazy-load-module.yaml",
+        "upstream_fixture": "javascript/lang/best-practice/lazy-load-module.js",
+        "upstream_rule_id": "lazy-load-module",
+        "native_rule_id": null,
+        "fixture_path": "typescript/lazy-load-module.ts",
+        "definition_sha256": "b6dcbf9aab4afd5298dae741bf3874b292adbc78d9c13e49d49c1718a615b5ec",
+        "fixture_sha256": "772fc27eb518c4977c309ad515d1d56280f8e9a565d6f838b823901e52eaa638",
+        "positive_anchors": [
+          6
+        ],
+        "clean_anchors": [
+          2
+        ]
+      },
+      {
+        "upstream_definition": "javascript/lang/correctness/no-replaceall.yaml",
+        "upstream_fixture": "javascript/lang/correctness/no-replaceall.js",
+        "upstream_rule_id": "no-replaceall",
+        "native_rule_id": null,
+        "fixture_path": "typescript/no-replaceall.ts",
+        "definition_sha256": "4c4e0dc8c7c2de7e909a9ba8a474a76d4f8d1e0db0217bd3e6e71fe5d27b5e59",
+        "fixture_sha256": "24af1b2c8df76923ee1fedbabb5d48058befa7bf0a1c83520b0eb5247fbd055f",
+        "positive_anchors": [
+          3,
+          7
+        ],
+        "clean_anchors": [
+          5,
+          9
+        ]
+      },
+      {
+        "upstream_definition": "typescript/lang/best-practice/moment-deprecated.yaml",
+        "upstream_fixture": "typescript/lang/best-practice/moment-deprecated.tsx",
+        "upstream_rule_id": "moment-deprecated",
+        "native_rule_id": null,
+        "fixture_path": "typescript/moment-deprecated.tsx",
+        "definition_sha256": "10043a0e5724c4a260acf3e33d3404b375ac6e0e34ab8b23750bd3b92d948926",
+        "fixture_sha256": "6cec079b6a077137920e3a79cca3514ab41c1c1ef66776eda722da7405bfcd0a",
+        "positive_anchors": [
+          2,
+          4,
+          6,
+          8
+        ],
+        "clean_anchors": [
+          11
+        ]
+      }
+    ]
+  },
+  "control_sha256": {
+    "compression.ts": "b5eb4fb123052beeb8278176215db1052797c8761951670260310b52c0663fc4",
+    "legacy/package.json": "93ce9035639b270cbd1e0a103912db65c4cd39df066e17b88b07dac237e85bc7",
+    "legacy/labels.ts": "b1253cb83681a8eacb69eb66bc26d5637d89c2cdcf729798b00017198128e26b",
+    "current/package.json": "166a39803494ebe797636a108beab4d24035a2d9583d12c204a07bc5b7d7fc79",
+    "current/labels.ts": "b1253cb83681a8eacb69eb66bc26d5637d89c2cdcf729798b00017198128e26b",
+    "polyfilled/package.json": "1c850dc875dc6361b8b9d07a002cbfcd1bb9ba400cb2fd17d8e0fb5c5715e14a",
+    "polyfilled/labels.ts": "39c9585197e0d515d2cc2c3395ce349f0c102fbfc989a8b3c16e26a3c79a7573",
+    "loaders/package.json": "259efd4207fab66a5b1537a06d8ee7495975e0eea6c39711ee85b737a8286ec1",
+    "loaders/loaders.cts": "8fbe810ed9c840200b66537b54eb2cf0a5d325301fa992deb1e7ba0f145eb8c6",
+    "loaders/formatter.cts": "16af79e01393334e83595879c96095701f6c8cfc5fb8164e015f279d42fc2918",
+    "maintenance/package.json": "17de7c51fc85d236e1779a82b749b25dcdcb33c12d9c9d7e20dbd38553948cdf",
+    "maintenance/calendar.ts": "700f0f5cfaf1a8499a139fcd9b03dd7c823819e07ef4ef92014ee2265ef77178",
+    "maintenance/local.ts": "5d9db2b35ba1914989c0c2e39722b6c7a444e00eec90070123f7afb55e1eb40b",
+    "maintenance/moment.ts": "8e761aa43dd2758cfd8a9476d33b8aa313cd0a233a147c47658da2668a9701c6"
+  },
+  "candidate_zlib": true,
+  "cases": [
+    {
+      "case": "pinned",
+      "fixture_commit": "af1f8e9657d66a95807c21c30da39077c5d5cf61",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "pinned/zlib-async-loop.js": {
+          "javascript-zlib-large-callback-loop": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "case": "typescript",
+      "fixture_commit": "26af777a868883328b0d926e4db18d56031db910",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "typescript/zlib-async-loop.ts": {
+          "javascript-zlib-large-callback-loop": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "case": "controls",
+      "fixture_commit": "5a25e04fc2bb519f0bf8c323180c25f4afb68cda",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "compression.ts": {
+          "javascript-zlib-large-callback-loop": [
+            7,
+            13,
+            20,
+            26,
+            60
+          ],
+          "typescript-for-counter-wrong-direction": [
+            65
+          ]
+        },
+        "current/labels.ts": {
+          "typescript-discarded-string-transformation": [
+            6
+          ]
+        },
+        "legacy/labels.ts": {
+          "typescript-discarded-string-transformation": [
+            6
+          ]
+        },
+        "polyfilled/labels.ts": {
+          "typescript-discarded-string-transformation": [
+            7
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -295,7 +295,7 @@ fn finding(
 ) -> AgentFinding {
     let mut finding = rule.finding(
         &entry.span.path,
-        entry.span.range.clone(),
+        entry.span.range,
         &entry.span.snippet,
         message,
     );

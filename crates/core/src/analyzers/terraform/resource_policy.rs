@@ -175,6 +175,29 @@ impl<T: Copy + Ord> ScopedChecks<T> {
     }
 }
 
+fn compile_aws_acl_checks(
+    scopes: &[TerraformCheckScope<AwsNetworkAclCheck>],
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> ScopedChecks<AwsNetworkAclCheck> {
+    let mut compiled = Vec::new();
+    for scope in scopes {
+        for check in scope.checks.iter().copied().collect::<BTreeSet<_>>() {
+            let rule = match check {
+                AwsNetworkAclCheck::NoEffectiveAllProtocols => &super::aws_network_acl::ALL_PROTOCOLS,
+                AwsNetworkAclCheck::NoWorldSensitiveIngress => &super::aws_network_acl::WORLD_INGRESS,
+            };
+            compiled.push((
+                ResourceScope {
+                    paths: matcher(&scope.paths, rule, coverage),
+                    resource_types: scope.resource_types.clone(),
+                },
+                vec![check],
+            ));
+        }
+    }
+    ScopedChecks(compiled)
+}
+
 #[derive(Default)]
 pub(super) struct Policies {
     rds_multi_az: GlobSet,
@@ -280,9 +303,8 @@ impl Policies {
                 &aws_network_policy::RULE,
                 coverage,
             ),
-            aws_network_acl_requirements: ScopedChecks::compile(
+            aws_network_acl_requirements: compile_aws_acl_checks(
                 &config.aws_network_acl_requirements,
-                &super::aws_network_acl::ALL_PROTOCOLS,
                 coverage,
             ),
             azure_deployment_requirements: ScopedChecks::compile(

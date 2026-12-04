@@ -35,3 +35,11 @@ The concrete implementation opportunity is to share stable lexical ownership wit
 - Node documents caching by resolved filename. Loading a nested module synchronously can affect cold latency, but it need not initialize the module on every call. [Node.js CommonJS module caching](https://nodejs.org/api/modules.html#caching)
 - Node 15 introduced `String.prototype.replaceAll` in its V8 update. TypeScript's library and emission settings are separate from built-in runtime capability. [Node.js 15.0.0 release](https://nodejs.org/en/blog/release/v15.0.0) · [TypeScript target](https://www.typescriptlang.org/tsconfig/target.html) · [TypeScript lib](https://www.typescriptlang.org/tsconfig/lib.html)
 - Moment documents maintenance mode and supports existing projects. Its declaration establishes the package export form used in these controls. [Moment project status](https://momentjs.com/docs/#/-project-status/) · [Moment 2.30.1 types](https://github.com/moment/moment/blob/2.30.1/moment.d.ts)
+
+## Candidate replay
+
+Candidate `d5797ce8` reports exact zlib anchors at 7, 13, 20, 26 and 60
+in the authored TypeScript fixture. The shadowed bound stays quiet for
+zlib and retains its separate loop-direction finding. Both pinned
+language replays preserve their earlier exact anchor. Use
+`--candidate-zlib` with the test-built CLI to assert the new locations.
