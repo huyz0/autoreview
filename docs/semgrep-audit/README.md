@@ -1013,3 +1013,32 @@ preserves 11 exact findings and permits host Go linting without the raw
 fixture's unresolved imports. It records the separate typed Go analysis
 limitation. The file permissions, channel ownership, and detached task
 fixtures document three remaining coverage gaps.
+
+### Semgrep declarations and registry drafts
+
+The [declaration replay](replay-semgrep-declarations.py) verifies both
+repeated rule IDs at pinned lines 18 and 48 and both repeated patterns at
+lines 6 and 9. Each native finding links to another occurrence. The
+unchanged pinned inputs omit `languages`, and the repaired controls
+produce no findings under the corresponding ID. The duplicate-ID check
+looks at one YAML rule sequence at a time. The duplicate-pattern mapping
+remains partial because it compares concrete positive siblings within
+supported legacy search formulas.
+
+The same replay checks missing `languages` and missing `message` on
+recognizable rules, with both pinned findings at line 3. It checks each
+field independently and verifies the repaired inputs and clean siblings.
+
+The [registry metadata replay](replay-semgrep-registry-metadata.py)
+checks confidence, impact, likelihood, subcategory, and registry-managed
+license on the original drafts and their completed search formulas. A
+draft must declare a valid rule header and a direct null `patterns`
+value. Registry checks still require their corresponding opt-in path scope.
+
+### Apex governor operations in loops
+
+The [Apex platform-call replay](apex-governor-loops/README.md) verifies
+native DML, dynamic SOQL and SOSL, email, async submission, and approval
+operations in repeated loop regions. The metered-operations mapping
+records the difference between the pinned approval request constructors
+and the native findings on actual approval operations.

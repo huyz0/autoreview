@@ -1,5 +1,22 @@
 # Apex governor-metered operations inside loops
 
+The [platform-call replay](replay_platform_calls.py) verifies current native
+Apex dispatch against all four original fixtures and independent loop
+controls. It finds all 32 pinned DML sites, all eight SOQL sites and all eight
+SOSL sites, including the four dynamic `Search.query` calls. It also finds
+all 16 pinned email and async submissions and the 12 actual approval calls.
+The four pinned approval request allocations stay quiet because only the
+subsequent calls consume the governor budget. This difference remains in the
+conditional ledger.
+
+The native checks use repeatable loop regions, known API names and arities,
+lexical shadowing and sibling Apex type names. Tests cover outside-loop
+execution, local objects shadowing platform names and the qualified
+`System.Search` receiver. Wrappers and inherited or externally defined
+receiver types require wider resolution.
+
+## Historical baseline
+
 The four definitions are pinned at `a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2`. The source and archived CLI checkpoint are both `0de360f4d1dfd4944232a13b7468ef44e3efd4df`; the archive is `schedule-batch-django-mail-0de360f4` with SHA-256 `2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60`. The exact static replay stages the four original `.cls` fixtures unchanged, four focused Apex classes and one Apex trigger, and a language-dispatch calibration. It verifies raw pin hashes, both Git target commits, exact native IDs, and source anchors. Each run used disabled Git automatic maintenance and auto GC. The six archive cases took 7.977 seconds, reported zero coverage issues, and produced no additional persistent zombies. No Apex code was executed.
 
 | Upstream definition in `apex/lang/performance/ncino/operationsInLoops` | Exact ID | Raw positive sites | Scope of the pin |
