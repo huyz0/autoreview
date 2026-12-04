@@ -4,9 +4,11 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use autoreview_schema::artifact_config::ArtifactChecksConfig;
 use tree_sitter::{Node, Parser};
 
 use super::{flask, html, issue, read_snapshot_file, source_lines, Review, Rule, TOOL};
+use crate::analyzers::artifact_policy::match_policy_paths;
 
 pub(in crate::analyzers) const META_HTTP_EQUIV: Rule = Rule {
     id: "html-meta-http-equiv-typo",
@@ -28,6 +30,33 @@ pub(in crate::analyzers) const PLAINTEXT_LINK: Rule = Rule {
     enabled_by: "HTML documents",
 };
 
+pub(in crate::analyzers) const ROBOTS_NOINDEX: Rule = Rule {
+    id: "html-noindex-on-indexable-page",
+    category: "correctness",
+    subcategory: "markup.metadata",
+    tool: TOOL,
+    title: "Indexable HTML page requests no indexing",
+    reference: "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag",
+    enabled_by: "artifactChecks.htmlIndexablePaths",
+};
+
+pub(in crate::analyzers) const MISSING_INTEGRITY: Rule = Rule {
+    id: "html-remote-subresource-integrity-required",
+    category: "security",
+    subcategory: "web.subresource-integrity",
+    tool: TOOL,
+    title: "Remote HTML subresource lacks required integrity metadata",
+    reference: "https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity",
+    enabled_by: "artifactChecks.htmlSubresourceIntegrity",
+};
+
+struct DocumentChecks<'config> {
+    correctness: bool,
+    security: bool,
+    indexable: bool,
+    integrity: Vec<&'config [String]>,
+}
+
 pub fn is_html_document(path: &str) -> bool {
     Path::new(path)
         .extension()
@@ -41,6 +70,22 @@ pub fn run_html(
     correctness: bool,
     security: bool,
 ) -> Result<Review> {
+    run_html_with_config(
+        root,
+        paths,
+        correctness,
+        security,
+        &ArtifactChecksConfig::default(),
+    )
+}
+
+pub fn run_html_with_config(
+    root: &Path,
+    paths: &[String],
+    correctness: bool,
+    security: bool,
+    config: &ArtifactChecksConfig,
+) -> Result<Review> {
     let mut targets = paths
         .iter()
         .filter(|path| is_html_document(path))
@@ -49,6 +94,22 @@ pub fn run_html(
     if targets.peek().is_none() {
         return Ok(review);
     }
+    let indexable = correctness.then(|| {
+        match_policy_paths(
+            &config.html_indexable_paths,
+            &ROBOTS_NOINDEX,
+            &mut review.coverage,
+        )
+    });
+    let integrity: Vec<_> = config
+        .html_subresource_integrity
+        .iter()
+        .filter(|_| security)
+        .map(|scope| {
+            let paths = match_policy_paths(&scope.paths, &MISSING_INTEGRITY, &mut review.coverage);
+            (paths, scope.exempt_hosts.as_slice())
+        })
+        .collect();
     let root = root.canonicalize()?;
     let mut parser = Parser::new();
     parser
@@ -105,8 +166,15 @@ pub fn run_html(
             &source,
             markup,
             tree.root_node(),
-            correctness,
-            security,
+            DocumentChecks {
+                correctness,
+                security,
+                indexable: indexable.as_ref().is_some_and(|paths| paths.is_match(path)),
+                integrity: integrity
+                    .iter()
+                    .filter_map(|(paths, hosts)| paths.is_match(path).then_some(*hosts))
+                    .collect(),
+            },
             &mut review,
         );
     }
@@ -118,8 +186,7 @@ fn inspect(
     source: &str,
     markup: &[u8],
     root: Node<'_>,
-    correctness: bool,
-    security: bool,
+    checks: DocumentChecks<'_>,
     review: &mut Review,
 ) {
     let unchanged =
@@ -140,7 +207,7 @@ fn inspect(
         else {
             continue;
         };
-        if correctness && tag.eq_ignore_ascii_case("meta") {
+        if checks.correctness && tag.eq_ignore_ascii_case("meta") {
             if let Some(name) = html::attribute_node(node, source, "https-equiv")
                 .and_then(|attribute| html::child(attribute, "attribute_name"))
                 .filter(|name| unchanged(*name))
@@ -153,7 +220,17 @@ fn inspect(
                 ));
             }
         }
-        if security && tag.eq_ignore_ascii_case("a") {
+        if checks.indexable && tag.eq_ignore_ascii_case("meta") {
+            if let Some(content) = robots_noindex(node, source).filter(|node| unchanged(*node)) {
+                review.findings.push(ROBOTS_NOINDEX.finding(
+                    path,
+                    source_lines(source, &content.byte_range()),
+                    "robots meta tag disallows indexing",
+                    "Remove the noindex directive for this page if it is intended to appear in search results.".into(),
+                ));
+            }
+        }
+        if checks.security && tag.eq_ignore_ascii_case("a") {
             if let Some(attribute) =
                 html::attribute_node(node, source, "href").filter(|attribute| {
                     unchanged(*attribute)
@@ -168,7 +245,105 @@ fn inspect(
                 ));
             }
         }
+        if !checks.integrity.is_empty() && unchanged(node) {
+            if let Some(attribute) = missing_integrity(node, tag, source, &checks.integrity) {
+                review.findings.push(MISSING_INTEGRITY.finding(
+                    path,
+                    source_lines(source, &attribute.byte_range()),
+                    "remote script or stylesheet [redacted]",
+                    "Set integrity metadata for the expected resource bytes.".into(),
+                ));
+            }
+        }
     }
+}
+
+fn missing_integrity<'tree>(
+    node: Node<'tree>,
+    tag: &str,
+    source: &str,
+    exempt_hosts: &[&[String]],
+) -> Option<Node<'tree>> {
+    let attribute = if tag.eq_ignore_ascii_case("script") {
+        if html::attribute(node, source, "type")
+            .flatten()
+            .is_some_and(|value| !value.trim().is_empty() && !html::is_javascript(value))
+        {
+            return None;
+        }
+        html::attribute_node(node, source, "src")?
+    } else if tag.eq_ignore_ascii_case("link") {
+        let rel = html::attribute(node, source, "rel").flatten()?;
+        if !rel
+            .split_ascii_whitespace()
+            .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+        {
+            return None;
+        }
+        html::attribute_node(node, source, "href")?
+    } else {
+        return None;
+    };
+    let resource = html::attribute_value(attribute, source)?.trim();
+    let authority = resource.strip_prefix("//").or_else(|| {
+        let (scheme, authority) = resource.split_once("://")?;
+        (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+            .then_some(authority)
+    })?;
+    let host = remote_host(authority)?;
+    let exempted_everywhere = exempt_hosts.iter().all(|hosts| {
+        hosts
+            .iter()
+            .any(|allowed| host.eq_ignore_ascii_case(allowed.trim().trim_end_matches('.')))
+    });
+    if exempted_everywhere
+        || html::attribute(node, source, "integrity")
+            .flatten()
+            .is_some_and(|value| !value.trim().is_empty())
+        || std::iter::successors(node.parent(), Node::parent).any(|parent| {
+            html::start_tag(parent)
+                .and_then(|tag| html::child(tag, "tag_name"))
+                .and_then(|name| name.utf8_text(source.as_bytes()).ok())
+                .is_some_and(|name| {
+                    name.eq_ignore_ascii_case("template") || name.eq_ignore_ascii_case("noscript")
+                })
+        })
+    {
+        return None;
+    }
+    Some(attribute)
+}
+
+fn robots_noindex<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    let name = html::attribute(node, source, "name").flatten()?;
+    if !name.trim().eq_ignore_ascii_case("robots") {
+        return None;
+    }
+    let mut in_head = false;
+    for parent in std::iter::successors(node.parent(), Node::parent) {
+        let Some(name) = html::start_tag(parent)
+            .and_then(|tag| html::child(tag, "tag_name"))
+            .and_then(|tag| tag.utf8_text(source.as_bytes()).ok())
+        else {
+            continue;
+        };
+        if ["body", "template", "noscript", "svg", "math"]
+            .iter()
+            .any(|tag| name.eq_ignore_ascii_case(tag))
+        {
+            return None;
+        }
+        in_head |= name.eq_ignore_ascii_case("head");
+    }
+    let content = html::attribute_node(node, source, "content")?;
+    let denies_index = html::attribute_value(content, source)?
+        .split(',')
+        .flat_map(|part| {
+            part.split_ascii_whitespace()
+                .take_while(|word| !word.contains(':'))
+        })
+        .any(|word| word.eq_ignore_ascii_case("noindex") || word.eq_ignore_ascii_case("none"));
+    (in_head && denies_index).then_some(content)
 }
 
 fn external_http(value: &str) -> bool {
@@ -179,17 +354,19 @@ fn external_http(value: &str) -> bool {
     {
         return false;
     }
-    let authority = value[7..]
+    remote_host(&value[7..]).is_some()
+}
+
+fn remote_host(value: &str) -> Option<&str> {
+    let authority = value
         .split(['/', '?', '#', '\\'])
         .next()
         .unwrap_or_default();
     let address = authority.rsplit('@').next().unwrap_or_default();
     let (host, port) = if let Some(ipv6) = address.strip_prefix('[') {
-        let Some((host, suffix)) = ipv6.split_once(']') else {
-            return false;
-        };
+        let (host, suffix) = ipv6.split_once(']')?;
         if host.parse::<Ipv6Addr>().is_err() || (!suffix.is_empty() && !suffix.starts_with(':')) {
-            return false;
+            return None;
         }
         (host, suffix.strip_prefix(':'))
     } else {
@@ -204,14 +381,15 @@ fn external_http(value: &str) -> bool {
             .any(|character| character.is_whitespace() || character.is_control())
         || port.is_some_and(|port| !port.is_empty() && port.parse::<u16>().is_err())
     {
-        return false;
+        return None;
     }
     let normalized = host.to_ascii_lowercase();
-    normalized != "localhost"
+    (normalized != "localhost"
         && !normalized.ends_with(".localhost")
         && !host
             .parse::<IpAddr>()
-            .is_ok_and(|address| address.is_loopback())
+            .is_ok_and(|address| address.is_loopback()))
+    .then_some(host)
 }
 
 #[cfg(test)]

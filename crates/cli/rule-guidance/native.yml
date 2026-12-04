@@ -1333,6 +1333,13 @@ csharp-double-epsilon-as-tolerance: >-
 html-meta-http-equiv-typo: >-
   Change the meta attribute spelling to http-equiv so the browser recognizes
   the directive.
+html-noindex-on-indexable-page: >-
+  Remove the noindex directive from pages that should appear in search results.
+  Check any indexing directives sent in the response headers.
+html-remote-subresource-integrity-required: >-
+  Pin the expected script or stylesheet bytes with an integrity digest.
+  Serve verified bytes and set an appropriate crossorigin attribute for
+  resources fetched across origins.
 html-plaintext-http-link: >-
   Use the destination's HTTPS URL if the service supports it. Confirm the
   replacement points to the same resource.
@@ -2580,6 +2587,12 @@ go-http-listener-requires-tls: >-
   Use ListenAndServeTLS with the service certificate and key where the application terminates TLS.
 go-grpc-listener-requires-tls: >-
   Require server-side TLS credentials or pass a TLS listener to Serve where the application terminates TLS.
+browser-native-dialog-disallowed: >-
+  Use the application's dialog or notification component on the configured
+  surface.
+jsx-prop-spread-disallowed: >-
+  Pass the props supported by the receiving component or element explicitly.
+  Apply the setting to surfaces that require explicit prop lists.
 crypto-224-bit-digest-disallowed: >-
   Use a digest with at least 256 output bits that the protocol accepts. Scope
   the setting to protocol and compliance source covered by the requirement.

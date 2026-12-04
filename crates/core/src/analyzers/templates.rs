@@ -19,9 +19,9 @@ use tree_sitter::{Node, Parser};
 use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
 pub(super) use attributes::RULES as ATTRIBUTE_RULES;
 pub(super) use django::RULES as DJANGO_RULES;
-pub use document::{is_html_document, run_html};
+pub use document::{is_html_document, run_html, run_html_with_config};
 pub use jsp_policy::run as run_jsp_scripting_policy;
-pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
+pub(super) use document::{META_HTTP_EQUIV, MISSING_INTEGRITY, PLAINTEXT_LINK, ROBOTS_NOINDEX};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
 pub(super) use flask::{
     AUTOESCAPE_DISABLED as FLASK_AUTOESCAPE_DISABLED, UNESCAPED_SUFFIX as FLASK_UNESCAPED_SUFFIX,

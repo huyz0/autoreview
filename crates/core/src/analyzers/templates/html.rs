@@ -25,7 +25,7 @@ pub(super) fn scripts(root: Node<'_>, source: &str) -> Vec<Range<usize>> {
     scripts
 }
 
-fn is_javascript(value: &str) -> bool {
+pub(super) fn is_javascript(value: &str) -> bool {
     matches!(
         value.trim().to_ascii_lowercase().as_str(),
         "module"
