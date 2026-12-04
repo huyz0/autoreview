@@ -702,6 +702,7 @@ verify the configuration. Other artifact settings take these values.
 | `localeCatalogs` | List entries with a `reference` locale file and its `translations` file paths. |
 | `reactNextApplications` | List Next.js application directories for merge-base comparison of client imports reaching explicit `server-only` markers. See [React review checks](react-review.md). |
 | `npmPackageCompleteness` | List `package.json` globs of npm packages to check for omitted entry-point dependencies. |
+| `npmExactDependencyVersions` | List manifest scopes with repository-relative `paths` and selected `groups` of `dependencies`, `devDependencies`, `optionalDependencies`, or `peerDependencies`. In those blocks, require exact versions for registry packages and registry aliases. |
 | `postgresRequiredColumns` | Provide a tracked `schema` SQL file and `migrations` globs. The merge-base schema establishes which tables existed before the changed migrations. Use schema-qualified table names and migrations ordered by repository path. |
 | `protobufCompatibility` | List the path globs of schemas to compare across the review base and head. |
 | `openApiCompatibility` | List tracked root OpenAPI document globs, such as `apis/*/openapi.yaml`. AutoReview compares the merge base and head with oasdiff, including changes in local files referenced by an unchanged root document. |
