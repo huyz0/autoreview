@@ -1155,3 +1155,12 @@ logging and throttling checks consider the parameter's version support. Add
 parameter checks leave omitted values, computed values, and ambiguous
 ownership unresolved.
 [Azure PostgreSQL server parameters](https://learn.microsoft.com/en-us/azure/postgresql/server-parameters/concepts-server-parameters)
+
+Use `gcpComputeRequirements` to select `shieldedSecureBoot`, `shieldedVtpm`,
+`inheritedOsLogin`, or `inheritedSerialConsole` for reviewed guest settings.
+Secure Boot and vTPM currently require a recognized Debian 12 boot image.
+Inherited checks resolve the same explicit project in the Terraform module.
+An instance override, a computed project, or a Terraform override can leave
+inheritance unresolved. Organization policies and applied project state are
+external deployment inputs.
+[Compute Engine Shielded VM settings](https://docs.cloud.google.com/compute/shielded-vm/docs/modifying-shielded-vm)

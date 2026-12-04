@@ -437,6 +437,10 @@ pub enum GcpComputeCheck {
     DisableIpForwarding,
     NoExternalIp,
     ProjectOsLogin,
+    ShieldedSecureBoot,
+    ShieldedVtpm,
+    InheritedOsLogin,
+    InheritedSerialConsole,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
