@@ -24,12 +24,22 @@ pub(super) fn package_string<'tree>(
     value: Node<'tree>,
     locals: &HashSet<&str>,
 ) -> Option<String> {
-    constant_string(file, value, Some(locals), 16)
+    scoped_string(file.root(), &file.source, value, locals)
 }
 
-fn constant_string<'tree>(
-    file: &'tree File,
-    value: Node<'tree>,
+pub(super) fn scoped_string(
+    root: Node<'_>,
+    source: &str,
+    value: Node<'_>,
+    locals: &HashSet<&str>,
+) -> Option<String> {
+    constant_string(root, source, value, Some(locals), 16)
+}
+
+fn constant_string(
+    root: Node<'_>,
+    source: &str,
+    value: Node<'_>,
     locals: Option<&HashSet<&str>>,
     fuel: usize,
 ) -> Option<String> {
@@ -37,49 +47,81 @@ fn constant_string<'tree>(
     let value = expression(value)?;
     match value.kind() {
         "identifier" => {
-            let name = text(value, &file.source);
+            let name = text(value, source);
             if locals.is_some_and(|locals| locals.contains(name)) {
                 return None;
             }
-            let mut matches = children(file.root())
-                .filter(|node| node.kind() == "const_declaration")
-                .flat_map(descendants)
-                .filter(|node| node.kind() == "const_spec")
-                .filter(|spec| {
-                    let mut cursor = spec.walk();
-                    let exact = spec
-                        .children_by_field_name("name", &mut cursor)
-                        .any(|candidate| text(candidate, &file.source) == name);
-                    exact
-                });
-            let spec = matches.next()?;
-            if matches.next().is_some() {
-                return None;
-            }
-            let mut cursor = spec.walk();
-            if spec.children_by_field_name("name", &mut cursor).count() != 1
-                || spec.child_by_field_name("type").is_some()
-            {
-                return None;
-            }
             constant_string(
-                file,
-                single_child(spec.child_by_field_name("value")?)?,
+                root,
+                source,
+                package_constant(root, source, name)?,
                 None,
                 fuel,
             )
         }
         "binary_expression" if value.child_by_field_name("operator")?.kind() == "+" => {
-            let mut left = constant_string(file, value.child_by_field_name("left")?, locals, fuel)?;
-            let right = constant_string(file, value.child_by_field_name("right")?, locals, fuel)?;
+            let mut left = constant_string(
+                root,
+                source,
+                value.child_by_field_name("left")?,
+                locals,
+                fuel,
+            )?;
+            let right = constant_string(
+                root,
+                source,
+                value.child_by_field_name("right")?,
+                locals,
+                fuel,
+            )?;
             if left.len().saturating_add(right.len()) > 4096 {
                 return None;
             }
             left.push_str(&right);
             Some(left)
         }
-        _ => string(value, &file.source),
+        _ => string(value, source),
     }
+}
+
+pub(super) fn package_constant<'tree>(
+    root: Node<'tree>,
+    source: &str,
+    name: &str,
+) -> Option<Node<'tree>> {
+    package_constant_with_type(root, source, name, |_| false)
+}
+
+pub(super) fn package_constant_with_type<'tree>(
+    root: Node<'tree>,
+    source: &str,
+    name: &str,
+    accepts_type: impl FnOnce(Node<'tree>) -> bool,
+) -> Option<Node<'tree>> {
+    let mut candidates = children(root)
+        .filter(|node| node.kind() == "const_declaration")
+        .flat_map(descendants)
+        .filter(|node| node.kind() == "const_spec")
+        .filter(|spec| {
+            let mut cursor = spec.walk();
+            let matches = spec
+                .children_by_field_name("name", &mut cursor)
+                .any(|candidate| text(candidate, source) == name);
+            matches
+        });
+    let spec = candidates.next()?;
+    if candidates.next().is_some() {
+        return None;
+    }
+    let mut cursor = spec.walk();
+    if spec.children_by_field_name("name", &mut cursor).count() != 1
+        || spec
+            .child_by_field_name("type")
+            .is_some_and(|ty| !accepts_type(ty))
+    {
+        return None;
+    }
+    single_child(spec.child_by_field_name("value")?)
 }
 
 pub(super) fn string(node: Node<'_>, source: &str) -> Option<String> {
