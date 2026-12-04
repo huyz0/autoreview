@@ -1,3 +1,10 @@
+cohere-safety-mode-required: >-
+  Supply the repository-approved safety mode on the selected Cohere chat request.
+gemini-safety-settings-required: >-
+  Supply explicit repository-approved safety settings for the selected Gemini
+  model or generation request.
+mistral-safe-prompt-required: >-
+  Enable safe_prompt or safePrompt on the selected Mistral chat request.
 openai-chat-system-instruction-required: >-
   Add a nonempty system or developer message supported by the selected model
   for the scoped Chat Completions request.

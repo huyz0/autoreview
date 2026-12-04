@@ -136,7 +136,7 @@ fn gemini_legacy_request<'tree>(
 
 type Arguments<'source, 'tree> = (Vec<Node<'tree>>, BTreeMap<&'source str, Node<'tree>>);
 
-fn arguments_with_literal_unpack<'source, 'tree>(
+pub(super) fn arguments_with_literal_unpack<'source, 'tree>(
     file: &PythonBindings<'source, 'tree>,
     call: Node<'tree>,
 ) -> Option<Arguments<'source, 'tree>> {
@@ -180,7 +180,7 @@ fn arguments_with_literal_unpack<'source, 'tree>(
     Some((positional, options))
 }
 
-fn literal_dictionary<'source, 'tree>(
+pub(super) fn literal_dictionary<'source, 'tree>(
     file: &PythonBindings<'source, 'tree>,
     dictionary: Node<'tree>,
 ) -> Option<BTreeMap<&'source str, Node<'tree>>> {
@@ -200,7 +200,7 @@ fn literal_dictionary<'source, 'tree>(
     Some(literal)
 }
 
-fn private_literal_dictionary<'tree>(
+pub(super) fn private_literal_dictionary<'tree>(
     file: &PythonBindings<'_, 'tree>,
     value: Node<'tree>,
 ) -> Option<Node<'tree>> {

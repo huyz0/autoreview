@@ -2,6 +2,7 @@ mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
 mod ai_system_instructions;
+mod ai_safety_settings;
 mod apex_contracts;
 mod apex_loops;
 mod apex_source_policy;
@@ -98,6 +99,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &ai_system_instructions::ANTHROPIC_INSTRUCTION,
         &ai_system_instructions::GEMINI_INSTRUCTION,
         &ai_system_instructions::OPENAI_CHAT_INSTRUCTION,
+        &ai_safety_settings::COHERE,
+        &ai_safety_settings::GEMINI,
+        &ai_safety_settings::MISTRAL,
         &ai_output_budget::OPENAI_BUDGET,
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
         &ai_attribution::ANTHROPIC_USER_ID,
@@ -387,6 +391,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
     match id {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
+        id if ai_safety_settings::checks_rule(id) => Some(ai_safety_settings::SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
         id if id == go_cancel::listeners::EXPLICIT_BIND.id => {
             Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
@@ -609,6 +614,12 @@ fn review_source_checks(
         root,
         changed,
         &config.ai_system_instruction_paths,
+        &mut coverage,
+    ));
+    findings.extend(ai_safety_settings::run(
+        root,
+        changed,
+        &config.ai_safety_setting_scopes,
         &mut coverage,
     ));
     findings.extend(web_source_policy::run(root, changed, config, &mut coverage));

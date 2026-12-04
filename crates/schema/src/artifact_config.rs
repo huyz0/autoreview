@@ -62,6 +62,8 @@ pub struct ArtifactChecksConfig {
     pub ai_sdk_attribution: Vec<AiSdkAttributionScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_system_instruction_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_safety_setting_scopes: Vec<AiSafetySettingScope>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -266,6 +268,22 @@ pub struct AiSdkAttributionScope {
 pub enum AiSdkAttributionCheck {
     OpenAiResponsesSafetyIdentifier,
     AnthropicMessagesUserId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AiSafetySettingScope {
+    pub paths: Vec<String>,
+    pub provider: AiSafetyProvider,
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiSafetyProvider {
+    Cohere,
+    Gemini,
+    Mistral,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
