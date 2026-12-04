@@ -191,6 +191,32 @@ def common_dashboard():
     return json.dumps({"ok": True})
 """,
 }
+DJANGO_HEADER_EDGES_PATH = "controls/django_header_bindings.py"
+DJANGO_HEADER_EDGES = """from django.http import HttpResponse
+from json import dumps
+
+def unrelated_keyword_label(load_report):
+    headers = {"Content-Type": "application/json"}
+    payload = load_report(headers=True)
+    return HttpResponse(dumps(payload), headers=headers)
+
+def actual_reference_in_keyword_value(payload, configure):
+    headers = {"Content-Type": "application/json"}
+    configure(headers=headers)
+    return HttpResponse(dumps(payload), headers=headers)
+
+def assignment_to_member_is_not_an_initializer(payload):
+    headers = {"Content-Type": "text/plain"}
+    headers["X-Metadata"] = {"Content-Type": "application/json"}
+    return HttpResponse(dumps(payload), headers=headers)
+
+def loop_can_mutate_the_aliased_original(payload, attempts, observe):
+    original = {"Content-Type": "application/json"}
+    for attempt in attempts:
+        headers = original
+        observe(HttpResponse(dumps(payload), headers=headers))
+        headers["Content-Type"] = "text/plain"
+"""
 
 
 def git(repo, env, *args):
@@ -274,6 +300,8 @@ def candidate_findings(baseline, django_headers, json_shadow_fixed):
             [DJANGO, path, 10, [[path, 11]]],
             [DJANGO, path, 15, [[path, 14], [path, 16]]],
             [DJANGO, path, 21, [[path, 19], [path, 21]]],
+            [DJANGO, DJANGO_HEADER_EDGES_PATH, 7,
+             [[DJANGO_HEADER_EDGES_PATH, 5], [DJANGO_HEADER_EDGES_PATH, 7]]],
         ])
     if json_shadow_fixed:
         hits = [hit for hit in hits if hit[1] not in {"shadow/django_views.py", "shadow/flask_views.py"}]
@@ -304,6 +332,9 @@ def main():
         put(repo, "README.md", b"Static JSON response provenance fixtures\n")
         base = commit(repo, env, "Prepare JSON response fixture baseline")
         pins, hashes = stage(repo, env, args.upstream)
+        if args.candidate_django_headers:
+            put(repo, DJANGO_HEADER_EDGES_PATH, DJANGO_HEADER_EDGES.encode())
+            hashes[DJANGO_HEADER_EDGES_PATH] = sha256(DJANGO_HEADER_EDGES.encode()).hexdigest()
         head = commit(repo, env, "Stage exact and authored JSON response controls")
         hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head)
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
@@ -316,6 +347,10 @@ def main():
         expected = json.loads(expected_path.read_bytes())
         if candidate:
             expected["archive_sha256"] = checksum
+            if args.candidate_django_headers:
+                expected["source_sha256"][DJANGO_HEADER_EDGES_PATH] = sha256(
+                    DJANGO_HEADER_EDGES.encode()
+                ).hexdigest()
             expected["exact_findings"] = candidate_findings(
                 expected["exact_findings"], args.candidate_django_headers, args.json_shadow_fixed
             )
