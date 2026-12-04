@@ -31,7 +31,16 @@ const PASSPHRASE: Rule = Rule {
     ..RSA_SIZE
 };
 
-pub(super) const RULES: [&Rule; 2] = [&RSA_SIZE, &PASSPHRASE];
+const WEAK_SIGNATURE_DIGEST: Rule = Rule {
+    id: "ruby-openssl-signs-with-weak-digest",
+    category: "security",
+    subcategories: &["crypto.weak"],
+    title: "Ruby OpenSSL signs with a collision-prone digest",
+    message: "Use a supported collision-resistant digest for new signatures.",
+    reference: "https://csrc.nist.gov/projects/hash-functions/nist-policy-on-hash-functions",
+};
+
+pub(super) const RULES: [&Rule; 3] = [&RSA_SIZE, &PASSPHRASE, &WEAK_SIGNATURE_DIGEST];
 const RSA: &[&str] = &["OpenSSL", "PKey", "RSA"];
 
 pub(super) fn inspect(
@@ -58,9 +67,19 @@ pub(super) fn inspect(
         let Some((receiver, name, args)) = invocation(site, source) else {
             continue;
         };
-        if !matches!(name, "new" | "generate" | "export" | "to_pem")
+        if !matches!(name, "new" | "generate" | "export" | "to_pem" | "sign")
             || !imports.iter().any(|import| import_applies(*import, site))
         {
+            continue;
+        }
+        if name == "sign" {
+            if let Some(digest) = signing_digest(receiver, &args, site, source, &imports) {
+                let mut anchor = location(path, site, source);
+                anchor.snippet = "OpenSSL signing operation with a weak digest".into();
+                let mut related = location(path, digest, source);
+                related.snippet = "Signature digest selected here".into();
+                findings.push(WEAK_SIGNATURE_DIGEST.finding(anchor, vec![related]));
+            }
             continue;
         }
         if let Some(bits) = rsa_bits(receiver, name, &args, source, site) {
@@ -103,6 +122,66 @@ pub(super) fn inspect(
         findings.push(PASSPHRASE.finding(anchor, vec![evidence]));
     }
     findings
+}
+
+fn signing_digest<'tree>(
+    receiver: Node<'tree>,
+    args: &[Node<'tree>],
+    site: Node<'tree>,
+    source: &str,
+    imports: &[Node<'tree>],
+) -> Option<Node<'tree>> {
+    let [first, second] = args else {
+        return None;
+    };
+    let constructor = stable_value(receiver, site, source);
+    let (owner, method, arguments) = invocation(constructor, source)?;
+    if !imports
+        .iter()
+        .any(|import| import_applies(*import, constructor))
+    {
+        return None;
+    }
+    let digest = if constant_path(owner, RSA, source)
+        && matches!(method, "new" | "generate")
+        && (1..=2).contains(&arguments.len())
+    {
+        *first
+    } else if method == "new"
+        && arguments.len() == 1
+        && (constant_path(owner, &["OpenSSL", "X509", "Certificate"], source)
+            || constant_path(owner, &["OpenSSL", "X509", "Request"], source))
+    {
+        *second
+    } else {
+        return None;
+    };
+    let digest = stable_value(digest, site, source);
+    if weak_digest_name(digest, source) {
+        return Some(digest);
+    }
+    let (owner, "new", args) = invocation(digest, source)? else {
+        return None;
+    };
+    if !imports.iter().any(|import| import_applies(*import, digest)) {
+        return None;
+    }
+    if constant_path(owner, &["OpenSSL", "Digest"], source) {
+        let [algorithm] = args.as_slice() else {
+            return None;
+        };
+        return weak_digest_name(*algorithm, source).then_some(*algorithm);
+    }
+    (args.is_empty()
+        && ["MD5", "SHA1"]
+            .iter()
+            .any(|algorithm| constant_path(owner, &["OpenSSL", "Digest", algorithm], source)))
+    .then_some(digest)
+}
+
+fn weak_digest_name(node: Node<'_>, source: &str) -> bool {
+    literal_string(node, source)
+        .is_some_and(|name| name.eq_ignore_ascii_case("SHA1") || name.eq_ignore_ascii_case("MD5"))
 }
 
 fn rsa_bits<'tree>(
@@ -159,7 +238,10 @@ fn invocation<'tree, 'source>(
     }
     let receiver = node.child_by_field_name("receiver")?;
     let method = text(node.child_by_field_name("method")?, source);
-    let arguments = children(node.child_by_field_name("arguments")?)
+    let arguments = node
+        .child_by_field_name("arguments")
+        .into_iter()
+        .flat_map(children)
         .filter(|child| !child.is_extra())
         .collect();
     Some((receiver, method, arguments))

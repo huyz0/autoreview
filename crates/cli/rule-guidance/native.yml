@@ -1,3 +1,9 @@
+ruby-jwt-signs-credential-claims: >-
+  Keep credential fields out of the signed payload and use an opaque
+  identifier for the corresponding protected server-side state.
+ruby-openssl-signs-with-weak-digest: >-
+  Select a supported collision-resistant digest such as SHA-256 for new
+  signatures and certificates.
 node-gcm-explicit-tag-length-required: >-
   Set the required authentication tag length in bytes in authTagLength on the
   AES-GCM decipher and keep final authentication enabled.

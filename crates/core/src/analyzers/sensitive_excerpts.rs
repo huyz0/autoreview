@@ -58,3 +58,26 @@ impl SensitiveExcerpts {
         }
     }
 }
+
+pub(super) fn jwt_credential_claim_name(name: &str) -> bool {
+    let normalized: String = name
+        .bytes()
+        .filter(u8::is_ascii_alphanumeric)
+        .map(|byte| char::from(byte.to_ascii_lowercase()))
+        .collect();
+    matches!(
+        normalized.as_str(),
+        "password"
+            | "passwd"
+            | "passphrase"
+            | "passwordhash"
+            | "privatekey"
+            | "clientsecret"
+            | "secretkey"
+            | "apikey"
+            | "accesstoken"
+            | "refreshtoken"
+            | "authtoken"
+            | "sessiontoken"
+    )
+}

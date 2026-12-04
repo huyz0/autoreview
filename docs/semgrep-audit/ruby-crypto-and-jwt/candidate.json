@@ -1,0 +1,137 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "f3e6340f88400237bb34d4c8a4d5b593787714bec15f1b01134c93f18619fc88",
+  "base": "5da621ec03c4aac4d79e3bf9190827149ccb0e26",
+  "head": "98bb7b18221a7656f46225ed296e777851ac52d6",
+  "pins": {
+    "ruby-jwt-exposed-data": {
+      "upstream_definition": "ruby/jwt/security/audit/jwt-exposed-data.yaml",
+      "upstream_fixture": "ruby/jwt/security/audit/jwt-exposed-data.rb",
+      "definition_sha256": "da605d526b517de4079caaa3efd722500bba904432e6652f5b1304dec14d94fd",
+      "fixture_sha256": "3314d6376782c9209729b541c92c0a41696d966d251f6ce8928d7283d35bdda6",
+      "annotation_targets": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          11
+        ]
+      }
+    },
+    "ruby-jwt-exposed-credentials": {
+      "upstream_definition": "ruby/jwt/security/jwt-exposed-credentials.yaml",
+      "upstream_fixture": "ruby/jwt/security/jwt-exposed-credentials.rb",
+      "definition_sha256": "de4d89134dc4f4ad4cfe8016ce4a84a0dcf07faa06b15edc6f6adc8acb2613e9",
+      "fixture_sha256": "93bd76f91b1f16892fe77a41d44373037453ea667cec545049d739c1dceb2393",
+      "annotation_targets": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          12
+        ]
+      }
+    },
+    "weak-hashes-sha1": {
+      "upstream_definition": "ruby/lang/security/weak-hashes-sha1.yaml",
+      "upstream_fixture": "ruby/lang/security/weak-hashes-sha1.rb",
+      "definition_sha256": "b187d2f7d3d4802aa136b8a8f38eb674d181f4c93a158dce3fe476f43dabef5e",
+      "fixture_sha256": "be47bcc41f5f3797f86d2ccbf7d83eec4adc7d22e1ff9c574b612ded8038e0d5",
+      "annotation_targets": {
+        "ruleid": [
+          5,
+          7,
+          9,
+          11,
+          14,
+          16,
+          18,
+          20,
+          22,
+          24
+        ],
+        "ok": [
+          26,
+          28,
+          30
+        ]
+      }
+    },
+    "weak-hashes-md5": {
+      "upstream_definition": "ruby/lang/security/weak-hashes-md5.yaml",
+      "upstream_fixture": "ruby/lang/security/weak-hashes-md5.rb",
+      "definition_sha256": "ba51cb46523ff8a612cdba08edb6006affdafe16a08c7b5a67aa4c6680d02375",
+      "fixture_sha256": "3d21535c6c432ae66a15a71f56b5e26650c5fedd4818a191f38f92ee5ca07513",
+      "annotation_targets": {
+        "ruleid": [
+          5,
+          7,
+          9,
+          11,
+          14,
+          16,
+          18,
+          20,
+          22
+        ],
+        "ok": []
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/jwt.rb": "973cb99d9c2443568476c96bdecab146dcba348281cc3efdf76ab101467569e6",
+    "controls/other_jwt.rb": "c286afae98eb51d474c8b6f739797c3896b6413b1eabf27a7dcd5d18e7275fbb",
+    "controls/signing.rb": "9f601bc73ebfeebee19a8a6e45966a963647ce979c48f5a9c961ab284420c2e2",
+    "controls/other_crypto.rb": "45e42076f5993fb75a9287bff554cc98381d5963c164d3073b3fa34b5051b639"
+  },
+  "findings": [
+    {
+      "rule": "ruby-jwt-signs-credential-claims",
+      "path": "controls/jwt.rb",
+      "line": 5,
+      "related_lines": [
+        4
+      ]
+    },
+    {
+      "rule": "ruby-jwt-signs-credential-claims",
+      "path": "controls/jwt.rb",
+      "line": 9,
+      "related_lines": [
+        9
+      ]
+    },
+    {
+      "rule": "ruby-jwt-signs-credential-claims",
+      "path": "pins/ruby-jwt-exposed-credentials.rb",
+      "line": 6,
+      "related_lines": [
+        5
+      ]
+    },
+    {
+      "rule": "ruby-openssl-signs-with-weak-digest",
+      "path": "controls/signing.rb",
+      "line": 5,
+      "related_lines": [
+        5
+      ]
+    },
+    {
+      "rule": "ruby-openssl-signs-with-weak-digest",
+      "path": "controls/signing.rb",
+      "line": 11,
+      "related_lines": [
+        10
+      ]
+    },
+    {
+      "rule": "ruby-openssl-signs-with-weak-digest",
+      "path": "controls/signing.rb",
+      "line": 15,
+      "related_lines": [
+        15
+      ]
+    }
+  ]
+}
