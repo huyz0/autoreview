@@ -30,6 +30,7 @@ pub(super) use django_response_cookies::run as run_django_response_cookie_policy
 mod django_settings;
 mod django_templates;
 mod django_urls;
+mod django_view_import_identity;
 mod duplicates;
 mod dynamodb;
 mod files;
