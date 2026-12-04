@@ -1,0 +1,890 @@
+{
+  "detector_commit": "e5677e14bf53a3f3c1a9046c64e5b8851437bdc7",
+  "cli_sha256": "d2a9631790d4bac6b69ed21559186e334d89ee2fa85c79a6a52856879c0a73a9",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream": {
+    "definition_path": "python/django/maintainability/duplicate-path-assignment.yaml",
+    "fixture_path": "python/django/maintainability/duplicate-path-assignment.py",
+    "definition_sha256": "e7e34616394b84cb281414cc41d8d9e03747b4fc34c77f217bcda373d533ed8c",
+    "fixture_sha256": "59f88031f3df6d63d119433a56e5debeaf9d8bb2b0126682ea2ff56c60fd9d36",
+    "ids": {
+      "duplicate-path-assignment": "python-django-duplicate-url-path",
+      "conflicting-path-assignment": "python-django-conflicting-url-path",
+      "duplicate-path-assignment-different-names": "python-django-url-path-with-different-names",
+      "duplicate-name-assignment": "python-django-duplicate-url-name"
+    },
+    "isolated_groups": {
+      "list_004": {
+        "upstream_list_line": 4,
+        "upstream_route_lines": [
+          5,
+          6
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_004/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_004/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_010": {
+        "upstream_list_line": 10,
+        "upstream_route_lines": [
+          11,
+          12,
+          13
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_010/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_010/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_017": {
+        "upstream_list_line": 17,
+        "upstream_route_lines": [
+          18,
+          19
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_017/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_017/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_023": {
+        "upstream_list_line": 23,
+        "upstream_route_lines": [
+          24,
+          25
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_023/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_023/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_029": {
+        "upstream_list_line": 29,
+        "upstream_route_lines": [
+          30,
+          31
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_029/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_029/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_035": {
+        "upstream_list_line": 35,
+        "upstream_route_lines": [
+          36,
+          37
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_035/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_035/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_041": {
+        "upstream_list_line": 41,
+        "upstream_route_lines": [
+          42,
+          43
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_041/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_041/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_047": {
+        "upstream_list_line": 47,
+        "upstream_route_lines": [
+          48,
+          49
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_047/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_047/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_053": {
+        "upstream_list_line": 53,
+        "upstream_route_lines": [
+          54,
+          55
+        ],
+        "markers": {
+          "ruleid": [
+            "conflicting-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_053/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_053/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_059": {
+        "upstream_list_line": 59,
+        "upstream_route_lines": [
+          60,
+          61,
+          62
+        ],
+        "markers": {
+          "ruleid": [
+            "conflicting-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_059/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_059/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_066": {
+        "upstream_list_line": 66,
+        "upstream_route_lines": [
+          67,
+          68
+        ],
+        "markers": {
+          "ruleid": [
+            "conflicting-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_066/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_066/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_072": {
+        "upstream_list_line": 72,
+        "upstream_route_lines": [
+          73,
+          74
+        ],
+        "markers": {
+          "ruleid": [
+            "conflicting-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_072/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_072/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_078": {
+        "upstream_list_line": 78,
+        "upstream_route_lines": [
+          79,
+          80
+        ],
+        "markers": {
+          "ruleid": [
+            "conflicting-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_078/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_078/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_085": {
+        "upstream_list_line": 85,
+        "upstream_route_lines": [
+          86,
+          87
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment-different-names",
+            "duplicate-path-assignment"
+          ],
+          "deepok": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_085/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_085/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_092": {
+        "upstream_list_line": 92,
+        "upstream_route_lines": [
+          93,
+          94
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment-different-names",
+            "duplicate-path-assignment"
+          ],
+          "deepok": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_092/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_092/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_099": {
+        "upstream_list_line": 99,
+        "upstream_route_lines": [
+          100,
+          101,
+          102
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment-different-names",
+            "duplicate-path-assignment"
+          ],
+          "deepok": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_099/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_099/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_107": {
+        "upstream_list_line": 107,
+        "upstream_route_lines": [
+          108,
+          109
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-path-assignment-different-names",
+            "duplicate-path-assignment"
+          ],
+          "deepok": [
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_107/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_107/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_113": {
+        "upstream_list_line": 113,
+        "upstream_route_lines": [
+          114,
+          115
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-name-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_113/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_113/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_119": {
+        "upstream_list_line": 119,
+        "upstream_route_lines": [
+          120,
+          121
+        ],
+        "markers": {
+          "ruleid": [
+            "conflicting-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_119/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_119/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_125": {
+        "upstream_list_line": 125,
+        "upstream_route_lines": [
+          126,
+          127
+        ],
+        "markers": {
+          "ruleid": [
+            "duplicate-name-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_125/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_125/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_131": {
+        "upstream_list_line": 131,
+        "upstream_route_lines": [
+          132,
+          133
+        ],
+        "markers": {
+          "ok": [
+            "duplicate-path-assignment-different-names",
+            "conflicting-path-assignment",
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_131/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_131/urls.py",
+            "body_start": 4
+          }
+        }
+      },
+      "list_137": {
+        "upstream_list_line": 137,
+        "upstream_route_lines": [
+          138,
+          139
+        ],
+        "markers": {
+          "ok": [
+            "duplicate-path-assignment-different-names",
+            "conflicting-path-assignment",
+            "duplicate-path-assignment"
+          ]
+        },
+        "normalizations": {
+          "unbound": {
+            "path": "pinned/unbound/list_137/urls.py",
+            "body_start": 3
+          },
+          "bound": {
+            "path": "pinned/bound/list_137/urls.py",
+            "body_start": 4
+          }
+        }
+      }
+    }
+  },
+  "controls": {
+    "controls/direct/urls.py": {
+      "sha256": "d06346b1c723f80d49dc9f94b9f4f75b5989a4d3bfa7a958796861504b1b6bcb",
+      "notes": {
+        "12": "duplicate",
+        "13": "conflict",
+        "14": "conflict with first registration",
+        "16": "aliases",
+        "18": "name"
+      }
+    },
+    "controls/regex/urls.py": {
+      "sha256": "48dcedac2599a8807b906780606c28492bdcc9683dae6c39607a132ea04bc67b",
+      "notes": {
+        "12": "duplicate",
+        "13": "conflict",
+        "14": "reverse gap"
+      }
+    },
+    "controls/distinct_kwargs/urls.py": {
+      "sha256": "c7e76398a91e53d1305ffa32f321fd6d52456c1f0c220f58e3e29484bcc958a8",
+      "notes": {}
+    },
+    "controls/overlapping_positionals/urls.py": {
+      "sha256": "b6538e1805e5407ba63543a1de29d603cb90015b8a0c5cd14509ed21b5935d25",
+      "notes": {
+        "12": "future name"
+      }
+    },
+    "controls/overlapping_converters/urls.py": {
+      "sha256": "10edfba32bb725d89a721f5a4fba3ad9c5831edf574db377a53698adb9076b87",
+      "notes": {
+        "12": "future name"
+      }
+    },
+    "controls/explicit_default_selection/urls.py": {
+      "sha256": "cb517fee09148448e91a00d2da7605dbc5025ff309a319706e6001601c4be2da",
+      "notes": {}
+    },
+    "controls/omitted_default_overlap/urls.py": {
+      "sha256": "18a3d50330b98dff5836dfd30401c040941acc0faea2f38126356c0a301ae990",
+      "notes": {
+        "12": "future name"
+      }
+    },
+    "controls/same_handler_shared_name/urls.py": {
+      "sha256": "46890c2b8a2c7ff37c0814022c447b57a5452fab3d9724d5ca1baf044e12f530",
+      "notes": {}
+    },
+    "controls/direct_import/urls.py": {
+      "sha256": "b259e7c66e70471d4a466b285323292288d356862326905491ef49701bb158d8",
+      "notes": {
+        "6": "duplicate",
+        "7": "conflict"
+      }
+    },
+    "controls/direct_import/views.py": {
+      "sha256": "dbbaef6fa057d0233d0bc181b8d3418bc809cbfaed30dc91370448493d244b0c",
+      "notes": {}
+    },
+    "controls/reexport/urls.py": {
+      "sha256": "3df185c3c6986e60b70cdf558884e9a26f2309c93cece9af7f5d0e26b38e7e7d",
+      "notes": {
+        "6": "conflict, same actual view through reexport"
+      }
+    },
+    "controls/reexport/exports.py": {
+      "sha256": "ecb491c42364a4c04aef8e516ec806727fe5f0d5b675e35276df1e0fea58cdc1",
+      "notes": {}
+    },
+    "controls/reexport/views.py": {
+      "sha256": "dbbaef6fa057d0233d0bc181b8d3418bc809cbfaed30dc91370448493d244b0c",
+      "notes": {}
+    },
+    "controls/unbound_import/urls.py": {
+      "sha256": "ae52c9505082c41dce12a62ec0c5cd504a48d919a164214d4bc496e363895331",
+      "notes": {
+        "5": "native duplicate despite absent module"
+      }
+    },
+    "controls/class_view/urls.py": {
+      "sha256": "f734b6c607c6bbc6b3a49a7076e0d6bcf0b36193c2a3bb72fd7f49ac300f515d",
+      "notes": {
+        "5": "future duplicate",
+        "7": "future conflict",
+        "9": "future aliases",
+        "11": "future name"
+      }
+    },
+    "controls/custom_view_factory/urls.py": {
+      "sha256": "7c0bb1071b79c1f304cd1306ecfb273dc6726baac72e6859b62555ae1e5e9438",
+      "notes": {}
+    },
+    "controls/custom_view_factory/config.py": {
+      "sha256": "5b6ffc49596861a654b8d87951c12103a4aeed3fbdddc60c7b762ce04c4ec403",
+      "notes": {}
+    },
+    "controls/dynamic_view_factory/urls.py": {
+      "sha256": "00db3ad114a7d1b062e8042c199110bae398d2395cab1384b3850230ee15ddd9",
+      "notes": {}
+    },
+    "controls/dynamic_view_factory/config.py": {
+      "sha256": "152759457bcf2b21be018cd8dcdcd953c27196347a39e2665d4e8f1033943135",
+      "notes": {}
+    },
+    "controls/list_alias/urls.py": {
+      "sha256": "9dfa6aeaea4aae73e1160252484f2751b339f9c08dd867f3bf03883867b8444a",
+      "notes": {
+        "12": "future duplicate"
+      }
+    },
+    "controls/literal_assembly/urls.py": {
+      "sha256": "1a46ccb60ba79ade3a93660c05da773e4d835dff3c63dc684f72dfa288420fd0",
+      "notes": {
+        "11": "future conflict"
+      }
+    },
+    "controls/later_read/urls.py": {
+      "sha256": "ca6e8ea761a220506f8903ec5d5f10144880da09c4c32d0c92294cd611573869",
+      "notes": {
+        "12": "future duplicate"
+      }
+    },
+    "controls/later_mutation/urls.py": {
+      "sha256": "fce9068b6376a114e953433999b41200f71d5f4f5740651e86962a9eccae148b",
+      "notes": {}
+    },
+    "controls/local_route_factory/urls.py": {
+      "sha256": "41ae4ec2c30f37014f6dca37c1b52f23ef92f0d178a9d812bee0c736ee8fa7e9",
+      "notes": {}
+    },
+    "controls/namespaces/urls.py": {
+      "sha256": "0b38798b71b603ed8fafba595d4a0813ad67fe01dc1b78c6ca5aaec6e11d608c",
+      "notes": {}
+    },
+    "controls/namespaces/accounts.py": {
+      "sha256": "fcf763f4f9f51299729c25ab2844a4632dfb754aec6fd7d98b32a5f1b77bf6f4",
+      "notes": {}
+    },
+    "controls/namespaces/inventory.py": {
+      "sha256": "c8b0654243bec405978df353c318564502c6faceea84c0d203aff23a585b9600",
+      "notes": {}
+    }
+  },
+  "result": {
+    "fixture_head": "8c2c007f30bf73ecc543d7aaa28c207cc7e818c0",
+    "exact_findings": [
+      [
+        "controls/class_view/urls.py",
+        5,
+        "python-django-duplicate-url-path",
+        4
+      ],
+      [
+        "controls/class_view/urls.py",
+        7,
+        "python-django-conflicting-url-path",
+        6
+      ],
+      [
+        "controls/class_view/urls.py",
+        9,
+        "python-django-url-path-with-different-names",
+        8
+      ],
+      [
+        "controls/class_view/urls.py",
+        11,
+        "python-django-duplicate-url-name",
+        10
+      ],
+      [
+        "controls/direct/urls.py",
+        12,
+        "python-django-duplicate-url-path",
+        11
+      ],
+      [
+        "controls/direct/urls.py",
+        13,
+        "python-django-conflicting-url-path",
+        11
+      ],
+      [
+        "controls/direct/urls.py",
+        14,
+        "python-django-conflicting-url-path",
+        11
+      ],
+      [
+        "controls/direct/urls.py",
+        16,
+        "python-django-url-path-with-different-names",
+        15
+      ],
+      [
+        "controls/direct/urls.py",
+        18,
+        "python-django-duplicate-url-name",
+        17
+      ],
+      [
+        "controls/direct_import/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "controls/direct_import/urls.py",
+        7,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "controls/reexport/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "controls/regex/urls.py",
+        12,
+        "python-django-duplicate-url-path",
+        11
+      ],
+      [
+        "controls/regex/urls.py",
+        13,
+        "python-django-conflicting-url-path",
+        11
+      ],
+      [
+        "controls/unbound_import/urls.py",
+        5,
+        "python-django-duplicate-url-path",
+        4
+      ],
+      [
+        "pinned/bound/list_004/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_010/urls.py",
+        7,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_017/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_023/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_029/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_035/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_041/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_047/urls.py",
+        6,
+        "python-django-duplicate-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_053/urls.py",
+        6,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_059/urls.py",
+        7,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_066/urls.py",
+        6,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_072/urls.py",
+        6,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_078/urls.py",
+        6,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_085/urls.py",
+        6,
+        "python-django-url-path-with-different-names",
+        5
+      ],
+      [
+        "pinned/bound/list_092/urls.py",
+        6,
+        "python-django-url-path-with-different-names",
+        5
+      ],
+      [
+        "pinned/bound/list_099/urls.py",
+        7,
+        "python-django-url-path-with-different-names",
+        5
+      ],
+      [
+        "pinned/bound/list_107/urls.py",
+        6,
+        "python-django-url-path-with-different-names",
+        5
+      ],
+      [
+        "pinned/bound/list_113/urls.py",
+        6,
+        "python-django-duplicate-url-name",
+        5
+      ],
+      [
+        "pinned/bound/list_119/urls.py",
+        6,
+        "python-django-conflicting-url-path",
+        5
+      ],
+      [
+        "pinned/bound/list_125/urls.py",
+        6,
+        "python-django-duplicate-url-name",
+        5
+      ]
+    ],
+    "other_rule_counts": {
+      "duplicate-code-block": 12,
+      "duplicate-code-block-cross-file": 98
+    },
+    "analysis_coverage": []
+  }
+}

@@ -79,3 +79,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 /workspace/audit-runtime/supervise.py --timeou
   python3 "$root/replay.py" /workspace/audit-runtime/verified-clis/aws-flask-decoder-bde00596 \
   /workspace/semgrep-rules --compare-baseline "$root/baseline.json"
 ```
+
+The exact candidate at  preserves all 20 bound pinned
+positives and the clean controls. It corrects the local reexport
+classification and adds four exact stock TemplateView findings. The
+candidate replay compares  locations to the stock
+ and records zero analysis coverage skips.
