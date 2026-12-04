@@ -93,6 +93,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub android_pin_expiration_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hugo_public_production_sites: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub django_response_cookies: Vec<DjangoResponseCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub django_csrf_exempt_session_posts: Vec<String>,

@@ -731,6 +731,13 @@ with a proven minimum API of 24 and no competing resource. Findings point to
 pin sets that omit the expiration declaration. Android stops enforcing pins
 after the declared date.
 
+Use `artifactChecks.hugoPublicProductionSites` to select Hugo project
+directories relative to the repository, using `.` for the repository root.
+Select public builds that use the conventional production configuration and
+have no base URL override at invocation. AutoReview checks
+the effective site-wide `baseURL` from the root, `config/_default` and
+`config/production` declarations and reports loopback hosts.
+
 ### Check Dockerfiles
 
 AutoReview checks literal external `FROM` references in changed Dockerfiles

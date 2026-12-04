@@ -2149,6 +2149,9 @@ terraform-aws-iam-role-trust-wildcard-principal: >-
 terraform-aws-kms-key-policy-wildcard-principal: >-
   Grant only the KMS actions each intended key administrator or user needs.
   Preserve required account delegation and key administration during the change.
+hugo-production-base-url-loopback: >-
+  Set the selected production build's baseURL to its public address.
+  Keep loopback addresses in the local development configuration.
 hugo-base-url-missing-scheme-or-host: >-
   Set the site's baseURL to an absolute address with a scheme and host.
   Check which environment or command-line settings apply to the build.

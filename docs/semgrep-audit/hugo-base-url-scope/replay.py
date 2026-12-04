@@ -13,6 +13,7 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 COMMIT = "0de360f4d1dfd4944232a13b7468ef44e3efd4df"
 ARCHIVE_HASH = "2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60"
 RULE = "hugo-base-url-missing-scheme-or-host"
+CANDIDATE = "hugo-production-base-url-loopback"
 DEFINITIONS = ("localhost-base-url", "invalid-base-url")
 STEM = "generic/hugo/best-practice"
 
@@ -81,6 +82,19 @@ EXPECTED = {
     "formats/dev/config/development/hugo.yaml": [[1, 1]],
     "formats/overridden/config/_default/hugo.toml": [[1, 1]],
 }
+SELECTED = [
+    "pins/localhost-base-url", "explicit-toml", "explicit-yaml", "explicit-json",
+    "default-inherited", "overridden", "dev-only", "preview", "preview-string",
+    "near-host", "ambiguous", "ambiguous-json", "wrong-type", "nested", "blank",
+    "resources",
+]
+CANDIDATE_EXPECTED = {
+    "pins/localhost-base-url/hugo.toml": [[2, 2]],
+    "explicit-toml/config/production/hugo.toml": [[2, 2]],
+    "explicit-yaml/config/production/hugo.yaml": [[2, 2]],
+    "explicit-json/config/production/hugo.json": [[2, 2]],
+    "default-inherited/config/_default/hugo.yaml": [[2, 2]],
+}
 
 
 def no_maintenance_environment():
@@ -132,8 +146,8 @@ def stage_pins(repo, upstream, env):
     return proof
 
 
-def observe(cli, repo, receipt, base, head, env):
-    env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=RULE, XDG_CACHE_HOME=str(receipt.parent / "cache"))
+def observe(cli, repo, receipt, base, head, env, rule=RULE, expected=EXPECTED):
+    env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=rule, XDG_CACHE_HOME=str(receipt.parent / "cache"))
     run = subprocess.run(
         [cli, "diff", "--static-only", "--base", base, "--head", head, "--expected-head", head,
          "--report-json", receipt],
@@ -146,12 +160,12 @@ def observe(cli, repo, receipt, base, head, env):
     assert run.returncode == 0 and not coverage, (coverage, run.stderr.decode())
     exact = {}
     for finding in report["findings"]:
-        if finding["source"].get("ruleId") == RULE:
+        if finding["source"].get("ruleId") == rule:
             location = finding["location"]
             formed = location["range"]
             exact.setdefault(location["path"], []).append(
                 [formed["startLine"], formed.get("endLine") or formed["startLine"]])
-    assert exact == EXPECTED, exact
+    assert exact == expected, exact
     return exact, coverage
 
 
@@ -159,10 +173,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     with args.cli.open("rb") as binary:
         digest = file_digest(binary, "sha256").hexdigest()
-    assert digest == ARCHIVE_HASH, digest
+    if args.candidate_sha is None:
+        assert digest == ARCHIVE_HASH, digest
     env = no_maintenance_environment()
     with tempfile.TemporaryDirectory(prefix="autoreview-hugo-config-") as directory:
         stage = Path(directory)
@@ -176,10 +192,17 @@ def main():
             put(repo, path, text)
         head = commit(repo, env, "Stage raw fixtures and Hugo configuration roles")
         exact, coverage = observe(args.cli, repo, stage / "report.json", base, head, env)
-    print(json.dumps({"archive_commit": COMMIT, "archive_sha256": digest, "semgrep_pin": PIN,
-                      "base": base, "head": head, "pins": pins, "native_rule": RULE,
-                      "controls_sha256": {p: sha256(s.encode()).hexdigest() for p, s in SOURCES.items()},
-                      "exact_findings": exact, "analysis_coverage": coverage}, indent=2))
+        result = {"archive_commit": args.candidate_sha or COMMIT, "archive_sha256": digest,
+                  "semgrep_pin": PIN, "base": base, "head": head, "pins": pins, "native_rule": RULE,
+                  "controls_sha256": {p: sha256(s.encode()).hexdigest() for p, s in SOURCES.items()},
+                  "exact_findings": exact, "analysis_coverage": coverage}
+        if args.candidate_sha:
+            off, _ = observe(args.cli, repo, stage / "off.json", base, head, env, CANDIDATE, {})
+            put(repo, ".autoreview/config.yaml", "artifactChecks:\n  hugoPublicProductionSites: " + json.dumps(SELECTED) + "\n")
+            selected = commit(repo, env, "Select conventional public production sites")
+            on, _ = observe(args.cli, repo, stage / "on.json", base, selected, env, CANDIDATE, CANDIDATE_EXPECTED)
+            result["candidate"] = {"native_rule": CANDIDATE, "selected_head": selected, "off": off, "on": on}
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
