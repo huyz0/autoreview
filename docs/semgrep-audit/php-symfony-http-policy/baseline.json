@@ -1,0 +1,111 @@
+{
+  "detector_commit": "8907ac6244a424b12628b6ee2db5d8cb556243d1",
+  "archive_sha256": "8e34b3d29cb295524233e819a4f568c343b2d2a1c7e1160dc8c79de6979de60e",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "base": "b749d4312e130117dfe48c5dcb89ee63d0f5cb83",
+  "head": "9cfea3ea7d10c7fbf32064239a3c3c0a63099db1",
+  "pins": {
+    "php-permissive-cors": {
+      "definition": "php/lang/security/php-permissive-cors.yaml",
+      "source": "php/lang/security/php-permissive-cors.php",
+      "fixture_path": "pins/php-permissive-cors.php",
+      "source_sha256": "7dd890db1ff7c78310d6ca82d6cddd5c7698491cee265d09186b500cf069baea",
+      "definition_sha256": "12a06597e1b5fc72f76d06551f93f8c38b0b24f4db0d93f4dc813070884faf09",
+      "markers": {
+        "ruleid": [
+          5,
+          8,
+          11
+        ],
+        "ok": [
+          14,
+          17
+        ]
+      }
+    },
+    "symfony-csrf-protection-disabled": {
+      "definition": "php/symfony/security/audit/symfony-csrf-protection-disabled.yaml",
+      "source": "php/symfony/security/audit/symfony-csrf-protection-disabled.php",
+      "fixture_path": "pins/symfony-csrf-protection-disabled.php",
+      "source_sha256": "a3e524dd598383f80176ddb629c4793ecdea848e9d4b4e7fb4415c120f74a3b2",
+      "definition_sha256": "3c236b944b696d3534b90b980f5a7c4fdb346e10e4e5d7f57dbebb1f83702ce1",
+      "markers": {
+        "ruleid": [
+          17,
+          23,
+          30,
+          55,
+          58,
+          62,
+          65,
+          86,
+          92,
+          98
+        ],
+        "ok": [
+          35,
+          40,
+          45,
+          68,
+          71,
+          74,
+          77,
+          103,
+          106
+        ]
+      }
+    },
+    "symfony-permissive-cors": {
+      "definition": "php/symfony/security/audit/symfony-permissive-cors.yaml",
+      "source": "php/symfony/security/audit/symfony-permissive-cors.php",
+      "fixture_path": "pins/symfony-permissive-cors.php",
+      "source_sha256": "4ebd84db7521b4745d790e6d793e2e1c790de51576bc47207b37d31fe6ea2dbb",
+      "definition_sha256": "489d45c4c2522b4c0263507f3ce5c4645c00ba549df33d0e9acdc0596490ca56",
+      "markers": {
+        "ruleid": [
+          7,
+          10,
+          13,
+          16,
+          21,
+          25
+        ],
+        "ok": [
+          31,
+          34,
+          37,
+          40,
+          43,
+          46
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "symfony/composer.json": "eff2c97074f9c99c6db34b017afe1023d0d7661b9a646739389fdefde4b7214e",
+    "symfony/config/packages/framework.php": "f0975bd6c8aa92a4ad60479e50bdbd556a0d752690aa2d6fe584d5bc78b4e241",
+    "symfony/config/packages/test/framework.php": "713d0367aedaf8acb7cd4190b8ce8de9858d025ae039319964e0c873d9dbefc7",
+    "symfony/config/packages/prod/framework.php": "28dfcefebcd3d3db8ec4f005795c1558bb0f8e0ba067717cf88aed59b8499990",
+    "symfony/src/Controller/AccountController.php": "b4436a160662d14cd8503623ee4d18b8b7807199322516ea2a6bf2ae40076069",
+    "symfony/templates/preferences.html.twig": "08f8298be2a83bfce1710493eb16c37b57eaf356a72493103a48e70fa0bb2c5c",
+    "symfony/src/Form/PreferenceType.php": "50a0aaaaab8eb812e60ff5d8fe11e1addfbf85c6af903b0582329eb2c6d088ee",
+    "symfony/src/Form/RestoredType.php": "72e40bc38b9eccb18a282a48c66bf4e7f766efdc830e64331eb6795ed55aae51",
+    "symfony/src/PrivateResponse.php": "88871dadb75e024be233d8202002a7cd0387489611563ce20bcbf74873471d52",
+    "symfony/src/PublicResponse.php": "a1b97ee8371eefccccd0cb90bdde278d30736a02eb90d965fac5177a43e4a0a1",
+    "shadowed/composer.json": "fd82238385d1dd4c26209f4ed88c4d46dce538b6be7466bfa97ae063ff91376a",
+    "shadowed/Response.php": "e578ef782542ba2368792c6285e335e859a32d08e015cccfb45e83453744fd9e",
+    "stdlib/headers.php": "930d0e713fc440c565bb2bf15eb61bd70896ceceaf03ffb76f9a5f1c9da50c13"
+  },
+  "exact_rule_id": "php-permissive-cors-wildcard-origin",
+  "exact_findings": {
+    "pins/php-permissive-cors.php": [
+      5,
+      8,
+      11
+    ],
+    "stdlib/headers.php": [
+      4
+    ]
+  },
+  "analysis_coverage": []
+}
