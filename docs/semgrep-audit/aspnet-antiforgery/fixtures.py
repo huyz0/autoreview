@@ -22,6 +22,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 def project(name):
     dependency = ""
+    sdk_defaults = ""
+    if name == "mvc-web-template":
+        sdk_defaults = """\
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+"""
     if "bearer" in name:
         dependency = """\
   <ItemGroup>
@@ -32,7 +38,7 @@ def project(name):
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-  </PropertyGroup>
+{sdk_defaults}  </PropertyGroup>
 {dependency}</Project>
 """
 
@@ -190,6 +196,19 @@ CASES = {
                attrs="    [ValidateAntiForgeryToken]\n"),
         extra_types="public sealed class ValidateAntiForgeryTokenAttribute : System.Attribute {}\n",
     ),
+    "mvc-web-template": {
+        PROGRAM: program(mvc=True)
+        .replace("using Microsoft.AspNetCore.Builder;\n", "")
+        .replace("using Microsoft.Extensions.DependencyInjection;\n", "")
+        .replace("var builder =", "WebApplicationBuilder builder =")
+        .replace("var app =", "WebApplication app =")
+        .replace("app.UseRouting();", "app.UseHttpsRedirection();\napp.UseStaticFiles();\napp.UseRouting();"),
+        CONTROLLER: controller("\n".join((
+            action("SavePreference", "web-template-cookie-form-unprotected"),
+            action("ValidatePreference", "web-template-action-validate-protected",
+                   attrs="    [ValidateAntiForgeryToken]\n"),
+        ))),
+    },
     "minimal-cookie-file-policy": {PROGRAM: program(
         antiforgery_services=True, middleware=True,
         routes=route("file-automatic", "inferred-file-protected", FORM_FILE)

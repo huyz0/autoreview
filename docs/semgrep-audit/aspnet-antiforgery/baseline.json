@@ -246,6 +246,29 @@
           "sha256": "5366bb471c8d4d084c5e895c1289d4a32363b5812d50c4d0b9329032f861464f"
         }
       }
+    },
+    "mvc-web-template": {
+      "manifest_path": "mvc-web-template/mvc-web-template.csproj",
+      "manifest_sha256": "b3a7c7279cbf69b276b22b3e22d3f0d492b416156ae60f735ce1762c599c7d9f",
+      "source": {
+        "mvc-web-template/Controllers/PreferencesController.cs": {
+          "anchors": [
+            {
+              "framework_contract": "web-template-cookie-form-unprotected",
+              "line": 18
+            },
+            {
+              "framework_contract": "web-template-action-validate-protected",
+              "line": 25
+            }
+          ],
+          "sha256": "905277cbea6d9f1712125c9f2aaa97e013f7845d02d756009d3654ceaeb35ec6"
+        },
+        "mvc-web-template/Program.cs": {
+          "anchors": [],
+          "sha256": "8c8da5556d5a3eb74e20ceb2c2e41481b7e87105889b9afada5e0ae748dbb718"
+        }
+      }
     }
   },
   "detector_commit": "474e7aa0d627b446f0cfdad49def653c3e177052",
@@ -270,11 +293,11 @@
   "runs": {
     "authored": {
       "analysis_coverage": [],
-      "base": "e639be6df823b26af7f8a2bad14f93b16e862e9c",
-      "head": "d3c5a6736e853af3359b6b3adf6d94b2a823c8a2",
+      "base": "0e57cec079c9ca1fc6259a577d081f6acd8caaf8",
+      "head": "18e8807a05017d6e6760af6a2671654a1ba827ef",
       "other_finding_counts": {
-        "duplicate-code-block": 17,
-        "duplicate-code-block-cross-file": 40
+        "duplicate-code-block": 18,
+        "duplicate-code-block-cross-file": 45
       },
       "other_findings": [
         {
@@ -616,6 +639,42 @@
         {
           "line": 9,
           "path": "mvc-lookalike-filter/Program.cs",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 1,
+          "path": "mvc-web-template/Controllers/PreferencesController.cs",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 9,
+          "path": "mvc-web-template/Controllers/PreferencesController.cs",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 19,
+          "path": "mvc-web-template/Controllers/PreferencesController.cs",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 26,
+          "path": "mvc-web-template/Controllers/PreferencesController.cs",
+          "rule": "duplicate-code-block-cross-file",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 28,
+          "path": "mvc-web-template/Controllers/PreferencesController.cs",
+          "rule": "duplicate-code-block",
+          "tool": "autoreview-duplication"
+        },
+        {
+          "line": 16,
+          "path": "mvc-web-template/Program.cs",
           "rule": "duplicate-code-block-cross-file",
           "tool": "autoreview-duplication"
         }

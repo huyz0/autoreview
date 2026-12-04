@@ -1,6 +1,6 @@
 # ASP.NET Core MVC and minimal antiforgery coverage
 
-This static audit uses Semgrep a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2 and the test-built AutoReview CLI for 474e7aa0d627b446f0cfdad49def653c3e177052. The archive SHA-256 is f7c2d2f49c4a3e52ad741d419e592dd31880f1d8da54313ae043c6cac6f3b5d2. The worktree begins at fab01812. Only one pinned C# rule directly targets this contract. The replay uses unmodified pinned bytes and 28 control anchors across ten independent net8.0 projects. It does not build or start applications, make requests, or run fixture bodies.
+This static audit uses Semgrep a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2 and the test-built AutoReview CLI for 474e7aa0d627b446f0cfdad49def653c3e177052. The archive SHA-256 is f7c2d2f49c4a3e52ad741d419e592dd31880f1d8da54313ae043c6cac6f3b5d2. The worktree begins at fab01812. Only one pinned C# rule directly targets this contract. The replay uses unmodified pinned bytes and 30 control anchors across eleven independent net8.0 projects. It does not build or start applications, make requests, or run fixture bodies.
 
 ## Pinned rule and exact existing behavior
 
@@ -18,12 +18,15 @@ For the known MVC implementation, identify the exact served WebApplication and t
 | mvc-action-policies lines 25 and 33 | The exact action attribute validates. |
 | mvc-controller-policy line 19 | The controller's automatic validator is effective. |
 | mvc-global-policy lines 18 and 25 | The global automatic validator covers 18. Equal-order action ignore at 25 disables that protection. |
+| mvc-web-template lines 18 and 25 | Web SDK implicit imports bind the typed host and setup calls. The stock middleware preserves both routes. The missing-filter case is at 18 and the explicit validator protects 25. |
 | mvc-global-higher-order line 18 | The global filter's explicit higher Order keeps it effective. |
 | mvc-lookalike-filter line 18 | A local attribute with the same short name is not an MVC validator. The known cookie form action has no other protection in the fixture. |
 | mvc-action-policies lines 49, 57, 63, 71 and 79 | JSON-only body and media constraint, no proven mutation, non-action method, anonymous authorization exception, and DELETE without a proven form-method override. These stay outside the bounded finding. |
 | mvc-bearer-only line 19 | The exact authorization attribute selects the registered stock bearer scheme. It supplies no cookie-authentication evidence. |
 
 An exact JSON content restriction plus its stock body-binding path can take a request outside this narrow form rule. A general Consumes attribute says only which types the action accepts. It can include simple form types. Treat custom binders, formatter registrations, effective mixed authentication schemes, method rewriting, external filters and unresolved routing as separate conditions. [ConsumesAttribute source](https://github.com/dotnet/aspnetcore/blob/v8.0.0/src/Mvc/Mvc.Core/src/ConsumesAttribute.cs) · [Microsoft bearer authentication handler source](https://github.com/dotnet/aspnetcore/blob/v8.0.0/src/Security/Authentication/JwtBearer/src/JwtBearerHandler.cs)
+
+The template-shaped project uses unconditional literal Nullable and ImplicitUsings settings. Its HTTPS redirection middleware passes requests already using HTTPS to the remaining pipeline. Static File Middleware checks for GET or HEAD before serving a file, so the verified cookie POST reaches MVC on HTTPS. The replay tests only the unchained framework calls before routing. [MSBuild SDK properties](https://learn.microsoft.com/dotnet/core/project-sdk/msbuild-props) · [HTTPS redirection middleware](https://github.com/dotnet/aspnetcore/blob/v8.0.0/src/Middleware/HttpsPolicy/src/HttpsRedirectionMiddleware.cs) · [Static File Middleware](https://github.com/dotnet/aspnetcore/blob/v8.0.0/src/Middleware/StaticFiles/src/StaticFileMiddleware.cs)
 
 ## Minimal endpoint metadata and middleware
 
