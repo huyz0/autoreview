@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    descendants, jdk,
+    descendants, jdk, servlet_cookie,
     transport::{arguments, local_origin, one_argument},
     Hierarchy, Java,
 };
@@ -30,7 +30,24 @@ const HARD_CODED: Rule = Rule {
     message: "Load the signing key from a managed secret and rotate the committed key.",
     reference: DOCS,
 };
-pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 2] = [&UNSIGNED, &HARD_CODED];
+const UNVERIFIED_PRINCIPAL: Rule = Rule {
+    id: "java-auth0-unverified-jwt-authentication",
+    category: "security",
+    subcategories: &["authentication.jwt"],
+    title: "An unverified Auth0 JWT supplies a Spring Security principal",
+    message: "Verify the token signature and required claims before establishing the authenticated principal.",
+    reference: DOCS,
+};
+pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 3] =
+    [&UNSIGNED, &HARD_CODED, &UNVERIFIED_PRINCIPAL];
+
+const SECURITY_CONTEXT: &str = "org.springframework.security.core.context.SecurityContextHolder";
+const AUTHENTICATION: &str =
+    "org.springframework.security.authentication.UsernamePasswordAuthenticationToken";
+const SERVLET_REQUESTS: &[&str] = &[
+    "javax.servlet.http.HttpServletRequest",
+    "jakarta.servlet.http.HttpServletRequest",
+];
 
 struct Signing<'tree> {
     algorithm: Node<'tree>,
@@ -129,6 +146,115 @@ pub(super) fn findings(
     findings
 }
 
+pub(super) fn unverified_authentication(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
+    descendants(java.root)
+        .filter(|call| {
+            call.kind() == "method_invocation"
+                && !call.has_error()
+                && java.field(*call, "name") == Some("setAuthentication")
+        })
+        .filter_map(|call| {
+            let context = local_origin(java, call.child_by_field_name("object")?, false)?.0;
+            if java.field(context, "name") != Some("getContext")
+                || arguments(context)?.next().is_some()
+                || !jdk::standard_receiver(
+                    java,
+                    types,
+                    context.child_by_field_name("object")?,
+                    SECURITY_CONTEXT,
+                )
+            {
+                return None;
+            }
+            let authentication = local_origin(java, one_argument(call)?, false)?.0;
+            let stock_authentication =
+                super::transport::constructor_of(java, types, authentication, AUTHENTICATION)
+                    || (authentication.kind() == "method_invocation"
+                        && java.field(authentication, "name") == Some("authenticated")
+                        && jdk::standard_receiver(
+                            java,
+                            types,
+                            authentication.child_by_field_name("object")?,
+                            AUTHENTICATION,
+                        ));
+            if !stock_authentication {
+                return None;
+            }
+            let [principal, _, _] = arguments(authentication)?
+                .collect::<Vec<_>>()
+                .try_into()
+                .ok()?;
+            let principal = local_origin(java, principal, false)?.0;
+            let decoded = claim_receiver(java, principal)?;
+            let decode = local_origin(java, decoded, false)?.0;
+            if java.field(decode, "name") != Some("decode")
+                || !jdk::standard_receiver(java, types, decode.child_by_field_name("object")?, JWT)
+            {
+                return None;
+            }
+            let token = local_origin(java, one_argument(decode)?, false)?.0;
+            if !request_data(java, types, token) || earlier_verification(java, call, token) {
+                return None;
+            }
+            let mut anchor = java.location(call.child_by_field_name("name")?);
+            anchor.snippet = "Spring Security authentication receives decoded JWT claims".into();
+            let mut decode_site = java.location(decode.child_by_field_name("name")?);
+            decode_site.snippet = "JWT decoded without signature verification".into();
+            let mut token_site = java.location(token.child_by_field_name("name")?);
+            token_site.snippet = "Token taken from the servlet request".into();
+            Some(UNVERIFIED_PRINCIPAL.finding(anchor, vec![decode_site, token_site]))
+        })
+        .collect()
+}
+
+fn claim_receiver<'tree>(java: &Java<'tree>, claim: Node<'tree>) -> Option<Node<'tree>> {
+    if claim.kind() != "method_invocation" || arguments(claim)?.next().is_some() {
+        return None;
+    }
+    let receiver = claim.child_by_field_name("object")?;
+    match java.field(claim, "name")? {
+        "getSubject" => Some(receiver),
+        "asString"
+            if java.field(receiver, "name") == Some("getClaim")
+                && one_argument(receiver).is_some() =>
+        {
+            receiver.child_by_field_name("object")
+        }
+        _ => None,
+    }
+}
+
+fn request_data<'tree>(java: &Java<'tree>, types: &Hierarchy, node: Node<'tree>) -> bool {
+    let Some(request) = node
+        .child_by_field_name("object")
+        .and_then(|receiver| servlet_cookie::bound_type(java, receiver))
+    else {
+        return false;
+    };
+    node.kind() == "method_invocation"
+        && matches!(java.field(node, "name"), Some("getHeader" | "getParameter"))
+        && one_argument(node).is_some()
+        && SERVLET_REQUESTS
+            .iter()
+            .any(|candidate| jdk::type_name_is(java, types, request, candidate))
+}
+
+fn earlier_verification<'tree>(java: &Java<'tree>, sink: Node<'tree>, token: Node<'tree>) -> bool {
+    let Some(method) = super::containing(sink, "method_declaration") else {
+        return true;
+    };
+    descendants(method).any(|node| {
+        node.start_byte() < sink.start_byte()
+            && node.kind() == "method_invocation"
+            && java.field(node, "name") == Some("verify")
+            && one_argument(node)
+                .and_then(|argument| local_origin(java, argument, false))
+                .is_some_and(|(argument, _)| {
+                    argument == token || java.text(argument) == java.text(token)
+                })
+    })
+}
+
 fn signed_algorithm<'tree>(
     java: &Java<'tree>,
     types: &Hierarchy,
@@ -197,6 +323,49 @@ fn hardcoded_key<'tree>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auth0_reports_decoded_request_claims_that_establish_authentication() {
+        let root = tempfile::tempdir().unwrap();
+        let path = "Principal.java";
+        let source = r#"import com.auth0.jwt.JWT;
+import com.auth0.jwt.interfaces.JWTVerifier;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+class Principal {
+    void unchecked(HttpServletRequest request, java.util.List authorities) {
+        var token = request.getParameter("token");
+        var decoded = JWT.decode(token);
+        var tokenAuthentication = new UsernamePasswordAuthenticationToken(decoded.getSubject(), null, authorities);
+        SecurityContextHolder.getContext().setAuthentication(tokenAuthentication);
+    }
+    void verified(HttpServletRequest request, JWTVerifier verifier, java.util.List authorities) {
+        var token = request.getHeader("Credential");
+        verifier.verify(token);
+        var decoded = JWT.decode(token);
+        var claim = decoded.getClaim("name").asString();
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(claim, null, authorities));
+    }
+    void display(HttpServletRequest request) {
+        var decoded = JWT.decode(request.getParameter("token"));
+        System.out.println(decoded.getSubject());
+    }
+}
+"#;
+        std::fs::write(root.path().join(path), source).unwrap();
+        let hits: Vec<_> = super::super::run(root.path(), &[path.into()])
+            .into_iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(UNVERIFIED_PRINCIPAL.id))
+            .collect();
+        assert_eq!(
+            hits.iter()
+                .map(|hit| hit.location.range.start_line)
+                .collect::<Vec<_>>(),
+            [11]
+        );
+        assert_eq!(hits[0].related_locations.as_ref().unwrap().len(), 2);
+    }
 
     #[test]
     fn auth0_requires_a_proven_sign_and_redacts_the_bound_literal() {
