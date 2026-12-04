@@ -18,6 +18,16 @@ pub(super) const NODE: Rule = Rule {
     ..PYTHON
 };
 
+pub(super) const JAVA: Rule = Rule {
+    id: "java-provider-sdk-literal-credential",
+    ..PYTHON
+};
+
+pub(super) const RUBY: Rule = Rule {
+    id: "ruby-provider-sdk-literal-credential",
+    ..PYTHON
+};
+
 pub(super) const ASSIGNMENT: Rule = Rule {
     id: "provider-literal-credential-assignment",
     title: "An assignment contains a hardcoded AI provider credential",

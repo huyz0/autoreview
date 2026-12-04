@@ -52,6 +52,7 @@ mod ruby_http;
 mod ruby_integer;
 mod ruby_digest_security;
 mod ruby_jwt;
+mod ruby_sdk_credentials;
 mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
@@ -308,6 +309,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain([
         &sdk_credentials::PYTHON,
         &sdk_credentials::NODE,
+        &sdk_credentials::JAVA,
+        &sdk_credentials::RUBY,
         &go_cancel::GO_SDK,
         &sdk_credentials::ASSIGNMENT,
     ])
@@ -567,6 +570,7 @@ fn review_source_checks(
                 findings.extend(ruby_http::inspect(path, source, syntax));
                 findings.extend(ruby_digest_security::inspect(path, source, syntax));
                 findings.extend(ruby_jwt::inspect(path, source, syntax, &mut sensitive));
+                findings.extend(ruby_sdk_credentials::inspect(path, source, syntax, &mut sensitive));
                 findings.extend(ruby_transport::inspect(
                     path,
                     source,

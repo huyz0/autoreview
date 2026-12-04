@@ -1704,6 +1704,12 @@ node-provider-sdk-literal-credential: >-
 go-provider-sdk-literal-credential: >-
   Load the provider SDK key through the configured secret source and rotate
   any key committed to source.
+java-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
+ruby-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
 provider-literal-credential-assignment: >-
   Remove the literal provider key from the assignment, load it through the
   configured secret source, and rotate any key committed to source.
