@@ -180,20 +180,57 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate", metavar="COMMIT")
     args = parser.parse_args()
+    if args.candidate and not args.compare:
+        parser.error("--candidate requires the exact baseline receipt via --compare")
     with args.cli.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-    assert checksum == CLI_SHA256, checksum
+    if not args.candidate:
+        assert checksum == CLI_SHA256, checksum
     with tempfile.TemporaryDirectory(prefix="autoreview-spring-actuator-") as directory:
         output = Path(directory)
         pins, runs = pin_replays(args.cli, args.upstream, output)
         controls, runs["authored_version_and_ownership_controls"] = authored_replay(args.cli, output)
-    result = {"semgrep_pin": PIN, "detector_commit": CHECKPOINT, "cli_sha256": checksum,
+    result = {"semgrep_pin": PIN, "detector_commit": args.candidate or CHECKPOINT,
+              "cli_sha256": checksum,
               "exact_fixture_rule_ids": [NATIVE], "pins": pins,
               "controls": controls, "runs": runs}
     if args.compare:
-        assert result == json.loads(args.compare.read_bytes()), "Replay diverged from exact receipt"
+        baseline = json.loads(args.compare.read_bytes())
+        if args.candidate:
+            verify_candidate(pins, controls, runs, baseline)
+        else:
+            assert result == baseline, "Replay diverged from exact receipt"
     print(json.dumps(result, indent=2, sort_keys=True))
+
+
+def verify_candidate(pins, controls, runs, baseline):
+    assert pins == baseline["pins"] and controls == baseline["controls"]
+    additions = {
+        "modern-endpoint-over-legacy-default": 4,
+        "legacy-endpoint-over-modern-default": 2,
+        "legacy-endpoint-over-modern-read-only-default": 2,
+        "modern-default-opt-in-shutdown": 2,
+        "legacy-default-opt-in-shutdown": 2,
+        "multi-document-yaml-opt-in": 2,
+    }
+    removed = {
+        "same-scope-alternative-defaults",
+        "same-scope-alternative-endpoint",
+        "boot-three-five-heapdump-default",
+        "boot-four-heapdump-default",
+        "multi-document-yaml-exclude",
+        "multi-document-properties-cap",
+    }
+    for name, report in runs.items():
+        assert not report["analysis_coverage"], (name, report["analysis_coverage"])
+        expected = {(hit["path"], hit["range"]["startLine"]) for hit in baseline["runs"][name]["hits"]}
+        if name == "authored_version_and_ownership_controls":
+            expected = {hit for hit in expected if hit[0].split("/", 1)[0] not in removed}
+            expected.update((controls[module]["changed_path"], line) for module, line in additions.items())
+        actual = {(hit["path"], hit["range"]["startLine"]) for hit in report["hits"]}
+        assert actual == expected, (name, sorted(actual - expected), sorted(expected - actual))
 
 
 if __name__ == "__main__":
