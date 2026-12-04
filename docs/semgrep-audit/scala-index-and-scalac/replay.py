@@ -9,7 +9,7 @@ import re
 import subprocess
 import tempfile
 
-from fixtures import ADJACENT_PATH, FILES, SBT
+from fixtures import ADJACENT_PATH, FILES, INDEX_PATH, SBT
 
 
 PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
@@ -18,6 +18,8 @@ CLI_SHA = "2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60"
 PLAY_SESSION = "scala-play-session-cookie-secure-disabled"
 PLAY_CSRF = "scala-play-csrf-bypass-header-without-content-type-protection"
 SCAN_IDS = (PLAY_SESSION, PLAY_CSRF)
+INDEX_BOUND = "scala-index-of-impossible-bound"
+COMPILER_DIAGNOSTICS = "scala-compile-diagnostics-policy"
 PINS = {
     "positive-number-index-of": (
         "scala/lang/correctness/positive-number-index-of", ".scala", [6, 14], [23, 31],
@@ -53,7 +55,7 @@ def put(root, sources):
         target.write_bytes(source.encode() if isinstance(source, str) else source)
 
 
-def report(cli, output, phase, before, after):
+def report(cli, output, phase, before, after, candidate=False, expected_new=()):
     root = output / phase
     root.mkdir()
     git(root, "init", "-q")
@@ -63,11 +65,12 @@ def report(cli, output, phase, before, after):
     head = commit(root, f"Stage {phase} Scala fixtures")
     receipt = output / "report.json"
     receipt.unlink(missing_ok=True)
+    selected_ids = SCAN_IDS + (INDEX_BOUND, COMPILER_DIAGNOSTICS) if candidate else SCAN_IDS
     run = subprocess.run(
         [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--report-json", receipt],
         cwd=root, env=dict(os.environ, XDG_CACHE_HOME=str(output / "cache"),
-                           AUTOREVIEW_FIXTURE_RULE_IDS=",".join(SCAN_IDS)),
+                           AUTOREVIEW_FIXTURE_RULE_IDS=",".join(selected_ids)),
         capture_output=True, timeout=70,
     )
     assert receipt.is_file(), run.stderr.decode(errors="replace")
@@ -78,12 +81,18 @@ def report(cli, output, phase, before, after):
     findings = [{"rule": item["source"].get("ruleId"), "path": item["location"]["path"],
                  "line": item["location"]["range"]["startLine"]} for item in data["findings"]]
     exact = [(item["rule"], item["path"], item["line"]) for item in findings if item["rule"] in SCAN_IDS]
-    expected = [(PLAY_SESSION, ADJACENT_PATH, 1)] if phase == "authored" else []
+    expected = [(PLAY_SESSION, ADJACENT_PATH, 1)] if phase.startswith("authored") else []
     assert exact == expected, (phase, exact, expected)
-    return {"base": base, "head": head, "analysis_coverage": coverage,
-            "exact_adjacent_hits": exact,
-            "other_findings": sorted([item for item in findings if item["rule"] not in SCAN_IDS],
-                                     key=lambda item: (item["path"], item["line"], item["rule"] or ""))}
+    result = {"base": base, "head": head, "analysis_coverage": coverage,
+              "exact_adjacent_hits": exact,
+              "other_findings": sorted([item for item in findings if item["rule"] not in selected_ids],
+                                       key=lambda item: (item["path"], item["line"], item["rule"] or ""))}
+    if candidate:
+        mapped = [(item["rule"], item["path"], item["line"]) for item in findings
+                  if item["rule"] in (INDEX_BOUND, COMPILER_DIAGNOSTICS)]
+        assert sorted(mapped) == sorted(expected_new), (phase, mapped, expected_new, coverage)
+        result["mapped_hits"] = sorted(mapped)
+    return result
 
 
 def markers(raw, rule, label):
@@ -113,10 +122,12 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA, checksum
+    if args.candidate_sha is None:
+        assert checksum == CLI_SHA, checksum
     pins, evidence = pinned(args.upstream)
     metadata = {f"typed/sbt/{name}/project/build.properties": "sbt.version=1.9.9\n" for name in SBT}
     metadata["typed/index/project/build.properties"] = "sbt.version=1.9.9\n"
@@ -128,11 +139,27 @@ def main():
     } for path, source in FILES.items()}
     with tempfile.TemporaryDirectory(prefix="autoreview-scala-options-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_sha or DETECTOR, "cli_sha256": checksum,
                   "scan_rule_ids": SCAN_IDS, "pinned": evidence, "controls": controls,
                   "metadata": {path: digest(source) for path, source in metadata.items()},
                   "runs": {"raw": report(args.cli, output, "raw", {}, pins),
                            "authored": report(args.cli, output, "authored", metadata, FILES)}}
+        if args.candidate_sha:
+            selected = {".autoreview/config.yaml": json.dumps({
+                "artifactChecks": {"scalaCompileDiagnosticsPaths": ["typed/sbt/**/build.sbt"]}
+            })}
+            index_hits = [(INDEX_BOUND, INDEX_PATH, line) for line in (32, 45)]
+            compiler_hits = [(COMPILER_DIAGNOSTICS, f"typed/sbt/{case}/build.sbt", 3)
+                             for case in ("compile-alias", "compile-canonical", "alias-remains")]
+            result["scan_rule_ids"] += (INDEX_BOUND, COMPILER_DIAGNOSTICS)
+            result["runs"]["raw_candidate"] = report(
+                args.cli, output, "raw_candidate", {}, pins, True,
+                [(INDEX_BOUND, "pins/positive-number-index-of/positive-number-index-of.scala", 14)])
+            result["runs"]["authored_policy_off"] = report(
+                args.cli, output, "authored_policy_off", metadata, FILES, True, index_hits)
+            result["runs"]["authored_policy_on"] = report(
+                args.cli, output, "authored_policy_on", metadata, dict(FILES, **selected), True,
+                index_hits + compiler_hits)
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
     print(json.dumps(result, sort_keys=True, indent=2))

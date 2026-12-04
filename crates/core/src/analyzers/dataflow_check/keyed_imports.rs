@@ -359,6 +359,7 @@ impl Resolver<'_> {
             | Language::C
             | Language::Elixir
             | Language::Solidity
+            | Language::Scala
             | Language::Ocaml
             | Language::OcamlInterface => Vec::new(),
         };

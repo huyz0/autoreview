@@ -47,6 +47,7 @@ pub(super) fn inspect(
         | Language::C
         | Language::Elixir
         | Language::Solidity
+        | Language::Scala
         | Language::Ocaml
         | Language::OcamlInterface => return Vec::new(),
     }];

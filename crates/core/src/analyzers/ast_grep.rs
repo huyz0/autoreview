@@ -57,6 +57,7 @@ const RULE_DIR_LANGUAGES: &[(&str, &[Language])] = &[
     ("go", &[Language::Go]),
     ("java", &[Language::Java]),
     ("kotlin", &[Language::Kotlin]),
+    ("scala", &[Language::Scala]),
     ("javascript", &[Language::JavaScript]),
     ("rust", &[Language::Rust]),
     ("python", &[Language::Python]),

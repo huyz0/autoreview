@@ -756,6 +756,10 @@ have no base URL override at invocation. AutoReview checks
 the effective site-wide `baseURL` from the root, `config/_default` and
 `config/production` declarations and reports loopback hosts.
 
+Use `artifactChecks.scalaCompileDiagnosticsPaths` to select sbt files where
+the direct Scala 2.13 compile scope must omit verbose compiler diagnostics.
+The check follows literal option additions, removals and replacements.
+
 ### Check Dockerfiles
 
 AutoReview checks literal external `FROM` references in changed Dockerfiles

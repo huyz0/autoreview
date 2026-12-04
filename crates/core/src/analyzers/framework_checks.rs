@@ -52,6 +52,7 @@ mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
 mod scala_play_config;
+mod scala_source;
 mod testing_library;
 mod unused_declarations;
 pub(super) mod web;
@@ -253,6 +254,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &elixir_checks::REQUEST_ATOM,
         &scala_play_config::CSRF_HEADERS_BYPASS,
         &scala_play_config::SESSION_COOKIE_SECURE_DISABLED,
+        &scala_source::INDEX_BOUND,
+        &scala_source::COMPILER_DIAGNOSTICS,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -465,6 +468,12 @@ fn review_source_checks(
         cross_file_smells.then_some(&mut coverage),
     ));
     findings.extend(scala_play_config::run(root, changed));
+    findings.extend(scala_source::run(
+        root,
+        changed,
+        &config.scala_compile_diagnostics_paths,
+        &mut coverage,
+    ));
     findings.extend(run_sources(
         root,
         changed,
