@@ -983,7 +983,7 @@ fn inspect_with_config(
                 findings.extend(django_foreign_key::inspect(&file, node));
             }
             "for_statement" if executable => findings.extend(iteration::inspect(&file, node)),
-            "try_statement" if executable && inspect_socket_close => {
+            "try_statement" | "with_statement" if executable && inspect_socket_close => {
                 findings.extend(socket_close::inspect(&file, node));
             }
             "block" | "module" if executable => file_checks.lifetimes(node, &mut findings),

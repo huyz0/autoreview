@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::conditions::in_unreachable_suite;
 use super::{children, descendants, text, unparenthesized};
 
 pub(super) struct Target<'tree> {
@@ -435,6 +436,7 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
         (!descendants(body).any(|node| {
             node.kind() == "identifier"
                 && node != use_site
+                && !is_keyword_label(node)
                 && declaration.end_byte() <= node.start_byte()
                 && node.start_byte() < until
                 && text(node, self.source) == name
@@ -528,11 +530,10 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
         let mentions_name = |node: Node<'_>| {
             node.kind() == "identifier"
                 && text(node, self.source) == name
+                && !is_keyword_label(node)
                 && !node.parent().is_some_and(|parent| {
-                    ["name", "attribute"].into_iter().any(|field| {
-                        matches!(parent.kind(), "keyword_argument" | "attribute")
-                            && parent.child_by_field_name(field) == Some(node)
-                    })
+                    parent.kind() == "attribute"
+                        && parent.child_by_field_name("attribute") == Some(node)
                 })
         };
         if descendants(statement).any(|node| node != reference && mentions_name(node)) {
@@ -685,7 +686,12 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
                 }
             }
             "import_statement" | "import_from_statement" => {
-                if let Some((scope, _)) = scopes(node).next() {
+                if let Some((scope, kind)) = scopes(node).next() {
+                    // An unreachable module import does not assign a global. Function
+                    // imports still determine lexical local names at compile time.
+                    if kind == Scope::Module && in_unreachable_suite(node) {
+                        return;
+                    }
                     self.index_import(scope, node);
                 }
             }
@@ -933,6 +939,12 @@ fn value_binding<'tree>(
             declaration,
         },
     ))
+}
+
+fn is_keyword_label(node: Node<'_>) -> bool {
+    node.parent().is_some_and(|parent| {
+        parent.kind() == "keyword_argument" && parent.child_by_field_name("name") == Some(node)
+    })
 }
 
 fn dotted_name(node: Node<'_>, source: &str) -> String {

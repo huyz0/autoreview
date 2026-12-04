@@ -7,6 +7,7 @@ use super::super::{children, descendants, location, text, Rule};
 use super::declared_name;
 
 const REFERENCE: &str = "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/memory-management-mem/mem30-c/";
+const MAX_INERT_STATEMENTS: usize = 4;
 
 pub(super) const DOUBLE_FREE: Rule = Rule {
     id: "c-local-pointer-double-free",
@@ -49,8 +50,7 @@ pub(super) fn inspect(
             continue;
         }
         let statements: Vec<_> = parts(body).collect();
-        for (index, span) in statements.windows(3).enumerate() {
-            let [assignment, release, later] = [span[0], span[1], span[2]];
+        for (index, &release) in statements.iter().enumerate() {
             let Some((free_call, pointer)) = free_statement(release, source) else {
                 continue;
             };
@@ -58,10 +58,24 @@ pub(super) fn inspect(
             if macros.contains(name) {
                 continue;
             }
-            let earlier = index.checked_sub(1).map(|prior| statements[prior]);
-            if !owns_allocation(assignment, earlier, name, source, shadows) {
+            let mut preceding = statements[..index].iter().rev().copied();
+            let Some(mut assignment) = next_lifetime_statement(&mut preceding, source, macros)
+            else {
+                continue;
+            };
+            if allocation_failure_return(assignment, name, source, shadows) {
+                let Some(prior) = next_lifetime_statement(&mut preceding, source, macros) else {
+                    continue;
+                };
+                assignment = prior;
+            }
+            if !owns_allocation(assignment, preceding.next(), name, source, shadows) {
                 continue;
             }
+            let mut following = statements[index + 1..].iter().copied();
+            let Some(later) = next_lifetime_statement(&mut following, source, macros) else {
+                continue;
+            };
             let issue = free_statement(later, source)
                 .filter(|(_, second)| text(*second, source) == name)
                 .map(|(call, _)| (DOUBLE_FREE, call))
@@ -79,6 +93,105 @@ pub(super) fn inspect(
             }
         }
     }
+}
+
+fn allocation_failure_return(
+    statement: Node<'_>,
+    name: &str,
+    source: &str,
+    shadows: &HashSet<&str>,
+) -> bool {
+    let proof = || {
+        if statement.kind() != "if_statement"
+            || statement.child_by_field_name("alternative").is_some()
+        {
+            return None;
+        }
+        let condition = unparenthesized(statement.child_by_field_name("condition")?)?;
+        let operator = condition.child_by_field_name("operator")?.kind();
+        let pointer = |operand| {
+            unparenthesized(operand)
+                .is_some_and(|value| value.kind() == "identifier" && text(value, source) == name)
+        };
+        let null = |operand| {
+            unparenthesized(operand).is_some_and(|value| {
+                (value.kind() == "number_literal" && text(value, source) == "0")
+                    || (value.kind() == "null"
+                        && text(value, source) == "NULL"
+                        && !shadows.contains("NULL"))
+            })
+        };
+        let failure = match (condition.kind(), operator) {
+            ("unary_expression", "!") => pointer(condition.child_by_field_name("argument")?),
+            ("binary_expression", "==") => {
+                let left = condition.child_by_field_name("left")?;
+                let right = condition.child_by_field_name("right")?;
+                (pointer(left) && null(right)) || (null(left) && pointer(right))
+            }
+            _ => false,
+        };
+        if !failure {
+            return None;
+        }
+        let consequence = statement.child_by_field_name("consequence")?;
+        let exit = if consequence.kind() == "compound_statement" {
+            sole_part(consequence)?
+        } else {
+            consequence
+        };
+        (exit.kind() == "return_statement").then_some(())
+    };
+    proof().is_some()
+}
+
+fn next_lifetime_statement<'tree>(
+    statements: &mut impl Iterator<Item = Node<'tree>>,
+    source: &str,
+    macros: &HashSet<&str>,
+) -> Option<Node<'tree>> {
+    statements
+        .take(MAX_INERT_STATEMENTS + 1)
+        .find(|&statement| !inert_integer_declaration(statement, source, macros))
+}
+
+fn inert_integer_declaration(statement: Node<'_>, source: &str, macros: &HashSet<&str>) -> bool {
+    let inert = || {
+        if statement.kind() != "declaration" || macros.contains("int") || macros.contains("const") {
+            return None;
+        }
+        let ty = statement.child_by_field_name("type")?;
+        if ty.kind() != "primitive_type" || text(ty, source) != "int" {
+            return None;
+        }
+        let mut cursor = statement.walk();
+        let mut declarators = statement.children_by_field_name("declarator", &mut cursor);
+        let declaration = declarators.next()?;
+        if declarators.next().is_some()
+            || !parts(statement).all(|part| {
+                part == ty
+                    || part == declaration
+                    || part.kind() == "type_qualifier" && text(part, source) == "const"
+            })
+        {
+            return None;
+        }
+        if declaration.kind() == "identifier" {
+            return (!macros.contains(text(declaration, source))).then_some(());
+        }
+        if declaration.kind() != "init_declarator" {
+            return None;
+        }
+        let binding = declaration.child_by_field_name("declarator")?;
+        let value = declaration.child_by_field_name("value")?;
+        (binding.kind() == "identifier"
+            && !macros.contains(text(binding, source))
+            && value.kind() == "number_literal"
+            // Only accept literals representable in an int on every supported target.
+            && text(value, source).parse::<i16>().is_ok_and(|value| value != i16::MIN)
+            && parts(declaration).all(|part| part == binding || part == value))
+        .then_some(())
+    };
+    inert().is_some()
 }
 
 fn has_duplicate_locals(body: Node<'_>, source: &str) -> bool {
@@ -290,7 +403,18 @@ fn dereference<'t>(
             if callee.kind() == "identifier" {
                 let callee_name = text(callee, source);
                 if functions.contains(callee_name) && !macros.contains(callee_name) {
-                    return nested(sole_part(arguments)?);
+                    let mut operands = parts(arguments).filter(|part| {
+                        !unparenthesized(*part).is_some_and(|operand| {
+                            matches!(
+                                operand.kind(),
+                                "number_literal" | "string_literal" | "char_literal"
+                            )
+                        })
+                    });
+                    let operand = operands.next()?;
+                    if operands.next().is_none() {
+                        return nested(operand);
+                    }
                 }
             } else if parts(arguments).all(|part| {
                 matches!(

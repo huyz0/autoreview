@@ -1,0 +1,522 @@
+{
+  "source_checkpoint": "8fa137b4082abc79f752406b7613080dd7752e59",
+  "cli_sha256": "5842af713dd5488a3ca60613ba4a8e8bad328f7ccc7dcf11f8e4a9f1d4e4ac82",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "candidate_mode": true,
+  "pins": {
+    "temp-dir": {
+      "upstream_path": "rust/lang/security/temp-dir.yml",
+      "fixture_path": "rust/lang/security/temp-dir.rs",
+      "replay_path": "pinned/temp-dir.rs",
+      "definition_sha256": "a06af8b8e02a1ff20bb62d56d80ad43e6c71390f1f589226db3d14a6731bed10",
+      "fixture_sha256": "94be493daf7f1adfd02cf8897f34436855b8f52ac09e1be6ea404242520771b5",
+      "upstream_markers": {
+        "ruleid": [
+          4
+        ],
+        "ok": []
+      }
+    },
+    "hardcoded-tmp-path": {
+      "upstream_path": "python/lang/best-practice/hardcoded-tmp-path.yaml",
+      "fixture_path": "python/lang/best-practice/hardcoded-tmp-path.py",
+      "replay_path": "pinned/hardcoded-tmp-path.py",
+      "definition_sha256": "ca70a7de76cbcf102c8f04f6a6c4ac4d2de3833ec44cf54c82103f7628ee1f6f",
+      "fixture_sha256": "a51489717830106b2d993ba01d75b3d2e1fe4a68a5467ed42e79acb0c6a42546",
+      "upstream_markers": {
+        "ruleid": [
+          3,
+          9,
+          27
+        ],
+        "ok": [
+          15,
+          21,
+          32
+        ]
+      }
+    },
+    "tempfile-insecure": {
+      "upstream_path": "python/lang/correctness/tempfile/mktemp.yaml",
+      "fixture_path": "python/lang/correctness/tempfile/mktemp.py",
+      "replay_path": "pinned/mktemp.py",
+      "definition_sha256": "ce94d06a2e826a738aecb09b468ea32310dea6857a4b4a614fcf410e3c0b46e5",
+      "fixture_sha256": "45e21c4f236310f05e4b8ae8b3a128216de4baa5bb6f305b55283493b254a2bd",
+      "upstream_markers": {
+        "ruleid": [
+          4,
+          6
+        ],
+        "ok": []
+      }
+    },
+    "ocamllint-tempfile": {
+      "upstream_path": "ocaml/lang/security/tempfile.yaml",
+      "fixture_path": "ocaml/lang/security/tempfile.ml",
+      "replay_path": "pinned/tempfile.ml",
+      "definition_sha256": "a6a3893a75b6e93ac3cac89f568baaefdbcd47844612ee2af217f04a2dd1f63e",
+      "fixture_sha256": "aadec1dbea13832a5aeefae67bbf0fd5c821eaf27bd446bec74b95c3ea42779e",
+      "upstream_markers": {
+        "ruleid": [
+          2
+        ],
+        "ok": []
+      }
+    }
+  },
+  "controls": {
+    "controls/creation.rs": {
+      "sha256": "81af83e84ff58698f748cbe214e7f70a70c965257caa765b7d04c0141564164e",
+      "markers": [
+        {
+          "kind": "clean",
+          "label": "lookup-only",
+          "line": 8
+        },
+        {
+          "kind": "positive",
+          "label": "direct-create",
+          "line": 14
+        },
+        {
+          "kind": "unresolved",
+          "label": "split-builder",
+          "line": 24
+        },
+        {
+          "kind": "positive",
+          "label": "append-create",
+          "line": 30
+        },
+        {
+          "kind": "positive",
+          "label": "exclusive-then-disabled",
+          "line": 36
+        },
+        {
+          "kind": "clean",
+          "label": "exclusive-wins",
+          "line": 41
+        },
+        {
+          "kind": "clean",
+          "label": "local-exclusive",
+          "line": 50
+        },
+        {
+          "kind": "clean",
+          "label": "create-disabled",
+          "line": 55
+        },
+        {
+          "kind": "clean",
+          "label": "no-write-or-append",
+          "line": 61
+        },
+        {
+          "kind": "clean",
+          "label": "regular-read",
+          "line": 66
+        },
+        {
+          "kind": "clean",
+          "label": "non-temp-root",
+          "line": 71
+        },
+        {
+          "kind": "unresolved",
+          "label": "dynamic-component",
+          "line": 76
+        },
+        {
+          "kind": "unresolved",
+          "label": "nested-owner",
+          "line": 81
+        },
+        {
+          "kind": "unresolved",
+          "label": "runtime-exclusive",
+          "line": 87
+        },
+        {
+          "kind": "unresolved",
+          "label": "options-escape",
+          "line": 96
+        },
+        {
+          "kind": "clean",
+          "label": "shadowed-temp-dir",
+          "line": 104
+        },
+        {
+          "kind": "clean",
+          "label": "homonym-open-options",
+          "line": 118
+        },
+        {
+          "kind": "adjacent",
+          "label": "created-mode-does-not-protect-existing",
+          "line": 125
+        },
+        {
+          "kind": "unresolved",
+          "label": "platform-flags",
+          "line": 133
+        },
+        {
+          "kind": "adjacent",
+          "label": "file-create",
+          "line": 139
+        },
+        {
+          "kind": "adjacent",
+          "label": "fs-write",
+          "line": 144
+        },
+        {
+          "kind": "clean",
+          "label": "write-disabled",
+          "line": 149
+        },
+        {
+          "kind": "clean",
+          "label": "absolute-join-replaces-temp-root",
+          "line": 156
+        },
+        {
+          "kind": "unresolved",
+          "label": "branch-controls-exclusivity",
+          "line": 166
+        }
+      ],
+      "origins": {
+        "direct-create": 12,
+        "append-create": 30,
+        "exclusive-then-disabled": 36
+      }
+    },
+    "controls/nearby.go": {
+      "sha256": "b41d869725f56f6de3fc47616b41c6ddb2dec542353ffdda1a0042170d3a2bb8",
+      "markers": [
+        {
+          "kind": "native",
+          "label": "go-predictable-shared-temp-file",
+          "line": 7
+        }
+      ],
+      "origins": {}
+    },
+    "controls/nearby.ml": {
+      "sha256": "faec30a7a875725d8a7f5d449fe91439cee76ca0dee3d9b7c0a53249326be563",
+      "markers": [
+        {
+          "kind": "native",
+          "label": "ocaml-temporary-file-reopened-by-name",
+          "line": 4
+        }
+      ],
+      "origins": {}
+    },
+    "controls/nearby.py": {
+      "sha256": "2e5d8f56962d06a91369e20911408115aba3756acbbf51122c9366f36e0eb770",
+      "markers": [
+        {
+          "kind": "native",
+          "label": "python-predictable-shared-temp-file",
+          "line": 6
+        },
+        {
+          "kind": "native",
+          "label": "python-tempfile-mktemp",
+          "line": 11
+        }
+      ],
+      "origins": {}
+    },
+    "controls/rust_calibration.rs": {
+      "sha256": "433a1e6eaf15b5c9a7d470697f350cf8bf932f154d361f18ef47ee01a2af4e93",
+      "markers": [
+        {
+          "kind": "native",
+          "label": "rust-wall-clock-elapsed-unwrap",
+          "line": 5
+        }
+      ],
+      "origins": {}
+    },
+    "controls/tempfile_apis.rs": {
+      "sha256": "9c27f9aede00044ca12c891047f71267e22d062ce5ac3661cd78074ed77a52fc",
+      "markers": [
+        {
+          "kind": "clean",
+          "label": "unnamed-tempfile",
+          "line": 8
+        },
+        {
+          "kind": "clean",
+          "label": "named-tempfile",
+          "line": 13
+        },
+        {
+          "kind": "clean",
+          "label": "builder-prefix",
+          "line": 18
+        },
+        {
+          "kind": "clean",
+          "label": "private-tempdir",
+          "line": 29
+        },
+        {
+          "kind": "clean",
+          "label": "unique-tempdir",
+          "line": 36
+        },
+        {
+          "kind": "clean",
+          "label": "reuse-original-handle",
+          "line": 44
+        },
+        {
+          "kind": "adjacent",
+          "label": "reopen-by-name",
+          "line": 51
+        },
+        {
+          "kind": "clean",
+          "label": "identity-checked-reopen",
+          "line": 58
+        }
+      ],
+      "origins": {}
+    }
+  },
+  "cases": [
+    {
+      "selector": null,
+      "base": "7a8068d84610a43fc17dc5b726a66b896446a59f",
+      "head": "38d30a46b6e3366d6fc41678bacbb8ebaf97b6ec",
+      "exit": 1,
+      "candidate_hits": [
+        [
+          [
+            "rust-predictable-shared-temp-file",
+            "controls/creation.rs",
+            14
+          ],
+          [
+            "controls/creation.rs",
+            12
+          ]
+        ],
+        [
+          [
+            "rust-predictable-shared-temp-file",
+            "controls/creation.rs",
+            30
+          ],
+          [
+            "controls/creation.rs",
+            30
+          ]
+        ],
+        [
+          [
+            "rust-predictable-shared-temp-file",
+            "controls/creation.rs",
+            36
+          ],
+          [
+            "controls/creation.rs",
+            36
+          ]
+        ]
+      ],
+      "findings": [
+        [
+          "rust-predictable-shared-temp-file",
+          "controls/creation.rs",
+          14
+        ],
+        [
+          "rust-predictable-shared-temp-file",
+          "controls/creation.rs",
+          30
+        ],
+        [
+          "rust-predictable-shared-temp-file",
+          "controls/creation.rs",
+          36
+        ],
+        [
+          "go-unreferenced-package-declaration",
+          "controls/nearby.go",
+          5
+        ],
+        [
+          "unused",
+          "controls/nearby.go",
+          5
+        ],
+        [
+          "go-predictable-shared-temp-file",
+          "controls/nearby.go",
+          7
+        ],
+        [
+          "unused",
+          "controls/nearby.go",
+          10
+        ],
+        [
+          "go-unreferenced-package-declaration",
+          "controls/nearby.go",
+          10
+        ],
+        [
+          "ocaml-temporary-file-reopened-by-name",
+          "controls/nearby.ml",
+          4
+        ],
+        [
+          "python-predictable-shared-temp-file",
+          "controls/nearby.py",
+          6
+        ],
+        [
+          "python-tempfile-mktemp",
+          "controls/nearby.py",
+          11
+        ],
+        [
+          "rust-wall-clock-elapsed-unwrap",
+          "controls/rust_calibration.rs",
+          5
+        ],
+        [
+          "python-predictable-shared-temp-file",
+          "pinned/hardcoded-tmp-path.py",
+          3
+        ]
+      ],
+      "coverage_issues": []
+    },
+    {
+      "selector": [
+        "temp-dir",
+        "rust-predictable-shared-temp-file",
+        "python-predictable-shared-temp-file",
+        "python-tempfile-mktemp",
+        "go-predictable-shared-temp-file",
+        "ocaml-temporary-file-reopened-by-name",
+        "rust-wall-clock-elapsed-unwrap"
+      ],
+      "base": "7a8068d84610a43fc17dc5b726a66b896446a59f",
+      "head": "38d30a46b6e3366d6fc41678bacbb8ebaf97b6ec",
+      "exit": 1,
+      "candidate_hits": [
+        [
+          [
+            "rust-predictable-shared-temp-file",
+            "controls/creation.rs",
+            14
+          ],
+          [
+            "controls/creation.rs",
+            12
+          ]
+        ],
+        [
+          [
+            "rust-predictable-shared-temp-file",
+            "controls/creation.rs",
+            30
+          ],
+          [
+            "controls/creation.rs",
+            30
+          ]
+        ],
+        [
+          [
+            "rust-predictable-shared-temp-file",
+            "controls/creation.rs",
+            36
+          ],
+          [
+            "controls/creation.rs",
+            36
+          ]
+        ]
+      ],
+      "findings": [
+        [
+          "rust-predictable-shared-temp-file",
+          "controls/creation.rs",
+          14
+        ],
+        [
+          "rust-predictable-shared-temp-file",
+          "controls/creation.rs",
+          30
+        ],
+        [
+          "rust-predictable-shared-temp-file",
+          "controls/creation.rs",
+          36
+        ],
+        [
+          "go-unreferenced-package-declaration",
+          "controls/nearby.go",
+          5
+        ],
+        [
+          "unused",
+          "controls/nearby.go",
+          5
+        ],
+        [
+          "go-predictable-shared-temp-file",
+          "controls/nearby.go",
+          7
+        ],
+        [
+          "unused",
+          "controls/nearby.go",
+          10
+        ],
+        [
+          "go-unreferenced-package-declaration",
+          "controls/nearby.go",
+          10
+        ],
+        [
+          "ocaml-temporary-file-reopened-by-name",
+          "controls/nearby.ml",
+          4
+        ],
+        [
+          "python-predictable-shared-temp-file",
+          "controls/nearby.py",
+          6
+        ],
+        [
+          "python-tempfile-mktemp",
+          "controls/nearby.py",
+          11
+        ],
+        [
+          "rust-wall-clock-elapsed-unwrap",
+          "controls/rust_calibration.rs",
+          5
+        ],
+        [
+          "python-predictable-shared-temp-file",
+          "pinned/hardcoded-tmp-path.py",
+          3
+        ]
+      ],
+      "coverage_issues": []
+    }
+  ]
+}

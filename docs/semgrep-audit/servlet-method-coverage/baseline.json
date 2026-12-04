@@ -1,0 +1,421 @@
+{
+  "cli_sha256": "ab993a60d020d51ad5e94547796ec15070b8882eebcf27c730b4087face58335",
+  "detector_commit": "8fa137b4082abc79f752406b7613080dd7752e59",
+  "expected_effective_web_resource_hits": {
+    "annotation-shadowed": 8,
+    "broader-pattern": 8,
+    "excluded-fragment": 8,
+    "listed-role": 8,
+    "metadata-complete": 8,
+    "omitted-method": 8,
+    "transport-only": 8
+  },
+  "pinned": {
+    "bound_path": "pin/app/src/main/webapp/WEB-INF/web.xml",
+    "clean_lines": [],
+    "definition": "java/servlets/security/security-constraint-http-method.yaml",
+    "definition_sha256": "453d4ef2bf485845421bb54167281848e3c1005feb575fbb97cb54ba66bac006",
+    "fixture": "java/servlets/security/security-constraint-http-method.xml",
+    "positive_lines": [
+      71,
+      73
+    ],
+    "raw_path": "pin/raw/security-constraint-http-method.xml",
+    "source_sha256": "cc3fe0ba54addcad052836057a9d58f9055ac4a2cd67ac70d2021b111a1dd24f",
+    "upstream_rule_id": "security-constraint-http-method"
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "2e0aa4ec4c5cab2f87d25467de90930a956658a3",
+      "exact_native_hits": [
+        {
+          "line": 8,
+          "path": "modules/annotation-shadowed/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/annotation-shadowed/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/annotation-shadowed/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/documentary/docs/examples/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/documentary/docs/examples/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/documentary/docs/examples/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/excluded-fragment/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/excluded-fragment/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/excluded-fragment/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/included-fragment/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/included-fragment/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/included-fragment/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/listed-role/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/listed-role/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/listed-role/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/metadata-complete/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/metadata-complete/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 10,
+              "path": "modules/metadata-complete/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/no-protection/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/no-protection/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/omitted-method/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/omitted-method/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        },
+        {
+          "line": 8,
+          "path": "modules/transport-only/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 9,
+              "path": "modules/transport-only/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        }
+      ],
+      "head": "5d79371cb1e375656c77e972df4473cf8aed64fa",
+      "other_findings": [
+        {
+          "line": 1,
+          "path": "libraries/included-fragment-methods/src/main/resources/META-INF/web-fragment.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "libraries/metadata-complete-methods/src/main/resources/META-INF/web-fragment.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 2,
+          "path": "modules/annotation-shadowed/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 11,
+          "path": "modules/annotation-shadowed/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 18,
+          "path": "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/complete-listed-and-omitted/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/complete-listed-and-omitted/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 14,
+          "path": "modules/complete-listed-and-omitted/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/deny-uncovered/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/deny-uncovered/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/documentary/docs/examples/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/documentary/docs/examples/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/excluded-fragment/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 2,
+          "path": "modules/foreign-namespace/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/foreign-namespace/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 3,
+          "path": "modules/included-fragment/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/included-fragment/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/intentional-public-method/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 10,
+          "path": "modules/intentional-public-method/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/listed-role/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 9,
+          "path": "modules/listed-role/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 2,
+          "path": "modules/metadata-complete/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/mixed-invalid/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 11,
+          "path": "modules/mixed-invalid/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/no-protection/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 10,
+          "path": "modules/no-protection/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/omitted-method/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 10,
+          "path": "modules/omitted-method/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 1,
+          "path": "modules/transport-only/src/main/webapp/WEB-INF/web.xml",
+          "rule": "duplicate-code-block-cross-file"
+        }
+      ]
+    },
+    "canonical": {
+      "analysis_coverage": [],
+      "base": "9b0654d63441d641b9917881cd572354eb6bfb84",
+      "exact_native_hits": [
+        {
+          "line": 69,
+          "path": "pin/app/src/main/webapp/WEB-INF/web.xml",
+          "related": [
+            {
+              "line": 71,
+              "path": "pin/app/src/main/webapp/WEB-INF/web.xml"
+            },
+            {
+              "line": 73,
+              "path": "pin/app/src/main/webapp/WEB-INF/web.xml"
+            }
+          ],
+          "rule": "java-servlet-uncovered-http-methods"
+        }
+      ],
+      "head": "acd6bb7991d278d3124b011626b2ba29b81e0d20",
+      "other_findings": []
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "360d68397dd7a60ed81911194961e2cddb54adeb",
+      "exact_native_hits": [],
+      "head": "ae48dfa3c7eede9ba5f15cbb29ab8ab9820bb0c8",
+      "other_findings": []
+    }
+  },
+  "scan_rule_ids": [
+    "java-servlet-uncovered-http-methods"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_sha256": {
+    "libraries/excluded-fragment-methods/pom.xml": "96888418b0596c552a49a977cff08b7a165aae3d5fcc9b28a7b2254f6c2f1ffc",
+    "libraries/excluded-fragment-methods/src/main/resources/META-INF/web-fragment.xml": "796cb80783ed77420da3a009e91093ad041934d5123c9a555ade7e0c4afbbced",
+    "libraries/included-fragment-methods/pom.xml": "e72dd5e308c41cad3ffec0076baf9e155dfe0b4db39fbf758cfc32fd984fcfd6",
+    "libraries/included-fragment-methods/src/main/resources/META-INF/web-fragment.xml": "796cb80783ed77420da3a009e91093ad041934d5123c9a555ade7e0c4afbbced",
+    "libraries/metadata-complete-methods/pom.xml": "edd879284b928e96a7a8c923bd12d90b712bea62bae0c3407c581ec70f4dde06",
+    "libraries/metadata-complete-methods/src/main/resources/META-INF/web-fragment.xml": "796cb80783ed77420da3a009e91093ad041934d5123c9a555ade7e0c4afbbced",
+    "modules/all-methods/pom.xml": "951fa0068696e71fa0262e1fe975ed103793ab861b85f460c04d0c223b4cf774",
+    "modules/all-methods/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/all-methods/src/main/webapp/WEB-INF/web.xml": "03dd4f1d3cc5759964559959b93e943fe11704aecedacc7ae412e737b2c358c2",
+    "modules/annotation-only/pom.xml": "25c7888291b6a14465d3524fadf4304b5fb08d74120c6dab7c63117e9c21a7d5",
+    "modules/annotation-only/src/main/java/audit/reports/ReportServlet.java": "991331a8e3a7157be57fe0d544f4714bfaa8f34e9a4d8efc365da999c624e8a7",
+    "modules/annotation-only/src/main/webapp/WEB-INF/web.xml": "cfe2851998343458ac9c981230c672d8d50f65158ccd300681595bf2d5eb5e36",
+    "modules/annotation-shadowed/pom.xml": "8ab5ddadbfd0a04103b6bdf07e2e716828441f21c0ec298e730a2c881eeaa791",
+    "modules/annotation-shadowed/src/main/java/audit/reports/ReportServlet.java": "bac7126d457fccf620ccecba55215cd57b5836bfc945cedba504b98ba5d1ae86",
+    "modules/annotation-shadowed/src/main/webapp/WEB-INF/web.xml": "3757581f4af7bc44ec033d7550355678dc3128180bb2a385dcb1fa1e37e3de27",
+    "modules/broader-pattern/pom.xml": "910d120abcbd2aa3035259f7ef9a16caf1463a0b4acc3c5644d03c94deb88a4d",
+    "modules/broader-pattern/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/broader-pattern/src/main/webapp/WEB-INF/web.xml": "9d642df20c9012aefc5d3bc18889c2ff3c425ad79829de4b60ac369f075b9ad6",
+    "modules/complete-listed-and-omitted/pom.xml": "457e5d6529dfe80c091655d2d165ea409fb81b28959eea512eb9c60ddd4b68ad",
+    "modules/complete-listed-and-omitted/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/complete-listed-and-omitted/src/main/webapp/WEB-INF/web.xml": "9b746e6c8b4460f0b50ca774c6bccae4145ea24fe418c9d31112f605bb8b92e6",
+    "modules/deny-uncovered/pom.xml": "e3aa75b4507666c3299260872d53dfe1cb71c1e7d6e548829d724a527f7adba9",
+    "modules/deny-uncovered/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/deny-uncovered/src/main/webapp/WEB-INF/web.xml": "b54c1204646157f143d7315a7aa7164f2b4f02977ab5fb2e1a1230414ced43fd",
+    "modules/documentary/docs/examples/WEB-INF/web.xml": "c2c8c245bfead93898d6cffc04147d85f0f6098ecb0a06b4afd447680216b5af",
+    "modules/excluded-fragment/pom.xml": "94610062b7f2d614f772992708bda505261d72eff17f20c0d9b4385f085334ef",
+    "modules/excluded-fragment/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/excluded-fragment/src/main/webapp/WEB-INF/web.xml": "3757581f4af7bc44ec033d7550355678dc3128180bb2a385dcb1fa1e37e3de27",
+    "modules/foreign-namespace/src/main/webapp/WEB-INF/web.xml": "ab9aa4b7394ab3af612f7a05e747c10f32fc5966589f6afe3d497f46c96eea5e",
+    "modules/included-fragment/pom.xml": "38c8c9594ff2473951de52f09b750a5246e00538ffe3210953c930c2202babf9",
+    "modules/included-fragment/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/included-fragment/src/main/webapp/WEB-INF/web.xml": "f9f2ddb4b2a6704488913a3263c27984ee2dbec6183f0cebfd04660b4a3aefc6",
+    "modules/intentional-public-method/pom.xml": "e79cf6239db18f245ed1cfd13ccbc9685c455aa4ec3ba23e683c3f3744de7fcb",
+    "modules/intentional-public-method/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/intentional-public-method/src/main/webapp/WEB-INF/web.xml": "f28ac67758c5037eca651f8f93e81f2572b7d9a1910e168f4dfc6fbac9b61f39",
+    "modules/listed-role/pom.xml": "d6c02a70014c2a8fabef596721712aa093ab44a6cf150a6ae2b8f1043465275c",
+    "modules/listed-role/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/listed-role/src/main/webapp/WEB-INF/web.xml": "c2c8c245bfead93898d6cffc04147d85f0f6098ecb0a06b4afd447680216b5af",
+    "modules/metadata-complete/pom.xml": "a83d233925d41fb74bb44f4a6c051e985d77e090bdff5dbdb2a6bbc2d4345d66",
+    "modules/metadata-complete/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/metadata-complete/src/main/webapp/WEB-INF/web.xml": "9c3e888cf06a709e78abb7fcb58b977c428e04714569dabbf5be2d9907b90767",
+    "modules/mixed-invalid/pom.xml": "ffd044ff4ffaa1818e41fb36e4d17ff81fe0633986f5a550305d11837b47c0b4",
+    "modules/mixed-invalid/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/mixed-invalid/src/main/webapp/WEB-INF/web.xml": "d864aa27eb1a56329fc39cdb394b5dac1ac0ba8911fc384312311b758c4d0859",
+    "modules/no-protection/pom.xml": "17b482b7432f1980a6b75833259bd5a884f7a57252a8657941cdf8886babf40a",
+    "modules/no-protection/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/no-protection/src/main/webapp/WEB-INF/web.xml": "f2c44ee5de9d879f15ca934f4833f1b4a7ee4bbafd8bd3c9ff3a2015fea3baf0",
+    "modules/omitted-method/pom.xml": "a7374c595868f2ba60722cb576b13812ff81e2c90db53fc60f37c76fcf484555",
+    "modules/omitted-method/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/omitted-method/src/main/webapp/WEB-INF/web.xml": "6aa4e71642d7e6406a76e11f8261fbd85bd3dcd1b6bd0f92b7e12d8b4b784f68",
+    "modules/transport-only/pom.xml": "86c4ade0270e113f35a5bcb5a8f9e85de8372ac194684b528103414e747e849a",
+    "modules/transport-only/src/main/java/audit/reports/ReportServlet.java": "4a9e95a4f569f0f76edf7be195b3efb8f80a9a0fbedf29ce7b83ceec877e45be",
+    "modules/transport-only/src/main/webapp/WEB-INF/web.xml": "678a91069eda85503a41e455de8d6bc8f80879e0ec9183551fbdef2b5df8309a",
+    "pom.xml": "5079cd2935a01f627b907767f05bb6c020a636fbe74ad855819b5eedec5c253e"
+  }
+}

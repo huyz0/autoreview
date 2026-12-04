@@ -1052,6 +1052,38 @@ keep the Terraform source identical and turn the policy off in the after
 commit to exercise activation independently of the detector. The same suite
 can test a compliant configuration with the policy still enabled.
 
+To check AWS Auto Scaling group tags, select Terraform paths and the exact,
+case-sensitive tag keys that those groups must declare.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsAutoScalingRequiredTags:
+      - paths: ["infra/prod/aws/**/*.tf", "infra/prod/aws/**/*.tf.json"]
+        requiredKeys: ["Owner", "CostCenter"]
+```
+
+Matching scopes combine their required keys. The check reads static `tag`
+blocks and literal lists in legacy `tags` configurations. Dynamic blocks and
+computed tag lists leave missing keys unresolved. The setting covers tags
+declared on the group. Propagation to new instances is a separate setting.
+
+Use `execProvisioners` when a repository disallows specific Terraform exec
+provisioners for selected managed resources.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    execProvisioners:
+      - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
+        resourceTypes: ["aws_instance"]
+        checks: [localExec, remoteExec]
+```
+
+The policy follows the path of the resource declaration. It recognizes direct
+`local-exec` and `remote-exec` labels in HCL and JSON. Omit `resourceTypes` to
+apply the check to all managed resource types on the selected paths.
+
 For Azure Defender pricing, a repository can select Terraform paths and
 individual plan names. Omitting `resourceTypes` applies the policy to every
 Defender plan declared in the selected files. An omitted AzureRM
@@ -1071,8 +1103,9 @@ to a literal remain unresolved. The configuration applies to the selected
 Terraform declarations. It does not query deployed subscription settings.
 
 Use `gcpPostgresDatabaseFlags` to configure Cloud SQL PostgreSQL database
-flags. Values are strings as they are in the provider's `database_flags`
-blocks. `requiredValues` requires a declared flag with the configured value.
+flags. Write policy values as strings. The check compares string declarations
+and the decimal strings Terraform derives from signed integer literals.
+`requiredValues` requires a declared flag with the configured value.
 `forbiddenValues` checks only explicitly declared bad values. Use either or
 both in a path scope.
 

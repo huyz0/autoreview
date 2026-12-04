@@ -1,0 +1,37 @@
+{
+  "cli_commit": "8fa137b4082abc79f752406b7613080dd7752e59",
+  "cli_sha256": "ab993a60d020d51ad5e94547796ec15070b8882eebcf27c730b4087face58335",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "definition_sha256": "da73743aa62fece057bc4d3d360274b19d1d0b0cccac376aa51b430e5227590f",
+  "fixture_sha256": "2b243b5b0c5586f601216a954dafea1490190decbabd20ad30aedbf01531e8d4",
+  "controls_sha256": {
+    "absent.tf": "b94284fdf6df333d12640eab5e52b1f5fd314d90c645fa1b9be1519b2b928454",
+    "audience_only.tf": "8dff6108afa85fbc3ca2192fbb2b613d5122a1b98920d390b4c816d2f049646b",
+    "unbounded_subject.tf": "0cce269f87665af4aed67dc6eff2bbbbbbc50761e809ec9ed341b4df1f128e6b",
+    "fixed_repository.tf": "f6eaa6f4c943b9c1536e7b4057e6ce580a2f0c8a5dedf5158c7c677d0c199477",
+    "range_limited_by_second_subject.tf": "472f6a5115a00367d470b77255c41023c3fd702dd31255d8a1e5f22c4265f3db",
+    "specific_organization.tf": "b718693bc5c0d43a402e7e8bc59a994dbe6b8d6e2bf0edc047c2f4dae9dceb3e",
+    "unknown_subject.tf": "9d68d91b7e302ab6f4a02c3405e900235ed87534a6e6f7abff2a3b3e781c9dbd",
+    "independent_condition.tf": "5654a17e2a8058a5f98d06885b880d1ed9df919221178ccca2e2a0d18abd82e9",
+    "other_issuer.tf": "4b3a8908790b4a84c3abf9527ed1d1a787835f669e085bcee3fd918c12b7355c",
+    "unrelated_action.tf": "bc174cdb77069af8259a95fc0fe62c6cf7fdcde30bac67080b8d58a0fb13fb98",
+    "denied.tf": "d0774b6d4f35c73ec10c64d697f9e0e8e48a72abfffeca42ac08991e9df3ccd8",
+    "non_policy_data.tf": "4275cc26c7055131df2014fa766512c742e88ba85b90c39fea35b955c70f5330",
+    "external_override.tf": "b9544bf1b948860b14586b839d472ca085d6fb35d86497842a23a88f9d00a63f",
+    "opaque_condition.tf": "53733ddfb229b51ee4fb127fd2ea0db010dbcb501013ea51e93535be615cbf36",
+    "arbitrary_principal_expression.tf": "c8e71e8dce89468e0a3af313e08aaa8052d6ba5b2a588bdbf2e13004fadc1d3e",
+    "json-policy.tf.json": "f89cef64580c9de34d0e36b11f6c59beea5133c1331c616322152a8897dc866e"
+  },
+  "replay_target": {
+    "base": "74c72fa601f5d100ee442b52c6c5bedf7cf79411",
+    "head": "e601e89d5efc76b2ae23bbc4320743155bfce9eb"
+  },
+  "exact_findings": [],
+  "calibration": [
+    [
+      "calibration.tf",
+      7
+    ]
+  ],
+  "analysis_coverage": []
+}

@@ -4,6 +4,7 @@ use tree_sitter::Node;
 
 use super::arguments::static_value;
 use super::bindings::Bindings;
+use super::conditions::literal_truth;
 use super::{children, descendants, location, text, unparenthesized, AgentFinding, Rule};
 
 pub(super) const MUTATED_DEFAULT: Rule = Rule {
@@ -540,16 +541,6 @@ impl<'source> Tracker<'source, '_> {
             }
             _ => {}
         }
-    }
-}
-
-fn literal_truth(node: Node<'_>) -> Option<bool> {
-    let node = unparenthesized(node);
-    match node.kind() {
-        "true" => Some(true),
-        "false" | "none" => Some(false),
-        "not_operator" => literal_truth(node.child_by_field_name("argument")?).map(|value| !value),
-        _ => None,
     }
 }
 

@@ -75,12 +75,70 @@ fn issue(path: &str, reason: &str, line: Option<u32>) -> AnalysisCoverageIssue {
     }
 }
 
+#[derive(Default)]
+struct Coverage<'a> {
+    includes: BTreeSet<&'a str>,
+    omissions: Option<BTreeSet<&'a str>>,
+}
+
+impl<'a> Coverage<'a> {
+    fn extend(&mut self, names: &BTreeSet<&'a str>, has_omissions: bool) {
+        if names.is_empty() {
+            self.omissions = Some(BTreeSet::new());
+        } else if has_omissions {
+            // A method is excluded from the union only if every omission
+            // list excludes it and no explicit list includes it.
+            match &mut self.omissions {
+                Some(previous) => previous.retain(|method| names.contains(method)),
+                None => self.omissions = Some(names.clone()),
+            }
+        } else {
+            self.includes.extend(names);
+        }
+    }
+
+    fn contains(&self, method: &str) -> bool {
+        self.includes.contains(method)
+            || self
+                .omissions
+                .as_ref()
+                .is_some_and(|omissions| !omissions.contains(method))
+    }
+
+    fn extends_beyond(&self, other: &Self) -> bool {
+        self.includes.iter().any(|method| !other.contains(method))
+            || self.omissions.as_ref().is_some_and(|omissions| {
+                other.omissions.as_ref().is_none_or(|excluded| {
+                    excluded.iter().any(|method| {
+                        !omissions.contains(method) && !other.includes.contains(method)
+                    })
+                })
+            })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Authorization {
+    Permit,
+    Roles,
+    Deny,
+}
+
+struct Protection {
+    authorization: Authorization,
+    transport: bool,
+}
+
+#[derive(Default)]
 struct Methods<'a> {
     anchor: Range<usize>,
     evidence: Vec<Range<usize>>,
-    includes: BTreeSet<&'a str>,
-    omissions: Option<BTreeSet<&'a str>>,
-    all: bool,
+    covered: Coverage<'a>,
+    permitted: Coverage<'a>,
+    role_required: Coverage<'a>,
+    cleartext: Coverage<'a>,
+    protected_transport: Coverage<'a>,
+    denies_access: bool,
     ambiguous: bool,
 }
 
@@ -88,13 +146,64 @@ impl Methods<'_> {
     fn new(anchor: Range<usize>) -> Self {
         Self {
             anchor,
-            evidence: Vec::new(),
-            includes: BTreeSet::new(),
-            omissions: None,
-            all: false,
-            ambiguous: false,
+            ..Self::default()
         }
     }
+
+    fn has_protection(&self) -> bool {
+        // A denying constraint takes precedence. Role requirements and
+        // protected transport can be relaxed by overlapping constraints.
+        self.denies_access
+            || self.role_required.extends_beyond(&self.permitted)
+            || self.protected_transport.extends_beyond(&self.cleartext)
+    }
+}
+
+fn constraint_protection(constraint: Node<'_, '_>, namespace: &str) -> Option<Protection> {
+    let mut authorization = None;
+    let mut transport = None;
+    for node in constraint.children() {
+        if node.has_tag_name((namespace, "auth-constraint")) {
+            let mut requires_role = false;
+            for child in node.children() {
+                if child.is_comment() || child.has_tag_name((namespace, "description")) {
+                    continue;
+                }
+                if child.has_tag_name((namespace, "role-name")) {
+                    plain_value(child)?;
+                    requires_role = true;
+                } else if !child.is_text()
+                    || !child.text().is_some_and(|text| text.trim().is_empty())
+                {
+                    return None;
+                }
+            }
+            let value = if requires_role {
+                Authorization::Roles
+            } else {
+                Authorization::Deny
+            };
+            if authorization.replace(value).is_some() {
+                return None;
+            }
+        } else if node.has_tag_name((namespace, "user-data-constraint")) {
+            let mut guarantees = node
+                .children()
+                .filter(|child| child.has_tag_name((namespace, "transport-guarantee")));
+            let value = match plain_value(guarantees.next()?)? {
+                "NONE" => false,
+                "INTEGRAL" | "CONFIDENTIAL" => true,
+                _ => return None,
+            };
+            if guarantees.next().is_some() || transport.replace(value).is_some() {
+                return None;
+            }
+        }
+    }
+    Some(Protection {
+        authorization: authorization.unwrap_or(Authorization::Permit),
+        transport: transport.unwrap_or(false),
+    })
 }
 
 fn inspect(path: &str, source: &str, app: Node<'_, '_>) -> Vec<AgentFinding> {
@@ -118,6 +227,7 @@ fn inspect(path: &str, source: &str, app: Node<'_, '_>) -> Vec<AgentFinding> {
         .children()
         .filter(|node| node.has_tag_name((namespace, "security-constraint")))
     {
+        let protection = constraint_protection(constraint, namespace);
         for collection in constraint
             .children()
             .filter(|node| node.has_tag_name((namespace, "web-resource-collection")))
@@ -150,24 +260,25 @@ fn inspect(path: &str, source: &str, app: Node<'_, '_>) -> Vec<AgentFinding> {
                 let state = patterns
                     .entry(value)
                     .or_insert_with(|| Methods::new(pattern.range()));
-                let Some(names) = names.as_ref().filter(|_| !mixed) else {
+                let (Some(names), Some(protection)) =
+                    (names.as_ref().filter(|_| !mixed), &protection)
+                else {
                     state.ambiguous = true;
                     continue;
                 };
                 state
                     .evidence
                     .extend(method_nodes.iter().map(|node| node.range()));
-                if names.is_empty() {
-                    state.all = true;
-                } else if has_omissions {
-                    // A method is left out of the union only if every omission
-                    // list excludes it and no explicit list includes it.
-                    match &mut state.omissions {
-                        Some(previous) => previous.retain(|method| names.contains(method)),
-                        None => state.omissions = Some(names.clone()),
-                    }
+                state.covered.extend(names, has_omissions);
+                match protection.authorization {
+                    Authorization::Permit => state.permitted.extend(names, has_omissions),
+                    Authorization::Roles => state.role_required.extend(names, has_omissions),
+                    Authorization::Deny => state.denies_access = true,
+                }
+                if protection.transport {
+                    state.protected_transport.extend(names, has_omissions);
                 } else {
-                    state.includes.extend(names);
+                    state.cleartext.extend(names, has_omissions);
                 }
             }
         }
@@ -175,12 +286,12 @@ fn inspect(path: &str, source: &str, app: Node<'_, '_>) -> Vec<AgentFinding> {
 
     let mut findings = Vec::new();
     for (_, state) in patterns {
-        if state.all || state.ambiguous {
+        if state.ambiguous || !state.has_protection() {
             continue;
         }
-        let message = if let Some(omissions) = &state.omissions {
+        let message = if let Some(omissions) = &state.covered.omissions {
             let uncovered = omissions
-                .difference(&state.includes)
+                .difference(&state.covered.includes)
                 .copied()
                 .collect::<Vec<_>>();
             if uncovered.is_empty() {
@@ -266,6 +377,7 @@ mod tests {
   <web-resource-collection><url-pattern>/admin/*</url-pattern><http-method>GET</http-method></web-resource-collection>
   <web-resource-collection><url-pattern>/admin/*</url-pattern><http-method>POST</http-method></web-resource-collection>
   <web-resource-collection><url-pattern>/*</url-pattern></web-resource-collection>
+  <auth-constraint><role-name>reporter</role-name></auth-constraint>
 </security-constraint>
 <security-constraint>
   <web-resource-collection><url-pattern>/full/*</url-pattern><http-method-omission>OPTIONS</http-method-omission></web-resource-collection>
@@ -273,6 +385,7 @@ mod tests {
   <web-resource-collection><url-pattern>/omits/*</url-pattern><http-method-omission>OPTIONS</http-method-omission><http-method-omission>HEAD</http-method-omission></web-resource-collection>
   <web-resource-collection><url-pattern>/omits/*</url-pattern><http-method-omission>OPTIONS</http-method-omission></web-resource-collection>
   <web-resource-collection><url-pattern>/unknown/*</url-pattern><http-method>GET</http-method><http-method-omission>OTHER</http-method-omission></web-resource-collection>
+  <auth-constraint><role-name>reporter</role-name></auth-constraint>
 </security-constraint>
 </web-app>"#;
         let root = Document::parse(source).unwrap();
@@ -282,7 +395,7 @@ mod tests {
                 .iter()
                 .map(|hit| hit.location.range.start_line)
                 .collect::<Vec<_>>(),
-            [3, 10]
+            [3, 11]
         );
         assert_eq!(results[0].related_locations.as_ref().unwrap().len(), 2);
         assert!(results[1].message.contains("OPTIONS uncovered"));
@@ -291,5 +404,42 @@ mod tests {
         let denied = source.replace("</web-app>", "<deny-uncovered-http-methods/></web-app>");
         let root = Document::parse(&denied).unwrap();
         assert!(inspect("WEB-INF/web.xml", &denied, root.root_element()).is_empty());
+    }
+
+    #[test]
+    fn servlet_method_coverage_requires_effective_protection() {
+        let source = r#"<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee">
+<security-constraint>
+  <web-resource-collection><url-pattern>/reports</url-pattern><http-method>GET</http-method></web-resource-collection>
+  <auth-constraint><role-name>reporter</role-name></auth-constraint>
+  <user-data-constraint><transport-guarantee>CONFIDENTIAL</transport-guarantee></user-data-constraint>
+</security-constraint>
+<security-constraint>
+  <web-resource-collection><url-pattern>/reports</url-pattern><http-method>GET</http-method></web-resource-collection>
+  <user-data-constraint><transport-guarantee>NONE</transport-guarantee></user-data-constraint>
+</security-constraint>
+</web-app>"#;
+        let root = Document::parse(source).unwrap();
+        assert!(inspect("WEB-INF/web.xml", source, root.root_element()).is_empty());
+
+        let denied = source.replace(
+            "<auth-constraint><role-name>reporter</role-name></auth-constraint>",
+            "<auth-constraint/>",
+        );
+        let root = Document::parse(&denied).unwrap();
+        assert_eq!(
+            inspect("WEB-INF/web.xml", &denied, root.root_element()).len(),
+            1
+        );
+
+        let overlap_only = source.replacen(
+            "<http-method>GET</http-method>",
+            "<http-method-omission>POST</http-method-omission>",
+            1,
+        );
+        let root = Document::parse(&overlap_only).unwrap();
+        let results = inspect("WEB-INF/web.xml", &overlap_only, root.root_element());
+        assert_eq!(results.len(), 1);
+        assert!(results[0].message.contains("POST uncovered"));
     }
 }

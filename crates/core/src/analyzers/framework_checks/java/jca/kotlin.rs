@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use tree_sitter::Node;
 
@@ -12,6 +12,7 @@ use crate::analyzers::framework_checks::{
 mod apache;
 mod data;
 mod socket;
+mod transformation;
 pub(in crate::analyzers::framework_checks) use apache::RULE as KOTLIN_APACHE_DEPRECATED;
 pub(in crate::analyzers::framework_checks) use data::{
     KOTLIN_COMMONS_DIGEST, KOTLIN_DIGEST_HEX, KOTLIN_NULL_CIPHER, KOTLIN_RSA_KEY_SIZE,
@@ -60,18 +61,21 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     let crypto_wildcard =
         !wildcards.is_empty() && wildcards.iter().all(|package| *package == "javax.crypto");
     // Abstain when an in-file declaration can hide an imported name.
-    let declarations: HashSet<_> = descendants(root)
-        .filter_map(declared_name)
-        .map(|name| text(name, source).trim_matches('`'))
-        .collect();
+    let mut declarations = HashMap::new();
+    for declaration in descendants(root).filter_map(declared_name) {
+        *declarations
+            .entry(text(declaration, source).trim_matches('`'))
+            .or_insert(0usize) += 1;
+    }
     let resolve = |receiver| resolve_owner(receiver, &imports, &declarations, crypto_wildcard);
     let mut findings = Vec::new();
     if crypto_factory {
+        let constants = transformation::Constants::new(source, root, &declarations, &imports);
         findings.extend(
             descendants(root)
                 .filter(|call| call.kind() == "call_expression" && !call.has_error())
                 .filter_map(|call| {
-                    let (rules, snippet) = call_rules(source, call, &resolve)?;
+                    let (rules, snippet) = call_rules(source, call, &resolve, &constants)?;
                     Some((call, rules, snippet))
                 })
                 .flat_map(|(call, rules, snippet)| {
@@ -101,17 +105,18 @@ pub(in crate::analyzers::framework_checks) fn inspect(
 fn resolve_owner<'a>(
     receiver: &'a str,
     imports: &[(&str, &'a str)],
-    declarations: &HashSet<&str>,
+    declarations: &HashMap<&str, usize>,
     crypto_wildcard: bool,
 ) -> Option<&'a str> {
     match receiver.split_once('.') {
         Some((prefix, _)) => {
-            if declarations.contains(prefix) || imports.iter().any(|(name, _)| *name == prefix) {
+            if declarations.contains_key(prefix) || imports.iter().any(|(name, _)| *name == prefix)
+            {
                 return None;
             }
             Some(receiver)
         }
-        None if !declarations.contains(receiver.trim_matches('`')) => {
+        None if !declarations.contains_key(receiver.trim_matches('`')) => {
             let alias = receiver.trim_matches('`');
             let mut candidates = imports.iter().filter(|(name, _)| *name == alias);
             match (candidates.next(), candidates.next()) {
@@ -125,10 +130,11 @@ fn resolve_owner<'a>(
     }
 }
 
-fn call_rules<'a>(
-    source: &'a str,
-    call: Node<'_>,
-    resolve: &impl Fn(&'a str) -> Option<&'a str>,
+fn call_rules<'source, 'tree>(
+    source: &'source str,
+    call: Node<'tree>,
+    resolve: &impl Fn(&'source str) -> Option<&'source str>,
+    constants: &transformation::Constants<'source, 'tree>,
 ) -> Option<([Option<&'static Rule>; 2], &'static str)> {
     let callee = call
         .named_child(0)
@@ -141,20 +147,25 @@ fn call_rules<'a>(
     let mut arguments = children(arguments).filter(|node| node.kind() == "value_argument");
     let argument = arguments.next()?;
     let mut expression = children(argument).filter(|child| !child.is_extra());
-    let literal = expression
-        .next()
-        .filter(|node| node.kind() == "string_literal")?;
+    let value = expression.next()?;
     if expression.next().is_some() || arguments.count() > 1 {
         return None;
     }
-    let value = plain_string(literal, source)?;
     match owner {
         CIPHER => {
-            let [mode, algorithm] = cipher_rules(value);
+            let [mode, algorithm] = if let Some(literal) = plain_string(value, source) {
+                cipher_rules(literal)
+            } else {
+                let [mode, _] = cipher_rules(&constants.value(value)?);
+                [mode, None]
+            };
             let ecb = mode.filter(|rule| rule.id == CIPHER_ECB_RULE.id);
             Some(([ecb, algorithm], "Cipher.getInstance(â€¦)"))
         }
-        KEY_GENERATOR => Some(([key_rule(value), None], "KeyGenerator.getInstance(â€¦)")),
+        KEY_GENERATOR => Some((
+            [key_rule(plain_string(value, source)?), None],
+            "KeyGenerator.getInstance(â€¦)",
+        )),
         _ => None,
     }
 }

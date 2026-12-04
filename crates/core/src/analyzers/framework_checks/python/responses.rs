@@ -32,9 +32,7 @@ pub(super) fn django_manual_json<'tree>(
     {
         return None;
     }
-    let Argument::Value(content_type) = argument_at(call, 1, "content_type", file.source)? else {
-        return None;
-    };
+    let (content_type, header) = django_content_type(file, call)?;
     if !literal_value(file, content_type)?
         .split(';')
         .next()?
@@ -60,7 +58,44 @@ pub(super) fn django_manual_json<'tree>(
     anchor.snippet = "JSON body serialized for Django HttpResponse".into();
     let mut response = location(file.path, call, file.source);
     response.snippet = "Django HttpResponse with application/json".into();
-    Some(DJANGO_MANUAL_JSON_RESPONSE.finding(anchor, vec![response]))
+    let mut related = vec![response];
+    if let Some(header) =
+        header.filter(|value| value.start_position().row != call.start_position().row)
+    {
+        let mut media = location(file.path, header, file.source);
+        media.snippet = "Content-Type declared in Django response headers".into();
+        related.push(media);
+    }
+    Some(DJANGO_MANUAL_JSON_RESPONSE.finding(anchor, related))
+}
+
+fn django_content_type<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<(Node<'tree>, Option<Node<'tree>>)> {
+    let explicit = match argument_at(call, 1, "content_type", file.source)? {
+        Argument::Value(value) if unparenthesized(value).kind() != "none" => Some(value),
+        _ => None,
+    };
+    let header = match argument_at(call, 5, "headers", file.source)? {
+        Argument::Value(value) if unparenthesized(value).kind() != "none" => {
+            let mut content_types = dictionary(file, value, call.end_byte())?
+                .into_iter()
+                .filter(|(key, _)| key.eq_ignore_ascii_case("content-type"));
+            let header = content_types.next().map(|(_, value)| value);
+            if content_types.next().is_some() {
+                return None;
+            }
+            header
+        }
+        _ => None,
+    };
+    // Django rejects a non-None content_type when the headers already define it.
+    match (explicit, header) {
+        (Some(value), None) => Some((value, None)),
+        (None, Some(value)) => Some((value, Some(value))),
+        _ => None,
+    }
 }
 
 pub(super) fn sinks<'tree>(

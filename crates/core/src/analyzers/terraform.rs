@@ -1,9 +1,11 @@
 mod app_service_policy;
+mod aws_auto_scaling_tags;
 mod aws_configuration;
 mod aws_bucket_owner;
 mod aws_credentials;
 mod aws_data_protection;
 mod aws_encryption;
+mod aws_github_oidc;
 mod aws_iam;
 mod aws_lb_listener;
 mod aws_listener_rules;
@@ -33,6 +35,7 @@ mod azure_gateway_waf;
 mod azure_waf;
 mod cloud_sql_flag_policy;
 mod cloud_transport;
+mod exec_provisioners;
 mod gcp_exposure;
 mod gcp_guest_policy;
 mod gcp_hardening;
@@ -81,6 +84,9 @@ pub(super) use aws_encryption::{
     KINESIS_UNENCRYPTED_STREAM, SNS_TOPIC_ENCRYPTION_OMITTED, SQS_QUEUE_ENCRYPTION_DISABLED,
     WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
+pub(super) use aws_auto_scaling_tags::RULE as AWS_AUTO_SCALING_REQUIRED_TAGS;
+pub(super) use exec_provisioners::RULE as EXEC_PROVISIONER_DISALLOWED;
+pub(super) use aws_github_oidc::RULE as AWS_GITHUB_OIDC_UNRESTRICTED_SUBJECT;
 pub(super) use aws_iam::{
     AWS_ECR_WILDCARD_PRINCIPAL, AWS_GLACIER_WILDCARD_PRINCIPAL, AWS_IAM_PASSROLE_WILDCARD_RESOURCE,
     AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION, AWS_KMS_WILDCARD_PRINCIPAL,
@@ -315,6 +321,7 @@ pub fn run_with_config(
                     review.findings.extend(active_policies.inspect_azure_private_endpoints(path, &syntax, &kind, &resource));
                     active_policies.inspect_azure_app_service_logging(path, &syntax, &kind, &resource, &mut review.findings);
                     active_policies.inspect_service_requirements(path, &syntax, &kind, &resource, &mut review.findings);
+                    active_policies.inspect_exec_provisioners(path, &syntax, &kind, &resource, &mut review.findings);
                     if security {
                         review.findings.extend(active_policies.inspect_azure_minimum_tls(path, &syntax, &kind, &resource));
                     }
@@ -648,6 +655,7 @@ pub fn run_with_config(
                     if syntax.key_name(resource.kind).as_deref() == Some("aws_iam_policy_document")
                     {
                         aws_iam::policy_document(path, &syntax, &resource, &mut review.findings);
+                        aws_github_oidc::inspect(path, &syntax, &resource, &mut review.findings);
                     }
                 }
             }

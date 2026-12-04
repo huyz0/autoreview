@@ -1,0 +1,389 @@
+{
+  "authored": {
+    "modules/java/src/main/java/audit/crypto/PreviewFactory.java": {
+      "anchors": [
+        {
+          "contract": "receiver-shadowed-by-local-preview",
+          "line": 7
+        }
+      ],
+      "sha256": "b3c499a184897772b9fb2e501525044341d75e8f84764f2dfbb02f01b5bc27cf"
+    },
+    "modules/java/src/main/java/audit/crypto/StaticFactory.java": {
+      "anchors": [
+        {
+          "contract": "bound-static-import",
+          "line": 9
+        }
+      ],
+      "sha256": "7c804120106f34c0848166da74e750a9d1a9d823b3514906b05aa7b4f4a03316"
+    },
+    "modules/java/src/main/java/audit/crypto/Transformations.java": {
+      "anchors": [
+        {
+          "contract": "implicit-provider-default",
+          "line": 16
+        },
+        {
+          "contract": "named-stock-provider-default",
+          "line": 20
+        },
+        {
+          "contract": "stock-provider-object-default",
+          "line": 24
+        },
+        {
+          "contract": "unknown-provider-default",
+          "line": 28
+        },
+        {
+          "contract": "explicit-provider-overload-ecb",
+          "line": 32
+        },
+        {
+          "contract": "case-insensitive-stock-name",
+          "line": 36
+        },
+        {
+          "contract": "constant-field-default",
+          "line": 40
+        },
+        {
+          "contract": "constant-local-default",
+          "line": 45
+        },
+        {
+          "contract": "constant-field-concat-ecb",
+          "line": 49
+        },
+        {
+          "contract": "inline-constant-concat-ecb",
+          "line": 53
+        },
+        {
+          "contract": "constant-field-concat-gcm",
+          "line": 57
+        },
+        {
+          "contract": "explicit-gcm",
+          "line": 61
+        },
+        {
+          "contract": "rsa-ecb-placeholder",
+          "line": 65
+        },
+        {
+          "contract": "reassigned-transformation-unknown",
+          "line": 71
+        },
+        {
+          "contract": "parameter-shadows-constant-field",
+          "line": 75
+        },
+        {
+          "contract": "incomplete-transformation",
+          "line": 79
+        },
+        {
+          "contract": "different-stock-factory",
+          "line": 83
+        }
+      ],
+      "sha256": "45748b08b84cdcb1984e03fa20c6fc044ea8dd9ae4a62646f36e3cdfe28155ff"
+    },
+    "modules/kotlin/src/main/kotlin/audit/crypto/ShadowedFactory.kt": {
+      "anchors": [
+        {
+          "contract": "kotlin-import-in-unshadowed-scope",
+          "line": 6
+        },
+        {
+          "contract": "kotlin-preview-parameter-shadows-import",
+          "line": 9
+        }
+      ],
+      "sha256": "c7c6866cd5303536d596e3068ac05bedfaf0ffcd1e69aa7a025172645eeee9f0"
+    },
+    "modules/kotlin/src/main/kotlin/audit/crypto/Transformations.kt": {
+      "anchors": [
+        {
+          "contract": "kotlin-alias-explicit-ecb",
+          "line": 11
+        },
+        {
+          "contract": "kotlin-provider-name-overload-ecb",
+          "line": 14
+        },
+        {
+          "contract": "kotlin-provider-object-overload-ecb",
+          "line": 17
+        },
+        {
+          "contract": "kotlin-constant-property-ecb",
+          "line": 20
+        },
+        {
+          "contract": "kotlin-constant-property-gcm",
+          "line": 23
+        },
+        {
+          "contract": "kotlin-default-outside-pinned-ecb-scope",
+          "line": 26
+        },
+        {
+          "contract": "kotlin-runtime-template",
+          "line": 29
+        },
+        {
+          "contract": "kotlin-runtime-getter",
+          "line": 32
+        }
+      ],
+      "sha256": "9462a7e936c69715191b6740f2fd0638a43ff61a4b48368e449e7b9f2b5282db"
+    }
+  },
+  "cli_sha256": "20d66ef59d95c131200976986149938207db5389d39d69b4114673f6fde78552",
+  "detector_commit": "734771a886cc141dc84ccac5d4f0ee25d8a58fad",
+  "expected_bounded_candidate": {
+    "modules/java/src/main/java/audit/crypto/StaticFactory.java": {
+      "java-cipher-ecb-mode": [
+        9
+      ]
+    },
+    "modules/java/src/main/java/audit/crypto/Transformations.java": {
+      "java-cipher-default-aes-mode": [
+        16,
+        20,
+        24,
+        28,
+        40,
+        45
+      ],
+      "java-cipher-ecb-mode": [
+        32,
+        36,
+        49,
+        53
+      ]
+    },
+    "modules/kotlin/src/main/kotlin/audit/crypto/ShadowedFactory.kt": {
+      "java-cipher-ecb-mode": [
+        6
+      ]
+    },
+    "modules/kotlin/src/main/kotlin/audit/crypto/Transformations.kt": {
+      "java-cipher-ecb-mode": [
+        11,
+        14,
+        17,
+        20
+      ]
+    }
+  },
+  "pins": {
+    "java/lang/security/audit/crypto/ecb-cipher": {
+      "bound_prefix_lines": 1,
+      "bound_sha256": "6bdca50912527f3ecdcd8f9a49a51b252f94a482b34f4e4308b2223d935ee55b",
+      "clean_lines": [
+        11
+      ],
+      "definition": "java/lang/security/audit/crypto/ecb-cipher.yaml",
+      "definition_sha256": "1b939e35d1d8cd978b30e0b41b684ebfb9b6956e4d016ee563c2ae0eaa11834f",
+      "fixture": "java/lang/security/audit/crypto/ecb-cipher.java",
+      "native_id": "java-cipher-ecb-mode",
+      "positive_lines": [
+        5
+      ],
+      "raw_sha256": "269d4f3c1b7991238e84187fd952135af8c138e1b79fdf14c8e899f6d62abf93",
+      "replay_path": "pins/java/lang/security/audit/crypto/ecb-cipher.java",
+      "upstream_rule_id": "ecb-cipher"
+    },
+    "java/lang/security/audit/crypto/use-of-aes-ecb": {
+      "bound_prefix_lines": 1,
+      "bound_sha256": "407cd5d655837b56303ff1abf10e31382f786cee83ec49c61aeecdbcf7912cd4",
+      "clean_lines": [
+        14
+      ],
+      "definition": "java/lang/security/audit/crypto/use-of-aes-ecb.yaml",
+      "definition_sha256": "8091f196ba58f485a7ce050f94ef3ec019e1a4cf5943a1044bdeef0b35d5f4cf",
+      "fixture": "java/lang/security/audit/crypto/use-of-aes-ecb.java",
+      "native_id": "java-cipher-ecb-mode",
+      "positive_lines": [
+        4,
+        9
+      ],
+      "raw_sha256": "7f6a1ad97254216337c2d90adaccd23d03ef028c9514a0b59cebbbb071b8a18e",
+      "replay_path": "pins/java/lang/security/audit/crypto/use-of-aes-ecb.java",
+      "upstream_rule_id": "use-of-aes-ecb"
+    },
+    "java/lang/security/audit/crypto/use-of-default-aes": {
+      "bound_prefix_lines": 0,
+      "bound_sha256": "9b0da55e5ff0b8d9685fd988a6581284296116ef2c60014116d658e8ef4e3467",
+      "clean_lines": [
+        21,
+        24,
+        27,
+        41,
+        44,
+        47,
+        52,
+        55,
+        58,
+        61,
+        64,
+        67
+      ],
+      "definition": "java/lang/security/audit/crypto/use-of-default-aes.yaml",
+      "definition_sha256": "a41ff205d28f54769353ec563efaf4bdbdeb7bd1354d8dfb9c089b73c7ebe03f",
+      "fixture": "java/lang/security/audit/crypto/use-of-default-aes.java",
+      "native_id": "java-cipher-default-aes-mode",
+      "positive_lines": [
+        12,
+        15,
+        18,
+        32,
+        35,
+        38
+      ],
+      "raw_sha256": "9b0da55e5ff0b8d9685fd988a6581284296116ef2c60014116d658e8ef4e3467",
+      "replay_path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+      "upstream_rule_id": "use-of-default-aes"
+    },
+    "kotlin/lang/security/ecb-cipher": {
+      "bound_prefix_lines": 1,
+      "bound_sha256": "cc02adee0de5be3dcc27d22f88111a196692ed080682de2db6f52ffd2c3eb702",
+      "clean_lines": [
+        19
+      ],
+      "definition": "kotlin/lang/security/ecb-cipher.yaml",
+      "definition_sha256": "b467354c437d54ceeb43a06bfc39d28757658439456732e4e11de72d2132559d",
+      "fixture": "kotlin/lang/security/ecb-cipher.kt",
+      "native_id": "java-cipher-ecb-mode",
+      "positive_lines": [
+        5,
+        12
+      ],
+      "raw_sha256": "e913cb2ab409c4efd60239373dc00084452a429095311072dcb623488a36cd73",
+      "replay_path": "pins/kotlin/lang/security/ecb-cipher.kt",
+      "upstream_rule_id": "ecb-cipher"
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "320450f8a35f2daee67498dcf9d44d0017f809dd",
+      "exact_hits": {
+        "modules/java/src/main/java/audit/crypto/Transformations.java": {
+          "java-cipher-default-aes-mode": [
+            16,
+            20,
+            24,
+            28
+          ],
+          "java-cipher-ecb-mode": [
+            32,
+            36
+          ]
+        },
+        "modules/kotlin/src/main/kotlin/audit/crypto/Transformations.kt": {
+          "java-cipher-ecb-mode": [
+            11,
+            14,
+            17
+          ]
+        }
+      },
+      "head": "fb72c07a734a47d9b1dadd36258ea47aa5600dfb",
+      "other_findings": [
+        {
+          "line": 9,
+          "path": "modules/java/src/main/java/audit/crypto/Transformations.java",
+          "rule": "utility-class-public-constructor"
+        }
+      ]
+    },
+    "bound": {
+      "analysis_coverage": [],
+      "base": "458265aec50cfc63561aa28c7c58974fdd8dc2f2",
+      "exact_hits": {
+        "pins/java/lang/security/audit/crypto/ecb-cipher.java": {
+          "java-cipher-ecb-mode": [
+            6
+          ]
+        },
+        "pins/java/lang/security/audit/crypto/use-of-aes-ecb.java": {
+          "java-cipher-ecb-mode": [
+            5,
+            10
+          ]
+        },
+        "pins/java/lang/security/audit/crypto/use-of-default-aes.java": {
+          "java-cipher-default-aes-mode": [
+            18,
+            38
+          ]
+        },
+        "pins/kotlin/lang/security/ecb-cipher.kt": {
+          "java-cipher-ecb-mode": [
+            6,
+            13
+          ]
+        }
+      },
+      "head": "d6c2e0083b0de43e3313e08a2766b3c47ad1e07a",
+      "other_findings": [
+        {
+          "line": 3,
+          "path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+          "rule": "wildcard-import"
+        },
+        {
+          "line": 6,
+          "path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+          "rule": "wildcard-import"
+        },
+        {
+          "line": 52,
+          "path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+          "rule": "duplicate-string-literal"
+        }
+      ]
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "a21419ea9290961f38a4d30fea349f3d792dbccd",
+      "exact_hits": {
+        "pins/java/lang/security/audit/crypto/use-of-default-aes.java": {
+          "java-cipher-default-aes-mode": [
+            18,
+            38
+          ]
+        }
+      },
+      "head": "a109e5cc34f4143e8da6b22edfe16b12d9659b88",
+      "other_findings": [
+        {
+          "line": 3,
+          "path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+          "rule": "wildcard-import"
+        },
+        {
+          "line": 6,
+          "path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+          "rule": "wildcard-import"
+        },
+        {
+          "line": 52,
+          "path": "pins/java/lang/security/audit/crypto/use-of-default-aes.java",
+          "rule": "duplicate-string-literal"
+        }
+      ]
+    }
+  },
+  "scan_rule_ids": [
+    "java-cipher-default-aes-mode",
+    "java-cipher-ecb-mode",
+    "java-cipher-rsa-no-padding"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

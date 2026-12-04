@@ -18,3 +18,7 @@ pub(super) fn is_docker_unix_socket(path: &str) -> bool {
         _ => false,
     }
 }
+
+pub(super) fn is_docker_unix_socket_parent(path: &str) -> bool {
+    is_docker_unix_socket(&format!("{}/docker.sock", path.trim_end_matches('/')))
+}

@@ -12,6 +12,19 @@ anthropic-messages-missing-max-tokens: >-
   suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
+terraform-exec-provisioner-disallowed: >-
+  Move the local or remote exec provisioner to a provisioning mechanism
+  authorized by the repository policy for this managed resource.
+terraform-aws-autoscaling-required-tags: >-
+  Declare the tag keys required by repository policy on the selected Auto
+  Scaling group. Set instance propagation separately when the instances
+  need those tags.
+rust-predictable-shared-temp-file: >-
+  Create a unique file with tempfile, or use OpenOptions::create_new to
+  create it atomically and handle an existing path.
+terraform-aws-github-oidc-unrestricted-subject: >-
+  Restrict the GitHub Actions OIDC subject to the repositories and deployment
+  contexts that should be able to assume the AWS role.
 c-unchecked-random-device-read: >-
   Check how many bytes read returned before using the buffer. Handle errors
   and incomplete reads, and close the descriptor on every owning exit path.

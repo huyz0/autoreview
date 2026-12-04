@@ -1,0 +1,197 @@
+{
+  "archive_commit": "734771a886cc141dc84ccac5d4f0ee25d8a58fad",
+  "archive_sha256": "20d66ef59d95c131200976986149938207db5389d39d69b4114673f6fde78552",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "use-sys-exit": {
+      "definition": "python/lang/correctness/exit.yaml",
+      "source": "python/lang/correctness/exit.py",
+      "fixture": "pins/use-sys-exit/exit.py",
+      "markers": {
+        "ruleid": [
+          9,
+          14
+        ],
+        "ok": [
+          5,
+          18,
+          22
+        ]
+      },
+      "definition_sha256": "16d9f9fe52672c41b3f79a323a3ed33cce40f323eecca09c693d66fa9daadf73"
+    },
+    "pdb-remove": {
+      "definition": "python/lang/correctness/pdb.yaml",
+      "source": "python/lang/correctness/pdb.py",
+      "fixture": "pins/pdb-remove/pdb.py",
+      "markers": {
+        "ruleid": [
+          6,
+          14,
+          16
+        ],
+        "ok": [
+          8,
+          10,
+          12
+        ]
+      },
+      "definition_sha256": "642adcbffeea8babf3436d0e0a3fa4676242a3b118927be241fa263043315772"
+    },
+    "python-debugger-found": {
+      "definition": "python/lang/best-practice/pdb.yaml",
+      "source": "python/lang/best-practice/pdb.py",
+      "fixture": "pins/python-debugger-found/pdb.py",
+      "markers": {
+        "ruleid": [
+          2,
+          5
+        ],
+        "ok": [
+          10
+        ]
+      },
+      "definition_sha256": "e515cf541b365bad7f50145de5f57e9bfe64845a2b67d938e050926d7805814e"
+    }
+  },
+  "source_sha256": {
+    "controls/conditional_module_import.py": "0093fc07eb6772e1a2b31e694298469b9f8b926d007357b6bda9b24954732eaa",
+    "controls/debugging.py": "66614643f1149bed49fcd94b3a780e9aa9297af2985d39cb21a07d9d71ee5ff9",
+    "controls/exits.py": "850687a71b7a31ae4ada6d966e6c2537c2e60dfef7ed7014042de64277d82b86",
+    "controls/guarded_probe.py": "b8e689d453c5cb2cbcf07d75a7e6164fe2db94290cc6584e127e718b52417883",
+    "controls/import_only.py": "c7a147b9572a03daf3e4b4d90c6a8a1942b246a7cd74a16b08c159c717b9c8e2",
+    "controls/unreachable_module_import.py": "f4a1023f4cd8bb6202d6b6fa80d0eb65a358d88d676828b1b3e7006ddb4743ba",
+    "pins/pdb-remove/pdb.py": "7461e7c6a748c22ec5d57252274d8f45df1d3f4213e396c89e964570ccd99ed8",
+    "pins/python-debugger-found/pdb.py": "eb4d26cddfa69b4b8167f03efdbedaa8f928d4fb4d3d6313006d682061b2d2ca",
+    "pins/use-sys-exit/exit.py": "a2c902ccbcba20436e20da2ca50d70995364127c4635c899b6c35f861007a94c",
+    "renamed/pdb-remove.py": "7461e7c6a748c22ec5d57252274d8f45df1d3f4213e396c89e964570ccd99ed8",
+    "renamed/python-debugger-found.py": "eb4d26cddfa69b4b8167f03efdbedaa8f928d4fb4d3d6313006d682061b2d2ca",
+    "shadow/pdb.py": "eaf4e99e8e34a561e1f4149c762862ebf51cd42c3f8c0774592be008557aa2a3",
+    "shadow/worker.py": "58fe43a97f74c662734c1e8c6abbbb47eb706536b6d7d94d84e27da189681616"
+  },
+  "exact_findings": [
+    [
+      "python-debugger-entrypoint",
+      "controls/debugging.py",
+      6,
+      [
+        [
+          "controls/debugging.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/debugging.py",
+      9,
+      [
+        [
+          "controls/debugging.py",
+          3
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/debugging.py",
+      12,
+      [
+        [
+          "controls/debugging.py",
+          2
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/debugging.py",
+      24,
+      [
+        [
+          "controls/debugging.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/debugging.py",
+      27,
+      [
+        [
+          "controls/debugging.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/debugging.py",
+      45,
+      [
+        [
+          "controls/debugging.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/guarded_probe.py",
+      5,
+      [
+        [
+          "controls/guarded_probe.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "controls/guarded_probe.py",
+      9,
+      [
+        [
+          "controls/guarded_probe.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-debugger-entrypoint",
+      "renamed/python-debugger-found.py",
+      5,
+      [
+        [
+          "renamed/python-debugger-found.py",
+          2
+        ]
+      ]
+    ],
+    [
+      "python-interactive-exit-in-program",
+      "controls/exits.py",
+      6,
+      []
+    ],
+    [
+      "python-interactive-exit-in-program",
+      "controls/exits.py",
+      9,
+      [
+        [
+          "controls/exits.py",
+          1
+        ]
+      ]
+    ],
+    [
+      "python-interactive-exit-in-program",
+      "controls/guarded_probe.py",
+      8,
+      []
+    ]
+  ],
+  "analysis_coverage": []
+}

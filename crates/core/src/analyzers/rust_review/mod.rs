@@ -9,6 +9,7 @@ mod select_io;
 mod sql;
 pub(super) mod syntax;
 mod tasks;
+mod temp_file;
 mod test_state;
 mod tls;
 mod weak_prehash;
@@ -53,6 +54,7 @@ impl RustReviewRule {
             "rust-rsa-signing-weak-digest" | "rust-weak-digest-for-prehash-signature" => {
                 &["cryptography.weak-algorithm"]
             }
+            "rust-predictable-shared-temp-file" => &["filesystem.temporary-files"],
             _ => &[],
         }
     }
@@ -81,6 +83,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
         .chain([
             &select_io::RULE,
             &reqwest_headers::RULE,
+            &temp_file::RULE,
             &weak_rsa::RULE,
             &weak_prehash::RULE,
         ])
@@ -209,6 +212,7 @@ fn analyze_with_manifest(
             test_state::check(&mut review, node);
             tls::check(&mut review, node);
             reqwest_headers::check(&mut review, node);
+            temp_file::check(&mut review, node);
         }
         if let Some(manifest) = manifest {
             weak_rsa::check(&mut review, node, manifest);

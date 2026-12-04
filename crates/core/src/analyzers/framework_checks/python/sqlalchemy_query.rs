@@ -5,7 +5,7 @@ pub(super) use predicate::PYTHON_OPERATOR_IN_FILTER;
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, Argument};
+use super::arguments::{argument_at, call_arguments, Argument};
 use super::{calls, children, location, text, unparenthesized, PythonBindings, Rule};
 
 pub(super) const COUNT_MATERIALIZES_QUERY: Rule = Rule {
@@ -72,7 +72,7 @@ fn dynamic_text_filter<'tree>(
     call: Node<'tree>,
 ) -> Option<Node<'tree>> {
     let (receiver, method) = member(file, call)?;
-    if method != "filter" || !is_query(file, receiver) {
+    if method != "filter" || !is_query(file, receiver, QueryOwner::DirectSession) {
         return None;
     }
     children(call.child_by_field_name("arguments")?)
@@ -100,11 +100,21 @@ fn materialized_count<'tree>(
     let callee = call.child_by_field_name("function")?;
     (method == "all"
         && matches!(file.resolve(callee)?.as_str(), "len" | "builtins.len")
-        && is_query(file, receiver))
+        && is_query(file, receiver, QueryOwner::SessionOrFactory))
     .then_some(all)
 }
 
-fn is_query<'tree>(file: &PythonBindings<'_, 'tree>, mut receiver: Node<'tree>) -> bool {
+#[derive(Clone, Copy)]
+enum QueryOwner {
+    DirectSession,
+    SessionOrFactory,
+}
+
+fn is_query<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    mut receiver: Node<'tree>,
+    owner: QueryOwner,
+) -> bool {
     for _ in 0..8 {
         let Some(call) = stable_call(file, receiver) else {
             return false;
@@ -116,7 +126,7 @@ fn is_query<'tree>(file: &PythonBindings<'_, 'tree>, mut receiver: Node<'tree>) 
         ) {
             return matches!(
                 argument_at(call, 1, "session", file.source),
-                Some(Argument::Value(session)) if session_origin(file, session).is_some()
+                Some(Argument::Value(session)) if session_origin(file, session, owner).is_some()
             );
         }
         let Some((object, method)) = member(file, call) else {
@@ -124,7 +134,7 @@ fn is_query<'tree>(file: &PythonBindings<'_, 'tree>, mut receiver: Node<'tree>) 
         };
         match method {
             "query" => {
-                return session_origin(file, object)
+                return session_origin(file, object, owner)
                     .is_some_and(|session| uses_default_query(file, session));
             }
             "filter" | "filter_by" | "order_by" | "limit" | "offset" | "distinct" => {
@@ -139,6 +149,7 @@ fn is_query<'tree>(file: &PythonBindings<'_, 'tree>, mut receiver: Node<'tree>) 
 fn session_origin<'tree>(
     file: &PythonBindings<'_, 'tree>,
     value: Node<'tree>,
+    owner: QueryOwner,
 ) -> Option<Node<'tree>> {
     let value = unparenthesized(value);
     let constructor = match value.kind() {
@@ -150,12 +161,70 @@ fn session_origin<'tree>(
         _ => value,
     };
     let call = stable_call(file, constructor)?;
-    imported_call(
+    if imported_call(
         file,
         call,
         &["sqlalchemy.orm.Session", "sqlalchemy.orm.session.Session"],
-    )
-    .then_some(call)
+    ) {
+        return Some(call);
+    }
+    match owner {
+        QueryOwner::DirectSession => None,
+        QueryOwner::SessionOrFactory => session_factory(file, call),
+    }
+}
+
+fn session_factory<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    // An invocation can override sessionmaker's stored options. Keep this proof to factory defaults.
+    if call.has_error() || !no_arguments(call) {
+        return None;
+    }
+    let mut factory = unparenthesized(call.child_by_field_name("function")?);
+    let block = enclosing_block(call);
+    for _ in 0..8 {
+        if imported_call(
+            file,
+            factory,
+            &[
+                "sqlalchemy.orm.sessionmaker",
+                "sqlalchemy.orm.session.sessionmaker",
+            ],
+        ) {
+            let (positionals, options) = call_arguments(file.source, factory)?;
+            return (positionals.len() <= 1
+                && (positionals.is_empty() || !options.contains_key("bind"))
+                && options.keys().all(|name| {
+                    matches!(
+                        *name,
+                        "bind" | "autoflush" | "expire_on_commit" | "info" | "query_cls"
+                    )
+                }))
+            .then_some(factory);
+        }
+        if factory.kind() != "identifier" {
+            return None;
+        }
+        // A prior use may configure the factory or pass it to opaque code. Requiring a
+        // same-suite declaration also rules out changes carried over from earlier loop iterations.
+        let (value, declaration) = file
+            .bindings
+            .private_local_binding(factory, call.end_byte())?;
+        let block = block?;
+        if enclosing_block(declaration) != Some(block)
+            || super::files::may_access_locals_indirectly(block, &file.bindings)
+        {
+            return None;
+        }
+        factory = unparenthesized(value);
+    }
+    None
+}
+
+fn enclosing_block(node: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(node.parent(), Node::parent).find(|parent| parent.kind() == "block")
 }
 
 fn uses_default_query(file: &PythonBindings<'_, '_>, session: Node<'_>) -> bool {
@@ -184,12 +253,19 @@ fn discarded_delete<'tree>(
     if method != "where" || builder.kind() != "call" {
         return None;
     }
-    let mut expression = call;
-    while let Some(parent) = expression
+    let mut expression = outer_parentheses(call);
+    if let Some(attribute) = expression
         .parent()
-        .filter(|node| node.kind() == "parenthesized_expression")
+        .filter(|node| node.kind() == "attribute")
     {
-        expression = parent;
+        let continuation = attribute.parent()?;
+        if continuation.kind() != "call"
+            || continuation.child_by_field_name("function")? != attribute
+            || member(file, continuation) != Some((call, "returning"))
+        {
+            return None;
+        }
+        expression = outer_parentheses(continuation);
     }
     if expression.parent()?.kind() != "expression_statement" {
         return None;
@@ -211,6 +287,16 @@ fn discarded_delete<'tree>(
         return None;
     }
     table_origin(file, table).map(|_| builder)
+}
+
+fn outer_parentheses(node: Node<'_>) -> Node<'_> {
+    std::iter::successors(Some(node), |expression| {
+        expression
+            .parent()
+            .filter(|parent| parent.kind() == "parenthesized_expression")
+    })
+    .last()
+    .unwrap_or(node)
 }
 
 fn table_origin<'tree>(

@@ -1,0 +1,1580 @@
+{
+  "source_checkpoint": "e9f442180a58e6a2d016c138aa1f057f3240bb2f",
+  "cli_sha256": "cf3124b819b18c6a6981ddb037c2bb7f3ba26d45e8191049fd509d80a0bed9f0",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "candidate_commit": "28f058c038f8f913a3ce17ac5127e685d0ade87d",
+  "candidate_mode": true,
+  "candidate_anchors": [
+    [
+      [
+        "kubernetes-host-docker-socket",
+        "controls/kube/socket-subpath.yaml",
+        18
+      ],
+      [
+        [
+          "controls/kube/socket-subpath.yaml",
+          16
+        ],
+        [
+          "controls/kube/socket-subpath.yaml",
+          19
+        ],
+        [
+          "controls/kube/socket-subpath.yaml",
+          40
+        ]
+      ]
+    ],
+    [
+      [
+        "kubernetes-host-docker-socket",
+        "controls/kube/workloads.yaml",
+        101
+      ],
+      [
+        [
+          "controls/kube/workloads.yaml",
+          99
+        ],
+        [
+          "controls/kube/workloads.yaml",
+          102
+        ],
+        [
+          "controls/kube/workloads.yaml",
+          106
+        ]
+      ]
+    ]
+  ],
+  "pins": {
+    "exposing-docker-socket-hostpath": {
+      "upstream_path": "yaml/kubernetes/security/exposing-docker-socket-hostpath.yaml",
+      "raw_fixture_path": "yaml/kubernetes/security/exposing-docker-socket-hostpath.test.yaml",
+      "replay_path": "pinned/kube/original.yaml",
+      "definition_sha256": "59619b7dc2b5a8ef6320af5763324ec128699ed3c11e4b0cdfd5d26f9aca5c38",
+      "raw_fixture_sha256": "3b63a98a1c3114b131b02fef802d2873b8159d09ffcebf8b1af355419e374e44",
+      "markers": {
+        "ruleid": [
+          15
+        ],
+        "ok": []
+      },
+      "type_only_derivative": {
+        "path": "pinned/kube/typed-socket.yaml",
+        "sha256": "f6d2699c231e621817cfb4919221db36c6e272f81d96399a8ba33856028a1a4a",
+        "changed_line": 16
+      }
+    },
+    "exposing-docker-socket-volume": {
+      "upstream_path": "yaml/docker-compose/security/exposing-docker-socket-volume.yaml",
+      "raw_fixture_path": "yaml/docker-compose/security/exposing-docker-socket-volume.test.yaml",
+      "replay_path": "pinned/compose/compose.yaml",
+      "definition_sha256": "6d7b0b28c128b478f339dd0ab0f6d2a15c8862ca1ae3d0923c77b280b0324f26",
+      "raw_fixture_sha256": "ea88b779ddfcc83a5fa764e3096c01e58866b9a6032e24bf5eb1d080f18fa3cf",
+      "markers": {
+        "ruleid": [
+          12,
+          18,
+          24,
+          31,
+          37,
+          43,
+          50,
+          56,
+          62,
+          69,
+          75,
+          81,
+          88,
+          93,
+          99,
+          105,
+          112,
+          117,
+          123,
+          129,
+          136,
+          141,
+          147,
+          153,
+          158,
+          164,
+          183,
+          189,
+          195,
+          202,
+          208,
+          214,
+          221,
+          227,
+          233,
+          240,
+          245,
+          250,
+          255,
+          260,
+          265
+        ],
+        "ok": [
+          6,
+          170,
+          175
+        ]
+      }
+    },
+    "dockerfile-dockerd-socket-mount": {
+      "upstream_path": "dockerfile/security/dockerd-socket-mount.yaml",
+      "raw_fixture_path": "dockerfile/security/dockerd-socket-mount.dockerfile",
+      "replay_path": "pinned/image/Dockerfile",
+      "definition_sha256": "b09780dba60b64d3d5740efe051de712bee20f6dabbfb774b27f3aa1ae8b42e8",
+      "raw_fixture_sha256": "ce8eb8e68995d558b32f09c1235bc3395afb2b384efa154d905155f2cb264260",
+      "markers": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          9
+        ]
+      }
+    }
+  },
+  "controls": {
+    "controls/compose/compose.yaml": {
+      "sha256": "54fe95b302badb93e0b497ebf549d8479d8279d2cd7bc7e8004a5620043b5799",
+      "expected_here": [
+        [
+          "docker-compose-host-docker-socket",
+          6
+        ],
+        [
+          "docker-compose-host-docker-socket",
+          12
+        ]
+      ]
+    },
+    "controls/image/Dockerfile": {
+      "sha256": "7a149ec726a70be9e497b7bfba7ca1cd14e3646a9d2428bcc41a1ac7fcea2f48",
+      "expected_here": []
+    },
+    "controls/kube/socket-subpath.yaml": {
+      "sha256": "77c6808bd877cc06a2759aafb215d0eeab1d8eedd8d1dcb685765d19eb596539",
+      "expected_here": []
+    },
+    "controls/kube/workloads.yaml": {
+      "sha256": "26550eb7661360db6fd45fcf59ea84bfc963830058af4401b484d4b627b33a7a",
+      "expected_here": [
+        [
+          "kubernetes-host-docker-socket",
+          20
+        ],
+        [
+          "kubernetes-host-docker-socket",
+          45
+        ]
+      ]
+    },
+    "controls/policy-on/workload.yaml": {
+      "sha256": "9d55ff4001bca1264272594e6207e79b75d067238da52aa6df4fc38170c9e7d6",
+      "expected_here": [
+        [
+          "kubernetes-read-only-root-filesystem-policy",
+          11
+        ]
+      ]
+    },
+    "controls/policy-off/workload.yaml": {
+      "sha256": "9d55ff4001bca1264272594e6207e79b75d067238da52aa6df4fc38170c9e7d6",
+      "identical_to": "controls/policy-on/workload.yaml"
+    }
+  },
+  "cases": [
+    {
+      "policy_enabled": false,
+      "fixture_head": "aa098edc4f7eac6fb78173ee66b82e6a9cfe550a",
+      "selectors": null,
+      "coverage_issues": [],
+      "findings": [
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "controls/compose/compose.yaml",
+          "line": 6,
+          "related": [
+            [
+              "controls/compose/compose.yaml",
+              2
+            ],
+            [
+              "controls/compose/compose.yaml",
+              1
+            ],
+            [
+              "controls/compose/compose.yaml",
+              4
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "controls/compose/compose.yaml",
+          "line": 12,
+          "related": [
+            [
+              "controls/compose/compose.yaml",
+              7
+            ],
+            [
+              "controls/compose/compose.yaml",
+              1
+            ],
+            [
+              "controls/compose/compose.yaml",
+              9
+            ],
+            [
+              "controls/compose/compose.yaml",
+              10
+            ],
+            [
+              "controls/compose/compose.yaml",
+              13
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/socket-subpath.yaml",
+          "line": 18,
+          "related": [
+            [
+              "controls/kube/socket-subpath.yaml",
+              2
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              1
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              5
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              6
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              7
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              9
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              10
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              15
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              16
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              37
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              38
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              39
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              40
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              41
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              19
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/workloads.yaml",
+          "line": 20,
+          "related": [
+            [
+              "controls/kube/workloads.yaml",
+              2
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              1
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              5
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              9
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              13
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              14
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              15
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              17
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              18
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              22
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              23
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              24
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              25
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              26
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/workloads.yaml",
+          "line": 45,
+          "related": [
+            [
+              "controls/kube/workloads.yaml",
+              29
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              28
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              32
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              34
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              35
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              36
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              37
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              39
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              40
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              42
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              43
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              49
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              50
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              51
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              52
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/workloads.yaml",
+          "line": 101,
+          "related": [
+            [
+              "controls/kube/workloads.yaml",
+              91
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              90
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              94
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              95
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              96
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              98
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              99
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              103
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              104
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              105
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              106
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              107
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              102
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 14,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              9
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              12
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 19,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              15
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              18
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 26,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              21
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              24
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 33,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              28
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              31
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 38,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              34
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              37
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 45,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              40
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              43
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 52,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              47
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              50
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 57,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              53
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              56
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 64,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              59
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              62
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 71,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              66
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              69
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 76,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              72
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              75
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 83,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              78
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              81
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 246,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              242
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              245
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 256,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              252
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              255
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 261,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              257
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              260
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 266,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              262
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              265
+            ]
+          ]
+        },
+        {
+          "rule": "dockerfile-base-image-latest-tag",
+          "path": "pinned/image/Dockerfile",
+          "line": 1,
+          "related": []
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "pinned/kube/typed-socket.yaml",
+          "line": 10,
+          "related": [
+            [
+              "pinned/kube/typed-socket.yaml",
+              2
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              1
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              5
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              6
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              7
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              9
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              11
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              12
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              13
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              15
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              17
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              16
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "policy_enabled": true,
+      "fixture_head": "b3e5fe70b4ef446be9b9ef534e2a252d4c2f1ff8",
+      "selectors": [
+        "kubernetes-host-docker-socket",
+        "docker-compose-host-docker-socket",
+        "kubernetes-read-only-root-filesystem-policy",
+        "dockerfile-base-image-latest-tag"
+      ],
+      "coverage_issues": [],
+      "findings": [
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "controls/compose/compose.yaml",
+          "line": 6,
+          "related": [
+            [
+              "controls/compose/compose.yaml",
+              2
+            ],
+            [
+              "controls/compose/compose.yaml",
+              1
+            ],
+            [
+              "controls/compose/compose.yaml",
+              4
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "controls/compose/compose.yaml",
+          "line": 12,
+          "related": [
+            [
+              "controls/compose/compose.yaml",
+              7
+            ],
+            [
+              "controls/compose/compose.yaml",
+              1
+            ],
+            [
+              "controls/compose/compose.yaml",
+              9
+            ],
+            [
+              "controls/compose/compose.yaml",
+              10
+            ],
+            [
+              "controls/compose/compose.yaml",
+              13
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/socket-subpath.yaml",
+          "line": 18,
+          "related": [
+            [
+              "controls/kube/socket-subpath.yaml",
+              2
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              1
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              5
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              6
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              7
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              9
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              10
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              15
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              16
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              37
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              38
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              39
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              40
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              41
+            ],
+            [
+              "controls/kube/socket-subpath.yaml",
+              19
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/workloads.yaml",
+          "line": 20,
+          "related": [
+            [
+              "controls/kube/workloads.yaml",
+              2
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              1
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              5
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              9
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              13
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              14
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              15
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              17
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              18
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              22
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              23
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              24
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              25
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              26
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/workloads.yaml",
+          "line": 45,
+          "related": [
+            [
+              "controls/kube/workloads.yaml",
+              29
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              28
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              32
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              34
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              35
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              36
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              37
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              39
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              40
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              42
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              43
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              49
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              50
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              51
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              52
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "controls/kube/workloads.yaml",
+          "line": 101,
+          "related": [
+            [
+              "controls/kube/workloads.yaml",
+              91
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              90
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              94
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              95
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              96
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              98
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              99
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              103
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              104
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              105
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              106
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              107
+            ],
+            [
+              "controls/kube/workloads.yaml",
+              102
+            ]
+          ]
+        },
+        {
+          "rule": "kubernetes-read-only-root-filesystem-policy",
+          "path": "controls/policy-on/workload.yaml",
+          "line": 11,
+          "related": [
+            [
+              "controls/policy-on/workload.yaml",
+              2
+            ],
+            [
+              "controls/policy-on/workload.yaml",
+              1
+            ],
+            [
+              "controls/policy-on/workload.yaml",
+              5
+            ],
+            [
+              "controls/policy-on/workload.yaml",
+              6
+            ],
+            [
+              "controls/policy-on/workload.yaml",
+              7
+            ],
+            [
+              "controls/policy-on/workload.yaml",
+              9
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 14,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              9
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              12
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 19,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              15
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              18
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 26,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              21
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              24
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 33,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              28
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              31
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 38,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              34
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              37
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 45,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              40
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              43
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 52,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              47
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              50
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 57,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              53
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              56
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 64,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              59
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              62
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 71,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              66
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              69
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 76,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              72
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              75
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 83,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              78
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              81
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 246,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              242
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              245
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 256,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              252
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              255
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 261,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              257
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              260
+            ]
+          ]
+        },
+        {
+          "rule": "docker-compose-host-docker-socket",
+          "path": "pinned/compose/compose.yaml",
+          "line": 266,
+          "related": [
+            [
+              "pinned/compose/compose.yaml",
+              262
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              2
+            ],
+            [
+              "pinned/compose/compose.yaml",
+              265
+            ]
+          ]
+        },
+        {
+          "rule": "dockerfile-base-image-latest-tag",
+          "path": "pinned/image/Dockerfile",
+          "line": 1,
+          "related": []
+        },
+        {
+          "rule": "kubernetes-host-docker-socket",
+          "path": "pinned/kube/typed-socket.yaml",
+          "line": 10,
+          "related": [
+            [
+              "pinned/kube/typed-socket.yaml",
+              2
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              1
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              5
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              6
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              7
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              9
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              11
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              12
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              13
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              15
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              17
+            ],
+            [
+              "pinned/kube/typed-socket.yaml",
+              16
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fixture-direct-subpath
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: audit
+          image: registry.example.invalid/fixture:1.0
+          env:
+            - name: FIXTURE_SOCKET
+              value: docker.sock
+          volumeMounts:
+            - name: run-directory # candidate-related: run
+              # candidate: run
+              mountPath: /mnt/fixture-socket
+              subPath: docker.sock # candidate-related: run
+            - name: run-directory
+              mountPath: /mnt/fixture-ordinary-socket
+              subPath: containerd.sock
+            - name: run-directory
+              mountPath: /mnt/fixture-expression
+              subPathExpr: "$(FIXTURE_SOCKET)"
+            - name: run-directory
+              mountPath: /mnt/fixture-root
+            - name: wrong-host-type
+              mountPath: /mnt/fixture-wrong-type
+              subPath: docker.sock
+            - name: different-directory
+              mountPath: /mnt/fixture-different-directory
+              subPath: docker.sock
+            - name: file-socket
+              mountPath: /mnt/fixture-nondirectory
+              subPath: docker.sock
+      volumes:
+        - name: run-directory
+          hostPath:
+            path: /run # candidate-related: run
+            type: Directory
+        - name: wrong-host-type
+          hostPath:
+            path: /run
+            type: File
+        - name: different-directory
+          hostPath:
+            path: /tmp
+            type: Directory
+        - name: file-socket
+          hostPath:
+            path: /run/docker.sock
+            type: Socket
