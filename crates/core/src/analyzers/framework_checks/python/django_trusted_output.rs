@@ -100,7 +100,9 @@ fn trusted_object<'tree>(
         return None;
     }
     let factory = unparenthesized(call.child_by_field_name("function")?);
-    if file.bindings.has_alias_member_write(factory) {
+    if file.bindings.has_alias_member_write(factory)
+        || file.bindings.writes_through_object_alias(factory, |_| true)
+    {
         return None;
     }
     if let Some(class) = local_class(file, factory) {
