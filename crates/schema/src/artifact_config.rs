@@ -90,6 +90,8 @@ pub struct ArtifactChecksConfig {
     pub jsx_no_prop_spread_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub html_indexable_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub html_subresource_integrity: Vec<HtmlIntegrityScope>,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,6 +153,14 @@ pub struct ArtifactChecksConfig {
     pub express_route_policies: Vec<ExpressRoutePolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub express_session_cookies: Vec<ExpressSessionCookieScope>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HtmlIntegrityScope {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exempt_hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

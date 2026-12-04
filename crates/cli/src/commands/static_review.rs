@@ -456,12 +456,12 @@ fn artifact_findings(
             .filter(|path| templates::is_html_document(path) && !deleted_in_snapshot(root, path))
             .cloned()
             .collect::<Vec<_>>();
-        match templates::run_html_with_indexable_paths(
+        match templates::run_html_with_config(
             root,
             &documents,
             input.wants("correctness"),
             input.wants("security"),
-            &checks.html_indexable_paths,
+            checks,
         ) {
             Ok(review) => {
                 findings.extend(review.findings);

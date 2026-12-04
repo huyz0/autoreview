@@ -1,4 +1,4 @@
-"""Replay path-scoped browser dialog, JSX prop spread, and indexing policies."""
+"""Replay path-scoped browser source and document policies."""
 
 import argparse
 import hashlib
@@ -12,9 +12,11 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 DIALOG = "browser-native-dialog-disallowed"
 JSX = "jsx-prop-spread-disallowed"
 ROBOTS = "html-noindex-on-indexable-page"
+INTEGRITY = "html-remote-subresource-integrity-required"
 DEBUGGER = "javascript-debugger-statement"
 SETTINGS = {DIALOG: "browserNoNativeDialogPaths", JSX: "jsxNoPropSpreadPaths",
             ROBOTS: "htmlIndexablePaths"}
+POLICIES = (*SETTINGS, INTEGRITY)
 FIXTURES = {
     "javascript/lang/best-practice/leftover_debugging.js": {
         "javascript-alert": DIALOG,
@@ -25,6 +27,7 @@ FIXTURES = {
     "typescript/react/best-practice/react-props-spreading.jsx": {"react-props-spreading": JSX},
     "typescript/react/best-practice/react-props-spreading.tsx": {"react-props-spreading": JSX},
     "html/best-practice/robots-denied.html": {"robots-denied": ROBOTS},
+    "html/security/audit/missing-integrity.html": {"missing-integrity": INTEGRITY},
 }
 CONTROLS = {
     "dialog.ts": (
@@ -69,6 +72,27 @@ CONTROLS = {
         '</head><body><meta name=robots content=noindex></body></html>\n',
         ROBOTS, (3, 4),
     ),
+    "integrity.html": (
+        '<!doctype html>\n<html><head>\n'
+        '<script src="//scripts.example.invalid/app.js" type="module"></script>\n'
+        '<link href="https://styles.example.invalid/site.css" rel="alternate StyleSheet" integrity="">\n'
+        '<script src="https://scripts.example.invalid/app.js" integrity="sha256-control"></script>\n'
+        '<script src="/local.js"></script>\n'
+        '<script src="//127.0.0.1/embedded.js"></script>\n'
+        '<script src="https://widgets.example.invalid/module.js"></script>\n'
+        '<script src="https://widgets.example.invalid.other.invalid/module.js"></script>\n'
+        '<script src="https://data.example.invalid/site.json" type="application/json"></script>\n'
+        '<link href="//styles.example.invalid" rel="preconnect">\n'
+        '<template><link rel="stylesheet" href="//styles.example.invalid/future.css"></template>\n'
+        '</head></html>\n',
+        INTEGRITY, (3, 4, 9),
+    ),
+    "strict.html": (
+        '<!doctype html>\n<html><head>\n'
+        '<script src="//widgets.example.invalid/module.js"></script>\n'
+        '</head></html>\n',
+        INTEGRITY, (3,),
+    ),
 }
 
 
@@ -101,17 +125,23 @@ def observe(cli, repo, report, base, head):
     coverage = data.get("analysisCoverage", [])
     assert data["target"]["commits"]["head"] == head
     assert run.returncode == 0 or (run.returncode == 1 and coverage), run.stderr.decode()
-    assert not any(issue.get("rule") in SETTINGS for issue in coverage), coverage
+    assert not any(issue.get("rule") in POLICIES for issue in coverage), coverage
     actual = []
     for finding in data["findings"]:
         rule = finding["source"].get("ruleId")
-        if rule not in {*SETTINGS, DEBUGGER}:
+        if rule not in {*POLICIES, DEBUGGER}:
             continue
         site = finding["location"]
         if rule == DIALOG:
             assert re.fullmatch(r"Native browser (alert|confirm|prompt) dialog", site["snippet"]), site
+        if rule == INTEGRITY:
+            assert site["snippet"] == "remote script or stylesheet [redacted]", site
         actual.append((rule, site["path"], site["range"]["startLine"]))
-    return sorted(actual)
+    parse_coverage = sorted({issue["path"] for issue in coverage
+                             if issue.get("analyzer") == "autoreview-templates"
+                             and issue.get("reason") == "parse_failed"})
+    assert parse_coverage == ["pinned/missing-integrity.html"], parse_coverage
+    return sorted(actual), parse_coverage
 
 
 def replay(cli, upstream, directory):
@@ -147,19 +177,28 @@ def replay(cli, upstream, directory):
         expected.extend((rule, f"ui/{name}", line) for line in lines)
 
     state_findings = {}
+    syntax_coverage = {}
     modes = {"off": (), "dialogs": (DIALOG,), "jsx": (JSX,), "indexing": (ROBOTS,),
-             "all": tuple(SETTINGS)}
+             "integrity": (INTEGRITY,), "all": POLICIES}
     for mode, enabled in modes.items():
         if enabled:
-            policy = "".join(f"  {SETTINGS[rule]}: ['pinned/*', 'ui/*']\n" for rule in enabled)
+            policy = "".join(f"  {SETTINGS[rule]}: ['pinned/*', 'ui/*']\n"
+                             for rule in enabled if rule in SETTINGS)
+            if INTEGRITY in enabled:
+                policy += (
+                    "  htmlSubresourceIntegrity:\n"
+                    "    - paths: ['pinned/*', 'ui/*']\n"
+                    "      exemptHosts: [www.googletagmanager.com, www.google-analytics.com, fonts.googleapis.com, widgets.example.invalid]\n"
+                    "    - paths: ['ui/strict.html']\n"
+                )
             (repo / ".autoreview/config.yaml").write_text(f"artifactChecks:\n{policy}")
         head = commit(repo, f"Browser source policies {mode}")
-        found = observe(cli, repo, directory / "report.json", base, head)
+        found, syntax_coverage[mode] = observe(cli, repo, directory / "report.json", base, head)
         wanted = sorted(item for item in expected if item[0] in (*enabled, DEBUGGER))
         assert found == wanted, {"mode": mode, "wanted": wanted, "actual": found}
         state_findings[mode] = found
     return {"upstream_pin": PIN, "cli_sha256": digest(cli.read_bytes()),
-            "fixtures": receipts, "findings": state_findings,
+            "fixtures": receipts, "findings": state_findings, "syntax_coverage": syntax_coverage,
             "controls_sha256": {name: digest(source.encode()) for name, (source, _, _) in CONTROLS.items()}}
 
 

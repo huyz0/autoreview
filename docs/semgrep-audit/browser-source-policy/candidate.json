@@ -1,10 +1,12 @@
 {
-  "cli_sha256": "89a6c087d270f6b2ee55125d86f543ba579056b3372deeddf603637cf650e5aa",
+  "cli_sha256": "e58ffa37dc069430e92615922bb1bd1c35d06e4c2ba073b02c8901c91fbfe1aa",
   "controls_sha256": {
     "dialog.ts": "99bdc76c32b4d72e2f895873290fcc92831f6a13c3658642bc1960e5012cb8d5",
+    "integrity.html": "cb54190cc985298ec7dc1b12aeb08a104dc79a742e9db71bec783d3423767133",
     "overrides.js": "8d1ff0a292b888932c80be13b92d6c45f377b251377f287d992465545f66d11c",
     "props.tsx": "b675e0e35ad81592b71bd27a449812a7916b1eebf9b2910a49e83be5c7e7d115",
-    "robots.html": "02c6de42844fe76e50095b80ad679ed3636d9592362e975e47ba1cc6310d2437"
+    "robots.html": "02c6de42844fe76e50095b80ad679ed3636d9592362e975e47ba1cc6310d2437",
+    "strict.html": "7023efcd29a6534e64997d673d70b89d7923ec02feedd216165e1ea9b4b5f3f7"
   },
   "findings": {
     "all": [
@@ -57,6 +59,51 @@
         "html-noindex-on-indexable-page",
         "ui/robots.html",
         4
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        9
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        11
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        19
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        21
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        34
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/integrity.html",
+        3
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/integrity.html",
+        4
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/integrity.html",
+        9
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/strict.html",
+        3
       ],
       [
         "javascript-debugger-statement",
@@ -151,6 +198,58 @@
         "html-noindex-on-indexable-page",
         "ui/robots.html",
         4
+      ],
+      [
+        "javascript-debugger-statement",
+        "pinned/leftover_debugging.js",
+        13
+      ]
+    ],
+    "integrity": [
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        9
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        11
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        19
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        21
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "pinned/missing-integrity.html",
+        34
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/integrity.html",
+        3
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/integrity.html",
+        4
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/integrity.html",
+        9
+      ],
+      [
+        "html-remote-subresource-integrity-required",
+        "ui/strict.html",
+        3
       ],
       [
         "javascript-debugger-statement",
@@ -286,7 +385,124 @@
         ]
       ],
       "path": "html/best-practice/robots-denied.html"
+    },
+    {
+      "definition_sha256": "cd8a70868692904b74930dbb732021d629485d635f502306e9a37e42d96ae1d3",
+      "fixture_sha256": "502c28df96a326d0f0f485f226c3104467d46d8cfc8b301d02e837abed63cf22",
+      "markers": [
+        [
+          "ruleid",
+          "missing-integrity",
+          9
+        ],
+        [
+          "ruleid",
+          "missing-integrity",
+          11
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          13
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          15
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          17
+        ],
+        [
+          "ruleid",
+          "missing-integrity",
+          19
+        ],
+        [
+          "ruleid",
+          "missing-integrity",
+          21
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          23
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          26
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          28
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          30
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          32
+        ],
+        [
+          "ruleid",
+          "missing-integrity",
+          34
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          36
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          38
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          40
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          42
+        ],
+        [
+          "ok",
+          "missing-integrity",
+          44
+        ]
+      ],
+      "path": "html/security/audit/missing-integrity.html"
     }
   ],
+  "syntax_coverage": {
+    "all": [
+      "pinned/missing-integrity.html"
+    ],
+    "dialogs": [
+      "pinned/missing-integrity.html"
+    ],
+    "indexing": [
+      "pinned/missing-integrity.html"
+    ],
+    "integrity": [
+      "pinned/missing-integrity.html"
+    ],
+    "jsx": [
+      "pinned/missing-integrity.html"
+    ],
+    "off": [
+      "pinned/missing-integrity.html"
+    ]
+  },
   "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 }

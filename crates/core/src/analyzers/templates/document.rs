@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use autoreview_schema::artifact_config::ArtifactChecksConfig;
 use tree_sitter::{Node, Parser};
 
 use super::{flask, html, issue, read_snapshot_file, source_lines, Review, Rule, TOOL};
@@ -39,10 +40,21 @@ pub(in crate::analyzers) const ROBOTS_NOINDEX: Rule = Rule {
     enabled_by: "artifactChecks.htmlIndexablePaths",
 };
 
-struct DocumentChecks {
+pub(in crate::analyzers) const MISSING_INTEGRITY: Rule = Rule {
+    id: "html-remote-subresource-integrity-required",
+    category: "security",
+    subcategory: "web.subresource-integrity",
+    tool: TOOL,
+    title: "Remote HTML subresource lacks required integrity metadata",
+    reference: "https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity",
+    enabled_by: "artifactChecks.htmlSubresourceIntegrity",
+};
+
+struct DocumentChecks<'config> {
     correctness: bool,
     security: bool,
     indexable: bool,
+    integrity: Vec<&'config [String]>,
 }
 
 pub fn is_html_document(path: &str) -> bool {
@@ -58,15 +70,21 @@ pub fn run_html(
     correctness: bool,
     security: bool,
 ) -> Result<Review> {
-    run_html_with_indexable_paths(root, paths, correctness, security, &[])
+    run_html_with_config(
+        root,
+        paths,
+        correctness,
+        security,
+        &ArtifactChecksConfig::default(),
+    )
 }
 
-pub fn run_html_with_indexable_paths(
+pub fn run_html_with_config(
     root: &Path,
     paths: &[String],
     correctness: bool,
     security: bool,
-    indexable_paths: &[String],
+    config: &ArtifactChecksConfig,
 ) -> Result<Review> {
     let mut targets = paths
         .iter()
@@ -76,8 +94,22 @@ pub fn run_html_with_indexable_paths(
     if targets.peek().is_none() {
         return Ok(review);
     }
-    let indexable = correctness
-        .then(|| match_policy_paths(indexable_paths, &ROBOTS_NOINDEX, &mut review.coverage));
+    let indexable = correctness.then(|| {
+        match_policy_paths(
+            &config.html_indexable_paths,
+            &ROBOTS_NOINDEX,
+            &mut review.coverage,
+        )
+    });
+    let integrity: Vec<_> = config
+        .html_subresource_integrity
+        .iter()
+        .filter(|_| security)
+        .map(|scope| {
+            let paths = match_policy_paths(&scope.paths, &MISSING_INTEGRITY, &mut review.coverage);
+            (paths, scope.exempt_hosts.as_slice())
+        })
+        .collect();
     let root = root.canonicalize()?;
     let mut parser = Parser::new();
     parser
@@ -138,6 +170,10 @@ pub fn run_html_with_indexable_paths(
                 correctness,
                 security,
                 indexable: indexable.as_ref().is_some_and(|paths| paths.is_match(path)),
+                integrity: integrity
+                    .iter()
+                    .filter_map(|(paths, hosts)| paths.is_match(path).then_some(*hosts))
+                    .collect(),
             },
             &mut review,
         );
@@ -150,7 +186,7 @@ fn inspect(
     source: &str,
     markup: &[u8],
     root: Node<'_>,
-    checks: DocumentChecks,
+    checks: DocumentChecks<'_>,
     review: &mut Review,
 ) {
     let unchanged =
@@ -209,7 +245,73 @@ fn inspect(
                 ));
             }
         }
+        if !checks.integrity.is_empty() && unchanged(node) {
+            if let Some(attribute) = missing_integrity(node, tag, source, &checks.integrity) {
+                review.findings.push(MISSING_INTEGRITY.finding(
+                    path,
+                    source_lines(source, &attribute.byte_range()),
+                    "remote script or stylesheet [redacted]",
+                    "Set integrity metadata for the expected resource bytes.".into(),
+                ));
+            }
+        }
     }
+}
+
+fn missing_integrity<'tree>(
+    node: Node<'tree>,
+    tag: &str,
+    source: &str,
+    exempt_hosts: &[&[String]],
+) -> Option<Node<'tree>> {
+    let attribute = if tag.eq_ignore_ascii_case("script") {
+        if html::attribute(node, source, "type")
+            .flatten()
+            .is_some_and(|value| !value.trim().is_empty() && !html::is_javascript(value))
+        {
+            return None;
+        }
+        html::attribute_node(node, source, "src")?
+    } else if tag.eq_ignore_ascii_case("link") {
+        let rel = html::attribute(node, source, "rel").flatten()?;
+        if !rel
+            .split_ascii_whitespace()
+            .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+        {
+            return None;
+        }
+        html::attribute_node(node, source, "href")?
+    } else {
+        return None;
+    };
+    let resource = html::attribute_value(attribute, source)?.trim();
+    let authority = resource.strip_prefix("//").or_else(|| {
+        let (scheme, authority) = resource.split_once("://")?;
+        (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+            .then_some(authority)
+    })?;
+    let host = remote_host(authority)?;
+    let exempted_everywhere = exempt_hosts.iter().all(|hosts| {
+        hosts
+            .iter()
+            .any(|allowed| host.eq_ignore_ascii_case(allowed.trim().trim_end_matches('.')))
+    });
+    if exempted_everywhere
+        || html::attribute(node, source, "integrity")
+            .flatten()
+            .is_some_and(|value| !value.trim().is_empty())
+        || std::iter::successors(node.parent(), Node::parent).any(|parent| {
+            html::start_tag(parent)
+                .and_then(|tag| html::child(tag, "tag_name"))
+                .and_then(|name| name.utf8_text(source.as_bytes()).ok())
+                .is_some_and(|name| {
+                    name.eq_ignore_ascii_case("template") || name.eq_ignore_ascii_case("noscript")
+                })
+        })
+    {
+        return None;
+    }
+    Some(attribute)
 }
 
 fn robots_noindex<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tree>> {
@@ -252,17 +354,19 @@ fn external_http(value: &str) -> bool {
     {
         return false;
     }
-    let authority = value[7..]
+    remote_host(&value[7..]).is_some()
+}
+
+fn remote_host(value: &str) -> Option<&str> {
+    let authority = value
         .split(['/', '?', '#', '\\'])
         .next()
         .unwrap_or_default();
     let address = authority.rsplit('@').next().unwrap_or_default();
     let (host, port) = if let Some(ipv6) = address.strip_prefix('[') {
-        let Some((host, suffix)) = ipv6.split_once(']') else {
-            return false;
-        };
+        let (host, suffix) = ipv6.split_once(']')?;
         if host.parse::<Ipv6Addr>().is_err() || (!suffix.is_empty() && !suffix.starts_with(':')) {
-            return false;
+            return None;
         }
         (host, suffix.strip_prefix(':'))
     } else {
@@ -277,14 +381,15 @@ fn external_http(value: &str) -> bool {
             .any(|character| character.is_whitespace() || character.is_control())
         || port.is_some_and(|port| !port.is_empty() && port.parse::<u16>().is_err())
     {
-        return false;
+        return None;
     }
     let normalized = host.to_ascii_lowercase();
-    normalized != "localhost"
+    (normalized != "localhost"
         && !normalized.ends_with(".localhost")
         && !host
             .parse::<IpAddr>()
-            .is_ok_and(|address| address.is_loopback())
+            .is_ok_and(|address| address.is_loopback()))
+    .then_some(host)
 }
 
 #[cfg(test)]

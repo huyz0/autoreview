@@ -1336,6 +1336,10 @@ html-meta-http-equiv-typo: >-
 html-noindex-on-indexable-page: >-
   Remove the noindex directive from pages that should appear in search results.
   Check any indexing directives sent in the response headers.
+html-remote-subresource-integrity-required: >-
+  Pin the expected script or stylesheet bytes with an integrity digest.
+  Serve verified bytes and set an appropriate crossorigin attribute for
+  resources fetched across origins.
 html-plaintext-http-link: >-
   Use the destination's HTTPS URL if the service supports it. Confirm the
   replacement points to the same resource.
