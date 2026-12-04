@@ -1,0 +1,234 @@
+{
+  "detector_commit": "bde00596c9f62cf586b4adb3b0cfe13f5bea23df",
+  "cli_sha256": "6f5e81def4a005e131eea24b1d9273b5b60fcdcd9b92ff7a4f01afdcfd5032e0",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned": {
+    "definition": "python/fastapi/security/wildcard-cors.yaml",
+    "source": "python/fastapi/security/wildcard-cors.py",
+    "definition_sha256": "e41efd2194f440eda19e8e77b0e99b7eaac5a06ec9ba9fbc4ed3f27154fee5b6",
+    "raw_sha256": "b687c2793415e69a6e47e590fc88d8121718e5bbe4d35c05d534dd792686b7ef",
+    "normalized_sha256": "65a8f27fe2b4f77a41d48ea29762909a3cd4741052f33c93f8f5ed19fb3b67bf",
+    "markers": {
+      "ruleid": [
+        12,
+        21
+      ],
+      "ok": [
+        30,
+        38
+      ]
+    }
+  },
+  "native_rule": "python-asgi-cors-wildcard-origins",
+  "controls": {
+    "controls/cors/add_middleware.py": {
+      "sha256": "b77582c2d886488cf062e9d1bcc18298c126bbb512bf6195b26045c5f7b25eae",
+      "anchors": {
+        "9": "native cors",
+        "10": "native cors",
+        "11": "quiet finite origins",
+        "12": "quiet wildcard in other setting"
+      }
+    },
+    "controls/cors/wrappers.py": {
+      "sha256": "dd29f8d94c832f44bcc614bbc825cde939a4cf8e2d3c8d6be3f9a3e2cb0c3648",
+      "anchors": {
+        "7": "extended cors",
+        "8": "extended cors",
+        "9": "extended cors",
+        "10": "extended cors",
+        "11": "extended cors",
+        "13": "quiet regex policy",
+        "14": "quiet finite outer wrapper",
+        "15": "quiet finite constructor",
+        "16": "quiet unused declaration",
+        "18": "unresolved constructor collection"
+      }
+    },
+    "controls/cors/unresolved.py": {
+      "sha256": "6fd50a50dc28a53bf63241920a0f7d47409c51d9a32a274639175213255d72c6",
+      "anchors": {
+        "8": "quiet mutated origins",
+        "14": "quiet unrelated middleware",
+        "17": "quiet unproved owner",
+        "18": "quiet computed origins",
+        "19": "quiet unproved wrapped owner",
+        "24": "quiet unrelated constructor"
+      }
+    }
+  },
+  "results": {
+    "tagged_runtime": {
+      "fixture_head": "2ff94193ba5d688fef45551e17f5e94122c557d7",
+      "exact_native_findings": [
+        [
+          "controls/cors/add_middleware.py",
+          9
+        ],
+        [
+          "controls/cors/add_middleware.py",
+          10
+        ],
+        [
+          "normalized/wildcard-cors.py",
+          12
+        ],
+        [
+          "normalized/wildcard-cors.py",
+          21
+        ],
+        [
+          "pinned/wildcard-cors.py",
+          12
+        ],
+        [
+          "pinned/wildcard-cors.py",
+          21
+        ]
+      ],
+      "other_findings": [
+        [
+          "duplicate-code-block",
+          "normalized/wildcard-cors.py",
+          16
+        ],
+        [
+          "duplicate-code-block",
+          "normalized/wildcard-cors.py",
+          22
+        ],
+        [
+          "duplicate-code-block",
+          "normalized/wildcard-cors.py",
+          34
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/wildcard-cors.py",
+          16
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/wildcard-cors.py",
+          34
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          1
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          16
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          25
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          33
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          42
+        ]
+      ],
+      "other_counts": {
+        "duplicate-code-block": 5,
+        "duplicate-code-block-cross-file": 5
+      },
+      "analysis_coverage": []
+    },
+    "unresolved_runtime": {
+      "fixture_head": "25185268836e1ac6c84613b3fa2b6c358d3bc8d5",
+      "exact_native_findings": [
+        [
+          "controls/cors/add_middleware.py",
+          9
+        ],
+        [
+          "controls/cors/add_middleware.py",
+          10
+        ],
+        [
+          "normalized/wildcard-cors.py",
+          12
+        ],
+        [
+          "normalized/wildcard-cors.py",
+          21
+        ],
+        [
+          "pinned/wildcard-cors.py",
+          12
+        ],
+        [
+          "pinned/wildcard-cors.py",
+          21
+        ]
+      ],
+      "other_findings": [
+        [
+          "duplicate-code-block",
+          "normalized/wildcard-cors.py",
+          16
+        ],
+        [
+          "duplicate-code-block",
+          "normalized/wildcard-cors.py",
+          22
+        ],
+        [
+          "duplicate-code-block",
+          "normalized/wildcard-cors.py",
+          34
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/wildcard-cors.py",
+          16
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/wildcard-cors.py",
+          34
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          1
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          16
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          25
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          33
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/wildcard-cors.py",
+          42
+        ]
+      ],
+      "other_counts": {
+        "duplicate-code-block": 5,
+        "duplicate-code-block-cross-file": 5
+      },
+      "analysis_coverage": []
+    }
+  }
+}
