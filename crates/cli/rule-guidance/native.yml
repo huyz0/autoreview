@@ -2580,6 +2580,12 @@ go-http-listener-requires-tls: >-
   Use ListenAndServeTLS with the service certificate and key where the application terminates TLS.
 go-grpc-listener-requires-tls: >-
   Require server-side TLS credentials or pass a TLS listener to Serve where the application terminates TLS.
+browser-native-dialog-disallowed: >-
+  Use the application's dialog or notification component on the configured
+  surface.
+jsx-prop-spread-disallowed: >-
+  Pass the props supported by the receiving component or element explicitly.
+  Apply the setting to surfaces that require explicit prop lists.
 crypto-224-bit-digest-disallowed: >-
   Use a digest with at least 256 output bits that the protocol accepts. Scope
   the setting to protocol and compliance source covered by the requirement.

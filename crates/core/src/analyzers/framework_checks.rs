@@ -60,6 +60,7 @@ mod testing_library;
 mod unused_declarations;
 pub(super) mod web;
 mod web_cleartext;
+mod web_source_policy;
 mod web_evaluation;
 mod web_local_writes;
 mod web_markup;
@@ -132,6 +133,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::RC4_RULE,
         &go_cancel::RSA_RULE,
         &digest_policy::RULE,
+        &web_source_policy::DIALOG,
+        &web_source_policy::JSX_SPREAD,
         &go_cancel::RANGE_ASSERT_RULE,
         &unused_declarations::GO,
         &unused_declarations::JAVA_METHOD,
@@ -377,6 +380,8 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
             Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
         }
         id if id == digest_policy::RULE.id => Some(digest_policy::SETTING),
+        id if id == web_source_policy::DIALOG.id => Some(web_source_policy::DIALOG_SETTING),
+        id if id == web_source_policy::JSX_SPREAD.id => Some(web_source_policy::JSX_SETTING),
         id if [go_cancel::listeners::HTTP_TLS.id, go_cancel::listeners::GRPC_TLS.id].contains(&id) => {
             Some(go_cancel::listeners::LISTENER_TLS_SETTING)
         }
@@ -589,6 +594,7 @@ fn review_source_checks(
         &config.ai_system_instruction_paths,
         &mut coverage,
     ));
+    findings.extend(web_source_policy::run(root, changed, config, &mut coverage));
     findings.extend(c_checks::run(root, changed));
     let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));
     let session_cookies =

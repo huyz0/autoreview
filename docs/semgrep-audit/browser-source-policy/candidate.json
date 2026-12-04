@@ -1,0 +1,242 @@
+{
+  "cli_sha256": "8b50c5812e67e331d6a5ff9e5e8d204707a8a2ab9b12479e046bfd8dc9f87bb8",
+  "controls_sha256": {
+    "dialog.ts": "99bdc76c32b4d72e2f895873290fcc92831f6a13c3658642bc1960e5012cb8d5",
+    "overrides.js": "8d1ff0a292b888932c80be13b92d6c45f377b251377f287d992465545f66d11c",
+    "props.tsx": "b675e0e35ad81592b71bd27a449812a7916b1eebf9b2910a49e83be5c7e7d115"
+  },
+  "findings": {
+    "both": [
+      [
+        "browser-native-dialog-disallowed",
+        "pinned/leftover_debugging.js",
+        3
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "pinned/leftover_debugging.js",
+        5
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "pinned/leftover_debugging.js",
+        8
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        1
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        2
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        3
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        5
+      ],
+      [
+        "javascript-debugger-statement",
+        "pinned/leftover_debugging.js",
+        13
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.jsx",
+        3
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.jsx",
+        9
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.tsx",
+        3
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.tsx",
+        9
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "ui/props.tsx",
+        1
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "ui/props.tsx",
+        2
+      ]
+    ],
+    "dialogs": [
+      [
+        "browser-native-dialog-disallowed",
+        "pinned/leftover_debugging.js",
+        3
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "pinned/leftover_debugging.js",
+        5
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "pinned/leftover_debugging.js",
+        8
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        1
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        2
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        3
+      ],
+      [
+        "browser-native-dialog-disallowed",
+        "ui/dialog.ts",
+        5
+      ],
+      [
+        "javascript-debugger-statement",
+        "pinned/leftover_debugging.js",
+        13
+      ]
+    ],
+    "jsx": [
+      [
+        "javascript-debugger-statement",
+        "pinned/leftover_debugging.js",
+        13
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.jsx",
+        3
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.jsx",
+        9
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.tsx",
+        3
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "pinned/react-props-spreading.tsx",
+        9
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "ui/props.tsx",
+        1
+      ],
+      [
+        "jsx-prop-spread-disallowed",
+        "ui/props.tsx",
+        2
+      ]
+    ],
+    "off": [
+      [
+        "javascript-debugger-statement",
+        "pinned/leftover_debugging.js",
+        13
+      ]
+    ]
+  },
+  "fixtures": [
+    {
+      "definition_sha256": "591b0a79fead2c79e1689ddc692b196a0d6618abd5d5ba72fe83c582c4789890",
+      "fixture_sha256": "70afefd1cea4287feb7862bdec5f80c239aef9d5fc8e9d2abdf9af55957f4b57",
+      "markers": [
+        [
+          "ruleid",
+          "javascript-prompt",
+          3
+        ],
+        [
+          "ruleid",
+          "javascript-alert",
+          5
+        ],
+        [
+          "ruleid",
+          "javascript-confirm",
+          8
+        ],
+        [
+          "ruleid",
+          "javascript-debugger",
+          13
+        ]
+      ],
+      "path": "javascript/lang/best-practice/leftover_debugging.js"
+    },
+    {
+      "definition_sha256": "a2e3aff5560e372e55c9c8101031fd9c24d3acb3f4d895a2f955557f045b8d6c",
+      "fixture_sha256": "8e729099516b0a7fa6116b3f548cd2a3192d62a7d8f00cef2d9b1786124a51d5",
+      "markers": [
+        [
+          "ruleid",
+          "react-props-spreading",
+          3
+        ],
+        [
+          "ruleid",
+          "react-props-spreading",
+          9
+        ],
+        [
+          "ok",
+          "react-props-spreading",
+          17
+        ]
+      ],
+      "path": "typescript/react/best-practice/react-props-spreading.jsx"
+    },
+    {
+      "definition_sha256": "a2e3aff5560e372e55c9c8101031fd9c24d3acb3f4d895a2f955557f045b8d6c",
+      "fixture_sha256": "8e729099516b0a7fa6116b3f548cd2a3192d62a7d8f00cef2d9b1786124a51d5",
+      "markers": [
+        [
+          "ruleid",
+          "react-props-spreading",
+          3
+        ],
+        [
+          "ruleid",
+          "react-props-spreading",
+          9
+        ],
+        [
+          "ok",
+          "react-props-spreading",
+          17
+        ]
+      ],
+      "path": "typescript/react/best-practice/react-props-spreading.tsx"
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
