@@ -449,7 +449,21 @@ fn stock_attribute(
     short: &str,
     full: &str,
 ) -> bool {
-    namespace.resolves(name, source, &[short, full], false)
+    let spelling = compact(name, source);
+    if namespace.resolves_spelling(&spelling, &[full], false) {
+        return true;
+    }
+    let Some(prefix) = spelling.strip_suffix(short) else {
+        return false;
+    };
+    // In attribute position, a source-defined suffixed type can shadow the imported type
+    // even when the attribute itself uses the short spelling.
+    namespace.resolves_spelling(&spelling, &[short], false)
+        && namespace.resolves_spelling(&format!("{prefix}{full}"), &[full], false)
+}
+
+fn attribute_arguments(attribute: Node<'_>) -> Option<Node<'_>> {
+    children(attribute).find(|node| node.kind() == "attribute_argument_list")
 }
 
 fn stock_filter(name: Node<'_>, source: &str, mvc: &Names, attribute: bool) -> Option<Filter> {
@@ -486,7 +500,7 @@ fn stock_filter(name: Node<'_>, source: &str, mvc: &Names, attribute: bool) -> O
 
 fn read_filter(attribute: Node<'_>, name: Node<'_>, source: &str, mvc: &Names) -> Option<Filter> {
     let mut filter = stock_filter(name, source, mvc, true)?;
-    if let Some(list) = children(attribute).find(|node| node.kind() == "attribute_argument_list") {
+    if let Some(list) = attribute_arguments(attribute) {
         filter.order = match sole_child(list) {
             None if children(list).all(|node| node.is_extra()) => 1000,
             Some(order) => compact(order, source)
@@ -505,6 +519,19 @@ fn known_inert_local(name: Node<'_>, tree: Node<'_>, source: &str) -> bool {
         name,
         "ValidateAntiForgeryToken" | "ValidateAntiForgeryTokenAttribute"
     ) {
+        return false;
+    }
+    if descendants(tree).any(|node| {
+        node.kind() == "using_directive"
+            && compact(node, source)
+                .split_once('=')
+                .is_some_and(|(alias, _)| {
+                    matches!(
+                        alias.strip_prefix("global").unwrap_or(alias),
+                        "usingValidateAntiForgeryToken" | "usingValidateAntiForgeryTokenAttribute"
+                    )
+                })
+    }) {
         return false;
     }
     children(tree).any(|class| {
@@ -544,8 +571,7 @@ fn controller_policy(
         let name = attribute.child_by_field_name("name")?;
         if stock_attribute(name, source, auth, "Authorize", "AuthorizeAttribute") && !authorization
         {
-            let arguments = sole_child(attribute)?;
-            let argument = sole_child(arguments)?;
+            let argument = sole_child(attribute_arguments(attribute)?)?;
             let scheme = compact(argument, source);
             let scheme = scheme.strip_prefix("AuthenticationSchemes=")?;
             authorization = scheme == "\"Cookies\""
@@ -572,7 +598,7 @@ fn controller_policy(
 }
 
 fn literal_argument<'source>(attribute: Node<'_>, source: &'source str) -> Option<&'source str> {
-    let argument = sole_child(sole_child(attribute)?)?;
+    let argument = sole_child(attribute_arguments(attribute)?)?;
     let literal = sole_child(argument)?;
     (literal.kind() == "string_literal" && !text(argument, source).contains('='))
         .then(|| text(literal, source))
