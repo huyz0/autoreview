@@ -11,6 +11,8 @@
 
 pub(super) mod web;
 
+pub use web::react_projects;
+
 use std::collections::HashSet;
 use std::path::Path;
 

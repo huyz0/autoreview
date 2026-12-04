@@ -1,0 +1,28 @@
+id: react-jsx-conflicting-value-props
+language: JavaScript
+category: correctness
+severity: warning
+message: This native form element supplies both value and defaultValue. Use one to choose how React manages the field.
+metadata:
+  references: ["https://react.dev/reference/react-dom/components/input"]
+  subcategory: [frontend.form-state]
+rule:
+  any:
+    - kind: jsx_opening_element
+    - kind: jsx_self_closing_element
+  all:
+    - has: {field: name, regex: '^(input|select|textarea)$'}
+    - not:
+        has: {kind: jsx_expression}
+    - has:
+        kind: jsx_attribute
+        all:
+          - has: {kind: property_identifier, regex: '^value$'}
+          - has:
+              kind: string
+    - has:
+        kind: jsx_attribute
+        all:
+          - has: {kind: property_identifier, regex: '^defaultValue$'}
+          - has:
+              kind: string

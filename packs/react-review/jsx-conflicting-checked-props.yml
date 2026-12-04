@@ -1,0 +1,32 @@
+id: react-jsx-conflicting-checked-props
+language: JavaScript
+category: correctness
+severity: warning
+message: This native form element supplies both checked and defaultChecked. Use one to choose how React manages the field.
+metadata:
+  references: ["https://react.dev/reference/react-dom/components/input"]
+  subcategory: [frontend.form-state]
+rule:
+  any:
+    - kind: jsx_opening_element
+    - kind: jsx_self_closing_element
+  all:
+    - has: {field: name, regex: '^(input)$'}
+    - not:
+        has: {kind: jsx_expression}
+    - has:
+        kind: jsx_attribute
+        all:
+          - has: {kind: property_identifier, regex: '^checked$'}
+          - has:
+              kind: jsx_expression
+              has:
+                any: [{kind: "true"}, {kind: "false"}]
+    - has:
+        kind: jsx_attribute
+        all:
+          - has: {kind: property_identifier, regex: '^defaultChecked$'}
+          - has:
+              kind: jsx_expression
+              has:
+                any: [{kind: "true"}, {kind: "false"}]
