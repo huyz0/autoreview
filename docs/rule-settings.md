@@ -1103,8 +1103,9 @@ to a literal remain unresolved. The configuration applies to the selected
 Terraform declarations. It does not query deployed subscription settings.
 
 Use `gcpPostgresDatabaseFlags` to configure Cloud SQL PostgreSQL database
-flags. Values are strings as they are in the provider's `database_flags`
-blocks. `requiredValues` requires a declared flag with the configured value.
+flags. Write policy values as strings. The check compares string declarations
+and the decimal strings Terraform derives from signed integer literals.
+`requiredValues` requires a declared flag with the configured value.
 `forbiddenValues` checks only explicitly declared bad values. Use either or
 both in a path scope.
 

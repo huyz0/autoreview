@@ -532,6 +532,10 @@ impl Source<'_> {
         self.spelling(unwrap(expression)).parse().ok()
     }
 
+    pub(super) fn signed_integer(&self, expression: Node<'_>) -> Option<i64> {
+        self.spelling(unwrap(expression)).parse().ok()
+    }
+
     pub(super) fn boolean(&self, expression: Node<'_>) -> Option<bool> {
         let node = unwrap(expression);
         match (node.kind(), self.spelling(node)) {
