@@ -1,0 +1,125 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fixture-deployment
+spec:
+  selector:
+    matchLabels:
+      app: fixture-deployment
+  template:
+    metadata:
+      labels:
+        app: fixture-deployment
+    spec:
+      containers:
+        - name: audit
+          image: registry.example.invalid/fixture:1.0
+          volumeMounts:
+            - name: host-api
+              # audit: kubernetes-host-docker-socket
+              mountPath: /mnt/fixture-api
+              readOnly: true
+      volumes:
+        - name: host-api
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fixture-cron
+spec:
+  schedule: "0 0 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          initContainers:
+            - name: audit-init
+              image: registry.example.invalid/fixture:1.0
+              volumeMounts:
+                - name: user-api
+                  # audit: kubernetes-host-docker-socket
+                  mountPath: /mnt/fixture-init-api
+          containers:
+            - name: audit
+              image: registry.example.invalid/fixture:1.0
+          volumes:
+            - name: user-api
+              hostPath:
+                path: /run/user/1000/docker.sock
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-unlinked-target
+spec:
+  containers:
+    - name: audit
+      image: registry.example.invalid/fixture:1.0
+      volumeMounts:
+        - name: local-work
+          mountPath: /var/run/docker.sock
+  volumes:
+    - name: unmounted-host
+      hostPath:
+        path: /var/run/docker.sock
+        type: Socket
+    - name: local-work
+      emptyDir: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-wrong-host-type
+spec:
+  containers:
+    - name: audit
+      image: registry.example.invalid/fixture:1.0
+      volumeMounts:
+        - name: host-api
+          mountPath: /mnt/fixture-api
+  volumes:
+    - name: host-api
+      hostPath:
+        path: /var/run/docker.sock
+        type: File
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-subpath-projection
+spec:
+  containers:
+    - name: audit
+      image: registry.example.invalid/fixture:1.0
+      volumeMounts:
+        - name: host-runtime
+          mountPath: /mnt/fixture-api
+          subPath: docker.sock
+  volumes:
+    - name: host-runtime
+      hostPath:
+        path: /var/run
+        type: Directory
+---
+apiVersion: audit.example.invalid/v1
+kind: Job
+metadata:
+  name: fixture-unrecognized-owner
+spec:
+  template:
+    spec:
+      containers:
+        - name: audit
+          image: registry.example.invalid/fixture:1.0
+          volumeMounts:
+            - name: host-api
+              mountPath: /mnt/fixture-api
+      volumes:
+        - name: host-api
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket
