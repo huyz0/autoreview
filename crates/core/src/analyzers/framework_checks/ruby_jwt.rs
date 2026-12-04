@@ -1,13 +1,17 @@
+use std::collections::HashSet;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    Rule, children, descendants, location,
+    children, descendants, location,
     rails_config::defines_constant,
-    ruby_syntax::{import_applies, imports_library, literal_string, stable_value},
-    text,
+    ruby_syntax::{
+        import_applies, imports_library, literal_string, modifies_namespace, stable_value,
+    },
+    text, Rule,
 };
-use crate::analyzers::sensitive_excerpts::SensitiveExcerpts;
+use crate::analyzers::sensitive_excerpts::{jwt_credential_claim_name, SensitiveExcerpts};
 
 const JWT: &[&str] = &["JWT"];
 const HMAC_ALGORITHMS: &[&str] = &["HS256", "HS384", "HS512"];
@@ -20,7 +24,16 @@ pub(super) const RULE: Rule = Rule {
     message: "Load JWT HMAC keys from managed secrets and rotate any key that was committed.",
     reference: "https://github.com/jwt/ruby-jwt",
 };
-pub(super) const RULES: [&Rule; 1] = [&RULE];
+const CONFIDENTIAL_CLAIMS: Rule = Rule {
+    id: "ruby-jwt-signs-credential-claims",
+    category: "security",
+    subcategories: &["auth.credentials"],
+    title: "Ruby JWT signs a payload containing a credential claim",
+    message: "Keep secret values out of signed JWT claims, which are readable by token recipients.",
+    reference: "https://www.rfc-editor.org/rfc/rfc7519#section-12",
+};
+
+pub(super) const RULES: [&Rule; 2] = [&RULE, &CONFIDENTIAL_CLAIMS];
 
 pub(super) fn inspect(
     path: &str,
@@ -38,6 +51,7 @@ pub(super) fn inspect(
         return Vec::new();
     }
 
+    let stock_signer = !modifies_namespace(root, source, "JWT");
     let mut findings = Vec::new();
     for site in descendants(root).filter(|node| node.kind() == "call") {
         let Some((receiver, method, args)) = invocation(site, source) else {
@@ -48,6 +62,12 @@ pub(super) fn inspect(
             || !imports.iter().any(|import| import_applies(*import, site))
         {
             continue;
+        }
+
+        if stock_signer && method == "encode" {
+            findings.extend(credential_claim_finding(
+                path, source, site, &args, sensitive,
+            ));
         }
 
         let Some(key) = args.get(1).copied() else {
@@ -82,6 +102,102 @@ pub(super) fn inspect(
         findings.push(RULE.finding(anchor, vec![evidence]));
     }
     findings
+}
+
+fn credential_claim_finding(
+    path: &str,
+    source: &str,
+    site: Node<'_>,
+    args: &[Node<'_>],
+    sensitive: &mut SensitiveExcerpts,
+) -> Option<AgentFinding> {
+    let ([claims, key, algorithm] | [claims, key, algorithm, _]) = args else {
+        return None;
+    };
+    if stable_value(*key, site, source).kind() == "nil"
+        || args.iter().any(|arg| {
+            matches!(
+                arg.kind(),
+                "splat_argument" | "hash_splat_argument" | "block_argument" | "forward_argument"
+            )
+        })
+        || !matches!(
+            literal_string(stable_value(*algorithm, site, source), source)?,
+            "HS256"
+                | "HS384"
+                | "HS512"
+                | "RS256"
+                | "RS384"
+                | "RS512"
+                | "PS256"
+                | "PS384"
+                | "PS512"
+                | "ES256"
+                | "ES384"
+                | "ES512"
+                | "EdDSA"
+        )
+    {
+        return None;
+    }
+    let claims = stable_value(*claims, site, source);
+    let mut credentials = Vec::new();
+    collect_credentials(claims, source, 8, &mut credentials)?;
+    let first = *credentials.first()?;
+    for field in credentials {
+        sensitive.add(path, location(path, field, source).range);
+    }
+    let mut anchor = location(path, site, source);
+    anchor.snippet = "Ruby JWT signing call with a credential claim".into();
+    let mut related = location(path, first, source);
+    related.snippet = "Credential claim declared here".into();
+    Some(CONFIDENTIAL_CLAIMS.finding(anchor, vec![related]))
+}
+
+fn collect_credentials<'tree>(
+    claims: Node<'tree>,
+    source: &str,
+    depth: u8,
+    credentials: &mut Vec<Node<'tree>>,
+) -> Option<()> {
+    if claims.kind() != "hash" || claims.has_error() {
+        return None;
+    }
+    let depth = depth.checked_sub(1)?;
+    let mut keys = HashSet::new();
+    for field in children(claims).filter(|field| !field.is_extra()) {
+        if field.kind() != "pair" {
+            return None;
+        }
+        let key = field.child_by_field_name("key")?;
+        let name = match key.kind() {
+            "hash_key_symbol" => text(key, source),
+            "simple_symbol" => text(key, source).strip_prefix(':')?,
+            "string" => literal_string(key, source)?,
+            _ => return None,
+        };
+        if name.contains('\\') || !keys.insert(name) {
+            return None;
+        }
+        let value = field.child_by_field_name("value")?;
+        if value.kind() == "hash" {
+            collect_credentials(value, source, depth, credentials)?;
+        } else if jwt_credential_claim_name(name) && plausible_claim_value(value, source) {
+            credentials.push(field);
+        }
+    }
+    Some(())
+}
+
+fn plausible_claim_value(value: Node<'_>, source: &str) -> bool {
+    if matches!(value.kind(), "nil" | "false") {
+        return false;
+    }
+    value.kind() != "string"
+        || literal_string(value, source).map_or_else(
+            || children(value).any(|child| child.kind() == "interpolation"),
+            |value| !value.trim().is_empty() && !matches!(value, "[redacted]" | "***"),
+        )
 }
 
 fn invocation<'tree, 'source>(

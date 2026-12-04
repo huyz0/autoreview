@@ -4,6 +4,8 @@ use super::{
 };
 use crate::analyzers::framework_checks::web::node_calls::unparenthesized;
 
+use crate::analyzers::sensitive_excerpts::jwt_credential_claim_name;
+
 const JOSE_SIGNING: &[&str] = &["jose", "jose/jwt/sign"];
 
 pub(super) const RULE: Rule = Rule {
@@ -136,7 +138,8 @@ fn sensitive_claim<'tree>(
                 .and_then(|key| string_literal(key, source)),
             _ => None,
         };
-        if !credential_name(name) && !source_field.is_some_and(credential_name) {
+        if !jwt_credential_claim_name(name) && !source_field.is_some_and(jwt_credential_claim_name)
+        {
             return None;
         }
         (!matches!(resolved.kind(), "null" | "false")
@@ -151,27 +154,4 @@ fn sensitive_claim<'tree>(
                 .is_some_and(|text| text.trim().is_empty() || matches!(text, "[redacted]" | "***")))
         .then_some(key)
     })
-}
-
-fn credential_name(name: &str) -> bool {
-    let normalized: String = name
-        .bytes()
-        .filter(u8::is_ascii_alphanumeric)
-        .map(|byte| char::from(byte.to_ascii_lowercase()))
-        .collect();
-    matches!(
-        normalized.as_str(),
-        "password"
-            | "passwd"
-            | "passphrase"
-            | "passwordhash"
-            | "privatekey"
-            | "clientsecret"
-            | "secretkey"
-            | "apikey"
-            | "accesstoken"
-            | "refreshtoken"
-            | "authtoken"
-            | "sessiontoken"
-    )
 }
