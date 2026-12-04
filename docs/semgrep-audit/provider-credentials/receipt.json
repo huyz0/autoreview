@@ -15,7 +15,7 @@
     "generic-redaction-overlap": {
       "line": 3,
       "path": "controls/generic-redaction-overlap/main.go",
-      "rule": "go-provider-literal-credential-assignment",
+      "rule": "provider-literal-credential-assignment",
       "source_sha256": "0e5c6b6a9e1ee0de64bbc054d7064c1c4d207ed19ec22ad9f322ab4bfcedcd0a"
     },
     "google-standalone-options": {
@@ -24,10 +24,28 @@
       "rule": "go-provider-sdk-literal-credential",
       "source_sha256": "0c9af6feb2fe9666e3397f65e8ca852f1ced28f0caedf8ed7a38faa2dd1d4f90"
     },
+    "javascript-direct": {
+      "line": 1,
+      "path": "controls/javascript-direct/main.js",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "16688e0b3333fa714ca3a1a40b7d53f1dc663fd576eebef58fff5e43ab3af6d3"
+    },
+    "javascript-embedded": {
+      "line": 1,
+      "path": "controls/javascript-embedded/main.js",
+      "rule": null,
+      "source_sha256": "af07ea341d3592f151744b19cdcfe47e700d5f907e12c7b3e348bfa810aea45f"
+    },
+    "javascript-template": {
+      "line": 1,
+      "path": "controls/javascript-template/main.js",
+      "rule": null,
+      "source_sha256": "3a9620e8119370dfa403fe3ad22ce3e379fc5a4d6dd912651381228f1b6ca1c7"
+    },
     "local-var-initializer": {
       "line": 3,
       "path": "controls/local-var-initializer/main.go",
-      "rule": "go-provider-literal-credential-assignment",
+      "rule": "provider-literal-credential-assignment",
       "source_sha256": "41401facc8535f6d8bb9cc2bb5eb6858ce464531d2a0e199922d40908668cad6"
     },
     "openai-current": {
@@ -41,6 +59,36 @@
       "path": "controls/placeholder/main.go",
       "rule": null,
       "source_sha256": "e78e0630fe2be1d3732da1052280bdefea92a17f0f0c7e881c55cda59ad8f6a5"
+    },
+    "python-direct": {
+      "line": 1,
+      "path": "controls/python-direct/main.py",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "ce23c2c7bf4f039c82714543bc8ccd137a0f761120497bd1c373990a6c2a20b9"
+    },
+    "python-interpolated": {
+      "line": 1,
+      "path": "controls/python-interpolated/main.py",
+      "rule": null,
+      "source_sha256": "90cb93f07cbb38b9d979101670ad4c61a250b44b62f4914c10c15bd71c459c3f"
+    },
+    "python-low-diversity": {
+      "line": 1,
+      "path": "controls/python-low-diversity/main.py",
+      "rule": null,
+      "source_sha256": "450c08542c2d3db80107ad72c91defcfce2b4b66ccc77a6bfbdf6ff8c4a0c238"
+    },
+    "ruby-direct": {
+      "line": 1,
+      "path": "controls/ruby-direct/main.rb",
+      "rule": "provider-literal-credential-assignment",
+      "source_sha256": "1cdb95e175ecd3dcec4da29d8234b66b9c9c16ec3a4dbd5c369c14cd4c720997"
+    },
+    "ruby-interpolated": {
+      "line": 1,
+      "path": "controls/ruby-interpolated/main.rb",
+      "rule": null,
+      "source_sha256": "94d91456023e786885f0c797ed10b99a55f16f3fb883864a9cbd7a280898b146"
     },
     "runtime": {
       "line": 4,
@@ -68,20 +116,6 @@
     }
   },
   "observed": {
-    "go-provider-literal-credential-assignment": {
-      "controls/generic-redaction-overlap/main.go": [
-        3
-      ],
-      "controls/local-var-initializer/main.go": [
-        3
-      ],
-      "pinned/llm-api-key-in-source/main.go": [
-        5,
-        8,
-        11,
-        14
-      ]
-    },
     "go-provider-sdk-literal-credential": {
       "controls/anthropic-aliased/main.go": [
         4
@@ -100,6 +134,49 @@
       ],
       "pinned/openai-hardcoded-api-key/main.go": [
         7
+      ]
+    },
+    "provider-literal-credential-assignment": {
+      "controls/generic-redaction-overlap/main.go": [
+        3
+      ],
+      "controls/javascript-direct/main.js": [
+        1
+      ],
+      "controls/local-var-initializer/main.go": [
+        3
+      ],
+      "controls/python-direct/main.py": [
+        1
+      ],
+      "controls/ruby-direct/main.rb": [
+        1
+      ],
+      "pinned/llm-api-key-in-source/main.go": [
+        5,
+        8,
+        11,
+        14
+      ],
+      "pinned/llm-api-key-in-source/main.js": [
+        2,
+        5,
+        8,
+        11,
+        14
+      ],
+      "pinned/llm-api-key-in-source/main.py": [
+        4,
+        7,
+        10,
+        13,
+        16
+      ],
+      "pinned/llm-api-key-in-source/main.rb": [
+        2,
+        5,
+        8,
+        11
       ]
     }
   },
@@ -138,13 +215,67 @@
       ],
       "definition_sha256": "eeceb6e386c31ee2e2d3e8f43cb99bbf9166e34677039feeb3f61efbdaa7fa1f",
       "fixture_sha256": "f13a091fd04a627fe98c8120f16f64d6aebec99290f11e2917ef4195c18b4b3e",
-      "native_rule_id": "go-provider-literal-credential-assignment",
+      "native_rule_id": "provider-literal-credential-assignment",
       "path": "pinned/llm-api-key-in-source/main.go",
       "positive": [
         5,
         8,
         11,
         14
+      ]
+    },
+    "llm-api-key-in-source-javascript": {
+      "clean": [
+        17,
+        20,
+        23
+      ],
+      "definition_sha256": "09691535bd898b212e1e33bb2587b5d135e09994129b286365aa306501a165cb",
+      "fixture_sha256": "599f892a40d3b85f355a756ed15bd1418e72fee85cefe717abb3ba6de79665b3",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.js",
+      "positive": [
+        2,
+        5,
+        8,
+        11,
+        14
+      ]
+    },
+    "llm-api-key-in-source-python": {
+      "clean": [
+        19,
+        22,
+        25,
+        28
+      ],
+      "definition_sha256": "42dc8275e7dbc70144f87bf0ca1278fd7069c4e367af56d9ff3bf94da8f520cf",
+      "fixture_sha256": "6854dce98eec519eb9de948f4320374dae110b70adc5252c0ed5abbbe179bc77",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.py",
+      "positive": [
+        4,
+        7,
+        10,
+        13,
+        16
+      ]
+    },
+    "llm-api-key-in-source-ruby": {
+      "clean": [
+        14,
+        17,
+        20
+      ],
+      "definition_sha256": "59f0c73b31ef62e55094aa747ba2eb3bcd1b4cdc80233cf9ed02ae665ec3e0c6",
+      "fixture_sha256": "ca5e7645ba16259f412b48552e62fee1ef0ee23677881041697316f0a8ee1a31",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.rb",
+      "positive": [
+        2,
+        5,
+        8,
+        11
       ]
     },
     "openai-hardcoded-api-key-go": {

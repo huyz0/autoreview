@@ -1,4 +1,4 @@
-"""Replay Go provider credential findings and check that reports omit detected literals."""
+"""Replay provider credential findings and check that reports omit detected literals."""
 
 import argparse
 from collections import defaultdict
@@ -16,18 +16,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "azure-flexible-
 from replay import PIN, commit, digest, git, write  # noqa: E402
 
 SDK = "go-provider-sdk-literal-credential"
-ASSIGNMENT = "go-provider-literal-credential-assignment"
+ASSIGNMENT = "provider-literal-credential-assignment"
 PIN_IDS = {
     "anthropic-hardcoded-api-key-go": SDK,
     "gemini-hardcoded-api-key-go": SDK,
     "openai-hardcoded-api-key-go": SDK,
     "llm-api-key-in-source-go": ASSIGNMENT,
+    "llm-api-key-in-source-javascript": ASSIGNMENT,
+    "llm-api-key-in-source-python": ASSIGNMENT,
+    "llm-api-key-in-source-ruby": ASSIGNMENT,
 }
 POSITIONS = {
     "anthropic-hardcoded-api-key-go": ([10], [13, 16]),
     "gemini-hardcoded-api-key-go": ([10], [13, 16]),
     "openai-hardcoded-api-key-go": ([7], [10, 13, 16]),
     "llm-api-key-in-source-go": ([5, 8, 11, 14], [17, 20, 23]),
+    "llm-api-key-in-source-javascript": ([2, 5, 8, 11, 14], [17, 20, 23]),
+    "llm-api-key-in-source-python": ([4, 7, 10, 13, 16], [19, 22, 25, 28]),
+    "llm-api-key-in-source-ruby": ([2, 5, 8, 11], [14, 17, 20]),
 }
 ANTHROPIC = "github.com/anthropics/anthropic-sdk-go/option"
 OPENAI = "github.com/sashabaranov/go-openai"
@@ -48,22 +54,34 @@ CONTROLS = {
     "local-var-initializer": ("", 'var material = "{key}"; _ = material', "sk-", ASSIGNMENT),
 }
 
+SCRIPT_CONTROLS = {
+    "javascript-direct": ("js", "const material = '{key}';", "hf_", True),
+    "javascript-template": ("js", "const material = `{key}`;", "hf_", False),
+    "javascript-embedded": ("js", 'const material = {{example: "{key}"}};', "hf_", False),
+    "python-direct": ("py", "material = ('{key}')", "sk-proj-", True),
+    "python-interpolated": ("py", 'material = f"{key}{{runtime}}"', "sk-proj-", False),
+    "python-low-diversity": ("py", 'material = "hf_aaaaaaaaaaaaaaaaaaaaaaa"', "", False),
+    "ruby-direct": ("rb", 'material = "{key}"', "AIza", True),
+    "ruby-interpolated": ("rb", 'material = "{key}#{{runtime}}"', "AIza", False),
+}
+
 
 def stage(repo, upstream):
     pins, controls, expected, protected = {}, {}, {SDK: {}, ASSIGNMENT: {}}, {}
     for upstream_id, native_id in PIN_IDS.items():
-        family = upstream_id.removesuffix("-go")
+        family, language = upstream_id.rsplit("-", 1)
+        extension = {"go": "go", "javascript": "js", "python": "py", "ruby": "rb"}[language]
         stem = f"ai/ai-best-practices/{family}/{upstream_id}"
-        source = git(upstream, "show", f"{PIN}:{stem}.go")
+        source = git(upstream, "show", f"{PIN}:{stem}.{extension}")
         definition = git(upstream, "show", f"{PIN}:{stem}.yaml")
         assert re.search(rb"\bid:\s*" + upstream_id.encode() + rb"\s", definition), upstream_id
         lines = source.decode().splitlines()
         positions = tuple(
-            [index + 2 for index, line in enumerate(lines) if f"// {marker}: {upstream_id}" in line]
+            [index + 2 for index, line in enumerate(lines) if f"{marker}: {upstream_id}" in line]
             for marker in ("ruleid", "ok")
         )
         assert positions == POSITIONS[upstream_id], (upstream_id, positions)
-        path = f"pinned/{family}/main.go"
+        path = f"pinned/{family}/main.{extension}"
         write(repo, path, source)
         expected[native_id][path] = positions[0]
         for line in positions[0]:
@@ -91,6 +109,16 @@ def stage(repo, upstream):
         if rule:
             expected[rule][path] = [line]
             protected[f"{path}:{line}"] = key.encode()
+    for name, (extension, body, prefix, positive) in SCRIPT_CONTROLS.items():
+        key = prefix + hashlib.sha256(f"fixture-only/{name}".encode()).hexdigest()[:35]
+        path = f"controls/{name}/main.{extension}"
+        source = (body.format(key=key) + "\n").encode()
+        write(repo, path, source)
+        rule = ASSIGNMENT if positive else None
+        controls[name] = {"path": path, "line": 1, "rule": rule, "source_sha256": digest(source)}
+        if positive:
+            expected[rule][path] = [1]
+            protected[f"{path}:1"] = key.encode()
     return pins, controls, expected, protected
 
 
@@ -144,7 +172,7 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", required=True, type=Path)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="autoreview-go-credentials-") as directory:
+    with tempfile.TemporaryDirectory(prefix="autoreview-provider-credentials-") as directory:
         repo = Path(directory) / "repo"
         repo.mkdir()
         git(repo, "init", "-q")
