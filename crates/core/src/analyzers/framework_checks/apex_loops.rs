@@ -7,13 +7,15 @@ use tree_sitter::Node;
 
 use super::{children, descendants, location, run_sources, text, Rule};
 
+mod platform_calls;
+
 const LIMITS: &str = "https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/apex-gov-limits.html";
 
 pub(super) const DML: Rule = Rule {
     id: "apex-native-dml-in-repeated-loop-region",
     category: "performance",
     subcategories: &["performance.database"],
-    title: "Apex loop can execute a DML statement repeatedly",
+    title: "Apex loop can execute a DML operation repeatedly",
     message: "Collect records during iteration and perform the DML operation in bulk where the transaction allows it.",
     reference: LIMITS,
 };
@@ -29,6 +31,14 @@ pub(super) const SOSL: Rule = Rule {
     id: "apex-sosl-in-repeated-loop-region",
     title: "Apex loop can execute a SOSL search repeatedly",
     message: "Check whether the search can be performed once or batched to preserve the transaction's SOSL budget.",
+    ..DML
+};
+
+pub(super) const METERED_CALL: Rule = Rule {
+    id: "apex-governor-metered-call-in-repeated-loop-region",
+    subcategories: &["performance.resource"],
+    title: "Apex loop can repeat a call subject to a governor limit",
+    message: "Check whether this call can run outside the loop or use a supported bulk operation to preserve the transaction budget.",
     ..DML
 };
 
@@ -54,10 +64,12 @@ pub(super) fn run(
                 });
                 return Vec::new();
             }
+            let platform = platform_calls::PlatformCalls::new(project.join(path), root, source);
             descendants(root)
                 .filter_map(|operation| {
                     let (rule, kind) = match operation.kind() {
                         "dml_expression" => (&DML, "Native Apex DML statement"),
+                        "method_invocation" => platform.classify(operation, source)?,
                         "query_expression" => {
                             match children(operation).find(|node| !node.is_extra())?.kind() {
                                 "soql_query_body" => (&SOQL, "Apex SOQL query"),
@@ -120,7 +132,7 @@ fn repeated_in_loop<'tree>(operation: Node<'tree>, source: &str) -> Option<Node<
             .any(|node| contains(node, &bytes));
         if !always_false
             && exit.is_none()
-            && ((in_body || in_update) && count.is_none() || condition_repeats)
+            && ((in_body || in_update) && count.is_none() || condition_repeats && count != Some(0))
         {
             repeated.get_or_insert(ancestor);
         }

@@ -771,6 +771,8 @@ apex-soql-in-repeated-loop-region: >-
   Load the records in a bulk SOQL query and reuse the result where practical.
 apex-sosl-in-repeated-loop-region: >-
   Check whether the SOSL search can run once or be batched for this transaction.
+apex-governor-metered-call-in-repeated-loop-region: >-
+  Move the metered call outside the repeated region or use a supported bulk operation.
 jsp-scripting-prohibited-by-web-xml: >-
   Move the Java code out of the JSP scripting element and render through the
   allowed template mechanisms under this JSP property group.

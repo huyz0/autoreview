@@ -148,6 +148,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &apex_loops::DML,
         &apex_loops::SOQL,
         &apex_loops::SOSL,
+        &apex_loops::METERED_CALL,
         &java::APACHE_OLD_PROTOCOL,
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
