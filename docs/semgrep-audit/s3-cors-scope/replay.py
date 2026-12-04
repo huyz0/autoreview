@@ -108,7 +108,7 @@ def scan(cli, temp, root, base, label, policies, selector):
         return summary | {"diagnostic": proc.stderr.decode()}
     assert proc.returncode in (0, 1), proc.stderr.decode()
     report = json.loads(report_path.read_bytes())
-    assert report["target"]["commits"]["head"] == head
+    assert report["target"]["commits"] == {"base": base, "head": head}
     findings = [(item["source"].get("ruleId"), item["location"]["path"],
                  item["location"]["range"]["startLine"], item["location"].get("snippet"))
                 for item in report["findings"]]
@@ -129,11 +129,14 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--candidate-sha")
+    parser.add_argument("--candidate-commit")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as archive:
         digest = hashlib.file_digest(archive, "sha256").hexdigest()
     assert digest == (args.candidate_sha or ARCHIVE_SHA)
+    if args.candidate_commit:
+        assert args.candidate_sha and re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit)
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
@@ -150,6 +153,7 @@ def main():
         selected = scan(cli, temp, root, base, "CORS declaration path and type scopes",
                         CALIBRATION | {"awsServiceRequirements": CORS_SCOPES}, selectors)
     receipt = {"source_checkpoint": SOURCE_CHECKPOINT, "archive_checkpoint": ARCHIVE_CHECKPOINT,
+               "candidate_commit": args.candidate_commit,
                "cli_sha256": digest, "semgrep_pin": PIN, "candidate_mode": bool(args.candidate_sha),
                "pin": pin, "controls": controls, "candidate_sites": sorted(expected),
                "cases": [off, calibration, selected]}

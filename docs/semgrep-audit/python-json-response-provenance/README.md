@@ -34,3 +34,5 @@ Use a test-built CLI and `--candidate-django-headers` to verify new diagnostics 
 ## Flask provider candidate
 
 Pass `--candidate-flask-context` with a test-built CLI to verify `controls/flask_views.py:19,24,28` for `flask.json.dumps`, `current_app.json.dumps`, and the helper inside a stock default response wrapper. Each report includes the app setup and route. The candidate keeps effective explicit media, custom providers, applications or providers handed to other code, uncertain app contexts, and blueprint or multiple-app ownership quiet for these additional APIs. It leaves the earlier Flask forms in the archived replay. The three candidate switches can be used independently or together.
+
+The context-manager control records one coverage skip at `controls/flask_context_overrides.py:9` from the adjacent `python-flask-request-to-html-response` dataflow rule. The JSON response findings are asserted separately against the exact native IDs.

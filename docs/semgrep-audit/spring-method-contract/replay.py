@@ -27,6 +27,7 @@ PREFIX = (b"import org.springframework.stereotype.Controller;\n"
           b"import org.springframework.web.bind.annotation.RequestMapping;\n"
           b"import org.springframework.web.bind.annotation.RequestMethod;\n")
 EXPECTED = {PRIMARY: {CANDIDATE: [21, 26]}}
+RELATED = {21: 23, 26: 28}
 
 
 def digest(source):
@@ -79,22 +80,31 @@ def report(cli, output, phase, before, after, ids, expected):
     data = json.loads(receipt.read_bytes())
     assert data["target"]["commits"] == {"base": base, "head": head}, data["target"]
     coverage = data.get("analysisCoverage", [])
-    assert run.returncode == (1 if coverage else 0), (run.returncode, run.stderr.decode(errors="replace"))
+    assert run.returncode == 0 and not coverage, (coverage, run.stderr.decode(errors="replace"))
     exact, other = {}, []
+    support = []
     for item in data["findings"]:
         rule = item["source"].get("ruleId")
         location = item["location"]
         path, line = location["path"], location["range"]["startLine"]
         if rule in ids:
             exact.setdefault(path, {}).setdefault(rule, []).append(line)
+            if rule == CANDIDATE:
+                related = [(node["path"], node["range"]["startLine"])
+                           for node in item.get("relatedLocations") or []]
+                assert path == PRIMARY and related == [(PRIMARY, RELATED[line])], related
+                support.append((path, line, related))
         else:
             other.append({"rule": rule, "path": path, "line": line})
     for rules in exact.values():
         for lines in rules.values():
             lines.sort()
     assert exact == expected, (phase, exact, expected)
-    return {"base": base, "head": head, "analysis_coverage": coverage, "exact_native_hits": exact,
-            "other_findings": sorted(other, key=lambda e: (e["path"], e["line"], e["rule"] or ""))}
+    result = {"base": base, "head": head, "analysis_coverage": coverage, "exact_native_hits": exact,
+              "other_findings": sorted(other, key=lambda e: (e["path"], e["line"], e["rule"] or ""))}
+    if support:
+        result["candidate_related_locations"] = sorted(support)
+    return result
 
 
 def marks(raw, label):
@@ -138,7 +148,8 @@ def main():
         result = {"semgrep_pin": PIN, "detector_commit": args.candidate_commit or DETECTOR,
                   "cli_sha256": checksum, "scan_rule_ids": ids,
                   "pinned": {"definition": STEM + ".yaml", "fixture": STEM + ".java",
-                             "upstream_rule_id": UPSTREAM, "mapped_native_ids": [],
+                             "upstream_rule_id": UPSTREAM,
+                             "mapped_native_ids": [CANDIDATE] if args.candidate_commit else [],
                              "raw_path": RAW, "bound_path": BOUND, "bound_prefix_lines": 3,
                              "definition_sha256": digest(yaml), "raw_sha256": digest(raw),
                              "bound_sha256": digest(bound), "positive_lines": positives, "clean_lines": clean},
