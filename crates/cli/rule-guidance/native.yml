@@ -1,3 +1,9 @@
+anthropic-messages-system-instruction-required: >-
+  Supply the system instruction for the selected request role using the
+  top-level Anthropic Messages system field.
+gemini-system-instruction-required: >-
+  Supply the required system instruction in the SDK's effective Gemini
+  generation or model configuration.
 anthropic-messages-missing-max-tokens: >-
   Supply max_tokens in the Anthropic Messages create request. Choose a budget
   suitable for the operation and the model's output limit.

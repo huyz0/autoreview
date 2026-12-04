@@ -52,6 +52,8 @@ pub struct ArtifactChecksConfig {
     pub open_ai_chat_completion_budget: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_sdk_attribution: Vec<AiSdkAttributionScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_system_instruction_paths: Vec<String>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

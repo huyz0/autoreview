@@ -17,6 +17,23 @@ BUDGET = "anthropic-messages-missing-max-tokens"
 ATTRIBUTION = "anthropic-messages-user-id-required"
 LOOP = "python-ai-sdk-call-in-loop-without-exit"
 IDS = {BUDGET, ATTRIBUTION, LOOP}
+ANTHROPIC_SYSTEM = "anthropic-messages-system-instruction-required"
+GEMINI_SYSTEM = "gemini-system-instruction-required"
+SYSTEM_IDS = {ANTHROPIC_SYSTEM, GEMINI_SYSTEM}
+SYSTEM_EXPECTED = {
+    ANTHROPIC_SYSTEM: {
+        "pins/anthropic-missing-system-prompt-javascript.js": [7],
+        "pins/anthropic-missing-system-prompt-python.py": [6],
+        "selected/anthropic.js": [11, 13, 14, 16],
+        "selected/anthropic_requests.py": [9, 11, 12, 16],
+    },
+    GEMINI_SYSTEM: {
+        "selected/gemini_legacy.js": [10, 12],
+        "selected/gemini_legacy.py": [7, 13],
+        "selected/gemini_modern.js": [9, 11, 12],
+        "selected/gemini_modern.py": [11, 13, 14, 23],
+    },
+}
 
 SOURCES = {
     "selected/anthropic.js": """import Anthropic from "@anthropic-ai/sdk";
@@ -260,8 +277,8 @@ def stage_pins(repo, upstream, env):
     return proof
 
 
-def observe(cli, repo, report, env, base, head, expected):
-    env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(IDS)),
+def observe(cli, repo, report, env, base, head, expected, ids=IDS):
+    env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(ids)),
                XDG_CACHE_HOME=str(report.parent / "cache"))
     result = subprocess.run(
         [cli, "diff", "--static-only", "--base", base, "--head", head, "--expected-head", head,
@@ -276,7 +293,7 @@ def observe(cli, repo, report, env, base, head, expected):
     exact = {}
     for finding in data["findings"]:
         rule = finding["source"].get("ruleId")
-        if rule in IDS:
+        if rule in ids:
             loc = finding["location"]
             exact.setdefault(rule, {}).setdefault(loc["path"], []).append(loc["range"]["startLine"])
     for paths in exact.values():
@@ -290,10 +307,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     with args.cli.open("rb") as archive:
         digest = file_digest(archive, "sha256").hexdigest()
-    assert digest == ARCHIVE_HASH, digest
+    if args.candidate_sha is None:
+        assert digest == ARCHIVE_HASH, digest
     env = safe_environment()
     with tempfile.TemporaryDirectory(prefix="autoreview-ai-system-options-") as folder:
         stage = Path(folder)
@@ -306,12 +325,23 @@ def main():
         for target, source in SOURCES.items():
             put(repo, target, source)
         off = commit(repo, env, "Stage pinned sources and modeled SDK options")
-        runs = {"policy_off": observe(args.cli, repo, stage / "off.json", env, base, off, EXPECTED)}
+        selected_ids = IDS | SYSTEM_IDS if args.candidate_sha else IDS
+        runs = {"policy_off": observe(
+            args.cli, repo, stage / "off.json", env, base, off, EXPECTED, selected_ids)}
         put(repo, ".autoreview/config.yaml", json.dumps(POLICY) + "\n")
         on = commit(repo, env, "Select existing attribution policy as a scope comparator")
         runs["attribution_policy_on"] = observe(
-            args.cli, repo, stage / "on.json", env, base, on, dict(EXPECTED, **{ATTRIBUTION: ATTRIBUTED}))
-    print(json.dumps({"archive_commit": ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
+            args.cli, repo, stage / "on.json", env, base, on,
+            dict(EXPECTED, **{ATTRIBUTION: ATTRIBUTED}), selected_ids)
+        if args.candidate_sha:
+            checks = dict(POLICY["artifactChecks"], aiSystemInstructionPaths=[
+                "selected/**", "pins/anthropic-missing-system-prompt-*"])
+            put(repo, ".autoreview/config.yaml", json.dumps({"artifactChecks": checks}) + "\n")
+            system_on = commit(repo, env, "Select system-instruction roles and attribution controls")
+            runs["system_policy_on"] = observe(
+                args.cli, repo, stage / "system.json", env, base, system_on,
+                dict(EXPECTED, **{ATTRIBUTION: ATTRIBUTED}, **SYSTEM_EXPECTED), selected_ids)
+    print(json.dumps({"archive_commit": args.candidate_sha or ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
                       "pins": pins, "control_sha256": {p: sha256(s.encode()).hexdigest() for p, s in SOURCES.items()},
                       "runs": runs}, indent=2))
 

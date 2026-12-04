@@ -1,6 +1,7 @@
 mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
+mod ai_system_instructions;
 mod ai_attribution;
 mod react_jwt_route;
 mod react_href;
@@ -87,6 +88,8 @@ use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &ai_output_budget::ANTHROPIC_REQUIRED,
+        &ai_system_instructions::ANTHROPIC_INSTRUCTION,
+        &ai_system_instructions::GEMINI_INSTRUCTION,
         &ai_output_budget::OPENAI_BUDGET,
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
         &ai_attribution::ANTHROPIC_USER_ID,
@@ -532,6 +535,12 @@ fn review_source_checks(
         &mut coverage,
     ));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
+    findings.extend(ai_system_instructions::run(
+        root,
+        changed,
+        &config.ai_system_instruction_paths,
+        &mut coverage,
+    ));
     findings.extend(c_checks::run(root, changed));
     let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));
     let session_cookies =
