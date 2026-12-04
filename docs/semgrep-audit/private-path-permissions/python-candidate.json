@@ -1,0 +1,108 @@
+{
+  "cli_sha256": "b2c44c8f5982b5faf3eac098f3fce41016e03c660249603bfca63073c1217dbd",
+  "definition_sha256": "33ce6040a85aa8a61e2bd005da9f9623c666eafd8afe31e4ada44d74d57b9bc2",
+  "detector_commit": "307b726dde180b8084ddd26993ab00615f57a1fd",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "rule": "python-private-path-permissions",
+  "runs": {
+    "changed_lines": [
+      {
+        "line": 8,
+        "path": "scripts/boundary.py",
+        "related": [
+          [
+            "scripts/boundary.py",
+            1
+          ],
+          [
+            "scripts/boundary.py",
+            4
+          ]
+        ]
+      },
+      {
+        "line": 11,
+        "path": "scripts/boundary.py",
+        "related": [
+          [
+            "scripts/boundary.py",
+            2
+          ],
+          [
+            "scripts/boundary.py",
+            5
+          ]
+        ]
+      }
+    ],
+    "config_only": [],
+    "policy_off": [],
+    "policy_on": [
+      {
+        "line": 10,
+        "path": "scripts/manage.py",
+        "related": [
+          [
+            "scripts/manage.py",
+            2
+          ],
+          [
+            "scripts/manage.py",
+            6
+          ],
+          [
+            "scripts/manage.py",
+            7
+          ],
+          [
+            "scripts/manage.py",
+            11
+          ],
+          [
+            "scripts/manage.py",
+            12
+          ]
+        ]
+      },
+      {
+        "line": 14,
+        "path": "scripts/manage.py",
+        "related": [
+          [
+            "scripts/manage.py",
+            3
+          ]
+        ]
+      },
+      {
+        "line": 15,
+        "path": "scripts/manage.py",
+        "related": [
+          [
+            "scripts/manage.py",
+            1
+          ],
+          [
+            "scripts/manage.py",
+            3
+          ]
+        ]
+      },
+      {
+        "line": 17,
+        "path": "scripts/manage.py",
+        "related": [
+          [
+            "scripts/manage.py",
+            3
+          ],
+          [
+            "scripts/manage.py",
+            16
+          ]
+        ]
+      }
+    ]
+  },
+  "source_sha256": "edc9c52e06de1007f9b2df57675afc00e91b8e6b318839c743b0141db6a41d32"
+}
