@@ -12,14 +12,24 @@ const WALK_BUDGET: usize = 32_768;
 
 #[derive(Default)]
 struct Module {
+    client: Option<u32>,
+    server_boundary: bool,
     marker: Option<(u32, u32)>,
     edges: Vec<Edge>,
+}
+
+pub(super) type Paths = HashMap<String, (String, (u32, u32))>;
+
+#[derive(Default)]
+pub(super) struct ClientEntries {
+    pub(super) directives: BTreeMap<String, u32>,
+    pub(super) paths: Paths,
 }
 
 #[derive(Default)]
 pub(super) struct Reachable {
     pub(super) markers: BTreeMap<String, (u32, u32)>,
-    pub(super) paths: HashMap<String, (String, (u32, u32))>,
+    pub(super) paths: Paths,
 }
 
 pub(super) struct Graph<'a> {
@@ -39,49 +49,75 @@ impl<'a> Graph<'a> {
         }
     }
 
+    pub(super) fn client_entries(&mut self, sources: BTreeSet<String>) -> Result<ClientEntries> {
+        let mut result = ClientEntries::default();
+        let mut pending = VecDeque::from_iter(sources.iter().cloned());
+        let mut seen = sources;
+        while let Some(path) = pending.pop_front() {
+            let module = self.visit(&path)?;
+            if let Some(line) = module.client {
+                result.directives.insert(path.clone(), line);
+            }
+            follow_edges(
+                &path,
+                &module.edges,
+                &mut seen,
+                &mut pending,
+                &mut result.paths,
+            );
+        }
+        Ok(result)
+    }
+
     pub(super) fn reachable(&mut self, entry: &str) -> Result<Reachable> {
         let mut result = Reachable::default();
         let mut seen = BTreeSet::from([entry.to_owned()]);
         let mut pending = VecDeque::from([entry.to_owned()]);
         while let Some(path) = pending.pop_front() {
-            self.walks += 1;
-            anyhow::ensure!(
-                self.walks <= WALK_BUDGET,
-                "React application traversal budget exceeded ({WALK_BUDGET} visits)"
-            );
-            if !self.modules.contains_key(&path) {
-                anyhow::ensure!(
-                    self.modules.len() < FILE_BUDGET,
-                    "React import graph budget exceeded ({FILE_BUDGET} files)"
-                );
-                let module = self.load(&path)?;
-                self.modules.insert(path.clone(), module);
+            let module = self.visit(&path)?;
+            if module.server_boundary {
+                continue;
             }
-            let module = &self.modules[&path];
             if let Some(marker) = module.marker {
                 result.markers.insert(path.clone(), marker);
             }
-            for edge in &module.edges {
-                if seen.insert(edge.target.clone()) {
-                    result.paths.insert(
-                        edge.target.clone(),
-                        (path.clone(), (*edge.lines.start(), *edge.lines.end())),
-                    );
-                    pending.push_back(edge.target.clone());
-                }
-            }
+            follow_edges(
+                &path,
+                &module.edges,
+                &mut seen,
+                &mut pending,
+                &mut result.paths,
+            );
         }
         Ok(result)
+    }
+
+    fn visit(&mut self, path: &str) -> Result<&Module> {
+        self.walks += 1;
+        anyhow::ensure!(
+            self.walks <= WALK_BUDGET,
+            "React application traversal budget exceeded ({WALK_BUDGET} visits)"
+        );
+        if !self.modules.contains_key(path) {
+            anyhow::ensure!(
+                self.modules.len() < FILE_BUDGET,
+                "React import graph budget exceeded ({FILE_BUDGET} files)"
+            );
+            let module = self.load(path)?;
+            self.modules.insert(path.to_owned(), module);
+        }
+        Ok(&self.modules[path])
     }
 
     fn load(&mut self, path: &str) -> Result<Module> {
         let source = std::fs::read_to_string(self.root.join(path))?;
         let tree = parse(path, &source)?;
         let root = tree.root_node();
-        let mut module = Module::default();
-        if directive(root, &source, "use server").is_some() {
-            return Ok(module);
-        }
+        let mut module = Module {
+            client: directive(root, &source, "use client"),
+            server_boundary: directive(root, &source, "use server").is_some(),
+            ..Module::default()
+        };
         let mut cursor = root.walk();
         module.marker = root.named_children(&mut cursor).find_map(|node| {
             let value = node.child_by_field_name("source")?;
@@ -110,6 +146,24 @@ impl<'a> Graph<'a> {
             })
             .collect();
         Ok(module)
+    }
+}
+
+fn follow_edges(
+    path: &str,
+    edges: &[Edge],
+    seen: &mut BTreeSet<String>,
+    pending: &mut VecDeque<String>,
+    paths: &mut Paths,
+) {
+    for edge in edges {
+        if seen.insert(edge.target.clone()) {
+            paths.insert(
+                edge.target.clone(),
+                (path.to_owned(), (*edge.lines.start(), *edge.lines.end())),
+            );
+            pending.push_back(edge.target.clone());
+        }
     }
 }
 

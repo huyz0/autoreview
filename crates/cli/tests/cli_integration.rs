@@ -6043,6 +6043,33 @@ fn react_next_review_follows_workspace_sources_and_ignores_existing_boundaries()
 }
 
 #[test]
+fn react_next_review_discovers_workspace_client_boundaries_from_server_sources() {
+    let client = "'use client';\nimport './data';\nexport const Panel = 1;";
+    let repo = init_repo(&[
+        ("package.json", r#"{"workspaces":["apps/*","packages/*"]}"#),
+        ("apps/web/package.json", r#"{"name":"app","dependencies":{"next":"^16.0.0","@fixture/ui":"workspace:*"}}"#),
+        ("apps/web/app/page.tsx", "export {Panel} from '@fixture/ui';"),
+        ("packages/ui/package.json", r#"{"name":"@fixture/ui","exports":{".":"./panel.tsx","./unreached":"./unreached.tsx"}}"#),
+        ("packages/ui/panel.tsx", client),
+        ("packages/ui/unreached.tsx", client),
+        ("packages/ui/data.ts", "export const data = 1;"),
+    ]);
+    repo.commit(&[
+        ("packages/ui/data.ts", "import 'server-only';\nexport const data = 1;"),
+    ], "mark a workspace dependency as server only");
+    write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: [apps/web]\n");
+
+    let report = scoped_static_diff(repo.path(), "frontend.client-server-boundaries");
+    let [finding] = &report.findings[..] else {
+        panic!("expected one reachable workspace boundary, got {:?}", report.findings);
+    };
+    assert_eq!(finding.location.path, "packages/ui/panel.tsx");
+    let related = finding.related_locations.as_ref().unwrap();
+    let paths: Vec<_> = related.iter().map(|location| location.path.as_str()).collect();
+    assert_eq!(paths, ["apps/web/app/page.tsx", "packages/ui/panel.tsx", "packages/ui/data.ts"]);
+}
+
+#[test]
 fn react_next_review_compares_config_only_changes_with_the_merge_base() {
     let repo = init_repo(&[
         ("package.json", r#"{"dependencies":{"next":"^16.0.0"}}"#),

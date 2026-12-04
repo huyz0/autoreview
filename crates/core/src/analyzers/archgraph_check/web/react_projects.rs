@@ -10,8 +10,8 @@ use serde_json::Value;
 
 use super::resolve::source_language;
 use crate::analyzers::artifact_policy::{read_snapshot_file, Rule};
-use graph::Graph;
-use source::client_entries;
+use graph::{Graph, Paths};
+use source::application_sources;
 
 pub const RULE_ID: &str = "react-next-client-imports-server-only";
 pub const TOOL: &str = "autoreview-react-projects";
@@ -103,18 +103,14 @@ fn scan(root: &Path, app: &Path) -> Result<Findings> {
     }
 
     let mut graph = Graph::new(root);
-    let entries = client_entries(root, app)?;
+    let entries = graph.client_entries(application_sources(root, app)?)?;
     let mut findings = Findings::new();
-    for (entry, directive) in entries {
+    for (entry, directive) in entries.directives {
         let reachable = graph.reachable(&entry)?;
         for (target, marker) in reachable.markers {
-            let mut evidence = vec![at(&target, marker, "import 'server-only'")];
-            let mut cursor = target.as_str();
-            while let Some((from, import)) = reachable.paths.get(cursor) {
-                evidence.push(at(from, *import, "Resolved runtime import or re-export"));
-                cursor = from;
-            }
-            evidence.reverse();
+            let mut evidence = import_chain(&entry, &entries.paths);
+            evidence.extend(import_chain(&target, &reachable.paths));
+            evidence.push(at(&target, marker, "import 'server-only'"));
 
             let mut finding = RULE.finding(
                 &entry,
@@ -127,6 +123,16 @@ fn scan(root: &Path, app: &Path) -> Result<Findings> {
         }
     }
     Ok(findings)
+}
+
+fn import_chain(mut target: &str, paths: &Paths) -> Vec<Location> {
+    let mut evidence = Vec::new();
+    while let Some((from, import)) = paths.get(target) {
+        evidence.push(at(from, *import, "Resolved runtime import or re-export"));
+        target = from;
+    }
+    evidence.reverse();
+    evidence
 }
 
 fn at(path: &str, (start, end): (u32, u32), label: &str) -> Location {

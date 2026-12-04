@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -8,10 +8,9 @@ use tree_sitter::Node;
 use super::super::resolve::{local_source, source_language};
 use super::FILE_BUDGET;
 
-pub(super) fn client_entries(root: &Path, app: &Path) -> Result<BTreeMap<String, u32>> {
+pub(super) fn application_sources(root: &Path, app: &Path) -> Result<BTreeSet<String>> {
     let mut pending = vec![root.join(app)];
-    let mut entries = BTreeMap::new();
-    let mut inspected = 0;
+    let mut files = BTreeSet::new();
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(directory)? {
             let entry = entry?;
@@ -19,19 +18,19 @@ pub(super) fn client_entries(root: &Path, app: &Path) -> Result<BTreeMap<String,
             let path = entry.path();
             if kind.is_dir() && source_directory(&path) {
                 pending.push(path);
-            } else if kind.is_file() && source_language(&path).is_some() {
-                inspected += 1;
+            } else if kind.is_file() {
+                let Some(path) = local_source(root, &path) else {
+                    continue;
+                };
+                files.insert(path);
                 anyhow::ensure!(
-                    inspected <= FILE_BUDGET,
+                    files.len() <= FILE_BUDGET,
                     "React application source budget exceeded ({FILE_BUDGET} files)"
                 );
-                if let Some((path, line)) = client_entry(root, &path)? {
-                    entries.insert(path, line);
-                }
             }
         }
     }
-    Ok(entries)
+    Ok(files)
 }
 
 fn source_directory(path: &Path) -> bool {
@@ -39,18 +38,6 @@ fn source_directory(path: &Path) -> bool {
         path.file_name().and_then(|name| name.to_str()),
         Some(".git" | ".next" | "node_modules" | "vendor")
     ) && !path.join("package.json").exists()
-}
-
-fn client_entry(root: &Path, absolute: &Path) -> Result<Option<(String, u32)>> {
-    let Some(path) = local_source(root, absolute) else {
-        return Ok(None);
-    };
-    let source = std::fs::read_to_string(absolute)?;
-    if !source.contains("use client") {
-        return Ok(None);
-    }
-    let tree = parse(&path, &source)?;
-    Ok(directive(tree.root_node(), &source, "use client").map(|line| (path, line)))
 }
 
 pub(super) fn parse(path: &str, source: &str) -> Result<tree_sitter::Tree> {
