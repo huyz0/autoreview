@@ -1,0 +1,738 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "published_checkpoint": "6bc70099460a0a042c605e1f37d79d78e0d192b8",
+  "detector_commit": "6338bfc7630f7fc91612b37ea7dc6ce02453546b",
+  "cli_sha256": "cab13ace9391475bcef7e2204f7dd205145e61bacd64839a86f248eacad606f6",
+  "native_rule_id": "python-standard-library-api-requires-version",
+  "candidate": true,
+  "raw_pinned_fixtures": {
+    "6": {
+      "upstream_definition": "python/lang/compatibility/python36.yaml",
+      "definition_sha256": "c44a700deca397f3c1637eb92fd3f96f81790c9da10b5f5e898f348a336eec47",
+      "fixture": "python/lang/compatibility/python36.py",
+      "fixture_sha256": "490ae5cb3ed65986f391da468ed378bcb3bf65ad672012ebe2826cd538de5e62",
+      "markers": {
+        "popen_errors": {
+          "id": "python36-compatibility-Popen1",
+          "line": 11,
+          "source": "subprocess.Popen(cmd, errors=None)"
+        },
+        "popen_encoding": {
+          "id": "python36-compatibility-Popen2",
+          "line": 9,
+          "source": "subprocess.Popen(cmd, encoding=\"utf-8\")"
+        },
+        "ssl": {
+          "id": "python36-compatibility-ssl",
+          "line": 5,
+          "source": "s2.get_ciphers()"
+        }
+      },
+      "replay_path": "raw_python36.py"
+    },
+    "7": {
+      "upstream_definition": "python/lang/compatibility/python37.yaml",
+      "definition_sha256": "cc868ab5982ae6db7327d4b160a504188e72f64975eac8b7bd40bfc6d1e78b0c",
+      "fixture": "python/lang/compatibility/python37.py",
+      "fixture_sha256": "a04b0353285f9fe6f832e7063ee28ab295cacb64d8a9f950756f5ddf4ea0a6be",
+      "markers": {
+        "source_hash": {
+          "id": "python37-compatibility-importlib",
+          "line": 10,
+          "source": "importlib.source_hash()"
+        },
+        "resource_reader": {
+          "id": "python37-compatibility-importlib3",
+          "line": 7,
+          "source": "import importlib.abc.ResourceReader"
+        },
+        "text_wrapper": {
+          "id": "python37-compatibility-textiowrapper",
+          "line": 16,
+          "source": "TextIOWrapper.reconfigure(var)"
+        }
+      },
+      "parse_error": {
+        "line": 13,
+        "message": "positional argument follows keyword argument"
+      }
+    }
+  },
+  "probes": [
+    {
+      "family": "popen_errors",
+      "path": "probes/popen_errors_direct.py",
+      "line": 4,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "popen_encoding",
+      "path": "probes/popen_encoding_from_alias.py",
+      "line": 4,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "popen_encoding",
+      "path": "probes/popen_encoding_literal_unpack.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "popen_errors",
+      "path": "probes/popen_errors_bound_unpack.py",
+      "line": 6,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "popen_encoding",
+      "path": "probes/popen_encoding_dynamic_unpack.py",
+      "line": 5,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "popen_errors",
+      "path": "probes/popen_errors_shadowed_receiver.py",
+      "line": 5,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "popen_encoding",
+      "path": "probes/popen_encoding_older_api.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "popen_encoding",
+      "path": "probes/popen_encoding_version_guard.py",
+      "line": 6,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "ssl",
+      "path": "probes/ssl_context_direct.py",
+      "line": 4,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "ssl",
+      "path": "probes/ssl_default_context_factory.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "ssl",
+      "path": "probes/ssl_default_context_factory_alias.py",
+      "line": 5,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "ssl",
+      "path": "probes/ssl_receiver_feature_guard.py",
+      "line": 6,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "ssl",
+      "path": "probes/ssl_wrong_receiver_feature_guard.py",
+      "line": 6,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "ssl",
+      "path": "probes/ssl_shadowed_factory.py",
+      "line": 5,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_bound_api.py",
+      "line": 3,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_direct_value_import.py",
+      "line": 1,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_version_guard.py",
+      "line": 5,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_reversed_version_guard.py",
+      "line": 5,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_sliced_version_guard.py",
+      "line": 5,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_version_guard_disjunction.py",
+      "line": 6,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_version_guard_conjunction.py",
+      "line": 6,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_version_guard_too_low.py",
+      "line": 5,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "source_hash",
+      "path": "probes/source_hash_shadowed_module.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "resource_reader",
+      "path": "probes/resource_reader_direct_import.py",
+      "line": 1,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "resource_reader",
+      "path": "probes/resource_reader_bound_member.py",
+      "line": 3,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "resource_reader",
+      "path": "probes/resource_reader_importerror_fallback.py",
+      "line": 2,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "resource_reader",
+      "path": "probes/resource_reader_version_else.py",
+      "line": 6,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "resource_reader",
+      "path": "probes/resource_reader_version_true.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "resource_reader",
+      "path": "probes/local_only/resource_reader_project_import.py",
+      "line": 1,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_constructor.py",
+      "line": 4,
+      "baseline_expected": true,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_builtin_text_open.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_io_with_text_open.py",
+      "line": 5,
+      "baseline_expected": false,
+      "recommended_disposition": "match"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_binary_open.py",
+      "line": 3,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_unknown_open_mode.py",
+      "line": 3,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_mutable_standard_stream.py",
+      "line": 4,
+      "baseline_expected": false,
+      "recommended_disposition": "requires_standard_stream_contract"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_version_early_return.py",
+      "line": 8,
+      "baseline_expected": true,
+      "recommended_disposition": "quiet"
+    },
+    {
+      "family": "text_wrapper",
+      "path": "probes/text_wrapper_shadowed_open.py",
+      "line": 3,
+      "baseline_expected": false,
+      "recommended_disposition": "quiet"
+    }
+  ],
+  "runs": [
+    {
+      "python_minimum_version": null,
+      "fixture_commit": "a3c1281434c7a99dcbec24979e66fcb75b7085df",
+      "exact_native_hits": [],
+      "expected_locations": [],
+      "coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_encoding_dynamic_unpack.py",
+          "line": 5,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_errors_bound_unpack.py",
+          "line": 6,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/text_wrapper_builtin_text_open.py",
+          "line": 3,
+          "rule": "python-flask-request-to-open-path",
+          "detail": "Python dataflow cannot analyze try_statement in this function."
+        }
+      ]
+    },
+    {
+      "python_minimum_version": "3.5",
+      "fixture_commit": "20e3333d4328f4ac9e53c1860221dd5077391ad0",
+      "exact_native_hits": [
+        [
+          "probes/popen_encoding_from_alias.py",
+          4,
+          "The encoding argument to subprocess.Popen requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/popen_encoding_literal_unpack.py",
+          4,
+          "The encoding argument to subprocess.Popen requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/popen_errors_bound_unpack.py",
+          6,
+          "The errors argument to subprocess.Popen requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/popen_errors_direct.py",
+          4,
+          "The errors argument to subprocess.Popen requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/resource_reader_bound_member.py",
+          3,
+          "importlib.abc.ResourceReader requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/resource_reader_direct_import.py",
+          1,
+          "importlib.abc.ResourceReader requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/resource_reader_importerror_fallback.py",
+          2,
+          "importlib.abc.ResourceReader requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_bound_api.py",
+          3,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_direct_value_import.py",
+          1,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_version_guard_disjunction.py",
+          6,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_version_guard_too_low.py",
+          5,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/ssl_context_direct.py",
+          4,
+          "ssl.SSLContext.get_ciphers requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/ssl_default_context_factory.py",
+          4,
+          "ssl.SSLContext.get_ciphers requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/ssl_default_context_factory_alias.py",
+          5,
+          "ssl.SSLContext.get_ciphers requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/ssl_wrong_receiver_feature_guard.py",
+          6,
+          "ssl.SSLContext.get_ciphers requires Python 3.6 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_builtin_text_open.py",
+          4,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_constructor.py",
+          4,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_io_with_text_open.py",
+          5,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_version_early_return.py",
+          8,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.5. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ]
+      ],
+      "expected_locations": [
+        [
+          "probes/popen_encoding_from_alias.py",
+          4
+        ],
+        [
+          "probes/popen_encoding_literal_unpack.py",
+          4
+        ],
+        [
+          "probes/popen_errors_bound_unpack.py",
+          6
+        ],
+        [
+          "probes/popen_errors_direct.py",
+          4
+        ],
+        [
+          "probes/resource_reader_bound_member.py",
+          3
+        ],
+        [
+          "probes/resource_reader_direct_import.py",
+          1
+        ],
+        [
+          "probes/resource_reader_importerror_fallback.py",
+          2
+        ],
+        [
+          "probes/source_hash_bound_api.py",
+          3
+        ],
+        [
+          "probes/source_hash_direct_value_import.py",
+          1
+        ],
+        [
+          "probes/source_hash_version_guard_disjunction.py",
+          6
+        ],
+        [
+          "probes/source_hash_version_guard_too_low.py",
+          5
+        ],
+        [
+          "probes/ssl_context_direct.py",
+          4
+        ],
+        [
+          "probes/ssl_default_context_factory.py",
+          4
+        ],
+        [
+          "probes/ssl_default_context_factory_alias.py",
+          5
+        ],
+        [
+          "probes/ssl_wrong_receiver_feature_guard.py",
+          6
+        ],
+        [
+          "probes/text_wrapper_builtin_text_open.py",
+          4
+        ],
+        [
+          "probes/text_wrapper_constructor.py",
+          4
+        ],
+        [
+          "probes/text_wrapper_io_with_text_open.py",
+          5
+        ],
+        [
+          "probes/text_wrapper_version_early_return.py",
+          8
+        ]
+      ],
+      "coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_encoding_dynamic_unpack.py",
+          "line": 5,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_errors_bound_unpack.py",
+          "line": 6,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/text_wrapper_builtin_text_open.py",
+          "line": 3,
+          "rule": "python-flask-request-to-open-path",
+          "detail": "Python dataflow cannot analyze try_statement in this function."
+        }
+      ]
+    },
+    {
+      "python_minimum_version": "3.6",
+      "fixture_commit": "1b6895aa3f788c0a2927e56e25acbd801bbc5720",
+      "exact_native_hits": [
+        [
+          "probes/resource_reader_bound_member.py",
+          3,
+          "importlib.abc.ResourceReader requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/resource_reader_direct_import.py",
+          1,
+          "importlib.abc.ResourceReader requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/resource_reader_importerror_fallback.py",
+          2,
+          "importlib.abc.ResourceReader requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_bound_api.py",
+          3,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_direct_value_import.py",
+          1,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_version_guard_disjunction.py",
+          6,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/source_hash_version_guard_too_low.py",
+          5,
+          "importlib.util.source_hash requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_builtin_text_open.py",
+          4,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_constructor.py",
+          4,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_io_with_text_open.py",
+          5,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ],
+        [
+          "probes/text_wrapper_version_early_return.py",
+          8,
+          "io.TextIOWrapper.reconfigure requires Python 3.7 or later. The repository supports Python 3.6. Use an API available on the minimum Python version, guard this feature, or update the supported minimum."
+        ]
+      ],
+      "expected_locations": [
+        [
+          "probes/resource_reader_bound_member.py",
+          3
+        ],
+        [
+          "probes/resource_reader_direct_import.py",
+          1
+        ],
+        [
+          "probes/resource_reader_importerror_fallback.py",
+          2
+        ],
+        [
+          "probes/source_hash_bound_api.py",
+          3
+        ],
+        [
+          "probes/source_hash_direct_value_import.py",
+          1
+        ],
+        [
+          "probes/source_hash_version_guard_disjunction.py",
+          6
+        ],
+        [
+          "probes/source_hash_version_guard_too_low.py",
+          5
+        ],
+        [
+          "probes/text_wrapper_builtin_text_open.py",
+          4
+        ],
+        [
+          "probes/text_wrapper_constructor.py",
+          4
+        ],
+        [
+          "probes/text_wrapper_io_with_text_open.py",
+          5
+        ],
+        [
+          "probes/text_wrapper_version_early_return.py",
+          8
+        ]
+      ],
+      "coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_encoding_dynamic_unpack.py",
+          "line": 5,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_errors_bound_unpack.py",
+          "line": 6,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/text_wrapper_builtin_text_open.py",
+          "line": 3,
+          "rule": "python-flask-request-to-open-path",
+          "detail": "Python dataflow cannot analyze try_statement in this function."
+        }
+      ]
+    },
+    {
+      "python_minimum_version": "3.7",
+      "fixture_commit": "138e7723a33cc8aee6302dabb08d1123aaeb8bd4",
+      "exact_native_hits": [],
+      "expected_locations": [],
+      "coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_encoding_dynamic_unpack.py",
+          "line": 5,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/popen_errors_bound_unpack.py",
+          "line": 6,
+          "rule": "python-flask-request-to-subprocess-shell",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "probes/text_wrapper_builtin_text_open.py",
+          "line": 3,
+          "rule": "python-flask-request-to-open-path",
+          "detail": "Python dataflow cannot analyze try_statement in this function."
+        }
+      ]
+    }
+  ]
+}

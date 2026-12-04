@@ -2,7 +2,9 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 
-use autoreview_core::analyzers::framework_checks::{review_with_cross_file_smells, FrameworkReview};
+use autoreview_core::analyzers::framework_checks::{
+    review_with_cross_file_smells, FrameworkReview,
+};
 use autoreview_core::analyzers::gitleaks;
 use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
 use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, ResolvedRulePack};
@@ -296,7 +298,10 @@ fn container_configuration_findings(
         match autoreview_core::analyzers::dockerfile::run_with_config(root, paths, checks) {
             Ok(review) => {
                 findings.extend(
-                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
+                    review
+                        .findings
+                        .into_iter()
+                        .filter(|finding| input.wants(&finding.category)),
                 );
                 for issue in review.coverage {
                     record_warning(warnings, issue.detail.clone());
@@ -321,7 +326,10 @@ fn container_configuration_findings(
         match autoreview_core::analyzers::docker_compose::run_with_config(root, paths, checks) {
             Ok(review) => {
                 findings.extend(
-                    review.findings.into_iter().filter(|finding| input.wants(&finding.category)),
+                    review
+                        .findings
+                        .into_iter()
+                        .filter(|finding| input.wants(&finding.category)),
                 );
                 for issue in review.coverage {
                     record_warning(warnings, issue.detail.clone());
@@ -439,12 +447,20 @@ fn artifact_findings(
             ),
         }
     }
-    findings.extend(container_configuration_findings(input, paths, warnings, coverage));
+    findings.extend(container_configuration_findings(
+        input, paths, warnings, coverage,
+    ));
     if input.wants("security") {
         findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
         findings.extend(autoreview_core::analyzers::renovate::run(root, paths));
         findings.extend(autoreview_core::analyzers::yarn::run(root, paths));
-        findings.extend(autoreview_core::analyzers::package_release_age::run(root, paths));
+        findings.extend(
+            autoreview_core::analyzers::package_release_age::run_with_config(
+                root,
+                paths,
+                &checks.dependency_release_age,
+            ),
+        );
         findings.extend(autoreview_core::analyzers::aws_json::run(root, paths));
         findings.extend(autoreview_core::analyzers::openapi_security::run(
             root, paths,
@@ -578,7 +594,11 @@ fn artifact_findings(
             &[]
         };
         match autoreview_core::analyzers::ocaml::run_with_policies(
-            root, &ocaml_paths, portability, input_security, structural_equality,
+            root,
+            &ocaml_paths,
+            portability,
+            input_security,
+            structural_equality,
         ) {
             Ok(review) => {
                 findings.extend(
@@ -613,7 +633,11 @@ fn artifact_findings(
         .collect::<Vec<_>>();
     match autoreview_core::analyzers::bash::run(root, &bash_paths) {
         Ok((results, issues)) => {
-            findings.extend(results.into_iter().filter(|finding| input.wants(&finding.category)));
+            findings.extend(
+                results
+                    .into_iter()
+                    .filter(|finding| input.wants(&finding.category)),
+            );
             for issue in issues {
                 record_warning(warnings, issue.detail.clone());
                 coverage.push(issue);

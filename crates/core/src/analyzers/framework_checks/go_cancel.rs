@@ -12,15 +12,16 @@ mod loop_closure;
 mod narrowing;
 mod package;
 mod package_calls;
-mod sql_format;
 mod range_assert;
 mod repeated_queries;
 mod reverse_proxy;
 mod span;
+mod sql_format;
 mod template;
 mod tls;
 mod transactions;
 mod unused;
+mod values;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -50,9 +51,9 @@ pub(super) use package_calls::{
 };
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
-pub(super) use sql_format::RULE as SQL_FORMAT_RULE;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
+pub(super) use sql_format::RULE as SQL_FORMAT_RULE;
 pub(super) use template::RULE as TEMPLATE_RULE;
 pub use tls::run_minimum_policy as run_go_tls_minimum_policy;
 pub(in crate::analyzers) use tls::MINIMUM_POLICY as GO_TLS_MINIMUM_POLICY;

@@ -2,6 +2,24 @@ use super::super::is_function;
 use super::{children, descendants, field_text, inside_named_expression, text, Node, NodeCalls};
 
 impl<'t> NodeCalls<'t, '_> {
+    pub fn string_value(
+        &self,
+        mut value: Node<'t>,
+        writes: &super::BindingWrites<'_>,
+    ) -> Option<Node<'t>> {
+        for _ in 0..12 {
+            value = super::unparenthesized(value)?;
+            match value.kind() {
+                "string" | "template_string" => return Some(value),
+                "identifier" | "shorthand_property_identifier" => {
+                    value = self.stable_initializer(value, writes)?;
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
     pub fn options_object(&self, argument: Node<'t>, call: Node<'t>) -> Option<Node<'t>> {
         let object = if argument.kind() == "identifier" {
             self.unescaped_const_initializer(argument, call)?

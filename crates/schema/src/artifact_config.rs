@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, num::NonZeroU32};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,8 @@ pub struct ArtifactChecksConfig {
     pub github_actions_declarations: Vec<GitHubActionsDeclarationScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dependabot_minimum_cooldown_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "DependencyReleaseAge::is_empty")]
+    pub dependency_release_age: DependencyReleaseAge,
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
@@ -103,6 +105,21 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DependencyReleaseAge {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bun_minimum_days: Option<NonZeroU32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poetry_minimum_days: Option<NonZeroU32>,
+}
+
+impl DependencyReleaseAge {
+    fn is_empty(&self) -> bool {
+        self.bun_minimum_days.is_none() && self.poetry_minimum_days.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -296,6 +313,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_service_requirements: Vec<TerraformCheckScope<AwsServiceCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_network_requirements: Vec<TerraformCheckScope<AwsNetworkCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
@@ -323,6 +342,7 @@ impl TerraformPolicies {
             && self.gcp_service_configuration.is_empty()
             && self.gcp_storage_protection.is_empty()
             && self.aws_service_requirements.is_empty()
+            && self.aws_network_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
             && self.azure_key_vault_requirements.is_empty()
@@ -424,6 +444,16 @@ pub enum AwsServiceCheck {
     EksControlPlaneLogs,
     LambdaActiveTracing,
     SsmSessionLogProtection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwsNetworkCheck {
+    CrossZoneLoadBalancing,
+    Ec2NoPublicIp,
+    SecurityGroupDescription,
+    SubnetNoImplicitPublicIp,
+    TransferPrivateEndpoint,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

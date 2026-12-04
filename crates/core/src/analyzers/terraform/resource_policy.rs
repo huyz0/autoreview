@@ -1,6 +1,6 @@
 use autoreview_schema::{
     artifact_config::{
-        AppServiceLoggingChannel, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
+        AppServiceLoggingChannel, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
         AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
         GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck,
         TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope,
@@ -15,7 +15,7 @@ use tree_sitter::Node;
 use super::super::artifact_policy::match_policy_paths as matcher;
 
 use super::{
-    app_service_policy, aws_service_policy, azure_deployment_policy, azure_key_vault_policy,
+    app_service_policy, aws_network_policy, aws_service_policy, azure_deployment_policy, azure_key_vault_policy,
     azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy,
     gcp_iam, gcp_service_configuration, gcp_storage_protection, gke_operations_policy,
     resource_finding,
@@ -195,6 +195,7 @@ pub(super) struct Policies {
     gcp_service_configuration: ScopedChecks<GcpServiceConfigurationCheck>,
     gcp_storage_protection: ScopedChecks<GcpStorageProtectionCheck>,
     aws_service_requirements: ScopedChecks<AwsServiceCheck>,
+    aws_network_requirements: ScopedChecks<AwsNetworkCheck>,
     azure_deployment_requirements: ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: ScopedChecks<AzureSecurityNotificationCheck>,
     azure_key_vault_requirements: ScopedChecks<AzureKeyVaultCheck>,
@@ -273,6 +274,11 @@ impl Policies {
                 coverage,
             ),
             aws_service_requirements: ScopedChecks::compile(&config.aws_service_requirements, &aws_service_policy::RULE, coverage),
+            aws_network_requirements: ScopedChecks::compile(
+                &config.aws_network_requirements,
+                &aws_network_policy::RULE,
+                coverage,
+            ),
             azure_deployment_requirements: ScopedChecks::compile(
                 &config.azure_deployment_requirements,
                 &azure_deployment_policy::RULE,
@@ -317,6 +323,7 @@ impl Policies {
             gcp_service_configuration: &self.gcp_service_configuration,
             gcp_storage_protection: &self.gcp_storage_protection,
             aws_service_requirements: &self.aws_service_requirements,
+            aws_network_requirements: &self.aws_network_requirements,
             azure_deployment_requirements: &self.azure_deployment_requirements,
             azure_security_notifications: &self.azure_security_notifications,
             azure_key_vault_requirements: &self.azure_key_vault_requirements,
@@ -343,6 +350,7 @@ pub(super) struct ActivePolicies<'policy> {
     gcp_service_configuration: &'policy ScopedChecks<GcpServiceConfigurationCheck>,
     gcp_storage_protection: &'policy ScopedChecks<GcpStorageProtectionCheck>,
     aws_service_requirements: &'policy ScopedChecks<AwsServiceCheck>,
+    aws_network_requirements: &'policy ScopedChecks<AwsNetworkCheck>,
     azure_deployment_requirements: &'policy ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: &'policy ScopedChecks<AzureSecurityNotificationCheck>,
     azure_key_vault_requirements: &'policy ScopedChecks<AzureKeyVaultCheck>,
@@ -387,6 +395,11 @@ impl ActivePolicies<'_> {
         if aws_service_policy::supports(kind) {
             for check in self.aws_service_requirements.selected(path, kind) {
                 findings.extend(aws_service_policy::inspect(path, source, kind, resource, check));
+            }
+        }
+        if aws_network_policy::supports(kind) {
+            for check in self.aws_network_requirements.selected(path, kind) {
+                findings.extend(aws_network_policy::inspect(path, source, kind, resource, check));
             }
         }
         if azure_deployment_policy::supports(kind) {

@@ -1,7 +1,10 @@
+use std::collections::BTreeSet;
+
 use autoreview_schema::artifact_config::PythonMinimumVersion;
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, integer_literal, plain_string, Argument};
+use super::arguments::{argument_at, integer_literal, plain_string, static_value, Argument};
+use super::files::FileChecks;
 use super::{calls, children, conditions, descendants, location, text, unparenthesized};
 use super::{AgentFinding, PythonBindings, Rule};
 
@@ -16,6 +19,8 @@ pub(super) const RULE: Rule = Rule {
 
 const V36: PythonMinimumVersion = PythonMinimumVersion(3, 6);
 const V37: PythonMinimumVersion = PythonMinimumVersion(3, 7);
+const RESOURCE_READER: Requirement = Requirement::call("importlib.abc.ResourceReader", V37);
+const SOURCE_HASH: Requirement = Requirement::call("importlib.util.source_hash", V37);
 
 struct Requirement {
     api: &'static str,
@@ -49,7 +54,7 @@ const CALLS: &[Requirement] = &[
     Requirement::call("ssl.SSLContext.get_ciphers", V36),
     Requirement::keyword("subprocess.Popen", "encoding", V36),
     Requirement::keyword("subprocess.Popen", "errors", V36),
-    Requirement::call("importlib.util.source_hash", V37),
+    SOURCE_HASH,
     Requirement::keyword("http.client.HTTPConnection", "blocksize", V37),
     Requirement::keyword("http.client.HTTPSConnection", "blocksize", V37),
     Requirement::call("io.TextIOWrapper.reconfigure", V37),
@@ -69,6 +74,7 @@ const CALLS: &[Requirement] = &[
 
 pub(super) fn inspect<'tree>(
     file: &PythonBindings<'_, 'tree>,
+    files: &FileChecks<'_, 'tree>,
     root: Node<'tree>,
     minimum: PythonMinimumVersion,
     findings: &mut Vec<AgentFinding>,
@@ -79,18 +85,15 @@ pub(super) fn inspect<'tree>(
     for node in descendants(root) {
         match node.kind() {
             "call" => {
-                let Some(api) = call_api(file, node) else {
+                let Some(api) = call_api(file, files, node) else {
                     continue;
                 };
                 if let Some(rule) = CALLS.iter().find(|rule| {
                     rule.api == api
                         && minimum < rule.version
-                        && rule.keyword.is_none_or(|keyword| {
-                            matches!(
-                                argument_at(node, usize::MAX, keyword, file.source),
-                                Some(Argument::Value(_))
-                            )
-                        })
+                        && rule
+                            .keyword
+                            .is_none_or(|keyword| keyword_provided(file, node, keyword))
                 }) {
                     findings.extend(finding(file, node, rule, minimum));
                 }
@@ -98,18 +101,33 @@ pub(super) fn inspect<'tree>(
             "import_statement" | "import_from_statement" => {
                 inspect_import(file, node, minimum, findings);
             }
+            "attribute"
+                if node
+                    .child_by_field_name("attribute")
+                    .is_some_and(|name| text(name, file.source) == "ResourceReader")
+                    && imported(file, node).as_deref() == Some(RESOURCE_READER.api) =>
+            {
+                findings.extend(finding(file, node, &RESOURCE_READER, minimum));
+            }
             _ => {}
         }
     }
 }
 
-pub(super) fn imported<'tree>(file: &PythonBindings<'_, 'tree>, expression: Node<'tree>) -> Option<String> {
+pub(super) fn imported<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    expression: Node<'tree>,
+) -> Option<String> {
     let target = file.bindings.resolve_aliases(expression)?;
     (target.import.is_some() && !calls::local_module(file.project, file.path, &target.name))
         .then_some(target.name)
 }
 
-fn call_api<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tree>) -> Option<String> {
+fn call_api<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    files: &FileChecks<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<String> {
     let callee = unparenthesized(call.child_by_field_name("function")?);
     if let Some(api) = imported(file, callee) {
         return Some(api);
@@ -124,11 +142,62 @@ fn call_api<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tree>) -> Optio
     ) {
         return None;
     }
-    let (origin, _) = file
-        .bindings
-        .call_origin(callee.child_by_field_name("object")?)?;
+    let receiver = callee.child_by_field_name("object")?;
+    if file.bindings.has_alias_member_write(receiver) {
+        return None;
+    }
+    let (origin, _) = file.bindings.call_origin(receiver)?;
+    if method == "reconfigure" && files.opens_text(origin) {
+        return Some("io.TextIOWrapper.reconfigure".into());
+    }
     let owner = imported(file, origin.child_by_field_name("function")?)?;
+    if method == "get_ciphers" && owner == "ssl.create_default_context" {
+        return Some("ssl.SSLContext.get_ciphers".into());
+    }
     Some(format!("{owner}.{method}"))
+}
+
+fn keyword_provided<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+    keyword: &str,
+) -> bool {
+    match argument_at(call, usize::MAX, keyword, file.source) {
+        Some(Argument::Value(_)) => true,
+        Some(Argument::Omitted) => false,
+        None => unpacked_keywords(file, call).is_some_and(|keys| keys.contains(keyword)),
+    }
+}
+
+fn unpacked_keywords<'source, 'tree>(
+    file: &PythonBindings<'source, 'tree>,
+    call: Node<'tree>,
+) -> Option<BTreeSet<&'source str>> {
+    let args = call.child_by_field_name("arguments")?;
+    let mut keys = BTreeSet::new();
+    for argument in children(args).filter(|node| !node.is_extra()) {
+        match argument.kind() {
+            "list_splat" => return None,
+            "keyword_argument" => {
+                let key = text(argument.child_by_field_name("name")?, file.source);
+                if !keys.insert(key) {
+                    return None;
+                }
+            }
+            "dictionary_splat" => {
+                let value = children(argument).find(|node| !node.is_extra())?;
+                let dictionary = file.bindings.private_dictionary(value, call.end_byte())?;
+                for entry in children(dictionary).filter(|node| !node.is_extra()) {
+                    let key = plain_string(entry.child_by_field_name("key")?, file.source)?;
+                    if entry.kind() != "pair" || !keys.insert(key) {
+                        return None;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(keys)
 }
 
 fn inspect_import<'tree>(
@@ -156,7 +225,8 @@ fn inspect_import<'tree>(
             (None, "importlib.resources") | (Some("importlib"), "resources") => {
                 "importlib.resources"
             }
-            (Some("importlib.abc"), "ResourceReader") => "importlib.abc.ResourceReader",
+            (Some("importlib.abc"), "ResourceReader") => RESOURCE_READER.api,
+            (Some("importlib.util"), "source_hash") => SOURCE_HASH.api,
             _ => continue,
         };
         if !calls::local_module(file.project, file.path, api) {
@@ -194,17 +264,25 @@ fn guarded<'tree>(file: &PythonBindings<'_, 'tree>, node: Node<'tree>, rule: &Re
         ) {
             return false;
         }
-        if matches!(parent.kind(), "if_statement" | "elif_clause")
-            && parent.child_by_field_name("consequence") == Some(child)
-            && parent
-                .child_by_field_name("condition")
-                .is_some_and(|condition| {
-                    let condition = unparenthesized(condition);
-                    version_guard(file, condition).is_some_and(|version| version >= rule.version)
-                        || (rule.keyword.is_none() && attribute_guard(file, condition, rule.api))
-                })
-        {
-            return true;
+        if matches!(parent.kind(), "if_statement" | "elif_clause") {
+            let taken = if parent.child_by_field_name("consequence") == Some(child) {
+                Some(true)
+            } else if child.kind() == "else_clause" {
+                Some(false)
+            } else {
+                None
+            };
+            if let (Some(taken), Some(condition)) = (taken, parent.child_by_field_name("condition"))
+            {
+                let condition = unparenthesized(condition);
+                if version_guard(file, condition, rule.version, taken, 32)
+                    || (taken
+                        && rule.keyword.is_none()
+                        && attribute_guard(file, condition, rule.api, node))
+                {
+                    return true;
+                }
+            }
         }
         child = parent;
     }
@@ -214,15 +292,47 @@ fn guarded<'tree>(file: &PythonBindings<'_, 'tree>, node: Node<'tree>, rule: &Re
 fn version_guard<'tree>(
     file: &PythonBindings<'_, 'tree>,
     node: Node<'tree>,
+    minimum: PythonMinimumVersion,
+    taken: bool,
+    depth: usize,
+) -> bool {
+    let Some(remaining) = depth.checked_sub(1) else {
+        return false;
+    };
+    let node = unparenthesized(node);
+    if node.kind() == "boolean_operator" {
+        let test = |field| {
+            node.child_by_field_name(field)
+                .is_some_and(|branch| version_guard(file, branch, minimum, taken, remaining))
+        };
+        let operator = node
+            .child_by_field_name("operator")
+            .map(|operator| operator.kind());
+        return match (operator, taken) {
+            (Some("and"), true) | (Some("or"), false) => test("left") || test("right"),
+            (Some("or"), true) | (Some("and"), false) => test("left") && test("right"),
+            _ => false,
+        };
+    }
+    comparison_minimum(file, node, taken).is_some_and(|version| version >= minimum)
+}
+
+fn comparison_minimum<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    node: Node<'tree>,
+    taken: bool,
 ) -> Option<PythonMinimumVersion> {
     let (left, operator, right) = conditions::binary(node)?;
-    if !matches!(operator, ">=" | ">")
-        || imported(file, left).as_deref() != Some("sys.version_info")
-        || right.kind() != "tuple"
-    {
+    let (reference, version) = match (taken, operator) {
+        (true, ">=" | ">") | (false, "<=" | "<") => (left, right),
+        (true, "<=" | "<") | (false, ">=" | ">") => (right, left),
+        _ => return None,
+    };
+    let version = unparenthesized(version);
+    if !is_version_reference(file, unparenthesized(reference)) || version.kind() != "tuple" {
         return None;
     }
-    let mut numbers = children(right).filter(|part| !part.is_extra());
+    let mut numbers = children(version).filter(|part| !part.is_extra());
     let major = u16::try_from(integer_literal(numbers.next()?, file.source)?).ok()?;
     let minor = u16::try_from(integer_literal(numbers.next()?, file.source)?).ok()?;
     numbers
@@ -230,7 +340,35 @@ fn version_guard<'tree>(
         .then_some(PythonMinimumVersion(major, minor))
 }
 
-fn attribute_guard<'tree>(file: &PythonBindings<'_, 'tree>, node: Node<'tree>, api: &str) -> bool {
+fn is_version_reference<'tree>(file: &PythonBindings<'_, 'tree>, node: Node<'tree>) -> bool {
+    if node.kind() != "subscript" {
+        return imported(file, node).as_deref() == Some("sys.version_info");
+    }
+    let mut cursor = node.walk();
+    let mut indexes = node.children_by_field_name("subscript", &mut cursor);
+    let Some(index) = indexes.next() else {
+        return false;
+    };
+    indexes.next().is_none()
+        && index.kind() == "slice"
+        && matches!(
+            text(index, file.source)
+                .split_whitespace()
+                .collect::<String>()
+                .as_str(),
+            ":2" | "0:2"
+        )
+        && node
+            .child_by_field_name("value")
+            .is_some_and(|owner| imported(file, owner).as_deref() == Some("sys.version_info"))
+}
+
+fn attribute_guard<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    node: Node<'tree>,
+    api: &str,
+    guarded: Node<'tree>,
+) -> bool {
     let Some((owner, feature)) = api.rsplit_once('.') else {
         return false;
     };
@@ -249,6 +387,22 @@ fn attribute_guard<'tree>(file: &PythonBindings<'_, 'tree>, node: Node<'tree>, a
     ) else {
         return false;
     };
-    imported(file, object).as_deref() == Some(owner)
-        && plain_string(attribute, file.source) == Some(feature)
+    if plain_string(attribute, file.source) != Some(feature) {
+        return false;
+    }
+    if imported(file, object).as_deref() == Some(owner) {
+        return true;
+    }
+    let Some(receiver) = guarded
+        .child_by_field_name("function")
+        .map(unparenthesized)
+        .and_then(|function| function.child_by_field_name("object"))
+    else {
+        return false;
+    };
+    let guard_value = static_value(&file.bindings, object).0;
+    let receiver_value = static_value(&file.bindings, receiver).0;
+    guard_value == receiver_value
+        || imported(file, guard_value)
+            .is_some_and(|name| imported(file, receiver_value).as_deref() == Some(name.as_str()))
 }
