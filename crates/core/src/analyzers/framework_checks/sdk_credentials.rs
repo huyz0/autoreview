@@ -40,17 +40,19 @@ impl Provider {
         let Some(suffix) = suffix else {
             return false;
         };
-        let mut symbols = [false; 128];
-        for byte in suffix.bytes() {
-            if !byte.is_ascii_alphanumeric()
-                && (matches!(self, Self::HuggingFace) || !matches!(byte, b'-' | b'_'))
-            {
-                return false;
-            }
-            symbols[usize::from(byte)] = true;
-        }
-        symbols.into_iter().filter(|seen| *seen).count() >= 8
+        key_body(suffix, !matches!(self, Self::HuggingFace))
     }
+}
+
+pub(super) fn key_body(suffix: &str, allow_punctuation: bool) -> bool {
+    let mut symbols = [false; 128];
+    for byte in suffix.bytes() {
+        if !(byte.is_ascii_alphanumeric() || allow_punctuation && matches!(byte, b'-' | b'_')) {
+            return false;
+        }
+        symbols[usize::from(byte)] = true;
+    }
+    symbols.into_iter().filter(|seen| *seen).count() >= 8
 }
 
 pub(super) fn finding(
@@ -61,11 +63,31 @@ pub(super) fn finding(
     origin: Node<'_>,
     sensitive: &mut SensitiveExcerpts,
 ) -> AgentFinding {
+    literal_finding(
+        rule,
+        path,
+        source,
+        call,
+        origin,
+        "Provider SDK credential argument",
+        sensitive,
+    )
+}
+
+pub(super) fn literal_finding(
+    rule: &Rule,
+    path: &str,
+    source: &str,
+    site: Node<'_>,
+    origin: Node<'_>,
+    site_label: &str,
+    sensitive: &mut SensitiveExcerpts,
+) -> AgentFinding {
     let mut literal = location(path, origin, source);
     sensitive.add(path, literal.range);
     literal.snippet = "SDK credential literal [redacted]".into();
-    let mut anchor = location(path, call, source);
-    anchor.snippet = "Provider SDK credential argument".into();
+    let mut anchor = location(path, site, source);
+    anchor.snippet = site_label.into();
     let mut finding = rule.finding(anchor, vec![literal]);
     finding
         .meta

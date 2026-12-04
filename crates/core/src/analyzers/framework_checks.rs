@@ -305,7 +305,12 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
-    .chain([&sdk_credentials::PYTHON, &sdk_credentials::NODE])
+    .chain([
+        &sdk_credentials::PYTHON,
+        &sdk_credentials::NODE,
+        &go_cancel::GO_SDK,
+        &go_cancel::GO_ASSIGNMENT,
+    ])
     .chain(rails_config::RULES)
     .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
