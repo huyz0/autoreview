@@ -92,13 +92,23 @@ fn digest_hex<'t>(java: &Java<'t>, types: &Hierarchy, loop_node: Node<'t>) -> Op
     }
     let byte = loop_node.child_by_field_name("name")?;
     let data = loop_node.child_by_field_name("value")?;
-    let (digest, data_type) = stable_local(java, data, loop_node)?;
-    if java.text(data_type) != "var"
-        && (data_type.kind() != "array_type"
-            || java.field(data_type, "element") != Some("byte")
-            || java.field(data_type, "dimensions") != Some("[]"))
-    {
+    let (mut digest, data_type) = stable_local(java, data, loop_node)?;
+    if !byte_array_type(java, data_type) {
         return None;
+    }
+    let mut related = Vec::new();
+    if digest.kind() == "identifier" {
+        let alias = digest.parent()?.parent()?;
+        let (value, original_type) = stable_local(java, digest, alias)?;
+        if !byte_array_type(java, original_type)
+            || std::iter::successors(alias.next_named_sibling(), Node::next_named_sibling)
+                .take_while(|statement| *statement != loop_node)
+                .any(|statement| references(java, statement, java.text(digest)))
+        {
+            return None;
+        }
+        related.push(java.location(alias));
+        digest = value;
     }
     let digest_receiver = call_receiver(java, digest, "digest")?;
     if arguments(digest)?.len() > 1 {
@@ -123,11 +133,22 @@ fn digest_hex<'t>(java: &Java<'t>, types: &Hierarchy, loop_node: Node<'t>) -> Op
         return None;
     }
 
-    let mut body = loop_node.child_by_field_name("body")?;
-    if body.kind() == "block" {
-        body = only_child(body)?;
-    }
-    let append = expression_statement(body)?;
+    let body = loop_node.child_by_field_name("body")?;
+    let (append_statement, local) = if body.kind() == "block" {
+        let mut statements = children(body).filter(|node| !node.is_extra());
+        let first = statements.next()?;
+        if let Some(second) = statements.next() {
+            if first.kind() != "local_variable_declaration" || statements.next().is_some() {
+                return None;
+            }
+            (second, Some(first))
+        } else {
+            (first, None)
+        }
+    } else {
+        (body, None)
+    };
+    let append = expression_statement(append_statement)?;
     let builder = call_receiver(java, append, "append")?;
     let (builder_value, builder_type) = stable_local(java, builder, loop_node)?;
     if !constructs(java, types, builder_value, STRING_BUILDER)
@@ -152,20 +173,53 @@ fn digest_hex<'t>(java: &Java<'t>, types: &Hierarchy, loop_node: Node<'t>) -> Op
         return None;
     };
     let hex = *hex;
-    let integer = call_receiver(java, hex, "toHexString")?;
-    let converted = arguments(hex)?;
-    let [value] = converted.as_slice() else {
-        return None;
-    };
-    if !jdk::standard_receiver(java, types, integer, "java.lang.Integer")
-        || !unformatted_byte(java, *value, byte)
-    {
+    let method = java.field(hex, "name")?;
+    let integer = call_receiver(java, hex, method)?;
+    if !jdk::standard_receiver(java, types, integer, "java.lang.Integer") {
         return None;
     }
-    Some(DIGEST_HEX_RULE.finding(java.location(hex), vec![java.location(digest)]))
+    let converted = arguments(hex)?;
+    let value = match (method, converted.as_slice()) {
+        ("toHexString", [value]) => *value,
+        ("toUnsignedString", [value, radix])
+            if radix.kind() == "decimal_integer_literal" && java.text(*radix) == "16" =>
+        {
+            *value
+        }
+        _ => return None,
+    };
+    if let Some(local) = local {
+        if value.kind() != "identifier" || java.text(value) == java.text(byte) {
+            return None;
+        }
+        let (initializer, declared_type) = stable_local(java, value, append_statement)?;
+        if initializer.parent()?.parent()? != local
+            || !matches!(java.text(declared_type), "int" | "var")
+            || !unformatted_byte(java, types, initializer, byte)
+        {
+            return None;
+        }
+        related.push(java.location(local));
+    } else if !unformatted_byte(java, types, value, byte) {
+        return None;
+    }
+    related.insert(0, java.location(digest));
+    Some(DIGEST_HEX_RULE.finding(java.location(hex), related))
 }
 
-fn unformatted_byte(java: &Java<'_>, value: Node<'_>, byte: Node<'_>) -> bool {
+fn byte_array_type(java: &Java<'_>, data_type: Node<'_>) -> bool {
+    java.text(data_type) == "var"
+        || data_type.kind() == "array_type"
+            && java.field(data_type, "element") == Some("byte")
+            && java.field(data_type, "dimensions") == Some("[]")
+}
+
+fn unformatted_byte<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    value: Node<'tree>,
+    byte: Node<'tree>,
+) -> bool {
     let is_byte =
         |node: Node<'_>| node.kind() == "identifier" && java.text(node) == java.text(byte);
     let is_mask = |node: Node<'_>| {
@@ -178,6 +232,14 @@ fn unformatted_byte(java: &Java<'_>, value: Node<'_>, byte: Node<'_>) -> bool {
             return false;
         };
         value = child;
+    }
+    if value.kind() == "method_invocation" {
+        return call_receiver(java, value, "toUnsignedInt").is_some_and(|receiver| {
+            jdk::standard_receiver(java, types, receiver, "java.lang.Byte")
+                && arguments(value).is_some_and(
+                    |parts| matches!(parts.as_slice(), [argument] if is_byte(*argument)),
+                )
+        });
     }
     is_byte(value)
         || (value.kind() == "binary_expression"
