@@ -24,6 +24,7 @@ mod azure_waf;
 mod cloud_sql_flag_policy;
 mod cloud_transport;
 mod gcp_exposure;
+mod gcp_guest_policy;
 mod gcp_hardening;
 mod gcp_compute_policy;
 mod gcp_service_configuration;
@@ -179,6 +180,7 @@ struct RelatedModule {
     log_subscriptions: log_subscriptions::Module,
     network_acls: aws_network_acl::Module,
     azure_databases: azure_flexible_database::Module,
+    gcp_guests: gcp_guest_policy::Module,
 }
 
 pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Result<Review> {
@@ -328,6 +330,14 @@ pub fn run_with_config(
                         .or_default()
                         .azure_databases
                         .inspect(path, &syntax, &kind, &resource, policies.azure_database_checks(path, &kind));
+                }
+                if primary_module_source && policies.has_gcp_guest_checks() && gcp_guest_policy::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules
+                        .entry(directory.to_path_buf())
+                        .or_default()
+                        .gcp_guests
+                        .inspect(path, &syntax, &kind, &resource, policies.gcp_guest_checks(path, &kind));
                 }
                 aws_configuration::rds_passwords(
                     path,
@@ -590,7 +600,8 @@ pub fn run_with_config(
             let subscription_order_needed = module.log_subscriptions.needs_siblings();
             let network_acls_needed = module.network_acls.needs_siblings();
             let azure_database_needed = module.azure_databases.needs_siblings();
-            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed {
+            let guest_metadata_needed = module.gcp_guests.needs_siblings();
+            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed && !azure_database_needed && !guest_metadata_needed {
                 continue;
             }
             if siblings.visit(
@@ -622,6 +633,9 @@ pub fn run_with_config(
                             .azure_databases
                             .inspect(path, source, kind, resource, BTreeSet::new());
                     }
+                    if guest_metadata_needed {
+                        module.gcp_guests.inspect(path, source, kind, resource, BTreeSet::new());
+                    }
                 },
             )? {
                 review.findings.extend(module.listeners.findings());
@@ -629,6 +643,7 @@ pub fn run_with_config(
                 review.findings.extend(module.log_subscriptions.findings());
                 review.findings.extend(module.network_acls.findings());
                 review.findings.extend(module.azure_databases.findings());
+                review.findings.extend(module.gcp_guests.findings());
             }
         }
     }

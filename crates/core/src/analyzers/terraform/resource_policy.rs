@@ -379,6 +379,16 @@ impl Policies {
     pub(super) fn azure_database_checks(&self, path: &str, kind: &str) -> BTreeSet<AzureFlexibleDatabaseCheck> {
         self.azure_flexible_database_settings.selected(path, kind)
     }
+
+    pub(super) fn has_gcp_guest_checks(&self) -> bool {
+        self.gcp_compute_requirements.0.iter().flat_map(|(_, checks)| checks).copied()
+            .any(super::gcp_guest_policy::guest_check)
+    }
+
+    pub(super) fn gcp_guest_checks(&self, path: &str, kind: &str) -> BTreeSet<GcpComputeCheck> {
+        self.gcp_compute_requirements.selected(path, kind).into_iter()
+            .filter(|check| super::gcp_guest_policy::guest_check(*check)).collect()
+    }
 }
 
 pub(super) struct ActivePolicies<'policy> {
