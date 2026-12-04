@@ -154,6 +154,7 @@ def main():
     parser.add_argument("cli", type=Path)
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--candidate-sha256", help="Require exact policy findings from a newer binary")
+    parser.add_argument("--candidate-commit")
     parser.add_argument("--ast-grep-dir", default=AST_GREP, type=Path)
     parser.add_argument("--receipt", required=True, type=Path)
     args = parser.parse_args()
@@ -162,9 +163,13 @@ def main():
     if args.ast_grep_dir.is_dir():
         os.environ["PATH"] = str(args.ast_grep_dir.resolve()) + os.pathsep + os.environ["PATH"]
     cli = args.cli.resolve(strict=True)
-    cli_sha = sha(cli.read_bytes())
+    with cli.open("rb") as binary:
+        cli_sha = hashlib.file_digest(binary, "sha256").hexdigest()
     candidate = args.candidate_sha256 is not None
     assert cli_sha == (args.candidate_sha256 or ARCHIVED_BINARY)
+    if args.candidate_commit:
+        assert candidate and len(args.candidate_commit) == 40
+        int(args.candidate_commit, 16)
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
     with tempfile.TemporaryDirectory(prefix="openapi-operation-policy-") as name:
         temp = Path(name)
@@ -182,6 +187,8 @@ def main():
                                    candidate))
     output = {"pin": PIN, "pins": pins, "archived_source": ARCHIVED_SOURCE,
               "cli_sha256": cli_sha, "candidate": candidate, "runs": runs}
+    if args.candidate_commit:
+        output["candidate_commit"] = args.candidate_commit
     args.receipt.write_text(json.dumps(output, indent=2) + "\n")
     print(json.dumps(output, indent=2))
 
