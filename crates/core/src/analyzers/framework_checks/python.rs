@@ -29,6 +29,7 @@ mod django_response_cookies;
 pub(super) use django_response_cookies::run as run_django_response_cookie_policy;
 mod django_settings;
 mod django_templates;
+mod django_trusted_output;
 mod django_urls;
 mod django_view_import_identity;
 mod duplicates;
@@ -659,6 +660,7 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt::PASSWORD_CLAIM,
     &django_model_save::RULE,
     &django_forms::RAW_POST_AFTER_VALIDATION,
+    &django_trusted_output::TRUSTED_HTML,
     &django_response_cookies::COOKIE_SECURITY_POLICY,
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
@@ -778,6 +780,7 @@ fn inspect_with_config(
             .iter()
             .any(|term| source.contains(term));
     let inspect_django_mark_safe = source.contains("django") && source.contains("mark_safe");
+    let inspect_django_trusted_output = source.contains("django") && source.contains("format_html");
     let inspect_django_json = source.contains("HttpResponse") && source.contains("json");
     let inspect_django_queryset_len = source.contains("len");
     let inspect_hashids = source.contains("hashids") && source.contains("SECRET_KEY");
@@ -902,6 +905,9 @@ fn inspect_with_config(
                 }
                 if inspect_asgi_cors {
                     findings.extend(cors::inspect_asgi(&file, node));
+                }
+                if inspect_django_trusted_output {
+                    findings.extend(django_trusted_output::inspect(&file, node));
                 }
                 if inspect_flask {
                     flask::inspect_call(&file, node, &mut findings);

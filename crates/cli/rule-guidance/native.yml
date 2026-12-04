@@ -527,6 +527,10 @@ django-template-context-autoescape-disabled: >-
 python-django-mark-safe-dynamic-html: >-
   Keep HTML escaping enabled for dynamic content. Use format_html for values
   embedded in markup or render the value through an autoescaping template.
+python-django-trusted-html-from-request: >-
+  Give format_html the original request text so Django escapes it in the
+  replacement field. If the API requires a trusted HTML object, escape the
+  text before storing it in the object or returning it from its HTML method.
 django-template-backend-autoescape-disabled: >-
   Keep autoescaping enabled for backends that render HTML. Use a dedicated
   backend for templates that require unescaped non-HTML output.
