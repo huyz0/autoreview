@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{ErrorKind, Read, Seek, SeekFrom},
     path::{Component, Path, PathBuf},
 };
