@@ -11,7 +11,7 @@ func query(db *sql.DB) {
 	for rows.Next() {
 	}
 }
-func checked(db *sql.DB) (err error) {
+func Checked(db *sql.DB) (err error) {
 	rows, err := db.Query("SELECT id FROM accounts")
 	if err != nil {
 		return err

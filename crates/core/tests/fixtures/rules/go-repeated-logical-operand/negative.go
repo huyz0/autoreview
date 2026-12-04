@@ -1,3 +1,3 @@
 package a
 
-func f(ready, safe bool) bool { return ready && safe }
+func Independent(ready, safe bool) bool { return ready && safe }

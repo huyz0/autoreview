@@ -1,3 +1,3 @@
 package a
 
-func f(ready, safe bool) bool { return ready && ready }
+func Repeated(ready, safe bool) bool { return ready && ready }

@@ -203,32 +203,7 @@ fn inspect(path: &str, source: &str, policies: ServicePolicies, review: &mut Rev
             aliases: &aliases,
         };
         let value = services.child(node);
-        environment::check(&service, value.clone(), review);
-        if let Err(Unresolved) = service.check_policy(value.clone(), policies, &mut review.findings)
-        {
-            review.coverage.push(issue(
-                path,
-                Some(key.line),
-                "unresolved_configuration",
-                &format!(
-                    "Could not resolve the security policy settings for service {}",
-                    service.name
-                ),
-            ));
-        }
-        for (field, result) in [
-            ("privileged", service.check_boolean(value.clone(), "privileged", &PRIVILEGED_SERVICE,
-                "Remove privileged mode and grant only the capabilities and devices the service requires.", &mut review.findings)),
-            ("use_api_socket", service.check_boolean(value.clone(), "use_api_socket", &HOST_DOCKER_SOCKET,
-                "Remove the Docker API socket from the service or isolate and restrict its Docker API access.", &mut review.findings)),
-            ("volumes", service.check_volumes(value.clone(), &mut review.findings)),
-            ("security_opt", service.check_options(value, &mut review.findings)),
-        ] {
-            if result.is_err() {
-                review.coverage.push(issue(path, Some(key.line), "unresolved_configuration",
-                    &format!("Could not resolve {field} for service {}", service.name)));
-            }
-        }
+        service.inspect(value, policies, review);
     }
 }
 
@@ -252,6 +227,35 @@ struct Service<'a> {
 }
 
 impl<'a> Service<'a> {
+    fn inspect(&self, value: Resolved<'a>, policies: ServicePolicies, review: &mut Review) {
+        environment::check(self, value.clone(), review);
+        if let Err(Unresolved) = self.check_policy(value.clone(), policies, &mut review.findings)
+        {
+            review.coverage.push(issue(
+                self.path,
+                Some(self.key.line),
+                "unresolved_configuration",
+                &format!(
+                    "Could not resolve the security policy settings for service {}",
+                    self.name
+                ),
+            ));
+        }
+        for (field, result) in [
+            ("privileged", self.check_boolean(value.clone(), "privileged", &PRIVILEGED_SERVICE,
+                "Remove privileged mode and grant only the capabilities and devices the service requires.", &mut review.findings)),
+            ("use_api_socket", self.check_boolean(value.clone(), "use_api_socket", &HOST_DOCKER_SOCKET,
+                "Remove the Docker API socket from the service or isolate and restrict its Docker API access.", &mut review.findings)),
+            ("volumes", self.check_volumes(value.clone(), &mut review.findings)),
+            ("security_opt", self.check_options(value, &mut review.findings)),
+        ] {
+            if result.is_err() {
+                review.coverage.push(issue(self.path, Some(self.key.line), "unresolved_configuration",
+                    &format!("Could not resolve {field} for service {}", self.name)));
+            }
+        }
+    }
+
     fn finding(
         &self,
         rule: &Rule,

@@ -251,21 +251,8 @@ pub fn run_architecture_check(
         &mut java_kotlin_graph,
     );
     let checks_layers = !config.layers.is_empty() && !config.rules.is_empty();
-    if !checks_layers && config.internal_dependency_budgets.is_empty() {
-        return findings;
-    }
-
-    let budget_files;
-    let web_files = if checks_layers {
-        changed_files
-    } else {
-        budget_files = changed_files.iter()
-            .filter(|path| config.internal_dependency_budgets.contains_key(path.as_str()))
-            .cloned().collect::<Vec<_>>();
-        &budget_files
-    };
-    let web_imports = super::archgraph_check::web::resolved_imports(repo_root, web_files);
-    findings.extend(budgets::check_web(web_files, &config.internal_dependency_budgets, &web_imports));
+    let web_imports = budgets::resolve_web_imports(repo_root, changed_files, &config.internal_dependency_budgets, checks_layers);
+    findings.extend(budgets::check_web(changed_files, &config.internal_dependency_budgets, &web_imports));
     if !checks_layers {
         return findings;
     }

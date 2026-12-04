@@ -10,7 +10,7 @@ use autoreview_archgraph::{
 };
 use autoreview_schema::{AgentFinding, Severity};
 
-use super::super::archgraph_check::web::Edge;
+use super::super::archgraph_check::web::{self, Edge};
 use super::{architecture_finding, import_location, language_for_file, ImportLanguage};
 
 pub(super) fn check(
@@ -108,6 +108,26 @@ pub(super) fn check_web(
             (targets.len() > budget).then(|| web_finding(path, budget, targets))
         })
         .collect()
+}
+
+pub(super) fn resolve_web_imports(
+    root: &Path,
+    changed: &[String],
+    budgets: &BTreeMap<String, usize>,
+    checks_layers: bool,
+) -> HashMap<String, Vec<Edge>> {
+    if checks_layers {
+        return web::resolved_imports(root, changed);
+    }
+    let paths: Vec<_> = changed
+        .iter()
+        .filter(|path| budgets.contains_key(path.as_str()))
+        .cloned()
+        .collect();
+    if paths.is_empty() {
+        return HashMap::new();
+    }
+    web::resolved_imports(root, &paths)
 }
 
 fn web_finding(path: &str, budget: usize, targets: BTreeMap<&str, &Edge>) -> AgentFinding {

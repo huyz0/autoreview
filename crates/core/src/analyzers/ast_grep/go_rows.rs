@@ -72,7 +72,7 @@ fn checked_defer(statement: Node<'_>, source: &str) -> Option<()> {
         .filter(|node| !node.is_extra() && node.start_byte() > statement.start_byte());
     let guard = after.next()?;
     let defer = after.next()?;
-    if !error_return(guard, source, error) || !closes_in_defer(defer, source, rows) {
+    if !error_return(guard, source, error) || closes_in_defer(defer, source, rows).is_none() {
         return None;
     }
     // A deferred closure reads the variable when the function exits.
@@ -123,42 +123,30 @@ fn error_return(node: Node<'_>, source: &str, error: &str) -> bool {
             .is_some_and(|stmt| stmt.kind() == "return_statement")
 }
 
-fn closes_in_defer(defer: Node<'_>, source: &str, rows: &str) -> bool {
+fn closes_in_defer(defer: Node<'_>, source: &str, rows: &str) -> Option<()> {
     if defer.kind() != "defer_statement" {
-        return false;
+        return None;
     }
-    let Some(call) = children(defer).find(|node| node.kind() == "call_expression") else {
-        return false;
-    };
-    let Some(closure) = call
+    let call = children(defer).find(|node| node.kind() == "call_expression")?;
+    let closure = call
         .child_by_field_name("function")
-        .filter(|node| node.kind() == "func_literal")
-    else {
-        return false;
-    };
+        .filter(|node| node.kind() == "func_literal")?;
     if !empty_field(call, "arguments") || !empty_field(closure, "parameters") {
-        return false;
+        return None;
     }
-    let Some(statement) = closure.child_by_field_name("body").and_then(sole_statement) else {
-        return false;
-    };
-    close_expression(statement).is_some_and(|query| {
-        query.kind() == "call_expression"
-            && empty_field(query, "arguments")
-            && query
-                .child_by_field_name("function")
-                .is_some_and(|selector| {
-                    selector.kind() == "selector_expression"
-                        && selector
-                            .child_by_field_name("operand")
-                            .is_some_and(|operand| {
-                                operand.kind() == "identifier" && text(operand, source) == rows
-                            })
-                        && selector
-                            .child_by_field_name("field")
-                            .is_some_and(|field| text(field, source) == "Close")
-                })
-    })
+    let statement = sole_statement(closure.child_by_field_name("body")?)?;
+    let query = close_expression(statement)?;
+    let selector = query
+        .child_by_field_name("function")
+        .filter(|node| node.kind() == "selector_expression")?;
+    let operand = selector.child_by_field_name("operand")?;
+    let method = selector.child_by_field_name("field")?;
+    (query.kind() == "call_expression"
+        && empty_field(query, "arguments")
+        && operand.kind() == "identifier"
+        && text(operand, source) == rows
+        && text(method, source) == "Close")
+        .then_some(())
 }
 
 fn close_expression(statement: Node<'_>) -> Option<Node<'_>> {

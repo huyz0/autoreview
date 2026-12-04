@@ -95,13 +95,6 @@ return-in-finally:
   languages:
     JavaScript: {}
     TypeScript: {}
-    Python:
-      rule:
-        kind: return_statement
-        inside:
-          kind: block
-          inside:
-            kind: finally_clause
     Php:
       rule:
         kind: return_statement
