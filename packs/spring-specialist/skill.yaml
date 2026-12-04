@@ -1,0 +1,18 @@
+id: spring-review
+title: Spring behavior review
+version: "0.1.0"
+categories: [correctness, security]
+triggers:
+  globs:
+    - "**/src/main/java/**/SecurityConfig.java"
+    - "**/src/main/kotlin/**/SecurityConfig.kt"
+    - "**/src/main/resources/application.yml"
+    - "**/src/main/resources/application.yaml"
+    - "**/src/main/resources/application.properties"
+    - "**/src/main/resources/application-*.{yml,yaml,properties}"
+costClass: moderate
+tools:
+  read: true
+  grep: true
+  bash: []
+outputContract: findings-json-v1

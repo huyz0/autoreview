@@ -1,0 +1,37 @@
+id: "java-spring-reactive-handler-detached-subscription"
+language: "Java"
+category: "correctness"
+severity: "warning"
+semantic: true
+message: "This request handler starts a detached subscription. Verify who owns cancellation and error handling, or compose the work into the returned publisher."
+metadata:
+  confidence: "MEDIUM"
+  references:
+    - "https://projectreactor.io/docs/core/release/reference/coreFeatures/simple-ways-to-create-a-flux-or-mono-and-subscribe-to-it.html"
+rule:
+  all:
+    - pattern: "$PUBLISHER.subscribe()"
+    - inside:
+        kind: "expression_statement"
+    - inside:
+        stopBy: "end"
+        kind: "method_declaration"
+        has:
+          kind: "modifiers"
+          has:
+            regex: "^@PostMapping(\\s*\\(|$)"
+            any:
+              - kind: "marker_annotation"
+              - kind: "annotation"
+    - inside:
+        stopBy: "end"
+        kind: "program"
+        has:
+          kind: "import_declaration"
+          regex: "^import\\s+org\\.springframework\\.web\\.bind\\.annotation\\.PostMapping\\s*;"
+    - inside:
+        stopBy: "end"
+        kind: "program"
+        has:
+          kind: "import_declaration"
+          regex: "^import\\s+reactor\\.core\\.publisher\\.Mono\\s*;"

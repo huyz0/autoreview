@@ -2,7 +2,8 @@ id: java-spring-csrf-disabled
 language: Java
 category: security
 severity: warning
-message: "Spring Security's CSRF protection is explicitly disabled — appropriate for a stateless, token-authenticated API with no cookie-based session, but silently exploitable for any endpoint still relying on cookie/session auth (an attacker page can trigger authenticated state-changing requests on a victim's behalf). Confirm this app truly has no cookie-based session before disabling; otherwise configure a `CsrfTokenRepository` instead."
+semantic: true
+message: CSRF protection is explicitly disabled for this security chain. Check whether any route in the chain accepts credentials that browsers send automatically.
 metadata:
   cwe: ["CWE-352"]
   owasp: ["A05:2021"]
@@ -10,7 +11,24 @@ metadata:
   references:
     - "https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html"
 rule:
-  pattern: $HTTP.csrf().disable()
+  any:
+    - pattern: $HTTP.csrf().disable()
+    - all:
+        - inside:
+            kind: program
+            stopBy: end
+            has:
+              kind: import_declaration
+              regex: '^import\s+org\.springframework\.security\.config\.(?:annotation\.web\.builders\.HttpSecurity|web\.server\.ServerHttpSecurity)\s*;'
+        - any:
+            - pattern: $HTTP.csrf($CONFIGURER::disable)
+            - pattern: $HTTP.csrf($CSRF -> $CSRF.disable())
+            - pattern: $HTTP.csrf(($CSRF) -> $CSRF.disable())
+            - pattern: $HTTP.csrf($CSRF -> { $CSRF.disable(); })
+            - pattern: $HTTP.csrf(($CSRF) -> { $CSRF.disable(); })
+constraints:
+  CONFIGURER:
+    regex: '^(?:[\w.]+\.)?(?:AbstractHttpConfigurer|CsrfConfigurer|CsrfSpec)$'
 note: >-
   For endpoints authenticated by a browser session cookie, keep CSRF protection enabled
   and send the token with state-changing requests. Scope any exception to endpoints

@@ -1,0 +1,22 @@
+id: "kotlin-spring-security-catchall-permit-all"
+language: "Kotlin"
+category: "security"
+severity: "warning"
+semantic: true
+message: "This Spring Security authorization DSL permits every request remaining in the chain. Compare the catch-all with the application's public-route policy."
+metadata:
+  confidence: "MEDIUM"
+  cwe:
+    - "CWE-862"
+  references:
+    - "https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html"
+rule:
+  all:
+    - pattern: "$RULES.anyRequest().permitAll()"
+    - inside:
+        stopBy: "end"
+        kind: "source_file"
+        has:
+          kind: "import_header"
+          stopBy: "end"
+          regex: "^import\\s+org\\.springframework\\.security\\.config\\.annotation\\.web\\.builders\\.HttpSecurity\\s*$"

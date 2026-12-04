@@ -14,6 +14,14 @@ pub(crate) const TSX_EXPORT_PREFIX: &str = "__autoreview_tsx__";
 /// Writes only the ast-grep portion of an Autoreview pattern rule. Recent
 /// ast-grep versions reject unknown top-level fields.
 pub(crate) fn write_rule_file(dest_path: &Path, contents: &str) -> anyhow::Result<()> {
+    write_scoped_rule_file(dest_path, contents, &[])
+}
+
+pub(crate) fn write_scoped_rule_file(
+    dest_path: &Path,
+    contents: &str,
+    excluded_paths: &[String],
+) -> anyhow::Result<()> {
     let mut rule: serde_yaml::Mapping = serde_yaml::from_str(contents)?;
     let language = serde_yaml::Value::String("language".to_owned());
     let typescript_only = rule
@@ -22,6 +30,15 @@ pub(crate) fn write_rule_file(dest_path: &Path, contents: &str) -> anyhow::Resul
         .unwrap_or(false);
     for key in ["category", "semantic", "kind"] {
         rule.remove(serde_yaml::Value::String(key.to_string()));
+    }
+    if !excluded_paths.is_empty() {
+        let ignored = rule.entry("ignores".into())
+            .or_insert_with(|| serde_yaml::Value::Sequence(Vec::new()));
+        let globs = ignored.as_sequence_mut()
+            .ok_or_else(|| anyhow::anyhow!("rule ignores must be a sequence"))?;
+        globs.extend(excluded_paths.iter().map(|path| {
+            serde_yaml::Value::String(globset::escape(path))
+        }));
     }
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent)?;

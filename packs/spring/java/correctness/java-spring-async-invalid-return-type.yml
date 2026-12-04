@@ -1,0 +1,42 @@
+id: "java-spring-async-invalid-return-type"
+language: "Java"
+category: "correctness"
+severity: "warning"
+message: "Spring @Async methods must return void or a Future-compatible type. This method declares a scalar result."
+metadata:
+  confidence: "HIGH"
+  references:
+    - "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/scheduling/annotation/Async.html"
+rule:
+  kind: "method_declaration"
+  all:
+    - any:
+        - has:
+            kind: "modifiers"
+            has:
+              any:
+                - kind: "annotation"
+                  regex: "^@org\\.springframework\\.scheduling\\.annotation\\.Async(\\s*\\(|$)"
+                - kind: "marker_annotation"
+                  regex: "^@org\\.springframework\\.scheduling\\.annotation\\.Async(\\s*\\(|$)"
+        - all:
+            - has:
+                kind: "modifiers"
+                has:
+                  any:
+                    - kind: "annotation"
+                      regex: "^@Async(\\s*\\(|$)"
+                    - kind: "marker_annotation"
+                      regex: "^@Async(\\s*\\(|$)"
+            - inside:
+                kind: "program"
+                stopBy: "end"
+                has:
+                  kind: "import_declaration"
+                  regex: "^import\\s+org\\.springframework\\.scheduling\\.annotation\\.Async\\s*;"
+    - has:
+        field: "type"
+        any:
+          - kind: "integral_type"
+          - kind: "floating_point_type"
+          - kind: "boolean_type"
