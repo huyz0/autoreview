@@ -1129,7 +1129,7 @@ independently before disabling the public endpoint.
 Use `azureDeploymentRequirements` for Azure Container Group ingress and
 classic API Management network injection requirements.
 Use `azurePerimeterRequirements` to require WAF for selected Azure
-Application Gateways.
+Application Gateways and Front Door routes.
 
 ```yaml
 artifactChecks:
@@ -1142,6 +1142,8 @@ artifactChecks:
     azurePerimeterRequirements:
       - paths: ["infra/prod/azure/gateway/**/*.tf"]
         checks: ["applicationGatewayWaf"]
+      - paths: ["infra/prod/azure/frontdoor/**/*.tf"]
+        checks: ["frontDoorWafAssociation"]
 ```
 
 The Container Group check reports current public ingress declarations without
@@ -1156,6 +1158,12 @@ and an explicitly disabled linked policy. A listener policy takes
 precedence over the gateway policy. Computed associations, external
 policies, and path-based routing require separate evidence.
 [Application Gateway WAF policies](https://learn.microsoft.com/en-us/azure/web-application-firewall/ag/policy-overview)
+
+The Front Door check resolves a selected enabled Standard or Premium route
+and its declared endpoint and custom domains. It looks for an enabled
+same-profile WAF policy whose association covers the route domains.
+Computed, external, or partially resolved associations stay quiet.
+[Azure Front Door WAF](https://learn.microsoft.com/en-us/azure/frontdoor/secure-front-door)
 
 Use `azureAppServiceLogging` to require selected logging channels on
 Windows Web Apps and slots. Legacy App Service resources also match when
