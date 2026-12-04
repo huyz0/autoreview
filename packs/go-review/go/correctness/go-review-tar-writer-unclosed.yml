@@ -1,0 +1,19 @@
+id: go-review-tar-writer-unclosed
+language: Go
+category: correctness
+severity: warning
+kind: call-sequence
+message: Close this TAR writer before releasing ownership so it finishes the archive.
+metadata:
+  subcategory: [reliability.resource-lifecycle]
+  references: ["https://pkg.go.dev/archive/tar#Writer.Close"]
+contract:
+  mode: must-complete
+  import: archive/tar
+  methods: [NewWriter]
+  borrows: [AddFS, Flush, Write, WriteHeader]
+unless:
+  - call: Close
+note: >-
+  Call Close after the final entry to write any ending padding and the TAR footer.
+  Handle the error if the underlying stream or archive entry may be incomplete.

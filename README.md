@@ -95,6 +95,11 @@ deep tier.
 - **golangci-lint and clippy** report into the same finding format. Autoreview
   classifies selected Clippy lints as correctness, performance, or design for
   `--aspects` filtering. Other Clippy lints appear under style.
+- **Affected Go packages** are selected automatically from the changed modules and
+  workspaces when the trusted Go toolchain and companion are available. Explicit
+  build contexts cover project-specific platforms, tags, and build options.
+  Findings in unchanged callers link to the input that changed.
+  See [Go review setup](docs/go-review.md) for the rule pack, configuration, and CI evidence.
 - **Rust dependency advisories** via optional offline `cargo audit` for
   changed lockfiles.
 - **LLM specialists** for the things only a model can judge: does this

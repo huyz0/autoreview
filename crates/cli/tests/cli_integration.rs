@@ -4247,6 +4247,91 @@ fn api_contract_rules_replay_on_bad_and_fixed_commits() {
     assert_contract_replay(repo.path(), &cases);
 }
 
+#[test]
+fn go_review_pack_runs_and_replays_through_the_cli() {
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/go-review");
+    Command::cargo_bin("autoreview")
+        .unwrap()
+        .args(["rules", "packs", "validate"])
+        .arg(&pack)
+        .assert()
+        .success();
+
+    let bad = r#"package storage
+import (zipper "archive/zip"; "archive/tar"; "compress/zlib"; "io"; "os")
+func zipArchive(dst io.Writer) {
+    w := zipper.NewWriter(dst)
+    _, _ = w.Create("entry")
+}
+func tarArchive(dst io.Writer) {
+    w := tar.NewWriter(dst)
+    _ = w.Flush()
+}
+func compress(dst io.Writer) {
+    w := zlib.NewWriter(dst)
+    _ = w.Flush()
+}
+func prepare(path string) { _ = os.MkdirAll(path, 0700) }
+func transfer(dst io.Writer) *zipper.Writer { return zipper.NewWriter(dst) }
+"#;
+    let fixed = r#"package storage
+import (zipper "archive/zip"; "archive/tar"; "compress/zlib"; "io"; "os")
+func zipArchive(dst io.Writer) {
+    w := zipper.NewWriter(dst)
+    alias := w
+    defer alias.Close()
+    _, _ = w.Create("entry")
+}
+func tarArchive(dst io.Writer) {
+    w := tar.NewWriter(dst)
+    _ = w.Close()
+}
+func compress(dst io.Writer) {
+    w := zlib.NewWriter(dst)
+    _ = w.Close()
+}
+func prepare(path string) error { return os.MkdirAll(path, 0700) }
+func transfer(dst io.Writer) *zipper.Writer { return zipper.NewWriter(dst) }
+"#;
+    let pack_path = serde_json::to_string(&pack.canonicalize().unwrap()).unwrap();
+    let config = format!("packs:\n  - id: go-review\n    trust: full\n    source:\n      kind: local\n      path: {pack_path}\n");
+    let repo = init_repo(&[
+        (".autoreview/rulepacks.yaml", &config),
+        ("go.mod", "module example.test/go-review\n\ngo 1.22\n"),
+        ("storage.go", "package storage\n"),
+    ]);
+    let original = current_commit(repo.path());
+    repo.commit(&[("storage.go", bad)], "Introduce incomplete Go operations");
+    let before = current_commit(repo.path());
+    repo.commit(&[("storage.go", fixed)], "Complete the Go operations");
+    let after = current_commit(repo.path());
+    let report_path = repo.path().join("go-review-report.json");
+    Command::cargo_bin("autoreview")
+        .unwrap()
+        .current_dir(repo.path())
+        .args(["diff", "--base", &original, "--head", &before, "--static-only", "--changed-lines", "--report-json"])
+        .arg(&report_path)
+        .assert()
+        .success();
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(report_path).unwrap()).unwrap();
+    let findings: std::collections::BTreeSet<_> = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["meta"]["rulePackId"] == "go-review")
+        .map(|finding| (finding["source"]["ruleId"].as_str().unwrap(), finding["location"]["range"]["startLine"].as_u64().unwrap()))
+        .collect();
+    let expected = [
+        ("go-review-zip-writer-unclosed", 6),
+        ("go-review-tar-writer-unclosed", 10),
+        ("go-review-zlib-writer-unclosed", 14),
+        ("go-review-mkdir-result-unobserved", 15),
+    ];
+    assert_eq!(findings, expected.into_iter().collect(), "{report}");
+    let cases = expected.map(|(id, line)| contract_replay_case(id, "storage.go", &[line as u32], &before, &after));
+    assert_contract_replay(repo.path(), &cases);
+}
+
 fn contract_replay_case(
     id: &str,
     path: &str,

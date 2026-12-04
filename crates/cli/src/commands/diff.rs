@@ -1,4 +1,5 @@
 mod baseline;
+mod go_project;
 mod model;
 mod react;
 mod results;
@@ -60,6 +61,7 @@ impl ReviewRun<'_> {
     fn in_scope(&self, finding: &AgentFinding) -> bool {
         self.matches_selection(finding)
             && (!self.options.changed_lines
+                || finding.source.tool == autoreview_core::analyzers::go_project::TOOL
                 || finding.source.rule_id.as_deref()
                     == Some(autoreview_core::analyzers::openapi_contract::RULE_ID)
                 // The React comparison reports only newly reachable client/server paths.
@@ -296,6 +298,8 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     append_openapi_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     react::append_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_semgrep_ignore_changes(run, &mut diff_findings, &mut warnings, &mut coverage);
+    go_project::append_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
+    go_project::remove_duplicate_findings(&mut findings, &diff_findings, run);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
     append_spring_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     credential_redaction.redact_excerpts(&mut diff_findings);

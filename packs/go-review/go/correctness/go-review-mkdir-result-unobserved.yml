@@ -1,0 +1,16 @@
+id: go-review-mkdir-result-unobserved
+language: Go
+category: correctness
+severity: warning
+kind: call-sequence
+message: Observe the directory creation error before treating the directory as available.
+metadata:
+  subcategory: [reliability.result-handling]
+  references: ["https://pkg.go.dev/os#Mkdir", "https://pkg.go.dev/os#MkdirAll"]
+contract:
+  mode: must-use
+  import: os
+  methods: [Mkdir, MkdirAll]
+note: >-
+  Return, join, or handle the error before further operations depend on the
+  directory. Treat documented best-effort setup as a repository policy exception.

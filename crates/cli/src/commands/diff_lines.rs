@@ -119,6 +119,14 @@ impl ChangedLines {
         })
     }
 
+    pub(super) fn first_changed_line(&self, path: &str, side: Side) -> Option<u32> {
+        let ranges = match side {
+            Side::New => &self.new,
+            Side::Old => &self.old,
+        };
+        ranges.get(path)?.iter().map(|range| *range.start()).min()
+    }
+
     /// Empty new ranges are positioned after the last line that precedes
     /// a deletion. Equal-width replacements can preserve an occurrence
     /// only when its normalized finding snippet also still matches.

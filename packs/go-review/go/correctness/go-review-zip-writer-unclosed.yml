@@ -1,0 +1,19 @@
+id: go-review-zip-writer-unclosed
+language: Go
+category: correctness
+severity: warning
+kind: call-sequence
+message: Close this ZIP writer before releasing ownership so it writes the archive's central directory.
+metadata:
+  subcategory: [reliability.resource-lifecycle]
+  references: ["https://pkg.go.dev/archive/zip#Writer.Close"]
+contract:
+  mode: must-complete
+  import: archive/zip
+  methods: [NewWriter]
+  borrows: [AddFS, Copy, Create, CreateHeader, CreateRaw, Flush, RegisterCompressor, SetComment, SetOffset]
+unless:
+  - call: Close
+note: >-
+  Call Close when the last entry is complete. Handle its error where the caller
+  can act on an incomplete archive. Close leaves the underlying writer open.

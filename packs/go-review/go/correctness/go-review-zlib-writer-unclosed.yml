@@ -1,0 +1,19 @@
+id: go-review-zlib-writer-unclosed
+language: Go
+category: correctness
+severity: warning
+kind: call-sequence
+message: Close this zlib writer before releasing ownership so it finishes the compressed stream.
+metadata:
+  subcategory: [reliability.resource-lifecycle]
+  references: ["https://pkg.go.dev/compress/zlib#Writer.Close"]
+contract:
+  mode: must-complete
+  import: compress/zlib
+  methods: [NewWriter]
+  borrows: [Flush, Write]
+unless:
+  - call: Close
+note: >-
+  Call Close after the final write and handle its error where the caller can act
+  on an incomplete stream. Close leaves the underlying writer open.

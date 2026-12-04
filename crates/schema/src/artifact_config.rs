@@ -30,6 +30,8 @@ pub struct ArtifactChecksConfig {
     pub go_listener_tls_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub python_private_path_permissions: Vec<PrivatePathScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub go_review: Vec<GoReviewContext>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -872,4 +874,40 @@ pub struct ImportedOperation {
 pub struct LocaleCatalogConfig {
     pub reference: String,
     pub translations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GoReviewContext {
+    pub name: String,
+    #[serde(default = "go_repository_root")]
+    pub module: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    pub goos: String,
+    pub goarch: String,
+    #[serde(default)]
+    pub cgo: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default = "go_readonly_mode")]
+    pub module_mode: String,
+    #[serde(default)]
+    pub inputs: Vec<String>,
+    #[serde(default)]
+    pub required_packages: Vec<String>,
+    #[serde(default = "go_typed_checks")]
+    pub typed_checks: bool,
+}
+
+fn go_repository_root() -> String {
+    ".".into()
+}
+
+fn go_readonly_mode() -> String {
+    "readonly".into()
+}
+
+fn go_typed_checks() -> bool {
+    true
 }
