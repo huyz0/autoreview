@@ -29,6 +29,10 @@ The next bounded step can resolve the `stream` and `value` roles at 19, the exac
 
 The native rule proves an advertisement request. Actual advertisement and API availability depend on the trust source, runtime and operating system. Microsoft documents different support for a collection and a store, plus Windows store and Schannel requirements. The fixture does not assign the resulting policy to a listener or produce a handshake. [Collection factory contract](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslcertificatetrust.createforx509collection?view=net-9.0) · [Store factory contract](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslcertificatetrust.createforx509store?view=net-9.0)
 
+## StreamWriter candidate
+
+The candidate binds the stock stream constructor by parameter name and position, then retains the existing writer and pipe binding checks. It adds exact RegionInfo findings at 19, 27 and 28. The async calls require a bound RegionInfo string property or zero-argument `ToString` result. The prior synchronous and TLS findings retain their anchors. The replay also verifies the related RegionInfo and pipe locations for all three added writes. Target-typed creation, case-normalized region names and C# constant evaluation remain future proof requirements.
+
 ## Replay
 
 The raw, stock-bound and authored runs produced 0, 5 and 2 exact findings respectively. All runs had zero coverage skips. The authored phase records 20 controls. Its expected typed-role anchors describe fixture evidence for future verification.
@@ -42,3 +46,5 @@ python3 /workspace/audit-runtime/supervise.py --timeout 45 -- \
     /workspace/semgrep-rules \
     --compare docs/semgrep-audit/dotnet-interop-argument-binding/baseline.json
 ~~~
+
+To verify the StreamWriter candidate, pass the test-built CLI and its full source SHA with `--candidate-commit`, and emit a separate receipt.

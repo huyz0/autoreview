@@ -23,6 +23,8 @@ IDS = (REGION, TLS)
 RAW_EXPECTED = {}
 AUTHORED_EXPECTED = {REGION_PATH: {REGION: [17]}, TLS_PATH: {TLS: [13]}}
 EXPECTED_TYPED_ROLE_HITS = {REGION_PATH: {REGION: [17, 19, 27, 28, 83]}, TLS_PATH: {TLS: [13, 18, 24]}}
+STREAM_WRITER_CANDIDATE = {REGION_PATH: {REGION: [17, 19, 27, 28]}, TLS_PATH: {TLS: [13]}}
+STREAM_WRITER_RELATED = {19: [14, 18], 27: [24, 26], 28: [24, 26]}
 
 
 def digest(source):
@@ -150,11 +152,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--candidate-commit", metavar="SHA",
+                        help="verify the StreamWriter changes with a test-built candidate CLI")
     parser.add_argument("--compare", type=Path)
     args = parser.parse_args()
+    if args.candidate_commit and not re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit):
+        parser.error("--candidate-commit requires a full Git commit SHA")
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA, checksum
+    if not args.candidate_commit:
+        assert checksum == CLI_SHA, checksum
     pinned, raw, bound, bound_expected = pinned_fixtures(args.upstream)
     authored = {path: {
         "sha256": digest(source),
@@ -166,12 +173,22 @@ def main():
         assert all(set(lines) <= anchors for lines in rules.values()), (path, rules)
     with tempfile.TemporaryDirectory(prefix="autoreview-dotnet-interop-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_commit or DETECTOR,
+                  "cli_sha256": checksum,
                   "scan_rule_ids": IDS, "pins": pinned, "authored": authored,
                   "expected_bounded_typed_role_hits": EXPECTED_TYPED_ROLE_HITS,
                   "runs": {"raw": report(args.cli, output, "raw", raw, RAW_EXPECTED),
                            "bound": report(args.cli, output, "bound", bound, bound_expected),
-                           "authored": report(args.cli, output, "authored", AUTHORED, AUTHORED_EXPECTED)}}
+                           "authored": report(args.cli, output, "authored", AUTHORED,
+                                              STREAM_WRITER_CANDIDATE if args.candidate_commit
+                                              else AUTHORED_EXPECTED)}}
+        if args.candidate_commit:
+            evidence = {item["line"]: item["related"] for item in result["runs"]["authored"]["native_anchors"]
+                        if item["path"] == REGION_PATH and item["line"] in STREAM_WRITER_RELATED}
+            assert evidence == {
+                line: [{"path": REGION_PATH, "line": related} for related in locations]
+                for line, locations in STREAM_WRITER_RELATED.items()
+            }, evidence
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
     print(json.dumps(result, indent=2, sort_keys=True))

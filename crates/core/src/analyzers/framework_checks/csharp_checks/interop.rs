@@ -86,11 +86,10 @@ fn inspect_trust_handshake(
             let [first, second] = args.as_slice() else {
                 return None;
             };
-            let name = |arg: Node<'_>| {
-                arg.child_by_field_name("name")
-                    .map(|name| identifier(name, source))
-            };
-            let flag = match (name(*first), name(*second)) {
+            let flag = match (
+                argument_name(*first, source),
+                argument_name(*second, source),
+            ) {
                 (None, None | Some("sendTrustInHandshake")) => *second,
                 (Some(primary), None | Some("sendTrustInHandshake")) if primary == primary_name => {
                     *second
@@ -125,30 +124,40 @@ fn inspect_region_pipe(
         .filter_map(|call| {
             let function = call.child_by_field_name("function")?;
             let method = function.child_by_field_name("name")?;
-            if !matches!(text(method, source), "Write" | "WriteLine") {
-                return None;
-            }
+            let asynchronous = match text(method, source) {
+                "Write" | "WriteLine" => false,
+                "WriteAsync" | "WriteLineAsync" => true,
+                _ => return None,
+            };
             let writer_ref = function.child_by_field_name("expression")?;
             let writer_name = identifier_node(writer_ref, source)?;
             let writer_decl = unique_local(&declarations, writer_name, call, source)?;
             let writer_init = typed_initializer(writer_decl, io, source, &["StreamWriter"])?;
-            let writer_args = children(writer_init.child_by_field_name("arguments")?)
-                .filter(|node| node.kind() == "argument")
-                .collect::<Vec<_>>();
-            let pipe_value = argument_value(*writer_args.first()?)?;
+            let pipe_value = writer_stream(writer_init, source)?;
             let pipe_name = identifier_node(pipe_value, source)?;
             let pipe_decl = unique_local(&declarations, pipe_name, writer_decl, source)?;
             typed_initializer(pipe_decl, pipe, source, PIPE_STREAMS)?;
-            let args = children(call.child_by_field_name("arguments")?)
-                .filter(|node| node.kind() == "argument")
-                .collect::<Vec<_>>();
-            if args.len() != 1 {
+            let mut args = children(call.child_by_field_name("arguments")?)
+                .filter(|node| node.kind() == "argument");
+            let arg = args.next()?;
+            if args.next().is_some() {
                 return None;
             }
-            let value = argument_value(args[0])?;
-            let region_decl =
-                unique_local(&declarations, region_receiver(value, source)?, call, source)?;
-            let region_init = initializer(region_decl)?;
+            let value = if asynchronous {
+                if !matches!(argument_name(arg, source), None | Some("value")) {
+                    return None;
+                }
+                by_value_argument(arg)?
+            } else {
+                argument_value(arg)?
+            };
+            let region_name = region_receiver(value, source, !asynchronous)?;
+            let region_decl = unique_local(&declarations, region_name, call, source)?;
+            let region_init = if asynchronous {
+                typed_initializer(region_decl, culture, source, &["RegionInfo"])?
+            } else {
+                initializer(region_decl)?
+            };
             let region_type = culture.new_type(region_init, source, &["RegionInfo"])?;
             let region_args = children(region_init.child_by_field_name("arguments")?)
                 .filter(|node| node.kind() == "argument")
@@ -174,6 +183,35 @@ fn inspect_region_pipe(
         .collect()
 }
 
+fn writer_stream<'tree>(creation: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    // The stock stream overloads share this prefix and parameter order.
+    // The file overloads start with path and cannot use stream.
+    let parameters = ["stream", "encoding", "bufferSize", "leaveOpen"];
+    let args = children(creation.child_by_field_name("arguments")?)
+        .filter(|node| node.kind() == "argument");
+    let mut used = [false; 4];
+    let mut positional = true;
+    let mut stream = None;
+    for (index, arg) in args.enumerate() {
+        let parameter = match argument_name(arg, source) {
+            Some(name) => parameters.iter().position(|&parameter| parameter == name)?,
+            None if positional => index,
+            None => return None,
+        };
+        let previous = used.get_mut(parameter)?;
+        if *previous {
+            return None;
+        }
+        *previous = true;
+        positional &= parameter == index;
+        let value = by_value_argument(arg)?;
+        if parameter == 0 {
+            stream = Some(value);
+        }
+    }
+    stream
+}
+
 fn typed_initializer<'tree>(
     declaration: Node<'tree>,
     names: &Names,
@@ -189,9 +227,13 @@ fn typed_initializer<'tree>(
         .then_some(value)
 }
 
-fn region_receiver<'source>(value: Node<'_>, source: &'source str) -> Option<&'source str> {
+fn region_receiver<'source>(
+    value: Node<'_>,
+    source: &'source str,
+    accepts_object: bool,
+) -> Option<&'source str> {
     let property = match value.kind() {
-        "identifier" => return identifier_node(value, source),
+        "identifier" if accepts_object => return identifier_node(value, source),
         "member_access_expression" => "Name",
         "invocation_expression" => "ToString",
         _ => return None,
@@ -238,6 +280,23 @@ fn argument_value(argument: Node<'_>) -> Option<Node<'_>> {
     children(argument)
         .rfind(|node| !node.is_extra() && node.kind() != "name_colon")
         .map(strip)
+}
+
+fn argument_name<'source>(argument: Node<'_>, source: &'source str) -> Option<&'source str> {
+    argument
+        .child_by_field_name("name")
+        .map(|name| identifier(name, source))
+}
+
+fn by_value_argument(argument: Node<'_>) -> Option<Node<'_>> {
+    let name = argument.child_by_field_name("name");
+    let mut values = children(argument).filter(|node| !node.is_extra() && Some(*node) != name);
+    let value = values.next()?;
+    (values.next().is_none()
+        && !argument
+            .children(&mut argument.walk())
+            .any(|node| matches!(node.kind(), "ref" | "out" | "in")))
+    .then(|| strip(value))
 }
 
 fn identifier_node<'source>(node: Node<'_>, source: &'source str) -> Option<&'source str> {
