@@ -15,7 +15,8 @@ APACHE = "java-apache-httpclient-cleartext-request"
 CLIENT = "java-jdk-httpclient-cleartext-request"
 CONNECTION = "java-jdk-httpurlconnection-cleartext-request"
 SPRING = "java-spring-resttemplate-cleartext-request"
-RULES = APACHE, CLIENT, CONNECTION, SPRING
+UNIREST = "java-unirest-cleartext-request"
+RULES = APACHE, CLIENT, CONNECTION, SPRING, UNIREST
 FIXTURES = (
     ("java-stdlib", "http-components-request", APACHE,
      ("org.apache.http.impl.client.CloseableHttpClient",
@@ -173,7 +174,17 @@ def main():
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("detector_commit")
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--candidate", action="store_true")
     args = parser.parse_args()
+    bound_hits, control_hits = BOUND_HITS, CONTROL_HITS
+    if args.candidate:
+        bound_hits = {**BOUND_HITS, "upstream/bound/unirest-http-request.java": {UNIREST: [10, 18]}}
+        control_hits = {
+            "controls/ApacheRequests.java": {APACHE: [10, 13, 16, 24, 30]},
+            "controls/JdkRequests.java": {CLIENT: [14, 25, 29, 34], CONNECTION: [38, 43, 45]},
+            "controls/SpringRequests.java": {SPRING: [11, 31, 41]},
+            "controls/UnirestRequests.java": {UNIREST: [7, 14]},
+        }
     with tempfile.TemporaryDirectory(prefix="autoreview-java-http-") as directory:
         output = Path(directory)
         receipt = []
@@ -181,8 +192,8 @@ def main():
         controls = {}
         for index, (label, expected) in enumerate((
             ("unaltered pinned fixtures", RAW_HITS),
-            ("pinned fixtures with explicit API bindings", BOUND_HITS),
-            ("authored API-contract controls", CONTROL_HITS),
+            ("pinned fixtures with explicit API bindings", bound_hits),
+            ("authored API-contract controls", control_hits),
         )):
             repo = output / str(index)
             repo.mkdir()
