@@ -8,7 +8,7 @@ use super::super::{
     read_snapshot_file, sole_child, text, Language, Rule,
 };
 use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
-use super::{arguments, Names};
+use super::{arguments, identifier, Names};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "csharp-aspnet-mvc-cookie-form-missing-antiforgery",
@@ -523,14 +523,12 @@ fn known_inert_local(name: Node<'_>, tree: Node<'_>, source: &str) -> bool {
     }
     if descendants(tree).any(|node| {
         node.kind() == "using_directive"
-            && compact(node, source)
-                .split_once('=')
-                .is_some_and(|(alias, _)| {
-                    matches!(
-                        alias.strip_prefix("global").unwrap_or(alias),
-                        "usingValidateAntiForgeryToken" | "usingValidateAntiForgeryTokenAttribute"
-                    )
-                })
+            && node.child_by_field_name("name").is_some_and(|alias| {
+                matches!(
+                    identifier(alias, source),
+                    "ValidateAntiForgeryToken" | "ValidateAntiForgeryTokenAttribute"
+                )
+            })
     }) {
         return false;
     }
