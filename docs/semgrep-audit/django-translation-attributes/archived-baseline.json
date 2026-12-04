@@ -1,0 +1,81 @@
+{
+  "cli_commit": "862a464606e63e1b7afa9a7653d0f2882ae0f430",
+  "cli_hash": "e9fc3d9399442e7ac5910b8e27ffe082352e01f57761c13e50a82983fc90f40a",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "base": "873a151d273ff481439211710e8939706c1bc721",
+  "head": "879f65030c73b8597e59666a3c6d5e424d75c4bd",
+  "pins": {
+    "template-translate-as-no-escape": {
+      "definition": "python/django/security/audit/xss/template-translate-as-no-escape.yaml",
+      "source": "python/django/security/audit/xss/template-translate-as-no-escape.html",
+      "path": "site/templates/pinned/template-translate-as-no-escape.html",
+      "definition_sha256": "91e0608b7e47b6cf2a099d695b1769c295fbd9fe497d73e53eae6dd171450cf5",
+      "source_sha256": "39c9ea076ec7d6dc9c747deed4846f07758dd25108869ef35ce36755e0988dc5",
+      "markers": {
+        "ruleid": [
+          2,
+          8
+        ],
+        "ok": [
+          12,
+          16
+        ]
+      }
+    },
+    "template-blocktranslate-no-escape": {
+      "definition": "python/django/security/audit/xss/template-blocktranslate-no-escape.yaml",
+      "source": "python/django/security/audit/xss/template-blocktranslate-no-escape.html",
+      "path": "site/templates/pinned/template-blocktranslate-no-escape.html",
+      "definition_sha256": "a111af4f317d25ea6534e0c903f54b43fbbcfb711ca45405ef1edcfe2b7564ae",
+      "source_sha256": "cd45505327762bd3012fc37367ad6c906d9e7bfa25da11c088746dd8e731efdb",
+      "markers": {
+        "ruleid": [
+          3,
+          10
+        ],
+        "ok": [
+          16
+        ]
+      }
+    }
+  },
+  "authored_hashes": {
+    "site/manage.py": "45c5c976a54a0e11d8a5ba03f0e49e02ac160d0661fa02e781cfe2c0d8d2adbf",
+    "site/settings.py": "46bfe73db2b6c2cffa605a01afa85fa18537980882425f414ec1d328582787e2",
+    "site/locale/fr/LC_MESSAGES/django.po": "af48fc85c0a3126a57e3e81222e082a32f0a5ad5719cf6f5cf77b88fa46c1e28",
+    "site/templatetags/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "site/templatetags/custom_labels.py": "22131caf5f537f033b208e5554adedfb9578921f394e0e3f382a3aec7efcdb98",
+    "site/templates/plain_attributes.html": "b027d9c7a0759a4389c5572c8a867a36a3a57d6aa2c58150ade0346ef384a100",
+    "site/templates/lexical_boundaries.html": "e23a8b698c3e2169d5774fe0bd37eb4d946e82c5c93983bc4cdb0c31c976e05a",
+    "site/templates/custom_tag.html": "bbd5649704143670e4b3e4905e8f1fc236e7038f2bf7c078a4f9f4b0a151db1a",
+    "site/templates/missing_library.html": "0048a5a6933ce747c1d75272447cac40bc8c3a62f819dbe28f886bb296ce392e",
+    "site/templates/native_comparators.html": "457a06cdebff184f8adc3d81a5ee5faa412d7a5bf66a48a9a2bf41bf565d6851",
+    "unbound/templates/plain.html": "14ba77d3e3c5d80480faa9a1539949d15ea8dd3a32cba9ac50d1f9e48ed4deea"
+  },
+  "exact_findings": [
+    [
+      "django-template-autoescape-block-disabled",
+      "site/templates/native_comparators.html",
+      3,
+      [
+        [
+          "site/templates/native_comparators.html",
+          4
+        ]
+      ]
+    ],
+    [
+      "django-template-debug-tag",
+      "site/templates/native_comparators.html",
+      8,
+      []
+    ],
+    [
+      "django-template-safeseq-join",
+      "site/templates/native_comparators.html",
+      6,
+      []
+    ]
+  ],
+  "analysis_coverage": []
+}

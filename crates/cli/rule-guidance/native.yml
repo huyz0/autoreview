@@ -552,6 +552,9 @@ django-hashids-uses-secret-key: >-
 python-flask-hashids-signing-secret: >-
   Configure an independent Hashids salt. Keep Flask's SECRET_KEY dedicated to
   application signing.
+django-template-translation-attribute-unescaped: >-
+  Escape catalog text for its quoted HTML attribute. Apply force_escape to
+  the attribute value or to the completed translation block.
 django-template-autoescape-block-disabled: >-
   Keep autoescaping enabled where the template renders HTML variables.
   Explicitly escape any dynamic value in a block that must keep autoescape off.
