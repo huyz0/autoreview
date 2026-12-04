@@ -170,17 +170,10 @@ fn small_counting_loop(loop_node: Node<'_>, body: Node<'_>, source: &str) -> Opt
     let name = text(binding.child_by_field_name("name")?, source);
     let initial = integer(binding.child_by_field_name("value")?, source)?;
     let test = loop_node.child_by_field_name("condition")?;
-    let left = test.child_by_field_name("left")?;
-    if left.kind() != "identifier" || !text(left, source).eq_ignore_ascii_case(name) {
+    if writes_binding(test, name, source) {
         return None;
     }
-    let bound = integer(test.child_by_field_name("right")?, source)?;
-    let difference = i64::from(bound) - i64::from(initial);
-    let count = match text(test.child_by_field_name("operator")?, source) {
-        "<" => difference,
-        "<=" => difference + 1,
-        _ => return None,
-    };
+    let count = upper_iteration_bound(test, name, initial, source)?;
     if count <= 0 {
         return Some(0);
     }
@@ -193,20 +186,54 @@ fn small_counting_loop(loop_node: Node<'_>, body: Node<'_>, source: &str) -> Opt
         || operand.kind() != "identifier"
         || !text(operand, source).eq_ignore_ascii_case(name)
         || text(update.child_by_field_name("operator")?, source) != "++"
-        || descendants(body).any(|node| {
-            let written = match node.kind() {
-                "update_expression" => node.child_by_field_name("operand"),
-                "assignment_expression" => node.child_by_field_name("left"),
-                _ => None,
-            };
-            written.is_some_and(|node| {
-                node.kind() == "identifier" && text(node, source).eq_ignore_ascii_case(name)
-            })
-        })
+        || writes_binding(body, name, source)
     {
         return None;
     }
     Some(1)
+}
+
+fn upper_iteration_bound(
+    condition: Node<'_>,
+    name: &str,
+    initial: i32,
+    source: &str,
+) -> Option<i64> {
+    if condition.kind() == "parenthesized_expression" {
+        let inner = children(condition).find(|node| !node.is_extra())?;
+        return upper_iteration_bound(inner, name, initial, source);
+    }
+    let operator = text(condition.child_by_field_name("operator")?, source);
+    let left = condition.child_by_field_name("left")?;
+    let right = condition.child_by_field_name("right")?;
+    if operator == "&&" {
+        return [left, right]
+            .into_iter()
+            .filter_map(|clause| upper_iteration_bound(clause, name, initial, source))
+            .min();
+    }
+    if left.kind() != "identifier" || !text(left, source).eq_ignore_ascii_case(name) {
+        return None;
+    }
+    let difference = i64::from(integer(right, source)?) - i64::from(initial);
+    match operator {
+        "<" => Some(difference),
+        "<=" => Some(difference + 1),
+        _ => None,
+    }
+}
+
+fn writes_binding(root: Node<'_>, name: &str, source: &str) -> bool {
+    descendants(root).any(|node| {
+        let written = match node.kind() {
+            "update_expression" => node.child_by_field_name("operand"),
+            "assignment_expression" => node.child_by_field_name("left"),
+            _ => None,
+        };
+        written.is_some_and(|node| {
+            node.kind() == "identifier" && text(node, source).eq_ignore_ascii_case(name)
+        })
+    })
 }
 
 fn single_field<'tree>(node: Node<'tree>, field: &str) -> Option<Node<'tree>> {
