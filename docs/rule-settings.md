@@ -1120,3 +1120,19 @@ artifactChecks:
 The policies check the resource declaration. Verify access, retention, and
 delivery separately.
 [Windows App Service diagnostic logging](https://learn.microsoft.com/en-us/azure/app-service/troubleshoot-diagnostic-logs#overview-of-log-types)
+
+Use `awsNetworkAclRequirements` to review selected AWS network ACL entries
+with a resolvable same-module subnet association.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsNetworkAclRequirements:
+      - paths: ["infra/prod/aws/**/*.tf"]
+        checks: ["noEffectiveAllProtocols", "noWorldSensitiveIngress"]
+```
+
+The checks evaluate world IPv4 and IPv6 prefixes in priority order. Complex
+overrides, computed bindings, and partially covered address ranges stay
+unresolved. Routes and return traffic determine actual connectivity.
+[Amazon VPC network ACLs](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)

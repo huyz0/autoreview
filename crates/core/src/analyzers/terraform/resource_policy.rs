@@ -1,6 +1,6 @@
 use autoreview_schema::{
     artifact_config::{
-        AppServiceLoggingChannel, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
+        AppServiceLoggingChannel, AwsNetworkAclCheck, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
         AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
         GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck,
         TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope,
@@ -196,6 +196,7 @@ pub(super) struct Policies {
     gcp_storage_protection: ScopedChecks<GcpStorageProtectionCheck>,
     aws_service_requirements: ScopedChecks<AwsServiceCheck>,
     aws_network_requirements: ScopedChecks<AwsNetworkCheck>,
+    aws_network_acl_requirements: ScopedChecks<AwsNetworkAclCheck>,
     azure_deployment_requirements: ScopedChecks<AzureDeploymentCheck>,
     azure_security_notifications: ScopedChecks<AzureSecurityNotificationCheck>,
     azure_key_vault_requirements: ScopedChecks<AzureKeyVaultCheck>,
@@ -279,6 +280,11 @@ impl Policies {
                 &aws_network_policy::RULE,
                 coverage,
             ),
+            aws_network_acl_requirements: ScopedChecks::compile(
+                &config.aws_network_acl_requirements,
+                &super::aws_network_acl::ALL_PROTOCOLS,
+                coverage,
+            ),
             azure_deployment_requirements: ScopedChecks::compile(
                 &config.azure_deployment_requirements,
                 &azure_deployment_policy::RULE,
@@ -328,6 +334,14 @@ impl Policies {
             azure_security_notifications: &self.azure_security_notifications,
             azure_key_vault_requirements: &self.azure_key_vault_requirements,
         }
+    }
+
+    pub(super) fn has_aws_acl_checks(&self) -> bool {
+        !self.aws_network_acl_requirements.0.is_empty()
+    }
+
+    pub(super) fn aws_acl_checks(&self, path: &str, kind: &str) -> BTreeSet<AwsNetworkAclCheck> {
+        self.aws_network_acl_requirements.selected(path, kind)
     }
 }
 

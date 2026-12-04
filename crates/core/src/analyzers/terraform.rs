@@ -7,6 +7,7 @@ mod aws_iam;
 mod aws_lb_listener;
 mod aws_listener_rules;
 mod aws_network;
+mod aws_network_acl;
 mod aws_s3_versioning;
 mod aws_security;
 mod aws_network_policy;
@@ -75,6 +76,7 @@ pub(super) use aws_iam::{
 };
 pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TLS};
 pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
+pub(super) use aws_network_acl::{ALL_PROTOCOLS as AWS_ACL_ALL_PROTOCOLS, WORLD_INGRESS as AWS_ACL_WORLD_INGRESS};
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
 pub(super) use aws_network_policy::RULE as AWS_NETWORK_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;
@@ -173,6 +175,7 @@ struct AwsModule {
     listeners: aws_listener_rules::Module,
     s3_versioning: aws_s3_versioning::Module,
     log_subscriptions: log_subscriptions::Module,
+    network_acls: aws_network_acl::Module,
 }
 
 pub fn run(root: &Path, paths: &[String], enabled: impl Fn(&str) -> bool) -> Result<Review> {
@@ -306,6 +309,14 @@ pub fn run_with_config(
                         .or_default()
                         .s3_versioning
                         .inspect(path, &syntax, &kind, &resource, true);
+                }
+                if primary_module_source && policies.has_aws_acl_checks() && aws_network_acl::relates_to(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    aws_modules
+                        .entry(directory.to_path_buf())
+                        .or_default()
+                        .network_acls
+                        .inspect(path, &syntax, &kind, &resource, policies.aws_acl_checks(path, &kind));
                 }
                 aws_configuration::rds_passwords(
                     path,
@@ -566,7 +577,8 @@ pub fn run_with_config(
             let listeners_needed = module.listeners.needs_siblings();
             let versioning_needed = module.s3_versioning.needs_siblings();
             let subscription_order_needed = module.log_subscriptions.needs_siblings();
-            if !listeners_needed && !versioning_needed && !subscription_order_needed {
+            let network_acls_needed = module.network_acls.needs_siblings();
+            if !listeners_needed && !versioning_needed && !subscription_order_needed && !network_acls_needed {
                 continue;
             }
             if siblings.visit(
@@ -588,11 +600,17 @@ pub fn run_with_config(
                             .log_subscriptions
                             .inspect(path, source, kind, resource, false);
                     }
+                    if network_acls_needed {
+                        module
+                            .network_acls
+                            .inspect(path, source, kind, resource, BTreeSet::new());
+                    }
                 },
             )? {
                 review.findings.extend(module.listeners.findings());
                 review.findings.extend(module.s3_versioning.findings());
                 review.findings.extend(module.log_subscriptions.findings());
+                review.findings.extend(module.network_acls.findings());
             }
         }
     }

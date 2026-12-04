@@ -315,6 +315,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_network_requirements: Vec<TerraformCheckScope<AwsNetworkCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_network_acl_requirements: Vec<TerraformCheckScope<AwsNetworkAclCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
@@ -343,6 +345,7 @@ impl TerraformPolicies {
             && self.gcp_storage_protection.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.aws_network_requirements.is_empty()
+            && self.aws_network_acl_requirements.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
             && self.azure_key_vault_requirements.is_empty()
@@ -454,6 +457,13 @@ pub enum AwsNetworkCheck {
     SecurityGroupDescription,
     SubnetNoImplicitPublicIp,
     TransferPrivateEndpoint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwsNetworkAclCheck {
+    NoEffectiveAllProtocols,
+    NoWorldSensitiveIngress,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
