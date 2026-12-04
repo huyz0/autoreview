@@ -3,7 +3,8 @@ use tree_sitter::Node;
 
 use super::{
     super::{children, descendants, location, text, Rule},
-    package::{local_names, package_alias, unsigned_integer, File},
+    package::{declaration_names, import_alias, local_names, package_alias, unsigned_integer, File},
+    package_calls::selector,
 };
 
 pub(in crate::analyzers::framework_checks) const RSA_RULE: Rule = Rule {
@@ -57,6 +58,49 @@ const PACKAGES: [(&str, &str, Package); 5] = [
     ("crypto/md5", "md5", Package::Hash),
     ("crypto/sha1", "sha1", Package::Hash),
 ];
+
+pub(in crate::analyzers::framework_checks) fn digest_224_sites<'tree>(
+    root: Node<'tree>,
+    source: &str,
+) -> Vec<Node<'tree>> {
+    let imports = [
+        ("crypto/sha256", "sha256"),
+        ("crypto/sha3", "sha3"),
+        ("golang.org/x/crypto/sha3", "sha3"),
+    ]
+    .into_iter()
+    .filter_map(|(module, name)| import_alias(root, source, module, name))
+    .collect::<Vec<_>>();
+    if imports.is_empty() {
+        return Vec::new();
+    }
+    children(root)
+        .filter(|item| {
+            matches!(
+                item.kind(),
+                "function_declaration" | "method_declaration" | "var_declaration"
+            )
+        })
+        .flat_map(|item| {
+            let mut locals = local_names(item, source);
+            locals.extend(declaration_names(item).into_iter().map(|name| text(name, source)));
+            let imports = &imports;
+            descendants(item).filter_map(move |call| {
+                if call.kind() != "call_expression" || call.has_error() {
+                    return None;
+                }
+                let (owner, member) = selector(call.child_by_field_name("function")?, source)?;
+                if !imports.contains(&owner) || locals.contains(owner) {
+                    return None;
+                }
+                let arity = children(call.child_by_field_name("arguments")?)
+                    .filter(|node| !node.is_extra())
+                    .count();
+                matches!((member, arity), ("New224", 0) | ("Sum224", 1)).then_some(call)
+            })
+        })
+        .collect()
+}
 
 pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     let source = &file.source;

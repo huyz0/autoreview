@@ -21,6 +21,8 @@ pub struct ArtifactChecksConfig {
     pub dependency_release_age: DependencyReleaseAge,
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub digest_minimum_256_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub go_private_path_permissions: Vec<GoPrivatePathScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub go_explicit_listener_bind_paths: Vec<String>,

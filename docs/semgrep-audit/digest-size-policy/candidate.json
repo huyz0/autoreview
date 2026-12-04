@@ -1,0 +1,205 @@
+{
+  "cli_sha256": "f1eea82fea8be9c5000e2f3f029073aea2c6e77cfdfaf81272a4c55de2b60a33",
+  "controls_sha256": {
+    "DigestPolicy.java": "4e6232e4cee58b7dd82f2f458ee360e257400673c5fac1fe18121cd47a8e298c",
+    "digest.go": "c303a53781495089af62bcad685bee31deb2217c27f95c9756455d4cc0c5949c",
+    "digest.php": "362eef5bdeb46b46c69b9c89abbee3a97b6f9ecf59b5f2d7f7900cbc6a921f04",
+    "digest.py": "1bd4cad24ecdf9ce73e38f695f41bd004f61011ca6acf35c6954b3517646cb5e",
+    "digest.rb": "943a8bebff6980f3ff00b8f4bd7ffc947bb30bc4802c05e3a6edd6b89ffa169a",
+    "shadow.rb": "5f0b83a5665c9b1ba826af8be6e6f82e76d88fddc20474456f86be89d7f225ab"
+  },
+  "findings": {
+    "policy_off": [],
+    "policy_on": [
+      [
+        "pinned/sha224-hash.go",
+        22
+      ],
+      [
+        "pinned/sha224-hash.go",
+        27
+      ],
+      [
+        "pinned/sha224-hash.go",
+        37
+      ],
+      [
+        "pinned/sha224-hash.go",
+        42
+      ],
+      [
+        "pinned/sha224-hash.php",
+        4
+      ],
+      [
+        "pinned/sha224-hash.php",
+        7
+      ],
+      [
+        "pinned/sha224-hash.php",
+        10
+      ],
+      [
+        "pinned/sha224-hash.py",
+        4
+      ],
+      [
+        "pinned/sha224-hash.py",
+        7
+      ],
+      [
+        "pinned/sha224-hash.rb",
+        5
+      ],
+      [
+        "pinned/sha224-hash.rb",
+        7
+      ],
+      [
+        "pinned/sha224-hash.rb",
+        9
+      ],
+      [
+        "pinned/sha224-hash.rb",
+        11
+      ],
+      [
+        "pinned/use-of-sha224.java",
+        8
+      ],
+      [
+        "pinned/use-of-sha224.java",
+        16
+      ],
+      [
+        "pinned/use-of-sha224.java",
+        22
+      ],
+      [
+        "pinned/use-of-sha224.java",
+        53
+      ],
+      [
+        "protocol/DigestPolicy.java",
+        3
+      ],
+      [
+        "protocol/digest.go",
+        3
+      ],
+      [
+        "protocol/digest.php",
+        2
+      ],
+      [
+        "protocol/digest.php",
+        3
+      ],
+      [
+        "protocol/digest.py",
+        2
+      ],
+      [
+        "protocol/digest.rb",
+        2
+      ],
+      [
+        "protocol/digest.rb",
+        3
+      ]
+    ]
+  },
+  "fixtures": [
+    {
+      "definition_sha256": "1521c278aaefd70bd6f8c7c8e2dcc4af1f919e16cdf2062354897727bafefa95",
+      "fixture_sha256": "e05f034b562d51678bb5876c30dff7c8737dd6c4edacf515d665b547fe8e71db",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          22,
+          27,
+          37,
+          42
+        ]
+      },
+      "path": "go/lang/security/audit/crypto/sha224-hash.go"
+    },
+    {
+      "definition_sha256": "4a78aaaad78c8bec0a23aaa052394dea6d1155595cb7342a40764ae76f67a890",
+      "fixture_sha256": "c6924d0ff8273407863eb8b4bae9b3bbfdc933cee9b8133b538f3b5dcbc47bce",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          8,
+          16,
+          22,
+          53
+        ]
+      },
+      "path": "java/lang/security/audit/crypto/use-of-sha224.java"
+    },
+    {
+      "definition_sha256": "6dedb773c8c594998a5639c0451114084ffd654b7788028502473e345096df42",
+      "fixture_sha256": "f9fa67701e9db81641373c7e4183bc661c700ab53ceda6b604c191207b41198f",
+      "markers": {
+        "ok": [
+          22
+        ],
+        "ruleid": [
+          4,
+          7,
+          10,
+          13,
+          16,
+          19
+        ]
+      },
+      "path": "php/lang/security/audit/sha224-hash.php"
+    },
+    {
+      "definition_sha256": "3dfae9ce892bebd33f4f0dc15179e4dbd2233fba426af0acef92faaac4481b1a",
+      "fixture_sha256": "6fd35e340838ee32c342e91677ec364d20a526046812fabe7349d8de2b057694",
+      "markers": {
+        "ok": [
+          10
+        ],
+        "ruleid": [
+          4,
+          7
+        ]
+      },
+      "path": "python/lang/security/audit/sha224-hash.py"
+    },
+    {
+      "definition_sha256": "1690f76790496863349a5b0966494cea06fd8d503491da3b0a5b494ef5db3f88",
+      "fixture_sha256": "28c9be2fb76d98abdaac1b4703202f83855248b8f43e00eccc758dcc1a4ade68",
+      "markers": {
+        "ok": [
+          26,
+          28,
+          30
+        ],
+        "ruleid": [
+          5,
+          7,
+          9,
+          11,
+          14,
+          16,
+          18,
+          20,
+          22,
+          24,
+          33,
+          36,
+          39,
+          42,
+          45
+        ]
+      },
+      "path": "ruby/lang/security/audit/sha224-hash.rb"
+    }
+  ],
+  "rule_id": "crypto-224-bit-digest-disallowed",
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

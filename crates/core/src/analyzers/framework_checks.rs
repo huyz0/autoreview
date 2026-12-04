@@ -14,6 +14,7 @@ mod c_checks;
 mod csharp_checks;
 mod claude_settings;
 mod discarded_strings;
+mod digest_policy;
 mod elixir_checks;
 mod fetch;
 mod go_cancel;
@@ -130,6 +131,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::HASH_RULE,
         &go_cancel::RC4_RULE,
         &go_cancel::RSA_RULE,
+        &digest_policy::RULE,
         &go_cancel::RANGE_ASSERT_RULE,
         &unused_declarations::GO,
         &unused_declarations::JAVA_METHOD,
@@ -374,6 +376,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == go_cancel::listeners::EXPLICIT_BIND.id => {
             Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
         }
+        id if id == digest_policy::RULE.id => Some(digest_policy::SETTING),
         id if [go_cancel::listeners::HTTP_TLS.id, go_cancel::listeners::GRPC_TLS.id].contains(&id) => {
             Some(go_cancel::listeners::LISTENER_TLS_SETTING)
         }
@@ -478,6 +481,12 @@ fn review_source_checks(
         &mut coverage,
     ));
     findings.extend(go_cancel::listeners::run(root, changed, config, &mut coverage));
+    findings.extend(digest_policy::run(
+        root,
+        changed,
+        &config.digest_minimum_256_paths,
+        &mut coverage,
+    ));
     findings.extend(python::run_private_path_permissions(
         root,
         changed,

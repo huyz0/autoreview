@@ -3,8 +3,9 @@ use tree_sitter::Node;
 
 use super::{
     children, descendants, location,
+    digest_policy::is_224_algorithm,
     rails_config::defines_constant,
-    ruby_syntax::{constant_path, import_applies, imports_library, local_statement, stable_value},
+    ruby_syntax::{constant_path, import_applies, imports_library, literal_string, local_statement, stable_value},
     text, Rule,
 };
 
@@ -38,6 +39,53 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     }
 
     password_digest_findings(path, source, root, &imports)
+}
+
+pub(super) fn digest_224_sites<'tree>(root: Node<'tree>, source: &str) -> Vec<Node<'tree>> {
+    let libraries = [
+        ("digest", "Digest", &["Digest", "SHA224"][..]),
+        ("openssl", "OpenSSL", &["OpenSSL", "Digest", "SHA224"][..]),
+    ];
+    let imports = libraries.map(|(library, owner, namespace)| {
+        let imports = if defines_constant(root, source, owner) {
+            Vec::new()
+        } else {
+            descendants(root).filter(|node| imports_library(*node, source, library)).collect()
+        };
+        (namespace, imports)
+    });
+    descendants(root).filter_map(|call| {
+        let (receiver, method, arguments) = invocation(call, source)?;
+        if call.has_error() {
+            return None;
+        }
+        let uses_import = |index: usize| imports[index].1.iter().any(|import| import_applies(*import, call));
+        let variant = ([("new", 0), ("hexdigest", 1), ("digest", 1), ("base64digest", 1)]
+            .contains(&(method, arguments.len())))
+            && imports.iter().enumerate().any(|(index, (namespace, _))| {
+                constant_path(receiver, namespace, source) && uses_import(index)
+            });
+        if variant {
+            return Some(call);
+        }
+        if !uses_import(1) {
+            return None;
+        }
+        let algorithm = if constant_path(receiver, &["OpenSSL", "Digest"], source)
+            && method == "new"
+            && (1..=2).contains(&arguments.len())
+        {
+            arguments.first()?
+        } else if constant_path(receiver, &["OpenSSL", "HMAC"], source) {
+            match (method, arguments.as_slice()) {
+                ("new", [_, algorithm]) | ("hexdigest" | "digest" | "base64digest", [algorithm, _, _]) => algorithm,
+                _ => return None,
+            }
+        } else {
+            return None;
+        };
+        is_224_algorithm(literal_string(*algorithm, source)?).then_some(call)
+    }).collect()
 }
 
 fn password_digest_findings(

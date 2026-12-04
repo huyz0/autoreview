@@ -1,11 +1,15 @@
+use std::path::Path;
+
+use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{children, descendants, jdk, Hierarchy, Java};
-use crate::analyzers::framework_checks::Rule;
+use crate::analyzers::framework_checks::{digest_policy, parse_source, Rule};
 
 const MESSAGE_DIGEST: &str = "java.security.MessageDigest";
 const COMMONS_DIGEST: &str = "org.apache.commons.codec.digest.DigestUtils";
+const COMMONS_ALGORITHMS: &str = "org.apache.commons.codec.digest.MessageDigestAlgorithms";
 const GUAVA_HASHING: &str = "com.google.common.hash.Hashing";
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
@@ -16,6 +20,91 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     message: "MD5 and SHA-1 are unsuitable for collision-resistant hashing. Use a digest or authentication scheme appropriate to the purpose.",
     reference: "https://cwe.mitre.org/data/definitions/327.html",
 };
+
+pub(in crate::analyzers::framework_checks) fn digest_224_findings(
+    project: &Path,
+    paths: &[String],
+) -> Vec<AgentFinding> {
+    let mut paths = paths.iter().filter(|path| path.ends_with(".java")).peekable();
+    if paths.peek().is_none() {
+        return Vec::new();
+    }
+    let Some(mut parser) = parser_for(Language::Java) else {
+        return Vec::new();
+    };
+    let hierarchy = Hierarchy::load(project);
+    let mut findings = Vec::new();
+    for path in paths {
+        let Some((source, tree)) = parse_source(&mut parser, &project.join(path)) else {
+            continue;
+        };
+        let java = Java::new(path, &source, &tree);
+        findings.extend(
+            descendants(java.root)
+                .filter(|node| digest_224(&java, &hierarchy, *node))
+                .map(|node| digest_policy::finding(path, &source, node)),
+        );
+    }
+    findings
+}
+
+fn digest_224<'tree>(java: &Java<'tree>, types: &Hierarchy, node: Node<'tree>) -> bool {
+    if !matches!(node.kind(), "method_invocation" | "object_creation_expression") || node.has_error() {
+        return false;
+    }
+    let Some(arguments) = node.child_by_field_name("arguments") else {
+        return false;
+    };
+    let mut arguments = children(arguments).filter(|argument| !argument.is_extra());
+    let first = arguments.next();
+    let arity = arguments.count() + usize::from(first.is_some());
+    if node.kind() == "object_creation_expression" {
+        return arity == 1
+            && node.child_by_field_name("type").is_some_and(|kind| {
+                jdk::type_name_is(java, types, kind, COMMONS_DIGEST)
+            })
+            && first.is_some_and(|value| commons_224(java, types, value));
+    }
+    let Some(receiver) = node.child_by_field_name("object") else {
+        return false;
+    };
+    match (java.field(node, "name"), arity) {
+        (Some("getInstance"), 1 | 2) => {
+            first.and_then(|value| jdk::literal(java, value)).is_some_and(digest_policy::is_224_algorithm)
+                && jdk::standard_receiver(java, types, receiver, MESSAGE_DIGEST)
+        }
+        (Some("getSha3_224Digest" | "getSha512_224Digest"), 0)
+        | (Some("sha3_224" | "sha3_224Hex" | "sha512_224" | "sha512_224Hex"), 1) => {
+            jdk::standard_receiver(java, types, receiver, COMMONS_DIGEST)
+        }
+        _ => false,
+    }
+}
+
+fn commons_224<'tree>(java: &Java<'tree>, types: &Hierarchy, value: Node<'tree>) -> bool {
+    const CONSTANTS: &[&str] = &["SHA_224", "SHA_512_224", "SHA3_224"];
+    if let Some(literal) = jdk::literal(java, value) {
+        return digest_policy::is_224_algorithm(literal);
+    }
+    if value.kind() == "field_access" {
+        return java.field(value, "field").is_some_and(|field| CONSTANTS.contains(&field))
+            && value.child_by_field_name("object").is_some_and(|owner| {
+                jdk::standard_receiver(java, types, owner, COMMONS_ALGORITHMS)
+            });
+    }
+    let name = java.text(value);
+    value.kind() == "identifier"
+        && CONSTANTS.contains(&name)
+        && super::bindings::visible_value(java, value, name).is_none()
+        && !descendants(java.root)
+            .filter(|node| node.kind() == "variable_declarator")
+            .any(|node| java.field(node, "name") == Some(name))
+        && children(java.root).any(|node| {
+            node.kind() == "import_declaration"
+                && java.import_name(node).strip_prefix("static ")
+                    .and_then(|import| import.rsplit_once('.')) == Some((COMMONS_ALGORITHMS, name))
+        })
+}
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
     descendants(java.root)

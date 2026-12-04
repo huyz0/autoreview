@@ -2580,6 +2580,9 @@ go-http-listener-requires-tls: >-
   Use ListenAndServeTLS with the service certificate and key where the application terminates TLS.
 go-grpc-listener-requires-tls: >-
   Require server-side TLS credentials or pass a TLS listener to Serve where the application terminates TLS.
+crypto-224-bit-digest-disallowed: >-
+  Use a digest with at least 256 output bits that the protocol accepts. Scope
+  the setting to protocol and compliance source covered by the requirement.
 go-request-data-in-raw-html-response: >-
   Render request values through html/template in their intended output context.
 

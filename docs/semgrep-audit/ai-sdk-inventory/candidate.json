@@ -1,5 +1,5 @@
 {
-  "cli_sha256": "6ddf6cf485c5dcb42662b28e05a69b5ade87493b772fad3f670cda2336b8a233",
+  "cli_sha256": "f1eea82fea8be9c5000e2f3f029073aea2c6e77cfdfaf81272a4c55de2b60a33",
   "controls_sha256": {
     "controls/broken.ts": "16cd72c189ba3d903eb42f589993ad84f0a84555f77448fe18b7d737e2aeb628",
     "controls/broken/package.json": "02cf8a43c6ce0a5c66b564ed658722f359d913c878f8e3bf8ed075e2d9862d48",

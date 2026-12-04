@@ -42,6 +42,7 @@ pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE
 pub(super) use cookie::GORILLA_RULE;
 pub(super) use cookie::RULE as COOKIE_RULE;
 pub(super) use crypto::{DES_RULE, HASH_RULE, RC4_RULE, RSA_RULE};
+pub(super) use crypto::digest_224_sites;
 pub(super) use decompression::RULE as HTTP_REQUEST_DECOMPRESSION_RULE;
 pub(super) use filesystem_path::RULE as FILESYSTEM_PATH_RULE;
 pub(super) use grpc::RULE as GRPC_TRANSPORT_RULE;
