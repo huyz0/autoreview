@@ -1,0 +1,466 @@
+{
+  "source_checkpoint": "1e2d018e95a78e21aaa7d588d9d6c2bd1c8f95a2",
+  "cli_sha256": "c7fc7e6f8097eee12ba4b81271d19ada8c9c8a6214bf4e8da023603d5e9b8e4d",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pin": {
+    "upstream_path": "terraform/aws/security/aws-provisioner-exec.yaml",
+    "raw_fixture_path": "terraform/aws/security/aws-provisioner-exec.tf",
+    "upstream_id": "aws-provisioner-exec",
+    "definition_sha256": "2aa510e7a0c5684ca79e5cb979d813a2075ba054645101d30a478c66df4a1bb5",
+    "raw_fixture_sha256": "f985fefedca05f5a5ef1f6e1e00619ba2b29063a7ff1b2bbe05fb8ab6259a4a9",
+    "structural_fixture_sha256": "90b4a0805291b1d5c1a88681e6e00d717b3bf6ce21a6d5026f1a27c7a856451c",
+    "sanitized_command_lines": [
+      11,
+      12
+    ],
+    "positive_lines": [
+      9
+    ],
+    "replay_path": "pinned/structural.tf"
+  },
+  "controls": {
+    "controls/modules/approved/main.tf": {
+      "sha256": "708711f7f030d183c09a0bd95f1ba08f7d53249c70efa0de4090700a8c885446",
+      "anchors": [
+        {
+          "kind": "clean",
+          "name": "explicitly-reviewed-module-excluded-from-scope",
+          "line": 17
+        }
+      ]
+    },
+    "controls/modules/enforced/main.tf": {
+      "sha256": "d1febc6bf4567e1d857dac8106d6f2255b8ed7db35556f402f87d219476bd2e4",
+      "anchors": [
+        {
+          "kind": "positive",
+          "name": "selected-module-source",
+          "line": 17
+        }
+      ]
+    },
+    "controls/selected/json/main.tf.json": {
+      "sha256": "a3f0718d19c39822b0e348af8116a9d5ee83a972750a938eb7af7aa4e0d0d09c",
+      "anchors": [],
+      "json_provisioner_anchors": {
+        "local-exec": 9,
+        "file": 10,
+        "remote-exec": 11
+      }
+    },
+    "controls/selected/local-only/main.tf": {
+      "sha256": "277ae2d10c4f033b54b0db06f234b0b433a236857f0a247e90ad18058e026d70",
+      "anchors": [
+        {
+          "kind": "positive",
+          "name": "selected-local-kind",
+          "line": 10
+        },
+        {
+          "kind": "clean",
+          "name": "unselected-remote-kind",
+          "line": 15
+        }
+      ]
+    },
+    "controls/selected/root/calibration.tf": {
+      "sha256": "9ffe927bd445f9f7be798deec93e4ab1e6a8a9c41e9322c210b73b817c0c9283",
+      "anchors": []
+    },
+    "controls/selected/root/main.tf": {
+      "sha256": "1c01f47c74b213eaae65431b4bb8cfe05a9ea542a38b17bbdf81ec3de2b5aea8",
+      "anchors": [
+        {
+          "kind": "positive",
+          "name": "local-create",
+          "line": 10
+        },
+        {
+          "kind": "positive",
+          "name": "remote-create",
+          "line": 15
+        },
+        {
+          "kind": "clean",
+          "name": "file-kind",
+          "line": 25
+        },
+        {
+          "kind": "positive",
+          "name": "local-destroy-continue",
+          "line": 45
+        },
+        {
+          "kind": "clean",
+          "name": "unselected-resource-type",
+          "line": 56
+        },
+        {
+          "kind": "clean",
+          "name": "output-object",
+          "line": 72
+        }
+      ]
+    }
+  },
+  "expected_candidate_sites": [
+    [
+      "controls/modules/enforced/main.tf",
+      17
+    ],
+    [
+      "controls/selected/json/main.tf.json",
+      9
+    ],
+    [
+      "controls/selected/json/main.tf.json",
+      11
+    ],
+    [
+      "controls/selected/local-only/main.tf",
+      10
+    ],
+    [
+      "controls/selected/root/main.tf",
+      10
+    ],
+    [
+      "controls/selected/root/main.tf",
+      15
+    ],
+    [
+      "controls/selected/root/main.tf",
+      45
+    ],
+    [
+      "pinned/structural.tf",
+      9
+    ]
+  ],
+  "cases": [
+    {
+      "label": "No opt-in policies",
+      "fixture_head": "c06b477d8db240eab0f58077a3b5b751f265a33c",
+      "selectors": null,
+      "policy": {},
+      "cli_exit": 0,
+      "report_written": true,
+      "exact_findings": [
+        [
+          "duplicate-code-block",
+          "controls/selected/root/main.tf",
+          28
+        ],
+        [
+          "duplicate-code-block",
+          "controls/selected/root/main.tf",
+          37
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/structural.tf",
+          47
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/modules/enforced/main.tf",
+          1
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/modules/enforced/main.tf",
+          17
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/local-only/main.tf",
+          2
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          2
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          15
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          28
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          37
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          56
+        ],
+        [
+          "terraform-aws-ec2-optional-imds-token",
+          "pinned/structural.tf",
+          32
+        ],
+        [
+          "terraform-aws-ec2-optional-imds-token",
+          "pinned/structural.tf",
+          64
+        ]
+      ],
+      "analysis_coverage": []
+    },
+    {
+      "label": "Existing RDS policy only",
+      "fixture_head": "267bcabdbc1904e3daa7881afb3f678c9c5effc3",
+      "selectors": [
+        "aws-provisioner-exec",
+        "terraform-exec-provisioner-disallowed",
+        "terraform-aws-ec2-optional-imds-token",
+        "terraform-aws-rds-multi-az-required"
+      ],
+      "policy": {
+        "awsRdsMultiAz": [
+          "controls/selected/root/calibration.tf"
+        ]
+      },
+      "cli_exit": 0,
+      "report_written": true,
+      "exact_findings": [
+        [
+          "duplicate-code-block",
+          "controls/selected/root/main.tf",
+          28
+        ],
+        [
+          "duplicate-code-block",
+          "controls/selected/root/main.tf",
+          37
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/structural.tf",
+          47
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/modules/enforced/main.tf",
+          1
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/modules/enforced/main.tf",
+          17
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/local-only/main.tf",
+          2
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          2
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          15
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          28
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          37
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          56
+        ],
+        [
+          "terraform-aws-ec2-optional-imds-token",
+          "pinned/structural.tf",
+          32
+        ],
+        [
+          "terraform-aws-ec2-optional-imds-token",
+          "pinned/structural.tf",
+          64
+        ],
+        [
+          "terraform-aws-rds-multi-az-required",
+          "controls/selected/root/calibration.tf",
+          8
+        ]
+      ],
+      "analysis_coverage": []
+    },
+    {
+      "label": "Proposed exec policy scope",
+      "fixture_head": "1a3adbde481b801caaa9e024f257d718afc4d3ec",
+      "selectors": [
+        "aws-provisioner-exec",
+        "terraform-exec-provisioner-disallowed",
+        "terraform-aws-ec2-optional-imds-token",
+        "terraform-aws-rds-multi-az-required"
+      ],
+      "policy": {
+        "awsRdsMultiAz": [
+          "controls/selected/root/calibration.tf"
+        ],
+        "execProvisioners": [
+          {
+            "paths": [
+              "controls/selected/root/**",
+              "controls/selected/json/**",
+              "pinned/**"
+            ],
+            "resourceTypes": [
+              "aws_instance"
+            ],
+            "checks": [
+              "localExec",
+              "remoteExec"
+            ]
+          },
+          {
+            "paths": [
+              "controls/selected/local-only/**",
+              "controls/modules/enforced/**"
+            ],
+            "resourceTypes": [
+              "aws_instance"
+            ],
+            "checks": [
+              "localExec"
+            ]
+          }
+        ]
+      },
+      "cli_exit": 0,
+      "report_written": true,
+      "exact_findings": [
+        [
+          "duplicate-code-block",
+          "controls/selected/root/main.tf",
+          28
+        ],
+        [
+          "duplicate-code-block",
+          "controls/selected/root/main.tf",
+          37
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/structural.tf",
+          47
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/modules/enforced/main.tf",
+          1
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/modules/enforced/main.tf",
+          17
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/local-only/main.tf",
+          2
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          2
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          15
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          28
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          37
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/selected/root/main.tf",
+          56
+        ],
+        [
+          "terraform-aws-ec2-optional-imds-token",
+          "pinned/structural.tf",
+          32
+        ],
+        [
+          "terraform-aws-ec2-optional-imds-token",
+          "pinned/structural.tf",
+          64
+        ],
+        [
+          "terraform-aws-rds-multi-az-required",
+          "controls/selected/root/calibration.tf",
+          8
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/modules/enforced/main.tf",
+          17
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/selected/json/main.tf.json",
+          9
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/selected/json/main.tf.json",
+          11
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/selected/local-only/main.tf",
+          10
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/selected/root/main.tf",
+          10
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/selected/root/main.tf",
+          15
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "controls/selected/root/main.tf",
+          45
+        ],
+        [
+          "terraform-exec-provisioner-disallowed",
+          "pinned/structural.tf",
+          9
+        ]
+      ],
+      "analysis_coverage": []
+    }
+  ]
+}
