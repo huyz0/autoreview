@@ -291,6 +291,7 @@ pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool 
             | "requests"
             | "rest_framework"
             | "shelve"
+            | "socket"
             | "sqlalchemy"
             | "ssl"
             | "subprocess"
