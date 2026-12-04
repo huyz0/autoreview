@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -26,10 +27,19 @@ func fixture(t *testing.T, files map[string]string) string {
 	return root
 }
 
-func request(base, head string, changed ...string) projectRequest {
+func testGoBinary(t *testing.T) string {
+	t.Helper()
+	binary, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
+
+func request(t *testing.T, base, head string, changed ...string) projectRequest {
 	return projectRequest{
 		Version: 1, Base: base, Head: head, Changes: changed,
-		GoBinary: filepath.Join(runtime.GOROOT(), "bin", "go"),
+		GoBinary: testGoBinary(t),
 		Context:  reviewContext{Name: "host", Module: ".", GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, ModuleMode: "readonly"},
 	}
 }
@@ -49,7 +59,7 @@ func TestManifestOnlyCompileRegression(t *testing.T) {
 	files["go.mod"] = strings.Replace(files["go.mod"], "./older", "./newer", 1)
 	head := fixture(t, files)
 	var result projectResult
-	result.compare(request(base, head, "go.mod"))
+	result.compare(request(t, base, head, "go.mod"))
 	assertFinding(t, result, "go-project-compile", "use/reader.go", "go.mod")
 	if slices.ContainsFunc(result.Findings, func(f projectFinding) bool { return f.Location.Path == "quiet/lib.go" }) {
 		t.Fatalf("unrelated package acquired a finding: %+v", result)
@@ -70,7 +80,7 @@ func TestWorkspaceReplacementAndStandaloneModule(t *testing.T) {
 	base := fixture(t, files)
 	files["go.work"] += "replace example.test/dep => ./newer\n"
 	head := fixture(t, files)
-	r := request(base, head, "go.work")
+	r := request(t, base, head, "go.work")
 	r.Context.Module = "app"
 	var standalone, work projectResult
 	standalone.compare(r)
@@ -93,7 +103,7 @@ func TestEmbeddedInputDeletion(t *testing.T) {
 	delete(files, "text.txt")
 	head := fixture(t, files)
 	var result projectResult
-	result.compare(request(base, head, "text.txt"))
+	result.compare(request(t, base, head, "text.txt"))
 	assertFinding(t, result, "go-project-package-load", "embed.go", "text.txt")
 }
 
@@ -107,7 +117,7 @@ func TestBuildTagChangesOnlySelectedContext(t *testing.T) {
 	base := fixture(t, files)
 	files["choice.go"] = "//go:build special\n\n" + files["choice.go"]
 	head := fixture(t, files)
-	r := request(base, head, "choice.go")
+	r := request(t, base, head, "choice.go")
 	var ordinary, special projectResult
 	ordinary.compare(r)
 	assertFinding(t, ordinary, "go-project-compile", "main.go", "choice.go")
@@ -139,7 +149,7 @@ func TestParallel(t *testing.T) {
 	files["go.mod"] = strings.Replace(sampleModule, "1.22", "1.21", 1)
 	head := fixture(t, files)
 	var result projectResult
-	r := request(base, head, "go.mod")
+	r := request(t, base, head, "go.mod")
 	result.compare(r)
 	assertFinding(t, result, "go-vet-loopclosure", "body_test.go", "go.mod")
 }
@@ -153,7 +163,7 @@ func TestRequiredPackageDisappears(t *testing.T) {
 	base := fixture(t, files)
 	delete(files, "worker/job.go")
 	head := fixture(t, files)
-	r := request(base, head, "worker/job.go")
+	r := request(t, base, head, "worker/job.go")
 	r.Context.RequiredPackages = []string{"example.test/app/worker"}
 	var result projectResult
 	result.compare(r)
@@ -174,7 +184,7 @@ func TestMissingDependencyRecordsIncompleteCoverage(t *testing.T) {
 	files["main.go"] = "package app\nimport _ \"example.invalid/unavailable\"\nfunc Value() int { return 1 }\n"
 	head := fixture(t, files)
 	var result projectResult
-	result.compare(request(base, head, "go.mod", "main.go"))
+	result.compare(request(t, base, head, "go.mod", "main.go"))
 	if !slices.ContainsFunc(result.Coverage, func(issue projectCoverage) bool {
 		return issue.Side == "head" && issue.Reason == "package_load_incomplete"
 	}) {

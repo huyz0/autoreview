@@ -58,12 +58,14 @@ func runCI(arguments []string) int {
 		return 2
 	}
 	var selected []string
+	seen := make(map[string]bool)
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
-		if (ciCommands[id] == nil && id != "benchmark") || slices.Contains(selected, id) {
+		if (ciCommands[id] == nil && id != "benchmark") || seen[id] {
 			fmt.Fprintf(os.Stderr, "Unknown or duplicate Go CI check: %s\n", id)
 			return 2
 		}
+		seen[id] = true
 		selected = append(selected, id)
 	}
 	if slices.Contains(selected, "benchmark") && !budget.valid() {
@@ -138,7 +140,11 @@ func runCICheck(goBinary, dir, id string, timeout time.Duration) string {
 			if err != nil {
 				return ciCommandStatus(ctx, err)
 			}
-			defer os.RemoveAll(output)
+			defer func() {
+				if err := os.RemoveAll(output); err != nil {
+					fmt.Fprintf(os.Stderr, "Could not remove the temporary Go build output: %v\n", err)
+				}
+			}()
 			args = slices.Concat(args[:2], []string{"-o", filepath.Join(output, "program")}, args[2:])
 		}
 	}
@@ -167,11 +173,11 @@ func ciCommandStatus(ctx context.Context, err error) string {
 func verifiedCheckout(root, expected string) error {
 	commit, err := gitOutput(root, "rev-parse", "HEAD")
 	if err != nil || commit != expected {
-		return errors.New("The checkout does not match the expected Git commit.")
+		return errors.New("checkout does not match the expected Git commit")
 	}
 	status, err := gitOutput(root, "status", "--short", "--untracked-files=normal")
 	if err != nil || status != "" {
-		return errors.New("Go CI evidence requires a clean checkout before and after execution.")
+		return errors.New("a clean checkout is required before and after execution")
 	}
 	return nil
 }

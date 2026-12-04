@@ -87,33 +87,33 @@ func runProject() {
 
 func (r projectRequest) validate() error {
 	if r.Version != 1 || !filepath.IsAbs(r.Base) || !filepath.IsAbs(r.Head) || !filepath.IsAbs(r.GoBinary) {
-		return errors.New("Go review requires a supported request version and absolute snapshot and tool paths.")
+		return errors.New("a supported Go review request version and absolute snapshot and tool paths are required")
 	}
 	c := r.Context
 	for _, path := range slices.Concat(r.Changes, c.Inputs) {
 		if !filepath.IsLocal(path) {
-			return errors.New("Go review accepts repository-relative input paths.")
+			return errors.New("input paths must be repository-relative")
 		}
 	}
 	if r.Discovery != nil {
 		for _, manifest := range slices.Concat(r.Discovery.Base, r.Discovery.Head) {
 			file := filepath.Base(manifest)
 			if !filepath.IsLocal(manifest) || (file != "go.mod" && file != "go.work") {
-				return errors.New("Go context discovery accepts repository-relative module and workspace manifests.")
+				return errors.New("module and workspace manifest paths must be repository-relative")
 			}
 		}
 		return nil
 	}
 	if c.Name == "" || c.GOOS == "" || c.GOARCH == "" || !filepath.IsLocal(c.Module) ||
 		(c.Workspace != "" && !filepath.IsLocal(c.Workspace)) {
-		return errors.New("Go review requires a named platform, a repository-relative module and an optional repository-relative workspace.")
+		return errors.New("a named platform, a repository-relative module and an optional repository-relative workspace are required")
 	}
 	if c.ModuleMode != "readonly" && c.ModuleMode != "vendor" {
-		return errors.New("Go review module mode must be readonly or vendor.")
+		return errors.New("module mode must be readonly or vendor")
 	}
 	for _, tag := range c.Tags {
 		if tag == "" || strings.ContainsAny(tag, " ,\t\r\n") {
-			return errors.New("Supply each Go build tag as a separate nonempty string.")
+			return errors.New("each Go build tag must be a separate nonempty string")
 		}
 	}
 	return nil

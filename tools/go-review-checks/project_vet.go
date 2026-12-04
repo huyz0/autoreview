@@ -23,7 +23,7 @@ type limitedOutput struct{ bytes.Buffer }
 
 func (out *limitedOutput) Write(data []byte) (int, error) {
 	if len(data) > goOutputLimit-out.Len() {
-		return 0, errors.New("Go command output exceeded the review limit")
+		return 0, errors.New("command output exceeded the Go review limit")
 	}
 	return out.Buffer.Write(data)
 }

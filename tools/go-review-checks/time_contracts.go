@@ -72,7 +72,7 @@ func checkTimeContracts(pass *analysis.Pass, function *ast.FuncDecl) {
 func usesStructuralTimeComparison(info *types.Info, expression *ast.BinaryExpr) bool {
 	return (expression.Op == token.EQL || expression.Op == token.NEQ) &&
 		isNamed(info.TypeOf(expression.X), "time", "Time") && isNamed(info.TypeOf(expression.Y), "time", "Time") &&
-		!(normalizesTimeToUTC(info, expression.X) && normalizesTimeToUTC(info, expression.Y))
+		(!normalizesTimeToUTC(info, expression.X) || !normalizesTimeToUTC(info, expression.Y))
 }
 
 func normalizesTimeToUTC(info *types.Info, expression ast.Expr) bool {

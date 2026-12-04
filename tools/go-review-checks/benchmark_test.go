@@ -1,8 +1,6 @@
 package main
 
 import (
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +39,7 @@ func BenchmarkStore(b *testing.B) {
 }
 `,
 	})
-	goBinary := filepath.Join(runtime.GOROOT(), "bin", "go")
+	goBinary := testGoBinary(t)
 	budget := benchmarkBudget{name: "BenchmarkStore/allocate", pkg: "store", maxAllocs: 1, maxBytes: 64}
 	if got := runBenchmark(goBinary, module, budget, 30*time.Second); got != "passed" {
 		t.Fatalf("expected benchmark to meet budget, got %s", got)

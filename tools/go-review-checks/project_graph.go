@@ -123,11 +123,11 @@ func (pkg listedPackage) facts(root string) packageFacts {
 	}
 	slices.Sort(selectedFiles)
 	slices.Sort(imports)
+	syntheticTestMain := pkg.Name == "main" && strings.HasSuffix(pkg.ImportPath, ".test") && len(selectedFiles) == 0
 	return packageFacts{
 		fileSet: slices.Compact(selectedFiles), imports: slices.Compact(imports), modules: moduleDigests,
 		directory: directory, name: pkg.Name, forTest: pkg.ForTest, errors: packageErrors,
-		selected: !pkg.DepOnly && pkg.ForTest == "" && directory != "" &&
-			!(pkg.Name == "main" && strings.HasSuffix(pkg.ImportPath, ".test") && len(selectedFiles) == 0),
+		selected: !pkg.DepOnly && pkg.ForTest == "" && directory != "" && !syntheticTestMain,
 	}
 }
 
@@ -137,7 +137,7 @@ func checkedPath(root, relative string) (string, error) {
 		return "", err
 	}
 	if _, ok := relativePath(root, path); !ok {
-		return "", errors.New("Go input resolves outside the checked-out repository")
+		return "", errors.New("input resolves outside the checked-out repository")
 	}
 	return path, nil
 }
@@ -157,11 +157,11 @@ func (s *snapshot) checkLocalModules(manifest, workspace string) error {
 		if err == nil {
 			data, err := os.ReadFile(workPath)
 			if err != nil {
-				return errors.New("Cannot read the configured Go workspace.")
+				return errors.New("cannot read the configured Go workspace")
 			}
 			work, err := modfile.ParseWork(workspace, data, nil)
 			if err != nil {
-				return errors.New("Cannot parse the configured Go workspace.")
+				return errors.New("cannot parse the configured Go workspace")
 			}
 			s.workspace = workPath
 			folder := filepath.Dir(workPath)
@@ -170,7 +170,7 @@ func (s *snapshot) checkLocalModules(manifest, workspace string) error {
 			}
 			queue = append(queue, localReplacements(folder, work.Replace)...)
 		} else if !errors.Is(err, os.ErrNotExist) {
-			return errors.New("The configured Go workspace is unavailable inside this snapshot.")
+			return errors.New("the configured Go workspace is unavailable inside this snapshot")
 		}
 	}
 	validated := make(map[string]bool)
@@ -179,11 +179,11 @@ func (s *snapshot) checkLocalModules(manifest, workspace string) error {
 		queue = queue[1:]
 		relative, ok := relativePath(s.root, path)
 		if !ok {
-			return errors.New("A Go workspace member or local module replacement resolves outside this snapshot.")
+			return errors.New("a Go workspace member or local module replacement resolves outside this snapshot")
 		}
 		resolved, err := checkedPath(s.root, relative)
 		if err != nil {
-			return fmt.Errorf("Go module %s is unavailable inside this snapshot.", relative)
+			return fmt.Errorf("module %s is unavailable inside this snapshot", relative)
 		}
 		if validated[resolved] {
 			continue
@@ -191,11 +191,11 @@ func (s *snapshot) checkLocalModules(manifest, workspace string) error {
 		validated[resolved] = true
 		data, err := os.ReadFile(resolved)
 		if err != nil {
-			return fmt.Errorf("Cannot read Go module %s.", relative)
+			return fmt.Errorf("cannot read Go module %s", relative)
 		}
 		module, err := modfile.Parse(relative, data, nil)
 		if err != nil {
-			return fmt.Errorf("Cannot parse Go module %s.", relative)
+			return fmt.Errorf("cannot parse Go module %s", relative)
 		}
 		queue = append(queue, localReplacements(filepath.Dir(resolved), module.Replace)...)
 	}

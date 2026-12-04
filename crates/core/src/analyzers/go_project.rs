@@ -485,6 +485,11 @@ pub struct Comparison {
     pub coverage: Vec<AnalysisCoverageIssue>,
 }
 
+type FindingEntries = BTreeMap<
+    (Option<String>, String, u32, Option<u32>, String),
+    (AgentFinding, Vec<String>),
+>;
+
 pub fn compare(
     base: &Path,
     head: &Path,
@@ -507,7 +512,6 @@ pub fn compare(
         ));
         return result;
     };
-    let changes_set: BTreeSet<_> = changes.iter().map(String::as_str).collect();
     let mut entries = BTreeMap::new();
     let mut seen = BTreeSet::new();
     for context in contexts.iter().map(Some).chain(discovery.map(|_| None)) {
@@ -541,53 +545,7 @@ pub fn compare(
             ));
             continue;
         };
-        result
-            .coverage
-            .extend(response.coverage.into_iter().map(|issue| {
-                coverage(
-                    &issue.reason,
-                    format!(
-                        "Go build context '{}' ({}): {}",
-                        issue.context.as_deref().unwrap_or(context_name), issue.side, issue.detail
-                    ),
-                )
-            }));
-        for mut diagnostic in response.findings {
-            let name = diagnostic.context.take().unwrap_or_else(|| context_name.to_owned());
-            let Some(finding) = convert(diagnostic, base, head, &changes_set) else {
-                result.coverage.push(coverage(
-                    "tool_output_invalid",
-                    format!(
-                        "Go review returned an unverified diagnostic location or cause for '{}'.",
-                        name
-                    ),
-                ));
-                continue;
-            };
-            let key = (
-                finding.source.rule_id.clone(),
-                finding.location.path.clone(),
-                finding.location.range.start_line,
-                finding.location.range.start_col,
-                finding.message.clone(),
-            );
-            let (entry, names) = entries
-                .entry(key)
-                .or_insert_with(|| (finding.clone(), Vec::new()));
-            if !names.contains(&name) {
-                names.push(name);
-            }
-            let related = entry.related_locations.get_or_insert_with(Vec::new);
-            for evidence in finding.related_locations.into_iter().flatten() {
-                if !related.iter().any(|existing| {
-                    existing.path == evidence.path
-                        && existing.range.start_line == evidence.range.start_line
-                        && existing.side == evidence.side
-                }) {
-                    related.push(evidence);
-                }
-            }
-        }
+        collect_response(response, &request, context_name, &mut result, &mut entries);
     }
     for (mut finding, names) in entries.into_values() {
         finding
@@ -597,6 +555,70 @@ pub fn compare(
         result.findings.push(finding);
     }
     result
+}
+
+fn collect_response(
+    response: Response,
+    request: &Request<'_>,
+    context_name: &str,
+    result: &mut Comparison,
+    entries: &mut FindingEntries,
+) {
+    result
+        .coverage
+        .extend(response.coverage.into_iter().map(|issue| {
+            coverage(
+                &issue.reason,
+                format!(
+                    "Go build context '{}' ({}): {}",
+                    issue.context.as_deref().unwrap_or(context_name),
+                    issue.side,
+                    issue.detail
+                ),
+            )
+        }));
+    let changes = request.changes.iter().map(String::as_str).collect();
+    for mut diagnostic in response.findings {
+        let name = diagnostic.context.take().unwrap_or_else(|| context_name.to_owned());
+        let Some(finding) = convert(diagnostic, request.base, request.head, &changes) else {
+            result.coverage.push(coverage(
+                "tool_output_invalid",
+                format!(
+                    "Go review returned an unverified diagnostic location or cause for '{}'.",
+                    name
+                ),
+            ));
+            continue;
+        };
+        let key = (
+            finding.source.rule_id.clone(),
+            finding.location.path.clone(),
+            finding.location.range.start_line,
+            finding.location.range.start_col,
+            finding.message.clone(),
+        );
+        match entries.entry(key) {
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                slot.insert((finding, vec![name]));
+            }
+            std::collections::btree_map::Entry::Occupied(mut slot) => {
+                let (entry, names) = slot.get_mut();
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+                let related = entry.related_locations.get_or_insert_with(Vec::new);
+                for evidence in finding.related_locations.into_iter().flatten() {
+                    if !related.iter().any(|existing| {
+                        existing.path == evidence.path
+                            && existing.range.start_line == evidence.range.start_line
+                            && existing.side == evidence.side
+                    }) {
+                        related.push(evidence);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn absolute_env(name: &str) -> Option<PathBuf> {

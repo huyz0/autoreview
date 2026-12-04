@@ -117,6 +117,8 @@ fn builtin_guidance(rule_id: &str) -> anyhow::Result<RuleGuidance> {
         "threshold" => settings.push("To change this limit, register a threshold rule in a local pack using the same metric. Include the design aspect when filtering a review."),
         "taint" => settings.push("A local taint rule can define sources, sinks, and sanitizers. Verify its behavior on safe and unsafe flows before enabling a pack."),
         "call-sequence" => settings.push("A local call-sequence rule can define the initiating call and which later calls or guards satisfy the requirement."),
+        "artifact" if fields.enabled_by.as_deref().is_some_and(|value| value.starts_with("artifactChecks.goReview")) =>
+            settings.push("Go build contexts are discovered automatically. Set artifactChecks.goReview in .autoreview/config.yaml to override the build contexts. See docs/go-review.md for setup."),
         "artifact" | "framework" if fields.enabled_by.as_deref().is_some_and(|value| value.starts_with("artifactChecks.")) =>
             settings.push("Set the artifactChecks option in .autoreview/config.yaml. See docs/rule-settings.md for examples."),
         "framework" | "rust" => settings.push("This check runs as part of built-in analysis for supported files. Pack configuration has no parameter for this check."),
@@ -228,6 +230,14 @@ mod tests {
             .settings
             .iter()
             .any(|setting| setting.contains("same metric")));
+    }
+
+    #[test]
+    fn go_project_guidance_reports_discovery_and_explicit_contexts() {
+        let rule = builtin_guidance("go-review-mutex-channel-deadlock").unwrap();
+        assert!(rule.settings.iter().any(|setting| {
+            setting.contains("discovered automatically") && setting.contains("artifactChecks.goReview")
+        }));
     }
 
     #[test]

@@ -22,14 +22,15 @@ pub(super) fn append_findings(
     match compare_revisions(run) {
         Ok(mut review) => {
             if let Some(lines) = run.changed_lines {
-                for finding in &mut review.findings {
-                    for related in finding.related_locations.iter_mut().flatten() {
-                        if related.snippet == "This changed input affects the selected Go package."
-                        {
-                            related.range.start_line = lines
-                                .first_changed_line(&related.path, related.side)
-                                .unwrap_or(1);
-                        }
+                for related in review
+                    .findings
+                    .iter_mut()
+                    .flat_map(|finding| finding.related_locations.iter_mut().flatten())
+                {
+                    if related.snippet == "This changed input affects the selected Go package." {
+                        related.range.start_line = lines
+                            .first_changed_line(&related.path, related.side)
+                            .unwrap_or(1);
                     }
                 }
             }
