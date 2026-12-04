@@ -57,6 +57,7 @@ pub(super) fn inspect<'tree>(
     source: &str,
     call: Node<'tree>,
     bindings: &Bindings<'_, 'tree>,
+    sensitive: &mut crate::analyzers::sensitive_excerpts::SensitiveExcerpts,
 ) -> Option<AgentFinding> {
     let callee = unparenthesized(call.child_by_field_name("function")?);
     let kind = if let Some(kind) = factory(bindings, callee, source) {
@@ -109,6 +110,7 @@ pub(super) fn inspect<'tree>(
         };
         if literal.is_some_and(|literal| credential_shape(index, literal)) {
             let mut related = location(path, value, source);
+            sensitive.add(path, related.range);
             related.snippet = format!("{keyword} = [redacted]");
             literals.push(related);
         }

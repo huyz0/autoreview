@@ -3,6 +3,7 @@ mod jose;
 mod jwt_packages;
 mod jwt_payload;
 mod passport;
+mod sdk_credentials;
 pub(super) use jwt_packages::falsy_verification_key;
 
 use autoreview_schema::AgentFinding;
@@ -124,6 +125,10 @@ const TRACKED_SECURITY_MODULES: &[&str] = &[
     "passport-facebook",
     "node:crypto",
     "crypto",
+    "@anthropic-ai/sdk",
+    "@huggingface/inference",
+    "@google/genai",
+    "@google/generative-ai",
 ];
 const MODULES: &[&str] = &[
     "jsonwebtoken",
@@ -144,6 +149,9 @@ pub(super) fn inspect(
     let inspect_aead = source.contains("setAuthTag")
         && source.contains("update")
         && aead::MODULES.iter().any(|module| source.contains(module));
+    let inspect_ai_credentials = sdk_credentials::MODULES
+        .iter()
+        .any(|module| source.contains(module));
     let inspect_secrets = SECRET_MODULES.iter().any(|module| source.contains(module));
     let inspect_jose = source.contains("jose");
     let inspect_passport = passport::MODULES
@@ -152,7 +160,8 @@ pub(super) fn inspect(
     let inspect_jwt_packages = jwt_packages::MODULES
         .iter()
         .any(|module| source.contains(module));
-    if !inspect_secrets
+    if !inspect_ai_credentials
+        && !inspect_secrets
         && !inspect_jose
         && !inspect_jwt_packages
         && !inspect_passport
@@ -161,7 +170,12 @@ pub(super) fn inspect(
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
-    let writes = (inspect_secrets || inspect_jose || inspect_jwt_packages || inspect_passport || inspect_aead)
+    let writes = (inspect_secrets
+        || inspect_jose
+        || inspect_jwt_packages
+        || inspect_passport
+        || inspect_aead
+        || inspect_ai_credentials)
         .then(|| BindingWrites::new(root, &calls, TRACKED_SECURITY_MODULES));
     let mut findings = Vec::new();
     if inspect_aead {
@@ -170,12 +184,17 @@ pub(super) fn inspect(
         }
     }
     for call in descendants(root).filter(|node| {
-        node.kind() == "call_expression" || inspect_passport && node.kind() == "new_expression"
+        node.kind() == "call_expression" || (inspect_passport || inspect_ai_credentials) && node.kind() == "new_expression"
     }) {
         let site = CallSite { path, source, call };
         if call.kind() == "new_expression" {
             if let Some(writes) = &writes {
-                findings.extend(passport::inspect(&site, &calls, writes, sensitive));
+                if inspect_passport {
+                    findings.extend(passport::inspect(&site, &calls, writes, sensitive));
+                }
+                if inspect_ai_credentials {
+                    findings.extend(sdk_credentials::inspect(&site, &calls, writes, sensitive));
+                }
             }
             continue;
         }

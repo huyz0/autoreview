@@ -12,6 +12,7 @@ mod compatibility;
 mod conditions;
 mod cors;
 mod credentials;
+mod sdk_credentials;
 mod crypto;
 mod dask;
 mod database;
@@ -723,24 +724,25 @@ pub(super) fn django_field_policy_setting(id: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
-    run_with_config(root, paths, &Default::default())
+    run_with_config(root, paths, &Default::default(), &mut Default::default())
 }
 
 #[cfg(test)]
 fn inspect(project: &Path, path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    inspect_with_config(project, path, source, root, &Default::default())
+    inspect_with_config(project, path, source, root, &Default::default(), &mut Default::default())
 }
 
 pub(super) fn run_with_config(
     root: &Path,
     paths: &[String],
     config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+    sensitive: &mut crate::analyzers::sensitive_excerpts::SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
     super::run_sources(
         root,
         paths,
         |language| language == Language::Python,
-        |path, source, tree, _| inspect_with_config(root, path, source, tree, config),
+        |path, source, tree, _| inspect_with_config(root, path, source, tree, config, sensitive),
     )
 }
 
@@ -750,6 +752,7 @@ fn inspect_with_config(
     source: &str,
     root: Node<'_>,
     config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+    sensitive: &mut crate::analyzers::sensitive_excerpts::SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
     let file = PythonBindings::new(root, source, project, path);
     let bindings = &file.bindings;
@@ -761,6 +764,8 @@ fn inspect_with_config(
     };
     let executable = !path.ends_with(".pyi");
     let mut local_dict_writes = duplicates::LocalDictWrites::default();
+    let inspect_ai_credentials = ["anthropic", "huggingface_hub", "transformers", "genai", "generativeai"]
+        .iter().any(|package| source.contains(package));
     let inspect_security_sdks = ["jwt", "cryptography", "Crypto", "hashlib", "pyramid"]
         .into_iter()
         .any(|module| source.contains(module));
@@ -906,7 +911,10 @@ fn inspect_with_config(
                 findings.extend(duplicates::collection_constructor(&file, node));
                 findings.extend(language_correctness::hash_call(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
-                findings.extend(boto3::inspect(project, path, source, node, bindings));
+                findings.extend(boto3::inspect(project, path, source, node, bindings, sensitive));
+                if inspect_ai_credentials {
+                    findings.extend(sdk_credentials::inspect(&file, node, sensitive));
+                }
                 if inspect_sqlalchemy {
                     sqlalchemy_query::inspect(&file, node, &mut findings);
                 }

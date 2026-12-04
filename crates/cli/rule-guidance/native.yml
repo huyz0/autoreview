@@ -1574,6 +1574,12 @@ python-jinja-autoescape-disabled: >-
   Set autoescape=True for HTML or XML output. Use jinja2.select_autoescape
   with the extensions you render when the same environment handles markup
   and plain text.
+python-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
+node-provider-sdk-literal-credential: >-
+  Load the provider SDK key through the configured secret source and rotate
+  any key committed to source.
 python-boto3-hardcoded-credential: >-
   Remove literal AWS credentials from the SDK call. Use the Boto3 credential
   provider chain with a workload role or an approved local profile. Rotate

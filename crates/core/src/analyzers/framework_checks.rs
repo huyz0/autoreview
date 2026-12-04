@@ -23,6 +23,7 @@ mod jquery_markup;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
 mod node_security;
+mod sdk_credentials;
 mod node_tls;
 mod node_zlib;
 pub(super) mod outbox;
@@ -264,6 +265,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(discarded_strings::RULES)
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
+    .chain([&sdk_credentials::PYTHON, &sdk_credentials::NODE])
     .chain(rails_config::RULES)
     .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
@@ -509,7 +511,7 @@ fn review_source_checks(
             findings
         },
     ));
-    findings.extend(python::run_with_config(root, changed, config));
+    findings.extend(python::run_with_config(root, changed, config, &mut sensitive));
     findings.extend(python::run_django_response_cookie_policy(
         root,
         changed,
