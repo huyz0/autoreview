@@ -175,8 +175,10 @@ let enabled () = Stdlib.Hashtbl.create ~random:true 8
             input,
             tree.root_node(),
             &mut hits,
-            false,
-            true,
+            super::super::SourceContext {
+                stdlib_available: true,
+                ..Default::default()
+            },
         );
         let hits = hits
             .iter()

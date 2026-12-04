@@ -1,0 +1,110 @@
+{
+  "cli_sha256": "962861227a58273b6da9aec1d02782760c209e525d62157929c52aee52ad49a0",
+  "compiler_manifest": "opam-version: \"2.0\"\ndepends: [\"ocaml\" {>= \"4.08\"}]\n",
+  "dune_cases": {
+    "ambiguous": "(library (name demo) (libraries str))\n(library (name other))\n",
+    "linked": "(library (name demo) (libraries str))\n",
+    "restricted": "(library (name demo) (modules Another) (libraries str))\n",
+    "shadowed": "(library (name demo) (libraries str))\n",
+    "shadowed_stdlib": "(library (name demo) (libraries str))\n",
+    "shadowed_string": "(library (name demo) (libraries str))\n",
+    "unlinked": "(library (name demo))\n"
+  },
+  "findings": [
+    [
+      "ocaml-deprecated-pervasives",
+      "modern/fixture_deprecated.ml",
+      3
+    ],
+    [
+      "ocaml-deprecated-pervasives",
+      "modern/typed.ml",
+      1
+    ],
+    [
+      "ocaml-deprecated-pervasives",
+      "modern/typed.ml",
+      3
+    ],
+    [
+      "ocaml-integer-self-compare",
+      "comparison/fixture_compare.ml",
+      3
+    ],
+    [
+      "ocaml-integer-self-compare",
+      "comparison/fixture_compare.ml",
+      10
+    ],
+    [
+      "ocaml-integer-self-equality",
+      "comparison/fixture_eq.ml",
+      3
+    ],
+    [
+      "ocaml-string-sub-has-str-helper",
+      "linked/fixture_string.ml",
+      3
+    ],
+    [
+      "ocaml-string-sub-has-str-helper",
+      "linked/fixture_string.ml",
+      7
+    ],
+    [
+      "ocaml-string-sub-has-str-helper",
+      "linked/fixture_string.ml",
+      11
+    ]
+  ],
+  "pinned_fixtures": [
+    {
+      "definition_sha256": "9c7c51b7a7dabaaf2da7ce2bc5b1702358d10406900c6254991a35a5f907c408",
+      "fixture_sha256": "9c0a486f92acc957fc600376c3176a91a9563f57e19805fa93c76385bdf5e6c2",
+      "markers": {
+        "ocamllint-str-first-chars": [
+          3
+        ],
+        "ocamllint-str-last-chars": [
+          11
+        ],
+        "ocamllint-str-string-after": [
+          7
+        ]
+      },
+      "path": "ocaml/lang/best-practice/string.ml"
+    },
+    {
+      "definition_sha256": "7c57a0dc9ea0bcf40c5e99e019979eb82386e37f56ca28163b9f8e89a32563d9",
+      "fixture_sha256": "b1bd8285b78e869ae1eb6ea0f0f4f58137f617256cba960604bd8bffcacc8126",
+      "markers": {
+        "deprecated-pervasives": [
+          3
+        ]
+      },
+      "path": "ocaml/lang/compatibility/deprecated.ml"
+    },
+    {
+      "definition_sha256": "b9f4811e7f19ffb6d5c13ab3afd90b2bf7a7fc17349d2a6328916a11bfebfcb8",
+      "fixture_sha256": "396474b805fd97bf23571a44a89d2fbf10be46a6bdd6e0fcadf22bccadb4519d",
+      "markers": {
+        "useless-compare": [
+          3,
+          10
+        ]
+      },
+      "path": "ocaml/lang/correctness/useless-compare.ml"
+    },
+    {
+      "definition_sha256": "481729a86e503495f7c6286ee08c85867ef4f409baf3de701488e81181ec1f57",
+      "fixture_sha256": "2e309db3f6c81d33bdf1f55a2769119502003ce9e61da600af742403dfae9786",
+      "markers": {
+        "useless-equal": [
+          3
+        ]
+      },
+      "path": "ocaml/lang/correctness/useless-eq.ml"
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

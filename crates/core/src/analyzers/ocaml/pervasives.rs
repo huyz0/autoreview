@@ -14,14 +14,25 @@ pub(super) const DEPRECATED: Rule = Rule {
 
 pub(super) fn deprecated_reference(node: Node<'_>, source: &str) -> Option<Hit> {
     let mut path = parts(node);
-    let module = path.next().filter(|part| part.kind() == "module_path")?;
+    let module = path.next().filter(|part| {
+        matches!(part.kind(), "module_path" | "extended_module_path")
+    })?;
     let member = path.next()?;
     let mut names = parts(module);
     let name = names.next()?;
+    let standard_member = match member.kind() {
+        "value_name" | "parenthesized_operator" => true,
+        "type_constructor" => text(member, source) == "fpclass",
+        "constructor_name" => matches!(
+            text(member, source),
+            "FP_normal" | "FP_subnormal" | "FP_zero" | "FP_infinite" | "FP_nan"
+        ),
+        _ => false,
+    };
     (name.kind() == "module_name"
         && text(name, source) == "Pervasives"
         && names.next().is_none()
-        && matches!(member.kind(), "value_name" | "parenthesized_operator")
+        && standard_member
         && path.next().is_none())
     .then_some((&DEPRECATED, "Use the corresponding Stdlib member."))
 }
