@@ -7,6 +7,7 @@ pub(super) mod grpc;
 pub(super) mod imported_operations;
 pub(super) mod node_calls;
 pub(super) mod node_vm;
+pub(super) mod repeated_queries;
 pub(super) mod scoped_policy;
 pub(super) mod string_flow;
 

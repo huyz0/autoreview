@@ -32,6 +32,7 @@ mod php_hash_loose;
 mod php_wordpress_nonce;
 mod prisma;
 mod promise_value;
+mod repeated_query;
 pub(super) mod python;
 mod rabbitmq;
 mod rails_config;
@@ -48,6 +49,7 @@ mod ruby_syntax;
 mod ruby_transport;
 mod scala_play_config;
 mod testing_library;
+mod unused_declarations;
 pub(super) mod web;
 mod web_cleartext;
 mod web_evaluation;
@@ -112,6 +114,13 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::RC4_RULE,
         &go_cancel::RSA_RULE,
         &go_cancel::RANGE_ASSERT_RULE,
+        &unused_declarations::GO,
+        &unused_declarations::JAVA_METHOD,
+        &unused_declarations::JAVA_TYPE,
+        &unused_declarations::TYPESCRIPT,
+        &repeated_query::GO,
+        &repeated_query::JAVA,
+        &repeated_query::TYPESCRIPT,
         &java::SPRING_RULE,
         &java::HIBERNATE_RULE,
         &java::FIXED_SIZE_LIST_RULE,
@@ -376,9 +385,32 @@ pub fn review_framework_checks_with_config(
     changed: &[String],
     config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
 ) -> FrameworkReview {
+    review_source_checks(root, changed, config, false)
+}
+
+/// Static diff and rule replay also include design and performance smells.
+pub fn review_with_cross_file_smells(
+    root: &Path,
+    changed: &[String],
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+) -> FrameworkReview {
+    review_source_checks(root, changed, config, true)
+}
+
+fn review_source_checks(
+    root: &Path,
+    changed: &[String],
+    config: &autoreview_schema::artifact_config::ArtifactChecksConfig,
+    cross_file_smells: bool,
+) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut coverage = Vec::new();
-    let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive);
+    let mut findings = go_cancel::run_with_sensitive_excerpts(
+        root,
+        changed,
+        &mut sensitive,
+        cross_file_smells.then_some(&mut coverage),
+    );
     findings.extend(go_cancel::run_private_path_permissions(
         root,
         changed,
@@ -395,6 +427,7 @@ pub fn review_framework_checks_with_config(
         changed,
         &config.java_servlet_session_cookie_names,
         &mut sensitive,
+        cross_file_smells.then_some(&mut coverage),
     ));
     findings.extend(scala_play_config::run(root, changed));
     findings.extend(run_sources(
@@ -403,6 +436,9 @@ pub fn review_framework_checks_with_config(
         |language| language != Language::Python,
         |path, source, syntax, language| {
             let mut findings = discarded_strings::inspect(path, source, syntax, language);
+            if cross_file_smells {
+                findings.extend(unused_declarations::inspect(path, source, syntax, language, &mut coverage));
+            }
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
@@ -452,8 +488,12 @@ pub fn review_framework_checks_with_config(
     findings.extend(python::run_with_config(root, changed, config));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
     findings.extend(c_checks::run(root, changed));
+    let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
+        if let Some(queries) = &mut web_queries {
+            web_findings.extend(queries.inspect(path, source, file, &mut coverage));
+        }
         web_findings.extend(react_jwt_route::inspect(path, source, file));
         web_findings.extend(react_href::inspect(path, source, file));
         web_findings.extend(angular_sanitizer::inspect(path, source, file));

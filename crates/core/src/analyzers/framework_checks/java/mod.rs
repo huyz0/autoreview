@@ -26,6 +26,7 @@ mod pagination;
 mod posix_permissions;
 mod raw_socket;
 mod regex;
+mod repeated_queries;
 mod servlet_cookie;
 mod spel;
 mod spring;
@@ -39,7 +40,7 @@ mod xml_factory;
 use std::{collections::HashMap, path::Path};
 
 use autoreview_langsupport::{parser_for, Language};
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
 use tree_sitter::{Node, Tree};
 
 use crate::analyzers::sensitive_excerpts::SensitiveExcerpts;
@@ -100,7 +101,7 @@ pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
 #[cfg(test)]
 pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut sensitive = SensitiveExcerpts::default();
-    let mut findings = run_with_cookie_names(root, paths, &[], &mut sensitive);
+    let mut findings = run_with_cookie_names(root, paths, &[], &mut sensitive, None);
     sensitive.redact(&mut findings);
     findings
 }
@@ -110,6 +111,7 @@ pub(super) fn run_with_cookie_names(
     paths: &[String],
     session_cookie_names: &[String],
     sensitive: &mut SensitiveExcerpts,
+    mut coverage: Option<&mut Vec<AnalysisCoverageIssue>>,
 ) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
     let Some(mut parser) = parser_for(Language::Java) else {
@@ -117,6 +119,7 @@ pub(super) fn run_with_cookie_names(
     };
     let mut entity_index = None;
     let mut hierarchy = None;
+    let mut queries = coverage.is_some().then(|| repeated_queries::Queries::new(root));
     for path in paths.iter().filter(|path| path.ends_with(".java")) {
         let Some((source, tree)) = parse_source(&mut parser, &root.join(path)) else {
             continue;
@@ -124,6 +127,9 @@ pub(super) fn run_with_cookie_names(
         let java = Java::new(path, &source, &tree);
         findings.extend(conditions::findings(&java));
         let types = hierarchy.get_or_insert_with(|| Hierarchy::load(root));
+        if let (Some(queries), Some(coverage)) = (&mut queries, coverage.as_deref_mut()) {
+            findings.extend(queries.findings(&java, types, coverage));
+        }
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));
         }

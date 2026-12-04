@@ -74,32 +74,47 @@ pub(super) fn unsigned_integer(mut node: Node<'_>, source: &str) -> Option<u64> 
     u64::from_str_radix(digits, radix).ok()
 }
 
-pub(super) fn load(root: &Path, directory: &Path) -> Vec<File> {
+#[derive(Default)]
+pub(super) struct LoadedPackage {
+    pub files: Vec<File>,
+    pub incomplete: bool,
+    pub assembly: bool,
+}
+
+pub(super) fn load(root: &Path, directory: &Path) -> LoadedPackage {
     let Ok(entries) = std::fs::read_dir(root.join(directory)) else {
-        return Vec::new();
+        return LoadedPackage { incomplete: true, ..Default::default() };
     };
     let Some(mut parser) = parser_for(Language::Go) else {
-        return Vec::new();
+        return LoadedPackage { incomplete: true, ..Default::default() };
     };
-    let mut files = Vec::new();
-    for entry in entries.flatten() {
-        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+    let mut loaded = LoadedPackage::default();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            loaded.incomplete = true;
             continue;
-        }
+        };
         let absolute = entry.path();
+        loaded.assembly |= absolute.extension().is_some_and(|ext| ext == "s" || ext == "S");
         if absolute.extension().is_none_or(|ext| ext != "go") {
             continue;
         }
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            loaded.incomplete = true;
+            continue;
+        }
         let Some((source, tree)) = parse_source(&mut parser, &absolute) else {
+            loaded.incomplete = true;
             continue;
         };
         let Some(file) = file(root, &absolute, source, tree) else {
+            loaded.incomplete = true;
             continue;
         };
-        files.push(file);
+        loaded.files.push(file);
     }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    files
+    loaded.files.sort_by(|a, b| a.path.cmp(&b.path));
+    loaded
 }
 
 fn file(root: &Path, absolute: &Path, source: String, tree: Tree) -> Option<File> {
@@ -239,24 +254,29 @@ impl<'a> Summaries<'a> {
     }
 }
 
+pub(super) fn functions<'a, 'files>(
+    files: &'files [&'a File],
+) -> impl Iterator<Item = (&'a str, &'a File, Node<'a>)> + use<'a, 'files> {
+    files.iter().copied().flat_map(|file| {
+        file.functions().filter_map(move |node| {
+            if node.kind() != "function_declaration" {
+                return None;
+            }
+            let name = text(node.child_by_field_name("name")?, &file.source);
+            Some((name, file, node))
+        })
+    })
+}
+
 pub(super) fn summaries<'a>(files: &[&'a File]) -> Summaries<'a> {
     let mut sites = HashMap::new();
     let mut ambiguous = HashSet::new();
-    for &file in files {
-        for function in file
-            .functions()
-            .filter(|node| node.kind() == "function_declaration")
-        {
-            let Some(name) = function.child_by_field_name("name") else {
-                continue;
-            };
-            let name = text(name, &file.source).to_owned();
-            if sites.insert(name.clone(), (file, function)).is_some() {
-                ambiguous.insert(name);
-            }
+    for (name, file, function) in functions(files) {
+        if sites.insert(name.to_owned(), (file, function)).is_some() {
+            ambiguous.insert(name);
         }
     }
-    sites.retain(|name, _| !ambiguous.contains(name));
+    sites.retain(|name, _| !ambiguous.contains(name.as_str()));
     let wrappers = sites
         .iter()
         .filter(|(_, (file, function))| file.forwards_factory(*function))

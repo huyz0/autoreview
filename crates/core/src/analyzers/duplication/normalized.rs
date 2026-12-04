@@ -1,3 +1,5 @@
+mod guards;
+
 use std::collections::{hash_map::Entry, HashMap};
 use std::path::Path;
 
@@ -15,7 +17,9 @@ const MIN_TOKENS: usize = 35;
 const MAX_BLOCK_NODES: usize = 2048;
 
 type Fingerprint = Vec<(u16, Option<String>)>;
+type BlockKey = (Language, Fingerprint);
 
+#[derive(Clone, Copy)]
 struct Occurrence<'a> {
     path: &'a str,
     text: &'a str,
@@ -23,10 +27,14 @@ struct Occurrence<'a> {
     end: u32,
 }
 
-type BlockIndex<'a> = HashMap<(Language, Fingerprint), Occurrence<'a>>;
+#[derive(Default)]
+struct BlockIndex<'a> {
+    exact: HashMap<BlockKey, Occurrence<'a>>,
+    guarded: HashMap<BlockKey, (Occurrence<'a>, Occurrence<'a>)>,
+}
 
 pub(super) fn find(files: &[(String, String)]) -> Vec<AgentFinding> {
-    let mut first = BlockIndex::new();
+    let mut first = BlockIndex::default();
     files
         .iter()
         .flat_map(|(path, source)| find_in_file(path, source, &mut first))
@@ -53,16 +61,19 @@ fn find_in_file<'a>(
         if start <= reported_through || block.has_error() {
             continue;
         }
-        let Some(key) = fingerprint(block, source) else {
+        let statements = direct_statements(block);
+        let Some(locals) = local_names(&statements, source) else {
             continue;
         };
-        let current = Occurrence {
-            path,
-            text: &source[block.byte_range()],
-            start,
-            end: block.end_position().row as u32 + 1,
+        let Some(key) = fingerprint_tokens(block, source, &locals, None) else {
+            continue;
         };
-        if let Some(finding) = compare_occurrence(first.entry((language, key)), current) {
+        let guarded = guards::single(language, &statements).and_then(|guard| {
+            let key = fingerprint_tokens(block, source, &locals, Some(guard))?;
+            Some(((language, key), occurrence(path, source, guard)))
+        });
+        let current = occurrence(path, source, block);
+        if let Some(finding) = first.compare((language, key), guarded, current) {
             reported_through = finding.location.range.end_line.unwrap_or(start);
             findings.push(finding);
         }
@@ -70,8 +81,43 @@ fn find_in_file<'a>(
     findings
 }
 
+fn occurrence<'a>(path: &'a str, source: &'a str, node: Node<'_>) -> Occurrence<'a> {
+    Occurrence {
+        path,
+        text: &source[node.byte_range()],
+        start: node.start_position().row as u32 + 1,
+        end: node.end_position().row as u32 + 1,
+    }
+}
+
+impl<'a> BlockIndex<'a> {
+    fn compare(
+        &mut self,
+        key: BlockKey,
+        guarded: Option<(BlockKey, Occurrence<'a>)>,
+        current: Occurrence<'a>,
+    ) -> Option<AgentFinding> {
+        let near = match guarded {
+            Some((body, guard)) => {
+                let other = self.exact.get(&body).copied();
+                self.guarded.entry(body).or_insert((current, guard));
+                other.map(|other| (other, guard))
+            }
+            None => self.guarded.get(&key).copied(),
+        };
+        compare_occurrence(self.exact.entry(key), current).or_else(|| {
+            let (other, guard) = near?;
+            distinct(&other, &current).then(|| finding(&current, &other, Some(&guard)))
+        })
+    }
+}
+
+fn distinct(previous: &Occurrence<'_>, current: &Occurrence<'_>) -> bool {
+    previous.path != current.path || previous.end < current.start
+}
+
 fn compare_occurrence<'a>(
-    entry: Entry<'_, (Language, Fingerprint), Occurrence<'a>>,
+    entry: Entry<'_, BlockKey, Occurrence<'a>>,
     current: Occurrence<'a>,
 ) -> Option<AgentFinding> {
     match entry {
@@ -81,13 +127,13 @@ fn compare_occurrence<'a>(
         }
         Entry::Occupied(entry) => {
             let previous = entry.get();
-            let distinct = previous.path != current.path || previous.end < current.start;
             let differs_from_exact = !previous
                 .text
                 .lines()
                 .map(str::trim)
                 .eq(current.text.lines().map(str::trim));
-            (distinct && differs_from_exact).then(|| finding(&current, previous))
+            (distinct(previous, &current) && differs_from_exact)
+                .then(|| finding(&current, previous, None))
         }
     }
 }
@@ -129,26 +175,23 @@ fn local_binding(node: Node<'_>) -> Option<Node<'_>> {
     binding.filter(|node| node.kind() == "identifier")
 }
 
-fn fingerprint(block: Node<'_>, source: &str) -> Option<Fingerprint> {
-    let statements = direct_statements(block);
+fn local_names<'a>(statements: &[Node<'_>], source: &'a str) -> Option<HashMap<&'a str, usize>> {
     if statements.len() < MIN_STATEMENTS {
         return None;
     }
     let mut locals = HashMap::new();
-    for binding in statements.into_iter().filter_map(local_binding) {
+    for binding in statements.iter().copied().filter_map(local_binding) {
         let next = locals.len();
         locals.entry(&source[binding.byte_range()]).or_insert(next);
     }
-    if locals.is_empty() {
-        return None;
-    }
-    fingerprint_tokens(block, source, &locals)
+    (!locals.is_empty()).then_some(locals)
 }
 
 fn fingerprint_tokens(
     block: Node<'_>,
     source: &str,
     locals: &HashMap<&str, usize>,
+    skip: Option<Node<'_>>,
 ) -> Option<Fingerprint> {
     let mut seen = 0;
     let mut out = Vec::new();
@@ -162,7 +205,7 @@ fn fingerprint_tokens(
         if seen > MAX_BLOCK_NODES {
             return None;
         }
-        if comment(node) {
+        if comment(node) || skip == Some(node) {
             continue;
         }
         if node.child_count() == 0 {
@@ -209,7 +252,11 @@ fn local_value(node: Node<'_>) -> bool {
         && !(parent.kind() == "call_expression" && parent.named_child(0) == Some(node))
 }
 
-fn finding(current: &Occurrence<'_>, previous: &Occurrence<'_>) -> AgentFinding {
+fn finding(
+    current: &Occurrence<'_>,
+    previous: &Occurrence<'_>,
+    guard: Option<&Occurrence<'_>>,
+) -> AgentFinding {
     let location = |block: &Occurrence<'_>| Location {
         path: block.path.into(),
         range: LocationRange {
@@ -220,15 +267,28 @@ fn finding(current: &Occurrence<'_>, previous: &Occurrence<'_>) -> AgentFinding 
         snippet: block.text.lines().take(5).collect::<Vec<_>>().join("\n"),
         side: Side::New,
     };
+    let mut related = vec![location(previous)];
+    let (title, message) = if let Some(guard) = guard {
+        related.push(location(guard));
+        (
+            "Similar code blocks with one extra early return",
+            "The shared statements have matching syntax after local-name normalization. One block also has the linked early-return guard. Preserve that difference if extracting the shared statements.",
+        )
+    } else {
+        (
+            "Similar code blocks with matching syntax",
+            "These blocks have the same syntax after local-name normalization. Check whether they represent the same behavior before sharing an implementation.",
+        )
+    };
     AgentFinding {
         source: FindingSource { kind: FindingSourceKind::Analyzer, tool: "autoreview-duplication".into(), rule_id: Some(RULE_ID.into()), aspect: None, backend: None },
         category: "duplication".into(),
         severity: Severity::Low,
         confidence: 0.75,
-        title: "Similar code blocks with matching syntax".into(),
-        message: "These blocks have the same syntax after local-name normalization. Check whether they represent the same behavior before sharing an implementation.".into(),
+        title: title.into(),
+        message: message.into(),
         location: location(current),
-        related_locations: Some(vec![location(previous)]),
+        related_locations: Some(related),
         suggestion: None,
         tags: None,
         meta: None,
@@ -261,5 +321,57 @@ mod tests {
             findings[0].related_locations.as_ref().unwrap()[0].path,
             "a.ts"
         );
+    }
+
+    #[test]
+    fn reports_one_extra_guard_with_its_own_evidence() {
+        let block = |name: &str, guard: &str, limit: usize| {
+            format!(
+                "function f(input: number, skip: boolean) {{\n{guard}\n  const {name} = prepare(input);\n  if ({name} > {limit}) {{ audit({name}); }}\n  save({name});\n  finish({name});\n}}"
+            )
+        };
+        let short = ("z.ts".into(), block("value", "", 10));
+        let long = ("a.ts".into(), block("candidate", "  if (skip) { return; }", 10));
+        for files in [[short.clone(), long.clone()], [long, short.clone()]] {
+            let findings = find(&files);
+            assert_eq!(findings.len(), 1, "{findings:#?}");
+            let evidence = findings[0].related_locations.as_ref().unwrap();
+            assert_eq!(evidence.len(), 2);
+            assert_eq!(evidence[1].path, "a.ts");
+            assert_eq!(evidence[1].range.start_line, 2);
+        }
+
+        for (guard, limit) in [
+            ("if (skip()) { return; }", 10),
+            ("if (skip) { return 1; }", 10),
+            ("if (skip) { return; }", 11),
+            ("if (skip) { return; } if (stop) { return; }", 10),
+        ] {
+            assert!(find(&[short.clone(), ("a.ts".into(), block("candidate", guard, limit))]).is_empty());
+        }
+    }
+
+    #[test]
+    fn reports_one_extra_guard_in_go_and_java() {
+        for (path, base, guard) in [
+            (
+                "example.go",
+                "package example\nfunc first(skip bool) {\nvalue := prepare()\nlog(value)\ncheck(value)\nnotify(value)\n}",
+                "if skip { return }",
+            ),
+            (
+                "Example.java",
+                "class Example { void first(boolean skip) {\nint value = prepare();\nlog(value);\ncheck(value);\nnotify(value);\n} }",
+                "if (skip) { return; }",
+            ),
+        ] {
+            let second = base
+                .replace("first", "second")
+                .replace("value", "candidate")
+                .replacen("{\n", &format!("{{\n{guard}\n"), 1);
+            let findings = find(&[(path.into(), base.into()), (format!("other/{path}"), second)]);
+            assert_eq!(findings.len(), 1, "{path}: {findings:#?}");
+            assert!(findings[0].title.contains("extra early return"));
+        }
     }
 }

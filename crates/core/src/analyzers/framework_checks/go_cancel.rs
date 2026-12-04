@@ -14,18 +14,20 @@ mod package;
 mod package_calls;
 mod permissions;
 mod range_assert;
+mod repeated_queries;
 mod reverse_proxy;
 mod span;
 mod sql_format;
 mod template;
 mod tls;
 mod transactions;
+mod unused;
 mod values;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use autoreview_schema::AgentFinding;
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
 use tree_sitter::Node;
 
 use super::super::sensitive_excerpts::SensitiveExcerpts;
@@ -74,7 +76,7 @@ pub(super) const RULE: Rule = Rule {
 #[cfg(test)]
 fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let mut sensitive = SensitiveExcerpts::default();
-    let mut findings = run_with_sensitive_excerpts(root, paths, &mut sensitive);
+    let mut findings = run_with_sensitive_excerpts(root, paths, &mut sensitive, None);
     sensitive.redact(&mut findings);
     findings
 }
@@ -83,6 +85,7 @@ pub(super) fn run_with_sensitive_excerpts(
     root: &Path,
     paths: &[String],
     sensitive: &mut SensitiveExcerpts,
+    mut coverage: Option<&mut Vec<AnalysisCoverageIssue>>,
 ) -> Vec<AgentFinding> {
     let directories: BTreeSet<_> = paths
         .iter()
@@ -92,7 +95,8 @@ pub(super) fn run_with_sensitive_excerpts(
     directories
         .into_iter()
         .flat_map(|directory| {
-            let files = package::load(root, directory);
+            let loaded = package::load(root, directory);
+            let files = &loaded.files;
             let go_version = directory
                 .ancestors()
                 .map(|ancestor| root.join(ancestor))
@@ -105,6 +109,10 @@ pub(super) fn run_with_sensitive_excerpts(
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
                 findings.extend(package_findings(&peers, paths, go_version, sensitive));
+                if let Some(coverage) = coverage.as_deref_mut() {
+                    findings.extend(repeated_queries::findings(&peers, paths, loaded.incomplete, coverage));
+                    findings.extend(unused::findings(&peers, paths, loaded.incomplete || loaded.assembly, coverage));
+                }
             }
             findings
         })

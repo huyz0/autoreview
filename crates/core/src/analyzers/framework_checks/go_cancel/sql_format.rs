@@ -190,7 +190,7 @@ impl QueryScope<'_, '_> {
     }
 }
 
-fn parameters<'s, 'tree>(function: Node<'tree>, source: &'s str) -> HashMap<&'s str, Node<'tree>> {
+pub(super) fn parameters<'s, 'tree>(function: Node<'tree>, source: &'s str) -> HashMap<&'s str, Node<'tree>> {
     let mut names = HashMap::new();
     for parameter in function
         .child_by_field_name("parameters")

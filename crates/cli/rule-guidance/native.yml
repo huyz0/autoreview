@@ -3,6 +3,27 @@ anthropic-messages-missing-max-tokens: >-
   suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
+go-unreferenced-package-declaration: >-
+  Check whether the package should call this helper or use this type. Remove it
+  if it has no callers, including build-specific and generated callers.
+unused-private-method: >-
+  Check framework registration and reflective callers. If the method should
+  run, add the call or registration. Remove it when it has no consumers.
+java-unreferenced-private-type: >-
+  Check configuration and reflection for external references to the nested type.
+  Remove it when there is no caller or configuration that uses it.
+typescript-unreferenced-module-declaration: >-
+  Connect a missing in-module use or export the declaration if it is intended
+  as part of the module API. Remove it when it has no consumers.
+go-query-in-loop-through-helper: >-
+  Collect the keys, fetch one batch outside the loop, and index the results by
+  key. Retain the caller's behavior for absent rows and query errors.
+java-query-in-loop-through-helper: >-
+  Add a bulk lookup to the helper and run it once before iterating. Match the
+  results back to each input, preserving missing rows and ordering.
+typescript-query-in-loop-through-helper: >-
+  Collect the IDs and pass them to one parameterized bulk query. Match the
+  rows back to the inputs and preserve missing and duplicate input behavior.
 github-actions-mutable-reference: >-
   Pin a workflow action used for checkout or deployment to the full commit SHA from the
   intended release. Leave the readable release tag in a comment and update the pin when

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use autoreview_core::analyzers::framework_checks::{
-    review_framework_checks_with_config, FrameworkReview,
+    review_with_cross_file_smells, FrameworkReview,
 };
 use autoreview_core::analyzers::gitleaks;
 use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
@@ -200,15 +200,20 @@ pub(super) fn collect(
             format!("Kubernetes checks failed: {error:#}"),
         ),
     }
-    let mut framework = review_framework_checks_with_config(
+    let mut framework = review_with_cross_file_smells(
         input.source_root,
         changed_files,
         input.artifact_checks,
     );
     framework.redact_excerpts(&mut findings);
     findings.append(&mut framework.findings);
-    if input.wants("correctness") {
-        for issue in framework.coverage.drain(..) {
+    for issue in framework.coverage.drain(..) {
+        let aspect = match issue.reason.as_str() {
+            "package_references_incomplete" | "declaration_references_unresolved" => "design",
+            "query_helper_unresolved" => "performance",
+            _ => "correctness",
+        };
+        if input.wants(aspect) {
             record_warning(&mut warnings, issue.detail.clone());
             coverage.push(issue);
         }
@@ -931,10 +936,15 @@ fn structural(
         .iter()
         .any(|language| languages_present.contains(language));
     if has_structural_language {
-        findings.extend(autoreview_core::run_practices_check(
-            source_root,
-            changed_files,
-        ));
+        findings.extend(
+            autoreview_core::run_practices_check(source_root, changed_files)
+                .into_iter()
+                // The framework check resolves Java declarations before reporting this rule.
+                .filter(|finding| {
+                    finding.source.rule_id.as_deref() != Some("unused-private-method")
+                        || !finding.location.path.ends_with(".java")
+                }),
+        );
     }
     findings
 }
