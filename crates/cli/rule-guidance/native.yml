@@ -2582,3 +2582,6 @@ go-grpc-listener-requires-tls: >-
   Require server-side TLS credentials or pass a TLS listener to Serve where the application terminates TLS.
 go-request-data-in-raw-html-response: >-
   Render request values through html/template in their intended output context.
+
+ocaml-aliased-exception-raise-loses-backtrace: >-
+  Raise the exception handler's original identifier or capture its raw backtrace and pass it to Printexc.raise_with_backtrace.
