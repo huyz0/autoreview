@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use autoreview_schema::{AgentFinding, Severity};
+use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::ai_output_budget::{node_client_initializer, node_request, OPENAI};
+use super::super::ai_output_budget::{node_client_initializer, OPENAI};
 use super::super::web::node_calls::{
     blank_string_literal, literal_property, string_literal, unparenthesized, BindingWrites,
     NodeCalls,
@@ -26,17 +26,7 @@ pub(super) fn inspect<'tree>(
     writes: &BindingWrites<'_>,
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
-    let (client, options) = node_request(&OPENAI, calls, writes, call, |name| name == "baseURL")?;
-    if let Some(options) = super::super::web::first_argument(client) {
-        let options = calls.options_object(options, client)?;
-        if let Some(url) = literal_property(options, "baseURL", source)? {
-            let url = calls.string_value(url, writes)?;
-            if string_literal(url, source)?.trim_end_matches('/') != "https://api.openai.com/v1" {
-                return None;
-            }
-        }
-    }
-    let list = literal_property(options, "messages", source)??;
+    stock_client(source, calls, writes, call)?;
     let mut facts = Evidence {
         calls,
         writes,
@@ -44,6 +34,9 @@ pub(super) fn inspect<'tree>(
         local: HashMap::new(),
         visits_left: 128,
     };
+    let options = facts.container(super::super::web::first_argument(call)?, "object")?;
+    literal_property(options, "model", source)??;
+    let list = literal_property(options, "messages", source)??;
     let list = facts.container(list, "array")?;
     let mut user = false;
     for entry in array_entries(list)? {
@@ -51,7 +44,10 @@ pub(super) fn inspect<'tree>(
         let role = literal_property(message, "role", source)??;
         let role = calls.string_value(role, writes)?;
         match string_literal(role, source)? {
-            "user" => user = true,
+            "user" => {
+                literal_property(message, "content", source)??;
+                user = true;
+            }
             "system" | "developer" => {
                 if let Some(content) = literal_property(message, "content", source)? {
                     if !facts.blank_content(content)? {
@@ -70,9 +66,43 @@ pub(super) fn inspect<'tree>(
     anchor.snippet = "Selected OpenAI Chat Completions request".into();
     let mut messages = location(path, list, source);
     messages.snippet = "Message list without a nonempty instructional role".into();
-    let mut finding = RULE.finding(anchor, vec![messages]);
-    finding.severity = Severity::Info;
-    Some(finding)
+    Some(RULE.finding(anchor, vec![messages]))
+}
+
+fn stock_client<'tree>(
+    source: &str,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let arguments = call.child_by_field_name("arguments")?;
+    if children(arguments).filter(|node| !node.is_extra()).count() != 1 {
+        return None;
+    }
+    let client = node_client_initializer(
+        OPENAI.module,
+        OPENAI.constructors,
+        OPENAI.members,
+        calls,
+        writes,
+        call,
+        |name| matches!(name, "baseURL" | "fetch" | "httpAgent"),
+    )?;
+    if let Some(options) = super::super::web::first_argument(client) {
+        let options = calls.options_object(options, client)?;
+        if literal_property(options, "fetch", source)?.is_some()
+            || literal_property(options, "httpAgent", source)?.is_some()
+        {
+            return None;
+        }
+        if let Some(url) = literal_property(options, "baseURL", source)? {
+            let url = calls.string_value(url, writes)?;
+            if string_literal(url, source)?.trim_end_matches('/') != "https://api.openai.com/v1" {
+                return None;
+            }
+        }
+    }
+    Some(client)
 }
 
 struct Evidence<'a, 'tree, 'source> {
@@ -85,7 +115,7 @@ struct Evidence<'a, 'tree, 'source> {
 
 impl<'tree> Evidence<'_, 'tree, '_> {
     fn container(&mut self, value: Node<'tree>, want: &str) -> Option<Node<'tree>> {
-        let value = unparenthesized(value)?;
+        let value = message_expression(value)?;
         if value.kind() == want {
             return Some(value);
         }
@@ -96,7 +126,7 @@ impl<'tree> Evidence<'_, 'tree, '_> {
         if !self.private_binding(binding) {
             return None;
         }
-        let initializer = unparenthesized(self.calls.stable_initializer(value, self.writes)?)?;
+        let initializer = message_expression(self.calls.stable_initializer(value, self.writes)?)?;
         (initializer.kind() == want).then_some(initializer)
     }
 
@@ -168,16 +198,7 @@ impl<'tree> Evidence<'_, 'tree, '_> {
                     if children(parent).find(|node| !node.is_extra()) != Some(value) {
                         return false;
                     }
-                    return node_client_initializer(
-                        OPENAI.module,
-                        OPENAI.constructors,
-                        OPENAI.members,
-                        self.calls,
-                        self.writes,
-                        call,
-                        |name| name == "baseURL",
-                    )
-                    .is_some();
+                    return stock_client(self.source, self.calls, self.writes, call).is_some();
                 }
                 _ => return false,
             }
@@ -208,6 +229,16 @@ impl<'tree> Evidence<'_, 'tree, '_> {
             }
         }
         Some(true)
+    }
+}
+
+fn message_expression(mut value: Node<'_>) -> Option<Node<'_>> {
+    loop {
+        value = unparenthesized(value)?;
+        if !matches!(value.kind(), "as_expression" | "satisfies_expression") {
+            return Some(value);
+        }
+        value = children(value).find(|child| !child.is_extra())?;
     }
 }
 

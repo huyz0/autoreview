@@ -187,12 +187,33 @@ async def scoped_async():
     sdk = AsyncOpenAI()
     await sdk.chat.completions.create(model="gpt-4.1-mini", max_completion_tokens=128, messages=[{"role": "user", "content": "Hello"}])
 """
+PROVED_COMMONJS = """const OpenAI = require("openai");
+const sdk = new OpenAI();
+
+async function scoped() {
+    const user = { role: "user", content: "Summarize the shelf labels." };
+    const messages = [user];
+    await sdk.chat.completions.create({ model: "gpt-4.1-mini", max_completion_tokens: 128, messages });
+    await sdk.chat.completions.create({ model: "gpt-4.1-mini", max_completion_tokens: 128, messages: [{ role: "system", content: " " }, user] });
+    await sdk.chat.completions.create({ model: "gpt-4.1-mini", max_completion_tokens: 128, messages: [{ role: "system", content: "Use one sentence." }, user] });
+}
+
+async function alternate(transport, options) {
+    const custom = new OpenAI({ fetch: transport });
+    await custom.chat.completions.create({ model: "gpt-4.1-mini", max_completion_tokens: 128, messages: [{ role: "user", content: "Hello" }] });
+    await sdk.chat.completions.create({ model: "gpt-4.1-mini", max_completion_tokens: 128, messages: [{ role: "user", content: "Hello" }] }, options);
+}
+"""
+CANDIDATE_SOURCES = {
+    "selected/proved-chat.cjs": PROVED_COMMONJS,
+    "selected/proved_chat_requests.py": PROVED_PYTHON,
+}
 INSTRUCTION_EXPECTED = {INSTRUCTION: {
     "pins/openai-missing-system-message-js.js": [5],
     "pins/openai-missing-system-message-python.py": [6, 14],
-    "selected/chat.cjs": [10, 12, 13],
     "selected/chat.mjs": [9, 12],
     "selected/chat.ts": [11],
+    "selected/proved-chat.cjs": [7, 8],
     "selected/proved_chat_requests.py": [6, 7, 13],
 }}
 
@@ -298,10 +319,9 @@ def main():
         put(repo, "README.md", "Static OpenAI Chat Completions role controls\n")
         base = commit(repo, env, "Empty static fixture baseline")
         pins = stage_pins(repo, args.upstream, env)
-        for path, content in SOURCES.items():
+        sources = SOURCES | CANDIDATE_SOURCES if args.candidate_sha else SOURCES
+        for path, content in sources.items():
             put(repo, path, content)
-        if args.candidate_sha:
-            put(repo, "selected/proved_chat_requests.py", PROVED_PYTHON)
         off = commit(repo, env, "Pinned system-role sources and authored controls")
         runs = {"policy_off": observe(args.cli, repo, stage / "off.json", env, base, off, {}, args.candidate_sha)}
         put(repo, ".autoreview/config.yaml", json.dumps({"artifactChecks": BUDGET_POLICY}) + "\n")
@@ -320,7 +340,7 @@ def main():
                 INSTRUCTION_EXPECTED, args.candidate_sha,
             )
     print(json.dumps({"cli_commit": args.candidate_sha or ARCHIVE, "cli_sha256": digest, "semgrep_pin": PIN,
-                      "pins": pins, "controls_sha256": {p: sha256(t.encode()).hexdigest() for p, t in SOURCES.items()},
+                      "pins": pins, "controls_sha256": {p: sha256(t.encode()).hexdigest() for p, t in sources.items()},
                       "runs": runs}, indent=2))
 
 
