@@ -18,6 +18,24 @@ CHECKPOINT = "0de360f4d1dfd4944232a13b7468ef44e3efd4df"
 CLI_SHA = "2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60"
 UPSTREAM = "apex/lang/performance/ncino/operationsInLoops"
 JAVA = "java-weak-hash"
+DML = "apex-native-dml-in-repeated-loop-region"
+SOQL = "apex-soql-in-repeated-loop-region"
+SOSL = "apex-sosl-in-repeated-loop-region"
+EXPECTED_NATIVE = {
+    DML: {
+        "pinned/AvoidNativeDmlInLoops.cls": list(range(5, 141, 9)),
+        "apex/AccountAuditProbe.trigger": [4],
+        "apex/DmlContexts.cls": [5, 44, 52],
+    },
+    SOQL: {
+        "pinned/AvoidSoqlInLoops.cls": [5, 7, 14, 16, 23, 25, 32, 34],
+        "apex/QueriesInLoops.cls": [5, 28, 37],
+    },
+    SOSL: {
+        "pinned/AvoidSoslInLoops.cls": [9, 20, 31, 42],
+        "apex/SearchesInLoops.cls": [5],
+    },
+}
 AST_GREP = Path("/workspace/audit-runtime/test-tools/node_modules/@ast-grep/cli-linux-x64-gnu/ast-grep")
 PINS = {
     "AvoidNativeDmlInLoops": ("avoid-native-dml-in-loops", tuple(i for n in range(5, 141, 9) for i in (n, n + 2))),
@@ -41,20 +59,20 @@ def disable_git_maintenance():
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
 
 
-def parser_evidence(root, ast_grep):
+def parser_evidence(root, ast_grep, candidate=False):
     dispatch_path = "crates/langsupport/src/lib.rs"
     symbol_path = "crates/symindex/src/extract/mod.rs"
     dispatch = git(root, "show", f"HEAD:{dispatch_path}")
     symbols = git(root, "show", f"HEAD:{symbol_path}")
-    for content in (dispatch, symbols):
-        assert not re.search(rb'(?i)\bapex\b|"cls"|"trigger"', content)
+    assert bool(re.search(rb"\bLanguage::Apex\b", dispatch)) == candidate
+    assert not re.search(rb'(?i)\bapex\b|"cls"|"trigger"', symbols)
     version = subprocess.run([ast_grep, "--version"], capture_output=True, check=True, text=True, timeout=8)
     test = subprocess.run([ast_grep, "run", "--lang", "apex", "--pattern", "class Probe {}", "--stdin"],
                           input="public class Probe {}\n", capture_output=True, text=True, timeout=8)
     assert test.returncode == 2 and "apex is not supported" in test.stderr, test.returncode
     return {"language_dispatch_path": dispatch_path, "language_dispatch_sha256": digest(dispatch),
             "symbol_dispatch_path": symbol_path, "symbol_dispatch_sha256": digest(symbols),
-            "apex_dispatch": False, "ast_grep_version": version.stdout.strip(),
+            "apex_dispatch": candidate, "ast_grep_version": version.stdout.strip(),
             "ast_grep_apex_exit": test.returncode, "ast_grep_apex_diagnostic": test.stderr.splitlines()[0],
             "optional_tools_on_path": {key: bool(shutil.which(key)) for key in ("sf", "sfdx", "pmd", "semgrep")}}
 
@@ -98,7 +116,7 @@ def stage_controls(repo):
     return patterns
 
 
-def static(cli, repo, temp, base, title, selector, expected_java):
+def static(cli, repo, temp, base, title, selector, expected_java, expected_native=None):
     head = commit(repo, title)
     path = temp / "report.json"
     path.unlink(missing_ok=True)
@@ -122,11 +140,16 @@ def static(cli, repo, temp, base, title, selector, expected_java):
         destination = apex if path.endswith((".cls", ".trigger")) else other
         destination.setdefault(rule, {}).setdefault(path, []).append(location["range"]["startLine"])
     generic = {"duplicate-code-block", "duplicate-code-block-cross-file", "duplicate-code-block-normalized"}
-    assert set(apex) <= generic, (title, set(apex) - generic)
+    semantic = {rule: paths for rule, paths in apex.items() if rule not in generic}
+    for paths in semantic.values():
+        for lines in paths.values():
+            lines.sort()
+    assert semantic == (expected_native or {}), (title, semantic, expected_native)
     assert other.get(JAVA, {}) == expected_java, (title, other.get(JAVA, {}), expected_java)
     return {"label": title, "selector": selector, "base": base, "head": head,
-            "coverage_skips": [], "apex_semantic_findings": {},
-            "apex_language_agnostic_findings": apex, "supported_java_calibration": other.get(JAVA, {})}
+            "coverage_skips": [], "apex_semantic_findings": semantic,
+            "apex_language_agnostic_findings": {rule: paths for rule, paths in apex.items() if rule in generic},
+            "supported_java_calibration": other.get(JAVA, {})}
 
 
 def main():
@@ -137,16 +160,18 @@ def main():
     parser.add_argument("--checkpoint", default=CHECKPOINT)
     parser.add_argument("--ast-grep", type=Path, default=AST_GREP)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--candidate", action="store_true")
     args = parser.parse_args()
     disable_git_maintenance()
     cli = args.cli.resolve(strict=True)
     cli_digest = digest(cli.read_bytes())
     ast_grep = args.ast_grep.resolve(strict=True)
-    assert cli_digest == CLI_SHA
+    if not args.candidate:
+        assert cli_digest == CLI_SHA
     assert git(args.checkout, "rev-parse", "HEAD").decode().strip() == args.checkpoint
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
     os.environ["PATH"] = str(ast_grep.parent) + os.pathsep + os.environ["PATH"]
-    parsing = parser_evidence(args.checkout, ast_grep)
+    parsing = parser_evidence(args.checkout, ast_grep, args.candidate)
     with tempfile.TemporaryDirectory(prefix="apex-governor-control-") as directory:
         temp = Path(directory)
         repo = temp / "fixture"
@@ -156,13 +181,19 @@ def main():
         pins = pinned_sources(repo, args.upstream)
         controls = stage_controls(repo)
         calibration = {"controls/DispatchCalibration.java": [5]}
-        cases = [
-            static(cli, repo, temp, base, "all native rules", None, calibration),
-            static(cli, repo, temp, base, "exact supported Java comparator", JAVA, calibration),
-        ]
-        for _, (identifier, _) in PINS.items():
-            cases.append(static(cli, repo, temp, base, f"exact unmapped Apex ID {identifier}", identifier, calibration))
-    receipt = {"source_checkout": args.checkpoint, "cli_archive_source": CHECKPOINT,
+        if args.candidate:
+            cases = [
+                static(cli, repo, temp, base, "exact native Apex region rules", ",".join(EXPECTED_NATIVE),
+                       calibration, EXPECTED_NATIVE),
+            ]
+        else:
+            cases = [
+                static(cli, repo, temp, base, "all native rules", None, calibration),
+                static(cli, repo, temp, base, "exact supported Java comparator", JAVA, calibration),
+            ]
+            for _, (identifier, _) in PINS.items():
+                cases.append(static(cli, repo, temp, base, f"exact unmapped Apex ID {identifier}", identifier, calibration))
+    receipt = {"source_checkout": args.checkpoint, "cli_archive_source": args.checkpoint,
                "cli_sha256": cli_digest, "semgrep_pin": PIN, "parser_dispatch_evidence": parsing,
                "pins": pins, "controls": controls, "cases": cases}
     args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")

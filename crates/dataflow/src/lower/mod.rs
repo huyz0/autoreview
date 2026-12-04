@@ -91,6 +91,7 @@ pub fn keyed_variant(language: Language, source: &[u8], node: Node<'_>) -> Optio
         | Language::Elixir
         | Language::Solidity
         | Language::Scala
+        | Language::Apex
         | Language::Ocaml
         | Language::OcamlInterface => {
             return None;

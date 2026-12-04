@@ -741,6 +741,13 @@ scala-index-of-impossible-bound: >-
 scala-compile-diagnostics-policy: >-
   Keep verbose compiler diagnostics in the explicitly selected diagnostic
   build scope.
+apex-native-dml-in-repeated-loop-region: >-
+  Collect records during iteration and perform the DML operation in bulk
+  where the transaction permits it.
+apex-soql-in-repeated-loop-region: >-
+  Load the records in a bulk SOQL query and reuse the result where practical.
+apex-sosl-in-repeated-loop-region: >-
+  Check whether the SOSL search can run once or be batched for this transaction.
 scala-play-csrf-bypass-header-without-content-type-protection: >-
   Remove the header-based bypass and keep Play's CSRF checks enabled.
 scala-play-session-cookie-secure-disabled: >-

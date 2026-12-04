@@ -299,6 +299,7 @@ pub(super) fn profile(language: Language) -> Option<(Extract, Lower)> {
         | Language::Elixir
         | Language::Solidity
         | Language::Scala
+        | Language::Apex
         | Language::Ocaml
         | Language::OcamlInterface => {
             return None;

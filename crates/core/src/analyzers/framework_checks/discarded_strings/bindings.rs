@@ -254,6 +254,7 @@ impl<'t, 's> Strings<'t, 's> {
             | Language::Elixir
             | Language::Solidity
             | Language::Scala
+            | Language::Apex
             | Language::Ocaml
             | Language::OcamlInterface => false,
         }

@@ -10,6 +10,7 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
+    Apex,
     C,
     CSharp,
     Elixir,
@@ -62,6 +63,7 @@ impl Language {
 /// (independently, three times) across the codebase.
 pub fn language_for_path(path: &std::path::Path) -> Option<Language> {
     match path.extension().and_then(|e| e.to_str())? {
+        "cls" | "trigger" => Some(Language::Apex),
         "c" => Some(Language::C),
         "cs" => Some(Language::CSharp),
         "ex" | "exs" => Some(Language::Elixir),
@@ -103,6 +105,7 @@ fn ts_language(language: Language) -> tree_sitter::Language {
         // `tree-sitter-grammars` org fork), not the stale `tree-sitter-kotlin`
         // crate this project originally evaluated and rejected for pinning
         // an incompatible `tree-sitter` core version.
+        Language::Apex => tree_sitter_sfapex::apex::LANGUAGE.into(),
         Language::Go => tree_sitter_go::LANGUAGE.into(),
         Language::C => tree_sitter_c::LANGUAGE.into(),
         Language::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
@@ -232,6 +235,7 @@ mod tests {
             (Language::Kotlin, "class Foo\n"),
             (Language::Scala, "object Example { val label = \"bob\" }"),
             (Language::Scala, "Compile / scalacOptions += \"-Ydebug\""),
+            (Language::Apex, "public class Example { public Integer count = 0; }"),
             (Language::TypeScript, "const x: number = 1;\n"),
             (Language::Tsx, "const x = <div>{1}</div>;\n"),
             (Language::JavaScript, "const x = 1;\n"),

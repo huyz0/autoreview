@@ -2,6 +2,7 @@ mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
 mod ai_system_instructions;
+mod apex_loops;
 mod ai_attribution;
 mod react_jwt_route;
 mod react_href;
@@ -142,6 +143,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::APACHE_DEPRECATED,
         &java::KOTLIN_APACHE_DEPRECATED,
         &gradle_kotlin::RULE,
+        &apex_loops::DML,
+        &apex_loops::SOQL,
+        &apex_loops::SOSL,
         &java::APACHE_OLD_PROTOCOL,
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
@@ -474,6 +478,7 @@ fn review_source_checks(
         &config.scala_compile_diagnostics_paths,
         &mut coverage,
     ));
+    findings.extend(apex_loops::run(root, changed, &mut coverage));
     findings.extend(run_sources(
         root,
         changed,

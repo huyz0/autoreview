@@ -360,6 +360,7 @@ impl Resolver<'_> {
             | Language::Elixir
             | Language::Solidity
             | Language::Scala
+            | Language::Apex
             | Language::Ocaml
             | Language::OcamlInterface => Vec::new(),
         };
