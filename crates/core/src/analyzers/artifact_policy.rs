@@ -243,6 +243,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::AWS_GLACIER_WILDCARD_PRINCIPAL,
         &super::terraform::AWS_KMS_WILDCARD_PRINCIPAL,
         &super::terraform::AWS_TRUST_WILDCARD_PRINCIPAL,
+        &super::terraform::AWS_GITHUB_OIDC_UNRESTRICTED_SUBJECT,
         &super::terraform::API_GATEWAY_LEGACY_TLS,
         &super::terraform::CLOUDFRONT_LEGACY_TLS,
         &super::terraform::S3_BUCKET_PUBLIC_ACL,

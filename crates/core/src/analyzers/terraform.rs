@@ -4,6 +4,7 @@ mod aws_bucket_owner;
 mod aws_credentials;
 mod aws_data_protection;
 mod aws_encryption;
+mod aws_github_oidc;
 mod aws_iam;
 mod aws_lb_listener;
 mod aws_listener_rules;
@@ -81,6 +82,7 @@ pub(super) use aws_encryption::{
     KINESIS_UNENCRYPTED_STREAM, SNS_TOPIC_ENCRYPTION_OMITTED, SQS_QUEUE_ENCRYPTION_DISABLED,
     WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
+pub(super) use aws_github_oidc::RULE as AWS_GITHUB_OIDC_UNRESTRICTED_SUBJECT;
 pub(super) use aws_iam::{
     AWS_ECR_WILDCARD_PRINCIPAL, AWS_GLACIER_WILDCARD_PRINCIPAL, AWS_IAM_PASSROLE_WILDCARD_RESOURCE,
     AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION, AWS_KMS_WILDCARD_PRINCIPAL,
@@ -648,6 +650,7 @@ pub fn run_with_config(
                     if syntax.key_name(resource.kind).as_deref() == Some("aws_iam_policy_document")
                     {
                         aws_iam::policy_document(path, &syntax, &resource, &mut review.findings);
+                        aws_github_oidc::inspect(path, &syntax, &resource, &mut review.findings);
                     }
                 }
             }
