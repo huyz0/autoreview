@@ -312,7 +312,10 @@ fn compiler_diagnostics(path: &str, source: &str, root: Node<'_>) -> Option<Agen
     Some(finding)
 }
 
-fn literal_options<'tree>(value: Node<'tree>, source: &str) -> Option<Vec<(&str, Node<'tree>)>> {
+fn literal_options<'source, 'tree>(
+    value: Node<'tree>,
+    source: &'source str,
+) -> Option<Vec<(&'source str, Node<'tree>)>> {
     if value.kind() != "call_expression" {
         return None;
     }
@@ -358,7 +361,7 @@ fn infix<'tree, 'source>(
     ))
 }
 
-fn unescaped_string(node: Node<'_>, source: &str) -> Option<&str> {
+fn unescaped_string<'source>(node: Node<'_>, source: &'source str) -> Option<&'source str> {
     if node.kind() != "string" {
         return None;
     }
