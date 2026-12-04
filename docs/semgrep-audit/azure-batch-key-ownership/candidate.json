@@ -1,0 +1,1240 @@
+{
+  "archive_cli_commit": "b60831240f00b1e906b51a75643dc81badf7709e",
+  "cases": [
+    {
+      "analysis_coverage": [],
+      "exact_selector": null,
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "5b9672614ca308f8157435a12c3092e571a9935c",
+      "label": "all static rules, key policy off",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "b1fdde68f4af5d6759b999874ac44f28120287ef",
+      "label": "exact explicit key on, Batch only",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        },
+        "terraform-explicit-encryption-key-required": {
+          "prod/batch/allocation-reference/batch.tf": [
+            1
+          ],
+          "prod/batch/allocation-vault-arm-patch/batch.tf": [
+            1
+          ],
+          "prod/batch/known-unrelated-field/batch.tf": [
+            1
+          ],
+          "prod/batch/local-vault-other-purpose/batch.tf": [
+            1
+          ],
+          "prod/batch/platform-default/batch.tf": [
+            1
+          ],
+          "prod/batch/platform-delegated/batch.tf": [
+            1
+          ],
+          "prod/batch/storage-artifact-key/batch.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/batch.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "cb1071672906e06183d19df49c2c7d14164a06f2",
+      "label": "exact explicit key on, comparable supported kinds",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        },
+        "terraform-explicit-encryption-key-required": {
+          "prod/calibration/aws/backup.tf": [
+            1
+          ],
+          "prod/calibration/cosmos/main.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "01d742dbbaa411a72fa2a0034ae99bb73f14a9ce",
+      "label": "exact explicit key on, Batch and supported kinds",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        },
+        "terraform-explicit-encryption-key-required": {
+          "prod/batch/allocation-reference/batch.tf": [
+            1
+          ],
+          "prod/batch/allocation-vault-arm-patch/batch.tf": [
+            1
+          ],
+          "prod/batch/known-unrelated-field/batch.tf": [
+            1
+          ],
+          "prod/batch/local-vault-other-purpose/batch.tf": [
+            1
+          ],
+          "prod/batch/platform-default/batch.tf": [
+            1
+          ],
+          "prod/batch/platform-delegated/batch.tf": [
+            1
+          ],
+          "prod/batch/storage-artifact-key/batch.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/batch.tf": [
+            1
+          ],
+          "prod/calibration/aws/backup.tf": [
+            1
+          ],
+          "prod/calibration/cosmos/main.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "e4eb5108825488758fa415ce5de9daebd449fa40",
+      "label": "exact explicit key, wrong account scope",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "58286da2339295123c14b02429cdd1c886a5bd4a",
+      "label": "exact explicit key, only patch path selected",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "b1731cd3e3b093cc0bd28063abdeb473c03eec4d",
+      "fixture_head": "e359fb16bf08b6a24d8b28bf366dd77ec8266e3b",
+      "label": "exact explicit key, scope excluded",
+      "native_hits": {
+        "terraform-azure-key-vault-open-firewall": {
+          "dev/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "dev/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "dev/batch/computed-key/vault.tf": [
+            1
+          ],
+          "dev/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "dev/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "dev/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "dev/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "dev/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "dev/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "dev/batch/overridden/vault.tf": [
+            1
+          ],
+          "dev/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "dev/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "dev/batch/two-writers/vault.tf": [
+            1
+          ],
+          "dev/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ],
+          "prod/batch/allocation-reference/vault.tf": [
+            6
+          ],
+          "prod/batch/allocation-vault-arm-patch/vault.tf": [
+            6
+          ],
+          "prod/batch/computed-key/vault.tf": [
+            1
+          ],
+          "prod/batch/computed-mode/vault.tf": [
+            1
+          ],
+          "prod/batch/direct-azapi-clean/vault.tf": [
+            6
+          ],
+          "prod/batch/direct-azapi-platform/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-identity/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-computed-key/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-dynamic-encryption/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-key-literal/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versioned/vault.tf": [
+            6
+          ],
+          "prod/batch/inline-versionless/vault.tf": [
+            6
+          ],
+          "prod/batch/local-vault-other-purpose/vault.tf": [
+            6
+          ],
+          "prod/batch/matched-system-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/matched-system-json-azapi/vault.tf": [
+            1
+          ],
+          "prod/batch/overridden/vault.tf": [
+            1
+          ],
+          "prod/batch/provider-key-and-arm-writer/vault.tf": [
+            6
+          ],
+          "prod/batch/storage-artifact-key/vault.tf": [
+            6
+          ],
+          "prod/batch/two-writers/vault.tf": [
+            1
+          ],
+          "prod/batch/unrelated-batch-owner/vault.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "f6bec486d4f46d7d8c5f352a058c8c540fd757a3",
+      "fixture_head": "22e2a3892dfbf452292cf6ff4d356ca7e37eefcb",
+      "label": "selected changed account with unchanged complete patch",
+      "native_hits": {},
+      "proposed_batch_findings": {}
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "d4145746b4b6439ad36c2687307cd0ebd7c5309d",
+      "fixture_head": "8fad43aebd89b6fdb2865cf3f5075020c5212fe7",
+      "label": "selected changed account with unchanged platform patch",
+      "native_hits": {
+        "terraform-explicit-encryption-key-required": {
+          "batch.tf": [
+            1
+          ]
+        }
+      },
+      "proposed_batch_findings": {
+        "batch.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "7532cbf961e523a87a136813f1b6f9a0facecb2c",
+      "fixture_head": "dffa38ecacbe67ac4d64357f557efd74d738edc9",
+      "label": "changed platform patch and unchanged selected account",
+      "native_hits": {
+        "terraform-explicit-encryption-key-required": {
+          "batch.tf": [
+            1
+          ]
+        }
+      },
+      "proposed_batch_findings": {
+        "batch.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "3e662486ed03ae8c4fc9153c3352abacdfc6ab36",
+      "fixture_head": "181b3dc9b7a845888e8cff66f80d36cd71740462",
+      "label": "unchanged overriding declaration",
+      "native_hits": {},
+      "proposed_batch_findings": {}
+    },
+    {
+      "analysis_coverage": [],
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_base": "8829e9212d7d7b2b2dfdff20cfd47227eeb98ca2",
+      "fixture_head": "815012bb0f7daea223d641f115fbbee28d141878",
+      "label": "unchanged writer for a different account",
+      "native_hits": {
+        "terraform-explicit-encryption-key-required": {
+          "batch.tf": [
+            1
+          ]
+        }
+      },
+      "proposed_batch_findings": {
+        "batch.tf": [
+          1
+        ]
+      }
+    }
+  ],
+  "cli_sha256": "10972be4fea3e374856ad23064cab280535b0bfeab7eb3bc6c21d275feb28563",
+  "controls": {
+    "dev/batch/allocation-reference/batch.tf": "aa7ae0511c142478b18069a4e912ac9168b272d9fc37fd23dab162f1692aed40",
+    "dev/batch/allocation-reference/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/allocation-vault-arm-patch/batch.tf": "aa7ae0511c142478b18069a4e912ac9168b272d9fc37fd23dab162f1692aed40",
+    "dev/batch/allocation-vault-arm-patch/patch.tf": "7af7423e870ce75d1a835d76378ffb48e8914bfcf6b5761b5cf448f9d2ad4e44",
+    "dev/batch/allocation-vault-arm-patch/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/computed-key/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/computed-key/patch.tf": "4fa5779ab4dc911b6deb7e2b94b2151929e1ea0fbb9493f25a2d8529f1a22e7a",
+    "dev/batch/computed-key/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "dev/batch/computed-mode/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/computed-mode/patch.tf": "f7d1212d7be70cd9db511764704ea5f7261b633911251c4abd27dfcf4b593822",
+    "dev/batch/computed-mode/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "dev/batch/computed-owner/batch.tf": "ffb390085de2d1138639a333c02664c829256ed5a0e076d13abd42c81499ad59",
+    "dev/batch/computed-owner/patch.tf": "5df9fe40acdd7a8d186a7e2bfee6e5ecbe52b41f5befd489c756bdd674db8fa0",
+    "dev/batch/delegate-unproven/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/direct-azapi-clean/batch.tf": "1bb2051dd728cd4f4d6d73a98c8cfd752220001a3c4b7bcc9402043521a0087d",
+    "dev/batch/direct-azapi-clean/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/direct-azapi-platform/batch.tf": "1f43922ef4f7ff75ac7a43b867001eaf0da8724cac12f31997e8faeb3ca9384f",
+    "dev/batch/direct-azapi-platform/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/inline-computed-identity/batch.tf": "f9d57b90aca9deb391242db91faf00ad26c5cf3a7c4599a5f8ad3eb21b454e81",
+    "dev/batch/inline-computed-identity/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/inline-computed-key/batch.tf": "14abef2922b7a5fda84a1a1bcfb593b9c06eb7f3979f0e2de9eeadef85009ebe",
+    "dev/batch/inline-computed-key/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/inline-dynamic-encryption/batch.tf": "73ea19b851c098395c0bf4a08a8933881e637a30f2cd2f8f1e5e24e31d842913",
+    "dev/batch/inline-dynamic-encryption/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/inline-key-literal/batch.tf": "e4634dc052302c108dec1953db25de717bcb36dea19fd2bc97748477971ba48c",
+    "dev/batch/inline-key-literal/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/inline-versioned/batch.tf": "e552149598b1d2ff3ad4075297bef05ee0f14a981cac47aed72dc7245d2600b3",
+    "dev/batch/inline-versioned/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/inline-versionless/batch.tf": "77ec37c95498b589356bb0fe3c66e8dfafcbc7bca76dd833d6d7d2110393161e",
+    "dev/batch/inline-versionless/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/known-unrelated-field/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "dev/batch/known-unrelated-field/patch.tf": "8a12bd58ffcd53a8220fd4599077825109d58717eb523ad83fd4f62d5c619174",
+    "dev/batch/literal-external-owner/batch.tf": "ffb390085de2d1138639a333c02664c829256ed5a0e076d13abd42c81499ad59",
+    "dev/batch/literal-external-owner/patch.tf": "9d7cccf824e46cfca0eda988d8fe556e9db06aea1a1d3a74e0abbc7b6180253d",
+    "dev/batch/local-vault-other-purpose/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "dev/batch/local-vault-other-purpose/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/matched-system-azapi/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/matched-system-azapi/patch.tf": "9ec2ded38d2fd5fb2fd45602c65561c94e9e2d452f692b9674511f66de211b7d",
+    "dev/batch/matched-system-azapi/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "dev/batch/matched-system-json-azapi/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/matched-system-json-azapi/patch.tf.json": "09af0f45ce92af4750f30a1d2c0c9ff3d1315ce8770bf7f8128d8c9a3f7ad558",
+    "dev/batch/matched-system-json-azapi/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "dev/batch/overridden/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/overridden/batch_override.tf": "c5d6e0e9277fc2beda2a6920bca7792d02414f7b4e962f59fe0a76c4f4fd597a",
+    "dev/batch/overridden/patch.tf": "9ec2ded38d2fd5fb2fd45602c65561c94e9e2d452f692b9674511f66de211b7d",
+    "dev/batch/overridden/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "dev/batch/platform-default/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "dev/batch/platform-delegated/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/platform-delegated/patch.tf": "c5d6e0e9277fc2beda2a6920bca7792d02414f7b4e962f59fe0a76c4f4fd597a",
+    "dev/batch/provider-key-and-arm-writer/batch.tf": "77ec37c95498b589356bb0fe3c66e8dfafcbc7bca76dd833d6d7d2110393161e",
+    "dev/batch/provider-key-and-arm-writer/patch.tf": "c5d6e0e9277fc2beda2a6920bca7792d02414f7b4e962f59fe0a76c4f4fd597a",
+    "dev/batch/provider-key-and-arm-writer/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/storage-artifact-key/batch.tf": "49cb679b88b68de756857c42499c5e9df25275bf074af039f8b3a8bea72ca143",
+    "dev/batch/storage-artifact-key/storage.tf": "b751739983f1145c7b92074594da43831f4974f39de23239b3a5c5de06031ab8",
+    "dev/batch/storage-artifact-key/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "dev/batch/two-writers/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/two-writers/competing.tf": "a594f92e54abd2f4820ef4cea0a855700aecfbf7972c2c3e9f9f905b4f32901d",
+    "dev/batch/two-writers/patch.tf": "9ec2ded38d2fd5fb2fd45602c65561c94e9e2d452f692b9674511f66de211b7d",
+    "dev/batch/two-writers/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "dev/batch/unknown-body/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "dev/batch/unknown-body/patch.tf": "639daf36edf25629da10e429b903b98ee0d840467ca4619d6e9bae835a74e5c6",
+    "dev/batch/unrelated-batch-owner/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "dev/batch/unrelated-batch-owner/other.tf": "35b5fd02bd54d2e2b00d1b7c5ac96133efdbbb0cf16fa1ae0cd94e80740e290b",
+    "dev/batch/unrelated-batch-owner/patch.tf": "c05123878e381199c0dc0eb90c11e88df86cea7a5ec7bb74982df1a9f1de740b",
+    "dev/batch/unrelated-batch-owner/vault.tf": "18f748905e931f1209e21ae43e155e2a75cc7a3a5acbf5428e9a43a88c92529f",
+    "prod/batch/allocation-reference/batch.tf": "aa7ae0511c142478b18069a4e912ac9168b272d9fc37fd23dab162f1692aed40",
+    "prod/batch/allocation-reference/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/allocation-vault-arm-patch/batch.tf": "aa7ae0511c142478b18069a4e912ac9168b272d9fc37fd23dab162f1692aed40",
+    "prod/batch/allocation-vault-arm-patch/patch.tf": "7af7423e870ce75d1a835d76378ffb48e8914bfcf6b5761b5cf448f9d2ad4e44",
+    "prod/batch/allocation-vault-arm-patch/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/computed-key/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/computed-key/patch.tf": "4fa5779ab4dc911b6deb7e2b94b2151929e1ea0fbb9493f25a2d8529f1a22e7a",
+    "prod/batch/computed-key/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "prod/batch/computed-mode/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/computed-mode/patch.tf": "f7d1212d7be70cd9db511764704ea5f7261b633911251c4abd27dfcf4b593822",
+    "prod/batch/computed-mode/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "prod/batch/computed-owner/batch.tf": "ffb390085de2d1138639a333c02664c829256ed5a0e076d13abd42c81499ad59",
+    "prod/batch/computed-owner/patch.tf": "5df9fe40acdd7a8d186a7e2bfee6e5ecbe52b41f5befd489c756bdd674db8fa0",
+    "prod/batch/delegate-unproven/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/direct-azapi-clean/batch.tf": "1bb2051dd728cd4f4d6d73a98c8cfd752220001a3c4b7bcc9402043521a0087d",
+    "prod/batch/direct-azapi-clean/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/direct-azapi-platform/batch.tf": "1f43922ef4f7ff75ac7a43b867001eaf0da8724cac12f31997e8faeb3ca9384f",
+    "prod/batch/direct-azapi-platform/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/inline-computed-identity/batch.tf": "f9d57b90aca9deb391242db91faf00ad26c5cf3a7c4599a5f8ad3eb21b454e81",
+    "prod/batch/inline-computed-identity/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/inline-computed-key/batch.tf": "14abef2922b7a5fda84a1a1bcfb593b9c06eb7f3979f0e2de9eeadef85009ebe",
+    "prod/batch/inline-computed-key/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/inline-dynamic-encryption/batch.tf": "73ea19b851c098395c0bf4a08a8933881e637a30f2cd2f8f1e5e24e31d842913",
+    "prod/batch/inline-dynamic-encryption/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/inline-key-literal/batch.tf": "e4634dc052302c108dec1953db25de717bcb36dea19fd2bc97748477971ba48c",
+    "prod/batch/inline-key-literal/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/inline-versioned/batch.tf": "e552149598b1d2ff3ad4075297bef05ee0f14a981cac47aed72dc7245d2600b3",
+    "prod/batch/inline-versioned/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/inline-versionless/batch.tf": "77ec37c95498b589356bb0fe3c66e8dfafcbc7bca76dd833d6d7d2110393161e",
+    "prod/batch/inline-versionless/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/known-unrelated-field/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "prod/batch/known-unrelated-field/patch.tf": "8a12bd58ffcd53a8220fd4599077825109d58717eb523ad83fd4f62d5c619174",
+    "prod/batch/literal-external-owner/batch.tf": "ffb390085de2d1138639a333c02664c829256ed5a0e076d13abd42c81499ad59",
+    "prod/batch/literal-external-owner/patch.tf": "9d7cccf824e46cfca0eda988d8fe556e9db06aea1a1d3a74e0abbc7b6180253d",
+    "prod/batch/local-vault-other-purpose/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "prod/batch/local-vault-other-purpose/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/matched-system-azapi/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/matched-system-azapi/patch.tf": "9ec2ded38d2fd5fb2fd45602c65561c94e9e2d452f692b9674511f66de211b7d",
+    "prod/batch/matched-system-azapi/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "prod/batch/matched-system-json-azapi/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/matched-system-json-azapi/patch.tf.json": "09af0f45ce92af4750f30a1d2c0c9ff3d1315ce8770bf7f8128d8c9a3f7ad558",
+    "prod/batch/matched-system-json-azapi/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "prod/batch/overridden/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/overridden/batch_override.tf": "c5d6e0e9277fc2beda2a6920bca7792d02414f7b4e962f59fe0a76c4f4fd597a",
+    "prod/batch/overridden/patch.tf": "9ec2ded38d2fd5fb2fd45602c65561c94e9e2d452f692b9674511f66de211b7d",
+    "prod/batch/overridden/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "prod/batch/platform-default/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "prod/batch/platform-delegated/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/platform-delegated/patch.tf": "c5d6e0e9277fc2beda2a6920bca7792d02414f7b4e962f59fe0a76c4f4fd597a",
+    "prod/batch/provider-key-and-arm-writer/batch.tf": "77ec37c95498b589356bb0fe3c66e8dfafcbc7bca76dd833d6d7d2110393161e",
+    "prod/batch/provider-key-and-arm-writer/patch.tf": "c5d6e0e9277fc2beda2a6920bca7792d02414f7b4e962f59fe0a76c4f4fd597a",
+    "prod/batch/provider-key-and-arm-writer/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/storage-artifact-key/batch.tf": "49cb679b88b68de756857c42499c5e9df25275bf074af039f8b3a8bea72ca143",
+    "prod/batch/storage-artifact-key/storage.tf": "b751739983f1145c7b92074594da43831f4974f39de23239b3a5c5de06031ab8",
+    "prod/batch/storage-artifact-key/vault.tf": "c77794551e2f5bf4effbd33f3ff873721a48a49acc937bde8531773b5f5faffe",
+    "prod/batch/two-writers/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/two-writers/competing.tf": "a594f92e54abd2f4820ef4cea0a855700aecfbf7972c2c3e9f9f905b4f32901d",
+    "prod/batch/two-writers/patch.tf": "9ec2ded38d2fd5fb2fd45602c65561c94e9e2d452f692b9674511f66de211b7d",
+    "prod/batch/two-writers/vault.tf": "46d8ea3dbc33e33cb4f604907db1cefe6359f58ad57fdfebf8c4d91e163aebd0",
+    "prod/batch/unknown-body/batch.tf": "4cfa39973215433b68e554517e5ca79f6ffe2d83a409480a8b354aef86c42fa7",
+    "prod/batch/unknown-body/patch.tf": "639daf36edf25629da10e429b903b98ee0d840467ca4619d6e9bae835a74e5c6",
+    "prod/batch/unrelated-batch-owner/batch.tf": "c85e8e56c2f7b574dd9a65eeeb9e73cb0e934c74a6b039ac99bc9bb4e0b2098c",
+    "prod/batch/unrelated-batch-owner/other.tf": "35b5fd02bd54d2e2b00d1b7c5ac96133efdbbb0cf16fa1ae0cd94e80740e290b",
+    "prod/batch/unrelated-batch-owner/patch.tf": "c05123878e381199c0dc0eb90c11e88df86cea7a5ec7bb74982df1a9f1de740b",
+    "prod/batch/unrelated-batch-owner/vault.tf": "18f748905e931f1209e21ae43e155e2a75cc7a3a5acbf5428e9a43a88c92529f"
+  },
+  "execution": "candidate",
+  "pin": {
+    "clean": [
+      16
+    ],
+    "definition": "terraform/azure/security/azure-batchaccount-uses-keyvault-encrpytion.yaml",
+    "definition_sha256": "f7a9c2d95fe04a4b715e25e6d13afe02e0d3f55abb5d19aa7ed086a71f8eb736",
+    "fixture": "terraform/azure/security/azure-batchaccount-uses-keyvault-encrpytion.tf",
+    "fixture_sha256": "f3bfc2ece088cc467a2324821773ba33979e9c7fd224f9b45e8fe32f0f7ef744",
+    "id": "azure-batchaccount-uses-keyvault-encrpytion",
+    "positive": [
+      3
+    ],
+    "raw_path": "pinned/batch/main.tf"
+  },
+  "proposed_batch_findings": {
+    "prod/batch/allocation-reference/batch.tf": [
+      1
+    ],
+    "prod/batch/allocation-vault-arm-patch/batch.tf": [
+      1
+    ],
+    "prod/batch/known-unrelated-field/batch.tf": [
+      1
+    ],
+    "prod/batch/local-vault-other-purpose/batch.tf": [
+      1
+    ],
+    "prod/batch/platform-default/batch.tf": [
+      1
+    ],
+    "prod/batch/platform-delegated/batch.tf": [
+      1
+    ],
+    "prod/batch/storage-artifact-key/batch.tf": [
+      1
+    ],
+    "prod/batch/unrelated-batch-owner/batch.tf": [
+      1
+    ]
+  },
+  "rule": "terraform-explicit-encryption-key-required",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source": "ef489cd2659bf5e4b21d7cd8fc550e2d1665f35b"
+}

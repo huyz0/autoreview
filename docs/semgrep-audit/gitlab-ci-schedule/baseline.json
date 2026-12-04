@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "case": "raw pinned hidden definitions",
+      "exact_hits": [],
+      "fixture_base": "467a063b4660043fb2a58a61b0dcf7f2c39f631c",
+      "fixture_head": "36edb4198b7a8171c037b451fb972839192ccb6d"
+    },
+    {
+      "case": "direct scheduled jobs and clean comparators",
+      "exact_hits": [],
+      "fixture_base": "467a063b4660043fb2a58a61b0dcf7f2c39f631c",
+      "fixture_head": "e37e49d09198a72186f90035e99dc57e6ecff2fb"
+    },
+    {
+      "case": "unloaded YAML",
+      "exact_hits": [],
+      "fixture_base": "d66607fb66144d047f0394b34bca2befcd05ceba",
+      "fixture_head": "580a10b0852403d52613a4ff655a68fbc5aeb2a2"
+    },
+    {
+      "case": "unresolved global workflow",
+      "exact_hits": [],
+      "fixture_base": "d66607fb66144d047f0394b34bca2befcd05ceba",
+      "fixture_head": "6222979f03460f694ceade6ba66d572947dcce15"
+    },
+    {
+      "case": "unresolved included configuration",
+      "exact_hits": [],
+      "fixture_base": "d66607fb66144d047f0394b34bca2befcd05ceba",
+      "fixture_head": "0c3cb50f33cf8c4ef63ecd55d9fc6f9f32b43ed9"
+    },
+    {
+      "case": "scheduled inclusion edited",
+      "exact_hits": [],
+      "fixture_base": "6c8fcb9fcf981e2cfaead106112bf07c87092e13",
+      "fixture_head": "07e7a567ee2bbdc6251f7dc3e089f2cecf003518"
+    }
+  ],
+  "cli_sha256": "4c5b3a940abf1a1de97096cef7904bddd80871fab0786d408ed36f9507b53ff7",
+  "definition_sha256": "2a1831d69399cc088460e666fa910cabbea1851d83598fadc2c55d5041d3bc72",
+  "detector_commit": "6533969e",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned_clean_lines": [
+    17
+  ],
+  "pinned_fixture_sha256": "63796812344091c5a3f3f66f43f91000e20415d6847c456de74823bc22921c6c",
+  "pinned_positive_lines": [
+    4
+  ],
+  "rule_id": "gitlab-ci-schedule-excluded-by-changes"
+}
