@@ -1,3 +1,7 @@
+mod debug;
+
+pub(super) use debug::{inspect as inspect_debug_routes, RULE as DEBUG_ROUTE};
+
 use std::path::Path;
 
 use autoreview_schema::{artifact_config::LaravelSessionCookieScope, AnalysisCoverageIssue};
@@ -5,6 +9,7 @@ use globset::GlobSet;
 use tree_sitter::Node;
 
 use super::super::artifact_policy::{compile_policy_paths, read_snapshot_file};
+use super::php_calls::expression;
 use super::{children, location, text, AgentFinding, Rule};
 
 pub(super) const SESSION_HTTP_ONLY: Rule = Rule {
@@ -278,13 +283,6 @@ fn is_strict_types_declaration(node: Node<'_>, source: &str) -> bool {
     parts.next().is_none() && matches!(directive.as_str(), "strict_types=0" | "strict_types=1")
 }
 
-pub(super) fn expression(mut node: Node<'_>) -> Option<Node<'_>> {
-    while node.kind() == "parenthesized_expression" {
-        node = children(node).find(|child| !child.is_extra())?;
-    }
-    Some(node)
-}
-
 struct SessionOptions<'tree, 'source> {
     array: Node<'tree>,
     source: &'source str,
@@ -293,7 +291,13 @@ struct SessionOptions<'tree, 'source> {
 
 impl<'tree> SessionOptions<'tree, '_> {
     fn get(&self, key: &str) -> Option<Option<(Node<'tree>, Node<'tree>)>> {
-        effective_entry(self.array, &|name| name == key, self.source, self.modern, 12)
+        effective_entry(
+            self.array,
+            &|name| name == key,
+            self.source,
+            self.modern,
+            12,
+        )
     }
 
     fn present(&self, key: &str) -> Option<(Node<'tree>, Node<'tree>)> {
@@ -339,7 +343,8 @@ pub(super) fn effective_entry<'tree>(
                 if literal.kind() != "array_creation_expression" {
                     return None;
                 }
-                if let Some(setting) = effective_entry(literal, matches_key, source, allow_unpack, fuel)?
+                if let Some(setting) =
+                    effective_entry(literal, matches_key, source, allow_unpack, fuel)?
                 {
                     return Some(Some(setting));
                 }

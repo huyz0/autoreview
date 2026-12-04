@@ -1,17 +1,13 @@
-mod angular_sanitizer;
-mod angularjs_sce;
+mod ai_attribution;
 mod ai_output_budget;
 mod ai_system_instructions;
+mod angular_sanitizer;
+mod angularjs_sce;
 mod apex_loops;
-mod ai_attribution;
-mod react_jwt_route;
-mod react_href;
-mod mustache;
-mod nestjs_cors;
 mod aws_cdk;
 mod c_checks;
-mod csharp_checks;
 mod claude_settings;
+mod csharp_checks;
 mod discarded_strings;
 mod elixir_checks;
 mod fetch;
@@ -20,40 +16,45 @@ mod gradle_kotlin;
 mod grpc_target;
 mod java;
 mod jest;
-mod json_config;
 mod jquery_markup;
-mod mcp_config;
+mod json_config;
 pub(super) mod kotlin_syntax;
+mod mcp_config;
+mod mustache;
+mod nestjs_cors;
 mod node_security;
-mod sdk_credentials;
 mod node_tls;
 mod node_zlib;
 pub(super) mod outbox;
-mod php_laravel;
-mod php_symfony;
+mod php_calls;
 mod php_cors;
 mod php_hash_loose;
+mod php_laravel;
+mod php_symfony;
 mod php_wordpress_nonce;
 mod prisma;
-mod promise_value;
 mod private_paths;
-mod repeated_query;
+mod promise_value;
 pub(super) mod python;
 mod rabbitmq;
 mod rails_config;
 mod react;
-mod request_sinks;
+mod react_href;
+mod react_jwt_route;
 pub(super) mod react_localization;
+mod repeated_query;
+mod request_sinks;
 pub(super) mod route_policy;
+mod ruby_digest_security;
 mod ruby_http;
 mod ruby_integer;
-mod ruby_digest_security;
 mod ruby_jwt;
 mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
 mod scala_play_config;
 mod scala_source;
+mod sdk_credentials;
 mod testing_library;
 mod unused_declarations;
 pub(super) mod web;
@@ -72,8 +73,8 @@ pub use java::run_nullability_regressions;
 pub(in crate::analyzers) use java::TrustCallbacks;
 pub use mcp_config::RULE_ID as MCP_CONFIG_LITERAL_CREDENTIAL_RULE_ID;
 pub use outbox::run_outbox_policy;
-pub(in crate::analyzers) use python::{COOKIE_POLICY, CSRF_POLICY};
 pub use python::{run_pyramid_cookie_policy, run_pyramid_csrf_policy};
+pub(in crate::analyzers) use python::{COOKIE_POLICY, CSRF_POLICY};
 pub use react_localization::run_react_localization;
 pub use route_policy::run_express_route_policy;
 
@@ -238,6 +239,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &angularjs_sce::DISABLED,
         &angularjs_sce::RESOURCE,
         &mustache::RULE,
+        &php_laravel::DEBUG_ROUTE,
         &php_laravel::SESSION_HTTP_ONLY,
         &php_laravel::SAME_SITE_INCOMPATIBLE,
         &php_laravel::SECURE_POLICY,
@@ -352,10 +354,14 @@ pub(super) fn definition(id: &str) -> Option<RuleDefinition> {
 
 fn rule_policy_setting(id: &str) -> Option<&'static str> {
     match id {
-        id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
+        id if id == ai_output_budget::OPENAI_BUDGET.id => {
+            Some(ai_output_budget::OPENAI_POLICY_SETTING)
+        }
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
-        id if id == python::PRIVATE_PATH_PERMISSIONS.id => Some(python::PRIVATE_PATH_PERMISSIONS_SETTING),
+        id if id == python::PRIVATE_PATH_PERMISSIONS.id => {
+            Some(python::PRIVATE_PATH_PERMISSIONS_SETTING)
+        }
         id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
         id if id == php_symfony::CSRF.id => Some(php_symfony::CSRF_SETTING),
         id if id == php_symfony::CORS.id => Some(php_symfony::CORS_SETTING),
@@ -364,10 +370,16 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
         python::DJANGO_MINIMUM_VERSION_POLICY_ID => Some("artifactChecks.djangoMinimumVersion"),
-        python::DJANGO_RESPONSE_COOKIE_POLICY_ID => Some(python::DJANGO_RESPONSE_COOKIE_POLICY_SETTING),
-        "python-django-csrf-exempt-session-post" => Some("artifactChecks.djangoCsrfExemptSessionPosts"),
+        python::DJANGO_RESPONSE_COOKIE_POLICY_ID => {
+            Some(python::DJANGO_RESPONSE_COOKIE_POLICY_SETTING)
+        }
+        "python-django-csrf-exempt-session-post" => {
+            Some("artifactChecks.djangoCsrfExemptSessionPosts")
+        }
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
-        id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
+        id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => {
+            Some("artifactChecks.javascriptStringifiedObjectKeys")
+        }
         _ => python::django_field_policy_setting(id),
     }
 }
@@ -375,7 +387,11 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
 /// Whether a rule reads repository artifact settings when scanning a snapshot.
 pub fn reads_repository_policy(id: &str) -> bool {
     rule_policy_setting(id).is_some()
-        || [java::SERVLET_COOKIE_HTTP_ONLY.id, java::SERVLET_COOKIE_SECURE.id].contains(&id)
+        || [
+            java::SERVLET_COOKIE_HTTP_ONLY.id,
+            java::SERVLET_COOKIE_SECURE.id,
+        ]
+        .contains(&id)
 }
 
 pub fn run_framework_checks(root: &Path, changed: &[String]) -> Vec<AgentFinding> {
@@ -488,7 +504,13 @@ fn review_source_checks(
         |path, source, syntax, language| {
             let mut findings = discarded_strings::inspect(path, source, syntax, language);
             if cross_file_smells {
-                findings.extend(unused_declarations::inspect(path, source, syntax, language, &mut coverage));
+                findings.extend(unused_declarations::inspect(
+                    path,
+                    source,
+                    syntax,
+                    language,
+                    &mut coverage,
+                ));
             }
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
@@ -524,7 +546,16 @@ fn review_source_checks(
                     &mut sensitive,
                 ));
             } else if language == Language::Php {
-                findings.extend(php_laravel::inspect(root, path, source, syntax, &laravel_sessions));
+                findings.extend(php_laravel::inspect(
+                    root,
+                    path,
+                    source,
+                    syntax,
+                    &laravel_sessions,
+                ));
+                findings.extend(php_laravel::inspect_debug_routes(
+                    root, path, source, syntax,
+                ));
                 findings.extend(php_symfony::inspect(root, path, source, syntax, &symfony));
                 findings.extend(php_cors::inspect(path, source, syntax));
                 findings.extend(php_hash_loose::inspect(path, source, syntax));
@@ -537,7 +568,12 @@ fn review_source_checks(
             findings
         },
     ));
-    findings.extend(python::run_with_config(root, changed, config, &mut sensitive));
+    findings.extend(python::run_with_config(
+        root,
+        changed,
+        config,
+        &mut sensitive,
+    ));
     findings.extend(python::run_django_response_cookie_policy(
         root,
         changed,
@@ -550,7 +586,12 @@ fn review_source_checks(
         &config.django_csrf_exempt_session_posts,
         &mut coverage,
     ));
-    findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
+    findings.extend(ai_attribution::run(
+        root,
+        changed,
+        &config.ai_sdk_attribution,
+        &mut coverage,
+    ));
     findings.extend(ai_system_instructions::run(
         root,
         changed,
@@ -573,7 +614,12 @@ fn review_source_checks(
         web_findings.extend(nestjs_cors::inspect(path, source, file));
         web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
-        web_findings.extend(ai_output_budget::inspect_node(path, source, file, config.open_ai_chat_completion_budget));
+        web_findings.extend(ai_output_budget::inspect_node(
+            path,
+            source,
+            file,
+            config.open_ai_chat_completion_budget,
+        ));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
@@ -604,7 +650,12 @@ fn review_source_checks(
         web_findings.extend(web_evaluation::inspect(path, source, file));
         web_findings.extend(web_local_writes::inspect(path, source, file));
         web_findings.extend(web_syntax::inspect(path, source, file));
-        web_findings.extend(web_syntax::inspect_expressions(path, source, file, config.javascript_stringified_object_keys));
+        web_findings.extend(web_syntax::inspect_expressions(
+            path,
+            source,
+            file,
+            config.javascript_stringified_object_keys,
+        ));
         web_findings.extend(request_sinks::inspect(path, source, file));
         web_findings
     }));

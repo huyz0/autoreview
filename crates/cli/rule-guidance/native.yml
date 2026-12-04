@@ -1740,6 +1740,9 @@ python-asgi-cors-wildcard-origins: >-
 python-flask-cors-wildcard-credentials: >-
   Configure a finite set of trusted origins for each credentialed policy or
   disable credentialed requests.
+php-laravel-production-route-enables-debug: >-
+  Remove the route-level app.debug override and keep debug mode disabled in
+  the application's production configuration.
 php-laravel-session-cookie-disables-http-only: >-
   Set http_only to true in the Laravel session configuration unless browser
   scripts need access to the session cookie.

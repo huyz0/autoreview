@@ -5,7 +5,8 @@ use globset::GlobSet;
 use tree_sitter::Node;
 
 use super::super::artifact_policy::{compile_policy_paths, read_snapshot_file};
-use super::php_laravel::{effective_entry, expression, literal_false, literal_string};
+use super::php_calls::{arguments, expression, resolves_class, single_child};
+use super::php_laravel::{effective_entry, literal_false, literal_string};
 use super::{children, location, text, Rule};
 
 pub(super) const CSRF_SETTING: &str = "artifactChecks.symfonyCsrfConfigPaths";
@@ -129,29 +130,7 @@ struct Php<'source, 'tree> {
 
 impl<'tree> Php<'_, 'tree> {
     fn resolves(&self, class: Node<'tree>, qualified: &str) -> bool {
-        let name = text(class, self.source);
-        if let Some(full) = name.strip_prefix('\\') {
-            return full.eq_ignore_ascii_case(qualified);
-        }
-        let mut imports = children(self.program)
-            .filter(|node| node.kind() == "namespace_use_declaration")
-            .flat_map(children)
-            .filter(|node| {
-                node.kind() == "namespace_use_clause" && node.child_by_field_name("type").is_none()
-            })
-            .filter_map(|clause| {
-                let target = children(clause).find(|node| !node.is_extra())?;
-                let full = text(target, self.source).trim_start_matches('\\');
-                let alias = clause
-                    .child_by_field_name("alias")
-                    .map(|node| text(node, self.source))
-                    .or_else(|| full.rsplit('\\').next())?;
-                alias.eq_ignore_ascii_case(name).then_some(full)
-            });
-        imports
-            .next()
-            .is_some_and(|target| target.eq_ignore_ascii_case(qualified))
-            && imports.next().is_none()
+        resolves_class(self.program, class, qualified, self.source)
     }
 
     fn entry(
@@ -302,23 +281,4 @@ fn assignment(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     let target = assignment.child_by_field_name("left")?;
     let value = expression(assignment.child_by_field_name("right")?)?;
     (target.kind() == "variable_name").then_some((target, value))
-}
-
-fn single_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut children = children(node).filter(|node| !node.is_extra());
-    let first = children.next()?;
-    children.next().is_none().then_some(first)
-}
-
-fn arguments(node: Node<'_>) -> Option<Vec<Node<'_>>> {
-    children(node)
-        .filter(|node| !node.is_extra())
-        .map(|argument| {
-            if argument.kind() != "argument" || argument.child_by_field_name("name").is_some() {
-                return None;
-            }
-            let value = expression(single_child(argument)?)?;
-            (value.kind() != "variadic_unpacking").then_some(value)
-        })
-        .collect()
 }
