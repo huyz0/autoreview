@@ -24,6 +24,36 @@
       "rule": "go-provider-sdk-literal-credential",
       "source_sha256": "0c9af6feb2fe9666e3397f65e8ca852f1ced28f0caedf8ed7a38faa2dd1d4f90"
     },
+    "java-anthropic-current": {
+      "line": 2,
+      "path": "controls/java-anthropic-current/main.java",
+      "rule": "java-provider-sdk-literal-credential",
+      "source_sha256": "53a6042467c5a55761fa64c8b37fdfee7a4eb524db91d84f522153781645acfa"
+    },
+    "java-foreign-builder": {
+      "line": 2,
+      "path": "controls/java-foreign-builder/main.java",
+      "rule": null,
+      "source_sha256": "14292304978aeff83cbf897f4d8b6db346563ac31fbd70be2059a7e5a7a1cb0a"
+    },
+    "java-google-current": {
+      "line": 2,
+      "path": "controls/java-google-current/main.java",
+      "rule": "java-provider-sdk-literal-credential",
+      "source_sha256": "c13f452eebc6a1710da2312219ab5fc9c0fab996ae58538197d6b3454d9481c7"
+    },
+    "java-openai-current": {
+      "line": 2,
+      "path": "controls/java-openai-current/main.java",
+      "rule": "java-provider-sdk-literal-credential",
+      "source_sha256": "4daa8a9d6d2749fac8acae8348b3bc7b69910b6e5f4f3a8f5ee60de878a00419"
+    },
+    "java-shadowed-builder": {
+      "line": 2,
+      "path": "controls/java-shadowed-builder/main.java",
+      "rule": null,
+      "source_sha256": "ad7c83435aaf45f43bb894a301ae8bcfd43e5708aec3b51ae19cd9adf8c70dd3"
+    },
     "javascript-direct": {
       "line": 1,
       "path": "controls/javascript-direct/main.js",
@@ -132,6 +162,12 @@
       "rule": "python-provider-sdk-literal-credential",
       "source_sha256": "72fc8703affc0140b445ec72239f296368d3c4cb71e5eacf6104583486e022a9"
     },
+    "ruby-anthropic-required": {
+      "line": 2,
+      "path": "controls/ruby-anthropic-required/main.rb",
+      "rule": "ruby-provider-sdk-literal-credential",
+      "source_sha256": "2d0e45ffdd8cc8656b0df02de8568dc51178e342dccbe8677e9ab6ec8aa74b3f"
+    },
     "ruby-direct": {
       "line": 1,
       "path": "controls/ruby-direct/main.rb",
@@ -143,6 +179,30 @@
       "path": "controls/ruby-interpolated/main.rb",
       "rule": null,
       "source_sha256": "94d91456023e786885f0c797ed10b99a55f16f3fb883864a9cbd7a280898b146"
+    },
+    "ruby-local-constant": {
+      "line": 3,
+      "path": "controls/ruby-local-constant/main.rb",
+      "rule": null,
+      "source_sha256": "13646a97bc51b7149d0b428bd9a8be40fe8a6dff92bf5b0bd936a59ce5693236"
+    },
+    "ruby-openai-ambiguous-keywords": {
+      "line": 2,
+      "path": "controls/ruby-openai-ambiguous-keywords/main.rb",
+      "rule": null,
+      "source_sha256": "ff8317506a8ec3e380bdfe8c0f3601e9686088850a990f5e77ea93c7d1585550"
+    },
+    "ruby-openai-current-required": {
+      "line": 2,
+      "path": "controls/ruby-openai-current-required/main.rb",
+      "rule": "ruby-provider-sdk-literal-credential",
+      "source_sha256": "a278e073b017ea8ee174f16d16bea5bf11d038e10cc5e1a2949da7586f3938ae"
+    },
+    "ruby-openai-legacy-required": {
+      "line": 2,
+      "path": "controls/ruby-openai-legacy-required/main.rb",
+      "rule": "ruby-provider-sdk-literal-credential",
+      "source_sha256": "6e2c92c1d6f5e1db8dc44c18c3716ab30c2acab14d842a925c046a9d6a5dcb30"
     },
     "runtime": {
       "line": 4,
@@ -190,6 +250,26 @@
         7
       ]
     },
+    "java-provider-sdk-literal-credential": {
+      "adapted/anthropic-hardcoded-api-key/main.java": [
+        7
+      ],
+      "adapted/gemini-hardcoded-api-key/main.java": [
+        6
+      ],
+      "controls/java-anthropic-current/main.java": [
+        2
+      ],
+      "controls/java-google-current/main.java": [
+        2
+      ],
+      "controls/java-openai-current/main.java": [
+        2
+      ],
+      "pinned/openai-hardcoded-api-key/main.java": [
+        6
+      ]
+    },
     "node-provider-sdk-literal-credential": {
       "controls/node-cohere-v2/main.js": [
         2
@@ -229,6 +309,12 @@
         11,
         14
       ],
+      "pinned/llm-api-key-in-source/main.java": [
+        4,
+        7,
+        10,
+        13
+      ],
       "pinned/llm-api-key-in-source/main.js": [
         2,
         5,
@@ -267,6 +353,23 @@
       "pinned/openai-hardcoded-api-key/main.py": [
         5
       ]
+    },
+    "ruby-provider-sdk-literal-credential": {
+      "adapted/anthropic-hardcoded-api-key/main.rb": [
+        3
+      ],
+      "adapted/openai-hardcoded-api-key/main.rb": [
+        3
+      ],
+      "controls/ruby-anthropic-required/main.rb": [
+        2
+      ],
+      "controls/ruby-openai-current-required/main.rb": [
+        2
+      ],
+      "controls/ruby-openai-legacy-required/main.rb": [
+        2
+      ]
     }
   },
   "pinned_cases": {
@@ -282,6 +385,62 @@
       "path": "pinned/anthropic-hardcoded-api-key/main.go",
       "positive": [
         10
+      ]
+    },
+    "anthropic-hardcoded-api-key-java": {
+      "adapted": {
+        "clean": [
+          10,
+          13
+        ],
+        "path": "adapted/anthropic-hardcoded-api-key/main.java",
+        "positive": [
+          7
+        ],
+        "sha256": "153bb8757d6e1e57e8ed37a0e78a637bf55a91af8d88298527a91aa50216506f"
+      },
+      "clean": [
+        9,
+        12
+      ],
+      "definition_sha256": "ec179de32fac0ffc739a439f77fcfea79ed7b87beebe7c9a09cc93bc35bcb910",
+      "expected_unmatched": {
+        "6": "Current Anthropic Java builder is on AnthropicOkHttpClient"
+      },
+      "fixture_sha256": "bccf59eb06f94d4374ec00163c17d7b70374a9f8e7cdaa0e35e5e5e630b3b1fa",
+      "native_rule_id": "java-provider-sdk-literal-credential",
+      "path": "pinned/anthropic-hardcoded-api-key/main.java",
+      "positive": [
+        6
+      ]
+    },
+    "anthropic-hardcoded-api-key-ruby": {
+      "adapted": {
+        "clean": [
+          6,
+          9,
+          12
+        ],
+        "path": "adapted/anthropic-hardcoded-api-key/main.rb",
+        "positive": [
+          3
+        ],
+        "sha256": "acb08b8aeedf658160bddf416971a4d6224b8653ce7a69b4d66bafe90ecca4db"
+      },
+      "clean": [
+        5,
+        8,
+        11
+      ],
+      "definition_sha256": "69ce13e892ac1f9ed350cd2b1b1973c872f039cdb4bf6ecfb5a3bcdf2af41967",
+      "expected_unmatched": {
+        "2": "Upstream fixture does not bind the Anthropic library"
+      },
+      "fixture_sha256": "4df4ae15d5f62f0ff2272fbe122b97843de888358868909659a10e7839405cbf",
+      "native_rule_id": "ruby-provider-sdk-literal-credential",
+      "path": "pinned/anthropic-hardcoded-api-key/main.rb",
+      "positive": [
+        2
       ]
     },
     "cohere-hardcoded-api-key-javascript": {
@@ -329,6 +488,33 @@
         10
       ]
     },
+    "gemini-hardcoded-api-key-java": {
+      "adapted": {
+        "clean": [
+          9,
+          12
+        ],
+        "path": "adapted/gemini-hardcoded-api-key/main.java",
+        "positive": [
+          6
+        ],
+        "sha256": "15542a52fe22a4413fa59d7df46a4181ff65284085ce2383930ee5ac78e3e048"
+      },
+      "clean": [
+        9,
+        12
+      ],
+      "definition_sha256": "4d5ef03554ee12f71a61653be4451561f995545202022848530a09c9232eb285",
+      "expected_unmatched": {
+        "6": "Google Gen AI credentials configure the Client builder"
+      },
+      "fixture_sha256": "98bc85e086cac41552e55cd087287086eb83e7fdd3c2a4729b6debf9106f6ac3",
+      "native_rule_id": "java-provider-sdk-literal-credential",
+      "path": "pinned/gemini-hardcoded-api-key/main.java",
+      "positive": [
+        6
+      ]
+    },
     "llm-api-key-in-source-go": {
       "clean": [
         17,
@@ -345,6 +531,24 @@
         8,
         11,
         14
+      ]
+    },
+    "llm-api-key-in-source-java": {
+      "clean": [
+        16,
+        19,
+        22
+      ],
+      "definition_sha256": "b1a2b044a1a3c330da3d94ccc86c441ad9c29251898b80c5f85f099dd64d0fe2",
+      "expected_unmatched": {},
+      "fixture_sha256": "db39ee1e87174852c703301278ece48c4c3d3c98f49da49f95d9217a1aa714d8",
+      "native_rule_id": "provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.java",
+      "positive": [
+        4,
+        7,
+        10,
+        13
       ]
     },
     "llm-api-key-in-source-javascript": {
@@ -452,6 +656,21 @@
         7
       ]
     },
+    "openai-hardcoded-api-key-java": {
+      "clean": [
+        9,
+        12,
+        15
+      ],
+      "definition_sha256": "49b024185352412a575a21d32711d54932b0eef850602f8116afa444491d4adb",
+      "expected_unmatched": {},
+      "fixture_sha256": "385d8f417d317d3a94c2447ee737f45a1c5325c5db32d9b88b933f196e649029",
+      "native_rule_id": "java-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.java",
+      "positive": [
+        6
+      ]
+    },
     "openai-hardcoded-api-key-javascript": {
       "clean": [
         10,
@@ -488,6 +707,35 @@
       "positive": [
         5,
         8
+      ]
+    },
+    "openai-hardcoded-api-key-ruby": {
+      "adapted": {
+        "clean": [
+          6,
+          9,
+          12
+        ],
+        "path": "adapted/openai-hardcoded-api-key/main.rb",
+        "positive": [
+          3
+        ],
+        "sha256": "9d3cc9135c96187713723dbab168ed92663f5097177a0f97fee3133a8d69de99"
+      },
+      "clean": [
+        5,
+        8,
+        11
+      ],
+      "definition_sha256": "6601946cd5cceecd99a4ff16a40be547e56d1f743359dbb6f918d4c9ee05f8c0",
+      "expected_unmatched": {
+        "2": "Upstream fixture does not bind the OpenAI library"
+      },
+      "fixture_sha256": "475559fc2711880ed2407c101ec5ee67ceacdef8b32486d7f35e9e7db98f8ecb",
+      "native_rule_id": "ruby-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.rb",
+      "positive": [
+        2
       ]
     }
   },

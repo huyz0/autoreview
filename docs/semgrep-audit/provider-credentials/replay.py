@@ -18,8 +18,10 @@ from replay import PIN, commit, digest, git, write  # noqa: E402
 SDK = "go-provider-sdk-literal-credential"
 NODE_SDK = "node-provider-sdk-literal-credential"
 PYTHON_SDK = "python-provider-sdk-literal-credential"
+JAVA_SDK = "java-provider-sdk-literal-credential"
+RUBY_SDK = "ruby-provider-sdk-literal-credential"
 ASSIGNMENT = "provider-literal-credential-assignment"
-NATIVE_IDS = (SDK, NODE_SDK, PYTHON_SDK, ASSIGNMENT)
+NATIVE_IDS = (SDK, NODE_SDK, PYTHON_SDK, JAVA_SDK, RUBY_SDK, ASSIGNMENT)
 PIN_IDS = {
     "anthropic-hardcoded-api-key-go": SDK,
     "gemini-hardcoded-api-key-go": SDK,
@@ -34,6 +36,12 @@ PIN_IDS = {
     "cohere-hardcoded-api-key-python": PYTHON_SDK,
     "mistral-hardcoded-api-key-javascript": NODE_SDK,
     "mistral-hardcoded-api-key-python": PYTHON_SDK,
+    "anthropic-hardcoded-api-key-java": JAVA_SDK,
+    "gemini-hardcoded-api-key-java": JAVA_SDK,
+    "openai-hardcoded-api-key-java": JAVA_SDK,
+    "llm-api-key-in-source-java": ASSIGNMENT,
+    "anthropic-hardcoded-api-key-ruby": RUBY_SDK,
+    "openai-hardcoded-api-key-ruby": RUBY_SDK,
 }
 POSITIONS = {
     "anthropic-hardcoded-api-key-go": ([10], [13, 16]),
@@ -49,11 +57,21 @@ POSITIONS = {
     "cohere-hardcoded-api-key-python": ([5, 8], [11, 14, 17]),
     "mistral-hardcoded-api-key-javascript": ([4], [7, 10, 13]),
     "mistral-hardcoded-api-key-python": ([5, 8], [11, 14, 17]),
+    "anthropic-hardcoded-api-key-java": ([6], [9, 12]),
+    "gemini-hardcoded-api-key-java": ([6], [9, 12]),
+    "openai-hardcoded-api-key-java": ([6], [9, 12, 15]),
+    "llm-api-key-in-source-java": ([4, 7, 10, 13], [16, 19, 22]),
+    "anthropic-hardcoded-api-key-ruby": ([2], [5, 8, 11]),
+    "openai-hardcoded-api-key-ruby": ([2], [5, 8, 11]),
 }
 PIN_LIMITATIONS = {
     "openai-hardcoded-api-key-javascript": {7: "Project key body below the native minimum length"},
     "openai-hardcoded-api-key-python": {8: "Project key body below the native minimum length"},
     "mistral-hardcoded-api-key-python": {8: "Legacy MistralClient identifier lacks an upstream import"},
+    "anthropic-hardcoded-api-key-java": {6: "Current Anthropic Java builder is on AnthropicOkHttpClient"},
+    "gemini-hardcoded-api-key-java": {6: "Google Gen AI credentials configure the Client builder"},
+    "anthropic-hardcoded-api-key-ruby": {2: "Upstream fixture does not bind the Anthropic library"},
+    "openai-hardcoded-api-key-ruby": {2: "Upstream fixture does not bind the OpenAI library"},
 }
 ANTHROPIC = "github.com/anthropics/anthropic-sdk-go/option"
 OPENAI = "github.com/sashabaranov/go-openai"
@@ -117,12 +135,83 @@ SDK_CONTROLS = {
     ),
 }
 
+SDK_CONTROLS.update({
+    "java-anthropic-current": (
+        "java", 'import com.anthropic.client.okhttp.AnthropicOkHttpClient;\n'
+        'class Example {{ void run() {{ AnthropicOkHttpClient.builder().apiKey("{key}").build(); }} }}',
+        "sk-ant-api03-", JAVA_SDK,
+    ),
+    "java-google-current": (
+        "java", 'import com.google.genai.Client;\n'
+        'class Example {{ void run() {{ Client.builder().apiKey("{key}").build(); }} }}',
+        "AIza", JAVA_SDK,
+    ),
+    "java-openai-current": (
+        "java", 'import com.openai.client.okhttp.OpenAIOkHttpClient;\n'
+        'class Example {{ void run() {{ OpenAIOkHttpClient.builder().apiKey("{key}").build(); }} }}',
+        "sk-proj-", JAVA_SDK,
+    ),
+    "java-foreign-builder": (
+        "java", 'import example.Client;\n'
+        'class Example {{ void run() {{ Client.builder().apiKey("{key}").build(); }} }}',
+        "AIza", None,
+    ),
+    "java-shadowed-builder": (
+        "java", 'import com.google.genai.Client;\n'
+        'class Example {{ void run(Foreign Client) {{ Client.builder().apiKey("{key}").build(); }} }}',
+        "AIza", None,
+    ),
+    "ruby-anthropic-required": (
+        "rb", 'require "anthropic"\nAnthropic::Client.new(api_key: "{key}")',
+        "sk-ant-api03-", RUBY_SDK,
+    ),
+    "ruby-openai-legacy-required": (
+        "rb", 'require "openai"\nOpenAI::Client.new(access_token: "{key}")',
+        "sk-proj-", RUBY_SDK,
+    ),
+    "ruby-openai-current-required": (
+        "rb", 'require "openai"\nOpenAI::Client.new(api_key: "{key}")',
+        "sk-proj-", RUBY_SDK,
+    ),
+    "ruby-local-constant": (
+        "rb", 'require "openai"\nmodule OpenAI; class Client; end; end\nOpenAI::Client.new(api_key: "{key}")',
+        "sk-proj-", None,
+    ),
+    "ruby-openai-ambiguous-keywords": (
+        "rb", 'require "openai"\nOpenAI::Client.new(api_key: "{key}", **runtime)',
+        "sk-proj-", None,
+    ),
+})
+
+ADAPTATIONS = {
+    "anthropic-hardcoded-api-key-java": (
+        "import com.anthropic.client.okhttp.AnthropicOkHttpClient;\n",
+        "AnthropicClient.builder()", "AnthropicOkHttpClient.builder()",
+    ),
+    "gemini-hardcoded-api-key-java": (
+        "", "com.google.cloud.vertexai.generativeai.GenerativeModel", "com.google.genai.Client",
+    ),
+    "anthropic-hardcoded-api-key-ruby": ('require "anthropic"\n', "", ""),
+    "openai-hardcoded-api-key-ruby": ('require "openai"\n', "", ""),
+}
+
+
+def adapted_source(upstream_id, source):
+    prefix, original, replacement = ADAPTATIONS[upstream_id]
+    adapted = source.decode()
+    if original:
+        assert original in adapted, upstream_id
+        adapted = adapted.replace(original, replacement)
+    if upstream_id == "gemini-hardcoded-api-key-java":
+        adapted = adapted.replace("GenerativeModel", "Client")
+    return (prefix + adapted).encode(), prefix.count("\n")
+
 
 def stage(repo, upstream):
     pins, controls, expected, protected = {}, {}, {rule: {} for rule in NATIVE_IDS}, {}
     for upstream_id, native_id in PIN_IDS.items():
         family, language = upstream_id.rsplit("-", 1)
-        extension = {"go": "go", "javascript": "js", "python": "py", "ruby": "rb"}[language]
+        extension = {"go": "go", "java": "java", "javascript": "js", "python": "py", "ruby": "rb"}[language]
         stem = f"ai/ai-best-practices/{family}/{upstream_id}"
         source = git(upstream, "show", f"{PIN}:{stem}.{extension}")
         definition = git(upstream, "show", f"{PIN}:{stem}.yaml")
@@ -137,8 +226,10 @@ def stage(repo, upstream):
         write(repo, path, source)
         limitations = PIN_LIMITATIONS.get(upstream_id, {})
         assert limitations.keys() <= set(positions[0]), upstream_id
-        expected[native_id][path] = [line for line in positions[0] if line not in limitations]
-        for line in expected[native_id][path]:
+        expected_locations = [line for line in positions[0] if line not in limitations]
+        if expected_locations:
+            expected[native_id][path] = expected_locations
+        for line in expected_locations:
             values = re.findall(r'"([^"]+)"', lines[line - 1])
             assert len(values) == 1, (upstream_id, line)
             protected[f"{path}:{line}"] = values[0].encode()
@@ -151,6 +242,21 @@ def stage(repo, upstream):
             "clean": positions[1],
             "expected_unmatched": limitations,
         }
+        if upstream_id in ADAPTATIONS:
+            adapted, offset = adapted_source(upstream_id, source)
+            adapted_path = f"adapted/{family}/main.{extension}"
+            write(repo, adapted_path, adapted)
+            expected[native_id][adapted_path] = [line + offset for line in positions[0]]
+            pins[upstream_id]["adapted"] = {
+                "path": adapted_path,
+                "sha256": digest(adapted),
+                "positive": expected[native_id][adapted_path],
+                "clean": [line + offset for line in positions[1]],
+            }
+            for line in positions[0]:
+                values = re.findall(r'"([^"]+)"', lines[line - 1])
+                assert len(values) == 1, (upstream_id, line)
+                protected[f"{adapted_path}:{line + offset}"] = values[0].encode()
 
     for name, (import_path, code, prefix, rule) in CONTROLS.items():
         key = prefix + hashlib.sha256(f"fixture-only/{name}".encode()).hexdigest()[:35]
