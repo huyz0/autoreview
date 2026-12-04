@@ -557,6 +557,12 @@ rails-cookie-marshal-serialization: >-
 rails-detailed-exceptions-enabled: >-
   Disable detailed responses in production and send debugging information to
   restricted logs.
+rails-format-validation-incomplete-anchors: >-
+  Use \\A and \\z around the entire value pattern. Group alternation branches
+  inside the anchors. Use multiline: true only for intentional line validation.
+ruby-integer-division-by-zero: >-
+  Reject or handle a zero divisor before performing integer division. Check
+  the value on every path that reaches the division.
 node-hmac-hardcoded-key: >-
   Read a signing key from a configured secret store and rotate a key that appeared
   in source control. Keep key values out of logs and review findings.
@@ -1220,6 +1226,9 @@ java-jdk-httpclient-cleartext-request: >-
 java-jdk-httpurlconnection-cleartext-request: >-
   Open an HTTPS URL and preserve the default certificate and hostname
   verification.
+java-unirest-cleartext-request: >-
+  Configure the Unirest request to use an HTTPS endpoint and preserve
+  certificate and hostname verification.
 java-auth0-jwt-none-signing: >-
   Sign the token with an approved algorithm. Configure the verifier to require
   that same algorithm.
