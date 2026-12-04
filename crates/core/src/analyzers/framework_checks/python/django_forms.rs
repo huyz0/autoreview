@@ -320,7 +320,7 @@ fn collect_reads<'file, 'tree>(
     }
 }
 
-fn raw_read<'file, 'tree>(
+pub(super) fn raw_read<'file, 'tree>(
     file: &PythonBindings<'file, 'tree>,
     value: Node<'tree>,
 ) -> Option<(Node<'tree>, &'file str)> {

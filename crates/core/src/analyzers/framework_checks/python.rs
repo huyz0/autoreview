@@ -693,6 +693,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_csrf_exempt::RULE,
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
+    &django_passwords::UNVALIDATED_POST_PASSWORD,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
     &django_fields::BLANK_UNIQUE_TEXT_FIELD,
     &django_fields::REDUNDANT_STRING_NULL,
@@ -803,6 +804,8 @@ fn inspect_with_config(
         && source.contains("is_valid")
         && source.contains("POST");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
+    let inspect_django_user_creation =
+        source.contains("django") && source.contains("create_user");
     let money_fields =
         django_fields::money_fields_for_path(path, &config.django_decimal_money_fields);
     let inspect_django_fields = source.contains("django")
@@ -969,6 +972,9 @@ fn inspect_with_config(
                 }
                 if inspect_django_queryset_len {
                     findings.extend(django_orm::queryset_len_method(&file, node));
+                }
+                if inspect_django_user_creation {
+                    findings.extend(django_passwords::inspect_create_user(&file, node));
                 }
                 if inspect_django_passwords {
                     findings.extend(django_passwords::inspect(&file, node));
