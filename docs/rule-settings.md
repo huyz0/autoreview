@@ -805,6 +805,28 @@ result receives an authentication tag. The policy requires the constructor
 setting even when a caller checks the length. Options supplied as a fourth
 argument and the validity of the configured length require separate analysis.
 
+Use `artifactChecks.pythonAuthenticatedEncryptionPaths` for Python modules
+whose standalone ciphertext return values require built-in authentication.
+AutoReview checks PyCryptodome AES classic modes and supported
+`cryptography` encryptor calls. Wrapped returns, explicit authentication in
+the same function, and unresolved mode or receiver provenance remain quiet.
+
+Use `artifactChecks.pythonTlsCipherSuites` to configure approved OpenSSL
+cipher-suite names for selected Python files.
+
+```yaml
+artifactChecks:
+  pythonAuthenticatedEncryptionPaths: ["app/crypto/*.py"]
+  pythonTlsCipherSuites:
+    - paths: ["app/client/tls.py"]
+      allowedSuites: ["ECDHE-ECDSA-AES128-GCM-SHA256"]
+```
+
+The TLS policy compares explicit colon-separated suites on bound
+`SSLContext.set_ciphers` calls. Every matching scope applies. OpenSSL group
+expressions, multiple observed settings on one context, and protocol
+negotiation require separate evidence.
+
 Use `artifactChecks.androidPinExpirationPaths` to select Android Network
 Security Config paths where every valid pin set requires a rotation deadline.
 The Android check follows the main manifest's local XML resource on projects

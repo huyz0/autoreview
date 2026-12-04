@@ -442,7 +442,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         "python-django-csrf-exempt-session-post" => Some("artifactChecks.djangoCsrfExemptSessionPosts"),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
         id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
-        _ => python::django_field_policy_setting(id),
+        _ => python::django_field_policy_setting(id).or_else(|| python::crypto_policy_setting(id)),
     }
 }
 
@@ -621,6 +621,7 @@ fn review_source_checks(
         },
     ));
     findings.extend(python::run_with_config(root, changed, config, &mut sensitive));
+    findings.extend(python::run_crypto_policies(root, changed, config, &mut coverage));
     findings.extend(python::run_django_response_cookie_policy(
         root,
         changed,
