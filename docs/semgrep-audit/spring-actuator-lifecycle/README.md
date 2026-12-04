@@ -51,3 +51,10 @@ python3 /workspace/audit-runtime/supervise.py --timeout 150 -- \
     /workspace/semgrep-rules \
     --compare docs/semgrep-audit/spring-actuator-lifecycle/baseline.json
 ~~~
+
+The exact candidate  preserved every pinned
+locator and checked six added authored findings and six removed
+findings. All four replay groups had zero coverage skips. The committed
+receipt is . Use  and the baseline
+receipt to repeat the focused comparison. Same-location format
+precedence and profile inheritance across files remain unresolved.

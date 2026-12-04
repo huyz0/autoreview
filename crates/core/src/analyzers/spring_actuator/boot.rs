@@ -20,6 +20,17 @@ pub(super) fn declared(root: &Path, application: &Path) -> Option<Declaration> {
     if project.tag_name().name() != "project"
         || children(project, "profiles").next().is_some()
         || children(project, "dependencyManagement").next().is_some()
+        || children(project, "properties").any(|properties| {
+            properties
+                .children()
+                .filter(Node::is_element)
+                .any(|property| {
+                    matches!(
+                        property.tag_name().name(),
+                        "spring-boot.version" | "spring.boot.version"
+                    )
+                })
+        })
         || children(project, "packaging").next().is_some() && field(project, "packaging")? != "jar"
     {
         return None;
@@ -31,6 +42,9 @@ pub(super) fn declared(root: &Path, application: &Path) -> Option<Declaration> {
         return None;
     }
     let version = child(parent, "version")?;
+    if version.children().any(|node| node.is_element()) {
+        return None;
+    }
     let release = version.text()?.trim();
     let mut components = release.split('.').map(str::parse::<u32>);
     let major = components.next()?.ok()?;
@@ -63,6 +77,7 @@ pub(super) fn declared(root: &Path, application: &Path) -> Option<Declaration> {
             return None;
         }
         if matches!(field(dependency, "scope"), Some(scope) if scope != "compile" && scope != "runtime")
+            || matches!(field(dependency, "type"), Some(kind) if kind != "jar")
         {
             continue;
         }
