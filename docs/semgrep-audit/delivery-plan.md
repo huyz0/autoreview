@@ -43,7 +43,10 @@ rule applies and how it activates. It contains 1,508 gap or partial mappings.
    controls where evidence is missing, and check policy-off and excluded-path
    cases for configured rules. Record fixture adaptations and incomplete
    analyzer coverage. Update both ledgers when a mapping changes and record
-   the before-and-after counts.
+   the before-and-after counts. Group locally verified batches that share an
+   analyzer or rule family in one pull request. Run the workspace checks
+   locally and push the grouped update together to conserve GitHub Actions
+   runners.
 6. On the final merged revision, rerun both ledger verifiers in complete mode,
    the affected native replays, the workspace suite, and strict Clippy.
    Publish the final coverage totals and links to replay evidence and
