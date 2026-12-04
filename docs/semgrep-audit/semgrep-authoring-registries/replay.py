@@ -17,8 +17,16 @@ PINS = ("metadata-cwe-prohibited-or-discouraged", "metadata-incorrect-option")
 REGISTRY = "semgrep-config-registry-metadata"
 INTERFILE = "semgrep-config-interfile-under-metadata"
 RULES = (REGISTRY, INTERFILE)
+UNKNOWN_OPTION = "semgrep-config-engine-option-unknown"
+RESTRICTED_CWE = "semgrep-config-cwe-mapping-restricted"
+POLICY_RULES = (UNKNOWN_OPTION, RESTRICTED_CWE)
 METADATA_PATH = "rules/cwe-policy.yaml"
 UNSCOPED_PATH = "examples/unscoped-metadata.yaml"
+CWE_PIN_PATH = f"pins/{PINS[0]}.yaml"
+ADAPTED_OPTIONS_PATH = "adapted/metadata-incorrect-option-with-pattern.yaml"
+CE100_PATH = "candidate/ce-1.100.yaml"
+CE150_PATH = "candidate/ce-1.150.yaml"
+CWE_POLICY_PATH = "candidate/configured-cwe-ids.yaml"
 CONTROLS = {
     METADATA_PATH: """rules:
   - id: cwe-mapping-candidates
@@ -120,6 +128,67 @@ OPTION_KEYS = (
     "taint_propagation",
     "value",
 )
+POLICY_CONTROLS = {
+    CE100_PATH: """rules:
+  - id: older-public-engine
+    message: Review this rule's engine options.
+    severity: INFO
+    languages: [python]
+    pattern: review_marker($X)
+    options:
+      constant_propagation: true
+      strict_mvar_name_binding: true # candidate: option
+      taint_interproc_lambdas: true # candidate: option
+""",
+    CE150_PATH: """rules:
+  - id: newer-public-engine
+    message: Review this rule's engine options.
+    severity: INFO
+    languages: [python]
+    pattern: review_marker($X)
+    options:
+      constant_propagation: true
+      strict_mvar_name_binding: true
+      taint_interproc_lambdas: true
+      constant_propagation_typo: true # candidate: option
+    metadata:
+      options:
+        constant_propagation_typo: dashboard-only
+""",
+    CWE_POLICY_PATH: """rules:
+  - id: explicit-repository-usage
+    message: Review the configured weakness mapping.
+    severity: WARNING
+    languages: [python]
+    pattern: review_marker($X)
+    metadata:
+      category: security
+      cwe:
+        - "CWE-320: Key Management Errors" # candidate: cwe
+        - "CWE-20: Improper Input Validation" # candidate: cwe
+        - "CWE-257: Storing Passwords in a Recoverable Format"
+        - "CWE-3200: Unconfigured ID sharing a numeric prefix"
+        - "Commentary referring to CWE-320: Grouping"
+  - id: scalar-repository-usage
+    message: Review the configured weakness mapping.
+    severity: WARNING
+    languages: [python]
+    pattern: review_marker($X)
+    metadata:
+      category: security
+      cwe: "CWE-20: Improper Input Validation" # candidate: cwe
+""",
+}
+POLICY_CONFIG = {
+    "artifactChecks": {
+        "semgrepRegistryPolicies": [
+            {"paths": [CE100_PATH], "semgrepCeVersion": "1.100.0"},
+            {"paths": [CE150_PATH, ADAPTED_OPTIONS_PATH], "semgrepCeVersion": "1.150.0"},
+            {"paths": [CWE_POLICY_PATH, CWE_PIN_PATH], "semgrepCeVersion": "1.150.0",
+             "prohibitedCweIds": [320], "discouragedCweIds": [20]},
+        ]
+    }
+}
 
 
 def git(repo, env, *args):
@@ -164,7 +233,7 @@ def stage(repo, env, upstream):
                       "markers": markers}
         if rule == "metadata-incorrect-option":
             assert source.count(b"    patterns:") == 1
-            files["adapted/metadata-incorrect-option-with-pattern.yaml"] = source.replace(
+            files[ADAPTED_OPTIONS_PATH] = source.replace(
                 b"    patterns:", b"    pattern: review_marker($X)"
             )
             expression = re.search(r"^\s*(\(\?![^\r\n]+)\s*$",
@@ -179,11 +248,11 @@ def stage(repo, env, upstream):
     return pins, regex_probe, policy_source, {path: sha256(files[path]).hexdigest() for path in sorted(files)}
 
 
-def observe(cli, repo, report, env, base, head):
+def observe(cli, repo, report, env, base, head, exact_ids):
     process = subprocess.run(
         [cli, "diff", "--static-only", "--changed-lines", "--aspects", "correctness",
          "--base", base, "--head", head, "--expected-head", head, "--report-json", report],
-        cwd=repo, env=dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(RULES)),
+        cwd=repo, env=dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(exact_ids)),
                            XDG_CACHE_HOME=str(report.parent / "cache")),
         capture_output=True, timeout=40,
     )
@@ -195,7 +264,7 @@ def observe(cli, repo, report, env, base, head):
     hits = []
     for finding in result["findings"]:
         rule = finding["source"].get("ruleId")
-        if rule not in RULES:
+        if rule not in exact_ids:
             continue
         primary = finding["location"]
         related = sorted([loc["path"], loc["range"]["startLine"]]
@@ -204,15 +273,42 @@ def observe(cli, repo, report, env, base, head):
     return {"exact_findings": sorted(hits), "analysis_coverage": coverage}
 
 
+def policy_controls():
+    controls = {path: text.encode() for path, text in POLICY_CONTROLS.items()}
+    controls["examples/unselected-policy.yaml"] = controls[CWE_POLICY_PATH]
+    controls["examples/unselected-options.yaml"] = controls[CE100_PATH]
+    return controls
+
+
+def policy_locations():
+    hits = [
+        [RESTRICTED_CWE, CWE_PIN_PATH, 19, [[CWE_PIN_PATH, 12]]],
+        [UNKNOWN_OPTION, ADAPTED_OPTIONS_PATH, 35, [[ADAPTED_OPTIONS_PATH, 2]]],
+        [UNKNOWN_OPTION, ADAPTED_OPTIONS_PATH, 37, [[ADAPTED_OPTIONS_PATH, 2]]],
+    ]
+    for path, source in POLICY_CONTROLS.items():
+        declaration = None
+        for line, text in enumerate(source.splitlines(), 1):
+            if text.lstrip().startswith("- id:"):
+                declaration = line
+            if match := re.search(r"# candidate: (option|cwe)$", text):
+                assert declaration
+                rule = UNKNOWN_OPTION if match[1] == "option" else RESTRICTED_CWE
+                hits.append([rule, path, line, [[path, declaration]]])
+    return sorted(hits)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate", action="store_true")
     args = parser.parse_args()
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    assert checksum == ARCHIVE_SHA256, checksum
+    if not args.candidate:
+        assert checksum == ARCHIVE_SHA256, checksum
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -224,22 +320,49 @@ def main():
         put(repo, "README.md", b"Static Semgrep authoring verification\n")
         base = commit(repo, env, "Prepare Semgrep authoring baseline")
         pins, regex_probe, policy_source, hashes = stage(repo, env, args.upstream)
+        additional_hashes = {}
+        exact_ids = RULES
+        if args.candidate:
+            exact_ids += POLICY_RULES
+            for path, source in policy_controls().items():
+                put(repo, path, source)
+                additional_hashes[path] = sha256(source).hexdigest()
+            hashes.update(additional_hashes)
         head = commit(repo, env, "Stage raw and authored Semgrep configuration")
-        off = observe(args.cli, repo, stage_dir / "off.json", env, base, head)
-        selected_paths = [METADATA_PATH, f"pins/{PINS[0]}.yaml"]
+        off = observe(args.cli, repo, stage_dir / "off.json", env, base, head, exact_ids)
+        selected_paths = [METADATA_PATH, CWE_PIN_PATH]
         config = {"artifactChecks": {"semgrepAuthoring": [
             {"paths": selected_paths, "checks": ["cweFormat"]}
         ]}}
         put(repo, ".autoreview/config.yaml", json.dumps(config).encode())
         head = commit(repo, env, "Select repository-scoped CWE format validation")
-        on = observe(args.cli, repo, stage_dir / "on.json", env, base, head)
+        on = observe(args.cli, repo, stage_dir / "on.json", env, base, head, exact_ids)
+        if args.candidate:
+            put(repo, ".autoreview/config.yaml", json.dumps(POLICY_CONFIG).encode())
+            head = commit(repo, env, "Select versioned engine options and explicit CWE restrictions")
+            policy = observe(args.cli, repo, stage_dir / "policy.json", env, base, head, exact_ids)
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "fixture_base": FIXTURE_BASE,
                "semgrep_pin": PIN, "pins": pins, "source_sha256": hashes,
                "pinned_registry_metadata_schema": policy_source,
                "pinned_option_regex_matches": regex_probe, "unscoped": off, "cwe_format_on": on}
-    if args.expected:
-        expected = json.loads(args.expected.read_bytes())
+    expected_path = args.expected
+    if args.candidate:
+        receipt["registry_policy_on"] = policy
+        if expected_path is None:
+            expected_path = Path(__file__).with_name("baseline.json")
+    if expected_path:
+        expected = json.loads(expected_path.read_bytes())
+        if args.candidate:
+            expected["archive_sha256"] = checksum
+            expected["source_sha256"].update(additional_hashes)
+            expected["registry_policy_on"] = {
+                "exact_findings": sorted(expected["unscoped"]["exact_findings"] + policy_locations()),
+                "analysis_coverage": [],
+            }
         assert receipt == expected, {"expected": expected, "actual": receipt}
+    if args.candidate:
+        receipt["candidate_sha256"] = receipt.pop("archive_sha256")
+        receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
     print(json.dumps(receipt, indent=2))
 
 

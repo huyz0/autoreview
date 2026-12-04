@@ -21,6 +21,23 @@ The pinned rule named `metadata-incorrect-option` concerns direct rule-level `op
 
 Only classify exact direct keys against a repository-selected Semgrep version and engine edition with a verified option manifest. A fixed rule compatibility range can be evidence for that scope. The engine edition, applicable ranges, and effective values still need separate proof. Typed option values, extensions, and unresolved YAML merges or aliases should remain separate from this key-membership check. The offline replay uses Python to calibrate the pinned option regex and the archived AutoReview CLI for native findings.
 
+## Verified option manifests
+
+The data fixtures contain 40 direct keys for Semgrep CE 1.100.0 and 42 for CE 1.150.0. The newer record adds `strict_mvar_name_binding` and `taint_interproc_lambdas`. The derivation reads the tagged ATD `type t` record, strips nested comments, extracts direct fields, and checks for renamed JSON fields or duplicate names. The script verifies each exact source SHA-256 and Git blob ID before extraction. The keys establish parser recognition. Whether an option such as `interfile` takes effect depends on the analysis engine. [Semgrep CE v1.100.0 ATD](https://github.com/semgrep/semgrep/blob/v1.100.0/interfaces/Rule_options.atd) · [Semgrep CE v1.150.0 ATD](https://github.com/semgrep/semgrep/blob/v1.150.0/interfaces/Rule_options.atd)
+
+| Version | Raw ATD SHA-256 |
+| --- | --- |
+| 1.100.0 | `3119761d00567a4e44db583774987eb17dd28b87b4f8bd5d023fbb10ef7c5a29` |
+| 1.150.0 | `5d1106a1f4b055fc843147541987434657b6be37820e2b06b4dcd8112a4ca18c` |
+
+To regenerate a fixture, save the exact tagged source as `v<VERSION>-Rule_options.atd` and run `derive_option_keys.py VERSION DIRECTORY`. The command emits the version's JSON fixture on standard output.
+
+## Candidate replay
+
+Use `--candidate` with the test-built CLI to check the proposed `artifactChecks.semgrepRegistryPolicies` policy alongside the two archive cases. The candidate uses independent per-path selections for versions 1.100.0 and 1.150.0. The older version warns on the two newer fields. The newer version accepts both fields and warns on the exact `constant_propagation_typo` key. The two unknown pinned option keys also report under the selected 1.150.0 policy with the preserved search formula. All option findings use `semgrep-config-engine-option-unknown` and relate to their rule declaration.
+
+The candidate uses `semgrep-config-cwe-mapping-restricted` only for explicitly configured prohibited ID 320 and discouraged ID 20. It exercises scalar and list metadata, an unconfigured numeric prefix, a string containing an ID in commentary, and identical files outside selected paths. The fixture classifies IDs through user policy. It makes no claim about Registry membership. Both candidate IDs stay quiet with the proposed policy disabled while the existing native checks continue to report.
+
 ```bash
 source /workspace/audit-runtime/conformance-env.sh
 python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
