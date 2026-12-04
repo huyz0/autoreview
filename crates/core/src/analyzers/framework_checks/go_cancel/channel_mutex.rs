@@ -1,3 +1,5 @@
+pub(super) mod unowned_receive;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 

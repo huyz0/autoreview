@@ -35,6 +35,7 @@ use super::super::sensitive_excerpts::SensitiveExcerpts;
 use super::{location, Rule};
 pub(super) use archive::RULE as ARCHIVE_RULE;
 pub(super) use channel_mutex::RULE as CHANNEL_MUTEX_RULE;
+pub(super) use channel_mutex::unowned_receive::RULE as GOROUTINE_LOCAL_CHANNEL_RULE;
 pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE_IF};
 pub(super) use cookie::GORILLA_RULE;
 pub(super) use cookie::RULE as COOKIE_RULE;
@@ -148,6 +149,7 @@ fn package_findings(
             findings.extend(conditions::findings(file, peers));
             if !incomplete {
                 findings.extend(channel_mutex::findings(file, peers));
+                findings.extend(channel_mutex::unowned_receive::findings(file, peers));
             }
             findings.extend(narrowing::findings(file, peers));
             findings.extend(loop_closure::findings(file, peers, pre_1_22));

@@ -324,6 +324,10 @@ go-channel-receive-blocked-by-held-mutex: >-
   channel. If the caller still needs shared state afterward, acquire the mutex
   again before reading it. Changing buffer capacity does not let a producer
   advance past a mutex the receiver still holds.
+go-goroutine-blocked-on-local-channel: >-
+  Give a sender or closer access to the channel before the receive, or
+  remove the wait if the goroutine has nothing to receive. Make the owner
+  responsible for cancellation when a background wait needs a deadline.
 go-http-handler-discards-request-context: >-
   If a Go handler fetches a profile from another service, pass r.Context() to
   http.NewRequestWithContext. To cap the upstream call, derive a timeout from
