@@ -580,6 +580,7 @@ pub enum AzureDeploymentCheck {
     ApiManagementClassicVnetInjection,
     AutomationVariableEncryption,
     ServiceFabricEntraAuthentication,
+    DisableVmExtensionOperations,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

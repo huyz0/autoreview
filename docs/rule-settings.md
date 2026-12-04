@@ -1164,6 +1164,8 @@ artifactChecks:
         checks: ["automationVariableEncryption"]
       - paths: ["infra/prod/azure/service-fabric/**/*.tf"]
         checks: ["serviceFabricEntraAuthentication"]
+      - paths: ["infra/prod/azure/extension-free-vms/**/*.tf"]
+        checks: ["disableVmExtensionOperations"]
     azurePerimeterRequirements:
       - paths: ["infra/prod/azure/gateway/**/*.tf"]
         checks: ["applicationGatewayWaf"]
@@ -1185,6 +1187,12 @@ can require replacing it. [Azure Automation variables](https://learn.microsoft.c
 The Service Fabric policy checks selected classic clusters that use client
 certificates and have no Entra client configuration. Use a scope whose
 authentication requirements call for Entra. [Service Fabric Microsoft Entra setup](https://learn.microsoft.com/en-us/azure/service-fabric/service-fabric-cluster-creation-setup-azure-ad-via-arm)
+
+The VM policy applies to selected extension-free AzureRM Linux and Windows
+VMs with a provider-managed OS profile and a known enabled agent. It checks
+whether `allow_extension_operations` explicitly disables extension operations.
+Check for installed extensions and approved service dependencies before
+changing an existing VM. [Azure VM extensions](https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/overview)
 
 The Application Gateway check covers a proven Basic backend route with one HTTP listener.
 It reports Standard_v2 without WAF, an explicit inline disable on WAF_v2,

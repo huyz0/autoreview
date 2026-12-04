@@ -30,6 +30,8 @@ pub(super) fn supports(kind: &str) -> bool {
             | "azurerm_automation_variable_string"
             | "azurerm_automation_variable_datetime"
             | "azurerm_automation_variable_int"
+            | "azurerm_linux_virtual_machine"
+            | "azurerm_windows_virtual_machine"
             | azure_service_fabric::CLASSIC
     )
 }
@@ -44,7 +46,7 @@ pub(super) fn inspect<'tree>(
     use AzureDeploymentCheck::{
         AksPolicy, ApiManagementClassicVnetInjection, AutomationVariableEncryption, ContainerGroupPrivateNetwork,
         DataExplorerDiskEncryption, DataExplorerDoubleEncryption, DisableNicForwarding,
-        DiskEncryptionSet, ServiceFabricEntraAuthentication, SynapseManagedNetwork,
+        DisableVmExtensionOperations, DiskEncryptionSet, ServiceFabricEntraAuthentication, SynapseManagedNetwork,
         VmssAutomaticImageUpgrade, VmssHostEncryption,
     };
 
@@ -174,11 +176,40 @@ pub(super) fn inspect<'tree>(
             "azure_active_directory",
             "Configure the tenant and application identities for Microsoft Entra client authentication on this classic cluster.",
         ),
+        (DisableVmExtensionOperations, "azurerm_linux_virtual_machine" | "azurerm_windows_virtual_machine") => (
+            allows_vm_extension_operations(source, resource)?,
+            "allow_extension_operations",
+            "Set allow_extension_operations to false for this selected extension-free VM role.",
+        ),
         _ => return None,
     };
     Some(resource_finding(
         &RULE, path, resource, site, setting, message,
     ))
+}
+
+fn allows_vm_extension_operations<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let body = resource.body;
+    if !missing_or_null(source, body, "os_managed_disk_id")
+        || !source.could_be_nonempty_string(source.field(body, "admin_username")?.value)
+        || nested_body(source, body, &["os_disk"])?.is_none()
+    {
+        return None;
+    }
+    if !missing_or_null(source, body, "provision_vm_agent")
+        && source.boolean(source.field(body, "provision_vm_agent")?.value) != Some(true)
+    {
+        return None;
+    }
+    let field = "allow_extension_operations";
+    if missing_or_null(source, body, field) {
+        return Some(resource.name);
+    }
+    let declared = source.field(body, field)?;
+    (source.boolean(declared.value) == Some(true)).then_some(declared.site)
 }
 
 fn public_container_group<'tree>(
