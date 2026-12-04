@@ -8,7 +8,7 @@ use tree_sitter::Node;
 use super::{
     package::{declaration_names, import_alias, local_names, unsigned_integer},
     package_calls::selector,
-    values::{expression, package_constant, scoped_string},
+    values::{expression, package_constant, package_constant_with_type, scoped_string},
 };
 use crate::analyzers::{
     artifact_policy::compile_policy_paths,
@@ -153,7 +153,7 @@ fn inspect(
             {
                 continue;
             }
-            let Some(bits) = mode_bits(root, source, mode, Some(&locals), 12) else {
+            let Some(bits) = mode_bits(root, source, mode, os, Some(&locals), 12) else {
                 continue;
             };
             if u32::try_from(bits).is_err() || bits & 0o077 == 0 {
@@ -176,6 +176,7 @@ fn mode_bits(
     root: Node<'_>,
     source: &str,
     value: Node<'_>,
+    os: Option<&str>,
     locals: Option<&HashSet<&str>>,
     fuel: usize,
 ) -> Option<u64> {
@@ -187,19 +188,22 @@ fn mode_bits(
             if locals.is_some_and(|locals| locals.contains(name)) {
                 return None;
             }
-            mode_bits(
-                root,
-                source,
-                package_constant(root, source, name)?,
-                None,
-                fuel,
-            )
+            let value = package_constant_with_type(root, source, name, |ty| {
+                ty.kind() == "qualified_type"
+                    && text(ty, source)
+                        .split_once('.')
+                        .is_some_and(|(alias, name)| {
+                            Some(alias.trim()) == os && name.trim() == "FileMode"
+                        })
+            })?;
+            mode_bits(root, source, value, os, None, fuel)
         }
         "binary_expression" => {
             let left = mode_bits(
                 root,
                 source,
                 value.child_by_field_name("left")?,
+                os,
                 locals,
                 fuel,
             )?;
@@ -207,6 +211,7 @@ fn mode_bits(
                 root,
                 source,
                 value.child_by_field_name("right")?,
+                os,
                 locals,
                 fuel,
             )?;

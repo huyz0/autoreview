@@ -89,6 +89,15 @@ pub(super) fn package_constant<'tree>(
     source: &str,
     name: &str,
 ) -> Option<Node<'tree>> {
+    package_constant_with_type(root, source, name, |_| false)
+}
+
+pub(super) fn package_constant_with_type<'tree>(
+    root: Node<'tree>,
+    source: &str,
+    name: &str,
+    accepts_type: impl FnOnce(Node<'tree>) -> bool,
+) -> Option<Node<'tree>> {
     let mut candidates = children(root)
         .filter(|node| node.kind() == "const_declaration")
         .flat_map(descendants)
@@ -106,7 +115,9 @@ pub(super) fn package_constant<'tree>(
     }
     let mut cursor = spec.walk();
     if spec.children_by_field_name("name", &mut cursor).count() != 1
-        || spec.child_by_field_name("type").is_some()
+        || spec
+            .child_by_field_name("type")
+            .is_some_and(|ty| !accepts_type(ty))
     {
         return None;
     }
