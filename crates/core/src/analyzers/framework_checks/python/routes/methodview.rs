@@ -6,13 +6,15 @@ use super::super::arguments::{argument_at, plain_string, static_value, Argument}
 use super::super::{
     calls, children, flask, location, text, unparenthesized, AgentFinding, PythonBindings, Rule,
 };
-use super::{allows_dispatch, Owner};
+use super::{
+    allows_dispatch, get_only_registration, ordinary_rule, registration, serving_app, Owner,
+};
 
 pub(in super::super) const GET_MUTATES_SESSION: Rule = Rule {
     id: "python-flask-get-mutates-session",
     category: "correctness",
     subcategories: &["correctness.routing"],
-    title: "Flask MethodView GET handler changes the session",
+    title: "Flask GET handler changes the session",
     message:
         "Keep GET handlers read-only. Move the session update to the appropriate non-GET handler.",
     reference: "https://flask.palletsprojects.com/en/stable/views/#method-dispatching-and-apis",
@@ -28,6 +30,64 @@ pub(super) fn inspect<'tree>(
     let Some(handler) = get_handler(file, call, owner) else {
         return;
     };
+    let Some((app, blueprint)) = serving_app(file, call, owner) else {
+        return;
+    };
+    report_handler(
+        file,
+        handler,
+        [call, app].into_iter().chain(blueprint),
+        seen,
+        findings,
+    );
+}
+
+pub(super) fn inspect_function<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+    owner: Owner<'tree>,
+    handler: Node<'tree>,
+    seen: &mut HashSet<usize>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    if !registration(file, call)
+        .is_some_and(|(method, _)| get_only_registration(file, call, method))
+        || !allows_dispatch(file, call)
+        || !ordinary_rule(file, call, owner)
+        || !registration_reachable(file, call)
+    {
+        return;
+    }
+    let Some(body) = handler.child_by_field_name("body") else {
+        return;
+    };
+    if children(body).filter(|node| !node.is_extra()).any(|node| {
+        !matches!(
+            node.kind(),
+            "expression_statement" | "return_statement" | "pass_statement"
+        )
+    }) {
+        return;
+    }
+    let Some((app, blueprint)) = serving_app(file, call, owner) else {
+        return;
+    };
+    report_handler(
+        file,
+        handler,
+        [call, app].into_iter().chain(blueprint),
+        seen,
+        findings,
+    );
+}
+
+fn report_handler<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    handler: Node<'tree>,
+    related: impl Iterator<Item = Node<'tree>>,
+    seen: &mut HashSet<usize>,
+    findings: &mut Vec<AgentFinding>,
+) {
     if !seen.insert(handler.id()) {
         return;
     }
@@ -36,14 +96,13 @@ pub(super) fn inspect<'tree>(
     };
     let mut writes = Vec::new();
     reachable_block(file, body, &mut writes);
+    let related: Vec<_> = related
+        .map(|node| location(file.path, node, file.source))
+        .collect();
     for write in writes {
-        findings.push(GET_MUTATES_SESSION.finding(
-            location(file.path, write, file.source),
-            vec![
-                location(file.path, call, file.source),
-                location(file.path, owner.factory, file.source),
-            ],
-        ));
+        findings.push(
+            GET_MUTATES_SESSION.finding(location(file.path, write, file.source), related.clone()),
+        );
     }
 }
 
@@ -52,8 +111,7 @@ fn get_handler<'tree>(
     call: Node<'tree>,
     owner: Owner<'tree>,
 ) -> Option<Node<'tree>> {
-    if owner.blueprint
-        || !allows_dispatch(file, call)
+    if !allows_dispatch(file, call)
         || !allows_get(file, call)
         || !registration_reachable(file, call)
     {

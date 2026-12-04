@@ -343,8 +343,27 @@ fn classify_media<'tree>(file: &PythonBindings<'_, 'tree>, node: Node<'tree>) ->
     )
 }
 
-pub(super) fn json_dump<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tree>) -> bool {
-    call.child_by_field_name("function")
-        .and_then(|callee| flask::imported(file, callee))
-        .is_some_and(|target| target.name == "json.dumps")
+pub(super) fn json_dump<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+    app: Option<Node<'tree>>,
+) -> bool {
+    let Some(callee) = call.child_by_field_name("function") else {
+        return false;
+    };
+    if flask::imported(file, callee).is_some_and(|target| target.name == "json.dumps") {
+        return true;
+    }
+    let Some(("dumps", provider)) = flask::member(file, callee) else {
+        return false;
+    };
+    let Some(("json", receiver)) = flask::member(file, provider) else {
+        return false;
+    };
+    flask::app_origin(file, receiver).is_some_and(|(factory, _)| {
+        Some(factory) == app
+            && factory
+                .child_by_field_name("function")
+                .is_some_and(|class| !file.bindings.writes_through_object_alias(class, |_| true))
+    })
 }

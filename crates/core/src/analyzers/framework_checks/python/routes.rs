@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use autoreview_dataflow::lower::python::StatementEffect;
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, plain_string, static_value, Argument};
+use super::arguments::{argument_at, call_arguments, plain_string, static_value, Argument};
 use super::{children, flask, parameter_name, text, unparenthesized, PythonBindings};
 
 mod cache;
@@ -133,6 +133,75 @@ where
 pub(super) struct Owner<'tree> {
     factory: Node<'tree>,
     blueprint: bool,
+}
+
+fn serving_app<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    route: Node<'tree>,
+    owner: Owner<'tree>,
+) -> Option<(Node<'tree>, Option<Node<'tree>>)> {
+    if !owner.blueprint {
+        return Some((owner.factory, None));
+    }
+    let suite = application_setup(owner.factory)?;
+    let statement = route.parent()?;
+    let statement = match statement.kind() {
+        "expression_statement" => statement,
+        "decorator" => statement.parent().filter(|node| node.kind() == "decorated_definition")?,
+        _ => return None,
+    };
+    if statement.parent() != Some(suite) {
+        return None;
+    }
+    let mut matches = children(suite)
+        .filter(|statement| statement.kind() == "expression_statement")
+        .filter_map(|statement| {
+            let call = children(statement)
+                .find(|node| !node.is_extra() && node.kind() == "call")?;
+            let ("register_blueprint", receiver) =
+                flask::member(file, call.child_by_field_name("function")?)?
+            else {
+                return None;
+            };
+            let (positionals, options) = call_arguments(file.source, call)?;
+            let [blueprint] = positionals.as_slice() else {
+                return None;
+            };
+            if flask::call_origin(file, *blueprint, |_| false)?.0 != owner.factory {
+                return None;
+            }
+            let (app, _) = flask::app_origin(file, receiver)?;
+            let supported = options.iter().all(|(key, value)| {
+                *key == "url_prefix"
+                    && plain_string(*value, file.source).is_some_and(|value| value.starts_with('/'))
+            });
+            Some((app, call, supported))
+        });
+    let (app, registration, supported) = matches.next()?;
+    (matches.next().is_none()
+        && supported
+        && application_setup(app) == Some(suite)
+        && registration.start_byte() > route.end_byte())
+        .then_some((app, Some(registration)))
+}
+
+fn get_only_registration(file: &PythonBindings<'_, '_>, call: Node<'_>, method: &str) -> bool {
+    let Some((_, options)) = call_arguments(file.source, call) else {
+        return false;
+    };
+    match method {
+        "get" => options.is_empty(),
+        "route" if options.is_empty() => true,
+        "route" if options.len() == 1 => {
+            let Some(methods) = options.get("methods").filter(|node| node.kind() == "list") else {
+                return false;
+            };
+            let mut entries = children(*methods).filter(|part| !part.is_extra());
+            entries.next().and_then(|part| plain_string(part, file.source)) == Some("GET")
+                && entries.next().is_none()
+        }
+        _ => false,
+    }
 }
 
 fn registration<'f, 'tree>(
