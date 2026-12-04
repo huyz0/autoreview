@@ -23,3 +23,7 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
   /workspace/audit-runtime/verified-clis/apex-jsp-734771a8 /workspace/semgrep-rules \
   --expected docs/semgrep-audit/python-interactive-boundaries/baseline.json
 ```
+
+## Pdb instance candidate
+
+Pass `--candidate-pdb-instance` and the test-built CLI to verify the bounded instance changes with the archived reachability expectations. The runner expects instance calls at `controls/debugging.py:16,21`, removes the missing-instance class call at :24, and preserves the explicit instance at :27 with an additional constructor import location. The candidate-only control covers an alias to the class method, an alias to the class, and an explicit `self` keyword. It expects unknown classes, unknown explicit receivers, omitted instances, and instances escaping to arbitrary code to stay quiet.

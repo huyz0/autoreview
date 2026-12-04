@@ -2,6 +2,7 @@ use std::path::Path;
 
 use tree_sitter::Node;
 
+use super::arguments::{argument_at, Argument};
 use super::bindings::{scopes, Bindings, Scope, Target};
 use super::conditions::in_unreachable_suite;
 use super::{jinja, location, text, unparenthesized, AgentFinding, Rule};
@@ -75,9 +76,22 @@ pub(super) fn inspect<'tree>(
     {
         return Some(finding);
     }
-    let target = bindings
-        .resolve(callee)
-        .or_else(|| pdb_method(callee, source, bindings))?;
+    let target = bindings.resolve(callee);
+    if let Some(related) = pdb_method_evidence(call, callee, source, bindings, target.as_ref()) {
+        if local_module(project, path, "pdb.Pdb") {
+            return None;
+        }
+        return Some(
+            DEBUGGER.finding(
+                location(path, callee, source),
+                related
+                    .into_iter()
+                    .map(|node| location(path, node, source))
+                    .collect(),
+            ),
+        );
+    }
+    let target = target?;
     let rule = match target.name.as_str() {
         "time.sleep" if runs_in_async_body(call) => &BLOCKING_SLEEP,
         "subprocess.call" if discarded(call) => &DISCARDED_PROCESS_STATUS,
@@ -89,11 +103,7 @@ pub(super) fn inspect<'tree>(
         | "pdb.runeval"
         | "pdb.runcall"
         | "pdb.post_mortem"
-        | "pdb.pm"
-        | "pdb.Pdb.set_trace"
-        | "pdb.Pdb.run"
-        | "pdb.Pdb.runeval"
-        | "pdb.Pdb.runcall" => &DEBUGGER,
+        | "pdb.pm" => &DEBUGGER,
         "exit" | "quit" | "builtins.exit" | "builtins.quit" => &INTERACTIVE_EXIT,
         _ => return jinja::inspect(project, path, source, call, bindings, target),
     };
@@ -222,24 +232,115 @@ pub(super) fn is_async(function: Node<'_>) -> bool {
     function.child(0).is_some_and(|part| part.kind() == "async")
 }
 
-fn pdb_method<'tree>(
+fn pdb_method_evidence<'tree>(
+    call: Node<'tree>,
     callee: Node<'tree>,
     source: &str,
     bindings: &Bindings<'_, 'tree>,
+    target: Option<&Target<'tree>>,
+) -> Option<Vec<Node<'tree>>> {
+    let method = callee
+        .child_by_field_name("attribute")
+        .map(|attribute| text(attribute, source));
+    let may_be_unbound = target.map_or_else(
+        || callee.kind() == "identifier" || method.is_some_and(is_pdb_entry_method),
+        |target| is_unbound_pdb_method(&target.name),
+    );
+    if let Some(target) = may_be_unbound
+        .then(|| pdb_callable_target(callee, call, bindings))
+        .flatten()
+        .filter(|target| is_unbound_pdb_method(&target.name))
+    {
+        let Argument::Value(instance) = argument_at(call, 0, "self", source)? else {
+            return None;
+        };
+        let mut related = pdb_instance_evidence(instance, call, bindings)?;
+        let import = target.import?;
+        if !related.contains(&import) {
+            related.push(import);
+        }
+        return Some(related);
+    }
+
+    if !method.is_some_and(is_pdb_entry_method) {
+        return None;
+    }
+    pdb_instance_evidence(callee.child_by_field_name("object")?, call, bindings)
+}
+
+fn is_pdb_entry_method(name: &str) -> bool {
+    matches!(name, "set_trace" | "run" | "runeval" | "runcall")
+}
+
+fn is_unbound_pdb_method(name: &str) -> bool {
+    name.strip_prefix("pdb.Pdb.")
+        .is_some_and(is_pdb_entry_method)
+}
+
+fn pdb_instance_evidence<'tree>(
+    value: Node<'tree>,
+    call: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
+) -> Option<Vec<Node<'tree>>> {
+    let mut value = unparenthesized(value);
+    let mut related = Vec::new();
+    for _ in 0..8 {
+        if value.kind() == "call" {
+            let class = value.child_by_field_name("function")?;
+            let target = pdb_callable_target(class, call, bindings)?;
+            if target.name != "pdb.Pdb" {
+                return None;
+            }
+            related.push(target.import?);
+            return Some(related);
+        }
+        let (initializer, declaration) = private_pdb_binding(value, call, bindings)?;
+        related.push(declaration);
+        value = unparenthesized(initializer);
+    }
+    None
+}
+
+fn pdb_callable_target<'tree>(
+    expression: Node<'tree>,
+    call: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
 ) -> Option<Target<'tree>> {
-    if callee.kind() != "attribute" {
+    let target = bindings.resolve_aliases_with_member_writes(expression, |_| false)?;
+    if target.name != "pdb.Pdb" && !is_unbound_pdb_method(&target.name) {
         return None;
     }
-    let receiver = unparenthesized(callee.child_by_field_name("object")?);
-    let mut target = bindings.resolve(receiver.child_by_field_name("function")?)?;
-    if target.name != "pdb.Pdb" {
+    let mut expression = unparenthesized(expression);
+    for _ in 0..8 {
+        while expression.kind() == "attribute" {
+            expression = unparenthesized(expression.child_by_field_name("object")?);
+        }
+        if bindings.resolve(expression).is_some() {
+            return Some(target);
+        }
+        let (initializer, _) = private_pdb_binding(expression, call, bindings)?;
+        expression = unparenthesized(initializer);
+    }
+    None
+}
+
+fn private_pdb_binding<'tree>(
+    value: Node<'tree>,
+    call: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
+) -> Option<(Node<'tree>, Node<'tree>)> {
+    if value.kind() != "identifier" || bindings.has_alias_member_write(value) {
         return None;
     }
-    target.name.push('.');
-    target
-        .name
-        .push_str(text(callee.child_by_field_name("attribute")?, source));
-    Some(target)
+    let (initializer, declaration) = bindings.private_local_binding(value, call.end_byte())?;
+    let block = enclosing_block(call)?;
+    (enclosing_block(declaration) == Some(block)
+        && !super::files::may_access_locals_indirectly(block, bindings))
+    .then_some((initializer, declaration))
+}
+
+fn enclosing_block(node: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(node.parent(), Node::parent).find(|parent| parent.kind() == "block")
 }
 
 pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool {

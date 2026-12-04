@@ -138,6 +138,53 @@ def run():
     pdb.set_trace()
 """,
 }
+PDB_EDGES_PATH = "controls/pdb_instance_edges.py"
+PDB_EDGES = """from pdb import Pdb as Debugger
+
+def through_method_alias():
+    pause = Debugger.set_trace
+    pause(Debugger())
+
+def through_class_alias():
+    Factory = Debugger
+    debugger = Factory()
+    debugger.set_trace()
+
+def explicit_keyword_instance():
+    Debugger.set_trace(self=Debugger())
+
+def instance_passed_to_opaque_code(configure):
+    debugger = Debugger()
+    configure(debugger)
+    debugger.set_trace()
+
+def alias_passed_to_opaque_code(configure):
+    debugger = Debugger()
+    selected = debugger
+    configure(selected)
+    selected.set_trace()
+
+def dynamic_method_owner(Factory):
+    pause = Factory.set_trace
+    pause(Factory())
+
+def unrelated_explicit_instance(instance):
+    Debugger.set_trace(instance)
+
+def unbound_without_receiver():
+    pause = Debugger.set_trace
+    pause()
+
+def escaped_class_alias(configure):
+    Factory = Debugger
+    configure(Factory)
+    Factory().set_trace()
+
+def escaped_method_alias(configure):
+    pause = Debugger.set_trace
+    configure(pause)
+    pause(Debugger())
+"""
 
 
 def git(repo, env, *args):
@@ -216,15 +263,35 @@ def observe(cli, repo, report, env, base, head):
     return sorted(hits), coverage
 
 
+def candidate_pdb_findings(baseline):
+    path = "controls/debugging.py"
+    hits = []
+    for hit in baseline:
+        if hit[:3] == [DEBUGGER, path, 24]:
+            continue
+        if hit[:3] == [DEBUGGER, path, 27]:
+            hit = [*hit[:3], [[path, 1], [path, 2]]]
+        hits.append(hit)
+    return sorted(hits + [
+        [DEBUGGER, path, 16, [[path, 2], [path, 15]]],
+        [DEBUGGER, path, 21, [[path, 1], [path, 19], [path, 20]]],
+        [DEBUGGER, PDB_EDGES_PATH, 5, [[PDB_EDGES_PATH, 1]]],
+        [DEBUGGER, PDB_EDGES_PATH, 10, [[PDB_EDGES_PATH, 1], [PDB_EDGES_PATH, 9]]],
+        [DEBUGGER, PDB_EDGES_PATH, 13, [[PDB_EDGES_PATH, 1]]],
+    ])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate-pdb-instance", action="store_true")
     args = parser.parse_args()
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    assert checksum == ARCHIVE_SHA256, checksum
+    if not args.candidate_pdb_instance:
+        assert checksum == ARCHIVE_SHA256, checksum
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -236,14 +303,27 @@ def main():
         put(repo, "README.md", b"Static interactive-boundary fixtures\n")
         base = commit(repo, env, "Prepare interactive-boundary fixture baseline")
         pins, hashes = stage(repo, env, args.upstream)
+        if args.candidate_pdb_instance:
+            put(repo, PDB_EDGES_PATH, PDB_EDGES.encode())
+            hashes[PDB_EDGES_PATH] = sha256(PDB_EDGES.encode()).hexdigest()
         head = commit(repo, env, "Stage pinned and authored controls")
         hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head)
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
                "pins": pins, "source_sha256": hashes, "exact_findings": hits,
                "analysis_coverage": coverage}
-    if args.expected:
-        expected = json.loads(args.expected.read_bytes())
+    expected_path = args.expected
+    if args.candidate_pdb_instance and expected_path is None:
+        expected_path = Path(__file__).with_name("baseline.json")
+    if expected_path:
+        expected = json.loads(expected_path.read_bytes())
+        if args.candidate_pdb_instance:
+            expected["archive_sha256"] = checksum
+            expected["source_sha256"][PDB_EDGES_PATH] = sha256(PDB_EDGES.encode()).hexdigest()
+            expected["exact_findings"] = candidate_pdb_findings(expected["exact_findings"])
         assert receipt == expected, {"expected": expected, "actual": receipt}
+    if args.candidate_pdb_instance:
+        receipt["candidate_sha256"] = receipt.pop("archive_sha256")
+        receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
     print(json.dumps(receipt, indent=2))
 
 
