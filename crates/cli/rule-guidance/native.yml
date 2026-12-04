@@ -2195,6 +2195,9 @@ django-manual-json-response: >-
 django-queryset-nonexistent-len-method: >-
   Use QuerySet.count() for a record count. If the rows are also needed, use
   Python's len(queryset) on the materialized result instead.
+python-django-raw-post-after-form-validation: >-
+  Read the field from the validated form's cleaned_data mapping. Preserve
+  the field's normalized value and type in the rest of the view.
 
 terraform-azure-app-service-logging-policy: >-
   Configure the logging channel required by repository policy. Select an

@@ -20,6 +20,7 @@ mod django;
 mod django_compatibility;
 mod django_fields;
 mod django_foreign_key;
+mod django_forms;
 mod django_mark_safe;
 mod django_model_save;
 mod django_orm;
@@ -654,6 +655,7 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt::HARDCODED_KEY,
     &jwt::PASSWORD_CLAIM,
     &django_model_save::RULE,
+    &django_forms::RAW_POST_AFTER_VALIDATION,
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
@@ -752,6 +754,9 @@ fn inspect_with_config(
         && source.contains("openai")
         && source.contains("completions");
     let inspect_django_model_save = source.contains("django") && source.contains("save");
+    let inspect_django_form = source.contains("django")
+        && source.contains("is_valid")
+        && source.contains("POST");
     let inspect_django_passwords = inspect_django_model_save && source.contains("set_password");
     let money_fields =
         django_fields::money_fields_for_path(path, &config.django_decimal_money_fields);
@@ -836,6 +841,9 @@ fn inspect_with_config(
                 findings.extend(callable_usage::method_condition(&file, node));
                 if node.kind() == "if_statement" {
                     findings.extend(duplicates::branches(&file, node));
+                    if inspect_django_form {
+                        findings.extend(django_forms::inspect(&file, node));
+                    }
                 }
             }
             "while_statement" if executable => {
