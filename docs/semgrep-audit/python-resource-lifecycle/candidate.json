@@ -1,0 +1,176 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "uncaught-executor-exceptions": {
+      "definition": "python/lang/correctness/concurrent.yaml",
+      "source": "python/lang/correctness/concurrent.py",
+      "fixture": "pins/concurrent.py",
+      "markers": {
+        "ruleid": [
+          7
+        ],
+        "ok": [
+          11,
+          16
+        ]
+      },
+      "definition_sha256": "bc358a0a4ec310e2ec7da3137640350540e737c5f70d6fa2303303bfeffdb89e"
+    },
+    "socket-shutdown-close": {
+      "definition": "python/correctness/socket-shutdown-close.yaml",
+      "source": "python/correctness/socket-shutdown-close.py",
+      "fixture": "pins/socket-shutdown-close.py",
+      "markers": {
+        "ruleid": [
+          8,
+          30,
+          53
+        ],
+        "ok": [
+          15,
+          37,
+          60,
+          72,
+          80,
+          87,
+          97,
+          104
+        ]
+      },
+      "definition_sha256": "540c7f5305b531a3089c12ee3c98caa01ef11df600059cfb62b19de52a28ebd9"
+    }
+  },
+  "source_sha256": {
+    "adapted/concurrent_python3.py": "e3c14476c3e959e5426769942185fab45ef455065524b44d9fdbaaaa7f8b869c",
+    "adapted/socket_with_import.py": "4289d31b5a3ce4950f8fff26146466aa23f2f149b168e87f415553625654f81e",
+    "controls/executors.py": "87e37fc7449b4b698eb6cdc8e4a75ee7c30ed7680e853b0b35aaa0ff2f889d6d",
+    "controls/sockets.py": "e274af8cb99d7ef8b8bc92f637cf629fc9c1f2b248a4b3e29cbf4cab48f944ae",
+    "pins/concurrent.py": "a3bc46f6e835103f561489fdb3f8de6dc75bd1d784452fe9a8a21f8424920989",
+    "pins/socket-shutdown-close.py": "5fcf339b8af2c872e6eaffc7abcd477ec871094571c76b70ef90d01f42b307a1",
+    "project_shadow/job.py": "94b0ed6920d3b42e872c5f1b592c4bc25d191f6b12c58a73da9788c6db8ffd64",
+    "project_shadow/socket.py": "77393f7edf178379194419cae29e07055765c228651691e94485b2ccc42de2aa"
+  },
+  "exact_findings": [
+    [
+      "python-executor-map-result-discarded",
+      "adapted/concurrent_python3.py",
+      7,
+      [
+        [
+          "adapted/concurrent_python3.py",
+          2
+        ],
+        [
+          "adapted/concurrent_python3.py",
+          5
+        ]
+      ]
+    ],
+    [
+      "python-executor-map-result-discarded",
+      "controls/executors.py",
+      7,
+      [
+        [
+          "controls/executors.py",
+          1
+        ],
+        [
+          "controls/executors.py",
+          5
+        ]
+      ]
+    ],
+    [
+      "python-executor-map-result-discarded",
+      "controls/executors.py",
+      13,
+      [
+        [
+          "controls/executors.py",
+          1
+        ],
+        [
+          "controls/executors.py",
+          12
+        ]
+      ]
+    ],
+    [
+      "python-executor-map-result-discarded",
+      "controls/executors.py",
+      17,
+      [
+        [
+          "controls/executors.py",
+          1
+        ],
+        [
+          "controls/executors.py",
+          16
+        ]
+      ]
+    ],
+    [
+      "python-executor-map-result-discarded",
+      "controls/executors.py",
+      24,
+      [
+        [
+          "controls/executors.py",
+          2
+        ],
+        [
+          "controls/executors.py",
+          23
+        ]
+      ]
+    ],
+    [
+      "python-socket-close-skipped-after-shutdown-error",
+      "controls/sockets.py",
+      9,
+      [
+        [
+          "controls/sockets.py",
+          10
+        ]
+      ]
+    ],
+    [
+      "python-socket-close-skipped-after-shutdown-error",
+      "controls/sockets.py",
+      18,
+      [
+        [
+          "controls/sockets.py",
+          17
+        ],
+        [
+          "controls/sockets.py",
+          19
+        ]
+      ]
+    ],
+    [
+      "python-socket-close-skipped-after-shutdown-error",
+      "controls/sockets.py",
+      24,
+      [
+        [
+          "controls/sockets.py",
+          22
+        ],
+        [
+          "controls/sockets.py",
+          25
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": [],
+  "candidate_sha256": "a317b10812f73f764e0688fe2d4d8524eec4e390a89cbcd8c204205274890c23",
+  "baseline_archive_commit": "734771a886cc141dc84ccac5d4f0ee25d8a58fad",
+  "socket_shadow_fixed": true,
+  "candidate_commit": "3995ee151b85db52305959284b490f9e57c62357"
+}

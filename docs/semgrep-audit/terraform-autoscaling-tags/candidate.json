@@ -1,0 +1,49 @@
+{
+  "cli_commit": "3995ee151b85db52305959284b490f9e57c62357",
+  "cli_sha256": "a317b10812f73f764e0688fe2d4d8524eec4e390a89cbcd8c204205274890c23",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "definition_sha256": "dfe143f4314e1e8a56caa1ab430be386aecebb935bb6ec173297d3a184af47f8",
+  "pinned_markers": [
+    52
+  ],
+  "source_sha256": {
+    "pins/autoscaling.tf": "348d686ebf9947e39c102031b9f0e0f6c2e2630d125e56e89d3d36bef0c25fb7",
+    "prod/groups.tf": "3f54a3254d11781f835412c588e95a641c84f064097c0c034391ba5144c536f0",
+    "prod/groups.tf.json": "3eb719e632f2d883bc5b6aba597521ea630daa92732150029b66b371e85da307",
+    "examples/groups.tf": "6e2ac6a74e78cf06b0e55afa8699929cc74af5ee109b40a6817fab1b10d2d4ee"
+  },
+  "runs": {
+    "policy_off": {
+      "base": "b48f779954a30e6b96742027328df2e40dbef547",
+      "head": "e167e2e54c5a6dd9a1ea557dc40d3e1cd0dd0b72",
+      "exact_findings": {},
+      "observed_ids": [
+        "duplicate-code-block",
+        "duplicate-code-block-cross-file"
+      ],
+      "analysis_coverage": []
+    },
+    "policy_on": {
+      "base": "b48f779954a30e6b96742027328df2e40dbef547",
+      "head": "124c1236970190c2a9fef3aadb331573d29aa45f",
+      "exact_findings": {
+        "pins/autoscaling.tf": [
+          52
+        ],
+        "prod/groups.tf": [
+          2,
+          57
+        ],
+        "prod/groups.tf.json": [
+          4
+        ]
+      },
+      "observed_ids": [
+        "duplicate-code-block",
+        "duplicate-code-block-cross-file",
+        "terraform-aws-autoscaling-required-tags"
+      ],
+      "analysis_coverage": []
+    }
+  }
+}
