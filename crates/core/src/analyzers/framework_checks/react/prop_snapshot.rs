@@ -13,67 +13,85 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
 };
 
 pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    if root.has_error() || !source.contains("useState") || !source.contains("react") {
+    if root.has_error() || !source.contains("react") {
+        return Vec::new();
+    }
+    let inspect_hooks = source.contains("useState");
+    let inspect_classes = source.contains("class") && source.contains("state");
+    if !inspect_hooks && !inspect_classes {
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
     let writes = BindingWrites::new(root, &calls, REACT);
     descendants(root)
-        .filter(|node| node.kind() == "variable_declarator")
-        .filter_map(|declarator| {
-            let (state, setter) = state_bindings(declarator)?;
-            let body = declarator.parent()?.parent()?;
-            let component = body.parent()?;
-            let parameter = component_parameter(component, body, source)?;
-            let hook = declarator.child_by_field_name("value")?;
-            if hook.kind() != "call_expression"
-                || calls.stable_api_method(hook, REACT, &writes) != Some(("react", "useState"))
-                || setter.is_some_and(|setter| setter_used(component, setter, &calls, source))
-            {
-                return None;
+        .filter_map(|node| match node.kind() {
+            "variable_declarator" if inspect_hooks => {
+                inspect_hook(path, source, node, &calls, &writes)
             }
-            let prop_value = prop_value(sole_part(hook.child_by_field_name("arguments")?)?)?;
-            if parameter.kind() == "identifier"
-                && props_escape_before_hook(body, parameter, hook, &calls, source)
-            {
-                return None;
+            "class" | "class_declaration" if inspect_classes => {
+                class::inspect(path, source, node, &calls, &writes)
             }
-            let (prop, prop_binding) =
-                prop_binding(prop_value, parameter, &calls, &writes, source)?;
-            if prop.starts_with("initial") || prop.starts_with("default") {
-                return None;
-            }
-            let returned = parts(body).next_back()?;
-            if returned.kind() != "return_statement"
-                || returned.start_byte() <= hook.end_byte()
-                || parts(body)
-                    .take_while(|part| *part != returned)
-                    .any(|part| matches!(part.kind(), "return_statement" | "throw_statement"))
-            {
-                return None;
-            }
-            let render = unparenthesized(sole_part(returned)?)?;
-            if render.kind() != "jsx_element" {
-                return None;
-            }
-            let rendered = descendants(render).find_map(|candidate| {
-                if candidate.kind() != "jsx_expression"
-                    || !jsx_child_expression(candidate, render, source)
-                {
-                    return None;
-                }
-                let value = unparenthesized(sole_part(candidate)?)?;
-                (calls.unique_binding(value) == Some(state)).then_some(value)
-            })?;
-            Some(RULE.finding(
-                location(path, hook, source),
-                vec![
-                    location(path, prop_binding, source),
-                    location(path, rendered, source),
-                ],
-            ))
+            _ => None,
         })
         .collect()
+}
+
+fn inspect_hook<'t>(
+    path: &str,
+    source: &str,
+    declarator: Node<'t>,
+    calls: &NodeCalls<'t, '_>,
+    writes: &BindingWrites<'_>,
+) -> Option<AgentFinding> {
+    let (state, setter) = state_bindings(declarator)?;
+    let body = declarator.parent()?.parent()?;
+    let component = body.parent()?;
+    let parameter = component_parameter(component, body, source)?;
+    let hook = declarator.child_by_field_name("value")?;
+    if hook.kind() != "call_expression"
+        || calls.stable_api_method(hook, REACT, writes) != Some(("react", "useState"))
+        || setter.is_some_and(|setter| setter_used(component, setter, calls, source))
+    {
+        return None;
+    }
+    let prop_value = prop_value(sole_part(hook.child_by_field_name("arguments")?)?)?;
+    if parameter.kind() == "identifier"
+        && props_escape_before_hook(body, parameter, hook, calls, source)
+    {
+        return None;
+    }
+    let (prop, prop_binding) = prop_binding(prop_value, parameter, calls, writes, source)?;
+    if prop.starts_with("initial") || prop.starts_with("default") {
+        return None;
+    }
+    let returned = parts(body).next_back()?;
+    if returned.kind() != "return_statement"
+        || returned.start_byte() <= hook.end_byte()
+        || parts(body)
+            .take_while(|part| *part != returned)
+            .any(|part| matches!(part.kind(), "return_statement" | "throw_statement"))
+    {
+        return None;
+    }
+    let render = unparenthesized(sole_part(returned)?)?;
+    if render.kind() != "jsx_element" {
+        return None;
+    }
+    let rendered = descendants(render).find_map(|candidate| {
+        if candidate.kind() != "jsx_expression" || !jsx_child_expression(candidate, render, source)
+        {
+            return None;
+        }
+        let value = unparenthesized(sole_part(candidate)?)?;
+        (calls.unique_binding(value) == Some(state)).then_some(value)
+    })?;
+    Some(RULE.finding(
+        location(path, hook, source),
+        vec![
+            location(path, prop_binding, source),
+            location(path, rendered, source),
+        ],
+    ))
 }
 
 fn component_parameter<'t>(component: Node<'t>, body: Node<'t>, source: &str) -> Option<Node<'t>> {
@@ -402,3 +420,4 @@ export function DynamicGlobal() {
         }
     }
 }
+mod class;

@@ -12,6 +12,17 @@ use super::web::node_calls::NodeCalls;
 use super::web::{binding_nodes, first_argument, named_imports};
 use super::{children, descendants, location, text, AgentFinding, Node, Rule};
 
+fn class_base(class: Node<'_>) -> Option<Node<'_>> {
+    let heritage = children(class).find(|node| node.kind() == "class_heritage")?;
+    let parent =
+        children(heritage).find(|node| !matches!(node.kind(), "comment" | "implements_clause"))?;
+    if parent.kind() == "extends_clause" {
+        parent.child_by_field_name("value")
+    } else {
+        Some(parent)
+    }
+}
+
 pub(super) const INTERVAL_RULE: Rule = Rule {
     id: "react-use-effect-interval-not-cleared",
     category: "correctness",

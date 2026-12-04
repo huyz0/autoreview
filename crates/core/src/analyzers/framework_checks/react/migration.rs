@@ -72,21 +72,8 @@ fn inspect_class<'t>(
     calls: &NodeCalls<'t, '_>,
     findings: &mut Vec<AgentFinding>,
 ) {
-    let Some(parent) = children(class)
-        .find(|node| node.kind() == "class_heritage")
-        .and_then(|heritage| {
-            children(heritage).find(|node| !matches!(node.kind(), "comment" | "implements_clause"))
-        })
-    else {
+    let Some(base) = super::class_base(class) else {
         return;
-    };
-    let base = if parent.kind() == "extends_clause" {
-        let Some(base) = parent.child_by_field_name("value") else {
-            return;
-        };
-        base
-    } else {
-        parent
     };
     if !matches!(
         calls.resolve_reference(base, &["react"]),
