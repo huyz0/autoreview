@@ -252,6 +252,7 @@ mod tests {
     fn flags_many_small_files_as_shotgun_surgery() {
         let files: Vec<FileChange> = (0..10)
             .map(|i| FileChange {
+                old_path: None,
                 path: format!("f{i}.go"),
                 additions: 2,
                 deletions: 1,
@@ -270,6 +271,7 @@ mod tests {
     fn does_not_flag_too_few_files() {
         let files: Vec<FileChange> = (0..3)
             .map(|i| FileChange {
+                old_path: None,
                 path: format!("f{i}.go"),
                 additions: 2,
                 deletions: 1,
@@ -282,12 +284,14 @@ mod tests {
     fn does_not_flag_many_files_when_one_change_is_substantial() {
         let mut files: Vec<FileChange> = (0..9)
             .map(|i| FileChange {
+                old_path: None,
                 path: format!("f{i}.go"),
                 additions: 2,
                 deletions: 1,
             })
             .collect();
         files.push(FileChange {
+            old_path: None,
             path: "big.go".to_string(),
             additions: 200,
             deletions: 50,

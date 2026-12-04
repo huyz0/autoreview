@@ -675,6 +675,12 @@ fn catch_variable_name(trimmed: &str) -> Option<&str> {
 fn detect_swallowed_exception(path: &str, content: &str) -> Vec<AgentFinding> {
     let lines: Vec<&str> = content.lines().collect();
     let mut findings = Vec::new();
+    let spring_empty_result = lines.iter().any(|line| {
+        line.trim().trim_end_matches(';') == "import org.springframework.dao.EmptyResultDataAccessException"
+    });
+    let spring_retrieval_failure = lines.iter().any(|line| {
+        line.trim().trim_end_matches(';') == "import org.springframework.orm.ObjectRetrievalFailureException"
+    });
 
     let mut idx = 0usize;
     while idx < lines.len() {
@@ -702,7 +708,10 @@ fn detect_swallowed_exception(path: &str, content: &str) -> Vec<AgentFinding> {
                 let body_is_blank = body_lines.iter().all(|l| l.trim().is_empty());
                 let var_referenced = body_lines.iter().any(|l| contains_whole_word(l, var_name));
 
-                if !body_is_blank && !var_referenced {
+                if !body_is_blank
+                    && !var_referenced
+                    && !(spring_empty_result && is_spring_absence_translation(trimmed, var_name, body_lines, spring_retrieval_failure))
+                {
                     findings.push(make_finding(
                         "swallowed-exception",
                         path,
@@ -718,6 +727,41 @@ fn detect_swallowed_exception(path: &str, content: &str) -> Vec<AgentFinding> {
         idx += 1;
     }
     findings
+}
+
+fn is_spring_absence_translation(
+    header: &str,
+    variable: &str,
+    body: &[&str],
+    spring_retrieval_failure: bool,
+) -> bool {
+    let Some((parameters, _)) = header.split_once('(').and_then(|(_, rest)| rest.split_once(')')) else {
+        return false;
+    };
+    let Some(types) = parameters.trim().strip_suffix(variable) else { return false };
+    let mut types = types.split('|').map(str::trim);
+    let expected = match types.next() {
+        Some("EmptyResultDataAccessException") => {
+            types.next().is_none_or(|other| {
+                spring_retrieval_failure && other == "ObjectRetrievalFailureException" && types.next().is_none()
+            })
+        }
+        Some("ObjectRetrievalFailureException") => {
+            spring_retrieval_failure && types.next() == Some("EmptyResultDataAccessException") && types.next().is_none()
+        }
+        _ => false,
+    };
+    if !expected {
+        return false;
+    }
+    let mut statements = body.iter().map(|line| line.trim()).filter(|line| !line.is_empty() && !line.starts_with("//"));
+    let Some(statement) = statements.next() else { return false };
+    if statements.next().is_some() {
+        return false;
+    }
+    matches!(statement, "return null;" | "return Optional.empty();")
+        || (spring_retrieval_failure && statement.starts_with("throw new ObjectRetrievalFailureException(")
+            && statement.ends_with(");") && statement.matches(';').count() == 1)
 }
 
 fn detect_wildcard_imports(path: &str, content: &str) -> Vec<AgentFinding> {
@@ -1338,6 +1382,36 @@ mod tests {
             findings[0].source.rule_id.as_deref(),
             Some("swallowed-exception")
         );
+    }
+
+    #[test]
+    fn allows_spring_not_found_translation_while_checking_other_catches() {
+        let source = r#"
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.orm.ObjectRetrievalFailureException;
+class Repository {
+    Object find(int id) {
+        try {
+            return query(id);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ObjectRetrievalFailureException(Entity.class, id);
+        }
+    }
+    Object findOrNull(int id) {
+        try {
+            return find(id);
+        } catch (ObjectRetrievalFailureException | EmptyResultDataAccessException ex) {
+            // No row found.
+            return null;
+        } catch (IllegalStateException ex) {
+            return null;
+        }
+    }
+}
+"#;
+        let findings = detect_swallowed_exception("Repository.java", source);
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].location.snippet.contains("IllegalStateException"));
     }
 
     #[test]

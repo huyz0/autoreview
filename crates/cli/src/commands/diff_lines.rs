@@ -113,6 +113,12 @@ impl ChangedLines {
             })
     }
 
+    pub(super) fn contains_old_related(&self, finding: &AgentFinding) -> bool {
+        finding.related_locations.iter().flatten().any(|location| {
+            matches!(location.side, Side::Old) && contains_location(&self.old, location)
+        })
+    }
+
     /// Empty new ranges are positioned after the last line that precedes
     /// a deletion. Equal-width replacements can preserve an occurrence
     /// only when its normalized finding snippet also still matches.

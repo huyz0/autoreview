@@ -16,7 +16,7 @@
 
 mod cohesion;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use autoreview_schema::{
@@ -104,9 +104,11 @@ pub fn run_symindex_check_with_tier4(
         None
     };
 
+    let mut imports = HashMap::new();
     let mut findings: Vec<AgentFinding> = chains
         .into_iter()
         .filter(|c| changed_set.contains(&path_str(&c.file)))
+        .filter(|chain| !known_fluent_chain(repo_root, chain, &mut imports))
         .map(chain_to_finding)
         .collect();
     findings.extend(
@@ -134,6 +136,61 @@ pub fn run_symindex_check_with_tier4(
             || decl.methods.iter().any(|method| changed_set.contains(&path_str(&method.file)))
     }).filter_map(cohesion::finding));
     findings
+}
+
+fn known_fluent_chain(
+    repo: &Path,
+    chain: &autoreview_symindex::ChainFinding,
+    imports: &mut HashMap<std::path::PathBuf, HashSet<String>>,
+) -> bool {
+    if !matches!(chain.file.extension().and_then(|extension| extension.to_str()), Some("java" | "kt")) {
+        return false;
+    }
+    let parts: Vec<_> = chain.chain_text.split('.').collect();
+    let parts = parts.strip_prefix(&["this"]).unwrap_or(&parts);
+    let expected_import = match parts {
+        ["ServletUriComponentsBuilder", origin, rest @ ..]
+            if matches!(*origin, "fromCurrentContextPath" | "fromCurrentServletMapping" | "fromCurrentRequest" | "fromCurrentRequestUri")
+                && rest.iter().all(|part| matches!(*part, "path" | "pathSegment" | "queryParam" | "build" | "buildAndExpand" | "encode" | "toUri" | "toUriString" | "getPath")) =>
+        {
+            "org.springframework.web.servlet.support.ServletUriComponentsBuilder"
+        }
+        ["MockMvcBuilders", "standaloneSetup" | "webAppContextSetup", rest @ ..]
+            if rest.iter().all(|part| matches!(*part, "setControllerAdvice" | "addFilters" | "defaultRequest" | "alwaysExpect" | "build")) =>
+        {
+            "org.springframework.test.web.servlet.setup.MockMvcBuilders"
+        }
+        [_, "perform", rest @ ..]
+            if !rest.is_empty() && rest.iter().all(|part| matches!(*part, "andExpect" | "andExpectAll" | "andDo" | "andReturn")) =>
+        {
+            "org.springframework.test.web.servlet.MockMvc"
+        }
+        [_, "csrf", rest @ ..] if rest.iter().all(|part| matches!(*part,
+            "authorizeHttpRequests" | "headers" | "httpBasic" | "sessionManagement" | "exceptionHandling" | "build")) =>
+        {
+            "org.springframework.security.config.annotation.web.builders.HttpSecurity"
+        }
+        ["new MapSqlParameterSource()", rest @ ..] if rest.iter().all(|part| *part == "addValue") => {
+            "org.springframework.jdbc.core.namedparam.MapSqlParameterSource"
+        }
+        [method, rest @ ..] if matches!(*method, "get" | "post" | "put" | "patch" | "delete" | "request")
+            && rest.iter().all(|part| matches!(*part, "accept" | "content" | "contentType" | "contextPath" | "header" | "param" | "servletPath")) =>
+        {
+            "static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*"
+        }
+        [_, _, "stream", rest @ ..] | [_, "stream", rest @ ..]
+            if rest.last() == Some(&"collect") && rest.iter().all(|part| matches!(*part, "map" | "filter" | "sorted" | "collect")) =>
+        {
+            "java.util.stream.Collectors"
+        }
+        _ => return false,
+    };
+    imports.entry(chain.file.clone()).or_insert_with(|| {
+        std::fs::read_to_string(repo.join(&chain.file)).unwrap_or_default().lines()
+            .filter_map(|line| line.trim().strip_prefix("import "))
+            .map(|name| name.trim_end_matches(';').to_owned())
+            .collect()
+    }).contains(expected_import)
 }
 
 fn chain_to_finding(chain: autoreview_symindex::ChainFinding) -> AgentFinding {
@@ -356,6 +413,26 @@ mod tests {
         let path = dir.join(rel_path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn known_fluent_spring_chains_require_matching_imports_and_api_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(dir.path(), "Sample.java", concat!(
+            "import org.springframework.test.web.servlet.MockMvc;\n",
+            "import org.springframework.security.config.annotation.web.builders.HttpSecurity;\n",
+            "import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;\n",
+        ));
+        let mut imports = HashMap::new();
+        let chain = |path: &str, text: &str| autoreview_symindex::ChainFinding {
+            file: path.into(), line: 1, owner_type: "Sample".into(), method: "call".into(),
+            depth: 4, chain_text: text.into(),
+        };
+        assert!(known_fluent_chain(dir.path(), &chain("Sample.java", "this.mvc.perform.andExpect.andExpect"), &mut imports));
+        assert!(known_fluent_chain(dir.path(), &chain("Sample.java", "http.csrf.authorizeHttpRequests.headers"), &mut imports));
+        assert!(known_fluent_chain(dir.path(), &chain("Sample.java", "new MapSqlParameterSource().addValue.addValue.addValue"), &mut imports));
+        assert!(!known_fluent_chain(dir.path(), &chain("Other.java", "this.mvc.perform.andExpect.andExpect"), &mut imports));
+        assert!(!known_fluent_chain(dir.path(), &chain("Sample.java", "this.mvc.perform.andReturn.getResponse.getData"), &mut imports));
     }
 
     #[test]

@@ -167,10 +167,23 @@ pub fn tier_for_score(score: f64, config: &AutoreviewConfig) -> Tier {
 
 fn skill_matches_trigger(
     skill: &SkillManifest,
-    facts: &DiffFacts,
+    files: &[super::signals::FileChange],
+    config: &AutoreviewConfig,
     signal_names: &[String],
     tier: Tier,
 ) -> (bool, Vec<String>) {
+    let paths: Vec<_> = if skill.id == "spring-review" {
+        let scoped = files.iter()
+            .flat_map(|change| std::iter::once(change.path.as_str()).chain(change.old_path.as_deref()))
+            .filter(|path| crate::analyzers::spring::specialist_path_applies(path, &config.spring))
+            .collect::<Vec<_>>();
+        if scoped.is_empty() {
+            return (false, Vec::new());
+        }
+        scoped
+    } else {
+        files.iter().map(|change| change.path.as_str()).collect()
+    };
     let mut via = Vec::new();
     if skill.triggers.always {
         via.push("always".to_string());
@@ -178,7 +191,7 @@ fn skill_matches_trigger(
     for glob_pattern in &skill.triggers.globs {
         if let Ok(glob) = Glob::new(glob_pattern) {
             let matcher = glob.compile_matcher();
-            if facts.files.iter().any(|f| matcher.is_match(&f.path)) {
+            if paths.iter().any(|path| matcher.is_match(path)) {
                 via.push(format!("glob:{glob_pattern}"));
             }
         }
@@ -244,7 +257,7 @@ pub fn plan_review(
     let mut specialists: Vec<SpecialistPlanEntry> = skills
         .iter()
         .filter_map(|skill| {
-            let (matched, via) = skill_matches_trigger(skill, facts, &signal_names, tier);
+            let (matched, via) = skill_matches_trigger(skill, &facts.files, config, &signal_names, tier);
             matched.then(|| SpecialistPlanEntry {
                 aspect: skill.id.clone(),
                 triggered_by: via,
@@ -299,6 +312,7 @@ mod tests {
             base_ref: "main~1".into(),
             head_ref: "main".into(),
             files: vec![super::super::signals::FileChange {
+                old_path: None,
                 path: "src/main.go".into(),
                 additions: 5,
                 deletions: 0,
@@ -331,6 +345,41 @@ mod tests {
     }
 
     #[test]
+    fn spring_specialist_globs_match_only_paths_in_selected_modules() {
+        let mut config = AutoreviewConfig::default();
+        config.spring.modules = vec!["orders".to_owned()];
+        let skill = make_skill(
+            "spring-review",
+            CostClass::Moderate,
+            SkillTriggers {
+                globs: vec!["**/SecurityConfig.java".to_owned()],
+                ..Default::default()
+            },
+        );
+        let facts = make_facts(|facts| {
+            facts.files = vec![
+                super::super::signals::FileChange {
+                    path: "orders/src/main/java/OrderService.java".into(),
+                    old_path: None,
+                    additions: 1,
+                    deletions: 1,
+                },
+                super::super::signals::FileChange {
+                    path: "billing/src/main/java/SecurityConfig.java".into(),
+                    old_path: None,
+                    additions: 1,
+                    deletions: 1,
+                },
+            ];
+        });
+        assert!(!skill_matches_trigger(&skill, &facts.files, &config, &[], Tier::Standard).0);
+
+        let mut renamed = facts.files;
+        renamed[1].old_path = Some("orders/src/main/java/SecurityConfig.java".into());
+        assert!(skill_matches_trigger(&skill, &renamed, &config, &[], Tier::Standard).0);
+    }
+
+    #[test]
     fn empty_diff_scores_as_positive_zero_not_negative_zero() {
         // Regression test: Iterator::sum() over an empty list of signals
         // produces -0.0 in Rust, which is mathematically fine but renders as
@@ -350,6 +399,7 @@ mod tests {
         let config = AutoreviewConfig::default();
         let facts = make_facts(|f| {
             f.files = vec![super::super::signals::FileChange {
+                old_path: None,
                 path: "src/util.go".into(),
                 additions: 2,
                 deletions: 1,
@@ -378,6 +428,7 @@ mod tests {
         let facts = make_facts(|f| {
             f.files = (0..500)
                 .map(|i| super::super::signals::FileChange {
+                    old_path: None,
                     path: format!("f{i}.go"),
                     additions: 1,
                     deletions: 0,

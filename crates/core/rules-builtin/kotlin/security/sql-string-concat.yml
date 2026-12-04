@@ -2,7 +2,8 @@ id: kotlin-sql-string-concat
 language: Kotlin
 category: security
 severity: error
-message: "A SQL/HQL query built via string concatenation is vulnerable to injection — use a `PreparedStatement` with bind parameters (JDBC) or a named/positional parameter (`setParameter`, JPQL `:name`) instead of concatenating user input into the query text. Covers raw JDBC (`executeQuery`/`executeUpdate`/`execute`), JPA/Hibernate (`createQuery`), and Spring's `JdbcTemplate`."
+semantic: true
+message: A SQL or JPQL query concatenates a nonliteral expression. Check where that value comes from and bind data values as query parameters.
 metadata:
   cwe: ["CWE-89"]
   owasp: ["A03:2021"]
@@ -20,7 +21,10 @@ rule:
     - pattern: $JDBC.queryForObject($QUERY, $$$REST)
 constraints:
   QUERY:
-    regex: '".*"\s*\+'
+    all:
+      - regex: '"\s*\+|\+\s*"'
+      - not:
+          regex: '^\s*(?:"(?:\\.|[^"$\\])*"\s*\+\s*)+"(?:\\.|[^"$\\])*"\s*$'
 note: >-
   For an account lookup, use fixed JDBC SQL with placeholders and bind the account ID on
   PreparedStatement, or use an ORM query parameter. Map a caller's chosen sort field to

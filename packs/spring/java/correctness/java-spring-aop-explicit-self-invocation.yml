@@ -1,0 +1,39 @@
+id: "java-spring-aop-explicit-self-invocation"
+language: "Java"
+category: "correctness"
+severity: "warning"
+semantic: true
+message: "This explicit self-call targets a directly annotated @Transactional method in the same class. If the bean uses proxy-based transaction advice, check whether this caller should go through the proxy."
+metadata:
+  confidence: "MEDIUM"
+  references:
+    - "https://docs.spring.io/spring-framework/reference/core/aop/proxying.html"
+rule:
+  all:
+    - pattern: "this.$TARGET()"
+    - inside:
+        kind: "class_body"
+        stopBy:
+          kind: "class_body"
+        has:
+          all:
+            - kind: "method_declaration"
+              has:
+                field: "name"
+                pattern: "$TARGET"
+            - has:
+                field: "parameters"
+                regex: "^\\(\\s*\\)$"
+            - has:
+                kind: "modifiers"
+                has:
+                  regex: "^@Transactional(\\s*\\(|$)"
+                  any:
+                    - kind: "marker_annotation"
+                    - kind: "annotation"
+    - inside:
+        stopBy: "end"
+        kind: "program"
+        has:
+          kind: "import_declaration"
+          regex: "^import\\s+org\\.springframework\\.transaction\\.annotation\\.Transactional\\s*;"
