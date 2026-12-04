@@ -543,6 +543,11 @@ impl ActivePolicies<'_> {
             }
         }
         let (blocks, argument) = encryption_key_argument(kind)?;
+        if kind == "azurerm_cosmosdb_account"
+            && !manages_key_argument(source, resource.body, argument)?
+        {
+            return None;
+        }
         let site = missing_encryption_key(source, resource, blocks, argument)?;
         Some(resource_finding(
             &EXPLICIT_ENCRYPTION_KEY,
@@ -882,6 +887,7 @@ fn defender_pricing_setting<'tree>(
 
 fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static str], &'static str)> {
     let setting: (&[&str], &str) = match resource_type {
+        "azurerm_cosmosdb_account" => (&[], "key_vault_key_id"),
         "aws_backup_vault" => (&[], "kms_key_arn"),
         "aws_codebuild_project" => (&[], "encryption_key"),
         "aws_cloudtrail"
@@ -918,6 +924,26 @@ fn encryption_key_argument(resource_type: &str) -> Option<(&'static [&'static st
         _ => return None,
     };
     Some(setting)
+}
+
+fn manages_key_argument(source: &Source<'_>, body: Node<'_>, argument: &str) -> Option<bool> {
+    let Some(lifecycle) = nested_body(source, body, &["lifecycle"])? else {
+        return Some(true);
+    };
+    let Some(ignored) = source.field(lifecycle, "ignore_changes") else {
+        return (!source.has_field(lifecycle, "ignore_changes")).then_some(true);
+    };
+    let names = |value: Node<'_>, expected: &str| {
+        source.text.get(value.byte_range()).map(str::trim) == Some(expected)
+            || source.string(value).as_deref() == Some(expected)
+    };
+    if names(ignored.value, "all") {
+        return Some(false);
+    }
+    Some(!source
+        .sequence(ignored.value)?
+        .into_iter()
+        .any(|value| names(value, argument)))
 }
 
 fn missing_encryption_key<'tree>(

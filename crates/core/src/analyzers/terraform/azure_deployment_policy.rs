@@ -27,6 +27,9 @@ pub(super) fn supports(kind: &str) -> bool {
             | "azurerm_network_interface"
             | "azurerm_container_group"
             | "azurerm_api_management"
+            | "azurerm_automation_variable_string"
+            | "azurerm_automation_variable_datetime"
+            | "azurerm_automation_variable_int"
     )
 }
 
@@ -38,7 +41,7 @@ pub(super) fn inspect<'tree>(
     check: AzureDeploymentCheck,
 ) -> Option<AgentFinding> {
     use AzureDeploymentCheck::{
-        AksPolicy, ApiManagementClassicVnetInjection, ContainerGroupPrivateNetwork,
+        AksPolicy, ApiManagementClassicVnetInjection, AutomationVariableEncryption, ContainerGroupPrivateNetwork,
         DataExplorerDiskEncryption, DataExplorerDoubleEncryption, DisableNicForwarding,
         DiskEncryptionSet, SynapseManagedNetwork, VmssAutomaticImageUpgrade, VmssHostEncryption,
     };
@@ -153,6 +156,16 @@ pub(super) fn inspect<'tree>(
             classic_api_management_without_injection(source, resource)?,
             "virtual_network_type",
             "This classic API Management deployment supports virtual network injection. Select the approved Internal or External mode and configure its subnet.",
+        ),
+        (
+            AutomationVariableEncryption,
+            "azurerm_automation_variable_string"
+            | "azurerm_automation_variable_datetime"
+            | "azurerm_automation_variable_int",
+        ) => (
+            omitted_or_false(source, resource.body, "encrypted", resource.name)?,
+            "encrypted",
+            "Declare this Automation variable as encrypted. Changing an existing variable's encryption setting can require replacing it.",
         ),
         _ => return None,
     };

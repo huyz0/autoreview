@@ -1031,12 +1031,15 @@ artifactChecks:
   terraformPolicies:
     explicitEncryptionKeys:
       - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
-        resourceTypes: ["aws_cloudwatch_log_group", "google_pubsub_topic"]
+        resourceTypes: ["aws_cloudwatch_log_group", "google_pubsub_topic", "azurerm_cosmosdb_account"]
 ```
 
 This policy checks that the encrypted resource has an explicit provider
 key argument. Use separate evidence for key ownership and whether
 encryption is enabled in the deployed service.
+For AzureRM-owned Cosmos DB accounts, use a versionless `key_vault_key_id`.
+Exclude accounts managed through an external writer. A lifecycle declaration
+that delegates this property leaves the account outside the check.
 
 Select provider-specific database backup requirements with `databaseBackups`.
 The matching Terraform paths can include `.tf` and `.tf.json` files.
@@ -1127,7 +1130,8 @@ independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
 
 Use `azureDeploymentRequirements` for Azure Container Group ingress and
-classic API Management network injection requirements.
+classic API Management network injection requirements, or to require encrypted
+Automation variables in selected scopes.
 Use `azurePerimeterRequirements` to require WAF for selected Azure
 Application Gateways and Front Door routes.
 
@@ -1139,6 +1143,8 @@ artifactChecks:
         checks: ["containerGroupPrivateNetwork"]
       - paths: ["infra/prod/azure/api/**/*.tf"]
         checks: ["apiManagementClassicVnetInjection"]
+      - paths: ["infra/prod/azure/automation/**/*.tf"]
+        checks: ["automationVariableEncryption"]
     azurePerimeterRequirements:
       - paths: ["infra/prod/azure/gateway/**/*.tf"]
         checks: ["applicationGatewayWaf"]
@@ -1151,6 +1157,11 @@ a subnet. Groups with no inbound IP stay quiet. The API Management check
 reports classic Developer and Premium deployments that omit injection.
 Choose the approved injection mode and a valid subnet for these services.
 [Azure Container Groups in virtual networks](https://learn.microsoft.com/en-us/azure/container-instances/container-instances-virtual-network-concepts) · [API Management network options](https://learn.microsoft.com/en-us/azure/api-management/virtual-network-concepts)
+
+The Automation check covers declared string, datetime, and integer variable
+resources with `encrypted` omitted or explicitly false. Scope the policy to
+assets that require encryption. Changing the setting on an existing variable
+can require replacing it. [Azure Automation variables](https://learn.microsoft.com/en-us/azure/automation/shared-resources/variables)
 
 The Application Gateway check covers a proven Basic backend route with one HTTP listener.
 It reports Standard_v2 without WAF, an explicit inline disable on WAF_v2,

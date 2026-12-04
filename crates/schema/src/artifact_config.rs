@@ -571,6 +571,7 @@ pub enum AzureDeploymentCheck {
     DisableNicForwarding,
     ContainerGroupPrivateNetwork,
     ApiManagementClassicVnetInjection,
+    AutomationVariableEncryption,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
