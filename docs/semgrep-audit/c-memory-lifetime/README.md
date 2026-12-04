@@ -28,3 +28,15 @@ python3 /workspace/audit-runtime/supervise.py --timeout 55 -- \
 ```
 
 Pass the candidate binary and append `--candidate-sha "$CLI_SHA256"` to check the expected new finding and preserved raw and clean results.
+
+Use `--candidate-multiple-arguments` for the evaluated-argument extension.
+It expects `controls/lifetime.c:55` with release evidence at line 53 when the
+other operand is a literal. The opaque sibling call and unevaluated `sizeof`
+controls stay quiet. The proof stops when another argument might have side
+effects, so argument ordering remains irrelevant to the reported case.
+
+Use `--candidate-allocation-guard` for the early-return extension. It covers
+a same-pointer null condition followed by a return, with no alternative
+branch. That check keeps the allocation proof on the continued path.
+Conditional reassignment and conditional release still need their own
+lifetime analysis.

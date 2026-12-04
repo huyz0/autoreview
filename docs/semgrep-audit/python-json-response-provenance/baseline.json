@@ -1,0 +1,163 @@
+{
+  "archive_commit": "e9f442180a58e6a2d016c138aa1f057f3240bb2f",
+  "archive_sha256": "8fe0a5730e45eb12fcc421e8b260cc801b003a16584349984473c89980050ea1",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "use-json-response": {
+      "definition": "python/django/best-practice/json_response.yaml",
+      "source": "python/django/best-practice/json_response.py",
+      "fixture": "pins/json_response.py",
+      "markers": {
+        "ruleid": [
+          6,
+          11
+        ],
+        "ok": []
+      },
+      "definition_sha256": "2f648a49d71e383ef12c61f348eb9095adc1b8a8888ffd710e94e29c471b8621"
+    },
+    "use-jsonify": {
+      "definition": "python/flask/best-practice/use-jsonify.yaml",
+      "source": "python/flask/best-practice/use-jsonify.py",
+      "fixture": "pins/use-jsonify.py",
+      "markers": {
+        "ruleid": [
+          10,
+          18
+        ],
+        "ok": [
+          21,
+          25
+        ]
+      },
+      "definition_sha256": "2a1527ad692b62f50c87f40bd4a5423bc4286b4fd8810607822b9b423a61a0c5"
+    }
+  },
+  "source_sha256": {
+    "controls/django_views.py": "4d65765e0653cf4f15ef943a15c0239e6748586ad0617e5e31330fddb394cb08",
+    "controls/flask_provider.py": "4a38873af26e9dda87b527f11342c674c1e55af25e5e88433f7efc37b5c76287",
+    "controls/flask_views.py": "23cbd23efa6c029741c7705cd4d76da7ecb2b37a4e32feae4b02890e9a33011f",
+    "pins/json_response.py": "94e9845c488cd1e1ac395c3815b2ae3bf341861e72a61209d2bd2bcf46b1af0a",
+    "pins/use-jsonify.py": "aa3ccd0e77c0001c08c751b4d2add64b08ab986867821ce5e37178f1ae41c645",
+    "shadow/django_views.py": "61cb565194bc224c5e2387ecf32845bae67e45123b5ab2770fbd9169fc85a6d3",
+    "shadow/flask_views.py": "8ce123ca808c9d2f659ea995b218182e9cffa61183f344b6d1dc5db69cc93b28",
+    "shadow/json.py": "9dd2778af3dca2a2fe96321b9d0e56135d3c81988f0750c64ac9da60ae5e4f09"
+  },
+  "exact_findings": [
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      6,
+      [
+        [
+          "controls/django_views.py",
+          7
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      44,
+      [
+        [
+          "controls/django_views.py",
+          44
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      57,
+      [
+        [
+          "controls/django_views.py",
+          57
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "pins/json_response.py",
+      6,
+      [
+        [
+          "pins/json_response.py",
+          7
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "pins/json_response.py",
+      11,
+      [
+        [
+          "pins/json_response.py",
+          12
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "shadow/django_views.py",
+      5,
+      [
+        [
+          "shadow/django_views.py",
+          5
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      11,
+      [
+        [
+          "controls/flask_views.py",
+          8
+        ],
+        [
+          "controls/flask_views.py",
+          10
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      15,
+      [
+        [
+          "controls/flask_views.py",
+          13
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "pins/use-jsonify.py",
+      10,
+      [
+        [
+          "pins/use-jsonify.py",
+          6
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "shadow/flask_views.py",
+      8,
+      [
+        [
+          "shadow/flask_views.py",
+          6
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": []
+}

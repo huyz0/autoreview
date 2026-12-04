@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fixture-policy-calibration
+spec:
+  containers:
+    - name: audit
+      image: registry.example.invalid/fixture:1.0
+      securityContext:
+        # audit: kubernetes-read-only-root-filesystem-policy
+        readOnlyRootFilesystem: false

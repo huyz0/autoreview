@@ -1,0 +1,33 @@
+services:
+  short_bind:
+    image: registry.example.invalid/fixture:1.0
+    volumes:
+      # audit: docker-compose-host-docker-socket
+      - /var/run/docker.sock:/mnt/fixture-api:ro
+  long_bind:
+    image: registry.example.invalid/fixture:1.0
+    volumes:
+      - type: bind
+        # audit: docker-compose-host-docker-socket
+        source: /run/user/1000/docker.sock
+        target: /mnt/fixture-user-api
+        read_only: true
+  anonymous_target:
+    image: registry.example.invalid/fixture:1.0
+    volumes:
+      - /var/run/docker.sock
+  named_target:
+    image: registry.example.invalid/fixture:1.0
+    volumes:
+      - fixture-cache:/var/run/docker.sock
+  unrelated_source:
+    image: registry.example.invalid/fixture:1.0
+    volumes:
+      - /var/run/fixture.data:/var/run/docker.sock
+  interpolated_source:
+    image: registry.example.invalid/fixture:1.0
+    volumes:
+      - "${FIXTURE_SOCKET_PATH}:/mnt/fixture-api"
+
+volumes:
+  fixture-cache: {}

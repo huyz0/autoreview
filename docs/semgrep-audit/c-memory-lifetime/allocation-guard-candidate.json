@@ -1,0 +1,722 @@
+{
+  "source_checkpoint": "28f058c038f8f913a3ce17ac5127e685d0ade87d",
+  "cli_sha256": "cf3124b819b18c6a6981ddb037c2bb7f3ba26d45e8191049fd509d80a0bed9f0",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "candidate_mode": true,
+  "pins": {
+    "double-free": {
+      "upstream_path": "c/lang/security/double-free.yaml",
+      "fixture_path": "c/lang/security/double-free.c",
+      "mapped_native_id": "c-local-pointer-double-free",
+      "replay_path": "pinned/double-free.c",
+      "definition_sha256": "b18a52c86c96bb3983ad615397c43298db1454036ec3346168b6904d3b80cb78",
+      "fixture_sha256": "4354b8a22d615f8cb18beb3bec56e4d53ab0ff2b18576315e5c62bc475f482eb",
+      "upstream_markers": {
+        "ruleid": [
+          7
+        ],
+        "ok": [
+          16,
+          25
+        ]
+      },
+      "expected_exact_hits": [
+        7
+      ]
+    },
+    "function-use-after-free": {
+      "upstream_path": "c/lang/security/function-use-after-free.yaml",
+      "fixture_path": "c/lang/security/function-use-after-free.c",
+      "mapped_native_id": "c-local-pointer-use-after-free",
+      "replay_path": "pinned/function-use-after-free.c",
+      "definition_sha256": "8c3eb080e6da6d97294ddc96cda60319b3d15b95434129dd996ec80c0f888d7d",
+      "fixture_sha256": "b342d63f0dda910402cba8524a591b16305d20648ffbd587d2fca19ccd3fce8c",
+      "upstream_markers": {
+        "ruleid": [
+          19,
+          21,
+          23,
+          25,
+          35,
+          37,
+          39
+        ],
+        "ok": [
+          50,
+          64
+        ]
+      },
+      "expected_exact_hits": []
+    },
+    "use-after-free": {
+      "upstream_path": "c/lang/security/use-after-free.yaml",
+      "fixture_path": "c/lang/security/use-after-free.c",
+      "mapped_native_id": "c-local-pointer-use-after-free",
+      "replay_path": "pinned/use-after-free.c",
+      "definition_sha256": "ad0d5b85b1e15c9cbe2b52a730f1c23b8a1a5841c07a74ccdb561531c2abe7f6",
+      "fixture_sha256": "fb168c8babe4ebe705d720dd800b431fc10716475b48161699f7305ec31b7233",
+      "upstream_markers": {
+        "ruleid": [
+          16,
+          36,
+          61,
+          106,
+          134,
+          164,
+          185
+        ],
+        "ok": [
+          27,
+          47,
+          78,
+          116,
+          118,
+          132,
+          136,
+          151,
+          153,
+          155,
+          174
+        ]
+      },
+      "expected_exact_hits": [
+        16,
+        36,
+        61,
+        164
+      ]
+    }
+  },
+  "controls": {
+    "controls/homonym.c": {
+      "sha256": "3b0f4546a12c2bc6173fbb92e37c774cba3d746fc64a366f870f9acd60ab96ff",
+      "markers": [
+        {
+          "kind": "nonapplicable",
+          "native_id": "c-local-pointer-double-free",
+          "label": "macro-homonym",
+          "line": 13
+        }
+      ],
+      "origins": {}
+    },
+    "controls/lifetime.c": {
+      "sha256": "211046f7d72457418c35fa65f9085410f2f79d8f1cbe59953f60b17ef1ca2351",
+      "markers": [
+        {
+          "kind": "native",
+          "native_id": "c-local-pointer-double-free",
+          "label": "adjacent-release",
+          "line": 15
+        },
+        {
+          "kind": "native",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "adjacent-member",
+          "line": 22
+        },
+        {
+          "kind": "native",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "adjacent-single-argument",
+          "line": 29
+        },
+        {
+          "kind": "gap",
+          "native_id": "c-local-pointer-double-free",
+          "label": "separated-releases",
+          "line": 37
+        },
+        {
+          "kind": "gap",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "guarded-allocation",
+          "line": 48
+        },
+        {
+          "kind": "gap",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "nonfirst-argument",
+          "line": 55
+        },
+        {
+          "kind": "gap",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "reachable-release-branch",
+          "line": 67
+        },
+        {
+          "kind": "clean",
+          "native_id": "c-local-pointer-double-free",
+          "label": "fresh-allocation",
+          "line": 79
+        },
+        {
+          "kind": "clean",
+          "native_id": "c-local-pointer-double-free",
+          "label": "null-reset",
+          "line": 87
+        },
+        {
+          "kind": "clean",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "releasing-branch-exits",
+          "line": 100
+        },
+        {
+          "kind": "nonapplicable",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "unevaluated-scalar-sizeof",
+          "line": 109
+        },
+        {
+          "kind": "nonapplicable",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "unevaluated-generic-control",
+          "line": 116
+        },
+        {
+          "kind": "unresolved",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "bare-pointer-unknown-callee",
+          "line": 123
+        },
+        {
+          "kind": "unresolved",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "opaque-sibling-argument",
+          "line": 132
+        },
+        {
+          "kind": "nonapplicable",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "unevaluated-multiple-arguments",
+          "line": 139
+        },
+        {
+          "kind": "gap",
+          "native_id": "c-local-pointer-double-free",
+          "label": "null-guard-release",
+          "line": 148
+        },
+        {
+          "kind": "unresolved",
+          "native_id": "c-local-pointer-use-after-free",
+          "label": "conditional-replacement",
+          "line": 158
+        }
+      ],
+      "origins": {
+        "adjacent-release": 13,
+        "adjacent-member": 20,
+        "adjacent-single-argument": 27,
+        "separated-releases": 34,
+        "guarded-allocation": 46,
+        "nonfirst-argument": 53,
+        "reachable-release-branch": 64,
+        "null-guard-release": 146
+      }
+    }
+  },
+  "cases": [
+    {
+      "selector": null,
+      "base": "49facc1742a77a13993f1b530775f75001958d66",
+      "head": "5efbadfef1629a1c2be589e59fbd15780989c718",
+      "exit": 0,
+      "lifetime_hits": [
+        [
+          [
+            "c-local-pointer-double-free",
+            "controls/lifetime.c",
+            15
+          ],
+          [
+            "controls/lifetime.c",
+            13
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-double-free",
+            "controls/lifetime.c",
+            37
+          ],
+          [
+            "controls/lifetime.c",
+            34
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-double-free",
+            "controls/lifetime.c",
+            148
+          ],
+          [
+            "controls/lifetime.c",
+            146
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-double-free",
+            "pinned/double-free.c",
+            7
+          ],
+          [
+            "pinned/double-free.c",
+            5
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            22
+          ],
+          [
+            "controls/lifetime.c",
+            20
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            29
+          ],
+          [
+            "controls/lifetime.c",
+            27
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            48
+          ],
+          [
+            "controls/lifetime.c",
+            46
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            55
+          ],
+          [
+            "controls/lifetime.c",
+            53
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            16
+          ],
+          [
+            "pinned/use-after-free.c",
+            14
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            36
+          ],
+          [
+            "pinned/use-after-free.c",
+            34
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            61
+          ],
+          [
+            "pinned/use-after-free.c",
+            59
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            164
+          ],
+          [
+            "pinned/use-after-free.c",
+            162
+          ]
+        ]
+      ],
+      "findings": [
+        [
+          "c-local-pointer-double-free",
+          "controls/lifetime.c",
+          15
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          22
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          29
+        ],
+        [
+          "c-local-pointer-double-free",
+          "controls/lifetime.c",
+          37
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          48
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          55
+        ],
+        [
+          "c-local-pointer-double-free",
+          "controls/lifetime.c",
+          148
+        ],
+        [
+          "c-local-pointer-double-free",
+          "pinned/double-free.c",
+          7
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/function-use-after-free.c",
+          30
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/function-use-after-free.c",
+          62
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/use-after-free.c",
+          3
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          16
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/use-after-free.c",
+          18
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          36
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/use-after-free.c",
+          38
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          41
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          61
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          78
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          142
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          154
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          164
+        ]
+      ],
+      "coverage_issues": []
+    },
+    {
+      "selector": [
+        "c-local-pointer-double-free",
+        "c-local-pointer-use-after-free"
+      ],
+      "base": "49facc1742a77a13993f1b530775f75001958d66",
+      "head": "5efbadfef1629a1c2be589e59fbd15780989c718",
+      "exit": 0,
+      "lifetime_hits": [
+        [
+          [
+            "c-local-pointer-double-free",
+            "controls/lifetime.c",
+            15
+          ],
+          [
+            "controls/lifetime.c",
+            13
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-double-free",
+            "controls/lifetime.c",
+            37
+          ],
+          [
+            "controls/lifetime.c",
+            34
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-double-free",
+            "controls/lifetime.c",
+            148
+          ],
+          [
+            "controls/lifetime.c",
+            146
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-double-free",
+            "pinned/double-free.c",
+            7
+          ],
+          [
+            "pinned/double-free.c",
+            5
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            22
+          ],
+          [
+            "controls/lifetime.c",
+            20
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            29
+          ],
+          [
+            "controls/lifetime.c",
+            27
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            48
+          ],
+          [
+            "controls/lifetime.c",
+            46
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "controls/lifetime.c",
+            55
+          ],
+          [
+            "controls/lifetime.c",
+            53
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            16
+          ],
+          [
+            "pinned/use-after-free.c",
+            14
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            36
+          ],
+          [
+            "pinned/use-after-free.c",
+            34
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            61
+          ],
+          [
+            "pinned/use-after-free.c",
+            59
+          ]
+        ],
+        [
+          [
+            "c-local-pointer-use-after-free",
+            "pinned/use-after-free.c",
+            164
+          ],
+          [
+            "pinned/use-after-free.c",
+            162
+          ]
+        ]
+      ],
+      "findings": [
+        [
+          "c-local-pointer-double-free",
+          "controls/lifetime.c",
+          15
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          22
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          29
+        ],
+        [
+          "c-local-pointer-double-free",
+          "controls/lifetime.c",
+          37
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          48
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "controls/lifetime.c",
+          55
+        ],
+        [
+          "c-local-pointer-double-free",
+          "controls/lifetime.c",
+          148
+        ],
+        [
+          "c-local-pointer-double-free",
+          "pinned/double-free.c",
+          7
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/function-use-after-free.c",
+          30
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/function-use-after-free.c",
+          62
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/use-after-free.c",
+          3
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          16
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/use-after-free.c",
+          18
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          36
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "pinned/use-after-free.c",
+          38
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          41
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          61
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          78
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          142
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/use-after-free.c",
+          154
+        ],
+        [
+          "c-local-pointer-use-after-free",
+          "pinned/use-after-free.c",
+          164
+        ]
+      ],
+      "coverage_issues": []
+    }
+  ]
+}

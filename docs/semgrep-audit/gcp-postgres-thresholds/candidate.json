@@ -1,0 +1,267 @@
+{
+  "source_checkpoint": "feeafc82f4342e6e2a0e2f8ef70da1bc3dbc4bb2",
+  "cli_sha256": "4d7ed5a33a092d856559b7a2f068dd358729f081874681abeac6cba7d23e5998",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "candidate_mode": true,
+  "numeric_expected": {
+    "required": [
+      [
+        "controls/strict/main.tf",
+        101,
+        "log_min_duration_statement"
+      ],
+      [
+        "controls/strict/main.tf",
+        106,
+        "log_temp_files"
+      ],
+      [
+        "controls/strict/main.tf",
+        200,
+        "log_min_duration_statement"
+      ]
+    ],
+    "forbidden": [
+      [
+        "controls/strict/main.tf",
+        106,
+        "log_temp_files"
+      ],
+      [
+        "controls/strict/main.tf",
+        200,
+        "log_min_duration_statement"
+      ]
+    ]
+  },
+  "pins": {
+    "gcp-postgresql-log-min-duration": {
+      "upstream_path": "terraform/gcp/best-practice/gcp-postgresql-log-min-duration.yaml",
+      "raw_fixture_path": "terraform/gcp/best-practice/gcp-postgresql-log-min-duration.tf",
+      "definition_sha256": "03acaa539228b5f6ef5817420304223b8631e21754770b4ae78e7a9a00030737",
+      "raw_fixture_sha256": "3e7237cf51c17dcc5095debe882c0f210a232cf07007175643c439ff18af1427",
+      "path": "pinned/gcp-postgresql-log-min-duration.tf",
+      "markers": {
+        "ruleid": [
+          3
+        ],
+        "ok": [
+          45
+        ]
+      },
+      "exact_native_anchor": 37
+    },
+    "gcp-postgresql-log-temp": {
+      "upstream_path": "terraform/gcp/best-practice/gcp-postgresql-log-temp.yaml",
+      "raw_fixture_path": "terraform/gcp/best-practice/gcp-postgresql-log-temp.tf",
+      "definition_sha256": "cbd4940a4b052b14f06f906a42343716e4b73762dc6ac59ecf40d140fc915152",
+      "raw_fixture_sha256": "eee4865e66227c3b6697d977d043c506845314c2ab906cfa3d4aaf5417ff3e6c",
+      "path": "pinned/gcp-postgresql-log-temp.tf",
+      "markers": {
+        "ruleid": [
+          3
+        ],
+        "ok": [
+          46,
+          89
+        ]
+      },
+      "exact_native_anchor": 33
+    }
+  },
+  "controls": {
+    "controls/diagnostic/main.tf": {
+      "sha256": "b30a335ba564a4e6389ecac0b72c8b09b239c7055c33d0362abf5df07dcb015e",
+      "required_policy_anchors": {
+        "31": [
+          "log_min_duration_statement"
+        ],
+        "36": [
+          "log_temp_files"
+        ]
+      }
+    },
+    "controls/strict/main.tf": {
+      "sha256": "8d6ad4d681e6569481d260a9938d2e406f71fa4e2916c51de3cf5430e1a8463f",
+      "required_policy_anchors": {
+        "51": [
+          "log_min_duration_statement"
+        ],
+        "56": [
+          "log_temp_files"
+        ],
+        "61": [
+          "log_min_duration_statement",
+          "log_temp_files"
+        ],
+        "151": [
+          "log_temp_files"
+        ]
+      }
+    },
+    "controls/unselected/main.tf": {
+      "sha256": "8d6ad4d681e6569481d260a9938d2e406f71fa4e2916c51de3cf5430e1a8463f",
+      "identical_to": "controls/strict/main.tf"
+    }
+  },
+  "cases": [
+    {
+      "label": "No selected PostgreSQL policy",
+      "fixture_head": "0a36cdde6007eea451aa95f58fab0dc887a2f085",
+      "selector": null,
+      "policies": [],
+      "native_id": "terraform-gcp-cloud-sql-postgres-flag-policy",
+      "hits": [],
+      "coverage": []
+    },
+    {
+      "label": "Scoped exact required values",
+      "fixture_head": "544ca9f6a7f66b854bb89fb5061b60f23e7f767c",
+      "selector": "terraform-gcp-cloud-sql-postgres-flag-policy",
+      "policies": [
+        {
+          "paths": [
+            "pinned/gcp-postgresql-log-min-duration.tf"
+          ],
+          "requiredValues": {
+            "log_min_duration_statement": "-1"
+          }
+        },
+        {
+          "paths": [
+            "pinned/gcp-postgresql-log-temp.tf"
+          ],
+          "requiredValues": {
+            "log_temp_files": "0"
+          }
+        },
+        {
+          "paths": [
+            "controls/strict/main.tf"
+          ],
+          "requiredValues": {
+            "log_min_duration_statement": "-1",
+            "log_temp_files": "0"
+          }
+        },
+        {
+          "paths": [
+            "controls/diagnostic/main.tf"
+          ],
+          "requiredValues": {
+            "log_min_duration_statement": "250",
+            "log_temp_files": "64"
+          }
+        }
+      ],
+      "native_id": "terraform-gcp-cloud-sql-postgres-flag-policy",
+      "hits": [
+        [
+          "controls/diagnostic/main.tf",
+          31,
+          "log_min_duration_statement"
+        ],
+        [
+          "controls/diagnostic/main.tf",
+          36,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          51,
+          "log_min_duration_statement"
+        ],
+        [
+          "controls/strict/main.tf",
+          56,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          61,
+          "log_min_duration_statement"
+        ],
+        [
+          "controls/strict/main.tf",
+          61,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          101,
+          "log_min_duration_statement"
+        ],
+        [
+          "controls/strict/main.tf",
+          106,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          151,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          200,
+          "log_min_duration_statement"
+        ],
+        [
+          "pinned/gcp-postgresql-log-min-duration.tf",
+          37,
+          "log_min_duration_statement"
+        ],
+        [
+          "pinned/gcp-postgresql-log-temp.tf",
+          33,
+          "log_temp_files"
+        ]
+      ],
+      "coverage": []
+    },
+    {
+      "label": "Forbid the opposite sentinels",
+      "fixture_head": "943ef1f71dce9bc441199ecad10bbfd45e52cccd",
+      "selector": "terraform-gcp-cloud-sql-postgres-flag-policy",
+      "policies": [
+        {
+          "paths": [
+            "controls/strict/main.tf"
+          ],
+          "forbiddenValues": {
+            "log_min_duration_statement": [
+              "0"
+            ],
+            "log_temp_files": [
+              "-1"
+            ]
+          }
+        }
+      ],
+      "native_id": "terraform-gcp-cloud-sql-postgres-flag-policy",
+      "hits": [
+        [
+          "controls/strict/main.tf",
+          51,
+          "log_min_duration_statement"
+        ],
+        [
+          "controls/strict/main.tf",
+          56,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          106,
+          "log_temp_files"
+        ],
+        [
+          "controls/strict/main.tf",
+          200,
+          "log_min_duration_statement"
+        ]
+      ],
+      "coverage": []
+    }
+  ]
+}

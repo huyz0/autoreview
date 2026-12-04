@@ -4,6 +4,7 @@ use autoreview_schema::{
     artifact_config::TerraformPostgresFlagPolicy, AgentFinding, AnalysisCoverageIssue,
 };
 use globset::GlobSet;
+use tree_sitter::Node;
 
 use super::{
     super::artifact_policy::match_policy_paths as matcher,
@@ -73,8 +74,7 @@ impl PostgresFlagPolicies {
                 let site = match flags.value(name) {
                     Some(None) => resource.name,
                     Some(Some(field))
-                        if source
-                            .string(field.value)
+                        if flag_value(source, field.value)
                             .is_some_and(|value| value != *expected) =>
                     {
                         field.site
@@ -89,9 +89,7 @@ impl PostgresFlagPolicies {
                 let Some(Some(field)) = flags.value(name) else {
                     continue;
                 };
-                if source
-                    .string(field.value)
-                    .is_some_and(|value| forbidden.contains(&value))
+                if flag_value(source, field.value).is_some_and(|value| forbidden.contains(&value))
                     && reported.insert(name)
                 {
                     findings.push(flag_finding(path, resource, field.site, name));
@@ -99,6 +97,16 @@ impl PostgresFlagPolicies {
             }
         }
     }
+}
+
+fn flag_value(source: &Source<'_>, value: Node<'_>) -> Option<String> {
+    // The Google provider declares database_flags.value as a string, so a
+    // literal integer is converted to its decimal spelling by Terraform.
+    source.string(value).or_else(|| {
+        source
+            .signed_integer(value)
+            .map(|number| number.to_string())
+    })
 }
 
 fn flag_finding(

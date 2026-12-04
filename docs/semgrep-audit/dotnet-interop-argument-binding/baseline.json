@@ -1,0 +1,323 @@
+{
+  "authored": {
+    "controls/pipes/RegionChannel.cs": {
+      "anchors": [
+        {
+          "contract": "positional-stream",
+          "line": 17
+        },
+        {
+          "contract": "reordered-named-stream",
+          "line": 19
+        },
+        {
+          "contract": "asynchronous-string-property",
+          "line": 27
+        },
+        {
+          "contract": "asynchronous-string-method",
+          "line": 28
+        },
+        {
+          "contract": "lowercase-short-region",
+          "line": 36
+        },
+        {
+          "contract": "target-typed-stock-construction",
+          "line": 44
+        },
+        {
+          "contract": "explicit-culture-tag",
+          "line": 52
+        },
+        {
+          "contract": "deliberate-region-code",
+          "line": 53
+        },
+        {
+          "contract": "named-path-overload",
+          "line": 60
+        },
+        {
+          "contract": "writer-reassigned-to-local-buffer",
+          "line": 73
+        },
+        {
+          "contract": "constant-local-region-code",
+          "line": 83
+        },
+        {
+          "contract": "neutral-culture-rejected-by-region-constructor",
+          "line": 91
+        }
+      ],
+      "sha256": "a7f1dafe3f3e5c91f0021890ea8b8ef600a5c0c1285dc6f45afe5fea74beb555"
+    },
+    "controls/tls/TrustRequests.cs": {
+      "anchors": [
+        {
+          "contract": "reordered-named-flag",
+          "line": 13
+        },
+        {
+          "contract": "constant-field-flag",
+          "line": 18
+        },
+        {
+          "contract": "constant-local-named-flag",
+          "line": 24
+        },
+        {
+          "contract": "known-false-flag",
+          "line": 29
+        },
+        {
+          "contract": "parameter-hides-constant",
+          "line": 34
+        },
+        {
+          "contract": "omitted-false-default",
+          "line": 39
+        },
+        {
+          "contract": "positional-assignment-mutation",
+          "line": 45
+        },
+        {
+          "contract": "local-trust-lookalike",
+          "line": 50
+        }
+      ],
+      "sha256": "6bfab2dd80cb14eeb058d4f714732c185c635e0223ddd643b97fdc089055317a"
+    }
+  },
+  "cli_sha256": "6ccfda1ba2c493975b7fa61923dd2c7d50943698ea117bd04ad9169630e4a5b7",
+  "detector_commit": "feeafc82f4342e6e2a0e2f8ef70da1bc3dbc4bb2",
+  "expected_bounded_typed_role_hits": {
+    "controls/pipes/RegionChannel.cs": {
+      "correctness-regioninfo-interop": [
+        17,
+        19,
+        27,
+        28,
+        83
+      ]
+    },
+    "controls/tls/TrustRequests.cs": {
+      "correctness-sslcertificatetrust-handshake-no-trust": [
+        13,
+        18,
+        24
+      ]
+    }
+  },
+  "pins": {
+    "correctness-regioninfo-interop": {
+      "definition": "csharp/lang/correctness/regioninfo/regioninfo-interop.yaml",
+      "definition_sha256": "d660184a8abbe4cbf714400119578412b918f026e87cfe62686a22666c03e559",
+      "native_id": "correctness-regioninfo-interop",
+      "sources": [
+        {
+          "bound_prefix_lines": 2,
+          "bound_sha256": "dedcf6f9dd12d51ebf740e221ed625bdc3b785584ab5a8ba5a37bf2937d36b15",
+          "clean_markers": [
+            21
+          ],
+          "fixed": false,
+          "fixture": "csharp/lang/correctness/regioninfo/regioninfo-interop.cs",
+          "original_positive_markers": [
+            19
+          ],
+          "path": "pins/regioninfo-interop.cs",
+          "raw_sha256": "684457a82f9c88d9b80f90d8b4aba567b143a7f51ffccda973ec50b7b938488a"
+        }
+      ]
+    },
+    "correctness-sslcertificatetrust-handshake-no-trust": {
+      "definition": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.yaml",
+      "definition_sha256": "0f0b88471c1e49d22f9322d5c9e4bf221f8e112abbf646b25392b3d4d8c71ba5",
+      "native_id": "correctness-sslcertificatetrust-handshake-no-trust",
+      "sources": [
+        {
+          "bound_prefix_lines": 2,
+          "bound_sha256": "3e95992f68a1fd8a4056dd31e585ae8141d4ea1dab2e0f1c7b194ae7af127a6c",
+          "clean_markers": [
+            14,
+            29
+          ],
+          "fixed": false,
+          "fixture": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.cs",
+          "original_positive_markers": [
+            4,
+            9,
+            19,
+            24
+          ],
+          "path": "pins/sslcertificatetrust-handshake-no-trust.cs",
+          "raw_sha256": "a2d39ed11725afede4f495bddd703ee5b860a37a54d5a2250b049637fea3a635"
+        },
+        {
+          "bound_prefix_lines": 2,
+          "bound_sha256": "ffa8b2166bf607edf14b5cb79d20d5e4973be07b5b4a200d305dd7fde7760021",
+          "clean_markers": [
+            14,
+            29
+          ],
+          "fixed": true,
+          "fixture": "csharp/lang/correctness/sslcertificatetrust/sslcertificatetrust-handshake-no-trust.fixed.cs",
+          "original_positive_markers": [
+            4,
+            9,
+            19,
+            24
+          ],
+          "path": "pins/sslcertificatetrust-handshake-no-trust.fixed.cs",
+          "raw_sha256": "f7173341f62e870fbadd4546278868d084a4420b90b8292a39ab38b54601ef6d"
+        }
+      ]
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "e494df4d2aa03189652e508a3f9a6db73f1d3ef5",
+      "exact_native_hits": {
+        "controls/pipes/RegionChannel.cs": {
+          "correctness-regioninfo-interop": [
+            17
+          ]
+        },
+        "controls/tls/TrustRequests.cs": {
+          "correctness-sslcertificatetrust-handshake-no-trust": [
+            13
+          ]
+        }
+      },
+      "head": "f931a3ea744c4a080a4c1618ea394c555f48f63b",
+      "native_anchors": [
+        {
+          "line": 17,
+          "path": "controls/pipes/RegionChannel.cs",
+          "related": [
+            {
+              "line": 14,
+              "path": "controls/pipes/RegionChannel.cs"
+            },
+            {
+              "line": 16,
+              "path": "controls/pipes/RegionChannel.cs"
+            }
+          ],
+          "rule": "correctness-regioninfo-interop"
+        },
+        {
+          "line": 13,
+          "path": "controls/tls/TrustRequests.cs",
+          "related": [
+            {
+              "line": 13,
+              "path": "controls/tls/TrustRequests.cs"
+            }
+          ],
+          "rule": "correctness-sslcertificatetrust-handshake-no-trust"
+        }
+      ],
+      "other_findings": []
+    },
+    "bound": {
+      "analysis_coverage": [],
+      "base": "78aff940a4121bfd88d70f6a7364c8f3a25b27bd",
+      "exact_native_hits": {
+        "pins/regioninfo-interop.cs": {
+          "correctness-regioninfo-interop": [
+            21
+          ]
+        },
+        "pins/sslcertificatetrust-handshake-no-trust.cs": {
+          "correctness-sslcertificatetrust-handshake-no-trust": [
+            6,
+            11,
+            21,
+            26
+          ]
+        }
+      },
+      "head": "aa1a051ae427034598d42a8c65c1b804ac5f422c",
+      "native_anchors": [
+        {
+          "line": 21,
+          "path": "pins/regioninfo-interop.cs",
+          "related": [
+            {
+              "line": 11,
+              "path": "pins/regioninfo-interop.cs"
+            },
+            {
+              "line": 19,
+              "path": "pins/regioninfo-interop.cs"
+            }
+          ],
+          "rule": "correctness-regioninfo-interop"
+        },
+        {
+          "line": 6,
+          "path": "pins/sslcertificatetrust-handshake-no-trust.cs",
+          "related": [
+            {
+              "line": 6,
+              "path": "pins/sslcertificatetrust-handshake-no-trust.cs"
+            }
+          ],
+          "rule": "correctness-sslcertificatetrust-handshake-no-trust"
+        },
+        {
+          "line": 11,
+          "path": "pins/sslcertificatetrust-handshake-no-trust.cs",
+          "related": [
+            {
+              "line": 11,
+              "path": "pins/sslcertificatetrust-handshake-no-trust.cs"
+            }
+          ],
+          "rule": "correctness-sslcertificatetrust-handshake-no-trust"
+        },
+        {
+          "line": 21,
+          "path": "pins/sslcertificatetrust-handshake-no-trust.cs",
+          "related": [
+            {
+              "line": 21,
+              "path": "pins/sslcertificatetrust-handshake-no-trust.cs"
+            }
+          ],
+          "rule": "correctness-sslcertificatetrust-handshake-no-trust"
+        },
+        {
+          "line": 26,
+          "path": "pins/sslcertificatetrust-handshake-no-trust.cs",
+          "related": [
+            {
+              "line": 26,
+              "path": "pins/sslcertificatetrust-handshake-no-trust.cs"
+            }
+          ],
+          "rule": "correctness-sslcertificatetrust-handshake-no-trust"
+        }
+      ],
+      "other_findings": []
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "0567b34aed1e19c45b263a1d6137dd8e2a747873",
+      "exact_native_hits": {},
+      "head": "d0857a829abaf72edc9993719256139ee370c69b",
+      "native_anchors": [],
+      "other_findings": []
+    }
+  },
+  "scan_rule_ids": [
+    "correctness-regioninfo-interop",
+    "correctness-sslcertificatetrust-handshake-no-trust"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
