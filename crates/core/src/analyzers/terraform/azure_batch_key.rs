@@ -200,36 +200,28 @@ fn inline_account(
 
 fn update_key(source: &Source<'_>, body: Node<'_>) -> Option<KeyWrite> {
     let body = source.field(body, "body")?.value;
-    let Some(properties) = object_field(source, body, "properties")? else {
+    let Some(properties) = source
+        .direct_map_field(body, "properties")?
+        .map(|field| field.value)
+    else {
         return Some(KeyWrite::Unrelated);
     };
-    let Some(encryption) = object_field(source, properties, "encryption")? else {
+    let Some(encryption) = source
+        .direct_map_field(properties, "encryption")?
+        .map(|field| field.value)
+    else {
         return Some(KeyWrite::Unrelated);
     };
-    let key_source = object_field(source, encryption, "keySource")??;
+    let key_source = source.direct_map_field(encryption, "keySource")??.value;
     match source.string(key_source)?.as_str() {
-        "Microsoft.Batch" if object_field(source, encryption, "keyVaultProperties")?.is_none() => {
+        "Microsoft.Batch"
+            if source
+                .direct_map_field(encryption, "keyVaultProperties")?
+                .is_none() =>
+        {
             Some(KeyWrite::Platform)
         }
         "Microsoft.KeyVault" => Some(KeyWrite::OtherKey),
         _ => None,
     }
-}
-
-/// A missing field in a literal object is different from unmodeled keys or duplicates.
-fn object_field<'tree>(
-    source: &Source<'_>,
-    object: Node<'tree>,
-    name: &str,
-) -> Option<Option<Node<'tree>>> {
-    if !source.is_object(object) {
-        return None;
-    }
-    let mut value = None;
-    for field in source.map_fields(object) {
-        if source.key_name(field.key)? == name && value.replace(field.value).is_some() {
-            return None;
-        }
-    }
-    Some(value)
 }

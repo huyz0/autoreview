@@ -12,6 +12,7 @@ mod aws_s3_versioning;
 mod aws_security;
 mod aws_network_policy;
 mod aws_service_policy;
+mod aws_service_keys;
 mod azure_access;
 mod azure_app_service;
 mod azure_batch_key;

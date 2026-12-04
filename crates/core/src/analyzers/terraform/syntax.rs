@@ -307,6 +307,24 @@ impl Source<'_> {
         }
     }
 
+    /// Distinguishes a missing field from nonliteral object keys or competing fields.
+    pub(super) fn direct_map_field<'tree>(
+        &self,
+        object: Node<'tree>,
+        name: &str,
+    ) -> Option<Option<Field<'tree>>> {
+        if !self.is_object(object) {
+            return None;
+        }
+        let mut result = None;
+        for field in self.map_fields(object) {
+            if self.key_name(field.key)? == name && result.replace(field).is_some() {
+                return None;
+            }
+        }
+        Some(result)
+    }
+
     pub(super) fn is_object(&self, expression: Node<'_>) -> bool {
         unwrap(expression).kind() == "object"
     }

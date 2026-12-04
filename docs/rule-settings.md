@@ -1050,6 +1050,11 @@ have separate encryption settings. A singleton account can declare
 AzAPI update bound to that account. Unknown or competing writers leave
 the effective key unresolved.
 
+The same policy recognizes Lambda functions with a statically declared
+nonempty environment, active EMRFS S3 encryption configured for SSE-S3,
+and OpenSearch Serverless encryption policies with an AWS-owned key.
+Select the declaration that controls each relevant encryption setting.
+
 Select provider-specific database backup requirements with `databaseBackups`.
 The matching Terraform paths can include `.tf` and `.tf.json` files.
 

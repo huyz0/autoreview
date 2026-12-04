@@ -587,6 +587,10 @@ impl ActivePolicies<'_> {
         {
             return None;
         }
+        if matches!(kind, super::aws_service_keys::LAMBDA | super::aws_service_keys::EMR | super::aws_service_keys::OPENSEARCH) {
+            let (site, snippet, message) = super::aws_service_keys::required_key_site(source, kind, resource)?;
+            return Some(resource_finding(&EXPLICIT_ENCRYPTION_KEY, path, resource, site, snippet, message));
+        }
         if kind == "aws_fsx_lustre_file_system" {
             let deployment = source.field(resource.body, "deployment_type")?;
             if !matches!(
