@@ -40,6 +40,7 @@ mod request_sinks;
 pub(super) mod react_localization;
 pub(super) mod route_policy;
 mod ruby_http;
+mod ruby_integer;
 mod ruby_digest_security;
 mod ruby_jwt;
 mod ruby_openssl;
@@ -243,6 +244,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
+    .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
@@ -397,6 +399,10 @@ pub fn review_framework_checks_with_config(
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(rails_config::inspect(path, source, syntax));
+                findings.extend(rails_config::inspect_model_format(
+                    root, path, source, syntax,
+                ));
+                findings.extend(ruby_integer::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_session(
                     path,
                     source,

@@ -1,0 +1,597 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_checkpoint": "2defa0ef2bfe3e408f82f196c74d1b223bf86727",
+  "test_built_detector_commit": "c96945a0e341ea931a08bbbf4b3b01d134dd8ca3",
+  "test_built_cli_sha256": "23bb1e4cffb81a9b7eae22451442593e6e8b9229cdc11d5d0a74601228818a7d",
+  "identical_source_and_rule_tree_objects": {},
+  "pinned_fixtures": [
+    {
+      "upstream_definition": "ruby/lang/security/divide-by-zero.yaml",
+      "upstream_id": "divide-by-zero",
+      "definition_sha256": "41271cc76d472076f40cb5fe3ee9e949bf79bbbbda1fe7989ea108b9d26f1db0",
+      "fixture_source": "ruby/lang/security/divide-by-zero.rb",
+      "fixture_sha256": "da2184ae972ddf2a85b30fd474ca70b375b4e6477f0fd36be934a8916e875a3b",
+      "replay_path": "samples/pinned/lib/pinned_zero.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          3,
+          5,
+          8,
+          12
+        ],
+        "ok": [
+          15,
+          17
+        ]
+      },
+      "proposed_native_id": "ruby-integer-division-by-zero"
+    },
+    {
+      "upstream_definition": "ruby/rails/correctness/rails-no-render-after-save.yaml",
+      "upstream_id": "rails-no-render-after-save",
+      "definition_sha256": "bf44871419914ff41428ce052396625c7b2f873f7c928077de704cecf42358e8",
+      "fixture_source": "ruby/rails/correctness/rails-no-render-after-save.rb",
+      "fixture_sha256": "255b7a131cb89eb4019462b61e5fbc2e894a4dee13edc735686f13c1400ae80b",
+      "replay_path": "samples/pinned/app/controllers/articles_controller.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          35
+        ],
+        "ok": [
+          21,
+          28,
+          43
+        ]
+      },
+      "proposed_native_id": "rails-render-record-after-save"
+    },
+    {
+      "upstream_definition": "ruby/rails/performance/ruby-rails-performance-indexes-are-really-beneficial.yaml",
+      "upstream_id": "ruby-rails-performance-indexes-are-beneficial",
+      "definition_sha256": "587a20713d879467926893a0465503393c90798939abbe46ed25fdbbe8da8318",
+      "fixture_source": "ruby/rails/performance/ruby-rails-performance-indexes-are-really-beneficial.rb",
+      "fixture_sha256": "a44d3ed965acca771aa930b8f80b8ecdcbbb8b8f51b038920ec4557488bdcb20",
+      "replay_path": "samples/pinned/db/migrate/20261110000000_create_products.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          12,
+          16,
+          19
+        ],
+        "ok": [
+          4,
+          8
+        ]
+      },
+      "proposed_native_id": "rails-migration-unindexed-reference-column"
+    },
+    {
+      "upstream_definition": "ruby/rails/security/brakeman/check-validation-regex.yaml",
+      "upstream_id": "check-validation-regex",
+      "definition_sha256": "91a0f1ad6207b7bd14ae3d63995ffd939c19e60791ca53f49d4989f5d9b52ed1",
+      "fixture_source": "ruby/rails/security/brakeman/check-validation-regex.rb",
+      "fixture_sha256": "6532a729f90e729e2f761ff3857380b6d2d19c067d5658eba5dcacb96be6dfa8",
+      "replay_path": "samples/pinned/app/models/account.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          3,
+          5,
+          7,
+          14,
+          16,
+          18,
+          20
+        ],
+        "ok": [
+          22,
+          24
+        ]
+      },
+      "proposed_native_id": "rails-format-validation-incomplete-anchors"
+    },
+    {
+      "upstream_definition": "ruby/rails/security/brakeman/check-before-filter.yaml",
+      "upstream_id": "check-before-filter",
+      "definition_sha256": "e9f91169e97c11e5828d5e37432caaf2cf17f6a6f4dcff83bffd40b9dd5f5830",
+      "fixture_source": "ruby/rails/security/brakeman/check-before-filter.rb",
+      "fixture_sha256": "7524e45fed9e73933a88978f94af26ac379edebfba3e0700dfa630f350d284be",
+      "replay_path": "samples/pinned/app/controllers/pinned_filters_controller.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          4,
+          6,
+          8,
+          10,
+          12
+        ],
+        "ok": [
+          26,
+          28,
+          30,
+          32,
+          34
+        ]
+      },
+      "proposed_native_id": "rails-scoped-callback-skipped-by-default"
+    },
+    {
+      "upstream_definition": "ruby/rails/security/brakeman/check-http-verb-confusion.yaml",
+      "upstream_id": "check-http-verb-confusion",
+      "definition_sha256": "4b7866d2cc57755691f4fe393e9bdc073142506113f147c718b8365097f24529",
+      "fixture_source": "ruby/rails/security/brakeman/check-http-verb-confusion.rb",
+      "fixture_sha256": "a0d5d90d17cdd333b5e0f5ead8749ed22dc1033b5e6da23341c0334e77f3a8ee",
+      "replay_path": "samples/pinned/app/controllers/accounts_controller.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          4
+        ],
+        "ok": [
+          15
+        ]
+      },
+      "proposed_native_id": "rails-get-branch-implicit-non-get-fallback"
+    },
+    {
+      "upstream_definition": "ruby/rails/security/audit/detailed-exceptions.yaml",
+      "upstream_id": "detailed-exceptions",
+      "definition_sha256": "f31b4f4d05b14a24a25087d6a726e0e0cf25e64411d263d73636919e3743bba1",
+      "fixture_source": "ruby/rails/security/audit/detailed-exceptions.rb",
+      "fixture_sha256": "ad560507cf29ebb464ad1de45e7ca1f671848d520ff8201e223ae84adbacd7ad",
+      "replay_path": "samples/pinned/config/environments/production.rb",
+      "pinned_marker_anchors": {
+        "ruleid": [
+          6,
+          27
+        ],
+        "ok": [
+          18,
+          34
+        ]
+      },
+      "proposed_native_id": "rails-detailed-exceptions-enabled"
+    }
+  ],
+  "supplemental_controls": {
+    "samples/controls/app/controllers/application_controller.rb": {
+      "sha256": "c7279227656b36b3500f97e5331b497f88eb66f60f0b7d8a2e2a69c65bf9130d",
+      "proposed_hits": {}
+    },
+    "samples/controls/app/controllers/catalogue_controller.rb": {
+      "sha256": "b7f02b336923661a9ecd2a4be362292797b2deb2f2b056a772e5b63cd4f986cc",
+      "proposed_hits": {
+        "rails-get-branch-implicit-non-get-fallback": [
+          3
+        ]
+      }
+    },
+    "samples/controls/app/controllers/csrf_marker_controller.rb": {
+      "sha256": "77e716506bbeb85897f4183bde5b4b9490961cb37cd4467ef758e3d008246048",
+      "proposed_hits": {}
+    },
+    "samples/controls/app/controllers/publishing_controller.rb": {
+      "sha256": "e0b458e1ca1a955089e4a8561bbcecbbb095792e4bd8c32e96bac848403e7912",
+      "proposed_hits": {
+        "rails-render-record-after-save": [
+          5
+        ]
+      }
+    },
+    "samples/controls/app/controllers/subscriptions_controller.rb": {
+      "sha256": "cb3a1ac79f02d9100c15a024eff7f841f920913022d8c242527de07b7aa15bc3",
+      "proposed_hits": {
+        "rails-scoped-callback-skipped-by-default": [
+          4
+        ]
+      }
+    },
+    "samples/controls/app/controllers/view_errors_controller.rb": {
+      "sha256": "8509191248eec9d0f73b01c6cf3fd694ebb61b15c23573fd81c16262d4d49708",
+      "proposed_hits": {
+        "rails-controller-always-shows-detailed-exceptions": [
+          2
+        ]
+      }
+    },
+    "samples/controls/app/models/application_record.rb": {
+      "sha256": "12bf7d0eaefce4d50e0719991e19b48a36a7865aeb7ac745980584806155fdc1",
+      "proposed_hits": {}
+    },
+    "samples/controls/app/models/article.rb": {
+      "sha256": "b59e7c25eb927a14a1839a2ca53045454b6fe28c6250298406f85b908a9f2821",
+      "proposed_hits": {}
+    },
+    "samples/controls/app/models/catalogue_entry.rb": {
+      "sha256": "25972e6340daf69c716eb320d42cece5793ee1f5234a1df91cdd0128200f6b70",
+      "proposed_hits": {}
+    },
+    "samples/controls/app/models/publication.rb": {
+      "sha256": "2a198cc6d3b7fd31048a0f27f66d2f4aa4870242f1d6958b53680f5a106f87e7",
+      "proposed_hits": {
+        "rails-format-validation-incomplete-anchors": [
+          2,
+          3
+        ]
+      }
+    },
+    "samples/controls/config/environments/development.rb": {
+      "sha256": "281202376242c726ab3ebcfc7481a86caba9a36eca3383c1abddf56b971ceb54",
+      "proposed_hits": {}
+    },
+    "samples/controls/config/environments/production.rb": {
+      "sha256": "f6499b7ec8f7bfbc9d7c639ba05afd84c988eda9faa72710ec3d6d432eca830f",
+      "proposed_hits": {
+        "rails-detailed-exceptions-enabled": [
+          2
+        ]
+      }
+    },
+    "samples/controls/config/routes.rb": {
+      "sha256": "b01bd9e888635a97708a239a983fb013dc6cd392d753eb917159e49f9e41efa1",
+      "proposed_hits": {}
+    },
+    "samples/controls/db/migrate/20261111000000_add_catalogue_references.rb": {
+      "sha256": "a82f62ee5f6afa2c94ad7b28efad42712e1fc07469faf70e60a341e4cba1bdb8",
+      "proposed_hits": {
+        "rails-migration-unindexed-reference-column": [
+          3,
+          6
+        ]
+      }
+    },
+    "samples/controls/lib/capacity.rb": {
+      "sha256": "e64b1d42ed8be60598f750229b85fd0a17813ae90ddc4238b1059cb0ba13005b",
+      "proposed_hits": {
+        "ruby-integer-division-by-zero": [
+          3,
+          22
+        ]
+      }
+    },
+    "samples/controls/lib/unrelated.rb": {
+      "sha256": "0d79156d19e825c5d226fe1e405048038be9d99746c5e552ccd4646f3c91324f",
+      "proposed_hits": {}
+    }
+  },
+  "cases": [
+    {
+      "selector": null,
+      "fixture_commit": "562df6049242a2fee2c18a8a1ae33276ffab77fe",
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_ruby_flow",
+          "scope": "function",
+          "path": "samples/controls/app/controllers/catalogue_controller.rb",
+          "line": 12,
+          "rule": "ruby-rails-request-to-render-path",
+          "detail": "Ruby dataflow cannot analyze binary on this path."
+        }
+      ],
+      "native_hits": {
+        "duplicate-code-block": {
+          "samples/controls/app/controllers/catalogue_controller.rb": [
+            27
+          ],
+          "samples/pinned/app/controllers/pinned_filters_controller.rb": [
+            36
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            19
+          ]
+        },
+        "ruby-rails-skip-forgery-protection": {
+          "samples/controls/app/controllers/csrf_marker_controller.rb": [
+            2
+          ]
+        },
+        "rails-format-validation-incomplete-anchors": {
+          "samples/controls/app/models/publication.rb": [
+            2,
+            3
+          ],
+          "samples/pinned/app/models/account.rb": [
+            3,
+            5,
+            7,
+            14,
+            16,
+            18,
+            20
+          ]
+        },
+        "rails-detailed-exceptions-enabled": {
+          "samples/controls/config/environments/production.rb": [
+            2
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            6
+          ]
+        },
+        "ruby-integer-division-by-zero": {
+          "samples/controls/lib/capacity.rb": [
+            3,
+            22
+          ],
+          "samples/pinned/lib/pinned_zero.rb": [
+            3,
+            5,
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "selector": "rails-detailed-exceptions-enabled",
+      "fixture_commit": "562df6049242a2fee2c18a8a1ae33276ffab77fe",
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_ruby_flow",
+          "scope": "function",
+          "path": "samples/controls/app/controllers/catalogue_controller.rb",
+          "line": 12,
+          "rule": "ruby-rails-request-to-render-path",
+          "detail": "Ruby dataflow cannot analyze binary on this path."
+        }
+      ],
+      "native_hits": {
+        "duplicate-code-block": {
+          "samples/controls/app/controllers/catalogue_controller.rb": [
+            27
+          ],
+          "samples/pinned/app/controllers/pinned_filters_controller.rb": [
+            36
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            19
+          ]
+        },
+        "ruby-rails-skip-forgery-protection": {
+          "samples/controls/app/controllers/csrf_marker_controller.rb": [
+            2
+          ]
+        },
+        "rails-format-validation-incomplete-anchors": {
+          "samples/controls/app/models/publication.rb": [
+            2,
+            3
+          ],
+          "samples/pinned/app/models/account.rb": [
+            3,
+            5,
+            7,
+            14,
+            16,
+            18,
+            20
+          ]
+        },
+        "rails-detailed-exceptions-enabled": {
+          "samples/controls/config/environments/production.rb": [
+            2
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            6
+          ]
+        },
+        "ruby-integer-division-by-zero": {
+          "samples/controls/lib/capacity.rb": [
+            3,
+            22
+          ],
+          "samples/pinned/lib/pinned_zero.rb": [
+            3,
+            5,
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "selector": "ruby-rails-skip-forgery-protection",
+      "fixture_commit": "562df6049242a2fee2c18a8a1ae33276ffab77fe",
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_ruby_flow",
+          "scope": "function",
+          "path": "samples/controls/app/controllers/catalogue_controller.rb",
+          "line": 12,
+          "rule": "ruby-rails-request-to-render-path",
+          "detail": "Ruby dataflow cannot analyze binary on this path."
+        }
+      ],
+      "native_hits": {
+        "duplicate-code-block": {
+          "samples/controls/app/controllers/catalogue_controller.rb": [
+            27
+          ],
+          "samples/pinned/app/controllers/pinned_filters_controller.rb": [
+            36
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            19
+          ]
+        },
+        "ruby-rails-skip-forgery-protection": {
+          "samples/controls/app/controllers/csrf_marker_controller.rb": [
+            2
+          ]
+        },
+        "rails-format-validation-incomplete-anchors": {
+          "samples/controls/app/models/publication.rb": [
+            2,
+            3
+          ],
+          "samples/pinned/app/models/account.rb": [
+            3,
+            5,
+            7,
+            14,
+            16,
+            18,
+            20
+          ]
+        },
+        "rails-detailed-exceptions-enabled": {
+          "samples/controls/config/environments/production.rb": [
+            2
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            6
+          ]
+        },
+        "ruby-integer-division-by-zero": {
+          "samples/controls/lib/capacity.rb": [
+            3,
+            22
+          ],
+          "samples/pinned/lib/pinned_zero.rb": [
+            3,
+            5,
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "selector": "rails-format-validation-incomplete-anchors",
+      "fixture_commit": "562df6049242a2fee2c18a8a1ae33276ffab77fe",
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_ruby_flow",
+          "scope": "function",
+          "path": "samples/controls/app/controllers/catalogue_controller.rb",
+          "line": 12,
+          "rule": "ruby-rails-request-to-render-path",
+          "detail": "Ruby dataflow cannot analyze binary on this path."
+        }
+      ],
+      "native_hits": {
+        "duplicate-code-block": {
+          "samples/controls/app/controllers/catalogue_controller.rb": [
+            27
+          ],
+          "samples/pinned/app/controllers/pinned_filters_controller.rb": [
+            36
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            19
+          ]
+        },
+        "ruby-rails-skip-forgery-protection": {
+          "samples/controls/app/controllers/csrf_marker_controller.rb": [
+            2
+          ]
+        },
+        "rails-format-validation-incomplete-anchors": {
+          "samples/controls/app/models/publication.rb": [
+            2,
+            3
+          ],
+          "samples/pinned/app/models/account.rb": [
+            3,
+            5,
+            7,
+            14,
+            16,
+            18,
+            20
+          ]
+        },
+        "rails-detailed-exceptions-enabled": {
+          "samples/controls/config/environments/production.rb": [
+            2
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            6
+          ]
+        },
+        "ruby-integer-division-by-zero": {
+          "samples/controls/lib/capacity.rb": [
+            3,
+            22
+          ],
+          "samples/pinned/lib/pinned_zero.rb": [
+            3,
+            5,
+            8,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "selector": "ruby-integer-division-by-zero",
+      "fixture_commit": "562df6049242a2fee2c18a8a1ae33276ffab77fe",
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_ruby_flow",
+          "scope": "function",
+          "path": "samples/controls/app/controllers/catalogue_controller.rb",
+          "line": 12,
+          "rule": "ruby-rails-request-to-render-path",
+          "detail": "Ruby dataflow cannot analyze binary on this path."
+        }
+      ],
+      "native_hits": {
+        "duplicate-code-block": {
+          "samples/controls/app/controllers/catalogue_controller.rb": [
+            27
+          ],
+          "samples/pinned/app/controllers/pinned_filters_controller.rb": [
+            36
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            19
+          ]
+        },
+        "ruby-rails-skip-forgery-protection": {
+          "samples/controls/app/controllers/csrf_marker_controller.rb": [
+            2
+          ]
+        },
+        "rails-format-validation-incomplete-anchors": {
+          "samples/controls/app/models/publication.rb": [
+            2,
+            3
+          ],
+          "samples/pinned/app/models/account.rb": [
+            3,
+            5,
+            7,
+            14,
+            16,
+            18,
+            20
+          ]
+        },
+        "rails-detailed-exceptions-enabled": {
+          "samples/controls/config/environments/production.rb": [
+            2
+          ],
+          "samples/pinned/config/environments/production.rb": [
+            6
+          ]
+        },
+        "ruby-integer-division-by-zero": {
+          "samples/controls/lib/capacity.rb": [
+            3,
+            22
+          ],
+          "samples/pinned/lib/pinned_zero.rb": [
+            3,
+            5,
+            8,
+            12
+          ]
+        }
+      }
+    }
+  ]
+}
