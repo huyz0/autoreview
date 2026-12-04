@@ -7,6 +7,8 @@ use tree_sitter::Node;
 use super::syntax::{Field, Resource, Source};
 use super::{location, resource_finding, Rule, TOOL};
 
+pub(super) mod sensitive_actions;
+
 pub(in crate::analyzers) const AWS_IAM_UNRESTRICTED_ALLOW: Rule = Rule {
     id: "terraform-aws-iam-unrestricted-allow",
     category: "security",
@@ -83,7 +85,22 @@ pub(super) fn policy_document(
     resource: &Resource<'_>,
     findings: &mut Vec<AgentFinding>,
 ) {
-    let identity_document = [
+    let identity_document = is_local_identity_document(source, resource);
+    for block in source.blocks(resource.body, "statement") {
+        let fields = source.fields(block).collect::<Vec<_>>();
+        if let Some(statement) = statement(source, &fields, block, Shape::Data) {
+            findings.push(statement.finding(path, resource));
+        }
+        if identity_document {
+            if let Some((action, scope)) = passrole_fields(source, &fields, block, Shape::Data) {
+                findings.push(passrole_finding(path, resource, action, scope));
+            }
+        }
+    }
+}
+
+fn is_local_identity_document(source: &Source<'_>, resource: &Resource<'_>) -> bool {
+    [
         "source_policy_documents",
         "override_policy_documents",
         "source_json",
@@ -101,18 +118,7 @@ pub(super) fn policy_document(
                             .is_some_and(|members| members.is_empty())
                     })
                 })
-            });
-    for block in source.blocks(resource.body, "statement") {
-        let fields = source.fields(block).collect::<Vec<_>>();
-        if let Some(statement) = statement(source, &fields, block, Shape::Data) {
-            findings.push(statement.finding(path, resource));
-        }
-        if identity_document {
-            if let Some((action, scope)) = passrole_fields(source, &fields, block, Shape::Data) {
-                findings.push(passrole_finding(path, resource, action, scope));
-            }
-        }
-    }
+            })
 }
 
 pub(super) fn resource_policy(
@@ -122,21 +128,26 @@ pub(super) fn resource_policy(
     resource: &Resource<'_>,
     findings: &mut Vec<AgentFinding>,
 ) {
-    if kind == "aws_iam_role" {
-        for block in source.blocks(resource.body, "inline_policy") {
-            if let Some(policy) = source.field(block, "policy") {
-                inspect_policy(path, source, resource, policy, findings);
-            }
+    for policy in identity_policies(source, kind, resource) {
+        inspect_policy(path, source, resource, policy, findings);
+    }
+}
+
+fn identity_policies<'tree>(
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'tree>,
+) -> Vec<Field<'tree>> {
+    match kind {
+        "aws_iam_role" => source.blocks(resource.body, "inline_policy").into_iter()
+            .filter_map(|block| source.field(block, "policy")).collect(),
+        "aws_ssoadmin_permission_set_inline_policy" => {
+            source.field(resource.body, "inline_policy").into_iter().collect()
         }
-    } else {
-        let key = if kind == "aws_ssoadmin_permission_set_inline_policy" {
-            "inline_policy"
-        } else {
-            "policy"
-        };
-        if let Some(policy) = source.field(resource.body, key) {
-            inspect_policy(path, source, resource, policy, findings);
+        "aws_iam_policy" | "aws_iam_role_policy" | "aws_iam_group_policy" | "aws_iam_user_policy" => {
+            source.field(resource.body, "policy").into_iter().collect()
         }
+        _ => Vec::new(),
     }
 }
 
@@ -220,6 +231,18 @@ fn passrole_fields<'t>(
     block: Node<'t>,
     shape: Shape,
 ) -> Option<(Node<'t>, Node<'t>)> {
+    unrestricted_identity_fields(source, fields, block, shape, |action| {
+        action.eq_ignore_ascii_case("iam:PassRole")
+    })
+}
+
+fn unrestricted_identity_fields<'t>(
+    source: &Source<'_>,
+    fields: &[Field<'t>],
+    block: Node<'t>,
+    shape: Shape,
+    selected: impl Fn(&str) -> bool,
+) -> Option<(Node<'t>, Node<'t>)> {
     if !has_direct_unique_fields(source, fields) {
         return None;
     }
@@ -274,14 +297,25 @@ fn passrole_fields<'t>(
     let resource = field(resources)?;
     let action_values = literal_hcl_values(source, action.value)?;
     let resource_values = literal_hcl_values(source, resource.value)?;
-    explicit_passrole(&action_values, &resource_values).then_some((action.site, resource.site))
+    explicit_unrestricted_action(&action_values, &resource_values, selected)
+        .then_some((action.site, resource.site))
 }
 
 fn explicit_passrole(actions: &Values, resources: &Values) -> bool {
+    explicit_unrestricted_action(actions, resources, |action| {
+        action.eq_ignore_ascii_case("iam:PassRole")
+    })
+}
+
+fn explicit_unrestricted_action(
+    actions: &Values,
+    resources: &Values,
+    selected: impl Fn(&str) -> bool,
+) -> bool {
     actions.valid_literals()
         && resources.valid_literals()
         && !actions.contains_wildcard()
-        && actions.contains(|value| value.eq_ignore_ascii_case("iam:PassRole"))
+        && actions.contains(selected)
         && resources.contains_wildcard()
 }
 

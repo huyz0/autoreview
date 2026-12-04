@@ -383,6 +383,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_auto_scaling_required_tags: Vec<TerraformRequiredTagScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_iam_sensitive_actions: Vec<TerraformIamSensitiveActionScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exec_provisioners: Vec<TerraformCheckScope<TerraformExecProvisioner>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_s3_object_lock: Vec<TerraformResourcePolicyScope>,
@@ -446,6 +448,7 @@ impl TerraformPolicies {
     pub fn is_empty(&self) -> bool {
         self.aws_rds_multi_az.is_empty()
             && self.aws_auto_scaling_required_tags.is_empty()
+            && self.aws_iam_sensitive_actions.is_empty()
             && self.exec_provisioners.is_empty()
             && self.aws_s3_object_lock.is_empty()
             && self.aws_load_balancer_deletion_protection.is_empty()
@@ -592,6 +595,21 @@ pub enum AwsServiceCheck {
     EksControlPlaneLogs,
     LambdaActiveTracing,
     SsmSessionLogProtection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerraformIamSensitiveActionScope {
+    pub paths: Vec<String>,
+    pub actions: Vec<AwsIamSensitiveAction>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum AwsIamSensitiveAction {
+    #[serde(rename = "ec2:GetPasswordData")]
+    Ec2GetPasswordData,
+    #[serde(rename = "secretsmanager:GetSecretValue")]
+    SecretsManagerGetSecretValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

@@ -87,6 +87,7 @@ pub(super) use aws_encryption::{
 pub(super) use aws_auto_scaling_tags::RULE as AWS_AUTO_SCALING_REQUIRED_TAGS;
 pub(super) use exec_provisioners::RULE as EXEC_PROVISIONER_DISALLOWED;
 pub(super) use aws_github_oidc::RULE as AWS_GITHUB_OIDC_UNRESTRICTED_SUBJECT;
+pub(super) use aws_iam::sensitive_actions::RULE as IAM_SENSITIVE_ACTION_UNRESTRICTED;
 pub(super) use aws_iam::{
     AWS_ECR_WILDCARD_PRINCIPAL, AWS_GLACIER_WILDCARD_PRINCIPAL, AWS_IAM_PASSROLE_WILDCARD_RESOURCE,
     AWS_IAM_UNRESTRICTED_ALLOW, AWS_IAM_WILDCARD_ACTION, AWS_KMS_WILDCARD_PRINCIPAL,
@@ -258,6 +259,13 @@ pub fn run_with_config(
     } else {
         resource_policy::Policies::default()
     };
+    let iam_sensitive_actions = if security {
+        aws_iam::sensitive_actions::Policies::compile(
+            &config.terraform_policies.aws_iam_sensitive_actions, &mut review.coverage,
+        )
+    } else {
+        aws_iam::sensitive_actions::Policies::default()
+    };
     let mut hcl = None;
     let mut json = None;
     let mut azure_modules = BTreeMap::new();
@@ -269,6 +277,7 @@ pub fn run_with_config(
             .and_then(|name| name.to_str())
             .is_some_and(module_context::is_primary_name);
         let active_policies = policies.for_path(path);
+        let selected_iam_actions = iam_sensitive_actions.for_path(path);
 
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
             if enabled && root.join(path).symlink_metadata().is_ok() {
@@ -315,6 +324,11 @@ pub fn run_with_config(
                     continue;
                 };
                 if primary_module_source {
+                    if !selected_iam_actions.is_empty() {
+                        aws_iam::sensitive_actions::inspect_resource(
+                            path, &syntax, &kind, &resource, &selected_iam_actions, &mut review.findings,
+                        );
+                    }
                     review.findings.extend(active_policies.inspect(path, &syntax, &kind, &resource));
                     review.findings.extend(active_policies.inspect_key_reference(path, &syntax, &kind, &resource));
                     review.findings.extend(active_policies.inspect_gcp_logging(path, &syntax, &kind, &resource));
@@ -655,6 +669,11 @@ pub fn run_with_config(
                     if syntax.key_name(resource.kind).as_deref() == Some("aws_iam_policy_document")
                     {
                         aws_iam::policy_document(path, &syntax, &resource, &mut review.findings);
+                        if primary_module_source && !selected_iam_actions.is_empty() {
+                            aws_iam::sensitive_actions::inspect_data(
+                                path, &syntax, &resource, &selected_iam_actions, &mut review.findings,
+                            );
+                        }
                         aws_github_oidc::inspect(path, &syntax, &resource, &mut review.findings);
                     }
                 }
