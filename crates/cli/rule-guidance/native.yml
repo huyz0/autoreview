@@ -2169,6 +2169,10 @@ semgrep-config-duplicate-pattern: >-
   Keep one copy of the repeated pattern in the group.
 semgrep-config-duplicate-rule-id: >-
   Give each Semgrep rule in the file a distinct ID.
+semgrep-config-missing-rule-languages: >-
+  Declare the languages that this Semgrep rule analyzes.
+semgrep-config-missing-rule-message: >-
+  Write a message that describes the finding and the expected remediation.
 semgrep-config-bare-metavariable: >-
   Start with a concrete expression that binds the metavariable and constrain
   or focus that bound value.

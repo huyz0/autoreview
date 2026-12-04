@@ -168,7 +168,7 @@ fn repeated_separator(line: &str) -> bool {
     false
 }
 
-fn inspect_metadata(
+pub(super) fn inspect_metadata(
     path: &str,
     rule: &Node,
     id: &Node,

@@ -1014,7 +1014,7 @@ fixture's unresolved imports. It records the separate typed Go analysis
 limitation. The file permissions, channel ownership, and detached task
 fixtures document three remaining coverage gaps.
 
-### Repeated Semgrep declarations
+### Semgrep declarations and registry drafts
 
 The [declaration replay](replay-semgrep-declarations.py) verifies both
 repeated rule IDs at pinned lines 18 and 48 and both repeated patterns at
@@ -1024,3 +1024,13 @@ produce no findings under the corresponding ID. The duplicate-ID check
 looks at one YAML rule sequence at a time. The duplicate-pattern mapping
 remains partial because it compares concrete positive siblings within
 supported legacy search formulas.
+
+The same replay checks missing `languages` and missing `message` on
+recognizable rules, with both pinned findings at line 3. It checks each
+field independently and verifies the repaired inputs and clean siblings.
+
+The [registry metadata replay](replay-semgrep-registry-metadata.py)
+checks confidence, impact, likelihood, subcategory, and registry-managed
+license on the original drafts and their completed search formulas. A
+draft must declare a valid rule header and a direct null `patterns`
+value. Registry checks still require their corresponding opt-in path scope.

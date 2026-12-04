@@ -12,6 +12,8 @@ message_id = "semgrep-config-empty-rule-message"
 separator_id = "semgrep-config-missing-pattern-list-separator"
 duplicate_id = "semgrep-config-duplicate-rule-id"
 duplicate_pattern = "semgrep-config-duplicate-pattern"
+missing_languages = "semgrep-config-missing-rule-languages"
+missing_message = "semgrep-config-missing-rule-message"
 
 
 def git(repo, *args):
@@ -30,6 +32,8 @@ blank_path, blank, blank_lines = pinned("empty-message", "empty-message")
 fused_path, fused, fused_lines = pinned("key-indentation", "yaml-key-indentation-check")
 id_path, ids, id_lines = pinned("duplicate-id", "duplicate-id")
 pattern_path, patterns, pattern_lines = pinned("duplicate-pattern", "duplicate-pattern")
+language_path, language_source, language_lines = pinned("missing-language-field", "missing-language-field")
+message_path, message_source, message_lines = pinned("missing-message-field", "missing-message-field")
 fixed_blank = blank.replace("message: >-\n", "message: >-\n      Check the result of the subprocess call.\n", 1)
 fixed_fused = fused.replace("-pattern: |\n        bar", "- pattern: |\n          bar", 1)
 assert fixed_blank != blank and fixed_fused != fused
@@ -37,6 +41,9 @@ fixed_ids = ids.replace("- id: unchecked-subprocess-call\n",
                        "- id: unchecked-subprocess-call-4\n", 1)
 fixed_patterns = patterns.replace("subprocess.call(...)", "subprocess.run(...)", 1)
 assert fixed_ids != ids and fixed_patterns != patterns
+fixed_languages = language_source.replace("    severity: WARNING", "    languages: [python]\n    severity: WARNING", 1)
+fixed_message = message_source.replace("    severity: WARNING", "    message: Review the result.\n    severity: WARNING", 1)
+assert fixed_languages != language_source and fixed_message != message_source
 
 cases = [
     ("Pinned blank message", blank_path, blank, (message_id,), {message_id: blank_lines}),
@@ -48,6 +55,12 @@ cases = [
     ("Pinned repeated patterns", pattern_path, patterns, (duplicate_pattern,),
      {duplicate_pattern: pattern_lines}),
     ("Distinct patterns", pattern_path, fixed_patterns, (duplicate_pattern,), {}),
+    ("Pinned missing languages", language_path, language_source, (missing_languages,),
+     {missing_languages: language_lines}),
+    ("Declared languages", language_path, fixed_languages, (missing_languages,), {}),
+    ("Pinned missing message", message_path, message_source, (missing_message,),
+     {missing_message: message_lines}),
+    ("Declared message", message_path, fixed_message, (missing_message,), {}),
 ]
 
 with tempfile.TemporaryDirectory(prefix="semgrep-config-pinned-") as temp:

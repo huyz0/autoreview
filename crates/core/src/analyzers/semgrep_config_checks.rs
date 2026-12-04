@@ -56,7 +56,7 @@ const INTERFILE_METADATA: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) const RULES: [&Rule; 14] = [
+pub(super) const RULES: [&Rule; 16] = [
     &authoring_policy::LANGUAGE,
     &authoring_policy::METADATA,
     &authoring_policy::MESSAGE,
@@ -66,6 +66,8 @@ pub(super) const RULES: [&Rule; 14] = [
     &SINGLE_CHILD,
     &INTERFILE_METADATA,
     &declarations::EMPTY_MESSAGE,
+    &declarations::MISSING_LANGUAGES,
+    &declarations::MISSING_MESSAGE,
     &declarations::FUSED_LIST_ITEM,
     &selectivity::BARE_METAVARIABLE,
     &selectivity::TOP_ELLIPSIS,
@@ -137,18 +139,23 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
             let Some((id_key, id)) = rule_identity(rule) else {
                 continue;
             };
-            if !checks.is_empty() && has_matching_formula(rule) {
-                authoring_policy::inspect(path, rule, id_key, &checks, findings);
+            let matching_formula = has_matching_formula(rule);
+            if !checks.is_empty() {
+                if matching_formula {
+                    authoring_policy::inspect(path, rule, id_key, &checks, findings);
+                } else if yaml && has_draft_search_formula(rule) {
+                    authoring_policy::inspect_metadata(path, rule, id_key, &checks, findings);
+                }
             }
             if !yaml {
                 continue;
             }
-            declarations::inspect(path, rule, id_key, findings);
+            declarations::inspect(path, rule, id_key, matching_formula, findings);
             let languages = rule.field("languages").map(|(_, value)| value);
             if languages.is_some_and(|languages| !valid_languages(languages)) {
                 continue;
             }
-            if has_matching_formula(rule) {
+            if matching_formula {
                 record_occurrence(&mut ids, id, id_key, |primary, related| {
                     findings.push(finding(
                         &DUPLICATE_ID,
@@ -159,30 +166,40 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
                     ));
                 });
             }
-            if rule
-                .field("message")
-                .and_then(|(_, value)| yaml_string(value))
-                .is_none()
-            {
-                continue;
-            }
-            if let Some(hit) = languages.and_then(|_| misplaced_interfile(path, rule, id_key)) {
-                findings.push(hit);
-            }
-            let formula = search_formula(rule, yaml_string);
-            if let Some(formula) = formula.as_ref() {
-                inspect_group(path, formula, languages.is_some(), findings);
-            }
-            if let Some(languages) = languages {
-                // Selectivity reads the block text without extending equality checks.
-                let formula = formula.or_else(|| search_formula(rule, pattern_text));
-                if let Some(formula) = formula.as_ref() {
-                    selectivity::inspect(path, formula, languages, findings);
-                }
-            }
+            inspect_formulas(path, rule, id_key, languages, findings);
         }
     }
     review
+}
+
+fn inspect_formulas(
+    path: &str,
+    rule: &Node,
+    id_key: &Node,
+    languages: Option<&Node>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    if rule
+        .field("message")
+        .and_then(|(_, value)| yaml_string(value))
+        .is_none()
+    {
+        return;
+    }
+    if let Some(hit) = languages.and_then(|_| misplaced_interfile(path, rule, id_key)) {
+        findings.push(hit);
+    }
+    let formula = search_formula(rule, yaml_string);
+    if let Some(formula) = formula.as_ref() {
+        inspect_group(path, formula, languages.is_some(), findings);
+    }
+    if let Some(languages) = languages {
+        // Selectivity reads the block text without extending equality checks.
+        let formula = formula.or_else(|| search_formula(rule, pattern_text));
+        if let Some(formula) = formula.as_ref() {
+            selectivity::inspect(path, formula, languages, findings);
+        }
+    }
 }
 
 fn rule_identity(rule: &Node) -> Option<(&Node, &str)> {
@@ -227,6 +244,43 @@ fn valid_languages(languages: &Node) -> bool {
             .all(|language| yaml_string(language).is_some())
 }
 
+fn search_formula_fields(rule: &Node) -> impl Iterator<Item = &(Node, Node)> {
+    rule.fields().iter().filter(|(key, _)| {
+        matches!(
+            key.text(),
+            Some("match" | "pattern" | "patterns" | "pattern-either" | "pattern-regex")
+        )
+    })
+}
+
+fn has_draft_search_formula(rule: &Node) -> bool {
+    let mut fields = search_formula_fields(rule);
+    let (Some((key, value)), None) = (fields.next(), fields.next()) else {
+        return false;
+    };
+    key.text() == Some("patterns")
+        && !value.is_tagged()
+        && value.is_null()
+        && rule
+            .field("mode")
+            .is_none_or(|(_, value)| yaml_string(value) == Some("search"))
+        && [
+            "taint",
+            "pattern-sources",
+            "pattern-sinks",
+            "r2c-internal-project-depends-on",
+        ]
+        .iter()
+        .all(|field| rule.field(field).is_none())
+        && rule
+            .field("languages")
+            .is_some_and(|(_, value)| valid_languages(value))
+        && rule
+            .field("message")
+            .and_then(|(_, value)| yaml_string(value))
+            .is_some()
+}
+
 fn misplaced_interfile(path: &str, rule: &Node, id_key: &Node) -> Option<AgentFinding> {
     let metadata = rule.field("metadata")?.1;
     if !metadata.has_unique_direct_fields() {
@@ -262,12 +316,7 @@ fn has_matching_formula(rule: &Node) -> bool {
     let mode = rule.field("mode").map(|(_, mode)| yaml_string(mode));
     let legacy_taint =
         rule.field("pattern-sources").is_some() || rule.field("pattern-sinks").is_some();
-    let mut search = rule.fields().iter().filter(|(key, _)| {
-        matches!(
-            key.text(),
-            Some("match" | "pattern" | "patterns" | "pattern-either" | "pattern-regex")
-        )
-    });
+    let mut search = search_formula_fields(rule);
     let search_root = search.next();
     if search.next().is_some() {
         return false;
@@ -762,8 +811,8 @@ rules:
     patterns:
       - pattern: 1
       - pattern: "1"
-  - id: valid-root-without-languages
-    message: Inspect expression
+  - id: valid-root-without-languages # no-languages
+    message: Inspect expression # valid-message
     severity: WARNING
     patterns:
       - pattern: emit($VALUE)
@@ -790,6 +839,11 @@ rules:
             (DUPLICATE.id, line("# duplicate"), line("# first-copy")),
             (CONTRADICTION.id, line("# contradiction"), line("# driver")),
             (SINGLE_CHILD.id, line("# unary"), line("# only-child")),
+            (
+                super::declarations::MISSING_LANGUAGES.id,
+                line("# no-languages"),
+                line("# valid-message"),
+            ),
         ];
         let findings = run(directory.path(), &[filename.into()]);
         let actual: Vec<_> = findings
