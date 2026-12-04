@@ -110,6 +110,7 @@ mod tests {
             base_ref: "main~1".into(),
             head_ref: "main".into(),
             files: vec![FileChange {
+                old_path: None,
                 path: "src/main.go".into(),
                 additions: 5,
                 deletions: 0,

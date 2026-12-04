@@ -7,13 +7,34 @@ rule:
   all:
     - kind: function_declaration
     - has:
-        stopBy: end
-        regex: ^@Test
+        kind: modifiers
+        has:
+          kind: annotation
+          regex: '^@(?:[\w.]+\.)?(?:Test|ParameterizedTest|RepeatedTest)(?:\s*\(|$)'
+    - not:
+        has:
+          kind: modifiers
+          has:
+            kind: annotation
+            regex: '^@(?:org\.junit\.)?Test\s*\((?s:.*)\bexpected\s*='
     - not:
         has:
           stopBy: end
           kind: call_expression
-          regex: ^(assert\w*|verify|fail)\(
+          regex: '^(?:[\w.]+\.)?(assert\w*|verify|fail)\('
+    - not:
+        all:
+          - inside:
+              kind: source_file
+              stopBy: end
+              has:
+                kind: import_header
+                stopBy: end
+                regex: '^import\s+org\.springframework\.test\.web\.servlet\.(?:MockMvc|ResultActions|\*)\s*$'
+          - has:
+              stopBy: end
+              kind: call_expression
+              regex: '\.\s*andExpect(?:All)?\s*(?:\(|\{)'
 note: >-
   After running a parser with a representative input, check the decoded data or expected
   exception. If a helper performs the verification, make that purpose clear at the call

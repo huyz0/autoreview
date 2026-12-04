@@ -23,7 +23,7 @@ use autoreview_schema::{
     Severity, Side,
 };
 
-use super::rule_pack::{run_ast_grep_scan, write_rule_file};
+use super::rule_pack::{run_ast_grep_scan, write_rule_file, write_scoped_rule_file};
 use crate::rule_packs::{ResolvedRulePack, MANIFEST_FILE_NAME};
 
 /// One source of rule files to scan: the compiled-in builtin pack, or a
@@ -142,6 +142,15 @@ pub fn run_ast_grep_with_coverage(
     changed_files: &[String],
     registered_packs: &[ResolvedRulePack],
 ) -> anyhow::Result<PatternReviewResult> {
+    run_ast_grep_scoped(repo_root, changed_files, registered_packs, &HashMap::new())
+}
+
+pub fn run_ast_grep_scoped(
+    repo_root: &Path,
+    changed_files: &[String],
+    registered_packs: &[ResolvedRulePack],
+    pack_exclusions: &HashMap<String, Vec<String>>,
+) -> anyhow::Result<PatternReviewResult> {
     // A deleted file's path still shows up in `git diff --numstat` — ast-grep
     // tolerates a missing path (skips it with a stderr warning, still scans
     // the rest), but filtering up front avoids the noise and the wasted work.
@@ -165,7 +174,7 @@ pub fn run_ast_grep_with_coverage(
     let rules_dir = temp_dir.path().join("rules");
     std::fs::create_dir_all(&rules_dir)?;
     let roots = rule_roots(registered_packs);
-    let written = extract_pattern_rules(&roots, &rules_dir, &languages_present)?;
+    let written = extract_pattern_rules(&roots, &rules_dir, &languages_present, pack_exclusions)?;
     if written == 0 {
         return Ok(PatternReviewResult {
             findings: vec![],
@@ -255,6 +264,7 @@ fn extract_pattern_rules(
     roots: &[RuleRoot],
     dest: &Path,
     languages_present: &HashSet<Language>,
+    pack_exclusions: &HashMap<String, Vec<String>>,
 ) -> anyhow::Result<usize> {
     let mut written = 0usize;
     for root in roots {
@@ -263,7 +273,10 @@ fn extract_pattern_rules(
                 extract_pattern_rules_embedded(dir, dest, languages_present)?
             }
             RuleRoot::Disk { id, path } => {
-                extract_pattern_rules_disk(id, path, dest, languages_present)?
+                extract_pattern_rules_disk(
+                    id, path, dest, languages_present,
+                    pack_exclusions.get(*id).map_or(&[], Vec::as_slice),
+                )?
             }
         };
     }
@@ -326,6 +339,7 @@ fn extract_pattern_rules_disk(
     pack_root: &Path,
     dest: &Path,
     languages_present: &HashSet<Language>,
+    excluded_paths: &[String],
 ) -> anyhow::Result<usize> {
     let mut written = 0usize;
     extract_pattern_rules_disk_inner(
@@ -334,6 +348,7 @@ fn extract_pattern_rules_disk(
         pack_id,
         dest,
         languages_present,
+        excluded_paths,
         &mut written,
     )?;
     Ok(written)
@@ -345,6 +360,7 @@ fn extract_pattern_rules_disk_inner(
     pack_id: &str,
     dest: &Path,
     languages_present: &HashSet<Language>,
+    excluded_paths: &[String],
     written: &mut usize,
 ) -> anyhow::Result<()> {
     let Ok(entries) = std::fs::read_dir(current) else {
@@ -359,6 +375,7 @@ fn extract_pattern_rules_disk_inner(
                 pack_id,
                 dest,
                 languages_present,
+                excluded_paths,
                 written,
             )?;
             continue;
@@ -379,7 +396,11 @@ fn extract_pattern_rules_disk_inner(
             continue;
         }
         let relative = path.strip_prefix(pack_root).unwrap_or(&path);
-        write_rule_file(&dest.join("packs").join(pack_id).join(relative), &contents)?;
+        write_scoped_rule_file(
+            &dest.join("packs").join(pack_id).join(relative),
+            &contents,
+            excluded_paths,
+        )?;
         *written += 1;
     }
     Ok(())
@@ -503,7 +524,7 @@ mod tests {
         ]);
         let destination = tempfile::tempdir().unwrap();
         let languages = HashSet::from([Language::C, Language::Tsx]);
-        let count = extract_pattern_rules_disk("team", pack.path(), destination.path(), &languages)
+        let count = extract_pattern_rules_disk("team", pack.path(), destination.path(), &languages, &[])
             .unwrap();
         assert_eq!(count, 3);
         let extracted = destination.path().join("packs/team");
@@ -622,6 +643,7 @@ func run(ctx context.Context, w worker) error {
             &[RuleRoot::Embedded(&BUILTIN_RULES)],
             dest.path(),
             &languages_present,
+            &HashMap::new(),
         )
         .unwrap();
         assert!(
@@ -647,6 +669,7 @@ func run(ctx context.Context, w worker) error {
             &[RuleRoot::Embedded(&BUILTIN_RULES)],
             dest.path(),
             &HashSet::new(),
+            &HashMap::new(),
         )
         .unwrap();
         assert_eq!(written, 0);

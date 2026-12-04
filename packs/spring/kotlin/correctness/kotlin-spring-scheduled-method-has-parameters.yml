@@ -1,0 +1,37 @@
+id: "kotlin-spring-scheduled-method-has-parameters"
+language: "Kotlin"
+category: "correctness"
+severity: "warning"
+message: "Spring @Scheduled methods must have no source parameters. Move the inputs into the bean or a method called by the scheduler."
+metadata:
+  confidence: "HIGH"
+  references:
+    - "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/scheduling/annotation/Scheduled.html"
+rule:
+  kind: "function_declaration"
+  all:
+    - any:
+        - has:
+            kind: "modifiers"
+            has:
+              any:
+                - kind: "annotation"
+                  regex: "^@org\\.springframework\\.scheduling\\.annotation\\.Scheduled(\\s*\\(|$)"
+        - all:
+            - has:
+                kind: "modifiers"
+                has:
+                  any:
+                    - kind: "annotation"
+                      regex: "^@Scheduled(\\s*\\(|$)"
+            - inside:
+                kind: "source_file"
+                stopBy: "end"
+                has:
+                  kind: "import_header"
+                  stopBy: "end"
+                  regex: "^import\\s+org\\.springframework\\.scheduling\\.annotation\\.Scheduled\\s*$"
+    - has:
+        kind: "function_value_parameters"
+        has:
+          kind: "parameter"

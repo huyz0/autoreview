@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -7,7 +7,8 @@ use autoreview_core::analyzers::framework_checks::{
 };
 use autoreview_core::analyzers::gitleaks;
 use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
-use autoreview_core::{run_ast_grep_with_coverage, run_golangci_lint, ResolvedRulePack};
+use autoreview_core::analyzers::ast_grep::run_ast_grep_scoped;
+use autoreview_core::{run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig};
 
@@ -20,6 +21,7 @@ pub(super) struct ReviewInput<'a> {
     pub artifact_checks: &'a ArtifactChecksConfig,
     pub semgrep: Option<&'a anyhow::Result<SemgrepConfig>>,
     pub workflow_paths: Option<&'a [String]>,
+    pub spring: &'a autoreview_schema::SpringReviewConfig,
 }
 
 impl ReviewInput<'_> {
@@ -63,6 +65,7 @@ pub(super) fn collect(
         input.source_root,
         changed_files,
         packs,
+        &autoreview_core::analyzers::spring::pack_exclusions(changed_files, input.spring, packs),
         &mut warnings,
         &mut coverage,
     );
@@ -781,6 +784,7 @@ fn lint(
     root: &Path,
     files: &[String],
     packs: &[ResolvedRulePack],
+    pack_exclusions: &HashMap<String, Vec<String>>,
     warnings: &mut Vec<String>,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<AgentFinding> {
@@ -800,7 +804,7 @@ fn lint(
         );
     }
     let mut findings = Vec::new();
-    match run_ast_grep_with_coverage(root, files, packs) {
+    match run_ast_grep_scoped(root, files, packs, pack_exclusions) {
         Ok(result) => {
             findings.extend(result.findings);
             for issue in result.coverage {
@@ -1146,6 +1150,7 @@ mod tests {
                 artifact_checks: &checks,
                 semgrep: None,
                 workflow_paths: None,
+                spring: &Default::default(),
             };
             let hits = artifact_findings(
                 &input,

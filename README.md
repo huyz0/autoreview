@@ -585,6 +585,9 @@ artifactChecks:
 To detect files omitted from npm packages, configure
 [`artifactChecks.npmPackageCompleteness`](docs/rule-settings.md#check-npm-package-contents).
 
+For opt-in Java and Kotlin Spring checks, profile configuration comparison, and
+revision-pinned CI evidence, see [Review Spring changes](docs/spring-review.md).
+
 ## Development
 
 ```

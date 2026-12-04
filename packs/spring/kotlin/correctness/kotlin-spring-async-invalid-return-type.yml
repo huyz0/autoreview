@@ -1,0 +1,36 @@
+id: "kotlin-spring-async-invalid-return-type"
+language: "Kotlin"
+category: "correctness"
+severity: "warning"
+message: "Spring @Async methods must return void or a Future-compatible type. This method declares a scalar result."
+metadata:
+  confidence: "HIGH"
+  references:
+    - "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/scheduling/annotation/Async.html"
+rule:
+  kind: "function_declaration"
+  all:
+    - any:
+        - has:
+            kind: "modifiers"
+            has:
+              any:
+                - kind: "annotation"
+                  regex: "^@org\\.springframework\\.scheduling\\.annotation\\.Async(\\s*\\(|$)"
+        - all:
+            - has:
+                kind: "modifiers"
+                has:
+                  any:
+                    - kind: "annotation"
+                      regex: "^@Async(\\s*\\(|$)"
+            - inside:
+                kind: "source_file"
+                stopBy: "end"
+                has:
+                  kind: "import_header"
+                  stopBy: "end"
+                  regex: "^import\\s+org\\.springframework\\.scheduling\\.annotation\\.Async\\s*$"
+    - has:
+        kind: "user_type"
+        regex: "^(kotlin\\.)?(Boolean|Byte|Short|Int|Long|Float|Double|Char)$"

@@ -5,7 +5,7 @@ mod results;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
+use autoreview_core::analyzers::{semgrep::LocalConfig as SemgrepConfig, spring};
 use autoreview_core::{
     assign_fingerprints, collect_diff_facts, discover_manifests, load_config, to_finding,
     DiffFacts, ResolvedRulePack,
@@ -63,6 +63,8 @@ impl ReviewRun<'_> {
                     == Some(autoreview_core::analyzers::openapi_contract::RULE_ID)
                 || self.changed_lines.is_none_or(|lines| {
                     lines.contains_finding(finding)
+                        || finding.source.tool == "autoreview-spring"
+                            && lines.contains_old_related(finding)
                         || finding.source.rule_id.as_deref()
                             == Some(autoreview_core::WORKFLOW_CONTRACT_RULE_ID)
                             && finding
@@ -77,7 +79,15 @@ impl ReviewRun<'_> {
         self.options
             .aspects
             .as_ref()
-            .is_none_or(|aspects| aspects.contains(&finding.category))
+            .is_none_or(|aspects| {
+                aspects.contains(&finding.category)
+                    || aspects.iter().any(|aspect| aspect == "spring-review")
+                        && matches!(finding.category.as_str(), "security" | "correctness")
+                        && spring::is_spring_finding(
+                            &finding.source.tool,
+                            finding.source.rule_id.as_deref(),
+                        )
+            })
             && self.matches_subcategory(finding.meta.as_ref())
     }
 
@@ -131,7 +141,7 @@ fn run_diff_at_revisions(
     let skills = discover_manifests(&options.repo_root)?;
     print_header(options, &facts);
     let changed_files: Vec<_> = facts.files.iter().map(|f| f.path.clone()).collect();
-    let (packs, pack_warnings) = load_registered_packs(&options.repo_root);
+    let (packs, pack_warnings) = load_registered_packs(&options.repo_root, &facts, &config);
     let semgrep = config
         .artifact_checks
         .semgrep_config
@@ -174,8 +184,12 @@ fn print_header(options: &DiffCommandOptions, facts: &DiffFacts) {
     println!("  languages:      {langs}");
 }
 
-fn load_registered_packs(repo: &Path) -> (Vec<ResolvedRulePack>, Vec<String>) {
-    let configured = match autoreview_core::load_rule_packs_config(
+fn load_registered_packs(
+    repo: &Path,
+    facts: &DiffFacts,
+    config: &AutoreviewConfig,
+) -> (Vec<ResolvedRulePack>, Vec<String>) {
+    let mut configured = match autoreview_core::load_rule_packs_config(
         &autoreview_core::rule_packs_config_path(repo),
     ) {
         Ok(configured) => configured,
@@ -185,6 +199,7 @@ fn load_registered_packs(repo: &Path) -> (Vec<ResolvedRulePack>, Vec<String>) {
             return (Vec::new(), vec![warning]);
         }
     };
+    configured.retain(|pack| spring::pack_applies(&pack.id, &facts.files, &config.spring));
     let cache = autoreview_core::default_rule_packs_cache_root();
     let mut packs = Vec::new();
     let mut warnings = Vec::new();
@@ -231,6 +246,7 @@ fn collect_static(
             tier4_go: run.config.symindex.tier4_go,
             artifact_checks: &run.config.artifact_checks,
             semgrep: run.semgrep,
+            spring: &run.config.spring,
             workflow_paths: workflow_paths
                 .as_ref()
                 .map(|result| result.as_deref().unwrap_or(&[])),
@@ -276,6 +292,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     append_openapi_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_semgrep_ignore_changes(run, &mut diff_findings, &mut warnings, &mut coverage);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
+    append_spring_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
         if baseline
@@ -287,12 +304,10 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
             run.in_scope(finding)
         }
     });
+    diff_findings.retain(|finding| run.in_scope(finding));
+    spring::prefer_typed_findings(&mut findings, &diff_findings);
     let snapshot_count = findings.len();
-    findings.extend(
-        diff_findings
-            .into_iter()
-            .filter(|finding| run.in_scope(finding)),
-    );
+    findings.extend(diff_findings);
     let shadow: HashSet<_> = run
         .packs
         .iter()
@@ -348,6 +363,34 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
             credential_redaction,
         },
     )
+}
+
+fn append_spring_findings(
+    run: &ReviewRun<'_>,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) {
+    let result = spring::analyze_spring(
+        &run.options.repo_root,
+        run.source_root,
+        &run.facts.base_ref,
+        &run.facts.head_ref,
+        &run.facts.files,
+        &run.config.spring,
+    );
+    let messages = match result {
+        Ok(analysis) => {
+            findings.extend(analysis.findings);
+            analysis.warnings
+        }
+        Err(error) => vec![format!("Spring analysis failed: {error:#}")],
+    };
+    for message in messages {
+        super::static_review::record_tool_issue(
+            warnings, coverage, "autoreview-spring", "coverage_incomplete", message,
+        );
+    }
 }
 
 fn append_semgrep_ignore_changes(
