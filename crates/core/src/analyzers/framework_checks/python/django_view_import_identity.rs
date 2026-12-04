@@ -41,15 +41,21 @@ fn canonical_function(root: &Path, mut current: (String, String)) -> Option<(Str
         if opaque_namespace(module, &bindings) {
             return None;
         }
-        if children(module)
-            .filter(|node| node.kind() == "function_definition")
-            .any(|function| {
+        if children(module).any(|declaration| {
+            let function = if declaration.kind() == "decorated_definition" {
+                let Some(function) = declaration.child_by_field_name("definition") else {
+                    return false;
+                };
                 function
-                    .child_by_field_name("name")
-                    .is_some_and(|name| text(name, &source) == symbol.as_str())
-                    && bindings.is_module_function(function)
-            })
-        {
+            } else {
+                declaration
+            };
+            function.kind() == "function_definition"
+                && function.child_by_field_name("name").is_some_and(|name| {
+                    text(name, &source) == symbol.as_str()
+                        && bindings.lexical_function(name) == Ok(Some(function))
+                })
+        }) {
             return Some(current);
         }
         let target = bindings.exported_import(module, symbol)?;
