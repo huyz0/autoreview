@@ -1,4 +1,4 @@
-"""Verify the native SDK import inventory on pinned Git source and controls."""
+"""Verify the native AI inventory on pinned Git source and controls."""
 
 import argparse
 import hashlib
@@ -33,6 +33,12 @@ FIXTURES = {
     ],
     "go/detect-gemini.go": [(2, "github.com/google/generative-ai-go/genai")],
     "go/detect-openai.go": [(13, "github.com/sashabaranov/go-openai")],
+    "csharp/detect-openai.cs": [(2, "OpenAI.Chat")],
+    "dart/detect-gemini.dart": [(2, "package:google_generative_ai/google_generative_ai.dart")],
+    "generic/detect-generic-ai-api.js": [],
+    "kotlin/detect-gemini.kt": [],
+    "swift/detect-apple-core-ml.swift": [],
+    "swift/detect-gemini.swift": [(2, "GoogleGenerativeAI")],
 }
 CONTROLS = {
     "controls/broken/package.json": '{"dependencies": {"openai": "^1.0.0",}}\n',
@@ -82,11 +88,52 @@ CONTROLS = {
         'package sample\nimport "github.com/google/generative-ai-go/genai"\n'
         'var _ *genai.Client\n'
     ),
+    "controls/reference.cs": (
+        'using Assistant = global::OpenAI.Chat.ChatClient;\n'
+        'using Shadow::OpenAI.Chat;\n'
+        'using OpenAIMock.Chat;\n'
+    ),
+    "controls/reference.dart": (
+        "import 'package:google_generative_ai/google_generative_ai.dart' as gemini;\n"
+        "import 'package:google_generative_ai_mock/client.dart';\n"
+        "import 'package:google_generative_ai/src/default.dart'\n"
+        "    if (dart.library.io) 'package:example/default.dart';\n"
+    ),
+    "controls/reference.kt": (
+        'package sample\n'
+        'import com.google.ai.client.generativeai.GenerativeModel as Model\n'
+        'import com.google.genai.*\n'
+        'import com.google.ai.sample.feature.chat.ChatRoute\n'
+    ),
+    "controls/reference.swift": (
+        'import struct CoreML.MLModelConfiguration\n'
+        'import GoogleGenerativeAIMock\n'
+        'import Vision\n'
+        'let config = MLModelConfiguration()\n'
+        'let local = GenerativeModel()\n'
+    ),
+    "controls/shadowed.swift": (
+        'import Vision\n'
+        'struct VNCoreMLModel {}\n'
+        'let local = VNCoreMLModel()\n'
+    ),
+    "controls/endpoints.ts": (
+        'send("https://API.OPENAI.COM/v1/chat/completions?key=fixture-only");\n'
+        'send(`https://${hostname}/v1/chat/completions`);\n'
+        'send("https://api.openai.com.example.invalid/");\n'
+        'send("https://api.openai.com@example.invalid/v1/chat/completions");\n'
+        'send("https://example.invalid/v1/chat/completions-preview");\n'
+        'const irrelevant = "https://api.openai.com";\n'
+    ),
 }
 EXPECTED_CONTROLS = {
     "controls/reference.py": [(1, "google.generativeai"), (3, "anthropic"), (5, "tensorflow.keras")],
     "controls/reference.ts": [(1, "openai"), (2, "@google/genai")],
     "controls/reference.go": [(2, "github.com/google/generative-ai-go/genai")],
+    "controls/reference.cs": [(1, "OpenAI.Chat.ChatClient")],
+    "controls/reference.dart": [(1, "package:google_generative_ai/google_generative_ai.dart")],
+    "controls/reference.kt": [(2, "com.google.ai.client.generativeai.GenerativeModel"), (3, "com.google.genai")],
+    "controls/reference.swift": [(1, "CoreML.MLModelConfiguration")],
 }
 
 
@@ -188,9 +235,30 @@ def replay(cli, tree, repo):
         (decl, "controls/pyproject.toml", 5, "tensorflow", "dependencies"),
         (decl, "controls/pyproject.toml", 9, "huggingface-hub", "optional-dependencies.eval"),
     ], declarations
+    endpoints = [
+        (entry["detectorId"], entry["path"], entry["line"], entry["openaiHost"], entry["chatCompletionsPath"])
+        for entry in data["endpoints"]
+    ]
+    endpoint = "ai-endpoint-inventory"
+    assert endpoints == [
+        (endpoint, "controls/endpoints.ts", 1, True, True),
+        (endpoint, "controls/endpoints.ts", 2, False, True),
+        (endpoint, "pinned/generic/detect-generic-ai-api.js", 3, False, True),
+    ], endpoints
+    uses = [
+        (entry["detectorId"], entry["path"], entry["line"], entry["family"], entry["module"], entry["symbol"])
+        for entry in data["frameworkUses"]
+    ]
+    detector = "ai-sdk-swift-framework-inventory"
+    assert uses == [
+        (detector, "controls/reference.swift", 4, "apple-core-ml", "CoreML", "MLModelConfiguration"),
+        (detector, "pinned/swift/detect-apple-core-ml.swift", 245, "apple-core-ml", "Vision", "VNCoreMLModel"),
+        (detector, "pinned/swift/detect-gemini.swift", 6, "gemini", "GoogleGenerativeAI", "GenerativeModel"),
+    ], uses
     return {"upstream_pin": PIN, "cli_sha256": digest(cli.read_bytes()),
             "fixtures": fixtures, "coverage": data["coverage"], "observations": data["observations"],
             "declarations": data["declarations"],
+            "endpoints": data["endpoints"], "framework_uses": data["frameworkUses"],
             "controls_sha256": {path: digest(source.encode()) for path, source in CONTROLS.items()}}
 
 

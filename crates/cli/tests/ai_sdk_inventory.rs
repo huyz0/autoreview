@@ -25,11 +25,33 @@ fn sdk_inventory_reports_package_imports_at_the_selected_commit() {
                 r#"const { GoogleGenerativeAI } = require("@google/generative-ai");
 function local(require: (path: string) => void) { require("openai"); }
 import { redirect } from "openai/../local";
+send("https://API.OPENAI.COM/v1/chat/completions?key=fixture-only");
+send(`https://${hostname}/v1/chat/completions`);
+send("https://api.openai.com.example.invalid/");
+send("https://api.openai.com@example.invalid/v1/chat/completions");
+send("https://example.invalid/v1/chat/completions-preview");
+const irrelevant = "https://api.openai.com";
 "#,
             ),
             (
                 "source.go",
                 "package sample\nimport \"google.golang.org/genai\"\n",
+            ),
+            (
+                "Source.cs",
+                "using Client = global::OpenAI.Chat.ChatClient;\nusing OpenAISample.Chat;\nusing MyVendor::OpenAI.Chat;\n",
+            ),
+            (
+                "Source.kt",
+                "package sample\nimport com.google.ai.client.generativeai.GenerativeModel as Model\nimport com.google.ai.sample.feature.chat.ChatRoute\nimport com.google.genai.*\n",
+            ),
+            (
+                "source.swift",
+                "import struct CoreML.MLModelConfiguration\nimport GoogleGenerativeAI\nimport GoogleGenerativeAIMock\nimport Vision\n",
+            ),
+            (
+                "source.dart",
+                "import 'package:google_generative_ai/src/client.dart' as gemini;\nimport 'package:google_generative_ai_mock/client.dart';\n",
             ),
         ],
         "Check SDK imports",
@@ -59,15 +81,38 @@ import { redirect } from "openai/../local";
             (
                 item["path"].as_str().unwrap(),
                 item["package"].as_str().unwrap(),
+                item["importedModule"].as_str().unwrap(),
             )
         })
         .collect();
     assert_eq!(
         observations,
         [
-            ("source.go", "google.golang.org/genai"),
-            ("source.py", "openai"),
-            ("source.ts", "@google/generative-ai"),
+            ("Source.cs", "OpenAI", "OpenAI.Chat.ChatClient"),
+            (
+                "Source.kt",
+                "com.google.ai.client.generativeai",
+                "com.google.ai.client.generativeai.GenerativeModel"
+            ),
+            ("Source.kt", "com.google.genai", "com.google.genai"),
+            (
+                "source.dart",
+                "package:google_generative_ai",
+                "package:google_generative_ai/src/client.dart"
+            ),
+            (
+                "source.go",
+                "google.golang.org/genai",
+                "google.golang.org/genai"
+            ),
+            ("source.py", "openai", "openai"),
+            ("source.swift", "CoreML", "CoreML.MLModelConfiguration"),
+            ("source.swift", "GoogleGenerativeAI", "GoogleGenerativeAI"),
+            (
+                "source.ts",
+                "@google/generative-ai",
+                "@google/generative-ai"
+            ),
         ]
     );
     let declarations: Vec<_> = report["declarations"]
@@ -87,5 +132,14 @@ import { redirect } from "openai/../local";
             ("package.json", "openai"),
             ("pyproject.toml", "huggingface-hub")
         ]
+    );
+    assert_eq!(
+        report["endpoints"],
+        json!([
+            {"path": "source.ts", "line": 4, "detectorId": "ai-endpoint-inventory",
+             "openaiHost": true, "chatCompletionsPath": true},
+            {"path": "source.ts", "line": 5, "detectorId": "ai-endpoint-inventory",
+             "openaiHost": false, "chatCompletionsPath": true}
+        ])
     );
 }
