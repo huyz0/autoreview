@@ -74,7 +74,29 @@ pub(super) fn hash_call<'tree>(
     if !keywords.is_empty() {
         return None;
     }
-    let (constructor, _) = file.bindings.call_origin(*argument)?;
+    hash_operand(file, call, *argument, 0)
+}
+
+pub(super) fn hash_operand<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    site: Node<'tree>,
+    operand: Node<'tree>,
+    depth: u8,
+) -> Option<AgentFinding> {
+    const MAX_TUPLE_DEPTH: u8 = 8;
+    let operand = unparenthesized(operand);
+    if operand.kind() == "tuple" {
+        if depth >= MAX_TUPLE_DEPTH {
+            return None;
+        }
+        if children(operand).any(|node| node.kind() == "list_splat") {
+            return None;
+        }
+        return children(operand)
+            .filter(|item| !item.is_extra())
+            .find_map(|item| hash_operand(file, site, item, depth + 1));
+    }
+    let (constructor, declarations) = file.bindings.call_origin(operand)?;
     let class = file
         .bindings
         .class_definition(constructor.child_by_field_name("function")?)?;
@@ -83,16 +105,22 @@ pub(super) fn hash_call<'tree>(
     }
     let members = stable_members(file, class)?;
     let equality = members.get("__eq__")?.definition;
-    if equality.kind() != "function_definition"
-        || members.contains_key("__hash__")
-        || members.contains_key("__new__")
-    {
+    if equality.kind() != "function_definition" || members.contains_key("__new__") {
         return None;
     }
-    Some(HASHES_UNHASHABLE_EQUALITY_CLASS.finding(
-        location(file.path, call, file.source),
-        vec![location(file.path, equality, file.source)],
-    ))
+    let mut related = vec![location(file.path, equality, file.source)];
+    if let Some(hash) = members.get("__hash__") {
+        if hash.value.map(unparenthesized)?.kind() != "none" {
+            return None;
+        }
+        related.push(location(file.path, hash.definition, file.source));
+    }
+    related.extend(
+        declarations
+            .into_iter()
+            .map(|declaration| location(file.path, declaration, file.source)),
+    );
+    Some(HASHES_UNHASHABLE_EQUALITY_CLASS.finding(location(file.path, site, file.source), related))
 }
 
 pub(super) fn inherited_methods<'tree>(

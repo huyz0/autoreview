@@ -9,6 +9,7 @@ use super::{
     bindings::{scopes, Scope},
     children, descendants,
     files::call_may_access_locals,
+    language_correctness::hash_operand,
     location, text, unparenthesized, PythonBindings, Rule,
 };
 
@@ -100,7 +101,10 @@ fn single_statement(block: Node<'_>) -> Option<Node<'_>> {
     .then_some(first)
 }
 
-pub(super) fn dictionary(file: &PythonBindings<'_, '_>, dictionary: Node<'_>) -> Vec<AgentFinding> {
+pub(super) fn dictionary<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    dictionary: Node<'tree>,
+) -> Vec<AgentFinding> {
     let entries: Option<Vec<_>> = children(dictionary)
         .filter(|entry| !entry.is_extra())
         .map(|entry| {
@@ -109,15 +113,40 @@ pub(super) fn dictionary(file: &PythonBindings<'_, '_>, dictionary: Node<'_>) ->
                 .child_by_field_name("key")
         })
         .collect();
-    entries.map_or_else(Vec::new, |keys| duplicate_literals(file, &DICT_KEY, keys))
+    entries.map_or_else(Vec::new, |keys| {
+        inspect_hash_keys(file, Some(&DICT_KEY), keys)
+    })
 }
 
-pub(super) fn set_elements(file: &PythonBindings<'_, '_>, values: Node<'_>) -> Vec<AgentFinding> {
-    duplicate_literals(
+pub(super) fn set_elements<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    values: Node<'tree>,
+) -> Vec<AgentFinding> {
+    inspect_hash_keys(
         file,
-        &SET_ELEMENT,
-        children(values).filter(|entry| !entry.is_extra()),
+        Some(&SET_ELEMENT),
+        children(values).filter(|entry| !entry.is_extra()).collect(),
     )
+}
+
+fn inspect_hash_keys<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    duplicate_rule: Option<&Rule>,
+    keys: Vec<Node<'tree>>,
+) -> Vec<AgentFinding> {
+    let mut findings = duplicate_rule.map_or_else(Vec::new, |rule| {
+        duplicate_literals(file, rule, keys.iter().copied())
+    });
+    if !keys
+        .iter()
+        .any(|key| matches!(key.kind(), "list_splat" | "dictionary_splat"))
+    {
+        findings.extend(
+            keys.into_iter()
+                .find_map(|key| hash_operand(file, key, key, 0)),
+        );
+    }
+    findings
 }
 
 #[derive(Default)]
@@ -266,6 +295,13 @@ pub(super) fn collection_constructor<'tree>(
     };
     match target.name.as_str() {
         "set" | "builtins.set" => return set_elements(file, values),
+        "frozenset" | "builtins.frozenset" => {
+            return inspect_hash_keys(
+                file,
+                None,
+                children(values).filter(|entry| !entry.is_extra()).collect(),
+            );
+        }
         "dict" | "builtins.dict" => {}
         _ => return Vec::new(),
     }
@@ -287,7 +323,9 @@ pub(super) fn collection_constructor<'tree>(
             .then_some(*key)
         })
         .collect();
-    keys.map_or_else(Vec::new, |keys| duplicate_literals(file, &DICT_KEY, keys))
+    keys.map_or_else(Vec::new, |keys| {
+        inspect_hash_keys(file, Some(&DICT_KEY), keys)
+    })
 }
 
 fn constructor_input(call: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
