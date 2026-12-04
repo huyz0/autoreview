@@ -206,6 +206,36 @@ impl Source<'_> {
         }
     }
 
+    pub(super) fn single_label_block_names<'tree>(
+        &self,
+        body: Node<'tree>,
+        name: &str,
+    ) -> Vec<Node<'tree>> {
+        match self.format {
+            Format::Hcl => named(body)
+                .filter_map(|block| {
+                    let mut parts = hcl_block_parts(block, self, name)?
+                        .filter(|part| !matches!(part.kind(), "block_start" | "block_end"));
+                    let label = parts.next()?;
+                    self.string(label)?;
+                    match (parts.next(), parts.next()) {
+                        (None, None) => Some(label),
+                        (Some(body), None) if body.kind() == "body" => Some(label),
+                        _ => None,
+                    }
+                })
+                .collect(),
+            Format::Json => self.field(body, name).into_iter()
+                .flat_map(|field| objects(field.value))
+                .filter_map(|object| {
+                    let mut entries = json_members(object);
+                    let field = entries.next()?;
+                    (field.value.kind() == "object" && entries.next().is_none()).then_some(field.key)
+                })
+                .collect(),
+        }
+    }
+
     pub(super) fn block<'tree>(&self, body: Node<'tree>, name: &str) -> Option<Node<'tree>> {
         match self.blocks(body, name).as_slice() {
             [block] => Some(*block),

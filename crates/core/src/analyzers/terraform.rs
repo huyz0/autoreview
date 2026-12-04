@@ -35,6 +35,7 @@ mod azure_gateway_waf;
 mod azure_waf;
 mod cloud_sql_flag_policy;
 mod cloud_transport;
+mod exec_provisioners;
 mod gcp_exposure;
 mod gcp_guest_policy;
 mod gcp_hardening;
@@ -84,6 +85,7 @@ pub(super) use aws_encryption::{
     WORKSPACES_UNENCRYPTED_ROOT_VOLUME, WORKSPACES_UNENCRYPTED_USER_VOLUME,
 };
 pub(super) use aws_auto_scaling_tags::RULE as AWS_AUTO_SCALING_REQUIRED_TAGS;
+pub(super) use exec_provisioners::RULE as EXEC_PROVISIONER_DISALLOWED;
 pub(super) use aws_github_oidc::RULE as AWS_GITHUB_OIDC_UNRESTRICTED_SUBJECT;
 pub(super) use aws_iam::{
     AWS_ECR_WILDCARD_PRINCIPAL, AWS_GLACIER_WILDCARD_PRINCIPAL, AWS_IAM_PASSROLE_WILDCARD_RESOURCE,
@@ -319,6 +321,7 @@ pub fn run_with_config(
                     review.findings.extend(active_policies.inspect_azure_private_endpoints(path, &syntax, &kind, &resource));
                     active_policies.inspect_azure_app_service_logging(path, &syntax, &kind, &resource, &mut review.findings);
                     active_policies.inspect_service_requirements(path, &syntax, &kind, &resource, &mut review.findings);
+                    active_policies.inspect_exec_provisioners(path, &syntax, &kind, &resource, &mut review.findings);
                     if security {
                         review.findings.extend(active_policies.inspect_azure_minimum_tls(path, &syntax, &kind, &resource));
                     }

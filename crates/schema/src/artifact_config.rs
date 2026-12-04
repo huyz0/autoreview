@@ -363,6 +363,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_auto_scaling_required_tags: Vec<TerraformRequiredTagScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exec_provisioners: Vec<TerraformCheckScope<TerraformExecProvisioner>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_s3_object_lock: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_load_balancer_deletion_protection: Vec<String>,
@@ -424,6 +426,7 @@ impl TerraformPolicies {
     pub fn is_empty(&self) -> bool {
         self.aws_rds_multi_az.is_empty()
             && self.aws_auto_scaling_required_tags.is_empty()
+            && self.exec_provisioners.is_empty()
             && self.aws_s3_object_lock.is_empty()
             && self.aws_load_balancer_deletion_protection.is_empty()
             && self.gcp_storage_versioning.is_empty()
@@ -477,6 +480,13 @@ pub struct TerraformCheckScope<T> {
 pub struct TerraformRequiredTagScope {
     pub paths: Vec<String>,
     pub required_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TerraformExecProvisioner {
+    LocalExec,
+    RemoteExec,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

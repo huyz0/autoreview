@@ -3,7 +3,7 @@ use autoreview_schema::{
         AppServiceLoggingChannel, AwsAthenaResultCheck, AwsNetworkAclCheck, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
         AzureFlexibleDatabaseCheck, AzureKeyVaultCheck, AzurePerimeterCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
         GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck,
-        TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope,
+        TerraformCheckScope, TerraformExecProvisioner, TerraformPolicies, TerraformResourcePolicyScope,
     },
     AgentFinding, AnalysisCoverageIssue,
 };
@@ -17,7 +17,7 @@ use super::aws_auto_scaling_tags::TagPolicies;
 
 use super::{
     app_service_policy, aws_encryption, aws_network_policy, aws_service_policy, azure_deployment_policy, azure_key_vault_policy,
-    azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, gcp_compute_policy,
+    azure_security_notifications, cloud_sql_flag_policy::PostgresFlagPolicies, exec_provisioners, gcp_compute_policy,
     gcp_iam, gcp_service_configuration, gcp_storage_protection, gke_operations_policy,
     resource_finding,
     syntax::{Resource, Source},
@@ -202,6 +202,7 @@ impl<T: Copy + Ord> ScopedChecks<T> {
 pub(super) struct Policies {
     rds_multi_az: GlobSet,
     aws_auto_scaling_tags: TagPolicies,
+    exec_provisioners: ScopedChecks<TerraformExecProvisioner>,
     aws_s3_object_lock: Vec<ResourceScope>,
     load_balancer_deletion_protection: GlobSet,
     gcp_bucket_versioning: GlobSet,
@@ -240,6 +241,7 @@ impl Policies {
         Self {
             rds_multi_az: matcher(&config.aws_rds_multi_az, &AWS_RDS_MULTI_AZ, coverage),
             aws_auto_scaling_tags: TagPolicies::compile(&config.aws_auto_scaling_required_tags, coverage),
+            exec_provisioners: ScopedChecks::compile(&config.exec_provisioners, &exec_provisioners::RULE, coverage),
             load_balancer_deletion_protection: matcher(
                 &config.aws_load_balancer_deletion_protection,
                 &AWS_LOAD_BALANCER_DELETION_PROTECTION,
@@ -378,6 +380,7 @@ impl Policies {
         ActivePolicies {
             rds_multi_az: self.rds_multi_az.is_match(path),
             aws_auto_scaling_tags: &self.aws_auto_scaling_tags,
+            exec_provisioners: &self.exec_provisioners,
             load_balancer_deletion_protection: self
                 .load_balancer_deletion_protection
                 .is_match(path),
@@ -492,6 +495,7 @@ impl Policies {
 pub(super) struct ActivePolicies<'policy> {
     rds_multi_az: bool,
     aws_auto_scaling_tags: &'policy TagPolicies,
+    exec_provisioners: &'policy ScopedChecks<TerraformExecProvisioner>,
     load_balancer_deletion_protection: bool,
     gcp_bucket_versioning: bool,
     azure_defender_pricing: &'policy [ResourceScope],
@@ -517,6 +521,20 @@ pub(super) struct ActivePolicies<'policy> {
 }
 
 impl ActivePolicies<'_> {
+    pub(super) fn inspect_exec_provisioners(
+        &self,
+        path: &str,
+        source: &Source<'_>,
+        kind: &str,
+        resource: &Resource<'_>,
+        findings: &mut Vec<AgentFinding>,
+    ) {
+        let checks = self.exec_provisioners.selected(path, kind);
+        if !checks.is_empty() {
+            exec_provisioners::inspect(path, source, resource, &checks, findings);
+        }
+    }
+
     pub(super) fn inspect_service_requirements(
         &self,
         path: &str,

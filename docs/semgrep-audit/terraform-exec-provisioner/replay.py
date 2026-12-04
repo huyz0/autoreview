@@ -22,7 +22,7 @@ RDS_PATH = "controls/selected/root/calibration.tf"
 POLICY = "execProvisioners"
 RDS_SCOPE = {"awsRdsMultiAz": [RDS_PATH]}
 EXEC_SCOPES = [
-    {"paths": ["controls/selected/root/**", "pinned/**"],
+    {"paths": ["controls/selected/root/**", "controls/selected/json/**", "pinned/**"],
      "resourceTypes": ["aws_instance"], "checks": ["localExec", "remoteExec"]},
     {"paths": ["controls/selected/local-only/**", "controls/modules/enforced/**"],
      "resourceTypes": ["aws_instance"], "checks": ["localExec"]},
@@ -85,9 +85,11 @@ def stage(root, upstream):
                 if kind == "positive":
                     expected.add((path, line))
         controls[path] = {"sha256": sha(data), "anchors": anchors}
-    controls["controls/selected/json/main.tf.json"]["unverified_json_provisioner_anchors"] = {
+    json_path = "controls/selected/json/main.tf.json"
+    controls[json_path]["json_provisioner_anchors"] = {
         "local-exec": 8, "file": 9, "remote-exec": 10,
     }
+    expected.update({(json_path, 8), (json_path, 10)})
     pin = {"upstream_path": f"{UPSTREAM}.yaml", "raw_fixture_path": f"{UPSTREAM}.tf",
            "upstream_id": RULE, "definition_sha256": sha(definition), "raw_fixture_sha256": sha(source),
            "structural_fixture_sha256": sha(structural), "sanitized_command_lines": [11, 12],
@@ -116,7 +118,7 @@ def run(cli, temp, root, base, label, policies, selector=None):
         return summary | {"diagnostic": proc.stderr.decode()}
     assert proc.returncode in (0, 1), proc.stderr.decode()
     report = json.loads(report_path.read_bytes())
-    assert report["target"]["commits"]["head"] == head
+    assert report["target"]["commits"] == {"base": base, "head": head}
     findings = [(finding["source"].get("ruleId"), finding["location"]["path"],
                  finding["location"]["range"]["startLine"]) for finding in report["findings"]]
     return summary | {"exact_findings": sorted(findings), "analysis_coverage": report.get("analysisCoverage", [])}
@@ -126,7 +128,7 @@ def validate(case, rds, provisioners):
     assert case["report_written"], case
     sites = case["exact_findings"]
     assert not any(rule == RULE for rule, _, _ in sites), case
-    assert {(path, line) for rule, path, line in sites if rule == CANDIDATE} == provisioners, case
+    assert sorted((path, line) for rule, path, line in sites if rule == CANDIDATE) == sorted(provisioners), case
     assert {(path, line) for rule, path, line in sites if rule == IMDS} == {(PIN_PATH, 32), (PIN_PATH, 64)}, case
     assert {(path, line) for rule, path, line in sites if rule == RDS} == ({(RDS_PATH, 8)} if rds else set()), case
     assert not case["analysis_coverage"], case
@@ -138,6 +140,7 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--candidate-sha")
+    parser.add_argument("--candidate-commit")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
@@ -165,8 +168,9 @@ def main():
         else:
             assert not proposed["report_written"] and f"unknown field `{POLICY}`" in proposed["diagnostic"], proposed
     args.receipt.write_text(json.dumps({
-        "source_checkpoint": CHECKPOINT, "cli_sha256": digest, "semgrep_pin": PIN,
-        "pin": pin, "controls": controls, "expected_hcl_candidate_sites": sorted(expected),
+        "source_checkpoint": args.candidate_commit or CHECKPOINT,
+        "cli_sha256": digest, "semgrep_pin": PIN,
+        "pin": pin, "controls": controls, "expected_candidate_sites": sorted(expected),
         "cases": [off, calibration, proposed],
     }, indent=2) + "\n")
 

@@ -1068,6 +1068,22 @@ blocks and literal lists in legacy `tags` configurations. Dynamic blocks and
 computed tag lists leave missing keys unresolved. The setting covers tags
 declared on the group. Propagation to new instances is a separate setting.
 
+Use `execProvisioners` when a repository disallows specific Terraform exec
+provisioners for selected managed resources.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    execProvisioners:
+      - paths: ["infra/prod/**/*.tf", "infra/prod/**/*.tf.json"]
+        resourceTypes: ["aws_instance"]
+        checks: [localExec, remoteExec]
+```
+
+The policy follows the path of the resource declaration. It recognizes direct
+`local-exec` and `remote-exec` labels in HCL and JSON. Omit `resourceTypes` to
+apply the check to all managed resource types on the selected paths.
+
 For Azure Defender pricing, a repository can select Terraform paths and
 individual plan names. Omitting `resourceTypes` applies the policy to every
 Defender plan declared in the selected files. An omitted AzureRM
