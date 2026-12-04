@@ -610,8 +610,51 @@ impl Default for MineFromCommentsConfig {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SpringReviewConfig {
+    pub enabled: bool,
+    pub modules: Vec<String>,
+    pub families: Option<Vec<SpringRuleFamily>>,
+    pub profiles: Vec<Vec<String>>,
+    pub allowed_actuator_endpoints: Option<Vec<String>>,
+    pub client_deadlines: std::collections::BTreeMap<String, SpringDeadline>,
+    pub closed_config_inputs: bool,
+    pub config_inputs: std::collections::BTreeMap<String, String>,
+    pub evidence_file: Option<String>,
+}
+
+impl SpringReviewConfig {
+    pub fn enables(&self, family: SpringRuleFamily) -> bool {
+        self.families.as_ref().is_none_or(|selected| selected.contains(&family))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SpringRuleFamily {
+    Configuration,
+    Jvm,
+    Dependencies,
+    Reactive,
+    Persistence,
+    Messaging,
+    Contracts,
+    Architecture,
+    Sarif,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpringDeadline {
+    pub min_ms: u64,
+    pub max_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoreviewConfig {
+    #[serde(default)]
+    pub spring: SpringReviewConfig,
     #[serde(default)]
     pub artifact_checks: ArtifactChecksConfig,
     #[serde(default)]

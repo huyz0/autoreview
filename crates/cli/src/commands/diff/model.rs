@@ -94,6 +94,38 @@ impl ModelRun<'_> {
         )
     }
 
+    fn spring_diff(&self) -> String {
+        let review = self.review;
+        let files: Vec<_> = review.facts.files.iter().filter_map(|change| {
+            let selected = |path| autoreview_core::analyzers::spring::specialist_path_applies(
+                path, &review.config.spring,
+            );
+            if selected(&change.path) {
+                Some(change.clone())
+            } else {
+                change.old_path.as_deref().filter(|path| selected(path)).map(|path| {
+                    autoreview_core::FileChange {
+                        path: path.to_owned(),
+                        old_path: None,
+                        additions: 0,
+                        deletions: change.deletions,
+                    }
+                })
+            }
+        }).collect();
+        let paths: Vec<_> = files.iter().flat_map(|file| {
+            std::iter::once(file.path.as_str()).chain(file.old_path.as_deref().filter(|path| {
+                autoreview_core::analyzers::spring::specialist_path_applies(path, &review.config.spring)
+            }))
+        }).collect();
+        if paths.is_empty() || paths.iter().map(|path| path.len() + 3).sum::<usize>() > 8_000 {
+            return changed_file_context(&files);
+        }
+        review_diff_for_paths(
+            &review.options.repo_root, &review.facts.base_ref, &review.facts.head_ref, &paths,
+        ).ok().map_or_else(|| changed_file_context(&files), |diff| inline_diff(diff, &files))
+    }
+
     fn judge_available(&self) -> bool {
         !self.review.options.static_only
             && self.plan.tier != Tier::Quick
@@ -252,14 +284,25 @@ fn diff_context(
 }
 
 fn review_diff(repo_root: &Path, base_ref: &str, head_ref: &str) -> anyhow::Result<String> {
+    review_diff_for_paths(repo_root, base_ref, head_ref, &[])
+}
+
+fn review_diff_for_paths(
+    repo_root: &Path,
+    base_ref: &str,
+    head_ref: &str,
+    paths: &[&str],
+) -> anyhow::Result<String> {
     let output = Command::new("git")
         .args([
+            "--literal-pathspecs",
             "diff",
             "--no-ext-diff",
             "--no-textconv",
             &format!("{base_ref}...{head_ref}"),
             "--",
         ])
+        .args(paths)
         .current_dir(repo_root)
         .output()?;
     anyhow::ensure!(output.status.success(), "Could not read the reviewed diff: {}", String::from_utf8_lossy(&output.stderr).trim());

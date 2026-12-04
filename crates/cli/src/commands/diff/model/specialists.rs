@@ -59,7 +59,10 @@ pub(super) fn run_specialists(
     let inputs = SpecialistInputs {
         run,
         static_findings,
-        diff: run.diff(),
+        diff: run.plan.specialists.iter().any(|entry| entry.aspect != "spring-review")
+            .then(|| run.diff()),
+        spring_diff: run.plan.specialists.iter().any(|entry| entry.aspect == "spring-review")
+            .then(|| run.spring_diff()),
         context,
     };
     collect_specialist_batches(&inputs, backend.as_ref(), costs, coverage)
@@ -89,7 +92,8 @@ fn specialist_context(run: &ReviewRun<'_>) -> String {
 struct SpecialistInputs<'a> {
     run: &'a ModelRun<'a>,
     static_findings: &'a [Finding],
-    diff: String,
+    diff: Option<String>,
+    spring_diff: Option<String>,
     context: String,
 }
 
@@ -250,7 +254,16 @@ fn specialist_model_for(
 fn stage1_summary_for_category(stage1_findings: &[Finding], category: &str) -> String {
     let matching: Vec<&Finding> = stage1_findings
         .iter()
-        .filter(|f| f.category == category)
+        .filter(|f| {
+            if category == "spring-review" {
+                autoreview_core::analyzers::spring::is_spring_finding(
+                    &f.source.tool, f.source.rule_id.as_deref(),
+                )
+            } else {
+                f.category == category
+            }
+        })
+        .take(if category == "spring-review" { 16 } else { usize::MAX })
         .collect();
     if matching.is_empty() {
         return "(none)".to_string();
@@ -258,7 +271,7 @@ fn stage1_summary_for_category(stage1_findings: &[Finding], category: &str) -> S
     matching
         .iter()
         .map(|f| {
-            format!(
+            let mut summary = format!(
                 "- [{}] {}:{} — {}",
                 f.source
                     .rule_id
@@ -267,7 +280,17 @@ fn stage1_summary_for_category(stage1_findings: &[Finding], category: &str) -> S
                 f.location.path,
                 f.location.range.start_line,
                 f.title
-            )
+            );
+            if f.source.tool == "autoreview-spring" {
+                if let Some(profile) = f.meta.as_ref().and_then(|metadata| metadata.get("profile")).and_then(serde_json::Value::as_str) {
+                    summary.push_str(&format!(" (profile {profile})"));
+                }
+                for related in f.related_locations.iter().flatten().take(3) {
+                    let side = if related.side == autoreview_schema::Side::Old { "base" } else { "head" };
+                    summary.push_str(&format!("\n  Related {side} location {}:{}", related.path, related.range.start_line));
+                }
+            }
+            summary
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -334,9 +357,14 @@ fn run_one_specialist(
         allowed_tools.push(format!("Bash({bash_cmd}:*)"));
     }
 
+    let diff = if specialist.aspect == "spring-review" {
+        inputs.spring_diff.as_deref()
+    } else {
+        inputs.diff.as_deref()
+    }.unwrap_or_default();
     let task_prompt = format!(
         "Review the following diff for {} issues.\n\nProject context:\n{}\n\nStage-1 deterministic findings already reported for this aspect (do not re-report these):\n{}\n\n```diff\n{}\n```",
-        specialist.aspect, inputs.context, stage1_summary_for_category(inputs.static_findings, &specialist.aspect), inputs.diff
+        specialist.aspect, inputs.context, stage1_summary_for_category(inputs.static_findings, &specialist.aspect), diff
     );
 
     let base_request = InvokeRequest {

@@ -7,6 +7,7 @@ use std::process::Command;
 #[derive(Debug, Clone)]
 pub struct FileChange {
     pub path: String,
+    pub old_path: Option<String>,
     pub additions: u32,
     pub deletions: u32,
 }
@@ -140,15 +141,17 @@ fn git_diff_numstat(
         else {
             anyhow::bail!("invalid Git diff --numstat record");
         };
-        // Renames use a blank path in the stat record, followed by two
-        // NUL-delimited paths. Analyzers need the path on the head side.
-        let path = if path.is_empty() {
-            records.next();
-            records
+        // A rename record is followed by separate old and new paths.
+        let (old_path, path) = if path.is_empty() {
+            let old = records
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("missing destination path in Git diff --numstat"))?
+                .ok_or_else(|| anyhow::anyhow!("missing source path in Git diff --numstat"))?;
+            let new = records
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("missing destination path in Git diff --numstat"))?;
+            (Some(old.to_owned()), new)
         } else {
-            path
+            (None, path)
         };
         let additions = if add_str == "-" {
             0
@@ -162,6 +165,7 @@ fn git_diff_numstat(
         };
         changes.push(FileChange {
             path: path.to_string(),
+            old_path,
             additions,
             deletions,
         });

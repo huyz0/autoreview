@@ -1,0 +1,58 @@
+id: "java-spring-data-jpa-dml-without-modifying"
+language: "Java"
+category: "correctness"
+severity: "warning"
+semantic: true
+message: "A Spring Data JPA @Query declares an UPDATE or DELETE without a visible @Modifying annotation. Check for an equivalent custom annotation before adding it."
+metadata:
+  confidence: "MEDIUM"
+  references:
+    - "https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.modifying-queries"
+rule:
+  kind: "method_declaration"
+  all:
+    - inside:
+        kind: "program"
+        stopBy: "end"
+        has:
+          kind: "import_declaration"
+          regex: "^import\\s+org\\.springframework\\.data\\.jpa\\.repository\\.Query\\s*;"
+    - inside:
+        kind: "program"
+        stopBy: "end"
+        has:
+          kind: "import_declaration"
+          regex: "^import\\s+org\\.springframework\\.data\\.jpa\\.repository\\.JpaRepository\\s*;"
+    - inside:
+        kind: "interface_declaration"
+        stopBy: "end"
+        has:
+          kind: "extends_interfaces"
+          regex: "\\bJpaRepository\\s*<"
+    - has:
+        kind: "modifiers"
+        all:
+          - has:
+              kind: "annotation"
+              regex: "^@(?:org\\.springframework\\.data\\.jpa\\.repository\\.)?Query\\s*\\("
+              has:
+                kind: "annotation_argument_list"
+                has:
+                  any:
+                    - kind: "string_literal"
+                      regex: "^\"\\s*(?i:update|delete)\\s+"
+                    - kind: "element_value_pair"
+                      all:
+                        - has:
+                            field: "key"
+                            regex: "^value$"
+                        - has:
+                            field: "value"
+                            kind: "string_literal"
+                            regex: "^\"\\s*(?i:update|delete)\\s+"
+          - not:
+              has:
+                regex: "^@(?:org\\.springframework\\.data\\.jpa\\.repository\\.)?Modifying(?:\\s*\\(|$)"
+                any:
+                  - kind: "annotation"
+                  - kind: "marker_annotation"

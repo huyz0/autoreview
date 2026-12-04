@@ -1,0 +1,3 @@
+id: spring-web-security-policy
+version: "0.1.0"
+description: Opt-in Spring Security rules for applications that forbid catch-all public access.
