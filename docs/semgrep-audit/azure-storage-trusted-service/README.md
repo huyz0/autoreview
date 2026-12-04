@@ -21,11 +21,9 @@ A local predicate can use `Source::field` for attribute uniqueness, `Source::seq
 `baseline.json` records archived CLI behavior and the expected candidate spans. Independent `terraform-azure-storage-firewall-default-allow` hits both prod and dev at `storage/split-open/firewall.tf:3`. The untouched sibling cases exercise changed account to unchanged JSON firewall, changed standalone to unchanged account, competing unchanged JSON firewall, and unresolved competing standalone. Mixed HCL/JSON ownership, computed and indexed IDs, duplicate account and firewall declarations, unselected owners, invalid enums, and case/order controls are staged in isolated module paths. A candidate replay can accept whichever ID and scope main integrates.
 
 ```bash
-python3 /workspace/audit-runtime/supervise.py --timeout 58 -- \
-  python3 /workspace/audit-runtime/azure-storage-bypass/replay.py \
-  /workspace/audit-runtime/verified-clis/framework-perimeter-474e7aa0 \
-  /workspace/semgrep-rules /workspace/autoreview-azure-storage-bypass \
-  --receipt /workspace/audit-runtime/azure-storage-bypass/baseline.json
+PYTHONDONTWRITEBYTECODE=1 python3 docs/semgrep-audit/azure-service-fabric/replay_storage_bypass.py \
+  "$test_built_cli" "$semgrep_checkout" "$detector_checkout" \
+  --checkpoint "$detector_commit" \
+  --candidate terraform-azure-storage-trusted-service-bypass-required \
+  --receipt storage-bypass.json
 ```
-
-Use `--checkpoint` with the integrated exact SHA and `--candidate` with the exact native ID to replay against the test-built CLI. Override `--policy-key` and optionally pass `--check` when wiring uses an existing enum-based policy.

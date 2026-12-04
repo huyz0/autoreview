@@ -1,0 +1,465 @@
+{
+  "source_checkout": "7d61ef3f0881ef933caa4b92c001f87b10257082",
+  "cli_sha256": "bffb3de443f5f23f05603a0c7e53183032ec2752d18fc031b802afe9f5f08d00",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned_fixture": {
+    "upstream_definition": "terraform/azure/security/storage/storage-allow-microsoft-service-bypass.yaml",
+    "upstream_rule_id": "storage-allow-microsoft-service-bypass",
+    "fixture_sha256": "65ccb7e7652514f68d82a92b0c6ae6eb98cb5f05632ad81a1ad5c26180202e23",
+    "definition_sha256": "881448ab06be2684c16fcf906c380f50f293f989151ae3486076a0315a825b93",
+    "pinned_positive_lines": [
+      35,
+      55
+    ],
+    "pinned_clean_lines": [
+      2,
+      22
+    ],
+    "replay_path": "pinned/storage-bypass/main.tf"
+  },
+  "controls": {
+    "prod/storage/inline-missing/account.tf": "31b2031d29008955b95ad621fb6e37743c4b9d98da46792a242fae5600388746",
+    "prod/storage/inline-azure-first/account.tf": "c1b51773eb7d0bbec2042ea70b2a1c4b89e892ef33f0615662dfd7ba473178c8",
+    "prod/storage/inline-azure-middle/account.tf": "fe41c3d8d43ed9dd0c8d1c8e0db1b83bafe6d7d2cb9d1c54cf694ffc30201263",
+    "prod/storage/inline-omitted/account.tf": "3b1cdc33f3df62980430e66ac89f1da0d1735760bd8da64a6d2a29d96a23cd9a",
+    "prod/storage/inline-invalid-case/account.tf": "18f1addce1dc52e89382bcc1856084c105e06414c7d8d3adf56faafb44b3f420",
+    "prod/storage/inline-invalid-value/account.tf": "fa72d6dfd80f706f57127a478ddc7116fbc3666d60c9bb335877d9b889c2e769",
+    "prod/storage/inline-invalid-enum-list/account.tf": "72e803039e9c8fbd54a4a27e1a598cb1e25d74aa2d73b87729adfde2f09544b5",
+    "prod/storage/inline-computed-member/account.tf": "b381f4de7d7482be872309bdb480051ca01f28f0fac4109b71d6b40ac968580b",
+    "prod/storage/inline-computed/account.tf": "89690721291a8d533df78175ec79469dfb226fef46acb3bab6ef0fe763622377",
+    "prod/storage/inline-computed/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "prod/storage/inline-empty/account.tf": "d2a833e095ccef15812e5ffb49ed8f2e7753589c735adc45f35028a155079f60",
+    "prod/storage/inline-duplicate-attribute/account.tf": "d95c582afe02e74f7c3da7fe1d2ca4f3dfc9df350df84dc32be9090bb5a84b80",
+    "prod/storage/inline-two-blocks/account.tf": "34192a28ca491ddac0babcc9a9e5cf0bf8db39b3c94af15d38bc9a0adb9a35c9",
+    "prod/storage/inline-absent/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/inline-public-disabled/account.tf": "5ef29f321505f504d744ef6e7b7df187892f7934e5cba7645313c576848021a0",
+    "prod/storage/inline-dynamic/account.tf": "d22e71f552b8d1933ee2ba7b72cd86af4a31318c4e8fc39437911ffaaac56ded",
+    "prod/storage/inline-dynamic/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "prod/storage/inline-json-missing/account.tf.json": "a4fd0d6dc38bb671e9a076e7e311db5df6a2e86a837611e99d502e9e8480a2a3",
+    "prod/storage/inline-json-clean/account.tf.json": "281612b36f95441299295efe353204e50668095fe435154bdfe7cf1da374b8e8",
+    "prod/storage/split-json-disabled-owner-allow/account.tf.json": "43d53ae87f7ee77bd8f94e0229156d89e4702329e6fc00459a4517b4abea721e",
+    "prod/storage/split-json-disabled-owner-allow/firewall.tf": "3bcab4f8618aa8ea1f197025395b607d58cd1136072ad8383f2be1b1c678ba5e",
+    "prod/storage/split-hcl-disabled-owner-json-allow/account.tf": "90e98dce8bd4601cb3897ecd6c8a0abbd202f29c3ff67fc933b28f4f8277d9ee",
+    "prod/storage/split-hcl-disabled-owner-json-allow/firewall.tf.json": "e28e0df02f5395f955695460e1b2449d0f716ce695b648a72afa1fc7ed6e9b94",
+    "prod/storage/split-missing/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-missing/firewall.tf": "d9b3ad43a9ce26bb57fbdd21003032b392484fcf1cd4d17f4ea3407c9386bab7",
+    "prod/storage/split-azure/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-azure/firewall.tf": "0e1852c675951636126b1a5ca3a1a81eb64e74135d4c1a78465a7006d54d6af3",
+    "prod/storage/split-open/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-open/firewall.tf": "3bcab4f8618aa8ea1f197025395b607d58cd1136072ad8383f2be1b1c678ba5e",
+    "prod/storage/split-json-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-json-owner/firewall.tf.json": "cdcfa5efe7c06d9ae64a8fefbadec6431441284b4b3e415981c675378c32d6a8",
+    "prod/storage/split-json-account/account.tf.json": "12b9533782ac49203d1d91f5fd965e5bf758ab488319e362449efd1dabea4637",
+    "prod/storage/split-json-account/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "prod/storage/split-computed-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-computed-owner/firewall.tf": "fe1ec2fd580bff44fc960552e14a5e83161c4d63b88ea90dfc85af971753b67f",
+    "prod/storage/split-computed-owner/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "prod/storage/split-detached-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-detached-owner/firewall.tf": "2e4286657258d3a7ce337e44b1e811cd74c77319a347bb92b4653ca54e5faaad",
+    "prod/storage/split-unselected-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-unselected-owner/firewall.tf": "d3f6529cde394d70ca7bf8ea3b756da2bdb0cd759416cd43a883c031bfe48b94",
+    "prod/storage/split-unselected-owner/unselected.tf": "09e364ee914ff5e8a5fe01a2a207d0c9793c8bceaa1c89c1bd46c88d021a1235",
+    "prod/storage/split-type-metadata/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-type-metadata/firewall.tf": "50a2d0818b575a1b6bcefd240c88b4173a60ad4cd4c48190611de8ec6dcde022",
+    "prod/storage/split-indexed-owner/account.tf": "1580985aa0c95935fc81f6a5e634739fb8ed7685a7cbe9979d913c6c1adb6964",
+    "prod/storage/split-indexed-owner/firewall.tf": "51d5803d801bef4faeb1a7fc9567c901fc96323b1d1ccfa85468bd4628f9d16d",
+    "prod/storage/split-duplicate-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-duplicate-owner/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "prod/storage/split-duplicate-owner/ambiguous.tf.json": "93a032e01e7a7b6902ee1f397c5b9ba2d2003e364941be98ecc6b431dd54c879",
+    "prod/storage/split-duplicate-account/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-duplicate-account/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "prod/storage/split-duplicate-account/duplicate.tf.json": "12b9533782ac49203d1d91f5fd965e5bf758ab488319e362449efd1dabea4637",
+    "prod/storage/split-conflicting-inline/account.tf": "31b2031d29008955b95ad621fb6e37743c4b9d98da46792a242fae5600388746",
+    "prod/storage/split-conflicting-inline/firewall.tf.json": "93a032e01e7a7b6902ee1f397c5b9ba2d2003e364941be98ecc6b431dd54c879",
+    "prod/storage/split-unknown-competing-owner/account.tf": "31b2031d29008955b95ad621fb6e37743c4b9d98da46792a242fae5600388746",
+    "prod/storage/split-unknown-competing-owner/firewall.tf": "3ce7daede6978c32f499694f3ca7c18ed6c55a9eea79bd8f450cf8c2f5a34bd8",
+    "prod/storage/split-unknown-competing-owner/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "prod/storage/split-known-unrelated-sibling/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-known-unrelated-sibling/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "prod/storage/split-known-unrelated-sibling/other.tf.json": "9f986540c816e276e6c0affa3e9b8b7eb3bd9eda97188c7151cef0dd0b862870",
+    "prod/storage/split-known-unrelated-sibling/unselected.tf": "09e364ee914ff5e8a5fe01a2a207d0c9793c8bceaa1c89c1bd46c88d021a1235",
+    "prod/storage/split-unknown-competing-with-known/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "prod/storage/split-unknown-competing-with-known/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "prod/storage/split-unknown-competing-with-known/other.tf.json": "af121b34330e8a7d691aae367a123c10f114f8859f48e82994cb3b97c130eb9f",
+    "prod/storage/split-unknown-competing-with-known/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "dev/storage/inline-missing/account.tf": "31b2031d29008955b95ad621fb6e37743c4b9d98da46792a242fae5600388746",
+    "dev/storage/inline-azure-first/account.tf": "c1b51773eb7d0bbec2042ea70b2a1c4b89e892ef33f0615662dfd7ba473178c8",
+    "dev/storage/inline-azure-middle/account.tf": "fe41c3d8d43ed9dd0c8d1c8e0db1b83bafe6d7d2cb9d1c54cf694ffc30201263",
+    "dev/storage/inline-omitted/account.tf": "3b1cdc33f3df62980430e66ac89f1da0d1735760bd8da64a6d2a29d96a23cd9a",
+    "dev/storage/inline-invalid-case/account.tf": "18f1addce1dc52e89382bcc1856084c105e06414c7d8d3adf56faafb44b3f420",
+    "dev/storage/inline-invalid-value/account.tf": "fa72d6dfd80f706f57127a478ddc7116fbc3666d60c9bb335877d9b889c2e769",
+    "dev/storage/inline-invalid-enum-list/account.tf": "72e803039e9c8fbd54a4a27e1a598cb1e25d74aa2d73b87729adfde2f09544b5",
+    "dev/storage/inline-computed-member/account.tf": "b381f4de7d7482be872309bdb480051ca01f28f0fac4109b71d6b40ac968580b",
+    "dev/storage/inline-computed/account.tf": "89690721291a8d533df78175ec79469dfb226fef46acb3bab6ef0fe763622377",
+    "dev/storage/inline-computed/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "dev/storage/inline-empty/account.tf": "d2a833e095ccef15812e5ffb49ed8f2e7753589c735adc45f35028a155079f60",
+    "dev/storage/inline-duplicate-attribute/account.tf": "d95c582afe02e74f7c3da7fe1d2ca4f3dfc9df350df84dc32be9090bb5a84b80",
+    "dev/storage/inline-two-blocks/account.tf": "34192a28ca491ddac0babcc9a9e5cf0bf8db39b3c94af15d38bc9a0adb9a35c9",
+    "dev/storage/inline-absent/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/inline-public-disabled/account.tf": "5ef29f321505f504d744ef6e7b7df187892f7934e5cba7645313c576848021a0",
+    "dev/storage/inline-dynamic/account.tf": "d22e71f552b8d1933ee2ba7b72cd86af4a31318c4e8fc39437911ffaaac56ded",
+    "dev/storage/inline-dynamic/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "dev/storage/inline-json-missing/account.tf.json": "a4fd0d6dc38bb671e9a076e7e311db5df6a2e86a837611e99d502e9e8480a2a3",
+    "dev/storage/inline-json-clean/account.tf.json": "281612b36f95441299295efe353204e50668095fe435154bdfe7cf1da374b8e8",
+    "dev/storage/split-json-disabled-owner-allow/account.tf.json": "43d53ae87f7ee77bd8f94e0229156d89e4702329e6fc00459a4517b4abea721e",
+    "dev/storage/split-json-disabled-owner-allow/firewall.tf": "3bcab4f8618aa8ea1f197025395b607d58cd1136072ad8383f2be1b1c678ba5e",
+    "dev/storage/split-hcl-disabled-owner-json-allow/account.tf": "90e98dce8bd4601cb3897ecd6c8a0abbd202f29c3ff67fc933b28f4f8277d9ee",
+    "dev/storage/split-hcl-disabled-owner-json-allow/firewall.tf.json": "e28e0df02f5395f955695460e1b2449d0f716ce695b648a72afa1fc7ed6e9b94",
+    "dev/storage/split-missing/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-missing/firewall.tf": "d9b3ad43a9ce26bb57fbdd21003032b392484fcf1cd4d17f4ea3407c9386bab7",
+    "dev/storage/split-azure/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-azure/firewall.tf": "0e1852c675951636126b1a5ca3a1a81eb64e74135d4c1a78465a7006d54d6af3",
+    "dev/storage/split-open/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-open/firewall.tf": "3bcab4f8618aa8ea1f197025395b607d58cd1136072ad8383f2be1b1c678ba5e",
+    "dev/storage/split-json-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-json-owner/firewall.tf.json": "cdcfa5efe7c06d9ae64a8fefbadec6431441284b4b3e415981c675378c32d6a8",
+    "dev/storage/split-json-account/account.tf.json": "12b9533782ac49203d1d91f5fd965e5bf758ab488319e362449efd1dabea4637",
+    "dev/storage/split-json-account/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "dev/storage/split-computed-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-computed-owner/firewall.tf": "fe1ec2fd580bff44fc960552e14a5e83161c4d63b88ea90dfc85af971753b67f",
+    "dev/storage/split-computed-owner/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "dev/storage/split-detached-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-detached-owner/firewall.tf": "2e4286657258d3a7ce337e44b1e811cd74c77319a347bb92b4653ca54e5faaad",
+    "dev/storage/split-unselected-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-unselected-owner/firewall.tf": "d3f6529cde394d70ca7bf8ea3b756da2bdb0cd759416cd43a883c031bfe48b94",
+    "dev/storage/split-unselected-owner/unselected.tf": "09e364ee914ff5e8a5fe01a2a207d0c9793c8bceaa1c89c1bd46c88d021a1235",
+    "dev/storage/split-type-metadata/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-type-metadata/firewall.tf": "50a2d0818b575a1b6bcefd240c88b4173a60ad4cd4c48190611de8ec6dcde022",
+    "dev/storage/split-indexed-owner/account.tf": "1580985aa0c95935fc81f6a5e634739fb8ed7685a7cbe9979d913c6c1adb6964",
+    "dev/storage/split-indexed-owner/firewall.tf": "51d5803d801bef4faeb1a7fc9567c901fc96323b1d1ccfa85468bd4628f9d16d",
+    "dev/storage/split-duplicate-owner/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-duplicate-owner/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "dev/storage/split-duplicate-owner/ambiguous.tf.json": "93a032e01e7a7b6902ee1f397c5b9ba2d2003e364941be98ecc6b431dd54c879",
+    "dev/storage/split-duplicate-account/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-duplicate-account/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "dev/storage/split-duplicate-account/duplicate.tf.json": "12b9533782ac49203d1d91f5fd965e5bf758ab488319e362449efd1dabea4637",
+    "dev/storage/split-conflicting-inline/account.tf": "31b2031d29008955b95ad621fb6e37743c4b9d98da46792a242fae5600388746",
+    "dev/storage/split-conflicting-inline/firewall.tf.json": "93a032e01e7a7b6902ee1f397c5b9ba2d2003e364941be98ecc6b431dd54c879",
+    "dev/storage/split-unknown-competing-owner/account.tf": "31b2031d29008955b95ad621fb6e37743c4b9d98da46792a242fae5600388746",
+    "dev/storage/split-unknown-competing-owner/firewall.tf": "3ce7daede6978c32f499694f3ca7c18ed6c55a9eea79bd8f450cf8c2f5a34bd8",
+    "dev/storage/split-unknown-competing-owner/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df",
+    "dev/storage/split-known-unrelated-sibling/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-known-unrelated-sibling/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "dev/storage/split-known-unrelated-sibling/other.tf.json": "9f986540c816e276e6c0affa3e9b8b7eb3bd9eda97188c7151cef0dd0b862870",
+    "dev/storage/split-known-unrelated-sibling/unselected.tf": "09e364ee914ff5e8a5fe01a2a207d0c9793c8bceaa1c89c1bd46c88d021a1235",
+    "dev/storage/split-unknown-competing-with-known/account.tf": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+    "dev/storage/split-unknown-competing-with-known/firewall.tf": "d6b41f863d822c758e837cb95168abe553e3e41eacedad3f85990e43ef6eac78",
+    "dev/storage/split-unknown-competing-with-known/other.tf.json": "af121b34330e8a7d691aae367a123c10f114f8859f48e82994cb3b97c130eb9f",
+    "dev/storage/split-unknown-competing-with-known/variables.tf": "d59af71e07aa5ee9c38daa2bccd68cca10e828eac9fff93e3daa2d098f7a07df"
+  },
+  "proposed_bypass_anchors": {
+    "prod/storage/inline-missing/account.tf": [
+      12
+    ],
+    "prod/storage/inline-public-disabled/account.tf": [
+      12
+    ],
+    "prod/storage/inline-json-missing/account.tf.json": [
+      18
+    ],
+    "prod/storage/split-missing/firewall.tf": [
+      5
+    ],
+    "prod/storage/split-json-owner/firewall.tf.json": [
+      10
+    ],
+    "prod/storage/split-json-account/firewall.tf": [
+      5
+    ],
+    "prod/storage/split-known-unrelated-sibling/firewall.tf": [
+      5
+    ]
+  },
+  "cases": [
+    {
+      "label": "all rules, policy off",
+      "policy_configuration": {},
+      "exact_selector": null,
+      "fixture_base": "3040683df948737248f6df33df470c760af4885e",
+      "fixture_head": "83da7ec40d24fcf8e05d485fbb33fb4e9cc4f09f",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact neighboring storage firewall rule, policy off",
+      "policy_configuration": {},
+      "exact_selector": "terraform-azure-storage-firewall-default-allow",
+      "fixture_base": "3040683df948737248f6df33df470c760af4885e",
+      "fixture_head": "f60e9e5e5a77ec5e5443508cbaef984458c6f5fc",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact bypass, selected owner policy on",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "prod/storage/**/account.tf",
+              "prod/storage/**/account.tf.json"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "3040683df948737248f6df33df470c760af4885e",
+      "fixture_head": "17b3226fe3cc733feb61b870b43b171c13bd328a",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        },
+        "terraform-azure-storage-trusted-service-bypass-required": {
+          "prod/storage/inline-json-missing/account.tf.json": [
+            18
+          ],
+          "prod/storage/inline-missing/account.tf": [
+            12
+          ],
+          "prod/storage/inline-public-disabled/account.tf": [
+            12
+          ],
+          "prod/storage/split-json-account/firewall.tf": [
+            5
+          ],
+          "prod/storage/split-json-owner/firewall.tf.json": [
+            10
+          ],
+          "prod/storage/split-known-unrelated-sibling/firewall.tf": [
+            5
+          ],
+          "prod/storage/split-missing/firewall.tf": [
+            5
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact bypass, selected owner policy off",
+      "policy_configuration": {},
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "3040683df948737248f6df33df470c760af4885e",
+      "fixture_head": "8d96c1afc6abf006e257fee884a2ac7f0ef4360f",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact bypass, selected owner path excluded",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "excluded/**"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "3040683df948737248f6df33df470c760af4885e",
+      "fixture_head": "dc350c39654a221e1a496bde239f5339bc6b9548",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact bypass, only standalone path scoped",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "prod/storage/**/firewall.tf"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "3040683df948737248f6df33df470c760af4885e",
+      "fixture_head": "3722d0b4ab0931ef67603089e6b0882a6ad05c00",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "unchanged JSON firewall",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "account.tf"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "55117d3c1d36640e51935e65b018e25a9d59812b",
+      "fixture_head": "8f18c56802e43b8621f604e90bcf1f191bbd6930",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-trusted-service-bypass-required": {
+          "firewall.tf.json": [
+            10
+          ]
+        }
+      },
+      "proposed_bypass_anchors": {
+        "firewall.tf.json": [
+          10
+        ]
+      }
+    },
+    {
+      "label": "unchanged HCL account",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "account.tf"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "9b7f16efc8a41cd4bb67e55ac3c73b03aa1a3284",
+      "fixture_head": "2c2434a37c1c203b38eadc874994b5297c2284d8",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-storage-trusted-service-bypass-required": {
+          "firewall.tf": [
+            6
+          ]
+        }
+      },
+      "proposed_bypass_anchors": {
+        "firewall.tf": [
+          6
+        ]
+      }
+    },
+    {
+      "label": "unchanged competing JSON firewall",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "account.tf"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "3677364d2f18cc2a6e9e6a15b792410df0774f75",
+      "fixture_head": "3e5acf1570764698d8d9feb9f04e62b86ff8854f",
+      "coverage_skips": [],
+      "hits": {},
+      "proposed_bypass_anchors": {}
+    },
+    {
+      "label": "unchanged competing JSON firewall with escaped resource kind",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "account.tf"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "4a0bd65207bf2495d7155fc4ab35c2c332b3088e",
+      "fixture_head": "24fc08ab4287632fecf279d53ad5e518ed027b72",
+      "coverage_skips": [],
+      "hits": {},
+      "proposed_bypass_anchors": {}
+    },
+    {
+      "label": "unchanged unresolvable competing firewall",
+      "policy_configuration": {
+        "azureStorageTrustedServiceBypass": [
+          {
+            "paths": [
+              "account.tf"
+            ],
+            "resourceTypes": [
+              "azurerm_storage_account"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-storage-trusted-service-bypass-required",
+      "fixture_base": "2a8a3d7fb2b9ee6cb4eb11bbd7b0f8c1e70b904c",
+      "fixture_head": "ac087328b93656e8c7e990b755bee731e20985d7",
+      "coverage_skips": [],
+      "hits": {},
+      "proposed_bypass_anchors": {}
+    }
+  ]
+}
