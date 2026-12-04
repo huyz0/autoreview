@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::conditions::in_unreachable_suite;
 use super::{children, descendants, text, unparenthesized};
 
 pub(super) struct Target<'tree> {
@@ -685,7 +686,12 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
                 }
             }
             "import_statement" | "import_from_statement" => {
-                if let Some((scope, _)) = scopes(node).next() {
+                if let Some((scope, kind)) = scopes(node).next() {
+                    // An unreachable module import does not assign a global. Function
+                    // imports still determine lexical local names at compile time.
+                    if kind == Scope::Module && in_unreachable_suite(node) {
+                        return;
+                    }
                     self.index_import(scope, node);
                 }
             }

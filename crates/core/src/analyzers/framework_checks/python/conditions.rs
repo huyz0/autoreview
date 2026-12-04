@@ -1,7 +1,7 @@
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::{children, location, text, Rule};
+use super::{children, location, text, unparenthesized, Rule};
 
 pub(super) const SELF_COMPARISON: Rule = Rule {
     id: "python-self-comparison",
@@ -112,6 +112,55 @@ pub(super) fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>
         .next()
         .is_none()
         .then_some((left, operator.kind(), right))
+}
+
+pub(super) fn literal_truth(node: Node<'_>) -> Option<bool> {
+    let node = unparenthesized(node);
+    match node.kind() {
+        "true" => Some(true),
+        "false" | "none" => Some(false),
+        "not_operator" => literal_truth(node.child_by_field_name("argument")?).map(|value| !value),
+        _ => None,
+    }
+}
+
+pub(super) fn in_unreachable_suite(mut node: Node<'_>) -> bool {
+    while let Some(parent) = node.parent() {
+        let condition = || {
+            parent
+                .child_by_field_name("condition")
+                .and_then(literal_truth)
+        };
+        let unreachable = match parent.kind() {
+            "if_statement" | "elif_clause"
+                if parent.child_by_field_name("consequence") == Some(node) =>
+            {
+                condition() == Some(false)
+            }
+            "while_statement" if parent.child_by_field_name("body") == Some(node) => {
+                condition() == Some(false)
+            }
+            "if_statement" if matches!(node.kind(), "elif_clause" | "else_clause") => {
+                let mut cursor = parent.walk();
+                condition() == Some(true)
+                    || parent
+                        .children_by_field_name("alternative", &mut cursor)
+                        .take_while(|alternative| *alternative != node)
+                        .any(|alternative| {
+                            alternative
+                                .child_by_field_name("condition")
+                                .and_then(literal_truth)
+                                == Some(true)
+                        })
+            }
+            _ => false,
+        };
+        if unreachable {
+            return true;
+        }
+        node = parent;
+    }
+    false
 }
 
 fn unwrapped(mut node: Node<'_>) -> Node<'_> {

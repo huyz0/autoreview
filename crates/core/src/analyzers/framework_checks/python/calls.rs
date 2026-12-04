@@ -3,6 +3,7 @@ use std::path::Path;
 use tree_sitter::Node;
 
 use super::bindings::{scopes, Bindings, Scope, Target};
+use super::conditions::in_unreachable_suite;
 use super::{jinja, location, text, unparenthesized, AgentFinding, Rule};
 
 pub(super) const BLOCKING_SLEEP: Rule = Rule {
@@ -96,7 +97,12 @@ pub(super) fn inspect<'tree>(
         "exit" | "quit" | "builtins.exit" | "builtins.quit" => &INTERACTIVE_EXIT,
         _ => return jinja::inspect(project, path, source, call, bindings, target),
     };
-    if local_module(project, path, &target.name) {
+    if (matches!(
+        rule.id,
+        "python-debugger-entrypoint" | "python-interactive-exit-in-program"
+    ) && in_unreachable_suite(call))
+        || local_module(project, path, &target.name)
+    {
         return None;
     }
     Some(
