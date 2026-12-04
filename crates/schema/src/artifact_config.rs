@@ -98,6 +98,8 @@ pub struct ArtifactChecksConfig {
     pub apex_explicit_sharing_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub apex_named_credentials: Vec<ApexNamedCredentialScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visualforce_csp_paths: Vec<String>,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

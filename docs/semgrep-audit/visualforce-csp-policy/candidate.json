@@ -1,0 +1,259 @@
+{
+  "cli_sha256": "4fdf7c114916f937bc6e00691df7b9ac16fa210274a65c24dd5044b735c9fa4e",
+  "fixtures": [
+    {
+      "definition_sha256": "88b40c34ed65fdcb0993c2afe9cbb92205c16ae5afc0d86720fffe240b616a13",
+      "fixture_sha256": "bd3d8417ef2b3c6b9c93190adbb2fb0afdf04c5e7506b8429df6e8057c9a402d",
+      "mapped_slices": [
+        [
+          2,
+          "pinned/split/header-1.page",
+          1,
+          "ruleid"
+        ],
+        [
+          8,
+          "pinned/split/header-2.page",
+          1,
+          "ruleid"
+        ],
+        [
+          12,
+          "pinned/split/header-3.page",
+          1,
+          "ruleid"
+        ],
+        [
+          32,
+          "pinned/split/header-4.page",
+          1,
+          "ok"
+        ],
+        [
+          37,
+          "pinned/split/header-5.page",
+          1,
+          "ok"
+        ],
+        [
+          42,
+          "pinned/split/header-6.page",
+          1,
+          "ok"
+        ],
+        [
+          47,
+          "pinned/split/header-7.page",
+          1,
+          "ok"
+        ],
+        [
+          52,
+          "pinned/split/header-8.page",
+          1,
+          "ok"
+        ]
+      ],
+      "source": "generic/visualforce/security/ncino/xml/CSPHeaderAttribute.page"
+    },
+    {
+      "definition_sha256": "d0ee5887d31b81dae462324b62f7326702efcd9945b7ec4615f988668c08704a",
+      "fixture_sha256": "fac9fec3f731de49dccbd9b3dc47f577765f8a2cd869b1ba335f7ff3c2fe1223",
+      "mapped_slices": [
+        [
+          4,
+          "pinned/split/version-1.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          11,
+          "pinned/split/version-2.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          18,
+          "pinned/split/version-3.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          25,
+          "pinned/split/version-4.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          32,
+          "pinned/split/version-5.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          39,
+          "pinned/split/version-6.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          46,
+          "pinned/split/version-7.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          53,
+          "pinned/split/version-8.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          60,
+          "pinned/split/version-9.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          67,
+          "pinned/split/version-10.page-meta.xml",
+          3,
+          "ruleid"
+        ],
+        [
+          74,
+          "pinned/split/version-11.page-meta.xml",
+          3,
+          "ok"
+        ],
+        [
+          81,
+          "pinned/split/version-12.page-meta.xml",
+          3,
+          "ok"
+        ]
+      ],
+      "source": "generic/visualforce/security/ncino/xml/VisualForceAPIVersion.page-meta.xml"
+    }
+  ],
+  "states": {
+    "metadata_only": {
+      "coverage": [],
+      "findings": [
+        [
+          "visualforce-csp-api-version-required",
+          "ui/companion.page-meta.xml",
+          2
+        ]
+      ]
+    },
+    "off": {
+      "coverage": [],
+      "findings": []
+    },
+    "on": {
+      "coverage": [
+        [
+          "pinned/raw/header.page",
+          "parse_failed"
+        ],
+        [
+          "pinned/raw/version.page-meta.xml",
+          "parse_failed"
+        ],
+        [
+          "ui/foreign.page",
+          "parse_failed"
+        ]
+      ],
+      "findings": [
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-1.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-10.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-2.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-3.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-4.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-5.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-6.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-7.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-8.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "pinned/split/version-9.page-meta.xml",
+          3
+        ],
+        [
+          "visualforce-csp-api-version-required",
+          "ui/old.page-meta.xml",
+          2
+        ],
+        [
+          "visualforce-csp-header-required",
+          "pinned/split/header-1.page",
+          1
+        ],
+        [
+          "visualforce-csp-header-required",
+          "pinned/split/header-2.page",
+          1
+        ],
+        [
+          "visualforce-csp-header-required",
+          "pinned/split/header-3.page",
+          1
+        ],
+        [
+          "visualforce-csp-header-required",
+          "ui/false.page",
+          1
+        ]
+      ]
+    },
+    "page_only": {
+      "coverage": [],
+      "findings": [
+        [
+          "visualforce-csp-header-required",
+          "ui/companion.page",
+          1
+        ]
+      ]
+    }
+  },
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
