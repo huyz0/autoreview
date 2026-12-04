@@ -2221,6 +2221,12 @@ github-actions-insecure-commands-enabled: >-
   to update variables or PATH.
 openapi-query-api-key: >-
   Define a header-based security scheme and migrate clients away from the query parameter.
+openapi-basic-authentication-in-use: >-
+  Remove Basic authentication from the effective operation requirements.
+  Confirm that clients can use an approved scheme before changing the contract.
+openai-actions-confirmation-required: >-
+  Set x-openai-isConsequential to true on the selected action so it requires
+  confirmation. Confirm that the action configuration uses this contract.
 go-http-client-cleartext-request: >-
   Use an HTTPS destination so the Go HTTP client can protect the request in transit.
 go-http-request-constructed-with-cleartext-url: >-

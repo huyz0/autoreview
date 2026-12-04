@@ -490,9 +490,14 @@ fn artifact_findings(
             ),
         );
         findings.extend(autoreview_core::analyzers::aws_json::run(root, paths));
-        findings.extend(autoreview_core::analyzers::openapi_security::run(
-            root, paths,
-        ));
+        let openapi = autoreview_core::analyzers::openapi_security::run_with_config(
+            root, paths, checks,
+        );
+        findings.extend(openapi.findings);
+        for issue in openapi.coverage {
+            record_warning(warnings, issue.detail.clone());
+            coverage.push(issue);
+        }
         use autoreview_core::analyzers::aspnet_web_config;
         let web_configs = paths
             .iter()

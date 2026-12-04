@@ -123,6 +123,10 @@ pub struct ArtifactChecksConfig {
     pub protobuf_compatibility: Vec<String>,
     #[serde(default)]
     pub open_api_compatibility: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_api_basic_authentication_denied: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_ai_actions_confirmation: Vec<OpenAiActionsConfirmationScope>,
     #[serde(default)]
     pub mybatis_named_record_arguments: Vec<String>,
     #[serde(default)]
@@ -131,6 +135,13 @@ pub struct ArtifactChecksConfig {
     pub express_route_policies: Vec<ExpressRoutePolicy>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub express_session_cookies: Vec<ExpressSessionCookieScope>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenAiActionsConfirmationScope {
+    pub paths: Vec<String>,
+    pub operation_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
