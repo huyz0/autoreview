@@ -914,6 +914,10 @@ python-attrs-field-shares-mutable-default: >-
 django-user-empty-password: >-
   Validate the intended password before saving the account. Use
   set_unusable_password() when the account should have no password.
+django-user-unvalidated-post-password: >-
+  Use Django's validate_password with the intended user when its attributes
+  are available. Handle ValidationError and save the user only after validation
+  succeeds.
 django-user-empty-password-default: >-
   Validate a supplied password before saving it. Handle a missing password
   explicitly instead of treating an omitted value as an empty password.

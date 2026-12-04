@@ -1,0 +1,76 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "ee4e22d17c007223fede6cbcf8f8a7cecd06fd178305a81459673389c9513097",
+  "base": "4c496b0618fced81c62c21d486555866c3328aaa",
+  "head": "5d356868e9369fb64563e896dbf3be8b1002b481",
+  "pins": {
+    "unvalidated-password": {
+      "definition_sha256": "3d9895493c64bba96cdd87fd232c8a81267bb4dba2e1b6f899b3a0ca2b6cc9cc",
+      "source_sha256": "5d0c1eccf17d8128b06eef3ec8c950c4dfe56bb2b9768f3f0e08ba9e70708f80",
+      "annotation_targets": {
+        "ruleid": [
+          38
+        ],
+        "ok": [
+          28,
+          61
+        ]
+      }
+    },
+    "password-empty-string": {
+      "definition_sha256": "b9e01ca7e30f5353f53858fd1f2c680b3f6c625f160f00167cbdb18ebfa43229",
+      "source_sha256": "9677da6a7512a4aefcd10651e9f4d97af617e097bc9b927eed822c5c8125a6d0",
+      "annotation_targets": {
+        "ruleid": [
+          26,
+          33
+        ],
+        "ok": [
+          16
+        ]
+      }
+    },
+    "use-none-for-password-default": {
+      "definition_sha256": "6d25c4932d1a5bee307ebcecc5777e4dc73ce814088b37a6fd77823affe7ce95",
+      "source_sha256": "bdb9e070567ec95fe55cb723cb5446555532447640625a620532fc0ba8c6a06a",
+      "annotation_targets": {
+        "ruleid": [
+          60,
+          71
+        ],
+        "ok": [
+          84
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/views.py": "50268795b37b15c3bc1a81e7f530d2433723debf47b6c3e6d4b62ceb8c153992"
+  },
+  "findings": [
+    {
+      "rule": "django-user-empty-password",
+      "path": "controls/views.py",
+      "activation_line": 22,
+      "related_line": 21
+    },
+    {
+      "rule": "django-user-empty-password-default",
+      "path": "controls/views.py",
+      "activation_line": 26,
+      "related_line": 27
+    },
+    {
+      "rule": "django-user-unvalidated-post-password",
+      "path": "controls/views.py",
+      "activation_line": 10,
+      "related_line": 9
+    },
+    {
+      "rule": "django-user-unvalidated-post-password",
+      "path": "controls/views.py",
+      "activation_line": 15,
+      "related_line": 16
+    }
+  ]
+}
