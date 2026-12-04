@@ -19,3 +19,12 @@ PYTHONDONTWRITEBYTECODE=1 python3 /workspace/audit-runtime/supervise.py --timeou
   python3 "$root/replay.py" /workspace/audit-runtime/verified-clis/nacl-node-azure-5499f7c7 \
   /workspace/semgrep-rules --compare-baseline "$root/receipt.json"
 ```
+
+## Exact validated-form candidate
+
+The test-built CLI at `3d6c63c5bab3b550d51a1b37f27e6d37ba2e75b1`
+reported exactly three same-form and same-field reads. The targeted
+`django-form-validation-receipt.json` records those locations and zero
+analysis coverage skips. The raw ownership-ambiguous example and sixteen
+quiet controls remained silent. The replay uses `replay-form-leaf.py`
+with the candidate commit and `--expect-native`.
