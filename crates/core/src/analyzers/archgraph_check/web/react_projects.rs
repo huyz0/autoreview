@@ -125,7 +125,7 @@ fn scan(root: &Path, app: &Path) -> Result<Findings> {
     Ok(findings)
 }
 
-fn import_chain(mut target: &str, paths: &Paths) -> Vec<Location> {
+fn import_chain<'a>(mut target: &'a str, paths: &'a Paths) -> Vec<Location> {
     let mut evidence = Vec::new();
     while let Some((from, import)) = paths.get(target) {
         evidence.push(at(from, *import, "Resolved runtime import or re-export"));
