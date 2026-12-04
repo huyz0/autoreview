@@ -1,0 +1,194 @@
+{
+  "controls": {
+    "anthropic-aliased": {
+      "line": 4,
+      "path": "controls/anthropic-aliased/main.go",
+      "rule": "go-provider-sdk-literal-credential",
+      "source_sha256": "eed9177b5c4a9f14ae5ee03f1ce4234bfbbe33ecb6b00e7a985d04717b771587"
+    },
+    "cross-provider": {
+      "line": 4,
+      "path": "controls/cross-provider/main.go",
+      "rule": null,
+      "source_sha256": "b9669ed18774590c124489f83ba218c331752bc2777491fdff12e407802fcd00"
+    },
+    "generic-redaction-overlap": {
+      "line": 3,
+      "path": "controls/generic-redaction-overlap/main.go",
+      "rule": "go-provider-literal-credential-assignment",
+      "source_sha256": "0e5c6b6a9e1ee0de64bbc054d7064c1c4d207ed19ec22ad9f322ab4bfcedcd0a"
+    },
+    "google-standalone-options": {
+      "line": 4,
+      "path": "controls/google-standalone-options/main.go",
+      "rule": "go-provider-sdk-literal-credential",
+      "source_sha256": "0c9af6feb2fe9666e3397f65e8ca852f1ced28f0caedf8ed7a38faa2dd1d4f90"
+    },
+    "local-var-initializer": {
+      "line": 3,
+      "path": "controls/local-var-initializer/main.go",
+      "rule": "go-provider-literal-credential-assignment",
+      "source_sha256": "41401facc8535f6d8bb9cc2bb5eb6858ce464531d2a0e199922d40908668cad6"
+    },
+    "openai-current": {
+      "line": 4,
+      "path": "controls/openai-current/main.go",
+      "rule": "go-provider-sdk-literal-credential",
+      "source_sha256": "e9a33b74ccdb7ff6f063b966026d00a4882fdcdc7a71b3ca67a855696b176f7d"
+    },
+    "placeholder": {
+      "line": 4,
+      "path": "controls/placeholder/main.go",
+      "rule": null,
+      "source_sha256": "e78e0630fe2be1d3732da1052280bdefea92a17f0f0c7e881c55cda59ad8f6a5"
+    },
+    "runtime": {
+      "line": 4,
+      "path": "controls/runtime/main.go",
+      "rule": null,
+      "source_sha256": "6d36f7f776bf5b465adc806a9cbf7faf4a32967451d8c814031cb3134256d9ea"
+    },
+    "shadowed-package": {
+      "line": 4,
+      "path": "controls/shadowed-package/main.go",
+      "rule": null,
+      "source_sha256": "87a95cd818417faa018453a7d9261f57309baba6ec3135bd7408c904034e964a"
+    },
+    "unrelated-import": {
+      "line": 4,
+      "path": "controls/unrelated-import/main.go",
+      "rule": null,
+      "source_sha256": "0c4fabfa4e30833cd15f867854742eb2ad66ab231cb3fa9cc506c984ef9bd81f"
+    },
+    "wrong-member": {
+      "line": 4,
+      "path": "controls/wrong-member/main.go",
+      "rule": null,
+      "source_sha256": "d4b8f52dc5a887331c6ea9653ad7c74bf8afecb95f9a7024240d454caef2af33"
+    }
+  },
+  "observed": {
+    "go-provider-literal-credential-assignment": {
+      "controls/generic-redaction-overlap/main.go": [
+        3
+      ],
+      "controls/local-var-initializer/main.go": [
+        3
+      ],
+      "pinned/llm-api-key-in-source/main.go": [
+        5,
+        8,
+        11,
+        14
+      ]
+    },
+    "go-provider-sdk-literal-credential": {
+      "controls/anthropic-aliased/main.go": [
+        4
+      ],
+      "controls/google-standalone-options/main.go": [
+        4
+      ],
+      "controls/openai-current/main.go": [
+        4
+      ],
+      "pinned/anthropic-hardcoded-api-key/main.go": [
+        10
+      ],
+      "pinned/gemini-hardcoded-api-key/main.go": [
+        10
+      ],
+      "pinned/openai-hardcoded-api-key/main.go": [
+        7
+      ]
+    }
+  },
+  "pinned_cases": {
+    "anthropic-hardcoded-api-key-go": {
+      "clean": [
+        13,
+        16
+      ],
+      "definition_sha256": "adaf733dba574ea98dd7309c9a71942bc2b863c82e7a03f57d54f42656dea42c",
+      "fixture_sha256": "52427eba7e694219ebde464a2d853d88679f46fea9bea04ba62b7e8631de9e0a",
+      "native_rule_id": "go-provider-sdk-literal-credential",
+      "path": "pinned/anthropic-hardcoded-api-key/main.go",
+      "positive": [
+        10
+      ]
+    },
+    "gemini-hardcoded-api-key-go": {
+      "clean": [
+        13,
+        16
+      ],
+      "definition_sha256": "c0ae052fea3f5f439f5a9a3393bfa1c149deb8e30c4e49979aa7073a600a0fa5",
+      "fixture_sha256": "1015b2ccb4dd2efd3b053733cc0206f71670c4c545b08bc83b1a3e11460679bb",
+      "native_rule_id": "go-provider-sdk-literal-credential",
+      "path": "pinned/gemini-hardcoded-api-key/main.go",
+      "positive": [
+        10
+      ]
+    },
+    "llm-api-key-in-source-go": {
+      "clean": [
+        17,
+        20,
+        23
+      ],
+      "definition_sha256": "eeceb6e386c31ee2e2d3e8f43cb99bbf9166e34677039feeb3f61efbdaa7fa1f",
+      "fixture_sha256": "f13a091fd04a627fe98c8120f16f64d6aebec99290f11e2917ef4195c18b4b3e",
+      "native_rule_id": "go-provider-literal-credential-assignment",
+      "path": "pinned/llm-api-key-in-source/main.go",
+      "positive": [
+        5,
+        8,
+        11,
+        14
+      ]
+    },
+    "openai-hardcoded-api-key-go": {
+      "clean": [
+        10,
+        13,
+        16
+      ],
+      "definition_sha256": "10af6ebb15e8d13eb9db21a4fb28c81d00b47173e16c7c48ed19a16b946f0500",
+      "fixture_sha256": "cd395af2b23c0a045090f8e0c5560dec4733feca17136b5da299b49ea9b3bf06",
+      "native_rule_id": "go-provider-sdk-literal-credential",
+      "path": "pinned/openai-hardcoded-api-key/main.go",
+      "positive": [
+        7
+      ]
+    }
+  },
+  "redacted_channels": [
+    "stdout",
+    "stderr",
+    "report"
+  ],
+  "redacted_existing_rule_overlap": {
+    "controls/generic-redaction-overlap/main.go": [
+      3
+    ],
+    "pinned/llm-api-key-in-source/main.go": [
+      5,
+      14
+    ]
+  },
+  "unrelated_analysis_coverage": [
+    {
+      "analyzer": "golangci-lint",
+      "path": null,
+      "reason": "tool_failed",
+      "rule": null
+    },
+    {
+      "analyzer": "call-sequence",
+      "path": null,
+      "reason": "typed_go_error_source_unavailable",
+      "rule": "go-project-error-result-unobserved"
+    }
+  ],
+  "upstream_commit": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
