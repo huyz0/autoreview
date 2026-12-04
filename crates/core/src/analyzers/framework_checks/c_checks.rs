@@ -1,4 +1,5 @@
 mod lifetime;
+mod provenance;
 mod random_device;
 mod strings;
 
@@ -38,12 +39,14 @@ const GOTO: Rule = Rule {
     reference: "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/recommendations/expressions/exp19-c/",
 };
 
-pub(super) const RULES: [&Rule; 11] = [
+pub(super) const RULES: [&Rule; 13] = [
     &GETS,
     &ATO,
     &GOTO,
     &lifetime::DOUBLE_FREE,
     &lifetime::USE_AFTER_FREE,
+    &provenance::ARGV_FORMAT,
+    &provenance::DEAD_KEY_WIPE,
     &random_device::UNCHECKED_READ,
     &strings::ADDRESS_EQUALITY,
     &strings::NUMERIC_SCAN,
@@ -96,6 +99,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     let mut macros = HashSet::new();
     let mut functions = HashSet::new();
     let mut calls = Vec::new();
+    let mut provenance_calls = Vec::new();
     let mut strings = strings::Checks::new(
         includes.contains("<stdio.h>"),
         includes.contains("<string.h>"),
@@ -158,6 +162,9 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                             calls.push((callee, rule));
                         }
                     }
+                    if provenance::tracks(name) {
+                        provenance_calls.push(node);
+                    }
                     strings.record_call(name, node);
                 }
             }
@@ -182,6 +189,7 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
         }
     }
     strings.report(path, source, &shadows, &macros, findings);
+    provenance::inspect(path, source, &includes, &shadows, provenance_calls, findings);
     if includes.contains("<stdlib.h>") && source.contains("free") {
         lifetime::inspect(path, source, root, &shadows, &macros, &functions, findings);
     }

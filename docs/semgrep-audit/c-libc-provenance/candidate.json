@@ -1,0 +1,77 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "5f9f030b3ac096b1f6cd27c7a6133e8e7d034f4fa060e0a39ff1f6c2ad17bc20",
+  "base": "993b3c50f97052da1dc2f93cf2cae031bf2b2859",
+  "head": "f3879b49adff6cae291f0614c60d7b1183276604",
+  "pins": {
+    "info-leak-on-non-formated-string": {
+      "definition_sha256": "38036b643746fb1218c0f393f8189d45ab94fadd717260e49218285c7c783020",
+      "source_sha256": "024eca1bcbf08d3214a22d28fd0f6c1ee42f54fd6c6ef82b8bc94a30a73968fb",
+      "annotation_targets": {
+        "ruleid": [
+          5
+        ],
+        "ok": []
+      }
+    },
+    "insecure-use-printf-fn": {
+      "definition_sha256": "38a42785d6249dd84f1e8f774e8dbb5bc1dc96dff370c6f9e739d7ba96b20c72",
+      "source_sha256": "8dc720ee8ba6ab1623c19b70f9c6e0a8a985ab29a92738c7ae7941020b3d1473",
+      "annotation_targets": {
+        "ruleid": [
+          7,
+          12,
+          26,
+          34,
+          45,
+          49
+        ],
+        "ok": [
+          15,
+          18,
+          37,
+          40,
+          53,
+          56
+        ]
+      }
+    },
+    "insecure-use-memset": {
+      "definition_sha256": "8e2566049c62f467398839b1940c8e388c6e95c12ee968ba195c720ebbcfe751",
+      "source_sha256": "a71b562c4ce5e263904a53ccfe764fb0ff632ac5cefdbca3c329ba7c6e45e802",
+      "annotation_targets": {
+        "ruleid": [
+          5,
+          7
+        ],
+        "ok": [
+          15,
+          17
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/examples.c": "6b4a339a3fd507b9b3de4b0eb31d9bb2a7029b4707152624b439bfe6f3fe7bdc"
+  },
+  "findings": [
+    {
+      "rule": "c-argv-used-as-printf-format",
+      "path": "controls/examples.c",
+      "activation_line": 8,
+      "source_line": 5
+    },
+    {
+      "rule": "c-argv-used-as-printf-format",
+      "path": "controls/examples.c",
+      "activation_line": 9,
+      "source_line": 5
+    },
+    {
+      "rule": "c-derived-key-cleared-with-memset",
+      "path": "controls/examples.c",
+      "activation_line": 19,
+      "source_line": 17
+    }
+  ]
+}
