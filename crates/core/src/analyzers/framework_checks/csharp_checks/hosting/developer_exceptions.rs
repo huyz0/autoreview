@@ -3,16 +3,17 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{binding_initializer, sole_child};
-use super::{
-    arguments, children, descendants, identifier, location, member_owner, strip_parens, Names, Rule,
+use super::super::sole_child;
+use super::pipeline::{
+    call_owner, minimal_app, owns_zero_argument_call, statement_call, stock_middleware,
 };
+use super::{arguments, children, identifier, location, member_owner, strip_parens, Names, Rule};
 
 pub(super) const RULE: Rule = Rule {
     id: "csharp-aspnet-unguarded-developer-exception-page",
     category: "security",
     subcategories: &["configuration.insecure"],
-    title: "ASP.NET Core startup registers the Developer Exception Page unconditionally",
+    title: "ASP.NET Core startup registers the Developer Exception Page outside a Development guard",
     message: "Use the Developer Exception Page only in Development. Use a production exception handler for other environments.",
     reference: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/error-handling#developer-exception-page",
 };
@@ -26,41 +27,6 @@ pub(super) fn inspect<'tree>(
     if !source.contains("UseDeveloperExceptionPage") {
         return None;
     }
-    if children(root).any(|node| node.kind().starts_with("preproc_")) {
-        return None;
-    }
-    let statements = children(root)
-        .filter(|node| node.kind() == "global_statement")
-        .map(sole_child)
-        .collect::<Option<Vec<_>>>()?;
-    let [builder, app, pipeline @ .., run] = statements.as_slice() else {
-        return None;
-    };
-    let builder = local_declaration(*builder)?;
-    let app = local_declaration(*app)?;
-    let factory = binding_initializer(builder)?;
-    let build = binding_initializer(app)?;
-    let run = statement_call(*run)?;
-    let factory_owner = call_owner(factory, "CreateBuilder", source)?;
-    let mut inputs = arguments(factory)?;
-    if inputs.next().is_some_and(|arg| {
-        arg.child_by_field_name("name").is_some()
-            || sole_child(arg).is_none_or(|value| {
-                value.kind() != "identifier" || identifier(value, source) != "args"
-            })
-    }) || inputs.next().is_some()
-    {
-        return None;
-    }
-    let builder_name = identifier(builder.child_by_field_name("name")?, source);
-    let app_name = identifier(app.child_by_field_name("name")?, source);
-    if builder_name == app_name
-        || !owns_zero_argument_call(build, "Build", builder_name, source)
-        || !owns_zero_argument_call(run, "Run", app_name, source)
-    {
-        return None;
-    }
-
     let names = Names::in_directory(
         "Microsoft.AspNetCore.Builder",
         workspace,
@@ -68,25 +34,9 @@ pub(super) fn inspect<'tree>(
         root,
         source,
     );
-    if !names.resolves(factory_owner, source, &["WebApplication"], true)
-        || !declares(builder, "WebApplicationBuilder", source, &names)
-        || !declares(app, "WebApplication", source, &names)
-    {
-        return None;
-    }
-    let mut middleware = None;
-    for &statement in pipeline {
-        let call = statement_call(statement)?;
-        if registers_middleware(call, app_name, source, &names) {
-            if middleware.replace(call).is_some() {
-                return None;
-            }
-        } else if !maps_endpoint(call, app_name, source, &names) {
-            return None;
-        }
-    }
-    let middleware = middleware?;
-    let evidence = [factory, build, run]
+    let (middleware, evidence) = minimal_middleware(workspace, path, source, root, &names)
+        .or_else(|| legacy_middleware(workspace, path, source, root, &names))?;
+    let evidence = evidence
         .into_iter()
         .map(|node| location(path, node, source))
         .collect();
@@ -97,45 +47,263 @@ pub(super) fn inspect<'tree>(
     Some(finding)
 }
 
-fn local_declaration(statement: Node<'_>) -> Option<Node<'_>> {
-    let declaration = sole_child(statement)?;
-    if statement.kind() != "local_declaration_statement"
-        || declaration.kind() != "variable_declaration"
+fn minimal_middleware<'tree>(
+    workspace: &Path,
+    path: &str,
+    source: &str,
+    root: Node<'tree>,
+    names: &Names,
+) -> Option<(Node<'tree>, [Node<'tree>; 3])> {
+    let app = minimal_app(root, source, names)?;
+    let mut middleware = None;
+    for statement in app.pipeline {
+        let finding = if let Some(call) = statement_call(statement) {
+            if registers_middleware(call, app.name, source, names) {
+                Some(call)
+            } else if stock_middleware(call, app.name, source, names) {
+                None
+            } else {
+                return None;
+            }
+        } else {
+            if statement.child_by_field_name("alternative").is_some() {
+                return None;
+            }
+            let environment = Names::in_directory(
+                "Microsoft.Extensions.Hosting",
+                workspace,
+                Path::new(path),
+                root,
+                source,
+            );
+            let (development, branch) =
+                development_branch(statement, source, &environment, |owner| {
+                    member_owner(owner, "Environment", source).is_some_and(|receiver| {
+                        receiver.kind() == "identifier" && identifier(receiver, source) == app.name
+                    })
+                })?;
+            let call = branch_call(branch)?;
+            if !registers_middleware(call, app.name, source, names) {
+                return None;
+            }
+            (!development).then_some(call)
+        };
+        if let Some(call) = finding {
+            if middleware.replace(call).is_some() {
+                return None;
+            }
+        }
+    }
+    Some((middleware?, app.evidence))
+}
+
+fn development_branch<'tree>(
+    statement: Node<'tree>,
+    source: &str,
+    names: &Names,
+    is_environment: impl FnOnce(Node<'tree>) -> bool,
+) -> Option<(bool, Node<'tree>)> {
+    if statement.kind() != "if_statement"
+        || names.has_extension_method("IsDevelopment")
+        || !names.resolves_spelling(
+            "HostEnvironmentEnvExtensions",
+            &["HostEnvironmentEnvExtensions"],
+            false,
+        )
     {
         return None;
     }
-    let mut bindings = children(declaration).filter(|node| node.kind() == "variable_declarator");
-    let binding = bindings.next()?;
-    bindings.next().is_none().then_some(binding)
+    let mut condition = strip_parens(statement.child_by_field_name("condition")?);
+    let development = condition.kind() != "prefix_unary_expression";
+    if !development {
+        if !super::text(condition, source).starts_with('!') {
+            return None;
+        }
+        condition = strip_parens(sole_child(condition)?);
+    }
+    let owner = call_owner(condition, "IsDevelopment", source)?;
+    (is_environment(owner) && arguments(condition)?.next().is_none())
+        .then_some((development, statement.child_by_field_name("consequence")?))
 }
 
-fn declares(binding: Node<'_>, expected: &str, source: &str, names: &Names) -> bool {
-    binding
-        .parent()
-        .and_then(|node| node.child_by_field_name("type"))
-        .is_some_and(|ty| {
-            ty.kind() == "implicit_type" || names.resolves(ty, source, &[expected], false)
-        })
-}
-
-fn statement_call(statement: Node<'_>) -> Option<Node<'_>> {
-    let call = strip_parens(sole_child(statement)?);
-    (statement.kind() == "expression_statement" && call.kind() == "invocation_expression")
-        .then_some(call)
-}
-
-fn call_owner<'tree>(call: Node<'tree>, method: &str, source: &str) -> Option<Node<'tree>> {
-    if call.kind() != "invocation_expression" {
+fn legacy_middleware<'tree>(
+    workspace: &Path,
+    path: &str,
+    source: &str,
+    root: Node<'tree>,
+    builder_names: &Names,
+) -> Option<(Node<'tree>, [Node<'tree>; 3])> {
+    if children(root)
+        .any(|node| node.kind() == "global_statement" || node.kind().starts_with("preproc_"))
+    {
         return None;
     }
-    let function = call.child_by_field_name("function")?;
-    member_owner(function, method, source).map(strip_parens)
+    let host_names = Names::in_directory(
+        "Microsoft.Extensions.Hosting",
+        workspace,
+        Path::new(path),
+        root,
+        source,
+    );
+    let web_names = Names::in_directory(
+        "Microsoft.AspNetCore.Hosting",
+        workspace,
+        Path::new(path),
+        root,
+        source,
+    );
+    if ["UseStartup", "ConfigureWebHostDefaults", "Run"]
+        .into_iter()
+        .any(|method| host_names.has_extension_method(method))
+    {
+        return None;
+    }
+    let mut mains = children(root)
+        .filter(|node| node.kind() == "class_declaration")
+        .filter_map(|node| node.child_by_field_name("body"))
+        .flat_map(children)
+        .filter(|node| {
+            node.kind() == "method_declaration"
+                && node
+                    .child_by_field_name("name")
+                    .is_some_and(|name| identifier(name, source) == "Main")
+                && children(*node)
+                    .any(|part| part.kind() == "modifier" && super::text(part, source) == "static")
+        });
+    let main = mains.next()?;
+    if mains.next().is_some() {
+        return None;
+    }
+    let body = main.child_by_field_name("body")?;
+    let run = match body.kind() {
+        "arrow_expression_clause" => strip_parens(sole_child(body)?),
+        "block" => statement_call(sole_child(body)?)?,
+        _ => return None,
+    };
+    let build = zero_argument_owner(run, "Run", source)?;
+    let configure = zero_argument_owner(build, "Build", source)?;
+    let create = call_owner(configure, "ConfigureWebHostDefaults", source)?;
+    let host = call_owner(create, "CreateDefaultBuilder", source)?;
+    let mut host_args = arguments(create)?;
+    if host_args.next().is_some_and(|argument| {
+        argument.child_by_field_name("name").is_some()
+            || super::argument_value(argument).is_none_or(|value| {
+                value.kind() != "identifier" || identifier(value, source) != "args"
+            })
+    }) || host_args.next().is_some()
+    {
+        return None;
+    }
+    if !host_names.resolves(host, source, &["Host"], true)
+        || !web_names.resolves_spelling(
+            "WebHostBuilderExtensions",
+            &["WebHostBuilderExtensions"],
+            false,
+        )
+    {
+        return None;
+    }
+    let mut args = arguments(configure)?;
+    let callback = super::argument_value(args.next()?)?;
+    if args.next().is_some() || callback.kind() != "lambda_expression" {
+        return None;
+    }
+    let lambda_parameter = callback.child_by_field_name("parameters")?;
+    let use_startup = callback.child_by_field_name("body")?;
+    if !matches!(lambda_parameter.kind(), "identifier" | "implicit_parameter")
+        || use_startup.kind() != "invocation_expression"
+        || arguments(use_startup)?.next().is_some()
+    {
+        return None;
+    }
+    let function = use_startup.child_by_field_name("function")?;
+    let receiver = function.child_by_field_name("expression")?;
+    let method = function.child_by_field_name("name")?;
+    if function.kind() != "member_access_expression"
+        || method.kind() != "generic_name"
+        || receiver.kind() != "identifier"
+        || identifier(receiver, source) != identifier(lambda_parameter, source)
+    {
+        return None;
+    }
+    let mut generic = children(method).filter(|node| !node.is_extra());
+    if identifier(generic.next()?, source) != "UseStartup" {
+        return None;
+    }
+    let startup = sole_child(generic.next()?)?;
+    if startup.kind() != "identifier" || generic.next().is_some() {
+        return None;
+    }
+    let mut methods = children(root)
+        .filter(|node| {
+            node.kind() == "class_declaration"
+                && node
+                    .child_by_field_name("name")
+                    .is_some_and(|name| identifier(name, source) == identifier(startup, source))
+        })
+        .filter_map(|node| node.child_by_field_name("body"))
+        .flat_map(children)
+        .filter(|node| {
+            node.kind() == "method_declaration"
+                && node
+                    .child_by_field_name("name")
+                    .is_some_and(|name| identifier(name, source) == "Configure")
+        });
+    let method = methods.next()?;
+    if methods.next().is_some()
+        || !children(method)
+            .any(|node| node.kind() == "modifier" && super::text(node, source) == "public")
+        || children(method)
+            .any(|node| node.kind() == "modifier" && super::text(node, source) == "static")
+    {
+        return None;
+    }
+    let params = method.child_by_field_name("parameters")?;
+    let mut app = None;
+    let mut environment = None;
+    for param in children(params).filter(|node| node.kind() == "parameter") {
+        let ty = param.child_by_field_name("type")?;
+        let name = identifier(param.child_by_field_name("name")?, source);
+        if builder_names.resolves(ty, source, &["IApplicationBuilder"], false)
+            && app.replace(name).is_some()
+        {
+            return None;
+        }
+        if (web_names.resolves(ty, source, &["IWebHostEnvironment"], false)
+            || host_names.resolves(ty, source, &["IHostEnvironment"], false))
+            && environment.replace(name).is_some()
+        {
+            return None;
+        }
+    }
+    let (app, environment) = (app?, environment?);
+    let statement = sole_child(method.child_by_field_name("body")?)?;
+    let (development, branch) = development_branch(statement, source, &host_names, |owner| {
+        owner.kind() == "identifier" && identifier(owner, source) == environment
+    })?;
+    let call = branch_call(branch)?;
+    (!development && registers_middleware(call, app, source, builder_names))
+        .then_some((call, [use_startup, method, run]))
 }
 
-fn owns_zero_argument_call(call: Node<'_>, method: &str, owner: &str, source: &str) -> bool {
-    call_owner(call, method, source)
-        .is_some_and(|node| node.kind() == "identifier" && identifier(node, source) == owner)
-        && arguments(call).is_some_and(|mut args| args.next().is_none())
+fn zero_argument_owner<'tree>(
+    call: Node<'tree>,
+    method: &str,
+    source: &str,
+) -> Option<Node<'tree>> {
+    arguments(call)?
+        .next()
+        .is_none()
+        .then_some(call_owner(call, method, source)?)
+}
+
+fn branch_call(branch: Node<'_>) -> Option<Node<'_>> {
+    let statement = if branch.kind() == "block" {
+        sole_child(branch)?
+    } else {
+        branch
+    };
+    statement_call(statement)
 }
 
 fn registers_middleware(call: Node<'_>, app: &str, source: &str, names: &Names) -> bool {
@@ -160,36 +328,6 @@ fn registers_middleware(call: Node<'_>, app: &str, source: &str, names: &Names) 
                 value.kind() == "identifier" && identifier(value, source) == app
             })
     }) && args.next().is_none()
-}
-
-fn maps_endpoint(call: Node<'_>, app: &str, source: &str, names: &Names) -> bool {
-    let Some(function) = call.child_by_field_name("function") else {
-        return false;
-    };
-    let Some(name) = function.child_by_field_name("name") else {
-        return false;
-    };
-    let method = identifier(name, source);
-    let arity = match method {
-        "MapGet" | "MapPost" => 2,
-        "MapControllers" => 0,
-        _ => return false,
-    };
-    if names.has_extension_method(method)
-        || !call_owner(call, method, source)
-            .is_some_and(|owner| owner.kind() == "identifier" && identifier(owner, source) == app)
-    {
-        return false;
-    }
-    let Some(args) = arguments(call) else {
-        return false;
-    };
-    let args: Vec<_> = args.collect();
-    args.len() == arity
-        && args.into_iter().all(|arg| {
-            !descendants(arg)
-                .any(|node| node.kind() == "identifier" && identifier(node, source) == app)
-        })
 }
 
 #[cfg(test)]
