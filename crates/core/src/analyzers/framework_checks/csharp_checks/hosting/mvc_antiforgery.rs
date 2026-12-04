@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
@@ -7,7 +7,7 @@ use super::super::{
     binding_initializer, children, compact, descendants, location, member_owner, parser_for,
     read_snapshot_file, sole_child, text, Language, Rule,
 };
-use super::pipeline::{call_owner, owns_zero_argument_call, statement_call};
+use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
 use super::{arguments, Names};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
@@ -169,14 +169,26 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
         return None;
     }
     let path = project.join("Program.cs");
-    web_project(workspace, project)?;
+    let implicit_usings = web_project(workspace, project)?;
     let source = read_snapshot_file(workspace, &path)?;
-    let syntax = parser_for(Language::CSharp)?.parse(&source, None)?;
+    let mut parser = parser_for(Language::CSharp)?;
+    let syntax = parser.parse(&source, None)?;
     let tree = syntax.root_node();
     if uncertain_syntax(tree) {
         return None;
     }
-    let namespaces = |namespace| Names::in_directory(namespace, workspace, &path, tree, &source);
+    // These two generated Web SDK imports bind the host factory and service extensions.
+    let implicit_source;
+    let implicit_tree;
+    let (binding_tree, binding_source) = if implicit_usings {
+        implicit_source = format!("global using {BUILDER};\nglobal using {SERVICES};\n{source}");
+        implicit_tree = parser.parse(implicit_source.as_bytes(), None)?;
+        (implicit_tree.root_node(), implicit_source.as_str())
+    } else {
+        (tree, source.as_str())
+    };
+    let namespaces =
+        |namespace| Names::in_directory(namespace, workspace, &path, binding_tree, binding_source);
     let builder_names = namespaces(BUILDER);
     let service_names = namespaces(SERVICES);
     let mvc = namespaces(MVC);
@@ -189,13 +201,14 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
     }) {
         return None;
     }
-    let [builder, authentication, authorization, controllers, app, routing, authenticate, authorize, map, run] =
+    let [builder, authentication, authorization, controllers, app, optional @ .., routing, authenticate, authorize, map, run] =
         statements.as_slice()
     else {
         return None;
     };
-    let (builder, factory) = var_initializer(*builder, &source)?;
-    let (app, build) = var_initializer(*app, &source)?;
+    let (builder, factory) =
+        hosted_binding(*builder, "WebApplicationBuilder", &source, &builder_names)?;
+    let (app, build) = hosted_binding(*app, "WebApplication", &source, &builder_names)?;
     let owner = call_owner(factory, "CreateBuilder", &source)?;
     if !builder_names.resolves(owner, &source, &["WebApplication"], true)
         || !matches!(
@@ -204,6 +217,19 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
         )
         || !owns_zero_argument_call(build, "Build", builder, &source)
     {
+        return None;
+    }
+    // HTTPS requests pass redirection, and Static File Middleware only handles GET and HEAD.
+    let mut optional = optional.iter().copied().map(statement_call).peekable();
+    for method in ["UseHttpsRedirection", "UseStaticFiles"] {
+        if optional.peek().and_then(|call| *call).is_some_and(|call| {
+            owns_zero_argument_call(call, method, app, &source)
+                && stock_middleware(call, app, &source, &builder_names)
+        }) {
+            optional.next();
+        }
+    }
+    if optional.next().is_some() {
         return None;
     }
     for (statement, method) in [
@@ -231,10 +257,12 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
         return None;
     }
     // Match the stock extension imports directly. The receiver below is the bound builder.Services.
-    if !children(tree).any(|node| {
-        node.kind() == "using_directive"
-            && compact(node, &source) == "usingMicrosoft.Extensions.DependencyInjection;"
-    }) {
+    if !implicit_usings
+        && !children(tree).any(|node| {
+            node.kind() == "using_directive"
+                && compact(node, &source) == "usingMicrosoft.Extensions.DependencyInjection;"
+        })
+    {
         return None;
     }
     let cookie = statement_call(*authentication)?;
@@ -257,7 +285,7 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
     })
 }
 
-fn web_project(workspace: &Path, project: &Path) -> Option<PathBuf> {
+fn web_project(workspace: &Path, project: &Path) -> Option<bool> {
     let mut file = None;
     for entry in workspace.join(project).read_dir().ok()? {
         let entry = entry.ok()?;
@@ -290,33 +318,55 @@ fn web_project(workspace: &Path, project: &Path) -> Option<PathBuf> {
     {
         return None;
     }
-    let mut properties = properties.children().filter(roxmltree::Node::is_element);
-    let framework = properties.next()?;
-    (properties.next().is_none()
-        && framework.has_tag_name("TargetFramework")
-        && framework.attributes().len() == 0
-        && !framework.children().any(|node| node.is_element())
-        && matches!(
-            framework.text()?.trim(),
-            "net6.0" | "net7.0" | "net8.0" | "net9.0" | "net10.0"
-        ))
-    .then_some(file)
+    let mut framework = false;
+    let mut nullable = false;
+    let mut implicit_usings = None;
+    for setting in properties.children().filter(roxmltree::Node::is_element) {
+        if setting.attributes().len() != 0
+            || setting.tag_name().namespace().is_some()
+            || !setting.children().all(|node| node.is_text())
+        {
+            return None;
+        }
+        match (setting.tag_name().name(), setting.text()?.trim()) {
+            ("TargetFramework", "net6.0" | "net7.0" | "net8.0" | "net9.0" | "net10.0")
+                if !framework =>
+            {
+                framework = true
+            }
+            ("Nullable", "enable" | "disable" | "warnings" | "annotations") if !nullable => {
+                nullable = true;
+            }
+            ("ImplicitUsings", "enable" | "true") if implicit_usings.is_none() => {
+                implicit_usings = Some(true);
+            }
+            ("ImplicitUsings", "disable" | "false") if implicit_usings.is_none() => {
+                implicit_usings = Some(false);
+            }
+            _ => return None,
+        }
+    }
+    framework.then_some(implicit_usings.unwrap_or(false))
 }
 
-fn var_initializer<'tree, 'source>(
+fn hosted_binding<'tree, 'source>(
     statement: Node<'tree>,
+    expected: &str,
     source: &'source str,
+    names: &Names,
 ) -> Option<(&'source str, Node<'tree>)> {
     let declaration = sole_child(statement)?;
     if statement.kind() != "local_declaration_statement"
         || declaration.kind() != "variable_declaration"
-        || declaration.child_by_field_name("type")?.kind() != "implicit_type"
     {
         return None;
     }
     let mut variables = children(declaration).filter(|node| node.kind() == "variable_declarator");
     let variable = variables.next()?;
-    (variables.next().is_none()).then_some((
+    let ty = declaration.child_by_field_name("type")?;
+    (variables.next().is_none()
+        && (ty.kind() == "implicit_type" || names.resolves(ty, source, &[expected], false)))
+    .then_some((
         text(variable.child_by_field_name("name")?, source),
         binding_initializer(variable)?,
     ))
