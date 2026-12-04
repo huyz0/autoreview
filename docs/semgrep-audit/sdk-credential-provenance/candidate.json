@@ -1,0 +1,2630 @@
+{
+  "checkpoint": "50b0036dbfa8da238c50aed650d98705dc0b58ab",
+  "archived_source": "84ea1e2d2b399b89caffd38259d185f93a9386cb",
+  "cli_sha256": "8addae111c2005515bb9e1d068fa4ae5513fb940b1ad6e314da27bf03ce12c37",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": [
+    {
+      "id": "anthropic-hardcoded-api-key-javascript",
+      "path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-javascript.yaml",
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-javascript.js",
+      "definition_sha256": "ca80db18fc4a29e24b6f35d769650cf7e1783e098459e8de4b5b7e425585665a",
+      "raw_sha256": "39987c98b539baab142cbb5f50d6a2c9c3ea013a423466baead75bace233b816",
+      "pinned_positive_lines": [
+        5
+      ],
+      "pinned_clean_lines": [
+        8,
+        11,
+        14,
+        17
+      ]
+    },
+    {
+      "id": "anthropic-hardcoded-api-key-python",
+      "path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-python.yaml",
+      "fixture_path": "ai/ai-best-practices/anthropic-hardcoded-api-key/anthropic-hardcoded-api-key-python.py",
+      "definition_sha256": "8cd73e6089a30d4a96f7b78c626301896adbe0560f24ec161025d739b3418c6f",
+      "raw_sha256": "3e7a4a29f8ac1634a322552d1b0fd4f83942f85fd0aad462d0a0e6da684c2ed7",
+      "pinned_positive_lines": [
+        6,
+        9
+      ],
+      "pinned_clean_lines": [
+        12,
+        15,
+        18,
+        21
+      ]
+    },
+    {
+      "id": "huggingface-hardcoded-api-key-javascript",
+      "path": "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-javascript.yaml",
+      "fixture_path": "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-javascript.js",
+      "definition_sha256": "e1c67364654d0178247f77a577efd751e13d03a82e7173c6fd019dac08f2ddfb",
+      "raw_sha256": "5931bcdc8f043fa045a597c778812183f0b1071e811ef2dcbf8b7b170da0be81",
+      "pinned_positive_lines": [
+        5,
+        8
+      ],
+      "pinned_clean_lines": [
+        11,
+        14
+      ]
+    },
+    {
+      "id": "huggingface-hardcoded-api-key-python",
+      "path": "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-python.yaml",
+      "fixture_path": "ai/ai-best-practices/huggingface-hardcoded-api-key/huggingface-hardcoded-api-key-python.py",
+      "definition_sha256": "c06b42dad319a63e41f4b5ef391055fe4c46821021df0e226af061dfdbab6bcd",
+      "raw_sha256": "22c8ad6797f1dba0cfa1fdc0a5d61bdd60036037ad7fd12aa468ccd0e1cbb0d8",
+      "pinned_positive_lines": [
+        7,
+        10,
+        13,
+        16,
+        19
+      ],
+      "pinned_clean_lines": [
+        22,
+        25,
+        28,
+        31
+      ]
+    },
+    {
+      "id": "gemini-hardcoded-api-key-javascript",
+      "path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-javascript.yaml",
+      "fixture_path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-javascript.js",
+      "definition_sha256": "37b2013ca57fd72b4e43303b32bb628d440241c2e5d0f9fd6531dcd099062085",
+      "raw_sha256": "85dcd18def414f859b458581c596a5f7fdb26450f6e775e45b54ad156c3af863",
+      "pinned_positive_lines": [
+        5
+      ],
+      "pinned_clean_lines": [
+        8,
+        11,
+        14
+      ]
+    },
+    {
+      "id": "gemini-hardcoded-api-key-python",
+      "path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-python.yaml",
+      "fixture_path": "ai/ai-best-practices/gemini-hardcoded-api-key/gemini-hardcoded-api-key-python.py",
+      "definition_sha256": "9124ad966442e9b062d8d5791f7151540fa8f353683995ec8f3c240432b6f010",
+      "raw_sha256": "12107f11498a1a211cc512bdf630ae23188cfdfdeb51ee5463a70037be7a4c1a",
+      "pinned_positive_lines": [
+        7,
+        10
+      ],
+      "pinned_clean_lines": [
+        13,
+        16,
+        19
+      ]
+    }
+  ],
+  "synthetic_control_digests": {
+    "services/py/anthropic/direct/client.py": "5e15db3090d0b145b0d962aebe97185d1eac6123a51c16c26f89b3efe485b71b",
+    "services/py/anthropic/alias-binding/client.py": "da752a291e3409720a327e2fd004f808acbb67d334e567e98e16b993993ce9c2",
+    "services/py/anthropic/namespace/client.py": "6b34dad8f60d1141e42c14c1c9abbcb710f63600585903357be0c7c436605db4",
+    "services/py/anthropic/environment/client.py": "73556c55fb4466d68927cfeafb946e295ec70bef17d0cd81cc751f6a1934b958",
+    "services/py/anthropic/reassigned/client.py": "996a32318ad4516c151208a6911bbac3e47028f672c5afd1274ecb9db97ee971",
+    "services/py/anthropic/parameter-shadow/client.py": "91726b6f33a7656ea252dacde9c368bd8da145ffc9c368a81b9a0be03ca22c2c",
+    "services/py/anthropic/local-module/client.py": "7c2284db62e4cda789ae5e7f009184afd0d426861b43fd619329185a3c822809",
+    "services/py/anthropic/other-keyword/client.py": "9cb671ce18bdf797ae2777eeafc0d645dae25ae511682ad3160b94bd5bbf07a3",
+    "services/py/anthropic/unknown-expansion/client.py": "2d0ed33c5b59848beb293b9e23a3a8da5d712930a89dad0dcaeff04e7e688798",
+    "services/py/hf/token/client.py": "173bba0c8c8444a11817796da94535fe057aa549fc4e739b5e0dcea9e68ab732",
+    "services/py/hf/async-api-key/client.py": "8283da3e797978d39ebbd3d7b4fcd7df4a6462fcfc5cb56008fdb61a195a08b9",
+    "services/py/hf/positional-model/client.py": "bf84f6e816667e7b5864b69dd0f42bd5a447741807ddd90e557b3c7339abe8b9",
+    "services/py/hf/runtime-token/client.py": "3580efae833b755c779dac8a2aa46d9a97ed42b8a84a2b7e1b3f340ee2aae07c",
+    "services/py/hf/transformers-model/client.py": "1d2d911e2c04cf6afa72b671d05f96d2b5aff94ddff9d852f55937a8f7133fa3",
+    "services/py/hf/unrelated-model/client.py": "28227a26691724273242792831a5ddb921b5be083740039b82fb0e658ce70a49",
+    "services/py/hf/local-hub-module/client.py": "016633a8a838ddfd835b4da90d6375eaf9a0cb7787edf192824494fede876d72",
+    "services/py/gemini/current/client.py": "d4cee29c1053e439fc30346f33ac684602503590c8c39d838836c8e2ae6e365f",
+    "services/py/gemini/legacy/client.py": "8777462ebf047eca33e21bec53e05afdc189b0bbe0fcbede04051989e8a01578",
+    "services/py/gemini/name-collision/client.py": "5e0526f92443002fe019547f16928f86a073c9e1b102d8744cdfce5fac7f30ba",
+    "services/py/gemini/runtime-vertex/client.py": "be4ad11674bf0595f49b1cf1339296e378a160de6f2407bde1de79cf25c8eee0",
+    "services/py/gemini/dynamic-rebinding/client.py": "7b045e49d56c8572fea96dba103efb928cddb58fe691f1f10a679e4c38a4a2e2",
+    "services/js/anthropic/default-import/client.js": "706125443c3a0978aeee634f715859c2c3e6ec960411fd5b2367d260dafb20a0",
+    "services/js/anthropic/commonjs-binding/client.js": "4d90aaaafa990bda691fb68470e5879ed00b199f5b0060e56e3b521bce6ffc97",
+    "services/js/anthropic/spread-clobbered/client.js": "60440265593af5eb77935dd9d36ece5a622612ba24cde9fb12d0a30d4b51779f",
+    "services/js/anthropic/rebound/client.js": "3582b0dc5b3f69d701a9479763109467effad5f40931793b0da9119abea00a14",
+    "services/js/anthropic/local-wrapper/client.js": "83cce6328d8d99bb43740314cd594e5187002e66602e34c757cb20b3d47c5e23",
+    "services/js/anthropic/shadowed-require/client.js": "fbf994528dbcb56944a2bbe8590ebb1b10198925e4d3468d5f2827fced8e1e93",
+    "services/js/anthropic/runtime-source/client.js": "78b4e5fd53c1458370757909db60ab72827cda817955355d5a9ddc69176a6d85",
+    "services/js/anthropic/stable-initializer-negative/client.js": "4067c69e2d77909b5518468fb64e52cbcc9c9c57c21f28a64bb028ba9c1c5f47",
+    "services/js/hf/positional-token/client.js": "8e9a1f530e78e3e8a5a7386c88e3ddab15a3059584ec8f4d7d4c5d6b4b592468",
+    "services/js/hf/runtime-provider/client.js": "ef953f828f986a581fb2517b971ae027e14af44a58428991793272dcf3d05d60",
+    "services/js/hf/another-package/client.js": "feee2b528a04f0624f679f13ae727742d6b24977637b4c8d5abb81501bfaf336",
+    "services/js/hf/shadowed-constructor/client.js": "ab7670714fde4af54592a4adc0aff9602cfb567361dca17f039ed5712bc1f96f",
+    "services/js/gemini/current/client.js": "0b242a4c29a5ae1c2c66339b144c7c049a30e158f98fde65f4afb7381e440d38",
+    "services/js/gemini/legacy/client.js": "b4704e9a90ed27c6a0877c710f966b9db5b9add0b23c0241a79f38176800c1e2",
+    "services/js/gemini/legacy-wrong-package/client.js": "4ccc74a72a97c54fe3f094d75641298160c05435e21d887d8619d4f190602ec8",
+    "services/js/gemini/vertex-with-adc/client.js": "2d5a01da0128adb5a3a994104913a1feaebf87dce7a1eee6a4afecabf57e3fb4",
+    "services/js/gemini/new-client-noncredential/client.js": "b3617d550d6d214d1538e8c19fc59cc2616fb1a38250b05683ba82dec29a34a2",
+    "services/py/anthropic/local-module/anthropic.py": "1414bcbeaddcfbebd6bdf242fe7908a99d2ee8a0549931b10076cd5cd03e2341",
+    "services/py/hf/local-hub-module/huggingface_hub.py": "de0923a2903053f55aa846df24b644e7aa1a782e93cdef75c3e2f6918ebd6294",
+    "services/js/anthropic/spread-clobbered/config.js": "165413ee5cbcad1023943cc6b42abfeb2a716e6cad9fcba0ee41391273bd84d4",
+    "services/js/anthropic/rebound/config.js": "76e23dfa941dfbfcdebb5453065884ca34f7d0e6a0c9e69cf0e7ca15346e725e",
+    "services/js/anthropic/local-wrapper/config.js": "3398f9d41a59c8e773de4e0deaec5152dcaec162baf89d98b19b2485a7f17b11",
+    "services/js/hf/another-package/config.js": "a2c986739f95d110a8a77cec8a4338a8398bbf3708b6adf96790ed6cf163780f",
+    "redaction/boto/alpha.py": "6152b78a2f8f555f032fd517e50e4a9ce9f532973846c7d5bedddc2c3d50762e",
+    "redaction/boto/beta.py": "6152b78a2f8f555f032fd517e50e4a9ce9f532973846c7d5bedddc2c3d50762e",
+    "redaction/jwt/alpha.js": "c767bea1763bbda6947e6eb8b4ae9467b8ef46c4d6efaf5c4255b5cf42c7e37a",
+    "redaction/jwt/beta.js": "c767bea1763bbda6947e6eb8b4ae9467b8ef46c4d6efaf5c4255b5cf42c7e37a",
+    "redaction/anthropic/alpha.py": "18fd28be27c33ca0857a6902b40ac98ed3c6515a85efd7141b48f4e82aa24a3d",
+    "redaction/anthropic/beta.py": "18fd28be27c33ca0857a6902b40ac98ed3c6515a85efd7141b48f4e82aa24a3d",
+    "redaction/gemini/alpha.js": "63c7b1fea474f2b3b2a8cad7cf30936c15b2eb1a9eac19120df55d0c8521f929",
+    "redaction/gemini/beta.js": "63c7b1fea474f2b3b2a8cad7cf30936c15b2eb1a9eac19120df55d0c8521f929"
+  },
+  "proposed_locations": {
+    "python-provider-sdk-literal-credential": {
+      "services/py/anthropic/direct/client.py": [
+        2
+      ],
+      "services/py/anthropic/alias-binding/client.py": [
+        3
+      ],
+      "services/py/anthropic/namespace/client.py": [
+        2
+      ],
+      "services/py/hf/token/client.py": [
+        2
+      ],
+      "services/py/hf/async-api-key/client.py": [
+        3
+      ],
+      "services/py/hf/transformers-model/client.py": [
+        2
+      ],
+      "services/py/gemini/current/client.py": [
+        2
+      ],
+      "services/py/gemini/legacy/client.py": [
+        2
+      ],
+      "redaction/anthropic/alpha.py": [
+        7
+      ],
+      "redaction/anthropic/beta.py": [
+        7
+      ]
+    },
+    "node-provider-sdk-literal-credential": {
+      "services/js/anthropic/default-import/client.js": [
+        2
+      ],
+      "services/js/anthropic/commonjs-binding/client.js": [
+        3
+      ],
+      "services/js/hf/positional-token/client.js": [
+        3
+      ],
+      "services/js/gemini/current/client.js": [
+        2
+      ],
+      "services/js/gemini/legacy/client.js": [
+        2
+      ],
+      "redaction/gemini/alpha.js": [
+        7
+      ],
+      "redaction/gemini/beta.js": [
+        7
+      ]
+    }
+  },
+  "cases": [
+    {
+      "label": "all-native",
+      "exact_selector": null,
+      "fixture_base": "9491710ba1d97fe9a16b2b1d643047fdf55cc68e",
+      "fixture_head": "271509648a669813314afcd5dfe03e191a8885cc",
+      "coverage_skips": [],
+      "positions": {
+        "python-provider-sdk-literal-credential": {
+          "redaction/anthropic/alpha.py": [
+            7
+          ],
+          "redaction/anthropic/beta.py": [
+            7
+          ],
+          "services/py/anthropic/alias-binding/client.py": [
+            3
+          ],
+          "services/py/anthropic/direct/client.py": [
+            2
+          ],
+          "services/py/anthropic/namespace/client.py": [
+            2
+          ],
+          "services/py/gemini/current/client.py": [
+            2
+          ],
+          "services/py/gemini/legacy/client.py": [
+            2
+          ],
+          "services/py/hf/async-api-key/client.py": [
+            3
+          ],
+          "services/py/hf/token/client.py": [
+            2
+          ],
+          "services/py/hf/transformers-model/client.py": [
+            2
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "redaction/anthropic/beta.py": [
+            1
+          ],
+          "redaction/boto/beta.py": [
+            1
+          ],
+          "redaction/gemini/beta.js": [
+            1
+          ],
+          "redaction/jwt/beta.js": [
+            1
+          ]
+        },
+        "python-boto3-hardcoded-credential": {
+          "redaction/boto/alpha.py": [
+            8
+          ],
+          "redaction/boto/beta.py": [
+            8
+          ]
+        },
+        "node-provider-sdk-literal-credential": {
+          "redaction/gemini/alpha.js": [
+            7
+          ],
+          "redaction/gemini/beta.js": [
+            7
+          ],
+          "services/js/anthropic/commonjs-binding/client.js": [
+            3
+          ],
+          "services/js/anthropic/default-import/client.js": [
+            2
+          ],
+          "services/js/gemini/current/client.js": [
+            2
+          ],
+          "services/js/gemini/legacy/client.js": [
+            2
+          ],
+          "services/js/hf/positional-token/client.js": [
+            3
+          ]
+        },
+        "node-jsonwebtoken-hardcoded-signing-key": {
+          "redaction/jwt/alpha.js": [
+            8
+          ],
+          "redaction/jwt/beta.js": [
+            8
+          ]
+        }
+      },
+      "plaintext_by_family_and_rule": {},
+      "plaintext_by_family_and_finding_field": {},
+      "plaintext_channels": {
+        "stdout": [],
+        "stderr": [],
+        "report": []
+      },
+      "plaintext_report_fields": {},
+      "bound_provider_plaintext_in_report": [],
+      "primary_redaction": {
+        "python-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/anthropic/alpha.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/anthropic/beta.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/alias-binding/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/alias-binding/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/direct/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/direct/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/namespace/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/namespace/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/current/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/current/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/legacy/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/legacy/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/async-api-key/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/async-api-key/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/token/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/token/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/transformers-model/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/transformers-model/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "python-boto3-hardcoded-credential": [
+          {
+            "path": "redaction/boto/alpha.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/boto/beta.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/gemini/alpha.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/gemini/beta.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/commonjs-binding/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/commonjs-binding/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/default-import/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/default-import/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/current/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/current/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/legacy/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/legacy/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/hf/positional-token/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/hf/positional-token/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-jsonwebtoken-hardcoded-signing-key": [
+          {
+            "path": "redaction/jwt/alpha.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/jwt/beta.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ]
+      },
+      "plaintext_overlap_ranges": []
+    },
+    {
+      "label": "python-boto3-hardcoded-credential",
+      "exact_selector": "python-boto3-hardcoded-credential",
+      "fixture_base": "9491710ba1d97fe9a16b2b1d643047fdf55cc68e",
+      "fixture_head": "ebf6b64345ab67ad99f2e56634691fbe8e5a5ad6",
+      "coverage_skips": [],
+      "positions": {
+        "python-provider-sdk-literal-credential": {
+          "redaction/anthropic/alpha.py": [
+            7
+          ],
+          "redaction/anthropic/beta.py": [
+            7
+          ],
+          "services/py/anthropic/alias-binding/client.py": [
+            3
+          ],
+          "services/py/anthropic/direct/client.py": [
+            2
+          ],
+          "services/py/anthropic/namespace/client.py": [
+            2
+          ],
+          "services/py/gemini/current/client.py": [
+            2
+          ],
+          "services/py/gemini/legacy/client.py": [
+            2
+          ],
+          "services/py/hf/async-api-key/client.py": [
+            3
+          ],
+          "services/py/hf/token/client.py": [
+            2
+          ],
+          "services/py/hf/transformers-model/client.py": [
+            2
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "redaction/anthropic/beta.py": [
+            1
+          ],
+          "redaction/boto/beta.py": [
+            1
+          ],
+          "redaction/gemini/beta.js": [
+            1
+          ],
+          "redaction/jwt/beta.js": [
+            1
+          ]
+        },
+        "python-boto3-hardcoded-credential": {
+          "redaction/boto/alpha.py": [
+            8
+          ],
+          "redaction/boto/beta.py": [
+            8
+          ]
+        },
+        "node-provider-sdk-literal-credential": {
+          "redaction/gemini/alpha.js": [
+            7
+          ],
+          "redaction/gemini/beta.js": [
+            7
+          ],
+          "services/js/anthropic/commonjs-binding/client.js": [
+            3
+          ],
+          "services/js/anthropic/default-import/client.js": [
+            2
+          ],
+          "services/js/gemini/current/client.js": [
+            2
+          ],
+          "services/js/gemini/legacy/client.js": [
+            2
+          ],
+          "services/js/hf/positional-token/client.js": [
+            3
+          ]
+        },
+        "node-jsonwebtoken-hardcoded-signing-key": {
+          "redaction/jwt/alpha.js": [
+            8
+          ],
+          "redaction/jwt/beta.js": [
+            8
+          ]
+        }
+      },
+      "plaintext_by_family_and_rule": {},
+      "plaintext_by_family_and_finding_field": {},
+      "plaintext_channels": {
+        "stdout": [],
+        "stderr": [],
+        "report": []
+      },
+      "plaintext_report_fields": {},
+      "bound_provider_plaintext_in_report": [],
+      "primary_redaction": {
+        "python-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/anthropic/alpha.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/anthropic/beta.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/alias-binding/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/alias-binding/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/direct/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/direct/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/namespace/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/namespace/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/current/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/current/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/legacy/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/legacy/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/async-api-key/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/async-api-key/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/token/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/token/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/transformers-model/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/transformers-model/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "python-boto3-hardcoded-credential": [
+          {
+            "path": "redaction/boto/alpha.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/boto/beta.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/gemini/alpha.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/gemini/beta.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/commonjs-binding/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/commonjs-binding/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/default-import/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/default-import/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/current/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/current/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/legacy/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/legacy/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/hf/positional-token/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/hf/positional-token/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-jsonwebtoken-hardcoded-signing-key": [
+          {
+            "path": "redaction/jwt/alpha.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/jwt/beta.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ]
+      },
+      "plaintext_overlap_ranges": []
+    },
+    {
+      "label": "node-jsonwebtoken-hardcoded-signing-key",
+      "exact_selector": "node-jsonwebtoken-hardcoded-signing-key",
+      "fixture_base": "9491710ba1d97fe9a16b2b1d643047fdf55cc68e",
+      "fixture_head": "d7b9de64136f931aa6c61a527d0350f8fa6539da",
+      "coverage_skips": [],
+      "positions": {
+        "python-provider-sdk-literal-credential": {
+          "redaction/anthropic/alpha.py": [
+            7
+          ],
+          "redaction/anthropic/beta.py": [
+            7
+          ],
+          "services/py/anthropic/alias-binding/client.py": [
+            3
+          ],
+          "services/py/anthropic/direct/client.py": [
+            2
+          ],
+          "services/py/anthropic/namespace/client.py": [
+            2
+          ],
+          "services/py/gemini/current/client.py": [
+            2
+          ],
+          "services/py/gemini/legacy/client.py": [
+            2
+          ],
+          "services/py/hf/async-api-key/client.py": [
+            3
+          ],
+          "services/py/hf/token/client.py": [
+            2
+          ],
+          "services/py/hf/transformers-model/client.py": [
+            2
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "redaction/anthropic/beta.py": [
+            1
+          ],
+          "redaction/boto/beta.py": [
+            1
+          ],
+          "redaction/gemini/beta.js": [
+            1
+          ],
+          "redaction/jwt/beta.js": [
+            1
+          ]
+        },
+        "python-boto3-hardcoded-credential": {
+          "redaction/boto/alpha.py": [
+            8
+          ],
+          "redaction/boto/beta.py": [
+            8
+          ]
+        },
+        "node-provider-sdk-literal-credential": {
+          "redaction/gemini/alpha.js": [
+            7
+          ],
+          "redaction/gemini/beta.js": [
+            7
+          ],
+          "services/js/anthropic/commonjs-binding/client.js": [
+            3
+          ],
+          "services/js/anthropic/default-import/client.js": [
+            2
+          ],
+          "services/js/gemini/current/client.js": [
+            2
+          ],
+          "services/js/gemini/legacy/client.js": [
+            2
+          ],
+          "services/js/hf/positional-token/client.js": [
+            3
+          ]
+        },
+        "node-jsonwebtoken-hardcoded-signing-key": {
+          "redaction/jwt/alpha.js": [
+            8
+          ],
+          "redaction/jwt/beta.js": [
+            8
+          ]
+        }
+      },
+      "plaintext_by_family_and_rule": {},
+      "plaintext_by_family_and_finding_field": {},
+      "plaintext_channels": {
+        "stdout": [],
+        "stderr": [],
+        "report": []
+      },
+      "plaintext_report_fields": {},
+      "bound_provider_plaintext_in_report": [],
+      "primary_redaction": {
+        "python-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/anthropic/alpha.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/anthropic/beta.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/alias-binding/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/alias-binding/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/direct/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/direct/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/namespace/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/namespace/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/current/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/current/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/legacy/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/legacy/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/async-api-key/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/async-api-key/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/token/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/token/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/transformers-model/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/transformers-model/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "python-boto3-hardcoded-credential": [
+          {
+            "path": "redaction/boto/alpha.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/boto/beta.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/gemini/alpha.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/gemini/beta.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/commonjs-binding/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/commonjs-binding/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/default-import/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/default-import/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/current/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/current/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/legacy/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/legacy/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/hf/positional-token/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/hf/positional-token/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-jsonwebtoken-hardcoded-signing-key": [
+          {
+            "path": "redaction/jwt/alpha.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/jwt/beta.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ]
+      },
+      "plaintext_overlap_ranges": []
+    },
+    {
+      "label": "python-provider-sdk-literal-credential",
+      "exact_selector": "python-provider-sdk-literal-credential",
+      "fixture_base": "9491710ba1d97fe9a16b2b1d643047fdf55cc68e",
+      "fixture_head": "368351e3c21c9a476ecb6c51aed7a69242398e5b",
+      "coverage_skips": [],
+      "positions": {
+        "python-provider-sdk-literal-credential": {
+          "redaction/anthropic/alpha.py": [
+            7
+          ],
+          "redaction/anthropic/beta.py": [
+            7
+          ],
+          "services/py/anthropic/alias-binding/client.py": [
+            3
+          ],
+          "services/py/anthropic/direct/client.py": [
+            2
+          ],
+          "services/py/anthropic/namespace/client.py": [
+            2
+          ],
+          "services/py/gemini/current/client.py": [
+            2
+          ],
+          "services/py/gemini/legacy/client.py": [
+            2
+          ],
+          "services/py/hf/async-api-key/client.py": [
+            3
+          ],
+          "services/py/hf/token/client.py": [
+            2
+          ],
+          "services/py/hf/transformers-model/client.py": [
+            2
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "redaction/anthropic/beta.py": [
+            1
+          ],
+          "redaction/boto/beta.py": [
+            1
+          ],
+          "redaction/gemini/beta.js": [
+            1
+          ],
+          "redaction/jwt/beta.js": [
+            1
+          ]
+        },
+        "python-boto3-hardcoded-credential": {
+          "redaction/boto/alpha.py": [
+            8
+          ],
+          "redaction/boto/beta.py": [
+            8
+          ]
+        },
+        "node-provider-sdk-literal-credential": {
+          "redaction/gemini/alpha.js": [
+            7
+          ],
+          "redaction/gemini/beta.js": [
+            7
+          ],
+          "services/js/anthropic/commonjs-binding/client.js": [
+            3
+          ],
+          "services/js/anthropic/default-import/client.js": [
+            2
+          ],
+          "services/js/gemini/current/client.js": [
+            2
+          ],
+          "services/js/gemini/legacy/client.js": [
+            2
+          ],
+          "services/js/hf/positional-token/client.js": [
+            3
+          ]
+        },
+        "node-jsonwebtoken-hardcoded-signing-key": {
+          "redaction/jwt/alpha.js": [
+            8
+          ],
+          "redaction/jwt/beta.js": [
+            8
+          ]
+        }
+      },
+      "plaintext_by_family_and_rule": {},
+      "plaintext_by_family_and_finding_field": {},
+      "plaintext_channels": {
+        "stdout": [],
+        "stderr": [],
+        "report": []
+      },
+      "plaintext_report_fields": {},
+      "bound_provider_plaintext_in_report": [],
+      "primary_redaction": {
+        "python-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/anthropic/alpha.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/anthropic/beta.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/alias-binding/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/alias-binding/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/direct/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/direct/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/namespace/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/namespace/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/current/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/current/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/legacy/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/legacy/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/async-api-key/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/async-api-key/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/token/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/token/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/transformers-model/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/transformers-model/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "python-boto3-hardcoded-credential": [
+          {
+            "path": "redaction/boto/alpha.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/boto/beta.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/gemini/alpha.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/gemini/beta.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/commonjs-binding/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/commonjs-binding/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/default-import/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/default-import/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/current/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/current/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/legacy/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/legacy/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/hf/positional-token/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/hf/positional-token/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-jsonwebtoken-hardcoded-signing-key": [
+          {
+            "path": "redaction/jwt/alpha.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/jwt/beta.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ]
+      },
+      "plaintext_overlap_ranges": []
+    },
+    {
+      "label": "node-provider-sdk-literal-credential",
+      "exact_selector": "node-provider-sdk-literal-credential",
+      "fixture_base": "9491710ba1d97fe9a16b2b1d643047fdf55cc68e",
+      "fixture_head": "d638e9bfe3c10eee3f289ffa09d4c3e3063004bd",
+      "coverage_skips": [],
+      "positions": {
+        "python-provider-sdk-literal-credential": {
+          "redaction/anthropic/alpha.py": [
+            7
+          ],
+          "redaction/anthropic/beta.py": [
+            7
+          ],
+          "services/py/anthropic/alias-binding/client.py": [
+            3
+          ],
+          "services/py/anthropic/direct/client.py": [
+            2
+          ],
+          "services/py/anthropic/namespace/client.py": [
+            2
+          ],
+          "services/py/gemini/current/client.py": [
+            2
+          ],
+          "services/py/gemini/legacy/client.py": [
+            2
+          ],
+          "services/py/hf/async-api-key/client.py": [
+            3
+          ],
+          "services/py/hf/token/client.py": [
+            2
+          ],
+          "services/py/hf/transformers-model/client.py": [
+            2
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "redaction/anthropic/beta.py": [
+            1
+          ],
+          "redaction/boto/beta.py": [
+            1
+          ],
+          "redaction/gemini/beta.js": [
+            1
+          ],
+          "redaction/jwt/beta.js": [
+            1
+          ]
+        },
+        "python-boto3-hardcoded-credential": {
+          "redaction/boto/alpha.py": [
+            8
+          ],
+          "redaction/boto/beta.py": [
+            8
+          ]
+        },
+        "node-provider-sdk-literal-credential": {
+          "redaction/gemini/alpha.js": [
+            7
+          ],
+          "redaction/gemini/beta.js": [
+            7
+          ],
+          "services/js/anthropic/commonjs-binding/client.js": [
+            3
+          ],
+          "services/js/anthropic/default-import/client.js": [
+            2
+          ],
+          "services/js/gemini/current/client.js": [
+            2
+          ],
+          "services/js/gemini/legacy/client.js": [
+            2
+          ],
+          "services/js/hf/positional-token/client.js": [
+            3
+          ]
+        },
+        "node-jsonwebtoken-hardcoded-signing-key": {
+          "redaction/jwt/alpha.js": [
+            8
+          ],
+          "redaction/jwt/beta.js": [
+            8
+          ]
+        }
+      },
+      "plaintext_by_family_and_rule": {},
+      "plaintext_by_family_and_finding_field": {},
+      "plaintext_channels": {
+        "stdout": [],
+        "stderr": [],
+        "report": []
+      },
+      "plaintext_report_fields": {},
+      "bound_provider_plaintext_in_report": [],
+      "primary_redaction": {
+        "python-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/anthropic/alpha.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/anthropic/beta.py",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/anthropic/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/alias-binding/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/alias-binding/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/direct/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/direct/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/anthropic/namespace/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/anthropic/namespace/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/current/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/current/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/gemini/legacy/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/gemini/legacy/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/async-api-key/client.py",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/async-api-key/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/token/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/token/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/py/hf/transformers-model/client.py",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/py/hf/transformers-model/client.py",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "python-boto3-hardcoded-credential": [
+          {
+            "path": "redaction/boto/alpha.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/alpha.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/boto/beta.py",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/boto/beta.py",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-provider-sdk-literal-credential": [
+          {
+            "path": "redaction/gemini/alpha.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/gemini/beta.js",
+            "line": 7,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/gemini/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/commonjs-binding/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/commonjs-binding/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/anthropic/default-import/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/anthropic/default-import/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/current/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/current/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/gemini/legacy/client.js",
+            "line": 2,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/gemini/legacy/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "services/js/hf/positional-token/client.js",
+            "line": 3,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "services/js/hf/positional-token/client.js",
+                "range": {
+                  "startLine": 2,
+                  "endLine": 2
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ],
+        "node-jsonwebtoken-hardcoded-signing-key": [
+          {
+            "path": "redaction/jwt/alpha.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/alpha.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          },
+          {
+            "path": "redaction/jwt/beta.js",
+            "line": 8,
+            "all_excerpts_present_and_scoped": true,
+            "related_locations": [
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 8,
+                  "endLine": 8
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 3,
+                  "endLine": 3
+                },
+                "side": "new"
+              },
+              {
+                "path": "redaction/jwt/beta.js",
+                "range": {
+                  "startLine": 7,
+                  "endLine": 7
+                },
+                "side": "new"
+              }
+            ],
+            "suggestion_present": false
+          }
+        ]
+      },
+      "plaintext_overlap_ranges": []
+    }
+  ]
+}
