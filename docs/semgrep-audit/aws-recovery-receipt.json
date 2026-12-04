@@ -1,72 +1,831 @@
 {
   "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
-  "cli_sha256": "72e5554dfc7c0a94f40c2b9d682e3dfd861bc1160d44f5f87e10f74eb3d49a71",
-  "fixture_base": "0e3c6e047e154bf6fe86ff085d6e432c01efcb99",
-  "cases": [
+  "source_checkpoint": "5499f7c79e4be074144b8e606739da0668d94b33",
+  "cli_commit": "b0f9a92e65fd5bfb7648093fd21e555dd440c860",
+  "cli_sha256": "0148aeff6c74ad532620901788bfcf737231c74e0632ef4035a799e87b334f5c",
+  "pinned_fixtures": [
     {
-      "case": "Pinned missing CloudWatch retention best practice",
-      "fixture_path": "terraform/aws/best-practice/missing-cloudwatch-log-group-retention.tf",
-      "fixture_commit": "98add12b3b33847f8307211ea966c3ceecbdd06b",
-      "fixture_bytes_sha256": "60b0fd97e693906bbe5f5e7cc54776d404d78dd55c3eadd7ca507078eadcd63b",
-      "exact_native_hits": {
-        "terraform-aws-cloudwatch-log-group-retention-unbounded": [
+      "upstream_definition": "terraform/aws/best-practice/aws-elasticache-automatic-backup-not-enabled.yaml",
+      "upstream_id": "aws-elasticache-automatic-backup-not-enabled",
+      "definition_sha256": "a04c8f138123f9128ad23d012f5376fc801f313d7893f257aae98adec6092f67",
+      "fixture_path": "terraform/aws/best-practice/aws-elasticache-automatic-backup-not-enabled.tf",
+      "fixture_sha256": "a4323bdefd5416b7be32f7f89f2a18694795e5c4959702c262c0eb4cff01ee44",
+      "replay_path": "pinned/aws-elasticache-automatic-backup-not-enabled/main.tf",
+      "native_id": "terraform-database-backup-policy",
+      "pinned_markers": {
+        "ruleid": [
+          15,
+          23
+        ],
+        "ok": [],
+        "todoruleid": []
+      },
+      "current_native_lines": [
+        15,
+        30
+      ]
+    },
+    {
+      "upstream_definition": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.yaml",
+      "upstream_id": "aws-s3-bucket-versioning-not-enabled",
+      "definition_sha256": "fd16085cf6a10d1134b62c0f74eddb9c7888f524bdbbf73d3b7899862f44f47a",
+      "fixture_path": "terraform/aws/best-practice/aws-s3-bucket-versioning-not-enabled.tf",
+      "fixture_sha256": "382524eac9a35953185f9c8b150595da56f740ab874c3f0fb076e0729b9dd8c5",
+      "replay_path": "pinned/aws-s3-bucket-versioning-not-enabled/main.tf",
+      "native_id": "terraform-aws-s3-bucket-versioning-not-enabled",
+      "pinned_markers": {
+        "ruleid": [
+          2,
+          12,
+          21,
+          33,
+          60
+        ],
+        "ok": [],
+        "todoruleid": [
+          98
+        ]
+      },
+      "current_native_lines": [
+        65
+      ]
+    },
+    {
+      "upstream_definition": "terraform/aws/security/aws-rds-backup-no-retention.yaml",
+      "upstream_id": "aws-rds-backup-no-retention",
+      "definition_sha256": "5027cc1f2df9f51f0bdd8b078bcd00329863c12f52f15075f6374e73854dc6fc",
+      "fixture_path": "terraform/aws/security/aws-rds-backup-no-retention.tf",
+      "fixture_sha256": "e8de2e784593445a3bde10ef0cb5fc58905fa0380c5c86b62b98910d820ef02d",
+      "replay_path": "pinned/aws-rds-backup-no-retention/main.tf",
+      "native_id": "terraform-aws-rds-instance-disables-automated-backups",
+      "pinned_markers": {
+        "ruleid": [
+          8,
+          19
+        ],
+        "ok": [],
+        "todoruleid": []
+      },
+      "current_native_lines": [
+        20
+      ]
+    },
+    {
+      "upstream_definition": "terraform/aws/security/aws-athena-database-unencrypted.yaml",
+      "upstream_id": "aws-athena-database-unencrypted",
+      "definition_sha256": "102f989beab9029ac6d7840c8d649dd41a666f841a49bbe60075fa2ca0b4bac8",
+      "fixture_path": "terraform/aws/security/aws-athena-database-unencrypted.tf",
+      "fixture_sha256": "725e65a52a76525f1e70bc7f812a6b524db0cc4a665864fbc3a69c5b4d298090",
+      "replay_path": "pinned/aws-athena-database-unencrypted/main.tf",
+      "native_id": null,
+      "pinned_markers": {
+        "ruleid": [
           2
+        ],
+        "ok": [
+          8
+        ],
+        "todoruleid": []
+      },
+      "current_native_lines": []
+    },
+    {
+      "upstream_definition": "terraform/aws/security/aws-athena-workgroup-unencrypted.yaml",
+      "upstream_id": "aws-athena-workgroup-unencrypted",
+      "definition_sha256": "caf39f2097b15ef30f65b54fd1eb46ef7e38078a740f8ecd8baf5ae38b3c0bab",
+      "fixture_path": "terraform/aws/security/aws-athena-workgroup-unencrypted.tf",
+      "fixture_sha256": "732dba976cc4acf54cb35026f74fcc42aaa5c8982d1e33f948e22a908488ec52",
+      "replay_path": "pinned/aws-athena-workgroup-unencrypted/main.tf",
+      "native_id": null,
+      "pinned_markers": {
+        "ruleid": [
+          18
+        ],
+        "ok": [],
+        "todoruleid": []
+      },
+      "current_native_lines": []
+    },
+    {
+      "upstream_definition": "terraform/aws/security/missing-athena-workgroup-encryption.yaml",
+      "upstream_id": "missing-athena-workgroup-encryption",
+      "definition_sha256": "e6e67d9d457041e8c366b58dc0025fb23ef6626a3ac7c6a313c648ed6a90903a",
+      "fixture_path": "terraform/aws/security/missing-athena-workgroup-encryption.tf",
+      "fixture_sha256": "0cdba7afa13330430aa1bdecf7e959992cb101be96da7691d21537745d3e6864",
+      "replay_path": "pinned/missing-athena-workgroup-encryption/main.tf",
+      "native_id": null,
+      "pinned_markers": {
+        "ruleid": [
+          2
+        ],
+        "ok": [
+          16
+        ],
+        "todoruleid": []
+      },
+      "current_native_lines": []
+    }
+  ],
+  "control_fixtures": {
+    "prod/current/rds-instance-explicit-zero/db.tf": {
+      "sha256": "881141d6ba7d1bfcaf0aa0a8154c99acddff102bfad2da59fecebc58ee4ed8a7",
+      "proposed_hits": {}
+    },
+    "prod/current/rds-instance-positive/db.tf": {
+      "sha256": "a73ef44e311391682dd5005d5b88be749aaa6e56779dca06ba8cafd7a10b8760",
+      "proposed_hits": {}
+    },
+    "prod/current/rds-instance-default/db.tf": {
+      "sha256": "688d491b4bd3a3c711cb086b9ed755a8baade1307e41122a6fa1eb4861dcdf09",
+      "proposed_hits": {}
+    },
+    "prod/current/rds-instance-unknown/db.tf": {
+      "sha256": "e7522c82722707a5b44d280aed043e20e302cb498f74583f7370b6c1488a9af9",
+      "proposed_hits": {}
+    },
+    "prod/current/rds-aurora-valid-minimum/db.tf": {
+      "sha256": "2cf3ba2af403998f4f63303d7e7007cac9a974db510a8e3882c449fd92f6e4a1",
+      "proposed_hits": {}
+    },
+    "prod/current/rds-aurora-provider-default/db.tf": {
+      "sha256": "d2fb467aa6eca6232dcc0bd421ff2bebffcbfd1fe4d7f6d175c02bf4d1ada6d0",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-redis-explicit-zero/cache.tf": {
+      "sha256": "beaf82ec991ab0343c5b63bd64820c6f4d13500b8a0c83b1834023f6550bc708",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-redis-omitted/cache.tf": {
+      "sha256": "2e9d204bda737954628ab858670de3f48c281ce07dfe77d0f1520135390f3a8b",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-redis-enabled/cache.tf": {
+      "sha256": "2dde47818db419743dcf50d309bef4dba33005cc1d975db655e9b5c0715ef8c8",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-redis-dynamic/cache.tf": {
+      "sha256": "237cffec4d6907bfe15dcb7788f8078271a0145ba562bf652c7da61a7edc7635",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-node-memcached/cache.tf": {
+      "sha256": "d4502a3513ac76c2aa854ffa62afbea23cf2ff674d67c10925536d3f9adffb20",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-redis-replication-group/cache.tf": {
+      "sha256": "6163966bb054ddc024eb5cf4a5bd473605efb0a90b3cd0d62d0470a7d7cea96f",
+      "proposed_hits": {
+        "replicationGroupRetention": [
+          9
         ]
       }
     },
-    {
-      "case": "Pinned missing CloudWatch retention security",
-      "fixture_path": "terraform/aws/security/aws-cloudwatch-log-group-no-retention.tf",
-      "fixture_commit": "1bea47d58ab860ac4ed5dce304d39650eadda2bd",
-      "fixture_bytes_sha256": "ee91a87d3ee7674e83aaf7ae70669b54da732e9449d1225fdd91e7b04587f37f",
-      "exact_native_hits": {
-        "terraform-aws-cloudwatch-log-group-retention-unbounded": [
-          5
+    "prod/current/cache-valkey-replication-group/cache.tf": {
+      "sha256": "87018b34caf4347764091d02a1446cd29aa65c924a6fadbd86e66570f8b4d9c0",
+      "proposed_hits": {
+        "replicationGroupRetention": [
+          9
         ]
       }
     },
-    {
-      "case": "Pinned DynamoDB omitted and disabled PITR",
-      "fixture_path": "terraform/aws/security/aws-dynamodb-point-in-time-recovery-disabled.tf",
-      "fixture_commit": "ea4962a3334b9be992856b966f61c757586536ea",
-      "fixture_bytes_sha256": "a0d0d3bfb67bdceb41aeaec4a4f36b31ee7ab8944c0c0a7f3de403f9bbd3c0c0",
-      "exact_native_hits": {
-        "terraform-aws-dynamodb-point-in-time-recovery-disabled": [
-          17,
-          38
+    "prod/current/cache-redis-group-member/cache.tf": {
+      "sha256": "cebe798e7253d86326123421eb96652f0b2a474f474f6a9834dc9a9727d36f68",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-valkey-replication-group-enabled/cache.tf": {
+      "sha256": "571127cf72b163110b02db048ad579559e934c6ab8b4128c5061cd24559eb447",
+      "proposed_hits": {}
+    },
+    "prod/current/cache-replication-group-omitted/cache.tf": {
+      "sha256": "46d1dc774f044226ef8ce1dce0e3bf87e0b2a43b0f1c4d9cf120c5891c09aa47",
+      "proposed_hits": {
+        "replicationGroupRetention": [
+          1
         ]
       }
     },
-    {
-      "case": "Repaired CloudWatch retention best practice",
-      "fixture_path": "terraform/aws/best-practice/missing-cloudwatch-log-group-retention.tf",
-      "fixture_commit": "d8ba3554469ca0c23b72d63ba6ad475abe89b13b",
-      "fixture_bytes_sha256": "fb171b7af144d179e881db00ab501ef214a1e697a09af5246e8eba2aa8a19f7e",
-      "exact_native_hits": {}
+    "prod/current/cache-replication-group-computed/cache.tf": {
+      "sha256": "b8d79c3d25d39c9224900e5425f62cd4092f1eb82a197421efe9e5c3b3be3fde",
+      "proposed_hits": {}
     },
-    {
-      "case": "Repaired CloudWatch retention security",
-      "fixture_path": "terraform/aws/security/aws-cloudwatch-log-group-no-retention.tf",
-      "fixture_commit": "09506ee0af4256d6bd6d6673363d74845c3d1b29",
-      "fixture_bytes_sha256": "db1f5ee3570cf32dcb390770f471f0b1e57d2ab8c898207a2c6d43c139c106ff",
-      "exact_native_hits": {}
+    "prod/current/cache-replication-group-unsupported-node/cache.tf": {
+      "sha256": "6771b3ef5e56451a1d3f620e63261962819fa2b1c1992ac6d0fea7559042c53a",
+      "proposed_hits": {}
     },
-    {
-      "case": "Repaired DynamoDB omitted and disabled PITR",
-      "fixture_path": "terraform/aws/security/aws-dynamodb-point-in-time-recovery-disabled.tf",
-      "fixture_commit": "30dc2c4be97b96e8264cedb8f11bdc10650b500e",
-      "fixture_bytes_sha256": "71c2a3685ffd6246ac32499fd326546c764381691e83dda0317d0aa29ce1ca4c",
-      "exact_native_hits": {}
+    "prod/current/cache-replication-group-inherited/cache.tf": {
+      "sha256": "4a20b3b0e3f60b1aa66ed7cd79a8fad66a591959eb842322d754335597d47060",
+      "proposed_hits": {}
     },
-    {
-      "case": "CloudWatch zero and DELIVERY control",
-      "fixture_path": "controls/logs.tf.json",
-      "fixture_commit": "1d735fd31ecb24e03d42133cc09b4258a063aec4",
-      "fixture_bytes_sha256": "ffc73a8f36ac53d9d3a931f98bdfdb77282afff82134fdbce5793c708bf9bb60",
-      "exact_native_hits": {
-        "terraform-aws-cloudwatch-log-group-retention-unbounded": [
+    "prod/current/s3-split-enabled/bucket.tf": {
+      "sha256": "0c36ba1948df9960f2392e16bd244531322da9c17c1afac768b4054a9940dbbf",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-split-enabled/versioning.tf": {
+      "sha256": "152886217c24f02cedab1f7948cc60d21a4a473c1675132e5328eb7d13ca8bed",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-split-suspended/bucket.tf": {
+      "sha256": "0c36ba1948df9960f2392e16bd244531322da9c17c1afac768b4054a9940dbbf",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-split-suspended/versioning.tf": {
+      "sha256": "8944e2f779e5f43158e8a9b7c9316fe605aef768cda82bc8d24eaeb27eadb576",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-no-versioning-declaration/bucket.tf": {
+      "sha256": "0c36ba1948df9960f2392e16bd244531322da9c17c1afac768b4054a9940dbbf",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-split-computed/bucket.tf": {
+      "sha256": "0c36ba1948df9960f2392e16bd244531322da9c17c1afac768b4054a9940dbbf",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-split-computed/versioning.tf": {
+      "sha256": "3234d5b8c79a8fe3a326d832fed92ce78d697703ac09f3c4e61073047860eed3",
+      "proposed_hits": {}
+    },
+    "prod/current/s3-object-lock-service-versioning/bucket.tf": {
+      "sha256": "6527428b9486eab06e37667a550dcbd242ac5ba67d28a32025f3c058b4f78836",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-explicit-enforced-missing/athena.tf": {
+      "sha256": "b936c2a3378289138cc6b92363e5b6db9e77db1d9de27c139e769a2f4352af69",
+      "proposed_hits": {
+        "explicitResultEncryption": [
+          7
+        ]
+      }
+    },
+    "prod/current/athena-workgroup-default-enforced-missing/athena.tf": {
+      "sha256": "09299c139961c9526d6340fa7602be235d89a9e936d618d202f9acfa640b77ff",
+      "proposed_hits": {
+        "explicitResultEncryption": [
           6
         ]
+      }
+    },
+    "prod/current/athena-workgroup-explicit-sse/athena.tf": {
+      "sha256": "53cc697985022b70a1f19f9ef746b72436a381c267fc07a7d389982c75af70b8",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-explicit-kms/athena.tf": {
+      "sha256": "0aa36ecaf5e79a55d00f14a184d8f067f4bf3d581a2263b97fbd7a97fa0826a6",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-kms-can-override/athena.tf": {
+      "sha256": "bc9a523a01e81e0fafad2f7c7a38b17f4eca8962464f34397a2fde4edb3fd13b",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-kms-minimum/athena.tf": {
+      "sha256": "384ffecbc2b1ebb84808126053c5f8ac1ab44d964d369aabd7b2eabae3f4bb43",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-managed/athena.tf": {
+      "sha256": "ea2d167ef35f564ea21194a9f96eadda88b52827d38bdeb9ba39478329529023",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-managed-off/athena.tf": {
+      "sha256": "355408f44bc3eeadf897319b479eebd25d8636e0ae47a85163d242e17bb1f636",
+      "proposed_hits": {
+        "explicitResultEncryption": [
+          9
+        ]
+      }
+    },
+    "prod/current/athena-workgroup-client-selected/athena.tf": {
+      "sha256": "244af269b9402347d1ddd8fb383b65a08fd434516b4abf2f0a2a4f7b94e180ef",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-computed-enforcement/athena.tf": {
+      "sha256": "c95ea653b49893e47ed6510b42d971d28279a36ad7ebccfb803ce22a9747f6c0",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-disabled/athena.tf": {
+      "sha256": "a7d16f44b67fb1a823d05762d492f8270c6c3b9f500825cf4e8eb5d40152f9a6",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-computed-output/athena.tf": {
+      "sha256": "a93a5cae16fe86e4da0c7daebdb4b0409edbf954fb0ef86aa8acbb3e67d70c9f",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-spark/athena.tf": {
+      "sha256": "7798f7f77064fd78f3ab7b5f0bf20eff326364f488a801b8be1f51a5f8967d30",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-computed-engine/athena.tf": {
+      "sha256": "451eb88955bf639c1e60e015e3b99e223a18c5ca3744a1e6842ab687fe25b5d7",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-workgroup-sql-engine/athena.tf": {
+      "sha256": "a3086bc99b23d442522122785b1801a2e8b248e83fe2ecfe92d2639003aa7872",
+      "proposed_hits": {
+        "explicitResultEncryption": [
+          9
+        ]
+      }
+    },
+    "prod/current/athena-workgroup-invalid-bucket-path/athena.tf": {
+      "sha256": "5e3e8d9f32933a48dd274637597d5799a6d90aadb5a34f3bb3873f9a8d3146ee",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-database-missing-explicit-result-encryption/athena.tf": {
+      "sha256": "631b3bb4a14d1f57d4d8a2b4c8491b580e389f064e7b59594293f8a09864cb8c",
+      "proposed_hits": {
+        "explicitResultEncryption": [
+          3
+        ]
+      }
+    },
+    "prod/current/athena-database-explicit-kms/athena.tf": {
+      "sha256": "74faa5875d7b3bad04c3340c415f464c84892e511576372a5055fa9b603d2585",
+      "proposed_hits": {}
+    },
+    "prod/current/athena-database-explicit-sse/athena.tf": {
+      "sha256": "4f114fb16460e3ebec45611277fdade6d519dadf8dfd1f68e0a5afb6bc53b633",
+      "proposed_hits": {}
+    }
+  },
+  "cases": [
+    {
+      "label": "all rules and both policies off",
+      "exact_selector": null,
+      "fixture_head": "e186852228f538c31a8abc0cec0464e1402b7f90",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "exact RDS retention, policies off",
+      "exact_selector": "terraform-aws-rds-instance-disables-automated-backups",
+      "fixture_head": "edeabddd5941be441f042d55cd532a32546e1447",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "exact existing Athena override, policies off",
+      "exact_selector": "terraform-aws-athena-result-encryption-can-be-overridden",
+      "fixture_head": "ceb84a6d7f6548c932327bc8c105ff5de92fe5ae",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "exact S3 versioning policy on",
+      "exact_selector": "terraform-aws-s3-bucket-versioning-not-enabled",
+      "fixture_head": "7790de28d9a9b15149069f241cc76f4f3125c013",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        },
+        "terraform-aws-s3-bucket-versioning-not-enabled": {
+          "dev/current/s3-split-suspended/versioning.tf": [
+            4
+          ],
+          "pinned/aws-s3-bucket-versioning-not-enabled/main.tf": [
+            65
+          ],
+          "prod/current/s3-split-suspended/versioning.tf": [
+            4
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "exact cache backup policy on",
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_head": "6469d403718bf4a626d569d25b356d0a4597d9e4",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        },
+        "terraform-database-backup-policy": {
+          "pinned/aws-elasticache-automatic-backup-not-enabled/main.tf": [
+            15,
+            30
+          ],
+          "prod/current/cache-redis-explicit-zero/cache.tf": [
+            7
+          ],
+          "prod/current/cache-redis-omitted/cache.tf": [
+            1
+          ],
+          "prod/current/cache-redis-replication-group/cache.tf": [
+            9
+          ],
+          "prod/current/cache-replication-group-omitted/cache.tf": [
+            1
+          ],
+          "prod/current/cache-valkey-replication-group/cache.tf": [
+            9
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "exact cache backup policy other path",
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_head": "364afd2d36be55396308c4bbe8fdd57c93531c58",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "exact cache backup policy other kind",
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_head": "3cd8e6f2a90315e98dbb1407dec7bb78d8ade5e4",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "split S3 versioning change with unchanged bucket",
+      "exact_selector": "terraform-aws-s3-bucket-versioning-not-enabled",
+      "fixture_head": "3c348edfcef7867b63aa42e1528713802eaf64d0",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-s3-bucket-versioning-not-enabled": {
+          "versioning.tf": [
+            4
+          ]
+        }
+      },
+      "fixture_base": "fed69862042ab1548149782ccb79108c08856ca3",
+      "other_finding_counts": {}
+    },
+    {
+      "label": "Athena result policy off",
+      "exact_selector": "terraform-aws-athena-result-protection-requirements",
+      "fixture_head": "719ad5dfc242fc76ce7b46a166db4ce149b7508b",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "Athena result policy on",
+      "exact_selector": "terraform-aws-athena-result-protection-requirements",
+      "fixture_head": "38bb31c067e6084659d7dd0fe0cde34c9fe419b4",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        },
+        "terraform-aws-athena-result-protection-requirements": {
+          "pinned/aws-athena-database-unencrypted/main.tf": [
+            4
+          ],
+          "pinned/aws-athena-workgroup-unencrypted/main.tf": [
+            26
+          ],
+          "pinned/missing-athena-workgroup-encryption/main.tf": [
+            10
+          ],
+          "prod/current/athena-database-missing-explicit-result-encryption/athena.tf": [
+            3
+          ],
+          "prod/current/athena-workgroup-default-enforced-missing/athena.tf": [
+            6
+          ],
+          "prod/current/athena-workgroup-explicit-enforced-missing/athena.tf": [
+            7
+          ],
+          "prod/current/athena-workgroup-managed-off/athena.tf": [
+            9
+          ],
+          "prod/current/athena-workgroup-sql-engine/athena.tf": [
+            9
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "Athena result policy excluded path",
+      "exact_selector": "terraform-aws-athena-result-protection-requirements",
+      "fixture_head": "5133f3d9a09c27ab23f6fc3384b7ecd51965e5e5",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "Athena result policy excluded kind",
+      "exact_selector": "terraform-aws-athena-result-protection-requirements",
+      "fixture_head": "903717da431a1aca3b62719673b08fc477003d75",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
+      }
+    },
+    {
+      "label": "Athena result policy inferred kinds",
+      "exact_selector": "terraform-aws-athena-result-protection-requirements",
+      "fixture_head": "90483fc29e4d6df697661394d5c459629cd4c1a6",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-aws-athena-result-encryption-can-be-overridden": {
+          "dev/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ],
+          "prod/current/athena-workgroup-kms-can-override/athena.tf": [
+            5
+          ]
+        },
+        "terraform-aws-rds-instance-disables-automated-backups": {
+          "dev/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ],
+          "pinned/aws-rds-backup-no-retention/main.tf": [
+            20
+          ],
+          "prod/current/rds-instance-explicit-zero/db.tf": [
+            8
+          ]
+        },
+        "terraform-aws-athena-result-protection-requirements": {
+          "pinned/aws-athena-database-unencrypted/main.tf": [
+            4
+          ],
+          "pinned/aws-athena-workgroup-unencrypted/main.tf": [
+            26
+          ],
+          "pinned/missing-athena-workgroup-encryption/main.tf": [
+            10
+          ],
+          "prod/current/athena-database-missing-explicit-result-encryption/athena.tf": [
+            3
+          ],
+          "prod/current/athena-workgroup-default-enforced-missing/athena.tf": [
+            6
+          ],
+          "prod/current/athena-workgroup-explicit-enforced-missing/athena.tf": [
+            7
+          ],
+          "prod/current/athena-workgroup-managed-off/athena.tf": [
+            9
+          ],
+          "prod/current/athena-workgroup-sql-engine/athena.tf": [
+            9
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 160,
+        "duplicate-code-block": 5,
+        "terraform-aws-s3-bucket-declares-public-acl": 6
       }
     }
   ]
