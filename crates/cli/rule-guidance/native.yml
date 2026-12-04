@@ -1,3 +1,7 @@
+pnpm-workspace-minimum-release-age-policy: >-
+  Set minimumReleaseAge in minutes to meet the project's configured minimum.
+yarn-project-minimum-release-age-policy: >-
+  Set npmMinimalAgeGate to an explicit duration meeting the project's minimum.
 npm-manifest-exact-dependency-version: >-
   Declare the project-approved exact registry version for this dependency.
   Update the lockfile with the manifest change when the project tracks one.

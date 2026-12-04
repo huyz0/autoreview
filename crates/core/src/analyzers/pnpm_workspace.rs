@@ -1,12 +1,13 @@
 use std::{
     collections::BTreeSet,
+    num::NonZeroU32,
     path::{Path, PathBuf},
 };
 
 use autoreview_schema::{AgentFinding, LocationRange};
 
 use super::artifact_policy::{read_snapshot_file, Rule};
-use super::marked_yaml::document;
+use super::marked_yaml::{document, Node};
 use super::package_manager_pin::manifest_pin;
 
 const WORKSPACE: &str = "pnpm-workspace.yaml";
@@ -43,9 +44,29 @@ const TRUST_POLICY: Rule = Rule {
     enabled_by: "Pinned pnpm workspace configuration",
 };
 
-pub(super) const RULES: [&Rule; 3] = [&EXOTIC_SUBDEPS, &RELEASE_AGE, &TRUST_POLICY];
+const RELEASE_AGE_POLICY: Rule = Rule {
+    id: "pnpm-workspace-minimum-release-age-policy",
+    title: "pnpm workspace must declare the required minimum release age",
+    enabled_by: "artifactChecks.dependencyReleaseAge pnpmMinimumDays",
+    ..RELEASE_AGE
+};
+
+pub(super) const RULES: [&Rule; 4] = [
+    &EXOTIC_SUBDEPS,
+    &RELEASE_AGE,
+    &TRUST_POLICY,
+    &RELEASE_AGE_POLICY,
+];
 
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    run_with_minimum_age(root, paths, None)
+}
+
+pub fn run_with_minimum_age(
+    root: &Path,
+    paths: &[String],
+    minimum_days: Option<NonZeroU32>,
+) -> Vec<AgentFinding> {
     let Ok(root) = root.canonicalize() else {
         return Vec::new();
     };
@@ -61,11 +82,11 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         .collect();
     workspaces
         .iter()
-        .flat_map(|path| inspect(&root, path))
+        .flat_map(|path| inspect(&root, path, minimum_days))
         .collect()
 }
 
-fn inspect(root: &Path, workspace: &Path) -> Vec<AgentFinding> {
+fn inspect(root: &Path, workspace: &Path, minimum_days: Option<NonZeroU32>) -> Vec<AgentFinding> {
     let Some(source) = read_snapshot_file(root, workspace) else {
         return Vec::new();
     };
@@ -83,7 +104,7 @@ fn inspect(root: &Path, workspace: &Path) -> Vec<AgentFinding> {
         return Vec::new();
     }
     let path = git_path(workspace);
-    [
+    let mut findings: Vec<_> = [
         ("blockExoticSubdeps", 26, &EXOTIC_SUBDEPS, "blockExoticSubdeps: false",
          "Set blockExoticSubdeps to true to restrict exotic dependency sources in transitive packages."),
         ("minimumReleaseAge", 16, &RELEASE_AGE, "minimumReleaseAge: 0",
@@ -128,7 +149,44 @@ fn inspect(root: &Path, workspace: &Path) -> Vec<AgentFinding> {
         finding.related_locations = Some(pin.clone());
         Some(finding)
     })
-    .collect()
+    .collect();
+    if let Some(days) = minimum_days {
+        let supported = version.major > 10 || version.minor >= 16;
+        let already_reported = findings
+            .iter()
+            .any(|finding| finding.source.rule_id.as_deref() == Some(RELEASE_AGE.id));
+        if supported && !already_reported {
+            if let Some(mut finding) = minimum_age_finding(&path, &config, days) {
+                finding.related_locations = Some(pin);
+                findings.push(finding);
+            }
+        }
+    }
+    findings
+}
+
+fn minimum_age_finding(path: &str, config: &Node, days: NonZeroU32) -> Option<AgentFinding> {
+    let minimum = f64::from(days.get()) * 1440.0;
+    let (line, sufficient) = if let Some((key, value)) = config.field("minimumReleaseAge") {
+        if value.is_tagged() {
+            return None;
+        }
+        let sufficient = value.is_plain_scalar()
+            && value
+                .text()
+                .and_then(|number| number.parse::<f64>().ok())
+                .is_some_and(|number| number.is_finite() && number >= minimum);
+        (key.line, sufficient)
+    } else {
+        let anchor = config.fields().first().map_or(config, |(key, _)| key);
+        (anchor.line, false)
+    };
+    (!sufficient).then(|| RELEASE_AGE_POLICY.finding(
+        path,
+        LocationRange { start_line: line, end_line: Some(line), ..Default::default() },
+        "minimumReleaseAge",
+        format!("Declare minimumReleaseAge of at least {minimum} minutes to meet the repository's {days}-day minimum."),
+    ))
 }
 
 fn git_path(path: &Path) -> String {

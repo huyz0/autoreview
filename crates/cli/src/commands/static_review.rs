@@ -505,9 +505,17 @@ fn artifact_findings(
         }
     }
     if input.wants("security") {
-        findings.extend(autoreview_core::analyzers::pnpm_workspace::run(root, paths));
+        findings.extend(autoreview_core::analyzers::pnpm_workspace::run_with_minimum_age(
+            root,
+            paths,
+            checks.dependency_release_age.pnpm_minimum_days,
+        ));
         findings.extend(autoreview_core::analyzers::renovate::run(root, paths));
-        findings.extend(autoreview_core::analyzers::yarn::run(root, paths));
+        findings.extend(autoreview_core::analyzers::yarn::run_with_minimum_age(
+            root,
+            paths,
+            checks.dependency_release_age.yarn_minimum_days,
+        ));
         findings.extend(
             autoreview_core::analyzers::package_release_age::run_with_config(
                 root,

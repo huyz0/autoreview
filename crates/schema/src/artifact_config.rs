@@ -216,11 +216,18 @@ pub struct DependencyReleaseAge {
     pub bun_minimum_days: Option<NonZeroU32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poetry_minimum_days: Option<NonZeroU32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pnpm_minimum_days: Option<NonZeroU32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub yarn_minimum_days: Option<NonZeroU32>,
 }
 
 impl DependencyReleaseAge {
     fn is_empty(&self) -> bool {
-        self.bun_minimum_days.is_none() && self.poetry_minimum_days.is_none()
+        self.bun_minimum_days.is_none()
+            && self.poetry_minimum_days.is_none()
+            && self.pnpm_minimum_days.is_none()
+            && self.yarn_minimum_days.is_none()
     }
 }
 
