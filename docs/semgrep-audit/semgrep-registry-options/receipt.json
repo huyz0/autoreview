@@ -1,0 +1,90 @@
+{
+  "controls": {
+    "outside/mixed.yaml": {
+      "expected": {},
+      "sha256": "2acd4b18c66077a6e690a43cdf7bee708a2c539ba1c2558a0ab0bcaf43b129d1"
+    },
+    "scoped/ambiguous.yaml": {
+      "expected": {},
+      "sha256": "1a36cb3c2cfb32d2fb1fe632d8c556d96f4f55d125f336e5242bbc7cda5d83c3"
+    },
+    "scoped/empty.yaml": {
+      "expected": {
+        "semgrep-config-unapproved-option-key": [
+          8
+        ]
+      },
+      "sha256": "4bacce2cb28135f14f3d28667a1a1defec908cf8f78f17bee36d323d687c1a49"
+    },
+    "scoped/mixed.yaml": {
+      "expected": {
+        "semgrep-config-disallowed-cwe": [
+          9,
+          12
+        ],
+        "semgrep-config-unapproved-option-key": [
+          16
+        ]
+      },
+      "sha256": "2acd4b18c66077a6e690a43cdf7bee708a2c539ba1c2558a0ab0bcaf43b129d1"
+    },
+    "scoped/tagged.yaml": {
+      "expected": {},
+      "sha256": "aeff7c0ad94d3e059ed11c18283cb4d04e05498ba9c05b9c8a8d864c7de27c2f"
+    }
+  },
+  "fixtures": {
+    "pins/metadata-cwe-prohibited-or-discouraged.yaml": {
+      "clean": [
+        9
+      ],
+      "definition_sha256": "a68fb0f138c9ac522813209d48454a12fa02fafc6c65d617f592802f747493de",
+      "name": "metadata-cwe-prohibited-or-discouraged",
+      "positive": [
+        19
+      ],
+      "registry_entries": 568,
+      "source_sha256": "fe86df2143c60c1709ef89b2324dda9e3df7cb82fed083a7f376cde0e1c2be40"
+    },
+    "pins/metadata-incorrect-option.yaml": {
+      "clean": [],
+      "definition_sha256": "54a3dc7f0497a8250bc589691904f1ef0f9d3ef23f42c44340612cbaabf30572",
+      "name": "metadata-incorrect-option",
+      "positive": [
+        35,
+        37
+      ],
+      "registry_entries": 36,
+      "source_sha256": "f55c5c808bc4cbf21c852f54850a16c9afe716b156e6d162172ef19f840db54b"
+    }
+  },
+  "policy_off": {},
+  "policy_on": {
+    "pins/metadata-cwe-prohibited-or-discouraged.yaml": {
+      "semgrep-config-disallowed-cwe": [
+        19
+      ]
+    },
+    "pins/metadata-incorrect-option.yaml": {
+      "semgrep-config-unapproved-option-key": [
+        35,
+        37
+      ]
+    },
+    "scoped/empty.yaml": {
+      "semgrep-config-unapproved-option-key": [
+        8
+      ]
+    },
+    "scoped/mixed.yaml": {
+      "semgrep-config-disallowed-cwe": [
+        9,
+        12
+      ],
+      "semgrep-config-unapproved-option-key": [
+        16
+      ]
+    }
+  },
+  "upstream_commit": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
