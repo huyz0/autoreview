@@ -4823,6 +4823,119 @@ func shadowed(w web.ResponseWriter, r *web.Request, true bool) {
 }
 
 #[test]
+fn jndi_ldap_bind_checks_resolve_the_effective_local_environment_across_jvm_languages() {
+    let kotlin = r#"import java.util.Hashtable as Settings
+import javax.naming.Context
+import javax.naming.directory.InitialDirContext as Directory
+
+fun anonymousNamed() {
+    val env = Settings<String, String>()
+    env[Context.INITIAL_CONTEXT_FACTORY] = "com.sun.jndi.ldap.LdapCtxFactory"
+    env[Context.PROVIDER_URL] = "ldaps://directory.example.invalid"
+    env.put(Context.SECURITY_PRINCIPAL, "uid=reader")
+    env.put(Context.SECURITY_AUTHENTICATION, "none")
+    val context = Directory(env) // expected: java-jndi-anonymous-bind-with-principal
+}
+
+fun emptySimple(): Directory {
+    val env = Settings<String, String>()
+    env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory")
+    env.put(Context.PROVIDER_URL, "ldap://directory.example.invalid")
+    env.put("java.naming.security.principal", "uid=reader")
+    env.put(Context.SECURITY_AUTHENTICATION, "simple")
+    env[Context.SECURITY_CREDENTIALS] = ""
+    return Directory(env) // expected: jndi-ldap-simple-bind-empty-password
+}
+
+fun configured(password: String) {
+    val env = Settings<String, String>()
+    env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory")
+    env.put(Context.PROVIDER_URL, "ldaps://directory.example.invalid")
+    env.put(Context.SECURITY_PRINCIPAL, "uid=reader")
+    env.put(Context.SECURITY_AUTHENTICATION, "simple")
+    env.put(Context.SECURITY_CREDENTIALS, "")
+    env[Context.SECURITY_CREDENTIALS] = password
+    val context = Directory(env)
+}
+
+fun intentional() {
+    val env = Settings<String, String>()
+    env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory")
+    env.put(Context.PROVIDER_URL, "ldap://directory.example.invalid")
+    env.put(Context.SECURITY_AUTHENTICATION, "none")
+    val context = Directory(env)
+}
+
+fun escaped() {
+    val env = Settings<String, String>()
+    env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory")
+    env.put(Context.PROVIDER_URL, "ldap://directory.example.invalid")
+    env.put(Context.SECURITY_PRINCIPAL, "uid=reader")
+    env.put(Context.SECURITY_AUTHENTICATION, "none")
+    configure(env)
+    val context = Directory(env)
+}
+"#;
+    let java = r#"import java.util.Hashtable;
+import javax.naming.Context;
+import javax.naming.directory.InitialDirContext;
+
+class DirectoryJava {
+    void emptySimple() throws Exception {
+        var env = new Hashtable<String, String>();
+        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(Context.PROVIDER_URL, "ldaps://directory.example.invalid");
+        env.put(Context.SECURITY_PRINCIPAL, "uid=reader");
+        env.put(Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(Context.SECURITY_CREDENTIALS, "");
+        new InitialDirContext(env); // expected: jndi-ldap-simple-bind-empty-password
+    }
+
+    void noCredentialEvidence() throws Exception {
+        var env = new Hashtable<String, String>();
+        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(Context.PROVIDER_URL, "ldaps://directory.example.invalid");
+        env.put(Context.SECURITY_PRINCIPAL, "uid=reader");
+        env.put(Context.SECURITY_AUTHENTICATION, "simple");
+        new InitialDirContext(env);
+    }
+}
+"#;
+    let sources = [("DirectoryKotlin.kt", kotlin), ("DirectoryJava.java", java)];
+    let findings = scan(&sources, &["DirectoryKotlin.kt", "DirectoryJava.java"]);
+    let mut observed: Vec<_> = findings
+        .iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id.as_deref()?;
+            if !matches!(
+                id,
+                "java-jndi-anonymous-bind-with-principal" | "jndi-ldap-simple-bind-empty-password"
+            ) {
+                return None;
+            }
+            assert_eq!(finding.related_locations.as_ref().unwrap().len(), 1);
+            Some((
+                finding.location.path.as_str(),
+                finding.location.range.start_line,
+                id,
+            ))
+        })
+        .collect();
+    observed.sort_unstable();
+    let mut expected: Vec<_> = sources
+        .into_iter()
+        .flat_map(|(path, source)| {
+            source.lines().enumerate().filter_map(move |(line, text)| {
+                let (_, id) = text.split_once("// expected: ")?;
+                Some((path, (line + 1) as u32, id))
+            })
+        })
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(observed, expected, "{findings:#?}");
+}
+
+#[test]
 fn constructor_dispatch_reports_resolved_overridable_calls() {
     let source = r#"class Base {
     Base(String value) {

@@ -11,6 +11,7 @@ use crate::analyzers::framework_checks::{
 
 mod apache;
 mod data;
+mod ldap;
 mod socket;
 mod transformation;
 pub(in crate::analyzers::framework_checks) use apache::RULE as KOTLIN_APACHE_DEPRECATED;
@@ -33,7 +34,8 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     let raw_socket = source.contains("Socket")
         && source.contains("getOutputStream")
         && !source.contains("setSocketImplFactory");
-    if !crypto_factory && !data_flow && !apache_client && !raw_socket {
+    let ldap_bind = source.contains("javax.naming") && source.contains("InitialDirContext");
+    if !crypto_factory && !data_flow && !apache_client && !raw_socket && !ldap_bind {
         return Vec::new();
     }
     let mut wildcards = Vec::new();
@@ -94,6 +96,10 @@ pub(in crate::analyzers::framework_checks) fn inspect(
     if apache_client {
         let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
         findings.extend(apache::inspect(path, source, root, &resolve_explicit));
+    }
+    if ldap_bind {
+        let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);
+        findings.extend(ldap::inspect(path, source, root, &resolve_explicit));
     }
     if raw_socket {
         let resolve_explicit = |receiver| resolve_owner(receiver, &imports, &declarations, false);

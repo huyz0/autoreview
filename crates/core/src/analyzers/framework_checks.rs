@@ -197,6 +197,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::SQL_RUNTIME,
         &java::JNDI_CONSTRUCTED_FILTER_RULE,
         &java::JNDI_ANONYMOUS_PRINCIPAL,
+        &java::JNDI_EMPTY_SIMPLE_PASSWORD,
         &java::MONGODB_NOSQLI_RULE,
         &java::WEAK_HASH_RULE,
         &java::SPRING_PASSWORD_MD5_RULE,

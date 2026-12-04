@@ -115,6 +115,10 @@ java-spring-password-uses-md5: >-
 java-auth0-unverified-jwt-authentication: >-
   Establish the authenticated principal from claims returned by a verifier
   that checks the signature and required claims.
+jndi-ldap-simple-bind-empty-password: >-
+  Reject an empty password before constructing a named LDAP simple-bind
+  context. Use the anonymous bind mode only for intentionally anonymous
+  access.
 java-jndi-anonymous-bind-with-principal: >-
   Choose an authenticated LDAP bind mode when the configured principal is required.
 java-unreferenced-private-type: >-

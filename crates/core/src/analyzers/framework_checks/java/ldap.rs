@@ -35,7 +35,69 @@ pub(in crate::analyzers::framework_checks) const ANONYMOUS_PRINCIPAL: Rule = Rul
     reference: "https://docs.oracle.com/javase/jndi/tutorial/ldap/security/none.html",
 };
 
-pub(super) fn anonymous_principal(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
+pub(in crate::analyzers::framework_checks) const EMPTY_SIMPLE_PASSWORD: Rule = Rule {
+    id: "jndi-ldap-simple-bind-empty-password",
+    category: "security",
+    subcategories: &["authentication.directory"],
+    title: "JNDI LDAP simple bind supplies an empty password for a named principal",
+    message: "Reject an empty credential before initiating a named LDAP bind. Use anonymous mode only where it is intended.",
+    reference: "https://docs.oracle.com/javase/jndi/tutorial/ldap/security/simple.html",
+};
+
+#[derive(Default)]
+pub(super) struct BindEnvironment<'tree, 'source> {
+    factory: Option<&'source str>,
+    provider: Option<&'source str>,
+    auth: Option<(&'source str, Node<'tree>)>,
+    principal: Option<&'source str>,
+    password: Option<(&'source str, Node<'tree>)>,
+}
+
+impl<'tree, 'source> BindEnvironment<'tree, 'source> {
+    pub(super) fn record(&mut self, key: &str, value: Option<&'source str>, site: Node<'tree>) {
+        match key {
+            "java.naming.factory.initial" => self.factory = value,
+            "java.naming.provider.url" => self.provider = value,
+            "java.naming.security.authentication" => self.auth = value.map(|mode| (mode, site)),
+            "java.naming.security.principal" => self.principal = value,
+            "java.naming.security.credentials" => {
+                self.password = value.map(|password| (password, site))
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn issue(&self) -> Option<(&'static Rule, Node<'tree>, &'static str)> {
+        if self.factory != Some("com.sun.jndi.ldap.LdapCtxFactory")
+            || self
+                .principal
+                .is_none_or(|principal| principal.trim().is_empty())
+            || !ldap_destination(self.provider?)
+        {
+            return None;
+        }
+        match self.auth? {
+            ("none", site) => Some((
+                &ANONYMOUS_PRINCIPAL,
+                site,
+                "Anonymous LDAP authentication mode selected here",
+            )),
+            ("simple", _) => {
+                let ("", credential) = self.password? else {
+                    return None;
+                };
+                Some((
+                    &EMPTY_SIMPLE_PASSWORD,
+                    credential,
+                    "Empty LDAP simple-bind password",
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn bind_findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
     descendants(java.root)
         .filter_map(|site| {
             if !constructor_of(
@@ -52,7 +114,7 @@ pub(super) fn anonymous_principal(java: &Java<'_>, types: &Hierarchy) -> Vec<Age
             {
                 return None;
             }
-            let (mut factory, mut provider, mut auth, mut principal) = (None, None, None, None);
+            let mut environment = BindEnvironment::default();
             for update in updates {
                 if java.field(update, "name") != Some("put") {
                     return None;
@@ -61,30 +123,18 @@ pub(super) fn anonymous_principal(java: &Java<'_>, types: &Hierarchy) -> Vec<Age
                     .collect::<Vec<_>>()
                     .try_into()
                     .ok()?;
-                match environment_key(java, types, key)? {
-                    "java.naming.factory.initial" => factory = jdk::literal(java, value),
-                    "java.naming.provider.url" => provider = jdk::literal(java, value),
-                    "java.naming.security.authentication" => {
-                        auth = Some((jdk::literal(java, value), update))
-                    }
-                    "java.naming.security.principal" => principal = jdk::literal(java, value),
-                    _ => {}
-                }
+                environment.record(
+                    environment_key(java, types, key)?,
+                    jdk::literal(java, value),
+                    update,
+                );
             }
-            let (Some("none"), mode) = auth? else {
-                return None;
-            };
-            if factory != Some("com.sun.jndi.ldap.LdapCtxFactory")
-                || principal.is_none_or(|name| name.trim().is_empty())
-                || !ldap_destination(provider?)
-            {
-                return None;
-            }
+            let (rule, evidence, snippet) = environment.issue()?;
             let mut anchor = java.location(site);
             anchor.snippet = "LDAP directory context with a configured principal".into();
-            let mut related = java.location(mode);
-            related.snippet = "Anonymous LDAP authentication mode selected here".into();
-            Some(ANONYMOUS_PRINCIPAL.finding(anchor, vec![related]))
+            let mut related = java.location(evidence);
+            related.snippet = snippet.into();
+            Some(rule.finding(anchor, vec![related]))
         })
         .collect()
 }
@@ -107,7 +157,11 @@ fn environment_key<'tree>(
     {
         return None;
     }
-    match java.field(key, "field")? {
+    environment_constant(java.field(key, "field")?)
+}
+
+pub(super) fn environment_constant(field: &str) -> Option<&'static str> {
+    match field {
         "INITIAL_CONTEXT_FACTORY" => Some("java.naming.factory.initial"),
         "PROVIDER_URL" => Some("java.naming.provider.url"),
         "SECURITY_AUTHENTICATION" => Some("java.naming.security.authentication"),

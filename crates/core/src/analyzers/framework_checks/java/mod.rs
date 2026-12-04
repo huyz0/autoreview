@@ -87,7 +87,10 @@ pub(super) use jca_data::{
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jjwt::RULES as JJWT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
-pub(super) use ldap::{ANONYMOUS_PRINCIPAL as JNDI_ANONYMOUS_PRINCIPAL, RULE as JNDI_CONSTRUCTED_FILTER_RULE};
+pub(super) use ldap::{
+    ANONYMOUS_PRINCIPAL as JNDI_ANONYMOUS_PRINCIPAL,
+    EMPTY_SIMPLE_PASSWORD as JNDI_EMPTY_SIMPLE_PASSWORD, RULE as JNDI_CONSTRUCTED_FILTER_RULE,
+};
 pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
@@ -213,7 +216,7 @@ pub(super) fn run_with_cookie_names(
             findings.extend(ldap::findings(&java, types));
         }
         if source.contains("javax.naming") && source.contains("InitialDirContext") {
-            findings.extend(ldap::anonymous_principal(&java, types));
+            findings.extend(ldap::bind_findings(&java, types));
         }
         if source.contains("com.mongodb") || source.contains("BasicDBObject") {
             findings.extend(mongodb::findings(&java, types));

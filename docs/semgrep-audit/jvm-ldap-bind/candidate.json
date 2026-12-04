@@ -1,0 +1,58 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "b2943c18c5a0b65deed7ddd3682a2660ce2e2004132376015fa8ffa46c4497d7",
+  "base": "f23f147561764215588828394f5b3cdf1d7f133b",
+  "head": "d7d6c10882b45fd8c8009062dde8b8403f5165aa",
+  "pins": {
+    "java": {
+      "definition_sha256": "3d240fe60f4cb7a36f8cfdeb39a8c780d792c98a7a33bd765728fc971e8f57be",
+      "source_sha256": "9aa8c0c1ba933f9698f1c2b95f254a681195935f512fdc879a7bd34252a46e9c",
+      "annotation_targets": {
+        "ruleid": [
+          5
+        ],
+        "ok": []
+      }
+    },
+    "kt": {
+      "definition_sha256": "6b2ce48bf3be8e26b9db477046520d049347ef846e34169cd5cff53dd4ab9516",
+      "source_sha256": "8027c4a2f477141f59979e6158035f8158a7da2d6bc9d8c03aa10a0eefae3b0c",
+      "annotation_targets": {
+        "ruleid": [
+          5
+        ],
+        "ok": []
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/DirectoryConnection.java": "034208ccca3470677710936f0c61646ecb0921e99caa11ed64460cdcb0a524aa",
+    "controls/DirectoryConnection.kt": "735c0ad3016116ffa14223ea44a2e3399c198d8a25ae00adc00da2619bdf3222"
+  },
+  "findings": [
+    {
+      "rule": "java-jndi-anonymous-bind-with-principal",
+      "path": "controls/DirectoryConnection.java",
+      "activation_line": 12,
+      "configuration_line": 11
+    },
+    {
+      "rule": "java-jndi-anonymous-bind-with-principal",
+      "path": "controls/DirectoryConnection.kt",
+      "activation_line": 11,
+      "configuration_line": 10
+    },
+    {
+      "rule": "jndi-ldap-simple-bind-empty-password",
+      "path": "controls/DirectoryConnection.java",
+      "activation_line": 22,
+      "configuration_line": 21
+    },
+    {
+      "rule": "jndi-ldap-simple-bind-empty-password",
+      "path": "controls/DirectoryConnection.kt",
+      "activation_line": 21,
+      "configuration_line": 20
+    }
+  ]
+}
