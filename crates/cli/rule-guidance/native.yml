@@ -319,6 +319,11 @@ go-context-cancel-on-all-paths: >-
   After context.WithTimeout in a handler, immediately defer cancel() before returning on
   validation or I/O failures. Transfer the cancel function when the caller is the owner
   of a longer-lived operation.
+go-channel-receive-blocked-by-held-mutex: >-
+  Finish the protected work and release the mutex before receiving from the
+  channel. If the caller still needs shared state afterward, acquire the mutex
+  again before reading it. Changing buffer capacity does not let a producer
+  advance past a mutex the receiver still holds.
 go-http-handler-discards-request-context: >-
   If a Go handler fetches a profile from another service, pass r.Context() to
   http.NewRequestWithContext. To cap the upstream call, derive a timeout from
