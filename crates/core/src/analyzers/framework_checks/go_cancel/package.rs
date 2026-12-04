@@ -74,32 +74,47 @@ pub(super) fn unsigned_integer(mut node: Node<'_>, source: &str) -> Option<u64> 
     u64::from_str_radix(digits, radix).ok()
 }
 
-pub(super) fn load(root: &Path, directory: &Path) -> Vec<File> {
+#[derive(Default)]
+pub(super) struct LoadedPackage {
+    pub files: Vec<File>,
+    pub incomplete: bool,
+    pub assembly: bool,
+}
+
+pub(super) fn load(root: &Path, directory: &Path) -> LoadedPackage {
     let Ok(entries) = std::fs::read_dir(root.join(directory)) else {
-        return Vec::new();
+        return LoadedPackage { incomplete: true, ..Default::default() };
     };
     let Some(mut parser) = parser_for(Language::Go) else {
-        return Vec::new();
+        return LoadedPackage { incomplete: true, ..Default::default() };
     };
-    let mut files = Vec::new();
-    for entry in entries.flatten() {
-        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+    let mut loaded = LoadedPackage::default();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            loaded.incomplete = true;
             continue;
-        }
+        };
         let absolute = entry.path();
+        loaded.assembly |= absolute.extension().is_some_and(|ext| ext == "s" || ext == "S");
         if absolute.extension().is_none_or(|ext| ext != "go") {
             continue;
         }
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            loaded.incomplete = true;
+            continue;
+        }
         let Some((source, tree)) = parse_source(&mut parser, &absolute) else {
+            loaded.incomplete = true;
             continue;
         };
         let Some(file) = file(root, &absolute, source, tree) else {
+            loaded.incomplete = true;
             continue;
         };
-        files.push(file);
+        loaded.files.push(file);
     }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    files
+    loaded.files.sort_by(|a, b| a.path.cmp(&b.path));
+    loaded
 }
 
 fn file(root: &Path, absolute: &Path, source: String, tree: Tree) -> Option<File> {

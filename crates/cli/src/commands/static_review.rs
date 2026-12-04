@@ -205,8 +205,13 @@ pub(super) fn collect(
     );
     framework.redact_excerpts(&mut findings);
     findings.append(&mut framework.findings);
-    if input.wants("correctness") {
-        for issue in framework.coverage.drain(..) {
+    for issue in framework.coverage.drain(..) {
+        let aspect = match issue.reason.as_str() {
+            "package_references_incomplete" | "declaration_references_unresolved" => "design",
+            "query_helper_unresolved" => "performance",
+            _ => "correctness",
+        };
+        if input.wants(aspect) {
             record_warning(&mut warnings, issue.detail.clone());
             coverage.push(issue);
         }
@@ -907,10 +912,15 @@ fn structural(
         .iter()
         .any(|language| languages_present.contains(language));
     if has_structural_language {
-        findings.extend(autoreview_core::run_practices_check(
-            source_root,
-            changed_files,
-        ));
+        findings.extend(
+            autoreview_core::run_practices_check(source_root, changed_files)
+                .into_iter()
+                // The framework check resolves Java declarations before reporting this rule.
+                .filter(|finding| {
+                    finding.source.rule_id.as_deref() != Some("unused-private-method")
+                        || !finding.location.path.ends_with(".java")
+                }),
+        );
     }
     findings
 }
