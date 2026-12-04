@@ -709,6 +709,22 @@ The Go TLS minimum policy checks the value written in the configuration
 literal. An omitted field or explicit zero leaves the minimum to Go and
 triggers the opt-in rule. Values calculated at runtime are unresolved.
 
+Use `symfonyCsrfConfigPaths` to select active browser application configuration
+and `symfonyPrivateCorsPaths` to select PHP files whose returned responses
+require restricted origins.
+
+```yaml
+artifactChecks:
+  symfonyCsrfConfigPaths: ["app/config/packages/prod/framework.php"]
+  symfonyPrivateCorsPaths: ["app/src/PrivateResponse.php"]
+```
+
+The checks require matching Composer dependencies and resolved stock Symfony
+classes. The CSRF check reads the selected configuration's effective literal
+framework options. The CORS check follows direct responses and simple local
+header writes, including later replacements.
+
+
 ### Check Dockerfiles
 
 AutoReview checks literal external `FROM` references in changed Dockerfiles

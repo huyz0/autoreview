@@ -278,7 +278,7 @@ fn is_strict_types_declaration(node: Node<'_>, source: &str) -> bool {
     parts.next().is_none() && matches!(directive.as_str(), "strict_types=0" | "strict_types=1")
 }
 
-fn expression(mut node: Node<'_>) -> Option<Node<'_>> {
+pub(super) fn expression(mut node: Node<'_>) -> Option<Node<'_>> {
     while node.kind() == "parenthesized_expression" {
         node = children(node).find(|child| !child.is_extra())?;
     }
@@ -293,7 +293,7 @@ struct SessionOptions<'tree, 'source> {
 
 impl<'tree> SessionOptions<'tree, '_> {
     fn get(&self, key: &str) -> Option<Option<(Node<'tree>, Node<'tree>)>> {
-        effective_entry(self.array, key, self.source, self.modern, 12)
+        effective_entry(self.array, &|name| name == key, self.source, self.modern, 12)
     }
 
     fn present(&self, key: &str) -> Option<(Node<'tree>, Node<'tree>)> {
@@ -315,9 +315,9 @@ fn durable_lifetime<'tree>(options: &SessionOptions<'tree, '_>) -> Option<(Node<
     Some((site, raw.parse().ok()?))
 }
 
-fn effective_entry<'tree>(
+pub(super) fn effective_entry<'tree>(
     array: Node<'tree>,
-    wanted: &str,
+    matches_key: &impl Fn(&str) -> bool,
     source: &str,
     allow_unpack: bool,
     fuel: usize,
@@ -339,7 +339,7 @@ fn effective_entry<'tree>(
                 if literal.kind() != "array_creation_expression" {
                     return None;
                 }
-                if let Some(setting) = effective_entry(literal, wanted, source, allow_unpack, fuel)?
+                if let Some(setting) = effective_entry(literal, matches_key, source, allow_unpack, fuel)?
                 {
                     return Some(Some(setting));
                 }
@@ -350,7 +350,7 @@ fn effective_entry<'tree>(
         if matches!(key.kind(), "integer" | "float" | "boolean" | "null") {
             continue;
         }
-        if literal_string(key, source, 8)? != wanted {
+        if !matches_key(&literal_string(key, source, 8)?) {
             continue;
         }
         return Some(Some((item, expression(value)?)));
@@ -358,11 +358,11 @@ fn effective_entry<'tree>(
     Some(None)
 }
 
-fn literal_false(value: Node<'_>, source: &str) -> bool {
+pub(super) fn literal_false(value: Node<'_>, source: &str) -> bool {
     value.kind() == "boolean" && text(value, source).eq_ignore_ascii_case("false")
 }
 
-fn literal_string(node: Node<'_>, source: &str, fuel: usize) -> Option<String> {
+pub(super) fn literal_string(node: Node<'_>, source: &str, fuel: usize) -> Option<String> {
     let fuel = fuel.checked_sub(1)?;
     let node = expression(node)?;
     if node.kind() != "binary_expression"

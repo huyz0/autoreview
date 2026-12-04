@@ -725,6 +725,11 @@ scala-play-csrf-bypass-header-without-content-type-protection: >-
   Remove the header-based bypass and keep Play's CSRF checks enabled.
 scala-play-session-cookie-secure-disabled: >-
   Enable the Secure flag for Play session cookies served over HTTPS.
+php-symfony-production-csrf-disabled: >-
+  Keep framework CSRF protection enabled in the selected Symfony configuration.
+php-symfony-private-response-wildcard-origin: >-
+  Use an approved request origin when the selected Symfony response contains
+  protected data.
 php-permissive-cors-wildcard-origin: >-
   Use a configured allowlist of trusted origins on sensitive endpoints. Keep
   the wildcard for resources intended for public browser access.

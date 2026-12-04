@@ -13,6 +13,8 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 ARCHIVE = "8907ac6244a424b12628b6ee2db5d8cb556243d1"
 ARCHIVE_HASH = "8e34b3d29cb295524233e819a4f568c343b2d2a1c7e1160dc8c79de6979de60e"
 NATIVE = "php-permissive-cors-wildcard-origin"
+CSRF = "php-symfony-production-csrf-disabled"
+CORS = "php-symfony-private-response-wildcard-origin"
 PINS = {
     "php-permissive-cors": "php/lang/security",
     "symfony-csrf-protection-disabled": "php/symfony/security/audit",
@@ -229,7 +231,8 @@ function publicHeader(): void
 def git(repo, *args):
     return subprocess.run(
         ["git", "-C", repo, "-c", "user.name=Fixture Replay",
-         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+         "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
         capture_output=True, check=True, timeout=15,
     ).stdout
 
@@ -265,38 +268,52 @@ def pin_sources(repo, upstream):
     return records
 
 
-def observe(cli, repo, report, base, head):
-    env = dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=NATIVE, XDG_CACHE_HOME=str(report.parent / "cache"))
+def observe(cli, repo, report, base, head, expected_extra=None):
+    env = dict(os.environ, AUTOREVIEW_FIXTURE_RULE_IDS=",".join((NATIVE, CSRF, CORS)), XDG_CACHE_HOME=str(report.parent / "cache"))
     process = subprocess.run(
         [cli, "diff", "--static-only", "--base", base, "--head", head, "--expected-head", head,
          "--report-json", report],
         cwd=repo, env=env, capture_output=True, timeout=55,
     )
-    assert report.is_file(), process.stderr.decode()
+    assert report.is_file(), (process.returncode, process.stderr.decode(), process.stdout.decode())
     result = json.loads(report.read_bytes())
     assert result["target"]["commits"] == {"base": base, "head": head}
     coverage = result.get("analysisCoverage", [])
     assert process.returncode == 0 and not coverage, (coverage, process.stderr.decode())
     findings = {}
+    extra = {}
     for finding in result["findings"]:
         if finding["source"].get("ruleId") == NATIVE:
             own = finding["location"]
             findings.setdefault(own["path"], []).append(own["range"]["startLine"])
+        elif finding["source"].get("ruleId") in (CSRF, CORS):
+            own = finding["location"]
+            related = [site["range"]["startLine"] for site in finding["relatedLocations"]]
+            extra.setdefault(finding["source"]["ruleId"], {}).setdefault(own["path"], []).append(
+                [own["range"]["startLine"], related]
+            )
     for lines in findings.values():
         lines.sort()
     expected = {"pins/php-permissive-cors.php": [5, 8, 11], "stdlib/headers.php": [4]}
     assert findings == expected, findings
-    return findings, coverage
+    for paths in extra.values():
+        for anchors in paths.values():
+            anchors.sort()
+    assert extra == (expected_extra or {}), (extra, expected_extra)
+    return findings, coverage, extra
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
+    assert git(args.upstream, "rev-parse", "HEAD").decode().strip() == PIN
     with args.cli.open("rb") as archive:
         digest = file_digest(archive, "sha256").hexdigest()
-    assert digest == ARCHIVE_HASH, digest
+    if not args.candidate_sha:
+        assert digest == ARCHIVE_HASH, digest
     json.loads(SOURCES["symfony/composer.json"])
     with tempfile.TemporaryDirectory(prefix="autoreview-symfony-http-") as folder:
         stage = Path(folder)
@@ -309,11 +326,27 @@ def main():
         for path, content in SOURCES.items():
             write(repo, path, content)
         head = commit(repo, "Stage raw pins and owned Symfony application source")
-        exact, coverage = observe(args.cli, repo, stage / "report.json", base, head)
-    print(json.dumps({"detector_commit": ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
+        exact, coverage, _ = observe(args.cli, repo, stage / "report.json", base, head)
+        scoped = {}
+        if args.candidate_sha:
+            csrf_path = "symfony/config/packages/prod/framework.php"
+            cors_path = "symfony/src/PrivateResponse.php"
+            settings = {"symfonyCsrfConfigPaths": [csrf_path], "symfonyPrivateCorsPaths": [cors_path]}
+            expected = {CSRF: {csrf_path: [[6, [5]]]},
+                        CORS: {cors_path: [[8, [8]], [13, [14]], [20, [21]]]}}
+            for label, policy, hits in (
+                ("selected", settings, expected),
+                ("csrf-only", {"symfonyCsrfConfigPaths": [csrf_path]}, {CSRF: expected[CSRF]}),
+                ("cors-only", {"symfonyPrivateCorsPaths": [cors_path]}, {CORS: expected[CORS]}),
+                ("excluded", {key: ["excluded/**"] for key in settings}, {}),
+            ):
+                write(repo, ".autoreview/config.yaml", json.dumps({"artifactChecks": policy}))
+                after = commit(repo, f"Configure Symfony {label}")
+                _, _, scoped[label] = observe(args.cli, repo, stage / f"{label}.json", base, after, hits)
+    print(json.dumps({"detector_commit": args.candidate_sha or ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
                       "base": base, "head": head, "pins": pins,
                       "controls_sha256": {p: sha256(s.encode()).hexdigest() for p, s in SOURCES.items()},
-                      "exact_rule_id": NATIVE, "exact_findings": exact, "analysis_coverage": coverage}, indent=2))
+                      "exact_rule_id": NATIVE, "exact_findings": exact, "analysis_coverage": coverage, "scoped": scoped}, indent=2))
 
 
 if __name__ == "__main__":
