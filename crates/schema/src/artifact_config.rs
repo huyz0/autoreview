@@ -563,6 +563,7 @@ pub enum GcpIamCheck {
 pub enum AwsServiceCheck {
     EcrScanOnPush,
     EcrImmutableTags,
+    S3RestrictedCorsOrigins,
     RdsIamAuthentication,
     LoadBalancerAccessLogs,
     ConfigAllRegions,

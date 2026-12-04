@@ -152,9 +152,7 @@ fn wildcard_origins<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> O
     let cors = nested_body(source, resource.body, &["site_config", "cors"])??;
     let origins = source.field(cors, "allowed_origins")?;
     source
-        .literal_sequence(origins.value)?
-        .into_iter()
-        .any(|value| source.string(value).as_deref() == Some("*"))
+        .sequence_contains_string(origins.value, "*")
         .then_some(origins.site)
 }
 

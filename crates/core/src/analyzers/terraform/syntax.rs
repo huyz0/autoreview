@@ -486,6 +486,14 @@ impl Source<'_> {
         self.sequence(items)
     }
 
+    pub(super) fn sequence_contains_string(&self, expression: Node<'_>, expected: &str) -> bool {
+        self.literal_sequence(expression).is_some_and(|items| {
+            items
+                .into_iter()
+                .any(|item| self.string(item).as_deref() == Some(expected))
+        })
+    }
+
     pub(super) fn call_argument<'tree>(
         &self,
         expression: Node<'tree>,
