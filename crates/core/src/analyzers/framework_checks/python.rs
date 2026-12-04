@@ -74,6 +74,7 @@ mod sqlalchemy_query;
 mod strings;
 mod subprocess_argv;
 mod transport;
+mod unused_result;
 
 use std::{
     cell::{OnceCell, RefCell},

@@ -2,10 +2,11 @@ mod predicate;
 
 pub(super) use predicate::PYTHON_OPERATOR_IN_FILTER;
 
-use autoreview_schema::{AgentFinding, Severity};
+use autoreview_schema::{AgentFinding, Location, Severity};
 use tree_sitter::Node;
 
 use super::arguments::{argument_at, call_arguments, Argument};
+use super::unused_result::{discarded_result_statement, outer_parentheses};
 use super::{calls, children, location, text, unparenthesized, PythonBindings, Rule};
 
 pub(super) const COUNT_MATERIALIZES_QUERY: Rule = Rule {
@@ -14,7 +15,7 @@ pub(super) const COUNT_MATERIALIZES_QUERY: Rule = Rule {
     subcategories: &["performance.database"],
     title: "SQLAlchemy query loads its results into Python just to count them",
     message: "Compute the count in SQL when only cardinality is needed. Preserve whether the intent is to count SQL rows or distinct ORM entities.",
-    reference: "https://docs.sqlalchemy.org/en/20/orm/queryguide/query.html#sqlalchemy.orm.Query.count",
+    reference: "https://docs.sqlalchemy.org/en/20/orm/queryguide/select.html",
 };
 
 pub(super) const DISCARDS_DELETE_STATEMENT: Rule = Rule {
@@ -40,18 +41,18 @@ pub(super) fn inspect<'tree>(
     call: Node<'tree>,
     findings: &mut Vec<AgentFinding>,
 ) {
-    if let Some(all) = materialized_count(file, call) {
+    if let Some((all, origin)) = materialized_count(file, call) {
         let mut finding = COUNT_MATERIALIZES_QUERY.finding(
             location(file.path, call, file.source),
-            vec![location(file.path, all, file.source)],
+            query_related_locations(file, call, all, origin),
         );
         finding.severity = Severity::Low;
         findings.push(finding);
     }
-    if let Some(operator) = predicate::python_filter_operator(file, call) {
+    if let Some((operator, origin)) = predicate::python_filter_operator(file, call) {
         findings.push(PYTHON_OPERATOR_IN_FILTER.finding(
             location(file.path, call, file.source),
-            vec![location(file.path, operator, file.source)],
+            query_related_locations(file, call, operator, origin),
         ));
     }
     if let Some(argument) = dynamic_text_filter(file, call) {
@@ -65,6 +66,22 @@ pub(super) fn inspect<'tree>(
             vec![location(file.path, builder, file.source)],
         ));
     }
+}
+
+fn query_related_locations<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    primary: Node<'tree>,
+    detail: Node<'tree>,
+    origin: Option<Node<'tree>>,
+) -> Vec<Location> {
+    let mut locations = vec![location(file.path, detail, file.source)];
+    if let Some(origin) = origin.filter(|node| {
+        let row = node.start_position().row;
+        row != primary.start_position().row && row != detail.start_position().row
+    }) {
+        locations.push(location(file.path, origin, file.source));
+    }
+    locations
 }
 
 fn dynamic_text_filter<'tree>(
@@ -89,7 +106,7 @@ fn dynamic_text_filter<'tree>(
 fn materialized_count<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
-) -> Option<Node<'tree>> {
+) -> Option<(Node<'tree>, Option<Node<'tree>>)> {
     let mut arguments =
         children(call.child_by_field_name("arguments")?).filter(|arg| !arg.is_extra());
     let all = unparenthesized(arguments.next()?);
@@ -98,10 +115,13 @@ fn materialized_count<'tree>(
     }
     let (receiver, method) = member(file, all)?;
     let callee = call.child_by_field_name("function")?;
-    (method == "all"
-        && matches!(file.resolve(callee)?.as_str(), "len" | "builtins.len")
-        && is_query(file, receiver, QueryOwner::SessionOrFactory))
-    .then_some(all)
+    if method != "all" || !matches!(file.resolve(callee)?.as_str(), "len" | "builtins.len") {
+        return None;
+    }
+    if is_query(file, receiver, QueryOwner::SessionOrFactory) {
+        return Some((all, None));
+    }
+    select_result_origin(file, receiver).map(|origin| (all, Some(origin)))
 }
 
 #[derive(Clone, Copy)]
@@ -144,6 +164,80 @@ fn is_query<'tree>(
         }
     }
     false
+}
+
+fn select_origin<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    mut value: Node<'tree>,
+) -> Option<Node<'tree>> {
+    for _ in 0..8 {
+        let call = stable_call(file, value)?;
+        if imported_call(
+            file,
+            call,
+            &[
+                "sqlalchemy.select",
+                "sqlalchemy.sql.select",
+                "sqlalchemy.sql.expression.select",
+            ],
+        ) {
+            return Some(call);
+        }
+        let (receiver, method) = member(file, call)?;
+        if !matches!(
+            method,
+            "where"
+                | "filter"
+                | "filter_by"
+                | "order_by"
+                | "limit"
+                | "offset"
+                | "distinct"
+                | "join"
+                | "join_from"
+                | "outerjoin"
+                | "outerjoin_from"
+                | "group_by"
+                | "having"
+                | "select_from"
+        ) {
+            return None;
+        }
+        value = receiver;
+    }
+    None
+}
+
+fn select_result_origin<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    value: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let call = stable_call(file, value)?;
+    let (receiver, method @ ("scalars" | "execute")) = member(file, call)? else {
+        return None;
+    };
+    if let Some(select) = session_select(file, call) {
+        return Some(select);
+    }
+    // Result.scalars() projects rows returned by a proved Session.execute().
+    if method != "scalars" || !no_arguments(call) {
+        return None;
+    }
+    let result = stable_call(file, receiver)?;
+    matches!(member(file, result), Some((_, "execute"))).then_some(())?;
+    session_select(file, result)
+}
+
+fn session_select<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let (receiver, _) = member(file, call)?;
+    let Argument::Value(statement) = argument_at(call, 0, "statement", file.source)? else {
+        return None;
+    };
+    session_origin(file, receiver, QueryOwner::SessionOrFactory)?;
+    select_origin(file, statement)
 }
 
 fn session_origin<'tree>(
@@ -267,9 +361,7 @@ fn discarded_delete<'tree>(
         }
         expression = outer_parentheses(continuation);
     }
-    if expression.parent()?.kind() != "expression_statement" {
-        return None;
-    }
+    discarded_result_statement(expression, file.source, &file.bindings)?;
 
     if imported_call(
         file,
@@ -287,16 +379,6 @@ fn discarded_delete<'tree>(
         return None;
     }
     table_origin(file, table).map(|_| builder)
-}
-
-fn outer_parentheses(node: Node<'_>) -> Node<'_> {
-    std::iter::successors(Some(node), |expression| {
-        expression
-            .parent()
-            .filter(|parent| parent.kind() == "parenthesized_expression")
-    })
-    .last()
-    .unwrap_or(node)
 }
 
 fn table_origin<'tree>(

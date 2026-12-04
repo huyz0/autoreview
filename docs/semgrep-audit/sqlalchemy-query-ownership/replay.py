@@ -236,6 +236,83 @@ def unrelated(delete, event_id):
 """,
 }
 
+MODERN_CONTROLS = {
+    "controls/modern.py": """from sqlalchemy import Column, Integer, MetaData, Table, delete, select as make_select
+from sqlalchemy.orm import DeclarativeBase, Session, mapped_column, sessionmaker
+
+events = Table("events", MetaData(), Column("id", Integer))
+
+def stock_select():
+    statement = make_select(events.c.id).order_by(events.c.id)
+    return statement.filter(events.c.id is None)  # native operator
+
+def custom_select(make_select):
+    return make_select(events.c.id).where(events.c.id is None)
+
+def stock_results(engine):
+    factory = sessionmaker(bind=engine)
+    with factory() as session:
+        statement = make_select(events.c.id).limit(10)
+        as_rows = len(session.execute(statement).all())  # native count
+        as_scalars = len(session.execute(statement).scalars().all())  # native count
+        return as_rows, as_scalars
+
+def unique_results(engine):
+    with Session(bind=engine) as session:
+        return len(session.scalars(make_select(events.c.id)).unique().all())
+
+def opaque_results(session):
+    return len(session.execute(make_select(events.c.id)).all())
+
+def unused_returning(event_id):
+    statement = delete(events).where(events.c.id == event_id).returning(events.c.id)  # native delete
+    return "Pending"
+
+def reflection(event_id):
+    statement = delete(events).where(events.c.id == event_id)
+    return locals()
+
+def deferred(event_id):
+    statement = delete(events).where(events.c.id == event_id)
+    return lambda connection: connection.execute(statement)
+
+def conditional(event_id, limit_scope):
+    if limit_scope:
+        statement = delete(events).where(events.c.id == event_id)
+
+def module_assignment():
+    global statement
+    statement = delete(events).where(events.c.id == 1)
+
+class Unmapped:
+    status = mapped_column(Integer)
+
+class Base(DeclarativeBase):
+    pass
+
+class Changed(Base):
+    __tablename__ = "changed"
+    id = mapped_column(Integer, primary_key=True)
+    status = mapped_column(Integer)
+
+Changed.status = False
+
+def custom_class_fields():
+    make_select(events.c.id).where(Unmapped.status is None)
+    make_select(events.c.id).where(Changed.status is None)
+""",
+}
+
+
+EDITED_SELECT = """from sqlalchemy import Column, Integer, MetaData, Table, select
+
+events = Table("events", MetaData(), Column("id", Integer))
+
+def by_status(factory):
+    statement = factory(events.c.id)
+    return statement.where(events.c.id is None)
+"""
+
 
 def safe_environment():
     env = dict(os.environ)
@@ -290,7 +367,7 @@ def stage_pins(repo, upstream, env):
     return evidence
 
 
-def expected_sites(sources, candidate_sessionmaker, candidate_chained_delete):
+def expected_sites(sources, candidate_sessionmaker, candidate_chained_delete, candidate_modern):
     labels = {"operator": OPERATOR, "count": COUNT, "delete": DELETE}
     sites = [
         [labels[text.rsplit(" ", 1)[-1]], path, line, [[path, line]]]
@@ -303,15 +380,28 @@ def expected_sites(sources, candidate_sessionmaker, candidate_chained_delete):
         sites.extend([[OPERATOR, stock, 57, [[stock, 57]]], [COUNT, stock, 58, [[stock, 58]]]])
     if candidate_chained_delete:
         sites.append([DELETE, stock, 29, [[stock, 29]]])
+    if candidate_modern:
+        sites.extend([[DELETE, stock, 25, [[stock, 25]]],
+                      [OPERATOR, stock, 44, [[stock, 44]]],
+                      [COUNT, stock, 51, [[stock, 51]]]])
+        orm = "controls/orm.py"
+        sites.extend([[OPERATOR, orm, 28, [[orm, 28]]], [OPERATOR, orm, 32, [[orm, 32]]]])
+        for _, path, primary, related in sites:
+            origin = {8: 7, 17: 16, 18: 16}.get(primary)
+            if path == "controls/modern.py" and origin is not None:
+                related.insert(0, [path, origin])
     return sorted(sites)
 
 
-def observe(cli, repo, receipt, env, base, head, expected):
+def observe(cli, repo, receipt, env, base, head, expected, changed_lines=False):
     env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(RULES)),
                XDG_CACHE_HOME=str(receipt.parent / "cache"))
+    command = [cli, "diff", "--static-only", "--base", base, "--head", head,
+               "--expected-head", head, "--report-json", receipt]
+    if changed_lines:
+        command.append("--changed-lines")
     process = subprocess.run(
-        [cli, "diff", "--static-only", "--base", base, "--head", head, "--expected-head", head,
-         "--report-json", receipt],
+        command,
         cwd=repo, env=env, capture_output=True, timeout=55,
     )
     assert receipt.is_file(), process.stderr.decode()
@@ -339,6 +429,7 @@ def main():
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--candidate-sessionmaker", action="store_true")
     parser.add_argument("--candidate-chained-delete", action="store_true")
+    parser.add_argument("--candidate-modern", action="store_true")
     args = parser.parse_args()
     with args.cli.open("rb") as archive:
         checksum = file_digest(archive, "sha256").hexdigest()
@@ -350,6 +441,9 @@ def main():
     if args.candidate_chained_delete:
         features.append("chained-delete")
         sources.update(DELETE_CONTROLS)
+    if args.candidate_modern:
+        features.append("modern")
+        sources.update(MODERN_CONTROLS)
     identity = {"candidate_features": features, "candidate_sha256": checksum}
     if not features:
         assert checksum == ARCHIVE_HASH, checksum
@@ -366,8 +460,20 @@ def main():
         for path, source in sources.items():
             put(repo, path, source)
         head = commit(repo, env, "Add stable SQLAlchemy and web-framework controls")
-        expected = expected_sites(sources, args.candidate_sessionmaker, args.candidate_chained_delete)
+        expected = expected_sites(sources, args.candidate_sessionmaker,
+                                  args.candidate_chained_delete, args.candidate_modern)
         findings, coverage = observe(args.cli, repo, stage / "report.json", env, base, head, expected)
+        if args.candidate_modern:
+            path = "controls/edited-select.py"
+            put(repo, path, EDITED_SELECT)
+            before = commit(repo, env, "Add unresolved query")
+            put(repo, path, EDITED_SELECT.replace("factory(events.c.id)", "select(events.c.id)"))
+            after = commit(repo, env, "Resolve the Select constructor only")
+            changed, _ = observe(
+                args.cli, repo, stage / "changed.json", env, before, after,
+                [[OPERATOR, path, 7, [[path, 6], [path, 7]]]], changed_lines=True,
+            )
+            identity["changed_lines"] = {"base": before, "head": after, "exact_findings": changed}
     print(json.dumps({**identity, "semgrep_pin": PIN,
                       "base": base, "head": head, "pins": pins,
                       "source_sha256": {p: sha256(s.encode()).hexdigest() for p, s in sources.items()},

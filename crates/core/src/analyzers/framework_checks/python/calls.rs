@@ -5,6 +5,7 @@ use tree_sitter::Node;
 use super::arguments::{argument_at, Argument};
 use super::bindings::{scopes, Bindings, Scope, Target};
 use super::conditions::in_unreachable_suite;
+use super::unused_result::discarded_result_statement;
 use super::{jinja, location, text, unparenthesized, AgentFinding, Rule};
 
 pub(super) const BLOCKING_SLEEP: Rule = Rule {
@@ -137,14 +138,14 @@ fn discarded_executor_result<'tree>(
 ) -> Option<AgentFinding> {
     if callee.kind() != "attribute"
         || text(callee.child_by_field_name("attribute")?, source) != "map"
-        || !discarded(call)
     {
         return None;
     }
+    let statement = discarded_result_statement(call, source, bindings)?;
     let receiver = unparenthesized(callee.child_by_field_name("object")?);
     let (initializer, declarations) = bindings
         .call_origin(receiver)
-        .or_else(|| lexical_executor_origin(receiver, call, bindings, source))?;
+        .or_else(|| lexical_executor_origin(receiver, statement, bindings, source))?;
     let target = bindings
         .resolve_aliases_with_member_writes(initializer.child_by_field_name("function")?, |_| {
             false
@@ -172,7 +173,7 @@ fn discarded_executor_result<'tree>(
 
 fn lexical_executor_origin<'tree>(
     receiver: Node<'tree>,
-    call: Node<'tree>,
+    statement: Node<'tree>,
     bindings: &Bindings<'_, 'tree>,
     source: &str,
 ) -> Option<(Node<'tree>, Vec<Node<'tree>>)> {
@@ -188,8 +189,6 @@ fn lexical_executor_origin<'tree>(
     let clause = assignment.parent()?.parent()?;
     let body = clause.parent()?.child_by_field_name("body")?;
     let initializer = unparenthesized(manager);
-    let statement = std::iter::successors(call.parent(), Node::parent)
-        .find(|parent| parent.kind() != "parenthesized_expression")?;
     if initializer.kind() != "call"
         || statement.parent()? != body
         || super::children(clause)

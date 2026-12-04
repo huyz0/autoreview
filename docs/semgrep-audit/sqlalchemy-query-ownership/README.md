@@ -46,3 +46,20 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
 | `python-sqlalchemy-discards-delete-statement` | `controls/stock.py:29` |
 
 The factory proof permits an inline stock factory or the first invocation of a same-suite local binding with bounded aliases and no previous use. Legacy `Session.query` requires the default Query class. Custom Session classes, unknown options, factory configuration or escape, loop-carried changes, and unrelated constructors stay quiet. The DELETE proof accepts a stock `where(...).returning(...)` chain discarded as a bare statement. Returned, assigned, delegated, executed, and lookalike chains stay quiet. All added primary and related locations are on the same lines in these fixtures.
+
+## Modern query and statement replay
+
+Add `--candidate-modern` to the two candidate switches above. The replay
+checks stock `Select.where` and `Select.filter` against verified table columns
+and local declarative mapped columns. It also checks `len(...all())` on stock
+Session queries, including `Session.scalars(Select)` and results returned by
+`Session.execute(Select)`. Explicit `unique()` and opaque result chains stay
+quiet. A changed-lines case verifies a finding when only the line creating
+the `Select` changes.
+
+A DELETE builder assigned to a local with no other references reports.
+Statements passed to a consumer, returned, executed, captured, exposed
+through local introspection, or assigned through a global remain quiet.
+The pinned predicate and count examples still lack resolved owners, and
+the pinned DELETE assignment is at module scope. The ledger retains
+partial coverage for all three definitions.
