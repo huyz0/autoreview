@@ -31,7 +31,7 @@ pub(super) fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     json_config::inspect_files(root, paths, is_target, json_config::Syntax::Strict, inspect)
 }
 
-fn is_target(path: &str) -> bool {
+pub(super) fn is_target(path: &str) -> bool {
     let path = Path::new(path);
     path.parent()
         .and_then(Path::file_name)

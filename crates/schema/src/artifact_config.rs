@@ -64,6 +64,10 @@ pub struct ArtifactChecksConfig {
     pub ai_system_instruction_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_safety_setting_scopes: Vec<AiSafetySettingScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claude_provider_endpoints: Vec<ClaudeProviderEndpointScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ide_relative_executables: Vec<IdeRelativeExecutableScope>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -284,6 +288,21 @@ pub enum AiSafetyProvider {
     Cohere,
     Gemini,
     Mistral,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClaudeProviderEndpointScope {
+    pub paths: Vec<String>,
+    pub allowed_endpoints: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdeRelativeExecutableScope {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub approved_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

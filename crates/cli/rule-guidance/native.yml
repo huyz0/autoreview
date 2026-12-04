@@ -1,3 +1,9 @@
+claude-code-unapproved-provider-endpoint: >-
+  Use the default provider endpoint or an endpoint approved for this repository
+  scope. Review the configured trust boundary before approving an override.
+vscode-unapproved-relative-executable: >-
+  Use the approved local toolchain. Add an exact workspace-relative tool path
+  to the policy only when the project intentionally uses it.
 cohere-safety-mode-required: >-
   Supply the repository-approved safety mode on the selected Cohere chat request.
 gemini-safety-settings-required: >-
