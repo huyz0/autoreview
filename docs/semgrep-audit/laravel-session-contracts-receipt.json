@@ -1,0 +1,794 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "e2140d9cbd2b20003506b57725957b5748e46154",
+  "cli_sha256": "9f7e8d78d05c0cfbc239fa87a85a972bcdd7e2f6644f73765edf5a6355cd9f20",
+  "native_rule_ids": [
+    "php-laravel-session-cookie-disables-http-only",
+    "php-laravel-session-cookie-incompatible-same-site",
+    "php-laravel-session-cookie-secure-policy",
+    "php-laravel-session-cookie-host-only-policy",
+    "php-laravel-session-cookie-same-site-policy",
+    "php-laravel-session-cookie-lifetime-policy"
+  ],
+  "pinned_fixtures": {
+    "laravel-cookie-http-only": {
+      "upstream_definition": "php/laravel/security/laravel-cookie-http-only.yaml",
+      "upstream_fixture": "php/laravel/security/laravel-cookie-http-only.session.php",
+      "upstream_rule_id": "laravel-cookie-http-only",
+      "native_rule_id": "php-laravel-session-cookie-disables-http-only",
+      "computed_option": "http_only",
+      "definition_sha256": "0f473aa28e7f5e2cb9f8ab5cf480bbab40b41ee7868c421c6ba4f77bd2fc8b7e",
+      "raw_sha256": "3ec73586f9e575c63216fdc27586819d5cba29ef84082bb8f2588afe14a8949a",
+      "raw_path": "raw/laravel-cookie-http-only.session.php",
+      "upstream_positive_anchors": [
+        126,
+        520
+      ],
+      "upstream_clean_anchors": [
+        323,
+        716
+      ],
+      "normalized_configurations": [
+        {
+          "path": "normalized/laravel-cookie-http-only/1/config/session.php",
+          "sha256": "48791f20500f400399073c7be8697e3331a88044825460549188d2e5d035cc58",
+          "raw_first_line": 3,
+          "raw_last_line": 198,
+          "prefix_lines": 1,
+          "option_lines": [
+            180
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-http-only/2/config/session.php",
+          "sha256": "f60cf86467954e321be7bc423b68f7c5d13d6a9b494b13451e8fdae1e6bffe72",
+          "raw_first_line": 200,
+          "raw_last_line": 395,
+          "prefix_lines": 1,
+          "option_lines": [
+            180
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-http-only/3/config/session.php",
+          "sha256": "ffa47739abce97a0fae79307e1e0f4c3bdc766a566de7d05e929dc3d00680f9d",
+          "raw_first_line": 397,
+          "raw_last_line": 591,
+          "prefix_lines": 1,
+          "option_lines": []
+        },
+        {
+          "path": "normalized/laravel-cookie-http-only/4/config/session.php",
+          "sha256": "b9ed33ddc79ac0d0f9e09ef5ac1ec4dd5f5266cb102545da37576827720bd903",
+          "raw_first_line": 593,
+          "raw_last_line": 787,
+          "prefix_lines": 1,
+          "option_lines": [
+            179
+          ]
+        }
+      ]
+    },
+    "laravel-cookie-secure-set": {
+      "upstream_definition": "php/laravel/security/laravel-cookie-secure-set.yaml",
+      "upstream_fixture": "php/laravel/security/laravel-cookie-secure-set.session.php",
+      "upstream_rule_id": "laravel-cookie-secure-set",
+      "native_rule_id": null,
+      "computed_option": "secure",
+      "definition_sha256": "e899f282f32e7c808ae2aa51c105302915e566c051707f1aed271bc177f29ff3",
+      "raw_sha256": "6845282e319b1f7f12895925f4bbe87c16d96d6f5470a9394e0858935b70d403",
+      "raw_path": "raw/laravel-cookie-secure-set.session.php",
+      "upstream_positive_anchors": [
+        323,
+        717
+      ],
+      "upstream_clean_anchors": [
+        126,
+        520
+      ],
+      "normalized_configurations": [
+        {
+          "path": "normalized/laravel-cookie-secure-set/1/config/session.php",
+          "sha256": "7ec543dbca9bafc13cee0ce1e6aa930a89a8a1956ddb48c934cbc249e72c19c5",
+          "raw_first_line": 3,
+          "raw_last_line": 198,
+          "prefix_lines": 1,
+          "option_lines": [
+            167
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-secure-set/2/config/session.php",
+          "sha256": "4317fe7c623ae123128bc1af1ce4307159f9bfcfeffc542f13f9dc5a968558c5",
+          "raw_first_line": 200,
+          "raw_last_line": 395,
+          "prefix_lines": 1,
+          "option_lines": [
+            167
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-secure-set/3/config/session.php",
+          "sha256": "3fe7f8327bdf3947ab96fb7889dda8da4cc470eae4519b08a26f115e2d79daec",
+          "raw_first_line": 397,
+          "raw_last_line": 592,
+          "prefix_lines": 1,
+          "option_lines": [
+            167
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-secure-set/4/config/session.php",
+          "sha256": "93bfd948857afa9b0ceef0539ded915d8e3bd8b5095ef0d7663831c82e269dd6",
+          "raw_first_line": 594,
+          "raw_last_line": 787,
+          "prefix_lines": 1,
+          "option_lines": []
+        }
+      ]
+    },
+    "laravel-cookie-same-site": {
+      "upstream_definition": "php/laravel/security/laravel-cookie-same-site.yaml",
+      "upstream_fixture": "php/laravel/security/laravel-cookie-same-site.session.php",
+      "upstream_rule_id": "laravel-cookie-same-site",
+      "native_rule_id": null,
+      "computed_option": "same_site",
+      "definition_sha256": "502df3bb6de18195c1f4d3b5d428a236be85902523927bde7ec62912e401f79e",
+      "raw_sha256": "9745e1eef278e61a7b30c253546dd5f022d09c0f9205cf298599cad04bac1614",
+      "raw_path": "raw/laravel-cookie-same-site.session.php",
+      "upstream_positive_anchors": [
+        126,
+        323
+      ],
+      "upstream_clean_anchors": [
+        517,
+        713,
+        910
+      ],
+      "normalized_configurations": [
+        {
+          "path": "normalized/laravel-cookie-same-site/1/config/session.php",
+          "sha256": "22c5c20e6aa48b2e0d97715ae7f2ee4c23e01048b478d4094e1556cd30d286ee",
+          "raw_first_line": 3,
+          "raw_last_line": 198,
+          "prefix_lines": 1,
+          "option_lines": [
+            195
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-same-site/2/config/session.php",
+          "sha256": "dcd30e630b4a07da45af49ea3be36652f6c8f796afa5026a93b8a7cf6808850f",
+          "raw_first_line": 200,
+          "raw_last_line": 392,
+          "prefix_lines": 1,
+          "option_lines": []
+        },
+        {
+          "path": "normalized/laravel-cookie-same-site/3/config/session.php",
+          "sha256": "7320cf090551e99bb6b41bcd80d773493b5e49e46cd0ec06d234eef93db07bfb",
+          "raw_first_line": 394,
+          "raw_last_line": 588,
+          "prefix_lines": 1,
+          "option_lines": [
+            194
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-same-site/4/config/session.php",
+          "sha256": "966eb5d1eb9cc6da96a6b41a55904f5fd09a98c577072680ff12624b4c643e76",
+          "raw_first_line": 590,
+          "raw_last_line": 784,
+          "prefix_lines": 1,
+          "option_lines": [
+            194
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-same-site/5/config/session.php",
+          "sha256": "c64750d2189886c58fe12bb3de34c0024738c568b5031c05e2391a59814efeb1",
+          "raw_first_line": 787,
+          "raw_last_line": 981,
+          "prefix_lines": 1,
+          "option_lines": [
+            194
+          ]
+        }
+      ]
+    },
+    "laravel-cookie-null-domain": {
+      "upstream_definition": "php/laravel/security/laravel-cookie-null-domain.yaml",
+      "upstream_fixture": "php/laravel/security/laravel-cookie-null-domain.session.php",
+      "upstream_rule_id": "laravel-cookie-null-domain",
+      "native_rule_id": null,
+      "computed_option": "domain",
+      "definition_sha256": "b5b5dbdfc82deac0fb8cab092feb91ef9a8454c4822726c55c2cb2657c0c2d11",
+      "raw_sha256": "a136829cf37cb70af7b1dbe38dc1fba58162de6a03ac756c90bc807e12998aae",
+      "raw_path": "raw/laravel-cookie-null-domain.session.php",
+      "upstream_positive_anchors": [
+        324,
+        521
+      ],
+      "upstream_clean_anchors": [
+        126,
+        715
+      ],
+      "normalized_configurations": [
+        {
+          "path": "normalized/laravel-cookie-null-domain/1/config/session.php",
+          "sha256": "5462358fd1e203b25f3a39a1401530674abecdb4a0c0a29ba59b5d49d0e87b97",
+          "raw_first_line": 3,
+          "raw_last_line": 198,
+          "prefix_lines": 1,
+          "option_lines": [
+            154
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-null-domain/2/config/session.php",
+          "sha256": "65628e5e80167987015e15818e72b46c46dcd6713b4f10b9731da98e6f45a5f4",
+          "raw_first_line": 201,
+          "raw_last_line": 396,
+          "prefix_lines": 1,
+          "option_lines": [
+            154
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-null-domain/3/config/session.php",
+          "sha256": "e18627db4c6140a691dac6ab3b0e8354c1e19ecc4b86d1ce2f5bde614db0093b",
+          "raw_first_line": 398,
+          "raw_last_line": 590,
+          "prefix_lines": 1,
+          "option_lines": []
+        },
+        {
+          "path": "normalized/laravel-cookie-null-domain/4/config/session.php",
+          "sha256": "8a8f678133cd9d45a3891a4bb7625a5d55c43b6dead8fd8d916c8c4db5fbaf3f",
+          "raw_first_line": 592,
+          "raw_last_line": 786,
+          "prefix_lines": 1,
+          "option_lines": [
+            154
+          ]
+        }
+      ]
+    },
+    "laravel-cookie-long-timeout": {
+      "upstream_definition": "php/laravel/security/laravel-cookie-long-timeout.yaml",
+      "upstream_fixture": "php/laravel/security/laravel-cookie-long-timeout.session.php",
+      "upstream_rule_id": "laravel-cookie-long-timeout",
+      "native_rule_id": null,
+      "computed_option": "lifetime",
+      "definition_sha256": "efe51791f5fcfe571fa3fbc29c41d5ef3bd2d01aafd998c78509db14f2d68dda",
+      "raw_sha256": "3a48bfa9d8ffc193f548026f577cd6b2d65a6ea359a23d50334ec1b7c6d8492b",
+      "raw_path": "raw/laravel-cookie-long-timeout.session.php",
+      "upstream_positive_anchors": [
+        33
+      ],
+      "upstream_clean_anchors": [
+        230,
+        426
+      ],
+      "normalized_configurations": [
+        {
+          "path": "normalized/laravel-cookie-long-timeout/1/config/session.php",
+          "sha256": "160e5464d0e2953dfdcb1cd6eed58b3dbcb7549644273d01f87425864667596f",
+          "raw_first_line": 3,
+          "raw_last_line": 198,
+          "prefix_lines": 1,
+          "option_lines": [
+            32
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-long-timeout/2/config/session.php",
+          "sha256": "f5719c47235ff724a6dc7a2a3cd22fc02d5b370bd0e92f38f4387ec7f3f97b5b",
+          "raw_first_line": 200,
+          "raw_last_line": 394,
+          "prefix_lines": 1,
+          "option_lines": [
+            32
+          ]
+        },
+        {
+          "path": "normalized/laravel-cookie-long-timeout/3/config/session.php",
+          "sha256": "20cbecb79f5055daa790b47fa3f5b88899c7a337f46573a15a6641ca9c800f32",
+          "raw_first_line": 396,
+          "raw_last_line": 590,
+          "prefix_lines": 1,
+          "option_lines": [
+            32
+          ]
+        }
+      ]
+    }
+  },
+  "controls": {
+    "stock": {
+      "path": "controls/stock/config/session.php",
+      "sha256": "c7b0d1006f5abcb9a161b3a7dae384fe85e13a7b47b6353bf3c44f3815457887",
+      "deployment_context": null
+    },
+    "production-clean": {
+      "path": "controls/production-clean/config/session.php",
+      "sha256": "33ecf4603b819fdff0b2680f69b5958a45a7a3fac3da0b62c13c6602e289843b",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "http-only-false": {
+      "path": "controls/http-only-false/config/session.php",
+      "sha256": "17f8bc0b7355a4c36c5d106d174145bca3d39383dc391c821caa87c6da00dfb7",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "http-only-omitted": {
+      "path": "controls/http-only-omitted/config/session.php",
+      "sha256": "557007fabf12f3a427fe84d155f08c361e2c22d4e1dfc790247d1dbe6b5b09e1",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "environment-unknown": {
+      "path": "controls/environment-unknown/config/session.php",
+      "sha256": "0d4adbc1f682838f39a18177e2ad895f25642d866aaf46afd9074eacea9e2300",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "production-secure-false": {
+      "path": "controls/production-secure-false/config/session.php",
+      "sha256": "1f7dc56a720232d4832a9950840907f4c113e94878ea045750460212469c19ad",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "production-secure-null": {
+      "path": "controls/production-secure-null/config/session.php",
+      "sha256": "8dec3cbbdaf0a7bd34d63b98268ea75a3f8fb74c3d88376f9d14f867cdc307c6",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "local-http": {
+      "path": "controls/local-http/config/session.php",
+      "sha256": "1f7dc56a720232d4832a9950840907f4c113e94878ea045750460212469c19ad",
+      "deployment_context": {
+        "selected": "local",
+        "transport": "http",
+        "require_secure": false
+      }
+    },
+    "cross-site-insecure": {
+      "path": "controls/cross-site-insecure/config/session.php",
+      "sha256": "b113c87be0322dd4c8dc3cd5b427c10959b25ea5cac469c009fdad182bf42651",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "none"
+      }
+    },
+    "cross-site-secure": {
+      "path": "controls/cross-site-secure/config/session.php",
+      "sha256": "dd7f4b03ab827c4cfae9acd53487ceb9f907e855277c3a518509ad76a92c93af",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "none"
+      }
+    },
+    "cross-site-lax": {
+      "path": "controls/cross-site-lax/config/session.php",
+      "sha256": "33ecf4603b819fdff0b2680f69b5958a45a7a3fac3da0b62c13c6602e289843b",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "none"
+      }
+    },
+    "same-site-invalid": {
+      "path": "controls/same-site-invalid/config/session.php",
+      "sha256": "6884bc67f2dc790aa241ee1f993acb7069a1b3ba9ae72be03ee78d58ea38fd09",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "same-site-omitted": {
+      "path": "controls/same-site-omitted/config/session.php",
+      "sha256": "08a1a962b1af965f99c62387a86a33b40279c5327fa8589a7a7e0678d61514e8",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "shared-domain": {
+      "path": "controls/shared-domain/config/session.php",
+      "sha256": "9e33bb6d924803a6b4e589d8d309ba6e89d3cac412594b740007aa0d0ba63afc",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "host_only": false,
+        "known_cookie_domain": "example.invalid"
+      }
+    },
+    "unexpected-shared-domain": {
+      "path": "controls/unexpected-shared-domain/config/session.php",
+      "sha256": "9e33bb6d924803a6b4e589d8d309ba6e89d3cac412594b740007aa0d0ba63afc",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "lifetime-boundary": {
+      "path": "controls/lifetime-boundary/config/session.php",
+      "sha256": "ab4cef46941582d00abef4eadca2e651fabf30148646438121e4cc986281e27c",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "lifetime-excess": {
+      "path": "controls/lifetime-excess/config/session.php",
+      "sha256": "f475645bc2f1ba8833da747174d628fca13d99c49a58dcb1c328cef29efb5d9a",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "close-with-server-ttl": {
+      "path": "controls/close-with-server-ttl/config/session.php",
+      "sha256": "4021a1aa26c6ac8becf3e6b0a8874c2d19991d83f04d153c157d7f2f2ca29feb",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "lifetime-unconfigured": {
+      "path": "controls/lifetime-unconfigured/config/session.php",
+      "sha256": "51f4580a4d3a970803b98d843cc3c77779830cc766e9b69c1950c5e0d0d1874c",
+      "deployment_context": null
+    },
+    "later-literal-false": {
+      "path": "controls/later-literal-false/config/session.php",
+      "sha256": "43c8949d3e7493c0f05069c38069b464c3f5fe05b1bc9ea9e42dfbd8a60151f0",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "later-literal-true": {
+      "path": "controls/later-literal-true/config/session.php",
+      "sha256": "2c663a33b3f75394c68fb0675191a92295efa8c127a591571a8f80724740d4ab",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "later-known-spread": {
+      "path": "controls/later-known-spread/config/session.php",
+      "sha256": "1068c67505784a44e0ae645bc202506b8ee363e06533c2a61ee906b488127261",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "later-known-safe-spread": {
+      "path": "controls/later-known-safe-spread/config/session.php",
+      "sha256": "0a123410c146e33665d883bc875724f2187ba6e858f5246026fdf024aa794de0",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "later-known-unsafe-spread": {
+      "path": "controls/later-known-unsafe-spread/config/session.php",
+      "sha256": "7e94feb5c900717dff08bb73eeb7846057cc75570032e4c0ee928058b5a7bcf5",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "later-dynamic-spread": {
+      "path": "controls/later-dynamic-spread/config/session.php",
+      "sha256": "5c3f2b0d33aa449074f801f7aa37efd17d06438c8684650f3d6dda2111408656",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "later-computed-key": {
+      "path": "controls/later-computed-key/config/session.php",
+      "sha256": "0f60c4d1f9367886e0ec41d0be35f29a51a3432b52600bbbd762519102091c51",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "wrong-manifest": {
+      "path": "controls/wrong-manifest/config/session.php",
+      "sha256": "17f8bc0b7355a4c36c5d106d174145bca3d39383dc391c821caa87c6da00dfb7",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    },
+    "development-dependency": {
+      "path": "controls/development-dependency/config/session.php",
+      "sha256": "17f8bc0b7355a4c36c5d106d174145bca3d39383dc391c821caa87c6da00dfb7",
+      "deployment_context": null
+    },
+    "wrong-path": {
+      "path": "controls/wrong-path/fixtures/session.php",
+      "sha256": "17f8bc0b7355a4c36c5d106d174145bca3d39383dc391c821caa87c6da00dfb7",
+      "deployment_context": {
+        "selected": "production",
+        "transport": "https",
+        "require_secure": true,
+        "required_same_site": "lax",
+        "host_only": true,
+        "max_persistent_cookie_minutes": 30
+      }
+    }
+  },
+  "candidate_literal_keys": true,
+  "candidate_policy": true,
+  "cases": [
+    {
+      "case": "raw",
+      "fixture_commit": "4023e4e86503189bcd50cd43f18937bef45722a6",
+      "analysis_coverage": [],
+      "exact_native_hits": {}
+    },
+    {
+      "case": "normalized",
+      "fixture_commit": "d38ddc214634f38cc691265a6aac7e824e34edd5",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "php-laravel-session-cookie-disables-http-only": {
+          "normalized/laravel-cookie-http-only/1/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-long-timeout/1/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-null-domain/1/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-null-domain/2/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-same-site/1/config/session.php": [
+            180
+          ]
+        }
+      }
+    },
+    {
+      "case": "normalized-policy",
+      "fixture_commit": "fafeb613e09937eb679f2145df391fbf36b12c89",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "php-laravel-session-cookie-disables-http-only": {
+          "normalized/laravel-cookie-http-only/1/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-long-timeout/1/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-null-domain/1/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-null-domain/2/config/session.php": [
+            180
+          ],
+          "normalized/laravel-cookie-same-site/1/config/session.php": [
+            180
+          ]
+        },
+        "php-laravel-session-cookie-lifetime-policy": {
+          "normalized/laravel-cookie-long-timeout/1/config/session.php": [
+            32
+          ]
+        },
+        "php-laravel-session-cookie-host-only-policy": {
+          "normalized/laravel-cookie-null-domain/2/config/session.php": [
+            154
+          ]
+        },
+        "php-laravel-session-cookie-same-site-policy": {
+          "normalized/laravel-cookie-same-site/1/config/session.php": [
+            195
+          ],
+          "normalized/laravel-cookie-same-site/2/config/session.php": [
+            2
+          ]
+        },
+        "php-laravel-session-cookie-secure-policy": {
+          "normalized/laravel-cookie-secure-set/2/config/session.php": [
+            167
+          ]
+        }
+      }
+    },
+    {
+      "case": "controls",
+      "fixture_commit": "d7f7e72be54a73ae2a736e54ccc9420a48a605d4",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "php-laravel-session-cookie-incompatible-same-site": {
+          "controls/cross-site-insecure/config/session.php": [
+            9
+          ],
+          "controls/same-site-invalid/config/session.php": [
+            9
+          ]
+        },
+        "php-laravel-session-cookie-disables-http-only": {
+          "controls/http-only-false/config/session.php": [
+            8
+          ],
+          "controls/later-computed-key/config/session.php": [
+            12
+          ],
+          "controls/later-known-spread/config/session.php": [
+            8
+          ],
+          "controls/later-known-unsafe-spread/config/session.php": [
+            12
+          ],
+          "controls/later-literal-false/config/session.php": [
+            12
+          ]
+        }
+      }
+    },
+    {
+      "case": "controls-policy",
+      "fixture_commit": "611b112933d51b730de751b651f8fc5818486ef1",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "php-laravel-session-cookie-secure-policy": {
+          "controls/cross-site-insecure/config/session.php": [
+            7
+          ],
+          "controls/production-secure-false/config/session.php": [
+            7
+          ]
+        },
+        "php-laravel-session-cookie-incompatible-same-site": {
+          "controls/cross-site-insecure/config/session.php": [
+            9
+          ],
+          "controls/same-site-invalid/config/session.php": [
+            9
+          ]
+        },
+        "php-laravel-session-cookie-disables-http-only": {
+          "controls/http-only-false/config/session.php": [
+            8
+          ],
+          "controls/later-computed-key/config/session.php": [
+            12
+          ],
+          "controls/later-known-spread/config/session.php": [
+            8
+          ],
+          "controls/later-known-unsafe-spread/config/session.php": [
+            12
+          ],
+          "controls/later-literal-false/config/session.php": [
+            12
+          ]
+        },
+        "php-laravel-session-cookie-lifetime-policy": {
+          "controls/lifetime-excess/config/session.php": [
+            10
+          ]
+        },
+        "php-laravel-session-cookie-same-site-policy": {
+          "controls/same-site-omitted/config/session.php": [
+            2
+          ]
+        },
+        "php-laravel-session-cookie-host-only-policy": {
+          "controls/unexpected-shared-domain/config/session.php": [
+            6
+          ]
+        }
+      }
+    }
+  ]
+}

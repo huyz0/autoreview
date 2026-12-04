@@ -1,8 +1,10 @@
 use std::path::Path;
 
+use autoreview_schema::{artifact_config::LaravelSessionCookieScope, AnalysisCoverageIssue};
+use globset::GlobSet;
 use tree_sitter::Node;
 
-use super::super::artifact_policy::read_snapshot_file;
+use super::super::artifact_policy::{compile_policy_paths, read_snapshot_file};
 use super::{children, location, text, AgentFinding, Rule};
 
 pub(super) const SESSION_HTTP_ONLY: Rule = Rule {
@@ -14,12 +16,210 @@ pub(super) const SESSION_HTTP_ONLY: Rule = Rule {
     reference: "https://github.com/laravel/framework/blob/13.x/config/session.php",
 };
 
+pub(super) const SAME_SITE_INCOMPATIBLE: Rule = Rule {
+    id: "php-laravel-session-cookie-incompatible-same-site",
+    title: "Laravel session cookie declares an incompatible SameSite setting",
+    message: "Choose a supported SameSite value. Use Secure for SameSite=None cookies.",
+    reference: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie",
+    ..SESSION_HTTP_ONLY
+};
+
+pub(super) const SECURE_POLICY: Rule = Rule {
+    id: "php-laravel-session-cookie-secure-policy",
+    title: "Laravel session cookie disables Secure in a configured HTTPS scope",
+    message: "Leave Secure enabled for cookies in this HTTPS application.",
+    ..SESSION_HTTP_ONLY
+};
+
+pub(super) const DOMAIN_POLICY: Rule = Rule {
+    id: "php-laravel-session-cookie-host-only-policy",
+    title: "Laravel session cookie declares a domain in a configured host-only scope",
+    message: "Omit the Domain attribute to keep this session cookie host-only.",
+    ..SESSION_HTTP_ONLY
+};
+
+pub(super) const SAME_SITE_POLICY: Rule = Rule {
+    id: "php-laravel-session-cookie-same-site-policy",
+    title: "Laravel session cookie lacks the required Lax or Strict SameSite setting",
+    message: "Use SameSite=Lax or SameSite=Strict as required for this session cookie.",
+    ..SESSION_HTTP_ONLY
+};
+
+pub(super) const LIFETIME_POLICY: Rule = Rule {
+    id: "php-laravel-session-cookie-lifetime-policy",
+    title: "Laravel persistent session cookie exceeds the configured lifetime",
+    message: "Reduce the persistent cookie lifetime to the application's configured limit.",
+    ..SESSION_HTTP_ONLY
+};
+
+pub(super) const POLICY_SETTING: &str = "artifactChecks.laravelSessionCookies";
+
+pub(super) fn is_policy(id: &str) -> bool {
+    [
+        &SECURE_POLICY,
+        &DOMAIN_POLICY,
+        &SAME_SITE_POLICY,
+        &LIFETIME_POLICY,
+    ]
+    .iter()
+    .any(|rule| rule.id == id)
+}
+
+pub(super) struct Policy<'a>(Vec<(GlobSet, &'a LaravelSessionCookieScope)>);
+
+impl<'a> Policy<'a> {
+    pub(super) fn compile(
+        configured: &'a [LaravelSessionCookieScope],
+        coverage: &mut Vec<AnalysisCoverageIssue>,
+    ) -> Self {
+        let scopes = configured
+            .iter()
+            .filter_map(|scope| match compile_policy_paths(&scope.paths) {
+                Ok(paths) => Some((paths, scope)),
+                Err(error) => {
+                    for rule in [
+                        scope.require_secure.then_some(&SECURE_POLICY),
+                        scope.host_only.then_some(&DOMAIN_POLICY),
+                        scope
+                            .require_same_site_lax_or_strict
+                            .then_some(&SAME_SITE_POLICY),
+                        scope
+                            .max_persistent_cookie_minutes
+                            .map(|_| &LIFETIME_POLICY),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        coverage.push(AnalysisCoverageIssue {
+                            analyzer: "autoreview-frameworks".into(),
+                            reason: "invalid_policy_glob".into(),
+                            scope: "rule".into(),
+                            path: Some(".autoreview/config.yaml".into()),
+                            line: None,
+                            rule: Some(rule.id.into()),
+                            detail: format!(
+                                "{POLICY_SETTING} contains an invalid path glob ({error})."
+                            ),
+                        });
+                    }
+                    None
+                }
+            })
+            .collect();
+        Self(scopes)
+    }
+}
+
 pub(super) fn inspect(
     root: &Path,
     path: &str,
     source: &str,
     program: Node<'_>,
-) -> Option<AgentFinding> {
+    policy: &Policy<'_>,
+) -> Vec<AgentFinding> {
+    let Some((array, modern)) = session_configuration(root, path, source, program) else {
+        return Vec::new();
+    };
+    let options = SessionOptions {
+        array,
+        source,
+        modern,
+    };
+    let mut findings = Vec::new();
+    if let Some((entry, _)) = options
+        .present("http_only")
+        .filter(|(_, value)| literal_false(*value, source))
+    {
+        findings.push(SESSION_HTTP_ONLY.finding(location(path, entry, source), Vec::new()));
+    }
+    if !modern {
+        return findings;
+    }
+    let secure = options
+        .present("secure")
+        .filter(|(_, value)| literal_false(*value, source));
+    let same_site = options.get("same_site");
+    if let Some((entry, value)) = same_site.flatten() {
+        if let Some(value) =
+            literal_string(value, source, 8).map(|value| value.to_ascii_lowercase())
+        {
+            let issue = match value.as_str() {
+                "" | "lax" | "strict" => None,
+                "none" if secure.is_some() => Some("SameSite=None requires Secure. Enable Secure or choose a SameSite value compatible with this deployment."),
+                "none" => None,
+                _ => Some("Use Lax, Strict, None, or null for the Laravel session cookie's SameSite option."),
+            };
+            if let Some(message) = issue {
+                let mut finding =
+                    SAME_SITE_INCOMPATIBLE.finding(location(path, entry, source), Vec::new());
+                finding.message = message.into();
+                findings.push(finding);
+            }
+        }
+    }
+    let scopes: Vec<_> = policy
+        .0
+        .iter()
+        .filter(|(paths, _)| paths.is_match(path))
+        .map(|(_, scope)| *scope)
+        .collect();
+    if scopes.is_empty() {
+        return findings;
+    }
+    if let Some((entry, _)) = secure.filter(|_| scopes.iter().any(|scope| scope.require_secure)) {
+        findings.push(SECURE_POLICY.finding(location(path, entry, source), Vec::new()));
+    }
+    if scopes.iter().any(|scope| scope.host_only) {
+        if let Some((entry, _)) = options.present("domain").filter(|(_, value)| {
+            literal_string(*value, source, 8).is_some_and(|domain| !domain.is_empty())
+        }) {
+            findings.push(DOMAIN_POLICY.finding(location(path, entry, source), Vec::new()));
+        }
+    }
+    if scopes
+        .iter()
+        .any(|scope| scope.require_same_site_lax_or_strict)
+    {
+        let site = match same_site {
+            Some(None) => Some(array),
+            Some(Some((entry, value)))
+                if value.kind() == "null"
+                    || literal_string(value, source, 8).is_some_and(|value| {
+                        matches!(value.to_ascii_lowercase().as_str(), "" | "none")
+                    }) =>
+            {
+                Some(entry)
+            }
+            _ => None,
+        };
+        if let Some(site) = site {
+            findings.push(SAME_SITE_POLICY.finding(location(path, site, source), Vec::new()));
+        }
+    }
+    if let Some(limit) = scopes
+        .iter()
+        .filter_map(|scope| scope.max_persistent_cookie_minutes)
+        .min()
+    {
+        if let Some((site, minutes)) =
+            durable_lifetime(&options).filter(|(_, minutes)| *minutes > limit.get())
+        {
+            let mut finding = LIFETIME_POLICY.finding(location(path, site, source), Vec::new());
+            finding.message = format!(
+                "The persistent cookie lifetime is {minutes} minutes. Reduce it to the configured maximum of {limit} minutes."
+            );
+            findings.push(finding);
+        }
+    }
+    findings
+}
+
+fn session_configuration<'tree>(
+    root: &Path,
+    path: &str,
+    source: &str,
+    program: Node<'tree>,
+) -> Option<(Node<'tree>, bool)> {
     let file = Path::new(path);
     let directory = file.parent()?;
     if file.file_name()?.to_str()? != "session.php" || directory.file_name()?.to_str()? != "config"
@@ -28,7 +228,6 @@ pub(super) fn inspect(
     }
 
     let array = returned_array(program, source)?;
-    let entry = disabled_http_only_entry(array, source)?;
     let composer_path = directory.parent()?.join("composer.json");
     let manifest = read_snapshot_file(&root.canonicalize().ok()?, &composer_path)?;
     let manifest: serde_json::Value = serde_json::from_str(&manifest).ok()?;
@@ -36,8 +235,19 @@ pub(super) fn inspect(
         .get("require")?
         .get("laravel/framework")?
         .as_str()?;
-    (!dependency.trim().is_empty())
-        .then(|| SESSION_HTTP_ONLY.finding(location(path, entry, source), Vec::new()))
+    let dependency = dependency.trim();
+    if dependency.is_empty() {
+        return None;
+    }
+    let mut version = dependency.trim_start_matches(['^', '~', '=']).split('.');
+    let modern = version
+        .next()
+        .and_then(|major| major.parse::<u8>().ok())
+        .is_some_and(|major| (10..=13).contains(&major))
+        && version.all(|part| {
+            !part.is_empty() && (part == "*" || part.bytes().all(|byte| byte.is_ascii_digit()))
+        });
+    Some((array, modern))
 }
 
 fn returned_array<'tree>(program: Node<'tree>, source: &str) -> Option<Node<'tree>> {
@@ -75,8 +285,45 @@ fn expression(mut node: Node<'_>) -> Option<Node<'_>> {
     Some(node)
 }
 
-fn disabled_http_only_entry<'tree>(array: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+struct SessionOptions<'tree, 'source> {
+    array: Node<'tree>,
+    source: &'source str,
+    modern: bool,
+}
+
+impl<'tree> SessionOptions<'tree, '_> {
+    fn get(&self, key: &str) -> Option<Option<(Node<'tree>, Node<'tree>)>> {
+        effective_entry(self.array, key, self.source, self.modern, 12)
+    }
+
+    fn present(&self, key: &str) -> Option<(Node<'tree>, Node<'tree>)> {
+        self.get(key).flatten()
+    }
+}
+
+fn durable_lifetime<'tree>(options: &SessionOptions<'tree, '_>) -> Option<(Node<'tree>, u32)> {
+    if let Some((_, value)) = options.get("expire_on_close")? {
+        if value.kind() != "null" && !literal_false(value, options.source) {
+            return None;
+        }
+    }
+    let (site, value) = options.present("lifetime")?;
+    let raw = text(value, options.source);
+    if value.kind() != "integer" || (raw.len() > 1 && raw.starts_with('0')) {
+        return None;
+    }
+    Some((site, raw.parse().ok()?))
+}
+
+fn effective_entry<'tree>(
+    array: Node<'tree>,
+    wanted: &str,
+    source: &str,
+    allow_unpack: bool,
+    fuel: usize,
+) -> Option<Option<(Node<'tree>, Node<'tree>)>> {
     // PHP uses the last assignment to a key. An unknown later key or spread could override it.
+    let fuel = fuel.checked_sub(1)?;
     for item in children(array).rev().filter(|node| !node.is_extra()) {
         if item.kind() != "array_element_initializer" {
             return None;
@@ -85,7 +332,17 @@ fn disabled_http_only_entry<'tree>(array: Node<'tree>, source: &str) -> Option<N
         let key = parts.next()?;
         let Some(value) = parts.next() else {
             if key.kind() == "variadic_unpacking" {
-                return None;
+                if !allow_unpack {
+                    return None;
+                }
+                let literal = expression(children(key).find(|node| !node.is_extra())?)?;
+                if literal.kind() != "array_creation_expression" {
+                    return None;
+                }
+                if let Some(setting) = effective_entry(literal, wanted, source, allow_unpack, fuel)?
+                {
+                    return Some(Some(setting));
+                }
             }
             continue;
         };
@@ -93,14 +350,33 @@ fn disabled_http_only_entry<'tree>(array: Node<'tree>, source: &str) -> Option<N
         if matches!(key.kind(), "integer" | "float" | "boolean" | "null") {
             continue;
         }
-        if plain_string(key, source)? != "http_only" {
+        if literal_string(key, source, 8)? != wanted {
             continue;
         }
-        let value = expression(value)?;
-        return (value.kind() == "boolean" && text(value, source).eq_ignore_ascii_case("false"))
-            .then_some(item);
+        return Some(Some((item, expression(value)?)));
     }
-    None
+    Some(None)
+}
+
+fn literal_false(value: Node<'_>, source: &str) -> bool {
+    value.kind() == "boolean" && text(value, source).eq_ignore_ascii_case("false")
+}
+
+fn literal_string(node: Node<'_>, source: &str, fuel: usize) -> Option<String> {
+    let fuel = fuel.checked_sub(1)?;
+    let node = expression(node)?;
+    if node.kind() != "binary_expression"
+        || text(node.child_by_field_name("operator")?, source) != "."
+    {
+        return Some(plain_string(node, source)?.to_owned());
+    }
+    let mut value = literal_string(node.child_by_field_name("left")?, source, fuel)?;
+    let right = literal_string(node.child_by_field_name("right")?, source, fuel)?;
+    if value.len().saturating_add(right.len()) > 1024 {
+        return None;
+    }
+    value.push_str(&right);
+    Some(value)
 }
 
 fn plain_string<'source>(node: Node<'_>, source: &'source str) -> Option<&'source str> {

@@ -221,6 +221,11 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &angularjs_sce::RESOURCE,
         &mustache::RULE,
         &php_laravel::SESSION_HTTP_ONLY,
+        &php_laravel::SAME_SITE_INCOMPATIBLE,
+        &php_laravel::SECURE_POLICY,
+        &php_laravel::DOMAIN_POLICY,
+        &php_laravel::SAME_SITE_POLICY,
+        &php_laravel::LIFETIME_POLICY,
         &php_cors::WILDCARD_ORIGIN,
         &php_hash_loose::LOOSE_HASH_EQUALITY,
         &php_wordpress_nonce::DISCARDED_NONCE_CHECK,
@@ -326,6 +331,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
+        id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
@@ -405,6 +411,8 @@ fn review_source_checks(
 ) -> FrameworkReview {
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut coverage = Vec::new();
+    let laravel_sessions =
+        php_laravel::Policy::compile(&config.laravel_session_cookies, &mut coverage);
     let mut findings = go_cancel::run_with_sensitive_excerpts(
         root,
         changed,
@@ -473,7 +481,7 @@ fn review_source_checks(
                     &mut sensitive,
                 ));
             } else if language == Language::Php {
-                findings.extend(php_laravel::inspect(root, path, source, syntax));
+                findings.extend(php_laravel::inspect(root, path, source, syntax, &laravel_sessions));
                 findings.extend(php_cors::inspect(path, source, syntax));
                 findings.extend(php_hash_loose::inspect(path, source, syntax));
                 findings.extend(php_wordpress_nonce::inspect(path, source, syntax));
