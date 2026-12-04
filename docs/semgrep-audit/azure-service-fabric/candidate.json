@@ -1,0 +1,559 @@
+{
+  "source_checkpoint": "30feec1c9333a62970a3aacb02b6e7565d1ad6a1",
+  "cli_sha256": "5f183080bfa493a3c1868e56eaf6e37d45144d687aa9b6e499b1dbadb383dec0",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned_fixtures": [
+    {
+      "upstream_id": "azure-ad-used-auth-service-fabric",
+      "upstream_definition": "terraform/azure/best-practice/azure-ad-used-auth-service-fabric.yaml",
+      "definition_sha256": "5435f31156c81569b23c470978e3af08f44c2d9a1adcefe3595911c82e510ac7",
+      "fixture_sha256": "4204d3663b44e3bd965921c38ff95e38a57be9b6e907dec3b43c62be477faddf",
+      "replay_path": "pinned/azure-ad-used-auth-service-fabric/main.tf",
+      "positive_lines": [
+        3
+      ],
+      "clean_lines": [
+        22
+      ]
+    },
+    {
+      "upstream_id": "azure-service-fabric-cluster-protection-level",
+      "upstream_definition": "terraform/azure/security/azure-service-fabric-cluster-protection-level.yaml",
+      "definition_sha256": "b97e54d57bd6c087c7592f2bcfca10514469f93d0e106789983f92b94279ef41",
+      "fixture_sha256": "c7fe866b1a980b0d4c8109f0a7792b34a858a5f46f2276dd211bdfadb6af35e7",
+      "replay_path": "pinned/azure-service-fabric-cluster-protection-level/main.tf",
+      "positive_lines": [
+        3
+      ],
+      "clean_lines": [
+        22
+      ]
+    },
+    {
+      "upstream_id": "storage-allow-microsoft-service-bypass",
+      "upstream_definition": "terraform/azure/security/storage/storage-allow-microsoft-service-bypass.yaml",
+      "definition_sha256": "881448ab06be2684c16fcf906c380f50f293f989151ae3486076a0315a825b93",
+      "fixture_sha256": "65ccb7e7652514f68d82a92b0c6ae6eb98cb5f05632ad81a1ad5c26180202e23",
+      "replay_path": "pinned/storage-allow-microsoft-service-bypass/main.tf",
+      "positive_lines": [
+        35,
+        55
+      ],
+      "clean_lines": [
+        2,
+        22
+      ]
+    }
+  ],
+  "control_fixtures": {
+    "prod/fabric/certificate-only/main.tf": {
+      "sha256": "b7a95e4b3551f3c1848f361edc218168b883034e0ebdf17d068d26161b97bf0d",
+      "proposed_anchors": {
+        "aad": [
+          1
+        ]
+      }
+    },
+    "prod/fabric/explicit-entra/main.tf": {
+      "sha256": "94b53883217f6503bf419b9d480340b3bd79d8fd358f66a1e617a2be9c488f6f",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/mixed-entra-cert/main.tf": {
+      "sha256": "d178beeeb03b62128be0dc663f59ff299e6ef3f0c8a1bd9a183953d27fa5dca0",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/entra-computed-presence/main.tf": {
+      "sha256": "cfdaf5976237ae36fb96dbc69aaa1d20649d8114b8951ee908976065a31e4046",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/transport-sign/main.tf": {
+      "sha256": "08ca847a31f89cd6421b9634366d72a0f0e3c7755b6c7bca99b9b7308edf066d",
+      "proposed_anchors": {
+        "transport": [
+          29
+        ]
+      }
+    },
+    "prod/fabric/transport-none/main.tf": {
+      "sha256": "e8c25caf11ecf0ed8956234893489545e0e1b145b8ddce56a714bb871f231e34",
+      "proposed_anchors": {
+        "transport": [
+          29
+        ]
+      }
+    },
+    "prod/fabric/transport-encryptandsign/main.tf": {
+      "sha256": "5aab77cc13529aa100a0c08dab2f44694bf0f8315f820bc7da68dabcad772b4a",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/transport-omitted/main.tf": {
+      "sha256": "94b53883217f6503bf419b9d480340b3bd79d8fd358f66a1e617a2be9c488f6f",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/transport-unknown-value/main.tf": {
+      "sha256": "b50cea057428699fb95c0fe6a20477e6ecdbc19c7fdc20705b03dde478c0c309",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/transport-unknown-section/main.tf": {
+      "sha256": "97d6fc909ff95f94200d97034df948c52fdb92300e62763f7deecd25fe171e05",
+      "proposed_anchors": {}
+    },
+    "prod/fabric/managed-arm-owner/main.tf": {
+      "sha256": "ae19903aec19a3e9a8d2bfe900c34ec5f6c99dcdcc3402387d9a6bdefec2fc34",
+      "proposed_anchors": {}
+    },
+    "prod/storage/inline-denied/main.tf": {
+      "sha256": "d7c228ff444bd8e2dba9adb7bac34e16ed958cfb4419e053cda664bb23bc6efb",
+      "proposed_anchors": {
+        "bypass": [
+          12
+        ]
+      }
+    },
+    "prod/storage/inline-disabled-public/main.tf": {
+      "sha256": "50a18ce826e8fc56c93e75f5f206cb97f604fe44780dd6db9aab75ab2c910447",
+      "proposed_anchors": {
+        "bypass": [
+          12
+        ]
+      }
+    },
+    "prod/storage/inline-enabled/main.tf": {
+      "sha256": "c1b51773eb7d0bbec2042ea70b2a1c4b89e892ef33f0615662dfd7ba473178c8",
+      "proposed_anchors": {}
+    },
+    "prod/storage/inline-default/main.tf": {
+      "sha256": "3b1cdc33f3df62980430e66ac89f1da0d1735760bd8da64a6d2a29d96a23cd9a",
+      "proposed_anchors": {}
+    },
+    "prod/storage/resource-instance-alternative/main.tf": {
+      "sha256": "61cde0098e8d71d00c15abf29c008bf92f9f133627c79a661b6503fb440a3065",
+      "proposed_anchors": {}
+    },
+    "prod/storage/inline-computed/main.tf": {
+      "sha256": "65986462f12c204c421ddf8e229584ea2950b561413fcbac4468cce67ee4210d",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-open/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-open/firewall.tf": {
+      "sha256": "8d16aafa63f051cb7ee170876d34cb60b7e07bc930051a8fc89f16b8aca9449a",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-denied/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-denied/firewall.tf": {
+      "sha256": "445e5122bd6821e3c16e6385886c9f90aba7a16393cb5fd4c328de0ded1a996d",
+      "proposed_anchors": {
+        "bypass": [
+          5
+        ]
+      }
+    },
+    "prod/storage/split-enabled/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-enabled/firewall.tf": {
+      "sha256": "618eb48cde22e7325adf0f2ac223c94dc9f4f7922aea15ee5ff6f5c76bc889cf",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-unknown-owner/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-unknown-owner/firewall.tf": {
+      "sha256": "ec826dad621d67f6735bcb96660a7f758d2e7eb5dd2fe032c31056071a150641",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-unrelated-owner/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-unrelated-owner/firewall.tf": {
+      "sha256": "d3f6529cde394d70ca7bf8ea3b756da2bdb0cd759416cd43a883c031bfe48b94",
+      "proposed_anchors": {}
+    },
+    "prod/storage/split-unrelated-owner/other.tf": {
+      "sha256": "420a7cc0cda3524a2b55a38aede42dba63bdef0bed74f070af9da674387fe12f",
+      "proposed_anchors": {}
+    },
+    "prod/controls/vault-key/main.tf": {
+      "sha256": "4fe5073c0bbe14173a364ce18c5e71f8ed9973230fc6a8ba8f3469056965a36d",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/certificate-only/main.tf": {
+      "sha256": "b7a95e4b3551f3c1848f361edc218168b883034e0ebdf17d068d26161b97bf0d",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/explicit-entra/main.tf": {
+      "sha256": "94b53883217f6503bf419b9d480340b3bd79d8fd358f66a1e617a2be9c488f6f",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/mixed-entra-cert/main.tf": {
+      "sha256": "d178beeeb03b62128be0dc663f59ff299e6ef3f0c8a1bd9a183953d27fa5dca0",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/entra-computed-presence/main.tf": {
+      "sha256": "cfdaf5976237ae36fb96dbc69aaa1d20649d8114b8951ee908976065a31e4046",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/transport-sign/main.tf": {
+      "sha256": "08ca847a31f89cd6421b9634366d72a0f0e3c7755b6c7bca99b9b7308edf066d",
+      "proposed_anchors": {
+        "transport": [
+          29
+        ]
+      }
+    },
+    "dev/fabric/transport-none/main.tf": {
+      "sha256": "e8c25caf11ecf0ed8956234893489545e0e1b145b8ddce56a714bb871f231e34",
+      "proposed_anchors": {
+        "transport": [
+          29
+        ]
+      }
+    },
+    "dev/fabric/transport-encryptandsign/main.tf": {
+      "sha256": "5aab77cc13529aa100a0c08dab2f44694bf0f8315f820bc7da68dabcad772b4a",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/transport-omitted/main.tf": {
+      "sha256": "94b53883217f6503bf419b9d480340b3bd79d8fd358f66a1e617a2be9c488f6f",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/transport-unknown-value/main.tf": {
+      "sha256": "b50cea057428699fb95c0fe6a20477e6ecdbc19c7fdc20705b03dde478c0c309",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/transport-unknown-section/main.tf": {
+      "sha256": "97d6fc909ff95f94200d97034df948c52fdb92300e62763f7deecd25fe171e05",
+      "proposed_anchors": {}
+    },
+    "dev/fabric/managed-arm-owner/main.tf": {
+      "sha256": "ae19903aec19a3e9a8d2bfe900c34ec5f6c99dcdcc3402387d9a6bdefec2fc34",
+      "proposed_anchors": {}
+    },
+    "dev/storage/inline-denied/main.tf": {
+      "sha256": "d7c228ff444bd8e2dba9adb7bac34e16ed958cfb4419e053cda664bb23bc6efb",
+      "proposed_anchors": {}
+    },
+    "dev/storage/inline-disabled-public/main.tf": {
+      "sha256": "50a18ce826e8fc56c93e75f5f206cb97f604fe44780dd6db9aab75ab2c910447",
+      "proposed_anchors": {}
+    },
+    "dev/storage/inline-enabled/main.tf": {
+      "sha256": "c1b51773eb7d0bbec2042ea70b2a1c4b89e892ef33f0615662dfd7ba473178c8",
+      "proposed_anchors": {}
+    },
+    "dev/storage/inline-default/main.tf": {
+      "sha256": "3b1cdc33f3df62980430e66ac89f1da0d1735760bd8da64a6d2a29d96a23cd9a",
+      "proposed_anchors": {}
+    },
+    "dev/storage/resource-instance-alternative/main.tf": {
+      "sha256": "61cde0098e8d71d00c15abf29c008bf92f9f133627c79a661b6503fb440a3065",
+      "proposed_anchors": {}
+    },
+    "dev/storage/inline-computed/main.tf": {
+      "sha256": "65986462f12c204c421ddf8e229584ea2950b561413fcbac4468cce67ee4210d",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-open/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-open/firewall.tf": {
+      "sha256": "8d16aafa63f051cb7ee170876d34cb60b7e07bc930051a8fc89f16b8aca9449a",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-denied/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-denied/firewall.tf": {
+      "sha256": "445e5122bd6821e3c16e6385886c9f90aba7a16393cb5fd4c328de0ded1a996d",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-enabled/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-enabled/firewall.tf": {
+      "sha256": "618eb48cde22e7325adf0f2ac223c94dc9f4f7922aea15ee5ff6f5c76bc889cf",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-unknown-owner/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-unknown-owner/firewall.tf": {
+      "sha256": "ec826dad621d67f6735bcb96660a7f758d2e7eb5dd2fe032c31056071a150641",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-unrelated-owner/account.tf": {
+      "sha256": "fb01f6346e48318d63e71b072f5484fd78a3cceb001561cb73ba15304f77eace",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-unrelated-owner/firewall.tf": {
+      "sha256": "d3f6529cde394d70ca7bf8ea3b756da2bdb0cd759416cd43a883c031bfe48b94",
+      "proposed_anchors": {}
+    },
+    "dev/storage/split-unrelated-owner/other.tf": {
+      "sha256": "420a7cc0cda3524a2b55a38aede42dba63bdef0bed74f070af9da674387fe12f",
+      "proposed_anchors": {}
+    },
+    "dev/controls/vault-key/main.tf": {
+      "sha256": "4fe5073c0bbe14173a364ce18c5e71f8ed9973230fc6a8ba8f3469056965a36d",
+      "proposed_anchors": {}
+    }
+  },
+  "additional_controls": {
+    "prod/fabric/edge-wrong-map/main.tf": "62e3b87914a4d55b3532374059e3c01448d57c7e6bb5617bf4ef9957e455ddf4",
+    "prod/fabric/edge-wrong-list/main.tf": "c243b5d6b8734fe47736c8a32e2596175efca70151d1849ef6af1bf458c171dc",
+    "prod/fabric/edge-mixed-arm-map/main.tf": "b5f3ee6d1d28a7f71357b1526054eb6ef003db09020e9ff155334b20b6b9b948",
+    "prod/fabric/edge-computed-map/main.tf": "42975aa8a20ca58a93b570c3cb4d487b382371152c416a3107056e72c6a74dc0",
+    "prod/fabric/edge-dynamic-section/main.tf": "82142c1cbbb3fe4484418b6a9886543ea388f3cd571c420c700ce920f6195a6d",
+    "prod/fabric/edge-duplicate-section/main.tf": "ef38fe8714dd0cdce67d63a73298795d0bf816a9a7d56b92a7ad7ad82e0b6aa2",
+    "prod/fabric/edge-case-duplicate-section/main.tf": "c8f932b4e31276527a411477918e92482f175dc0db8962f5db1304460e849a9e",
+    "prod/fabric/edge-duplicate-parameter/main.tf": "eb76da331ce03857fd14f1e0e783e9448d925b0ca8cae19196c5637da03667a1",
+    "prod/fabric/edge-competing-credential/main.tf": "d009757336dced5afa0f17b255707b890aebecadd28d0ae09e52417cd3ad5605",
+    "prod/fabric/edge-missing-certificate/main.tf": "90d1716278681cebe8fc08c7fb7d8cef337cd5872b3f7506c002e751d3b703ba",
+    "prod/fabric/edge-counted/main.tf": "83940cb5f44da98b22d3f13c32ed06b948efc18e40f8925eb0c97f582142e2aa",
+    "prod/fabric/edge-uncertain-endpoint/main.tf": "ce5ebc6968265cb96ddb70fab3782b15c1b7ce43296d6a0c72c2a42ef5dc57a2",
+    "prod/fabric/edge-malformed-entra/main.tf": "d490c1370d8234216e8d1fae3db16c7a79244fd7a82175a6c9814bde2f6896bf",
+    "prod/fabric/edge-single-node/main.tf": "a87819d1d34171017c749f52ef80516f89f683cf95937805a9b965321202038c",
+    "prod/fabric/edge-cross-kind-same-fields/main.tf": "8623613feb59d0dbba464f15b88b87534f5ab4efa544d995afd46e1ed39f488f",
+    "prod/fabric/json-certificate-only/main.tf.json": "8f334353c25cd76a7e696499f5c12c2bc1214fb988051d0c1a977a4eb808fb58"
+  },
+  "cases": [
+    {
+      "label": "exact automatic transport, Azure policy off",
+      "policy_configuration": {},
+      "exact_selector": "terraform-azure-service-fabric-weak-cluster-protection",
+      "fixture_base": "8ff9bd46ae43938f2c9aac8da0d53b42932274a6",
+      "fixture_head": "3a49120f082c05b342e1620d2bc81a63d9db99a8",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-service-fabric-weak-cluster-protection": {
+          "dev/fabric/transport-none/main.tf": [
+            29
+          ],
+          "dev/fabric/transport-sign/main.tf": [
+            29
+          ],
+          "prod/fabric/json-certificate-only/main.tf.json": [
+            41
+          ],
+          "prod/fabric/transport-none/main.tf": [
+            29
+          ],
+          "prod/fabric/transport-sign/main.tf": [
+            29
+          ]
+        },
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact gated Entra, Azure policy on",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "paths": [
+              "prod/fabric/**"
+            ],
+            "resourceTypes": [
+              "azurerm_service_fabric_cluster"
+            ],
+            "checks": [
+              "serviceFabricEntraAuthentication"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "8ff9bd46ae43938f2c9aac8da0d53b42932274a6",
+      "fixture_head": "ec62d4487cf967062714869c9f5d7b6d936deeef",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-service-fabric-weak-cluster-protection": {
+          "dev/fabric/transport-none/main.tf": [
+            29
+          ],
+          "dev/fabric/transport-sign/main.tf": [
+            29
+          ],
+          "prod/fabric/json-certificate-only/main.tf.json": [
+            41
+          ],
+          "prod/fabric/transport-none/main.tf": [
+            29
+          ],
+          "prod/fabric/transport-sign/main.tf": [
+            29
+          ]
+        },
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        },
+        "terraform-azure-deployment-requirements": {
+          "prod/fabric/certificate-only/main.tf": [
+            1
+          ],
+          "prod/fabric/json-certificate-only/main.tf.json": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact gated Entra, Azure policy off",
+      "policy_configuration": {},
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "8ff9bd46ae43938f2c9aac8da0d53b42932274a6",
+      "fixture_head": "f7b2361954477bb334dcc663496f82df2f48b189",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-service-fabric-weak-cluster-protection": {
+          "dev/fabric/transport-none/main.tf": [
+            29
+          ],
+          "dev/fabric/transport-sign/main.tf": [
+            29
+          ],
+          "prod/fabric/json-certificate-only/main.tf.json": [
+            41
+          ],
+          "prod/fabric/transport-none/main.tf": [
+            29
+          ],
+          "prod/fabric/transport-sign/main.tf": [
+            29
+          ]
+        },
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact gated Entra, selected path excluded",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "paths": [
+              "excluded/**"
+            ],
+            "resourceTypes": [
+              "azurerm_service_fabric_cluster"
+            ],
+            "checks": [
+              "serviceFabricEntraAuthentication"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "8ff9bd46ae43938f2c9aac8da0d53b42932274a6",
+      "fixture_head": "cd8a2e50a94e92bcf0a055dad1a591d354e4ce34",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-service-fabric-weak-cluster-protection": {
+          "dev/fabric/transport-none/main.tf": [
+            29
+          ],
+          "dev/fabric/transport-sign/main.tf": [
+            29
+          ],
+          "prod/fabric/json-certificate-only/main.tf.json": [
+            41
+          ],
+          "prod/fabric/transport-none/main.tf": [
+            29
+          ],
+          "prod/fabric/transport-sign/main.tf": [
+            29
+          ]
+        },
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact gated Entra, other resource kind",
+      "policy_configuration": {
+        "azureDeploymentRequirements": [
+          {
+            "paths": [
+              "prod/fabric/**"
+            ],
+            "resourceTypes": [
+              "azurerm_api_management"
+            ],
+            "checks": [
+              "serviceFabricEntraAuthentication"
+            ]
+          }
+        ]
+      },
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_base": "8ff9bd46ae43938f2c9aac8da0d53b42932274a6",
+      "fixture_head": "785b312fa13234d304a52d2c84b8af94534cd31c",
+      "coverage_skips": [],
+      "hits": {
+        "terraform-azure-service-fabric-weak-cluster-protection": {
+          "dev/fabric/transport-none/main.tf": [
+            29
+          ],
+          "dev/fabric/transport-sign/main.tf": [
+            29
+          ],
+          "prod/fabric/json-certificate-only/main.tf.json": [
+            41
+          ],
+          "prod/fabric/transport-none/main.tf": [
+            29
+          ],
+          "prod/fabric/transport-sign/main.tf": [
+            29
+          ]
+        },
+        "terraform-azure-storage-firewall-default-allow": {
+          "dev/storage/split-open/firewall.tf": [
+            3
+          ],
+          "prod/storage/split-open/firewall.tf": [
+            3
+          ]
+        }
+      }
+    }
+  ]
+}

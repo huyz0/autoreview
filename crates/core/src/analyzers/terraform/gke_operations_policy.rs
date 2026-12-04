@@ -180,9 +180,46 @@ fn disabled_observability<'tree>(
 }
 
 fn retained_standard_pool(source: &Source<'_>, body: Node<'_>) -> bool {
-    ["enable_autopilot", "remove_default_node_pool"]
+    if !["enable_autopilot", "remove_default_node_pool"]
         .into_iter()
         .all(|flag| omitted_or_boolean(source, body, flag, false))
+    {
+        return false;
+    }
+    let version = source
+        .field(body, "min_master_version")
+        .and_then(|field| source.string(field.value));
+    if !version
+        .as_deref()
+        .and_then(gke_build_version)
+        .is_some_and(|version| version >= (1, 36, 4, 1_469_000))
+    {
+        return true;
+    }
+    // This GKE release permits a Standard cluster without a default pool.
+    // In the absence of both pool blocks, require a statically positive count.
+    let pool_blocks_absent = ["node_config", "node_pool"].into_iter().all(|block| {
+        source
+            .complete_blocks(body, block)
+            .is_some_and(|blocks| blocks.is_empty())
+    });
+    !pool_blocks_absent
+        || source
+            .field(body, "initial_node_count")
+            .and_then(|field| source.unsigned_integer(field.value))
+            .is_some_and(|count| count > 0)
+}
+
+fn gke_build_version(version: &str) -> Option<(u32, u32, u32, u32)> {
+    let (release, build) = version.split_once("-gke.")?;
+    let mut release = release.split('.');
+    let major = release.next()?.parse().ok()?;
+    let minor = release.next()?.parse().ok()?;
+    let patch = release.next()?.parse().ok()?;
+    if release.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch, build.parse().ok()?))
 }
 
 fn omitted_or_boolean(source: &Source<'_>, body: Node<'_>, name: &str, expected: bool) -> bool {

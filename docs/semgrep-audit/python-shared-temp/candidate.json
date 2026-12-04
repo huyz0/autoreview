@@ -1,0 +1,105 @@
+{
+  "rule": "python-predictable-shared-temp-file",
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "definition_sha256": "ca70a7de76cbcf102c8f04f6a6c4ac4d2de3833ec44cf54c82103f7628ee1f6f",
+  "pinned_source_sha256": "a51489717830106b2d993ba01d75b3d2e1fe4a68a5467ed42e79acb0c6a42546",
+  "full": [
+    {
+      "path": "controls/shared_tmp.py",
+      "line": 8,
+      "related": [
+        [
+          "controls/shared_tmp.py",
+          1
+        ],
+        [
+          "controls/shared_tmp.py",
+          5
+        ],
+        [
+          "controls/shared_tmp.py",
+          9
+        ],
+        [
+          "controls/shared_tmp.py",
+          10
+        ]
+      ]
+    },
+    {
+      "path": "controls/shared_tmp.py",
+      "line": 16,
+      "related": [
+        [
+          "controls/shared_tmp.py",
+          2
+        ],
+        [
+          "controls/shared_tmp.py",
+          15
+        ]
+      ]
+    },
+    {
+      "path": "controls/shared_tmp.py",
+      "line": 19,
+      "related": [
+        [
+          "controls/shared_tmp.py",
+          2
+        ]
+      ]
+    },
+    {
+      "path": "controls/shared_tmp.py",
+      "line": 22,
+      "related": [
+        [
+          "controls/shared_tmp.py",
+          2
+        ]
+      ]
+    },
+    {
+      "path": "pinned/hardcoded-tmp-path.py",
+      "line": 3,
+      "related": []
+    }
+  ],
+  "full_skips": [
+    {
+      "analyzer": "dataflow",
+      "reason": "unsupported_python_flow",
+      "scope": "function",
+      "path": "controls/shared_tmp.py",
+      "line": 57,
+      "rule": "python-flask-request-to-open-path",
+      "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+    }
+  ],
+  "changed_lines": [
+    {
+      "path": "controls/boundary.py",
+      "line": 5,
+      "related": [
+        [
+          "controls/boundary.py",
+          1
+        ]
+      ]
+    },
+    {
+      "path": "controls/boundary.py",
+      "line": 9,
+      "related": [
+        [
+          "controls/boundary.py",
+          2
+        ]
+      ]
+    }
+  ],
+  "changed_skips": [],
+  "detector_commit": "4a6610446a5d432b45fbe6d17e11239a2eb2a24d",
+  "cli_sha256": "fd983dfa01e1efa8612e6a028d889f210eb2e5de4b912fcbd20fbc3e75f2661b"
+}

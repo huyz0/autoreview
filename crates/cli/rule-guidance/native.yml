@@ -319,6 +319,11 @@ go-context-cancel-on-all-paths: >-
   After context.WithTimeout in a handler, immediately defer cancel() before returning on
   validation or I/O failures. Transfer the cancel function when the caller is the owner
   of a longer-lived operation.
+go-channel-receive-blocked-by-held-mutex: >-
+  Finish the protected work and release the mutex before receiving from the
+  channel. If the caller still needs shared state afterward, acquire the mutex
+  again before reading it. Changing buffer capacity does not let a producer
+  advance past a mutex the receiver still holds.
 go-http-handler-discards-request-context: >-
   If a Go handler fetches a profile from another service, pass r.Context() to
   http.NewRequestWithContext. To cap the upstream call, derive a timeout from
@@ -522,6 +527,10 @@ django-template-context-autoescape-disabled: >-
 python-django-mark-safe-dynamic-html: >-
   Keep HTML escaping enabled for dynamic content. Use format_html for values
   embedded in markup or render the value through an autoescaping template.
+python-django-trusted-html-from-request: >-
+  Give format_html the original request text so Django escapes it in the
+  replacement field. If the API requires a trusted HTML object, escape the
+  text before storing it in the object or returning it from its HTML method.
 django-template-backend-autoescape-disabled: >-
   Keep autoescaping enabled for backends that render HTML. Use a dedicated
   backend for templates that require unescaped non-HTML output.
@@ -1037,6 +1046,10 @@ csharp-aspnet-unguarded-developer-exception-page: >-
 csharp-aspnet-directory-browsing-enabled: >-
   Remove directory browsing from production startup or limit it to the intended
   environment and protect the route that exposes files.
+csharp-aspnet-mvc-cookie-form-missing-antiforgery: >-
+  Apply AutoValidateAntiforgeryToken to MVC cookie forms that change state,
+  or use ValidateAntiforgeryToken on the action. Remove ineffective overrides
+  and have the form send the antiforgery request token.
 csharp-identity-password-failure-lockout-disabled: >-
   Set lockoutOnFailure to true when failed password attempts should count
   toward the configured Identity lockout policy.
@@ -1495,6 +1508,10 @@ python-tempfile-mktemp: >-
   Use tempfile.NamedTemporaryFile for a managed file or tempfile.mkstemp
   when you need the file descriptor and path. The creating operation
   reserves the name and opens the file together.
+python-predictable-shared-temp-file: >-
+  Use NamedTemporaryFile for an individual output or TemporaryDirectory
+  when downstream code needs a fixed filename. Keep creation and use
+  inside that owned directory and preserve the necessary cleanup lifetime.
 python-debugger-entrypoint: >-
   Remove unattended debugger calls or guard them with an explicit option
   for interactive debugging sessions.
@@ -1844,6 +1861,10 @@ terraform-azure-waf-policy-disabled: >-
   Enable the WAF policy where it must protect traffic. Verify its association
   with the intended gateway or Front Door domains and choose the required
   detection or prevention mode.
+terraform-azure-service-fabric-weak-cluster-protection: >-
+  Set ClusterProtectionLevel to EncryptAndSign in the Security fabric
+  settings. Follow the service's cluster security change procedure when
+  applying the setting to an existing deployment.
 terraform-azure-aks-unrestricted-api-server: >-
   Make the AKS cluster private or authorize only the networks that need to
   reach its public API server.

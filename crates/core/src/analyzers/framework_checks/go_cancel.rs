@@ -1,4 +1,5 @@
 mod archive;
+mod channel_mutex;
 mod conditions;
 mod cookie;
 mod crypto;
@@ -33,6 +34,7 @@ use tree_sitter::Node;
 use super::super::sensitive_excerpts::SensitiveExcerpts;
 use super::{location, Rule};
 pub(super) use archive::RULE as ARCHIVE_RULE;
+pub(super) use channel_mutex::RULE as CHANNEL_MUTEX_RULE;
 pub(super) use conditions::{IDENTICAL_BRANCHES, LITERAL_CONDITION, REPEATED_ELSE_IF};
 pub(super) use cookie::GORILLA_RULE;
 pub(super) use cookie::RULE as COOKIE_RULE;
@@ -108,7 +110,7 @@ pub(super) fn run_with_sensitive_excerpts(
             let mut findings = Vec::new();
             for name in names {
                 let peers: Vec<_> = files.iter().filter(|file| &file.package == name).collect();
-                findings.extend(package_findings(&peers, paths, go_version, sensitive));
+                findings.extend(package_findings(&peers, paths, go_version, loaded.incomplete, sensitive));
                 if let Some(coverage) = coverage.as_deref_mut() {
                     findings.extend(repeated_queries::findings(&peers, paths, loaded.incomplete, coverage));
                     findings.extend(unused::findings(&peers, paths, loaded.incomplete || loaded.assembly, coverage));
@@ -123,6 +125,7 @@ fn package_findings(
     peers: &[&package::File],
     paths: &[String],
     go_version: Option<(u32, u32)>,
+    incomplete: bool,
     sensitive: &mut SensitiveExcerpts,
 ) -> Vec<AgentFinding> {
     let pre_1_22 = go_version.is_some_and(|version| version < (1, 22));
@@ -143,6 +146,9 @@ fn package_findings(
             findings.extend(grpc::findings(file, peers));
             findings.extend(template::findings(file));
             findings.extend(conditions::findings(file, peers));
+            if !incomplete {
+                findings.extend(channel_mutex::findings(file, peers));
+            }
             findings.extend(narrowing::findings(file, peers));
             findings.extend(loop_closure::findings(file, peers, pre_1_22));
             findings.extend(archive::findings(file));

@@ -1,0 +1,134 @@
+{
+  "cli_sha256": "c2143417497e9b32deae8d9923a6978a56db4a0af2082e74580c9a48f53cc568",
+  "detector_commit": "5499f7c79e4be074144b8e606739da0668d94b33",
+  "direct_contract": [
+    {
+      "classification": "positive",
+      "function": "DirectUnbuffered",
+      "line": 18
+    },
+    {
+      "classification": "positive",
+      "function": "DirectEmptyBuffer",
+      "line": 30
+    },
+    {
+      "classification": "positive",
+      "function": "CloseOnlyPeer",
+      "line": 45
+    },
+    {
+      "classification": "positive",
+      "function": "BarrierBeforeSend",
+      "line": 58
+    },
+    {
+      "classification": "clean",
+      "function": "PrefilledBuffer",
+      "line": 72
+    },
+    {
+      "classification": "clean",
+      "function": "SendHasRoom",
+      "line": 85
+    },
+    {
+      "classification": "clean",
+      "function": "DifferentProducerLock",
+      "line": 98
+    },
+    {
+      "classification": "clean",
+      "function": "ReleasesBeforeReceive",
+      "line": 111
+    },
+    {
+      "classification": "clean",
+      "function": "NonblockingReceive",
+      "line": 125
+    },
+    {
+      "classification": "clean",
+      "function": "AlreadyCancelled",
+      "line": 145
+    },
+    {
+      "classification": "unresolved",
+      "function": "ExternalCancellation",
+      "line": 163
+    },
+    {
+      "classification": "unresolved",
+      "function": "LaunchBeforeAcquire",
+      "line": 180
+    },
+    {
+      "classification": "clean",
+      "function": "UnlockedAlternativeCloser",
+      "line": 195
+    },
+    {
+      "classification": "unresolved",
+      "function": "UnknownParticipant",
+      "line": 209
+    },
+    {
+      "classification": "unresolved",
+      "function": "UnknownLockType",
+      "line": 221
+    },
+    {
+      "classification": "extension",
+      "function": "StablePointerAlias",
+      "line": 235
+    },
+    {
+      "classification": "clean",
+      "function": "EmptyAfterConsumingPrefill",
+      "line": 249
+    },
+    {
+      "classification": "extension",
+      "function": "EmptyAfterConsumingPrefill",
+      "line": 250
+    },
+    {
+      "classification": "clean",
+      "function": "SharedReadLocks",
+      "line": 263
+    },
+    {
+      "classification": "extension",
+      "function": "ReadLockBlocksPeerWriter",
+      "line": 276
+    }
+  ],
+  "existing_method_alias_extension_line": 23,
+  "observation": {
+    "analysis_coverage": [],
+    "base": "e64ece75a17e3e8c184b1cbce3af931f844956e7",
+    "head": "54038f3e207d54438e8f2ea01404a46f8649aad1",
+    "hits": [],
+    "other_finding_counts": {
+      "staticcheck": 2
+    },
+    "other_findings": [
+      {
+        "line": 55,
+        "path": "mutex/contract.go",
+        "rule": "staticcheck"
+      },
+      {
+        "line": 190,
+        "path": "mutex/contract.go",
+        "rule": "staticcheck"
+      }
+    ]
+  },
+  "previous_fixture_commit": "3bae0a21a9d061a9fa635417eabefb324e602f2e",
+  "proposed_rule": "go-channel-receive-blocked-by-held-mutex",
+  "sources": {
+    "locks/locks.go": "578e826503c17be5f91c70f05ff15ac4344f8606890a1807be6805bbe2175fb5",
+    "mutex/contract.go": "0c04fac6cd08b88d1e79e4d3b905b7944b8f006f1e953bdebc31c9999c2aa817"
+  }
+}

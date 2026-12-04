@@ -3,7 +3,7 @@ use tree_sitter::Node;
 
 use super::resource_policy::{AWS_RDS_MULTI_AZ, nested_body, omitted_or_false};
 use super::syntax::{Resource, Source};
-use super::{Rule, resource_finding};
+use super::{Rule, azure_service_fabric, resource_finding};
 
 pub(in crate::analyzers) const RULE: Rule = Rule {
     id: "terraform-azure-deployment-requirements",
@@ -27,6 +27,10 @@ pub(super) fn supports(kind: &str) -> bool {
             | "azurerm_network_interface"
             | "azurerm_container_group"
             | "azurerm_api_management"
+            | "azurerm_automation_variable_string"
+            | "azurerm_automation_variable_datetime"
+            | "azurerm_automation_variable_int"
+            | azure_service_fabric::CLASSIC
     )
 }
 
@@ -38,9 +42,10 @@ pub(super) fn inspect<'tree>(
     check: AzureDeploymentCheck,
 ) -> Option<AgentFinding> {
     use AzureDeploymentCheck::{
-        AksPolicy, ApiManagementClassicVnetInjection, ContainerGroupPrivateNetwork,
+        AksPolicy, ApiManagementClassicVnetInjection, AutomationVariableEncryption, ContainerGroupPrivateNetwork,
         DataExplorerDiskEncryption, DataExplorerDoubleEncryption, DisableNicForwarding,
-        DiskEncryptionSet, SynapseManagedNetwork, VmssAutomaticImageUpgrade, VmssHostEncryption,
+        DiskEncryptionSet, ServiceFabricEntraAuthentication, SynapseManagedNetwork,
+        VmssAutomaticImageUpgrade, VmssHostEncryption,
     };
 
     let (site, setting, message) = match (check, kind) {
@@ -153,6 +158,21 @@ pub(super) fn inspect<'tree>(
             classic_api_management_without_injection(source, resource)?,
             "virtual_network_type",
             "This classic API Management deployment supports virtual network injection. Select the approved Internal or External mode and configure its subnet.",
+        ),
+        (
+            AutomationVariableEncryption,
+            "azurerm_automation_variable_string"
+            | "azurerm_automation_variable_datetime"
+            | "azurerm_automation_variable_int",
+        ) => (
+            omitted_or_false(source, resource.body, "encrypted", resource.name)?,
+            "encrypted",
+            "Declare this Automation variable as encrypted. Changing an existing variable's encryption setting can require replacing it.",
+        ),
+        (ServiceFabricEntraAuthentication, azure_service_fabric::CLASSIC) => (
+            azure_service_fabric::missing_entra(source, resource)?,
+            "azure_active_directory",
+            "Configure the tenant and application identities for Microsoft Entra client authentication on this classic cluster.",
         ),
         _ => return None,
     };

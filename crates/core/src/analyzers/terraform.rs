@@ -18,6 +18,7 @@ mod azure_data;
 mod azure_deployment_policy;
 mod azure_key_vault_policy;
 mod azure_security_notifications;
+mod azure_service_fabric;
 mod azure_exposure;
 mod azure_flexible_database;
 mod azure_frontdoor_waf;
@@ -108,6 +109,7 @@ pub(super) use azure_data::{
 pub(super) use azure_deployment_policy::RULE as AZURE_DEPLOYMENT_REQUIREMENTS;
 pub(super) use azure_key_vault_policy::RULE as AZURE_KEY_VAULT_REQUIREMENTS;
 pub(super) use azure_security_notifications::RULE as AZURE_SECURITY_NOTIFICATIONS;
+pub(super) use azure_service_fabric::TRANSPORT_RULE as AZURE_SERVICE_FABRIC_TRANSPORT;
 pub(super) use azure_exposure::{
     AZURE_FILE_SYNC_PUBLIC_INGRESS, AZURE_IOT_HUB_OPEN_FIREWALL, AZURE_KEY_VAULT_OPEN_FIREWALL,
     AZURE_KEY_VAULT_PURGE_UNPROTECTED, AZURE_STORAGE_ACCOUNT_ANONYMOUS_ACCESS,
@@ -476,6 +478,11 @@ pub fn run_with_config(
                             &resource,
                             &mut review.findings,
                         );
+                    }
+                    azure_service_fabric::CLASSIC if security => {
+                        review.findings.extend(azure_service_fabric::inspect_transport(
+                            path, &syntax, &resource,
+                        ));
                     }
                     kind @ ("azurerm_redis_cache"
                     | "azurerm_managed_redis"
