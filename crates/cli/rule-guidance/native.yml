@@ -1600,6 +1600,13 @@ python-flask-json-text-response: >-
 python-flask-import-time-server: >-
   Keep Flask.run behind the script entry point guard or start the local server
   with the Flask CLI.
+python-flask-legacy-api-for-declared-version: >-
+  Replace the deprecated or removed API with the supported API listed in
+  the finding. Review the Flask requirement before changing it.
+python-flask-strict-json-on-proven-non-json-request: >-
+  Parse JSON only when the route accepts a JSON media type. Return the
+  appropriate response for other media types before using request.json or
+  strict request.get_json().
 python-flask-debug-enabled: >-
   Turn off debug mode in deployable configuration. Enable it through a local
   Flask CLI invocation when needed.
