@@ -6074,20 +6074,8 @@ fn react_next_review_attributes_a_removed_local_alias_config() {
         ("apps/web/tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./browser"]}}}"#),
         ("tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./server"]}}}"#),
     ]);
-    assert!(StdCommand::new("git")
-        .args(["rm", "apps/web/tsconfig.json"])
-        .current_dir(repo.path())
-        .output()
-        .unwrap()
-        .status
-        .success());
-    assert!(StdCommand::new("git")
-        .args(["commit", "-m", "inherit the root aliases"])
-        .current_dir(repo.path())
-        .output()
-        .unwrap()
-        .status
-        .success());
+    std::fs::remove_file(repo.path().join("apps/web/tsconfig.json")).unwrap();
+    repo.commit(&[], "inherit the root aliases");
 
     write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: [apps/web]\n");
     let report = scoped_static_diff(repo.path(), "frontend.client-server-boundaries");
@@ -6098,6 +6086,34 @@ fn react_next_review_attributes_a_removed_local_alias_config() {
     assert!(finding.related_locations.as_ref().unwrap().iter().any(|location|
         location.path == "apps/web/tsconfig.json" && location.side == autoreview_schema::Side::Old
     ));
+}
+
+#[test]
+fn react_next_review_resolves_extensionless_javascript_imports() {
+    let repo = init_repo(&[
+        ("package.json", r#"{"dependencies":{"next":"^16.0.0"}}"#),
+        ("client.js", "'use client';\nimport './barrel';"),
+        ("barrel.js", "import './server';"),
+        ("server.js", "export const value = 1;"),
+        ("server.ts", "import 'server-only';\nexport const value = 2;"),
+        ("client-clean.js", "'use client';\nimport './safe';"),
+        ("safe.js", "export const label = 1;"),
+        ("safe.ts", "import 'server-only';\nexport const label = 2;"),
+    ]);
+    repo.commit(&[
+        ("server.js", "import 'server-only';\nexport const value = 1;"),
+        ("safe.ts", "import 'server-only';\nexport const label = 3;"),
+    ], "change both a resolved JavaScript module and an overridden TypeScript candidate");
+
+    write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: ['.']\n");
+    let report = scoped_static_diff(repo.path(), "frontend.client-server-boundaries");
+    let [finding] = &report.findings[..] else {
+        panic!("expected one resolved JavaScript boundary, got {:?}", report.findings);
+    };
+    assert_eq!(finding.location.path, "client.js");
+    let related = finding.related_locations.as_ref().unwrap();
+    assert_eq!(related[1].path, "barrel.js");
+    assert_eq!(related[2].path, "server.js");
 }
 
 #[test]

@@ -39,8 +39,8 @@ artifactChecks:
 A selected package must directly declare `next`. A source, `package.json`, `pnpm-workspace.yaml`, or
 `tsconfig.json` change triggers a comparison between the merge base and the
 head. AutoReview starts at explicit `use client` modules in each app and
-follows resolved local runtime imports and re-exports, including supported
-TypeScript aliases and workspace exports. It reports a newly reachable
+follows resolved local runtime imports and re-exports, including extensionless
+JavaScript imports, supported TypeScript aliases, and workspace exports. It reports a newly reachable
 `import 'server-only'` with its import chain, including in changed-lines
 mode if the client module stays unchanged. Type-only imports are excluded,
 and module-level `use server` files terminate traversal.
