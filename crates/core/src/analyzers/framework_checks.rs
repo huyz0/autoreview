@@ -1,6 +1,8 @@
 mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
+mod ai_system_instructions;
+mod apex_loops;
 mod ai_attribution;
 mod react_jwt_route;
 mod react_href;
@@ -51,6 +53,7 @@ mod ruby_openssl;
 mod ruby_syntax;
 mod ruby_transport;
 mod scala_play_config;
+mod scala_source;
 mod testing_library;
 mod unused_declarations;
 pub(super) mod web;
@@ -87,6 +90,9 @@ use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &ai_output_budget::ANTHROPIC_REQUIRED,
+        &ai_system_instructions::ANTHROPIC_INSTRUCTION,
+        &ai_system_instructions::GEMINI_INSTRUCTION,
+        &ai_system_instructions::OPENAI_CHAT_INSTRUCTION,
         &ai_output_budget::OPENAI_BUDGET,
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
         &ai_attribution::ANTHROPIC_USER_ID,
@@ -138,6 +144,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::APACHE_DEPRECATED,
         &java::KOTLIN_APACHE_DEPRECATED,
         &gradle_kotlin::RULE,
+        &apex_loops::DML,
+        &apex_loops::SOQL,
+        &apex_loops::SOSL,
         &java::APACHE_OLD_PROTOCOL,
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,
@@ -250,6 +259,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &elixir_checks::REQUEST_ATOM,
         &scala_play_config::CSRF_HEADERS_BYPASS,
         &scala_play_config::SESSION_COOKIE_SECURE_DISABLED,
+        &scala_source::INDEX_BOUND,
+        &scala_source::COMPILER_DIAGNOSTICS,
     ]
     .into_iter()
     .chain(fetch::RULES)
@@ -462,6 +473,13 @@ fn review_source_checks(
         cross_file_smells.then_some(&mut coverage),
     ));
     findings.extend(scala_play_config::run(root, changed));
+    findings.extend(scala_source::run(
+        root,
+        changed,
+        &config.scala_compile_diagnostics_paths,
+        &mut coverage,
+    ));
+    findings.extend(apex_loops::run(root, changed, &mut coverage));
     findings.extend(run_sources(
         root,
         changed,
@@ -532,8 +550,16 @@ fn review_source_checks(
         &mut coverage,
     ));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
+    findings.extend(ai_system_instructions::run(
+        root,
+        changed,
+        &config.ai_system_instruction_paths,
+        &mut coverage,
+    ));
     findings.extend(c_checks::run(root, changed));
     let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));
+    let session_cookies =
+        node_security::session_cookie::Policy::new(&config.express_session_cookies, &mut coverage);
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
         if let Some(queries) = &mut web_queries {
@@ -551,7 +577,13 @@ fn review_source_checks(
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));
         web_findings.extend(testing_library::inspect(root, path, source, file));
-        web_findings.extend(node_security::inspect(path, source, file, &mut sensitive));
+        web_findings.extend(node_security::inspect(
+            path,
+            source,
+            file,
+            &mut sensitive,
+            &session_cookies,
+        ));
         web_findings.extend(node_tls::inspect(path, source, file));
         web_findings.extend(node_tls::sequelize::inspect(root, path, source, file));
         web_findings.extend(web::grpc::inspect(path, source, file));

@@ -1,0 +1,45 @@
+{
+  "detector_commit": "65446c7231c4bd53ec069b71d9d7c46acbc5cefa",
+  "cli_sha256": "6ca06edd45b3bb3bc49deaf98442674b084940e013126fb7deb1ead51db8015d",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "base": "bef724a8346e1685fb1a1becb47ff1eba990ffc7",
+  "head": "94d189866a7d53b004d2a5cc655191e2ef9a83ff",
+  "upstream": {
+    "definition": "python/django/performance/upsell_earliest_latest.yaml",
+    "source": "python/django/performance/upsell_earliest_latest.py",
+    "rule": "use-earliest-or-latest",
+    "source_sha256": "f6e87d1b693187faa13446892276c8f87776fa2b42ff766dce8f0c156cd0901c",
+    "definition_sha256": "6b91d2642e314a6145975dae2656d683b75471f913f31cbbb24f37c90e5e9f38",
+    "markers": {
+      "positive": [
+        2,
+        7,
+        12
+      ],
+      "informal_clean": [
+        4,
+        9,
+        14,
+        18
+      ]
+    }
+  },
+  "native_rule": "django-queryset-nonexistent-len-method",
+  "source_sha256": {
+    "controls/ordering.py": "856160fd2e5496f6c0ffc7dd5283bc5e94784b284955046a3e14aaba5d7abacb",
+    "controls/comparator.py": "56d60c67ead5b3a47a0694eea6a82a75cb483ace3354145bdd71eb797ec29d8a"
+  },
+  "exact_findings": [
+    [
+      "controls/comparator.py",
+      8,
+      [
+        [
+          "controls/comparator.py",
+          3
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": []
+}

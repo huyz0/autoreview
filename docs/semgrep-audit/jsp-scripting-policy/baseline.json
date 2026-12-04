@@ -1,0 +1,323 @@
+{
+  "cli_sha256": "6ca06edd45b3bb3bc49deaf98442674b084940e013126fb7deb1ead51db8015d",
+  "controls": {
+    "app/src/main/webapp/WEB-INF/views/default/default.jsp": {
+      "anchors": [
+        {
+          "contract": "no-matching-jsp-authoring-policy",
+          "line": 2
+        }
+      ],
+      "sha256": "eab402561c3167602cdeea04e5fe843434d3d54e4c01ce2567b8952ad560e527"
+    },
+    "app/src/main/webapp/WEB-INF/views/default/literal.html": {
+      "anchors": [
+        {
+          "contract": "plain-html-not-a-jsp-translation-unit",
+          "line": 1
+        }
+      ],
+      "sha256": "746c4cf4192417085764d7216ad479f45541a8028a24c6d287c5aef2255d5c50"
+    },
+    "app/src/main/webapp/WEB-INF/views/legacy/legacy.jsp": {
+      "anchors": [
+        {
+          "contract": "legacy-explicitly-allows-scripting",
+          "line": 2
+        },
+        {
+          "contract": "legacy-expression-explicitly-allowed",
+          "line": 3
+        }
+      ],
+      "sha256": "f38eaec53bd9584b1462f9ffdc1f4effeca7c81b67d1cc2f002e8f5d75845ffe"
+    },
+    "app/src/main/webapp/WEB-INF/views/narrow/adjacent.jsp": {
+      "anchors": [
+        {
+          "contract": "adjacent-request-el-calibration",
+          "line": 2
+        }
+      ],
+      "sha256": "2789ac73b6f5318c660f25442ec1eac2f26218461ef1467744d81e9459547ebf"
+    },
+    "app/src/main/webapp/WEB-INF/views/narrow/adjacent.jspx": {
+      "anchors": [
+        {
+          "contract": "jspx-not-dispatched-by-archived-template-analyzer",
+          "line": 2
+        }
+      ],
+      "sha256": "cb56055195176b7a164f1c6af3f748ee699e12a4ff61ee2fac32d55ba3877bbc"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/classic.jsp": {
+      "anchors": [
+        {
+          "contract": "classic-page-directive",
+          "line": 1
+        },
+        {
+          "contract": "classic-tag-library-directive",
+          "line": 2
+        },
+        {
+          "contract": "classic-empty-scriptlet",
+          "line": 3
+        },
+        {
+          "contract": "classic-declaration",
+          "line": 4
+        },
+        {
+          "contract": "classic-statement-scriptlet",
+          "line": 5
+        },
+        {
+          "contract": "classic-script-expression",
+          "line": 6
+        },
+        {
+          "contract": "jsp-comment-suppresses-delimiters",
+          "line": 7
+        },
+        {
+          "contract": "html-comment-does-not-disable-jsp-scripting",
+          "line": 8
+        },
+        {
+          "contract": "escaped-entity-render-text",
+          "line": 9
+        },
+        {
+          "contract": "jsp-escaped-opening-delimiter",
+          "line": 10
+        },
+        {
+          "contract": "escaped-closing-delimiter-inside-scriptlet",
+          "line": 11
+        },
+        {
+          "contract": "jstl-action-is-not-scriptlet",
+          "line": 12
+        },
+        {
+          "contract": "ordinary-el-is-not-scriptlet",
+          "line": 13
+        }
+      ],
+      "sha256": "495e34c859ea12d4e52b96ea9b69368fda441f0432c63244f792925841699aac"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/document.jspx": {
+      "anchors": [
+        {
+          "contract": "jspx-directive",
+          "line": 3
+        },
+        {
+          "contract": "jspx-declaration-bound-uri",
+          "line": 4
+        },
+        {
+          "contract": "jspx-scriptlet-bound-uri",
+          "line": 5
+        },
+        {
+          "contract": "jspx-expression-bound-uri",
+          "line": 6
+        },
+        {
+          "contract": "jspx-xml-comment-is-inert",
+          "line": 7
+        },
+        {
+          "contract": "jspx-cdata-scriptlet-text",
+          "line": 8
+        },
+        {
+          "contract": "jspx-non-jsp-namespace-homonym",
+          "line": 9
+        },
+        {
+          "contract": "jspx-escaped-legacy-delimiters",
+          "line": 10
+        },
+        {
+          "contract": "jspx-ordinary-el",
+          "line": 11
+        }
+      ],
+      "sha256": "fc05042d90e18a46f4de8b9f24140780f68eccafe99a783bcd0bff138ce61ea9"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/include.jsp": {
+      "anchors": [
+        {
+          "contract": "include-directive-inherits-translation-unit-policy",
+          "line": 1
+        }
+      ],
+      "sha256": "91504c35efd984910589169422172fd1f8bc08e5b23668d1d8009cf42c2f5db1"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/invalid.jsp": {
+      "anchors": [
+        {
+          "contract": "unresolved-classic-scripting-boundary",
+          "line": 2
+        }
+      ],
+      "sha256": "8dbae5b19d41698d41888d2d5009f3f80afaf3de565e9f0e8df6f41f419bce9b"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/invalid.jspx": {
+      "anchors": [
+        {
+          "contract": "malformed-jspx-is-not-proof",
+          "line": 2
+        }
+      ],
+      "sha256": "86bc3dd537f496d718ed0f4d3e8cb464e1100a959052d2bc0e12e501d943e5a9"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/plain.jsp": {
+      "anchors": [
+        {
+          "contract": "classic-response-and-el-directive",
+          "line": 1
+        },
+        {
+          "contract": "authoring-ban-independent-of-response-type",
+          "line": 2
+        },
+        {
+          "contract": "el-disabled-plain-text",
+          "line": 3
+        }
+      ],
+      "sha256": "6dd135a210b80a2e6c85cf73253688568673cc6977e424585c3c21e253071bc9"
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/snippet.jspf": {
+      "anchors": [
+        {
+          "contract": "static-fragment-outside-direct-file-policy-model",
+          "line": 1
+        }
+      ],
+      "sha256": "05a86672cc7d2b9a16aae95cdb3bee40b605598e9d88809691fdb727ee6e1ccb"
+    }
+  },
+  "detector_commit": "65446c7231c4bd53ec069b71d9d7c46acbc5cefa",
+  "expected_bounded_policy_hits": {
+    "authored_off": {},
+    "authored_on": {
+      "app/src/main/webapp/WEB-INF/views/strict/classic.jsp": [
+        3,
+        4,
+        5,
+        6,
+        8,
+        11
+      ],
+      "app/src/main/webapp/WEB-INF/views/strict/document.jspx": [
+        4,
+        5,
+        6
+      ],
+      "app/src/main/webapp/WEB-INF/views/strict/plain.jsp": [
+        2
+      ]
+    },
+    "bound_on": {
+      "app/src/main/webapp/WEB-INF/views/strict/classic.jsp": [
+        5,
+        10,
+        13,
+        20
+      ]
+    },
+    "raw": {}
+  },
+  "pinned": {
+    "bound_path": "app/src/main/webapp/WEB-INF/views/strict/classic.jsp",
+    "clean_lines": [
+      3
+    ],
+    "definition": "java/lang/security/audit/xss/jsp/no-scriptlets.yaml",
+    "definition_sha256": "7845e0926f0f8f5dfc86156dda7f80f33ce6518e801ab5230ca63bc0fcab7143",
+    "fixture": "java/lang/security/audit/xss/jsp/no-scriptlets.jsp",
+    "mapped_native_ids": [],
+    "positive_lines": [
+      5,
+      10,
+      13,
+      20
+    ],
+    "raw_path": "pins/raw/no-scriptlets.jsp",
+    "source_sha256": "14994127b76e2e11bd1cc15c91a07a6251ae782ba6ea8a49d70d7e7add65ea87",
+    "upstream_rule_id": "no-scriptlets"
+  },
+  "policies": {
+    "descriptor_path": "app/src/main/webapp/WEB-INF/web.xml",
+    "maven_war_project_sha256": "59f5501e51a32c34ef62d2fa58bb3f285351fb6f6d8606324832be84e0b16009",
+    "off_sha256": "87cfc068835814ced1baff3e1d64a7e711d27c9f318df14f1f96bf95886ffa99",
+    "on_sha256": "1e95e123ae90ff08037aa140bf854997b5f16c939675a36a176ca84c22ac9790"
+  },
+  "runs": {
+    "authored_off": {
+      "analysis_coverage": [],
+      "base": "7d23089050dc7d778dfb24867e5d6229b1a611e2",
+      "exact_adjacent_hits": [
+        [
+          "jsp-unescaped-request-parameter",
+          "app/src/main/webapp/WEB-INF/views/narrow/adjacent.jsp",
+          2
+        ]
+      ],
+      "head": "5b04da966b589ef31eeeb5f9fca5a3083aba45fc",
+      "other_findings": []
+    },
+    "authored_on": {
+      "analysis_coverage": [],
+      "base": "8d25b8f6ab3853111db331dfabc85d681e89ed01",
+      "exact_adjacent_hits": [
+        [
+          "jsp-unescaped-request-parameter",
+          "app/src/main/webapp/WEB-INF/views/narrow/adjacent.jsp",
+          2
+        ]
+      ],
+      "head": "0ebbdf33fadaa3106d4d1404a8dd3aa91e8838d0",
+      "other_findings": []
+    },
+    "bound_on": {
+      "analysis_coverage": [],
+      "base": "0b4c06a2266d25c8c785d3d0882187960a6e131d",
+      "exact_adjacent_hits": [],
+      "head": "aec06518c13963ea07a09dfab38cd8fd0c71ed29",
+      "other_findings": []
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "5849d54548a0361dbd67e312f877e0187a69d28e",
+      "exact_adjacent_hits": [],
+      "head": "f18e82e4280eba42d2b2cb04294ba974e4fcdeb6",
+      "other_findings": []
+    }
+  },
+  "scan_rule_ids": [
+    "jsp-unescaped-request-parameter",
+    "jsp-spring-eval-request-parameter"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "xml_control_structure": {
+    "app/src/main/webapp/WEB-INF/views/narrow/adjacent.jspx": {
+      "scripting_element_kinds": []
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/document.jspx": {
+      "scripting_element_kinds": [
+        "declaration",
+        "expression",
+        "scriptlet"
+      ]
+    },
+    "app/src/main/webapp/WEB-INF/views/strict/invalid.jspx": {
+      "parse_error_line": 3
+    }
+  }
+}

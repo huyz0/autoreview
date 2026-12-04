@@ -1,0 +1,837 @@
+{
+  "archive_commit": null,
+  "cli_sha256": "b7d790cd98b180fc4f7f77ed749a36e443a204706f980af1789c78a5afc90316",
+  "candidate": true,
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": [
+    {
+      "upstream_path": "c/lang/security/random-fd-exhaustion.yaml",
+      "upstream_id": "random-fd-exhaustion",
+      "definition_sha256": "4cfdb77fb2933dee899e0d6bb087ca54b9ecfe9940da6ff6b5c9922e9e8d5deb",
+      "fixtures": [
+        {
+          "upstream_fixture": "c/lang/security/random-fd-exhaustion.c",
+          "replay_path": "pinned/random-fd-exhaustion.c",
+          "sha256": "609aacbaf9a2c3ce889bd2396bf0b85f393be479f29a4ec827718142397d995e",
+          "pinned_ruleid_marker_lines": [
+            13,
+            41
+          ],
+          "pinned_ok_marker_lines": [
+            26,
+            54
+          ],
+          "positive_markers_retained_in_fixed_file": false
+        }
+      ]
+    },
+    {
+      "upstream_path": "c/lang/security/insecure-use-memset.yaml",
+      "upstream_id": "insecure-use-memset",
+      "definition_sha256": "8e2566049c62f467398839b1940c8e388c6e95c12ee968ba195c720ebbcfe751",
+      "fixtures": [
+        {
+          "upstream_fixture": "c/lang/security/insecure-use-memset.c",
+          "replay_path": "pinned/insecure-use-memset.c",
+          "sha256": "a71b562c4ce5e263904a53ccfe764fb0ff632ac5cefdbca3c329ba7c6e45e802",
+          "pinned_ruleid_marker_lines": [
+            5,
+            7
+          ],
+          "pinned_ok_marker_lines": [
+            15,
+            17
+          ],
+          "positive_markers_retained_in_fixed_file": false
+        },
+        {
+          "upstream_fixture": "c/lang/security/insecure-use-memset.fixed.c",
+          "replay_path": "pinned/insecure-use-memset.fixed.c",
+          "sha256": "d8f34dcd8c83f5628b5aa38e3c3b67163184596d710221902b0bd71aefb67e71",
+          "pinned_ruleid_marker_lines": [
+            5,
+            7
+          ],
+          "pinned_ok_marker_lines": [
+            15,
+            17
+          ],
+          "positive_markers_retained_in_fixed_file": true
+        }
+      ]
+    }
+  ],
+  "controls": {
+    "controls/random_device.c": {
+      "sha256": "900b70bbda76a2276917fc73595b4fc67dd017fce272f15532033a5a01c1ca3c",
+      "anchors": [
+        {
+          "line": 10,
+          "expectation": "clean",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "closed-after-read"
+        },
+        {
+          "line": 15,
+          "expectation": "positive",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "ignored-byte-count"
+        },
+        {
+          "line": 21,
+          "expectation": "positive",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "missing-close"
+        },
+        {
+          "line": 26,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "validated-byte-count"
+        },
+        {
+          "line": 32,
+          "expectation": "positive",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "returns-before-close"
+        },
+        {
+          "line": 45,
+          "expectation": "clean",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "cleanup-on-all-owned-paths"
+        },
+        {
+          "line": 50,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "cleanup-then-validate"
+        },
+        {
+          "line": 57,
+          "expectation": "clean",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "returned-ownership"
+        },
+        {
+          "line": 63,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "fd-less-random"
+        },
+        {
+          "line": 73,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "ordinary-read"
+        },
+        {
+          "line": 80,
+          "expectation": "clean",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "stdio-fclose"
+        },
+        {
+          "line": 91,
+          "expectation": "positive",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "stdio-missing-fclose"
+        },
+        {
+          "line": 101,
+          "expectation": "clean",
+          "candidate_native_id": "c-random-device-handle-leak",
+          "control": "forward-cleanup-label"
+        }
+      ],
+      "origins": {
+        "ignored-byte-count": 10
+      }
+    },
+    "controls/random_read_homonym.c": {
+      "sha256": "4efcf9f5bf9abb8b698e0160ae00b615d88095f4b09272403555e53f1fb90c5f",
+      "anchors": [
+        {
+          "line": 17,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "project-read-homonym"
+        }
+      ],
+      "origins": {}
+    },
+    "controls/random_read_scope.c": {
+      "sha256": "fc56366ed5bb30d3223016d00ea83e4b41f8afed1237be55acc27a0496fe21d2",
+      "anchors": [
+        {
+          "line": 11,
+          "expectation": "positive",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "prior-local-assignment"
+        },
+        {
+          "line": 20,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "forwarded-result"
+        },
+        {
+          "line": 29,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "already-closed"
+        },
+        {
+          "line": 40,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "unknown-ownership-after-transfer"
+        },
+        {
+          "line": 52,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "replaced-with-ordinary-file"
+        },
+        {
+          "line": 64,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "unresolved-macro-may-close-handle"
+        },
+        {
+          "line": 72,
+          "expectation": "clean",
+          "candidate_native_id": "c-unchecked-random-device-read",
+          "control": "discarded-ordinary-file-read"
+        }
+      ],
+      "origins": {
+        "prior-local-assignment": 7
+      }
+    },
+    "controls/sensitive_erasure.c": {
+      "sha256": "2b897fdde9b24b3541194efaf897b52ce8172c0dcc6c4b034a93cc59d1b4ff20",
+      "anchors": [
+        {
+          "line": 25,
+          "expectation": "positive",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "terminal-stack-wipe"
+        },
+        {
+          "line": 36,
+          "expectation": "positive",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "before-free"
+        },
+        {
+          "line": 45,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "explicit-bzero"
+        },
+        {
+          "line": 54,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "c23-explicit-api"
+        },
+        {
+          "line": 64,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "annex-k-explicit-api"
+        },
+        {
+          "line": 74,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "openssl-cleanse"
+        },
+        {
+          "line": 82,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "loading-initialization"
+        },
+        {
+          "line": 90,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "caller-observable-reset"
+        },
+        {
+          "line": 100,
+          "expectation": "clean",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "observed-reset"
+        },
+        {
+          "line": 114,
+          "expectation": "positive",
+          "candidate_native_id": "c-sensitive-buffer-insecure-erasure",
+          "control": "modeled-key-derivation"
+        }
+      ],
+      "origins": {}
+    }
+  },
+  "cases": [
+    {
+      "exact_selector": null,
+      "base": "36d12c461511101282ba551b957cdedb20287265",
+      "head": "ea4424a2e76b9d3c128e10dc65aa48a0f6ac7937",
+      "exact_relevant_hits": [
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_device.c",
+          "line": 15,
+          "related": [
+            [
+              "controls/random_device.c",
+              10
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_read_scope.c",
+          "line": 11,
+          "related": [
+            [
+              "controls/random_read_scope.c",
+              7
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 15,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              13
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 43,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              41
+            ]
+          ]
+        }
+      ],
+      "all_findings": [
+        {
+          "native_rule_id": "c-string-literal-address-comparison",
+          "path": "controls/calibration.c",
+          "line": 2,
+          "related": []
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_device.c",
+          "line": 15,
+          "related": [
+            [
+              "controls/random_device.c",
+              10
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/random_device.c",
+          "line": 73,
+          "related": [
+            [
+              "controls/random_device.c",
+              50
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/random_device.c",
+          "line": 91,
+          "related": [
+            [
+              "controls/random_device.c",
+              80
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_read_scope.c",
+          "line": 11,
+          "related": [
+            [
+              "controls/random_read_scope.c",
+              7
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/sensitive_erasure.c",
+          "line": 94,
+          "related": [
+            [
+              "controls/sensitive_erasure.c",
+              18
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block-cross-file",
+          "path": "pinned/insecure-use-memset.fixed.c",
+          "line": 8,
+          "related": [
+            [
+              "pinned/insecure-use-memset.c",
+              8
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 15,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              13
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 42,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              14
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 43,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              41
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 49,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              21
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 55,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              27
+            ]
+          ]
+        }
+      ],
+      "coverage_issues": [],
+      "cli_exit": 0
+    },
+    {
+      "exact_selector": [
+        "c-string-literal-address-comparison",
+        "random-fd-exhaustion",
+        "c-unchecked-random-device-read",
+        "c-random-device-handle-leak"
+      ],
+      "base": "36d12c461511101282ba551b957cdedb20287265",
+      "head": "ea4424a2e76b9d3c128e10dc65aa48a0f6ac7937",
+      "exact_relevant_hits": [
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_device.c",
+          "line": 15,
+          "related": [
+            [
+              "controls/random_device.c",
+              10
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_read_scope.c",
+          "line": 11,
+          "related": [
+            [
+              "controls/random_read_scope.c",
+              7
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 15,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              13
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 43,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              41
+            ]
+          ]
+        }
+      ],
+      "all_findings": [
+        {
+          "native_rule_id": "c-string-literal-address-comparison",
+          "path": "controls/calibration.c",
+          "line": 2,
+          "related": []
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_device.c",
+          "line": 15,
+          "related": [
+            [
+              "controls/random_device.c",
+              10
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/random_device.c",
+          "line": 73,
+          "related": [
+            [
+              "controls/random_device.c",
+              50
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/random_device.c",
+          "line": 91,
+          "related": [
+            [
+              "controls/random_device.c",
+              80
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_read_scope.c",
+          "line": 11,
+          "related": [
+            [
+              "controls/random_read_scope.c",
+              7
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/sensitive_erasure.c",
+          "line": 94,
+          "related": [
+            [
+              "controls/sensitive_erasure.c",
+              18
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block-cross-file",
+          "path": "pinned/insecure-use-memset.fixed.c",
+          "line": 8,
+          "related": [
+            [
+              "pinned/insecure-use-memset.c",
+              8
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 15,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              13
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 42,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              14
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 43,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              41
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 49,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              21
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 55,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              27
+            ]
+          ]
+        }
+      ],
+      "coverage_issues": [],
+      "cli_exit": 0
+    },
+    {
+      "exact_selector": [
+        "c-string-literal-address-comparison",
+        "insecure-use-memset",
+        "c-sensitive-buffer-insecure-erasure"
+      ],
+      "base": "36d12c461511101282ba551b957cdedb20287265",
+      "head": "ea4424a2e76b9d3c128e10dc65aa48a0f6ac7937",
+      "exact_relevant_hits": [
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_device.c",
+          "line": 15,
+          "related": [
+            [
+              "controls/random_device.c",
+              10
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_read_scope.c",
+          "line": 11,
+          "related": [
+            [
+              "controls/random_read_scope.c",
+              7
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 15,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              13
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 43,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              41
+            ]
+          ]
+        }
+      ],
+      "all_findings": [
+        {
+          "native_rule_id": "c-string-literal-address-comparison",
+          "path": "controls/calibration.c",
+          "line": 2,
+          "related": []
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_device.c",
+          "line": 15,
+          "related": [
+            [
+              "controls/random_device.c",
+              10
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/random_device.c",
+          "line": 73,
+          "related": [
+            [
+              "controls/random_device.c",
+              50
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/random_device.c",
+          "line": 91,
+          "related": [
+            [
+              "controls/random_device.c",
+              80
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "controls/random_read_scope.c",
+          "line": 11,
+          "related": [
+            [
+              "controls/random_read_scope.c",
+              7
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "controls/sensitive_erasure.c",
+          "line": 94,
+          "related": [
+            [
+              "controls/sensitive_erasure.c",
+              18
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block-cross-file",
+          "path": "pinned/insecure-use-memset.fixed.c",
+          "line": 8,
+          "related": [
+            [
+              "pinned/insecure-use-memset.c",
+              8
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 15,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              13
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 42,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              14
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "c-unchecked-random-device-read",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 43,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              41
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 49,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              21
+            ]
+          ]
+        },
+        {
+          "native_rule_id": "duplicate-code-block",
+          "path": "pinned/random-fd-exhaustion.c",
+          "line": 55,
+          "related": [
+            [
+              "pinned/random-fd-exhaustion.c",
+              27
+            ]
+          ]
+        }
+      ],
+      "coverage_issues": [],
+      "cli_exit": 0
+    }
+  ]
+}

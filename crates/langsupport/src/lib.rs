@@ -10,6 +10,7 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
+    Apex,
     C,
     CSharp,
     Elixir,
@@ -19,6 +20,7 @@ pub enum Language {
     Go,
     Java,
     Kotlin,
+    Scala,
     TypeScript,
     Tsx,
     JavaScript,
@@ -38,6 +40,7 @@ impl Language {
             "Go" => Self::Go,
             "Java" => Self::Java,
             "Kotlin" => Self::Kotlin,
+            "Scala" => Self::Scala,
             "JavaScript" => Self::JavaScript,
             "TypeScript" => Self::TypeScript,
             "Tsx" => Self::Tsx,
@@ -60,6 +63,7 @@ impl Language {
 /// (independently, three times) across the codebase.
 pub fn language_for_path(path: &std::path::Path) -> Option<Language> {
     match path.extension().and_then(|e| e.to_str())? {
+        "cls" | "trigger" => Some(Language::Apex),
         "c" => Some(Language::C),
         "cs" => Some(Language::CSharp),
         "ex" | "exs" => Some(Language::Elixir),
@@ -69,6 +73,7 @@ pub fn language_for_path(path: &std::path::Path) -> Option<Language> {
         "go" => Some(Language::Go),
         "java" => Some(Language::Java),
         "kt" | "kts" => Some(Language::Kotlin),
+        "scala" | "sbt" => Some(Language::Scala),
         "ts" | "mts" | "cts" => Some(Language::TypeScript),
         "tsx" => Some(Language::Tsx),
         "js" | "jsx" | "mjs" | "cjs" => Some(Language::JavaScript),
@@ -100,6 +105,7 @@ fn ts_language(language: Language) -> tree_sitter::Language {
         // `tree-sitter-grammars` org fork), not the stale `tree-sitter-kotlin`
         // crate this project originally evaluated and rejected for pinning
         // an incompatible `tree-sitter` core version.
+        Language::Apex => tree_sitter_sfapex::apex::LANGUAGE.into(),
         Language::Go => tree_sitter_go::LANGUAGE.into(),
         Language::C => tree_sitter_c::LANGUAGE.into(),
         Language::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
@@ -109,6 +115,7 @@ fn ts_language(language: Language) -> tree_sitter::Language {
         Language::Solidity => tree_sitter_solidity::LANGUAGE.into(),
         Language::Java => tree_sitter_java::LANGUAGE.into(),
         Language::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
+        Language::Scala => tree_sitter_scala::LANGUAGE.into(),
         Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         Language::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
         Language::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
@@ -226,6 +233,9 @@ mod tests {
             (Language::Go, "package main\n"),
             (Language::Java, "class Foo {}\n"),
             (Language::Kotlin, "class Foo\n"),
+            (Language::Scala, "object Example { val label = \"bob\" }"),
+            (Language::Scala, "Compile / scalacOptions += \"-Ydebug\""),
+            (Language::Apex, "public class Example { public Integer count = 0; }"),
             (Language::TypeScript, "const x: number = 1;\n"),
             (Language::Tsx, "const x = <div>{1}</div>;\n"),
             (Language::JavaScript, "const x = 1;\n"),

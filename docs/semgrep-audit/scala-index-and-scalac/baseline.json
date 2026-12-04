@@ -1,0 +1,298 @@
+{
+  "cli_sha256": "2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60",
+  "controls": {
+    "typed/index/src/main/scala/audit/orders/Lookup.scala": {
+      "anchors": [
+        {
+          "contract": "whole-collection-membership-boundary",
+          "line": 7
+        },
+        {
+          "contract": "equivalent-membership-boundary",
+          "line": 10
+        },
+        {
+          "contract": "absent-sentinel",
+          "line": 13
+        },
+        {
+          "contract": "intentional-first-match-boundary",
+          "line": 16
+        },
+        {
+          "contract": "positional-intent-deliberately-excludes-zero",
+          "line": 19
+        },
+        {
+          "contract": "deliberate-string-column-threshold",
+          "line": 22
+        },
+        {
+          "contract": "explicit-start-offset-excludes-zero-already",
+          "line": 25
+        },
+        {
+          "contract": "illustrative-membership-intent-needs-contract",
+          "line": 28
+        },
+        {
+          "contract": "impossible-bound-for-nonempty-stock-string-needle",
+          "line": 32
+        },
+        {
+          "contract": "last-position-is-valid",
+          "line": 36
+        },
+        {
+          "contract": "empty-needle-can-match-at-length",
+          "line": 39
+        },
+        {
+          "contract": "java-string-index-counts-utf16-code-units",
+          "line": 42
+        },
+        {
+          "contract": "impossible-bound-for-stock-list",
+          "line": 45
+        },
+        {
+          "contract": "constant-first-element-excluded-intent-unknown",
+          "line": 48
+        },
+        {
+          "contract": "stock-membership-method",
+          "line": 51
+        },
+        {
+          "contract": "stock-membership-override-excludes-first-element",
+          "line": 60
+        },
+        {
+          "contract": "stock-membership-override-includes-first-element",
+          "line": 69
+        },
+        {
+          "contract": "local-homonym-has-a-one-based-contract",
+          "line": 76
+        }
+      ],
+      "sha256": "c549cba6f71452eb11ce8161838eef3a65d186373980f799d0ff94b4c994a9cc"
+    },
+    "typed/play/conf/application.conf": {
+      "anchors": [],
+      "sha256": "48bb0dd9db6ea9e266755262483527bf55d5fba4c8962a9c56ab6d707b4c836b"
+    },
+    "typed/sbt/alias-remains/build.sbt": {
+      "anchors": [
+        {
+          "contract": "equivalent-debug-alias-still-active",
+          "line": 4
+        }
+      ],
+      "sha256": "4af73f397d190e204ba1c77d1b99ab53f4fd627286743318daa5d710d3afc06a"
+    },
+    "typed/sbt/comment/build.sbt": {
+      "anchors": [
+        {
+          "contract": "commented-out-settings-are-inert",
+          "line": 3
+        }
+      ],
+      "sha256": "deb7a3c40f9cb48f0ee4a0aa75e80da6ef31325ca32d53031a8f2e3393bfafc6"
+    },
+    "typed/sbt/compile-alias/build.sbt": {
+      "anchors": [
+        {
+          "contract": "scala-2-compile-diagnostic-alias",
+          "line": 3
+        }
+      ],
+      "sha256": "e0507489b63eff32180b292ad00e1269507e3542fd77790106c62573bbf9fec7"
+    },
+    "typed/sbt/compile-canonical/build.sbt": {
+      "anchors": [
+        {
+          "contract": "scala-2-compile-diagnostics",
+          "line": 3
+        }
+      ],
+      "sha256": "a8e3e0809a5da70785c689ee19696cccfac8d80b37d6210e0d39743e5804db89"
+    },
+    "typed/sbt/delegated-local/build.sbt": {
+      "anchors": [
+        {
+          "contract": "unscoped-setting-retained-for-other-consumers",
+          "line": 3
+        },
+        {
+          "contract": "compile-scope-local-value",
+          "line": 4
+        }
+      ],
+      "sha256": "043dba614f3d2b4706fd90abd640fa3e52751eb6d174366c8717a11cfb81bcfb"
+    },
+    "typed/sbt/environment/build.sbt": {
+      "anchors": [
+        {
+          "contract": "environment-conditional-compilation",
+          "line": 4
+        }
+      ],
+      "sha256": "73241f1cdb09ab84def8694f0a2be1188edb6d212651b33852577ccefbf254fc"
+    },
+    "typed/sbt/later-remove/build.sbt": {
+      "anchors": [
+        {
+          "contract": "option-later-removed",
+          "line": 3
+        },
+        {
+          "contract": "exact-removal",
+          "line": 4
+        }
+      ],
+      "sha256": "0f08447a0a7a56d672aac6d1c5b529b9a024eeedb74402e1791ee020fe58a6f7"
+    },
+    "typed/sbt/later-replace/build.sbt": {
+      "anchors": [
+        {
+          "contract": "option-later-replaced",
+          "line": 3
+        },
+        {
+          "contract": "same-scope-replacement",
+          "line": 4
+        }
+      ],
+      "sha256": "5268e2cb194a956885c113e15fc7da73713cd6f9442658726cf4c53306e65931"
+    },
+    "typed/sbt/project-role/build.sbt": {
+      "anchors": [
+        {
+          "contract": "compiler-options-target-aggregated-subproject",
+          "line": 5
+        }
+      ],
+      "sha256": "273e3ae4c97590c82326f63f3f813231aea3fde1cfea57d4e0133a9e5ce9b5bb"
+    },
+    "typed/sbt/runtime-role/build.sbt": {
+      "anchors": [
+        {
+          "contract": "application-jvm-options-separate",
+          "line": 4
+        },
+        {
+          "contract": "debug-symbol-switch-is-separate",
+          "line": 5
+        },
+        {
+          "contract": "unused-compiler-option-text",
+          "line": 6
+        }
+      ],
+      "sha256": "c61d75f2e6f4d68e317465d1ea72fc2d640a0fc68c0eb227f75664c93637991a"
+    },
+    "typed/sbt/scala3/build.sbt": {
+      "anchors": [
+        {
+          "contract": "scala-3-option-model-not-established-by-scala-2",
+          "line": 3
+        }
+      ],
+      "sha256": "c726a49e00e0ce1446ea72ca224ac912d9d48f362debd9ec1101cc7b5ac18d3e"
+    },
+    "typed/sbt/test-only/build.sbt": {
+      "anchors": [
+        {
+          "contract": "test-compiler-only",
+          "line": 3
+        }
+      ],
+      "sha256": "0acdb95c2967b1af1bbeec5a6fc6d89d68399f2dc3e8cd1833654fa083cbb8b2"
+    }
+  },
+  "detector_commit": "0de360f4d1dfd4944232a13b7468ef44e3efd4df",
+  "metadata": {
+    "typed/index/build.sbt": "0ea317f585c1865ff2e8ddc7a23662dbaac1be3e6b345d01ff67ca80582a3333",
+    "typed/index/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/alias-remains/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/comment/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/compile-alias/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/compile-canonical/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/delegated-local/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/environment/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/later-remove/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/later-replace/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/project-role/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/runtime-role/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/scala3/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4",
+    "typed/sbt/test-only/project/build.properties": "eac6f142f39802906129307650c4e369f8ed97a66925b5ba5427ca2365e281c4"
+  },
+  "pinned": {
+    "positive-number-index-of": {
+      "clean_lines": [
+        23,
+        31
+      ],
+      "definition": "scala/lang/correctness/positive-number-index-of.yaml",
+      "definition_sha256": "32b2dfffa8fe21b97c2baec7b09bb0ff20be280d5f1487398d6dde595ea782ec",
+      "fixture": "scala/lang/correctness/positive-number-index-of.scala",
+      "fixture_sha256": "eff09e2cbc96de6bccc9d334bfa4bfc6fab58cff073e2ea93e0314d58e9879a5",
+      "mapped_native_ids": [],
+      "positive_lines": [
+        6,
+        14
+      ],
+      "replay_path": "pins/positive-number-index-of/positive-number-index-of.scala"
+    },
+    "scalac-debug": {
+      "clean_lines": [
+        15,
+        32
+      ],
+      "definition": "scala/lang/security/audit/scalac-debug.yaml",
+      "definition_sha256": "19ad784ce7a1c775c9c98c6cd21176e979f286d43c8404e62c0cdda1e4fcf474",
+      "fixture": "scala/lang/security/audit/scalac-debug.sbt",
+      "fixture_sha256": "e1273138bce1409664decbe8ae4745a02fbcb4a75ae56a11212ce5316afbe073",
+      "mapped_native_ids": [],
+      "positive_lines": [
+        20,
+        38
+      ],
+      "replay_path": "pins/scalac-debug/scalac-debug.sbt"
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "5d7eed8a6b767db28f01572b7b89fc15f81550de",
+      "exact_adjacent_hits": [
+        [
+          "scala-play-session-cookie-secure-disabled",
+          "typed/play/conf/application.conf",
+          1
+        ]
+      ],
+      "head": "ee100c64cdad39f73a493b1c1babb92c4d4d8b07",
+      "other_findings": [
+        {
+          "line": 64,
+          "path": "typed/index/src/main/scala/audit/orders/Lookup.scala",
+          "rule": "duplicate-code-block"
+        }
+      ]
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "a87938562fc6f6a3b914d77f258a12b778b02969",
+      "exact_adjacent_hits": [],
+      "head": "58ae6b5b7e01e5156f7d8196e5d20759ca14e9de",
+      "other_findings": []
+    }
+  },
+  "scan_rule_ids": [
+    "scala-play-session-cookie-secure-disabled",
+    "scala-play-csrf-bypass-header-without-content-type-protection"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

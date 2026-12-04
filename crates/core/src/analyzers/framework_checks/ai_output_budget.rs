@@ -108,8 +108,45 @@ pub(super) fn node_request<'tree>(
     call: Node<'tree>,
     relevant_mutation: impl Fn(&str) -> bool,
 ) -> Option<(Node<'tree>, Node<'tree>)> {
+    let initializer = node_client_initializer(
+        sdk.module,
+        sdk.constructors,
+        sdk.members,
+        calls,
+        writes,
+        call,
+        relevant_mutation,
+    )?;
+    let options = calls.options_object(super::web::first_argument(call)?, call)?;
+    Some((initializer, options))
+}
+
+pub(super) fn node_client_initializer<'tree>(
+    modules: &[&str],
+    constructors: &[&str],
+    members: &[&str],
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    call: Node<'tree>,
+    relevant_mutation: impl Fn(&str) -> bool,
+) -> Option<Node<'tree>> {
+    let initializer = node_receiver_origin(members, calls, writes, call, relevant_mutation)?;
+    (initializer.kind() == "new_expression"
+        && calls
+            .stable_api_method(initializer, modules, writes)
+            .is_some_and(|(_, name)| constructors.contains(&name)))
+    .then_some(initializer)
+}
+
+pub(super) fn node_receiver_origin<'tree>(
+    members: &[&str],
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    call: Node<'tree>,
+    relevant_mutation: impl Fn(&str) -> bool,
+) -> Option<Node<'tree>> {
     let mut client = call.child_by_field_name("function")?;
-    for expected in sdk.members.iter().rev() {
+    for expected in members.iter().rev() {
         let (receiver, member) = calls.member(client)?;
         if member != *expected {
             return None;
@@ -117,24 +154,15 @@ pub(super) fn node_request<'tree>(
         client = receiver;
     }
     let client = unparenthesized(client)?;
-    let initializer = if client.kind() == "identifier" {
+    if client.kind() == "identifier" {
         let binding = calls.unique_reference_binding(client)?;
-        if writes.member_changed(binding, |name| sdk.members.contains(&name) || relevant_mutation(name)) {
+        if writes.member_changed(binding, |name| members.contains(&name) || relevant_mutation(name)) {
             return None;
         }
-        calls.stable_initializer(client, writes)?
+        calls.stable_initializer(client, writes)
     } else {
-        client
-    };
-    if initializer.kind() != "new_expression"
-        || !calls
-            .stable_api_method(initializer, sdk.module, writes)
-            .is_some_and(|(_, name)| sdk.constructors.contains(&name))
-    {
-        return None;
+        Some(client)
     }
-    let options = calls.options_object(super::web::first_argument(call)?, call)?;
-    Some((initializer, options))
 }
 
 pub(super) fn object_fields<'source, 'tree>(
