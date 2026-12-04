@@ -1,7 +1,11 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::{bindings, descendants, jdk, sql, Hierarchy, Java};
+use super::{
+    bindings, descendants, jdk, sql,
+    transport::{constructor_of, local_receiver_updates, one_argument},
+    Hierarchy, Java,
+};
 use crate::analyzers::framework_checks::Rule;
 
 const CONTEXT: &[&str] = &[
@@ -21,6 +25,108 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     message: "Use a fixed LDAP filter expression with a placeholder and supply the value through the separate filter arguments.",
     reference: "https://docs.oracle.com/en/java/javase/25/docs/api/java.naming/javax/naming/directory/DirContext.html",
 };
+
+pub(in crate::analyzers::framework_checks) const ANONYMOUS_PRINCIPAL: Rule = Rule {
+    id: "java-jndi-anonymous-bind-with-principal",
+    category: "security",
+    subcategories: &["authentication.directory"],
+    title: "JNDI LDAP bind ignores the configured principal",
+    message: "Select the deployment's authenticated LDAP bind mode when the configured principal is required.",
+    reference: "https://docs.oracle.com/javase/jndi/tutorial/ldap/security/none.html",
+};
+
+pub(super) fn anonymous_principal(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
+    descendants(java.root)
+        .filter_map(|site| {
+            if !constructor_of(
+                java,
+                types,
+                site,
+                "javax.naming.directory.InitialDirContext",
+            ) {
+                return None;
+            }
+            let (initializer, _, updates) = local_receiver_updates(java, one_argument(site)?)?;
+            if !constructor_of(java, types, initializer, "java.util.Hashtable")
+                || sql::arguments(initializer)?.next().is_some()
+            {
+                return None;
+            }
+            let (mut factory, mut provider, mut auth, mut principal) = (None, None, None, None);
+            for update in updates {
+                if java.field(update, "name") != Some("put") {
+                    return None;
+                }
+                let [key, value] = sql::arguments(update)?
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .ok()?;
+                match environment_key(java, types, key)? {
+                    "java.naming.factory.initial" => factory = jdk::literal(java, value),
+                    "java.naming.provider.url" => provider = jdk::literal(java, value),
+                    "java.naming.security.authentication" => {
+                        auth = Some((jdk::literal(java, value), update))
+                    }
+                    "java.naming.security.principal" => principal = jdk::literal(java, value),
+                    _ => {}
+                }
+            }
+            let (Some("none"), mode) = auth? else {
+                return None;
+            };
+            if factory != Some("com.sun.jndi.ldap.LdapCtxFactory")
+                || principal.is_none_or(|name| name.trim().is_empty())
+                || !ldap_destination(provider?)
+            {
+                return None;
+            }
+            let mut anchor = java.location(site);
+            anchor.snippet = "LDAP directory context with a configured principal".into();
+            let mut related = java.location(mode);
+            related.snippet = "Anonymous LDAP authentication mode selected here".into();
+            Some(ANONYMOUS_PRINCIPAL.finding(anchor, vec![related]))
+        })
+        .collect()
+}
+
+fn environment_key<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    key: Node<'tree>,
+) -> Option<&'tree str> {
+    if let Some(key) = jdk::literal(java, key) {
+        return Some(key);
+    }
+    if key.kind() != "field_access"
+        || !jdk::standard_receiver(
+            java,
+            types,
+            key.child_by_field_name("object")?,
+            "javax.naming.Context",
+        )
+    {
+        return None;
+    }
+    match java.field(key, "field")? {
+        "INITIAL_CONTEXT_FACTORY" => Some("java.naming.factory.initial"),
+        "PROVIDER_URL" => Some("java.naming.provider.url"),
+        "SECURITY_AUTHENTICATION" => Some("java.naming.security.authentication"),
+        "SECURITY_PRINCIPAL" => Some("java.naming.security.principal"),
+        "SECURITY_CREDENTIALS" => Some("java.naming.security.credentials"),
+        _ => None,
+    }
+}
+
+fn ldap_destination(value: &str) -> bool {
+    value
+        .strip_prefix("ldap://")
+        .or_else(|| value.strip_prefix("ldaps://"))
+        .is_some_and(|destination| {
+            !destination.is_empty()
+                && !destination.starts_with('/')
+                && !destination.chars().any(char::is_whitespace)
+        })
+}
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
     descendants(java.root)
@@ -92,18 +198,14 @@ fn filter_parameter<'tree>(
         .map(|(_, operation)| *operation)
         .rfind(|operation| operation.kind() == "assignment_expression");
     let reassigned_to_fixed = last_assignment.is_some_and(|operation| {
-        operation
-            .child_by_field_name("right")
-            .is_some_and(|right| {
-                matches!(
-                    sql::unwrap(right).kind(),
-                    "string_literal" | "text_block" | "null_literal"
-                )
-            })
+        operation.child_by_field_name("right").is_some_and(|right| {
+            matches!(
+                sql::unwrap(right).kind(),
+                "string_literal" | "text_block" | "null_literal"
+            )
+        })
     });
-    if !jdk::type_name_is(java, types, ty, "java.lang.String")
-        || reassigned_to_fixed
-    {
+    if !jdk::type_name_is(java, types, ty, "java.lang.String") || reassigned_to_fixed {
         return None;
     }
     Some(parameter)
@@ -134,6 +236,51 @@ fn ordinary_attribute(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ldap_bind_uses_the_effective_principal_and_authentication_mode() {
+        let workspace = tempfile::tempdir().unwrap();
+        let path = "DirectoryBind.java";
+        let source = r#"import java.util.Hashtable;
+import javax.naming.Context;
+import javax.naming.directory.InitialDirContext;
+class DirectoryBind {
+    void ignoresPrincipal() throws Exception {
+        var environment = new Hashtable<String, String>();
+        environment.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        environment.put(Context.PROVIDER_URL, "ldaps://directory.example.invalid");
+        environment.put(Context.SECURITY_PRINCIPAL, "uid=service,dc=example");
+        environment.put(Context.SECURITY_AUTHENTICATION, "none");
+        new InitialDirContext(environment);
+    }
+    void intentionallyAnonymous() throws Exception {
+        var environment = new Hashtable<String, String>();
+        environment.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        environment.put(Context.PROVIDER_URL, "ldaps://directory.example.invalid");
+        environment.put(Context.SECURITY_AUTHENTICATION, "none");
+        new InitialDirContext(environment);
+    }
+    void overridden(String credential) throws Exception {
+        var environment = new Hashtable<String, String>();
+        environment.put("java.naming.factory.initial", "com.sun.jndi.ldap.LdapCtxFactory");
+        environment.put("java.naming.provider.url", "ldaps://directory.example.invalid");
+        environment.put("java.naming.security.principal", "uid=service,dc=example");
+        environment.put("java.naming.security.authentication", "none");
+        environment.put(Context.SECURITY_AUTHENTICATION, "simple");
+        environment.put(Context.SECURITY_CREDENTIALS, credential);
+        new InitialDirContext(environment);
+    }
+}
+"#;
+        std::fs::write(workspace.path().join(path), source).unwrap();
+        let hits = super::super::run(workspace.path(), &[path.into()]);
+        let lines: Vec<_> = hits
+            .iter()
+            .filter(|hit| hit.source.rule_id.as_deref() == Some(ANONYMOUS_PRINCIPAL.id))
+            .map(|hit| hit.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [11]);
+    }
 
     #[test]
     fn uses_the_filter_slot_of_bound_jndi_search_overloads() {

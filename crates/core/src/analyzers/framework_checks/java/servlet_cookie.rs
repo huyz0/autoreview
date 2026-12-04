@@ -394,7 +394,7 @@ impl<'tree> Emission<'_, 'tree> {
     }
 }
 
-fn bound_type<'tree>(java: &Java<'tree>, node: Node<'tree>) -> Option<Node<'tree>> {
+pub(super) fn bound_type<'tree>(java: &Java<'tree>, node: Node<'tree>) -> Option<Node<'tree>> {
     if node.kind() != "identifier" {
         return None;
     }

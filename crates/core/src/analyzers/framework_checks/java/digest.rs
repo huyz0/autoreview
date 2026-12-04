@@ -21,11 +21,23 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     reference: "https://cwe.mitre.org/data/definitions/327.html",
 };
 
+pub(in crate::analyzers::framework_checks) const PASSWORD_MD5: Rule = Rule {
+    id: "java-spring-password-uses-md5",
+    subcategories: &["crypto.password-hashing"],
+    title: "Spring Security receives a password encoded with MD5",
+    message: "Use an approved password hashing scheme through the application's PasswordEncoder.",
+    reference: "https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html",
+    ..RULE
+};
+
 pub(in crate::analyzers::framework_checks) fn digest_224_findings(
     project: &Path,
     paths: &[String],
 ) -> Vec<AgentFinding> {
-    let mut paths = paths.iter().filter(|path| path.ends_with(".java")).peekable();
+    let mut paths = paths
+        .iter()
+        .filter(|path| path.ends_with(".java"))
+        .peekable();
     if paths.peek().is_none() {
         return Vec::new();
     }
@@ -49,7 +61,11 @@ pub(in crate::analyzers::framework_checks) fn digest_224_findings(
 }
 
 fn digest_224<'tree>(java: &Java<'tree>, types: &Hierarchy, node: Node<'tree>) -> bool {
-    if !matches!(node.kind(), "method_invocation" | "object_creation_expression") || node.has_error() {
+    if !matches!(
+        node.kind(),
+        "method_invocation" | "object_creation_expression"
+    ) || node.has_error()
+    {
         return false;
     }
     let Some(arguments) = node.child_by_field_name("arguments") else {
@@ -60,9 +76,9 @@ fn digest_224<'tree>(java: &Java<'tree>, types: &Hierarchy, node: Node<'tree>) -
     let arity = arguments.count() + usize::from(first.is_some());
     if node.kind() == "object_creation_expression" {
         return arity == 1
-            && node.child_by_field_name("type").is_some_and(|kind| {
-                jdk::type_name_is(java, types, kind, COMMONS_DIGEST)
-            })
+            && node
+                .child_by_field_name("type")
+                .is_some_and(|kind| jdk::type_name_is(java, types, kind, COMMONS_DIGEST))
             && first.is_some_and(|value| commons_224(java, types, value));
     }
     let Some(receiver) = node.child_by_field_name("object") else {
@@ -70,7 +86,9 @@ fn digest_224<'tree>(java: &Java<'tree>, types: &Hierarchy, node: Node<'tree>) -
     };
     match (java.field(node, "name"), arity) {
         (Some("getInstance"), 1 | 2) => {
-            first.and_then(|value| jdk::literal(java, value)).is_some_and(digest_policy::is_224_algorithm)
+            first
+                .and_then(|value| jdk::literal(java, value))
+                .is_some_and(digest_policy::is_224_algorithm)
                 && jdk::standard_receiver(java, types, receiver, MESSAGE_DIGEST)
         }
         (Some("getSha3_224Digest" | "getSha512_224Digest"), 0)
@@ -87,7 +105,9 @@ fn commons_224<'tree>(java: &Java<'tree>, types: &Hierarchy, value: Node<'tree>)
         return digest_policy::is_224_algorithm(literal);
     }
     if value.kind() == "field_access" {
-        return java.field(value, "field").is_some_and(|field| CONSTANTS.contains(&field))
+        return java
+            .field(value, "field")
+            .is_some_and(|field| CONSTANTS.contains(&field))
             && value.child_by_field_name("object").is_some_and(|owner| {
                 jdk::standard_receiver(java, types, owner, COMMONS_ALGORITHMS)
             });
@@ -101,16 +121,100 @@ fn commons_224<'tree>(java: &Java<'tree>, types: &Hierarchy, value: Node<'tree>)
             .any(|node| java.field(node, "name") == Some(name))
         && children(java.root).any(|node| {
             node.kind() == "import_declaration"
-                && java.import_name(node).strip_prefix("static ")
-                    .and_then(|import| import.rsplit_once('.')) == Some((COMMONS_ALGORITHMS, name))
+                && java
+                    .import_name(node)
+                    .strip_prefix("static ")
+                    .and_then(|import| import.rsplit_once('.'))
+                    == Some((COMMONS_ALGORITHMS, name))
         })
 }
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
     descendants(java.root)
-        .filter(|call| call.kind() == "method_invocation" && !call.has_error())
-        .filter_map(|call| inspect(java, types, call))
+        .filter(|call| !call.has_error())
+        .filter_map(|call| match call.kind() {
+            "method_invocation" => inspect(java, types, call),
+            "object_creation_expression" => password_md5(java, types, call),
+            _ => None,
+        })
         .collect()
+}
+
+fn password_md5<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    call: Node<'tree>,
+) -> Option<AgentFinding> {
+    const SPRING_USER: &str = "org.springframework.security.core.userdetails.User";
+    if !super::transport::constructor_of(java, types, call, SPRING_USER) {
+        return None;
+    }
+    let args: Vec<_> = super::transport::arguments(call)?.collect();
+    if !matches!(args.len(), 3 | 7) {
+        return None;
+    }
+    let password = super::transport::local_origin(java, args[1], false)?.0;
+    let digest = md5_encoding(java, types, password)?;
+    let mut anchor = java.location(call.child_by_field_name("type")?);
+    anchor.snippet = "Spring Security user with an MD5-encoded password".into();
+    let mut evidence = java.location(digest);
+    evidence.snippet = "MD5 password encoding selected here".into();
+    Some(PASSWORD_MD5.finding(anchor, vec![evidence]))
+}
+
+fn md5_encoding<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    password: Node<'tree>,
+) -> Option<Node<'tree>> {
+    if password.kind() != "method_invocation" {
+        return None;
+    }
+    let receiver = password.child_by_field_name("object")?;
+    let input = super::transport::one_argument(password)?;
+    match java.field(password, "name")? {
+        "md5Hex" if jdk::standard_receiver(java, types, receiver, COMMONS_DIGEST) => {
+            password.child_by_field_name("name")
+        }
+        "formatHex"
+            if receiver.kind() == "method_invocation"
+                && java.field(receiver, "name") == Some("of")
+                && super::transport::arguments(receiver)?.next().is_none()
+                && jdk::standard_receiver(
+                    java,
+                    types,
+                    receiver.child_by_field_name("object")?,
+                    "java.util.HexFormat",
+                ) =>
+        {
+            let digest = super::transport::local_origin(java, input, false)?.0;
+            if digest.kind() != "method_invocation"
+                || java.field(digest, "name") != Some("digest")
+                || super::transport::one_argument(digest).is_none()
+            {
+                return None;
+            }
+            let factory =
+                super::transport::local_origin(java, digest.child_by_field_name("object")?, true)?
+                    .0;
+            if factory.kind() != "method_invocation"
+                || java.field(factory, "name") != Some("getInstance")
+                || !jdk::standard_receiver(
+                    java,
+                    types,
+                    factory.child_by_field_name("object")?,
+                    MESSAGE_DIGEST,
+                )
+            {
+                return None;
+            }
+            let algorithm = super::transport::one_argument(factory)?;
+            jdk::literal(java, algorithm)?
+                .eq_ignore_ascii_case("MD5")
+                .then_some(algorithm)
+        }
+        _ => None,
+    }
 }
 
 fn inspect<'tree>(
@@ -177,6 +281,36 @@ fn weak_algorithm(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn md5_password_check_requires_the_bound_spring_user_password_slot() {
+        let workspace = tempfile::tempdir().unwrap();
+        let path = "Users.java";
+        let source = r#"import java.security.MessageDigest;
+import java.util.HexFormat;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.springframework.security.core.userdetails.User;
+class Users {
+    void provision(String name, String password, java.util.List authorities) throws Exception {
+        new User(name, DigestUtils.md5Hex(password), authorities);
+        var md5 = MessageDigest.getInstance("MD5");
+        var encoded = HexFormat.of().formatHex(md5.digest(password.getBytes()));
+        new User(name, encoded, authorities);
+        new User(name, DigestUtils.sha256Hex(password), authorities);
+        new User(DigestUtils.md5Hex(name), password, authorities);
+        System.out.println(DigestUtils.md5Hex(name));
+    }
+}
+"#;
+        std::fs::write(workspace.path().join(path), source).unwrap();
+        let findings = super::super::run(workspace.path(), &[path.into()]);
+        let lines: Vec<_> = findings
+            .iter()
+            .filter(|item| item.source.rule_id.as_deref() == Some(PASSWORD_MD5.id))
+            .map(|item| item.location.range.start_line)
+            .collect();
+        assert_eq!(lines, [7, 10]);
+    }
 
     #[test]
     fn weak_hash_keeps_the_existing_builtin_fixture_contract() {

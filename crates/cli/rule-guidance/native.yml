@@ -88,6 +88,13 @@ go-unreferenced-package-declaration: >-
 unused-private-method: >-
   Check framework registration and reflective callers. If the method should
   run, add the call or registration. Remove it when it has no consumers.
+java-spring-password-uses-md5: >-
+  Encode passwords with the application's approved PasswordEncoder.
+java-auth0-unverified-jwt-authentication: >-
+  Establish the authenticated principal from claims returned by a verifier
+  that checks the signature and required claims.
+java-jndi-anonymous-bind-with-principal: >-
+  Choose an authenticated LDAP bind mode when the configured principal is required.
 java-unreferenced-private-type: >-
   Check configuration and reflection for external references to the nested type.
   Remove it when there is no caller or configuration that uses it.

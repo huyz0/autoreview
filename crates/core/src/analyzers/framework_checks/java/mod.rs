@@ -62,7 +62,7 @@ pub(super) use smtp_session::RULE as SMTP_SESSION_RULE;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE, SELF_COMPARISON_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
-pub(super) use digest::RULE as WEAK_HASH_RULE;
+pub(super) use digest::{PASSWORD_MD5 as SPRING_PASSWORD_MD5_RULE, RULE as WEAK_HASH_RULE};
 pub(super) use digest::digest_224_findings;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
@@ -87,7 +87,7 @@ pub(super) use jca_data::{
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jjwt::RULES as JJWT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
-pub(super) use ldap::RULE as JNDI_CONSTRUCTED_FILTER_RULE;
+pub(super) use ldap::{ANONYMOUS_PRINCIPAL as JNDI_ANONYMOUS_PRINCIPAL, RULE as JNDI_CONSTRUCTED_FILTER_RULE};
 pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
@@ -147,6 +147,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("com.auth0.jwt") && source.contains("sign") {
             findings.extend(auth0_jwt::findings(&java, types, sensitive));
+        }
+        if source.contains("com.auth0.jwt") && source.contains("setAuthentication") {
+            findings.extend(auth0_jwt::unverified_authentication(&java, types));
         }
         if source.contains("io.jsonwebtoken")
             && (source.contains("compact") || source.contains("unsecured"))
@@ -208,6 +211,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("javax.naming") && source.contains("search") {
             findings.extend(ldap::findings(&java, types));
+        }
+        if source.contains("javax.naming") && source.contains("InitialDirContext") {
+            findings.extend(ldap::anonymous_principal(&java, types));
         }
         if source.contains("com.mongodb") || source.contains("BasicDBObject") {
             findings.extend(mongodb::findings(&java, types));

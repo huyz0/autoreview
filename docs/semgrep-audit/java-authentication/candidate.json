@@ -1,0 +1,89 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "9b025ce60facaf2d21c038a33de4714ca677c23abeb8b8bc4212c65db4c59d34",
+  "base": "bffc3db89a34c8aac7da363ab989ed19302838e5",
+  "head": "d72c40d08b82c3fa11558f380d63294d2c38447d",
+  "pins": {
+    "java-jwt-decode-without-verify": {
+      "definition_sha256": "8417c762c147b09e73e9a0f21ada4d629bf6ab8f3aea0de2deabcdcaa7dfabbe",
+      "source_sha256": "347490d886f3e213f5cf316b575e96801c1673191df21c3d64c02cdb2e9470a5",
+      "annotation_targets": {
+        "ruleid": [
+          54
+        ],
+        "ok": []
+      }
+    },
+    "anonymous-ldap-bind": {
+      "definition_sha256": "3d240fe60f4cb7a36f8cfdeb39a8c780d792c98a7a33bd765728fc971e8f57be",
+      "source_sha256": "9aa8c0c1ba933f9698f1c2b95f254a681195935f512fdc879a7bd34252a46e9c",
+      "annotation_targets": {
+        "ruleid": [
+          5
+        ],
+        "ok": []
+      }
+    },
+    "md5-used-as-password": {
+      "definition_sha256": "ef539e7b430b766aa201cd85e68d33d44ab950752ddc1687fedfa14e029efac9",
+      "source_sha256": "b2d5ef2e733052898ba2dd9f922ea6516541d3ea30214a8cc2729f71f4d7b4ad",
+      "annotation_targets": {
+        "ruleid": [
+          41
+        ],
+        "ok": [
+          61
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/Principal.java": "47d664181e9675647c85c99878a84c472ad7f6e1bfb70b54c91280ca3c2edfc3",
+    "controls/UserProvision.java": "07b8200e337d2545adc368ad673e6ff3527a92192f9f783b4a657aa96e200388",
+    "controls/DirectoryBind.java": "4e0ccc485c2b1468a6418ef7d0651b67708a71607bcbd7065112dc5eaef1e00a"
+  },
+  "findings": [
+    {
+      "rule": "java-auth0-unverified-jwt-authentication",
+      "path": "controls/Principal.java",
+      "line": 12,
+      "related_lines": [
+        10,
+        9
+      ]
+    },
+    {
+      "rule": "java-auth0-unverified-jwt-authentication",
+      "path": "controls/Principal.java",
+      "line": 19,
+      "related_lines": [
+        16,
+        16
+      ]
+    },
+    {
+      "rule": "java-jndi-anonymous-bind-with-principal",
+      "path": "controls/DirectoryBind.java",
+      "line": 12,
+      "related_lines": [
+        11
+      ]
+    },
+    {
+      "rule": "java-spring-password-uses-md5",
+      "path": "controls/UserProvision.java",
+      "line": 8,
+      "related_lines": [
+        8
+      ]
+    },
+    {
+      "rule": "java-spring-password-uses-md5",
+      "path": "controls/UserProvision.java",
+      "line": 11,
+      "related_lines": [
+        9
+      ]
+    }
+  ]
+}
