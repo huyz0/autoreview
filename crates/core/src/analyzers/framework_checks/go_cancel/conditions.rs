@@ -76,8 +76,9 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
                 continue;
             };
             if alternative.kind() == "if_statement" {
-                if node.child_by_field_name("initializer").is_none()
-                    && alternative.child_by_field_name("initializer").is_none()
+                // The outer initializer also scopes over its else branch. Only
+                // an initializer on the second if can change a reused binding.
+                if alternative.child_by_field_name("initializer").is_none()
                     && stable_value(condition, 0)
                 {
                     if let Some(repeated) = alternative

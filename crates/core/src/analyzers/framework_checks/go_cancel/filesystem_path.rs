@@ -44,13 +44,20 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         let runtime = runtime.filter(|alias| {
             descendants(function).any(|node| selector(node, source) == Some((alias, "GOOS")))
         });
+        let linear_entry =
+            runtime.is_some() && !descendants(function).any(|node| node.kind() == "goto_statement");
         for sink in descendants(function)
             .filter(|node| node.kind() == "call_expression" && !node.has_error())
         {
-            if runtime.is_some_and(|alias| !windows_branch(sink, function, alias, source)) {
+            let Some(arguments) = pathname_arguments(sink, os, source) else {
+                continue;
+            };
+            if runtime
+                .is_some_and(|alias| !windows_branch(sink, function, alias, source, linear_entry))
+            {
                 continue;
             }
-            for argument in pathname_arguments(sink, os, source).into_iter().flatten() {
+            for argument in arguments {
                 let candidate = adjacent_path_binding(sink, argument, source).unwrap_or(argument);
                 let Some((join, description)) = join_changes_volume(candidate, path, file, &locals)
                 else {
@@ -142,7 +149,13 @@ fn adjacent_path_binding<'t>(sink: Node<'t>, argument: Node<'t>, source: &str) -
     single_child(declaration.child_by_field_name("right")?)
 }
 
-fn windows_branch(sink: Node<'_>, function: Node<'_>, runtime: &str, source: &str) -> bool {
+fn windows_branch(
+    sink: Node<'_>,
+    function: Node<'_>,
+    runtime: &str,
+    source: &str,
+    linear_entry: bool,
+) -> bool {
     let mut child = sink;
     let mut windows = false;
     while let Some(parent) = child.parent().filter(|node| *node != function) {
@@ -165,9 +178,32 @@ fn windows_branch(sink: Node<'_>, function: Node<'_>, runtime: &str, source: &st
                 windows = true;
             }
         }
+        if linear_entry && !windows && parent.kind() == "statement_list" {
+            windows = std::iter::successors(child.prev_named_sibling(), Node::prev_named_sibling)
+                .any(|statement| returns_on_non_windows(statement, runtime, source));
+        }
         child = parent;
     }
     windows
+}
+
+fn returns_on_non_windows(statement: Node<'_>, runtime: &str, source: &str) -> bool {
+    if statement.kind() != "if_statement" || statement.has_error() {
+        return false;
+    }
+    let Some(equal) = statement
+        .child_by_field_name("condition")
+        .and_then(|test| tests_windows(test, runtime, source))
+    else {
+        return false;
+    };
+    let field = if equal { "alternative" } else { "consequence" };
+    statement
+        .child_by_field_name(field)
+        .filter(|branch| branch.kind() == "block")
+        .and_then(|branch| parts(branch).find(|part| part.kind() == "statement_list"))
+        .and_then(single_child)
+        .is_some_and(|terminal| terminal.kind() == "return_statement")
 }
 
 fn tests_windows(test: Node<'_>, runtime: &str, source: &str) -> Option<bool> {
