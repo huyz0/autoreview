@@ -628,6 +628,7 @@ impl ActivePolicies<'_> {
         let setting = match kind {
             "azurerm_data_factory" => "public_network_enabled",
             "azurerm_cognitive_account"
+            | "azurerm_eventgrid_domain"
             | "azurerm_redis_cache"
             | "azurerm_search_service"
             | "azurerm_mssql_server" => "public_network_access_enabled",

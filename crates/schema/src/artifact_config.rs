@@ -548,6 +548,8 @@ pub enum AzureDeploymentCheck {
     VmssAutomaticImageUpgrade,
     SynapseManagedNetwork,
     DisableNicForwarding,
+    ContainerGroupPrivateNetwork,
+    ApiManagementClassicVnetInjection,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
