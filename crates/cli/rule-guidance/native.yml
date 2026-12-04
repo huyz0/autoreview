@@ -875,6 +875,10 @@ go-private-path-permissions: >-
   Remove group and other permission bits on configured private paths. Use an
   owner-only mode such as 0600 for a regular private file or 0700 for a
   directory the owner needs to traverse.
+python-private-path-permissions: >-
+  Remove group and other bits from the chmod mode for this private
+  path. Use an owner-only mode such as 0o600 for a private file or 0o700
+  for a directory the owner needs to traverse.
 go-rsa-undersized-key: >-
   If a protocol requires RSA, set the requested key size to at least 2048 bits.
   This check can resolve a literal size or a simple file-level constant.

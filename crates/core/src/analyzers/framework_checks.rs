@@ -32,6 +32,7 @@ mod php_hash_loose;
 mod php_wordpress_nonce;
 mod prisma;
 mod promise_value;
+mod private_paths;
 mod repeated_query;
 pub(super) mod python;
 mod rabbitmq;
@@ -334,6 +335,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
+        id if id == python::PRIVATE_PATH_PERMISSIONS.id => Some(python::PRIVATE_PATH_PERMISSIONS_SETTING),
         id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
@@ -427,6 +429,12 @@ fn review_source_checks(
         root,
         changed,
         &config.go_private_path_permissions,
+        &mut coverage,
+    ));
+    findings.extend(python::run_private_path_permissions(
+        root,
+        changed,
+        &config.python_private_path_permissions,
         &mut coverage,
     ));
     findings.extend(rails_config::inspect_legacy_secrets(

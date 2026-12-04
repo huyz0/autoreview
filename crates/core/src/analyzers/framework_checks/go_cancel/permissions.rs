@@ -11,8 +11,7 @@ use super::{
     values::{expression, package_constant, package_constant_with_type, scoped_string},
 };
 use crate::analyzers::{
-    artifact_policy::compile_policy_paths,
-    framework_checks::{children, descendants, location, run_sources, text, Rule},
+    framework_checks::{children, descendants, location, private_paths::Scopes, run_sources, text, Rule},
 };
 
 pub(in crate::analyzers::framework_checks) const POLICY: &str =
@@ -33,48 +32,14 @@ pub(in crate::analyzers::framework_checks) fn run(
     configured: &[GoPrivatePathScope],
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<AgentFinding> {
-    let scopes: Vec<_> = configured
-        .iter()
-        .filter_map(|scope| {
-            let compiled = compile_policy_paths(&scope.paths).and_then(|paths| {
-                compile_policy_paths(&scope.destinations).map(|destinations| (paths, destinations))
-            });
-            match compiled {
-                Ok(scope) => Some(scope),
-                Err(error) => {
-                    coverage.push(AnalysisCoverageIssue {
-                        analyzer: "autoreview-frameworks".into(),
-                        reason: "invalid_policy_glob".into(),
-                        scope: "rule".into(),
-                        path: Some(".autoreview/config.yaml".into()),
-                        line: None,
-                        rule: Some(RULE.id.into()),
-                        detail: format!("{POLICY} contains an invalid glob ({error})."),
-                    });
-                    None
-                }
-            }
-        })
-        .filter(|(paths, destinations)| !paths.is_empty() && !destinations.is_empty())
-        .collect();
-    if scopes.is_empty() {
-        return Vec::new();
-    }
-    let selected: Vec<_> = paths
-        .iter()
-        .filter(|path| scopes.iter().any(|(source, _)| source.is_match(path)))
-        .cloned()
-        .collect();
+    let scopes = Scopes::compile(configured, &RULE, POLICY, coverage);
+    let selected = scopes.selected(paths);
     run_sources(
         root,
         &selected,
         |language| language == Language::Go,
         |path, source, root, _| {
-            let destinations: Vec<_> = scopes
-                .iter()
-                .filter(|(paths, _)| paths.is_match(path))
-                .map(|(_, destinations)| destinations)
-                .collect();
+            let destinations: Vec<_> = scopes.destinations(path).collect();
             inspect(path, source, root, &destinations)
         },
     )
@@ -124,24 +89,24 @@ fn inspect(
             let args: Vec<_> = children(arguments)
                 .filter(|node| !node.is_extra())
                 .collect();
-            let (destination, mode) = match (method, args.as_slice()) {
+            let (path_argument, mode, flags) = match (method, args.as_slice()) {
                 ("Chmod" | "Mkdir" | "MkdirAll", [destination, mode]) if os == Some(receiver) => {
-                    (*destination, *mode)
+                    (*destination, *mode, None)
                 }
                 ("WriteFile", [destination, _, mode])
                     if os == Some(receiver) || ioutil == Some(receiver) =>
                 {
-                    (*destination, *mode)
+                    (*destination, *mode, None)
                 }
                 ("OpenFile", [destination, flags, mode])
                     if os == Some(receiver)
                         && may_create(root, source, *flags, receiver, Some(&locals), 12) =>
                 {
-                    (*destination, *mode)
+                    (*destination, *mode, Some(*flags))
                 }
                 _ => continue,
             };
-            let Some(destination) = scoped_string(root, source, destination, &locals) else {
+            let Some(destination) = scoped_string(root, source, path_argument, &locals) else {
                 continue;
             };
             if destination.is_empty()
@@ -161,7 +126,17 @@ fn inspect(
             }
             let mut anchor = location(path, mode, source);
             anchor.snippet = "Permission mode on a configured private path".into();
-            let mut finding = RULE.finding(anchor, Vec::new());
+            let related = [(path_argument, "Destination on a configured private path")]
+                .into_iter()
+                .chain(flags.map(|value| (value, "Open flags request file creation")))
+                .filter(|(node, _)| node.start_position().row != mode.start_position().row)
+                .map(|(node, label)| {
+                    let mut site = location(path, node, source);
+                    site.snippet = label.into();
+                    site
+                })
+                .collect();
+            let mut finding = RULE.finding(anchor, related);
             finding.message = format!(
                 "This {method} call requests mode {:#o}, including group or other bits. Use an owner-only mode and retain owner search permission for directories.",
                 bits & 0o777

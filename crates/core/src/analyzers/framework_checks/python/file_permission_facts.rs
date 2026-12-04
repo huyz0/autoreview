@@ -2,9 +2,8 @@ use autoreview_schema::Location;
 use tree_sitter::Node;
 
 use super::arguments::{call_arguments, integer_literal, plain_string};
-use super::bindings::Target;
-use super::calls::local_module;
-use super::{PythonBindings, location, text, unparenthesized};
+use super::path_literals::{path_value, stock_target};
+use super::{location, text, unparenthesized, PythonBindings};
 
 pub(super) struct ChmodFacts {
     pub(super) site: Location,
@@ -43,8 +42,8 @@ pub(super) fn chmod<'tree>(
         (callee.child_by_field_name("object")?, mode, false)
     };
 
-    let path = path_literal(file, path, allow_string, &mut evidence)?;
-    let destination = absolute_path(path)?;
+    let path = path_value(file, path, allow_string, &mut evidence, 8)?;
+    let destination = absolute_path(&path)?;
     let value = stable_local_value(file, mode, &mut evidence)?;
     let mode = integer_literal(value, file.source)?;
     if non_posix_branch(file, call) {
@@ -88,16 +87,6 @@ fn required_arguments<'tree, const N: usize>(
     args.try_into().ok()
 }
 
-fn stock_target<'tree>(
-    file: &PythonBindings<'_, 'tree>,
-    callee: Node<'tree>,
-) -> Option<Target<'tree>> {
-    let target = file.bindings.imported_target(callee)?;
-    (!local_module(file.project, file.path, &target.name)
-        && !file.bindings.writes_through_object_alias(callee, |_| true))
-    .then_some(target)
-}
-
 fn stable_local_value<'tree>(
     file: &PythonBindings<'_, 'tree>,
     mut value: Node<'tree>,
@@ -117,32 +106,6 @@ fn stable_local_value<'tree>(
         value = initializer;
     }
     None
-}
-
-fn path_literal<'file, 'tree>(
-    file: &PythonBindings<'file, 'tree>,
-    path: Node<'tree>,
-    allow_string: bool,
-    evidence: &mut Vec<Node<'tree>>,
-) -> Option<&'file str> {
-    let value = stable_local_value(file, path, evidence)?;
-    if allow_string && value.kind() == "string" {
-        return plain_string(value, file.source);
-    }
-
-    let target = stock_target(file, value.child_by_field_name("function")?)?;
-    if !matches!(target.name.as_str(), "pathlib.Path" | "pathlib.PosixPath") {
-        return None;
-    }
-    let (parts, kwargs) = call_arguments(file.source, value)?;
-    let [part] = parts.as_slice() else {
-        return None;
-    };
-    if !kwargs.is_empty() {
-        return None;
-    }
-    evidence.extend(target.import);
-    plain_string(stable_local_value(file, *part, evidence)?, file.source)
 }
 
 fn absolute_path(path: &str) -> Option<String> {

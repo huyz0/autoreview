@@ -22,6 +22,8 @@ pub struct ArtifactChecksConfig {
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub go_private_path_permissions: Vec<GoPrivatePathScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_private_path_permissions: Vec<PrivatePathScope>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -130,10 +132,12 @@ impl DependencyReleaseAge {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GoPrivatePathScope {
+pub struct PrivatePathScope {
     pub paths: Vec<String>,
     pub destinations: Vec<String>,
 }
+
+pub type GoPrivatePathScope = PrivatePathScope;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
