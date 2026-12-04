@@ -188,15 +188,25 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate-equality", metavar="COMMIT")
     args = parser.parse_args()
     with args.cli.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-    assert checksum == CLI_SHA256, checksum
+    if not args.candidate_equality:
+        assert checksum == CLI_SHA256, checksum
     with tempfile.TemporaryDirectory(prefix="autoreview-java-servlet-") as directory:
         output = Path(directory)
         pins, raw = pinned_cases(args.cli, args.upstream, output)
         controls, authored = authored_cases(args.cli, output)
-    result = {"semgrep_pin": PIN, "detector_commit": CHECKPOINT, "cli_sha256": checksum,
+    if args.candidate_equality:
+        path = pins["eqeq"]["replay_path"]
+        assert raw["raw-eqeq"]["exact_native_hits"].get(path, {}).get(EQUALITY) == [8, 13]
+        path = "src/main/java/audit/numeric/Equality.java"
+        for case, report in authored.items():
+            assert report["exact_native_hits"].get(path, {}).get(EQUALITY) == [7, 11, 15], case
+        assert all(not item["analysis_coverage"] for item in (raw | authored).values())
+    result = {"semgrep_pin": PIN, "detector_commit": args.candidate_equality or CHECKPOINT,
+              "cli_sha256": checksum,
               "exact_fixture_rule_ids": sorted(NATIVE), "pins": pins,
               "controls": controls, "runs": raw | authored}
     if args.compare:
