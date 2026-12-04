@@ -188,13 +188,16 @@ func reboundBody(w http.ResponseWriter, r *http.Request) {
 }
 
 func reboundReader(w http.ResponseWriter, r *http.Request) {
-    reader, err := zlib.NewReader(r.Body)
+    reader, err := gzip.NewReader(r.Body)
     if err != nil {
         return
     }
     defer reader.Close()
     decoded := reader
-    decoded = io.NopCloser(bytes.NewReader(nil))
+    decoded, err = gzip.NewReader(bytes.NewReader(nil))
+    if err != nil {
+        return
+    }
     _, _ = io.Copy(io.Discard, decoded)
 }
 
