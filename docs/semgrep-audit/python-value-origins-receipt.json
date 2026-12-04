@@ -1,0 +1,811 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "ecac80eceb8eb001048e4247b02cf043a12dd72b",
+  "cli_sha256": "59d78edc42f8963e8cb79db09276d4b846b905b1d17054e884678113c8320945",
+  "exact_rule_ids": [
+    "python-attrs-field-shares-mutable-default",
+    "python-init-returns-value",
+    "python-mutates-mutable-default",
+    "python-redundant-elif-condition",
+    "python-string-identity-comparison"
+  ],
+  "fixture_head": "3abcfecb6abf7ec62aaf495ff46a4b27267aaeb7",
+  "pinned": {
+    "default-mutable-dict": {
+      "upstream_path": "python/lang/correctness/common-mistakes/default-mutable-dict.yaml",
+      "native_id": "python-mutates-mutable-default",
+      "fixture_path": "pinned/default-mutable-dict.py",
+      "definition_sha256": "0152390a63d97d53d9e537e27534717a65faad03fe1620cab6aeda1f614bdc5e",
+      "fixture_sha256": "f091335d7ad94b2b2755717fa183d27f4d74136f2ccaa972149760db3f4f18ea",
+      "markers": {
+        "ruleid": [
+          6,
+          12,
+          18,
+          23,
+          29,
+          34,
+          42,
+          48,
+          54,
+          60,
+          66,
+          71,
+          77,
+          82,
+          90,
+          96,
+          102,
+          108,
+          114,
+          119,
+          125,
+          130,
+          138,
+          144
+        ],
+        "ok": [],
+        "todoruleid": []
+      }
+    },
+    "default-mutable-list": {
+      "upstream_path": "python/lang/correctness/common-mistakes/default-mutable-list.yaml",
+      "native_id": "python-mutates-mutable-default",
+      "fixture_path": "pinned/default-mutable-list.py",
+      "definition_sha256": "c0c8f57ea349a845aa3097bc2ecdc77842d02316b89ca817a328a7e87175ff35",
+      "fixture_sha256": "6af0ecf2728288d275ef6da0d808940ce3aeb33221b142f84c78b0613708d04b",
+      "markers": {
+        "ruleid": [
+          6,
+          12,
+          18,
+          23,
+          29,
+          34,
+          42,
+          48,
+          54,
+          60,
+          66,
+          71,
+          77,
+          82,
+          90,
+          96,
+          102,
+          108,
+          114,
+          119,
+          125,
+          130,
+          138,
+          144
+        ],
+        "ok": [],
+        "todoruleid": []
+      }
+    },
+    "attr-mutable-initializer": {
+      "upstream_path": "python/attr/correctness/mutable-initializer.yaml",
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "fixture_path": "pinned/mutable-initializer.py",
+      "definition_sha256": "e4dd9ec8be8e93d683d5207783e705216b67b992acc9fe7781f4e294ef6ff7f9",
+      "fixture_sha256": "7f93da383c63709871a6affd60305ff30d7f0b17e28d723e06e90c0c06b05a3b",
+      "markers": {
+        "ruleid": [
+          8,
+          10,
+          12,
+          14,
+          16,
+          24,
+          38,
+          40,
+          42,
+          44,
+          46,
+          54
+        ],
+        "ok": [
+          18,
+          20,
+          22,
+          28,
+          32,
+          48,
+          50,
+          52,
+          58,
+          62
+        ],
+        "todoruleid": []
+      }
+    },
+    "string-is-comparison": {
+      "upstream_path": "python/lang/correctness/common-mistakes/is-comparison-string.yaml",
+      "native_id": "python-string-identity-comparison",
+      "fixture_path": "pinned/is-comparison-string.py",
+      "definition_sha256": "7a3e833a6c87c529065ef7d9c39b4ce033a82aae580152fdf0db8f610a64e9bd",
+      "fixture_sha256": "8ba7c8053009ebbe295c0e4bb133e934f7a27bd2e6ef54b0fdbe20390bba356a",
+      "markers": {
+        "ruleid": [
+          24,
+          28
+        ],
+        "ok": [
+          32
+        ],
+        "todoruleid": []
+      }
+    },
+    "return-in-init": {
+      "upstream_path": "python/lang/correctness/return-in-init.yaml",
+      "native_id": "python-init-returns-value",
+      "fixture_path": "pinned/return-in-init.py",
+      "definition_sha256": "c87d11c8487d5c796fe734fe804a121053ff0f83c0d16a5873242bb94c6e93bb",
+      "fixture_sha256": "7554101d56a2d8e2f4184b3dca322788274e14224fbe0793e8e859613ab0a0b1",
+      "markers": {
+        "ruleid": [
+          4,
+          108
+        ],
+        "ok": [
+          10,
+          55,
+          59,
+          77,
+          83,
+          99,
+          112,
+          115
+        ],
+        "todoruleid": [
+          87,
+          95
+        ]
+      }
+    },
+    "useless-if-conditional": {
+      "upstream_path": "python/lang/maintainability/useless-ifelse.yaml",
+      "native_id": "python-redundant-elif-condition",
+      "fixture_path": "pinned/useless-ifelse.py",
+      "definition_sha256": "767a31f661376c99a98b04d2380b14476b544d8f8fc2dfcc4f06fd0bc4422576",
+      "fixture_sha256": "b6998546309796011700e593c0f62e66d21c0848e20ffdd6d988a13a4a685f5c",
+      "markers": {
+        "ruleid": [
+          4
+        ],
+        "ok": [],
+        "todoruleid": []
+      }
+    }
+  },
+  "coverage": [],
+  "probes": [
+    {
+      "path": "controls/default_list_literal.py",
+      "line": 2,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_list_module_alias.py",
+      "line": 5,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_list_builtin_alias.py",
+      "line": 5,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_list_copied.py",
+      "line": 5,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/default_list_nested_fresh.py",
+      "line": 5,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "configurable_intent",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/default_list_shadowed.py",
+      "line": 3,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/default_dict_literal.py",
+      "line": 2,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_dict_module_alias.py",
+      "line": 6,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_dict_builtin_alias.py",
+      "line": 5,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_dict_rebound_at_use.py",
+      "line": 7,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/default_dict_original_after_alias_rebind.py",
+      "line": 6,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/default_dict_dynamic_factory.py",
+      "line": 3,
+      "native_id": "python-mutates-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/attrs_literal.py",
+      "line": 5,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/attrs_annotated_module_alias.py",
+      "line": 7,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/attrs_annotation_constructor_alias.py",
+      "line": 8,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/attrs_legacy_bound_annotated.py",
+      "line": 5,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/attrs_factory.py",
+      "line": 5,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/attrs_no_generated_field.py",
+      "line": 6,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/attrs_explicit_omits_annotated.py",
+      "line": 6,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/attrs_classvar.py",
+      "line": 6,
+      "native_id": "python-attrs-field-shares-mutable-default",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/identity_pinned_literal.py",
+      "line": 2,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/identity_two_string_aliases.py",
+      "line": 5,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/identity_constructor_local_alias.py",
+      "line": 6,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/identity_singleton.py",
+      "line": 3,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/identity_unknown_annotation.py",
+      "line": 2,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/identity_shadowed_constructor.py",
+      "line": 4,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/identity_bytes.py",
+      "line": 2,
+      "native_id": "python-string-identity-comparison",
+      "candidate_disposition": "preserve_native_extension",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/init_literal_value.py",
+      "line": 3,
+      "native_id": "python-init-returns-value",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/init_aliased_literal.py",
+      "line": 5,
+      "native_id": "python-init-returns-value",
+      "candidate_disposition": "hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/init_aliased_builtin.py",
+      "line": 5,
+      "native_id": "python-init-returns-value",
+      "candidate_disposition": "hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/init_aliased_none.py",
+      "line": 4,
+      "native_id": "python-init-returns-value",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/init_unknown_callback.py",
+      "line": 3,
+      "native_id": "python-init-returns-value",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/init_inside_other_function.py",
+      "line": 5,
+      "native_id": "python-init-returns-value",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/branch_immediate_literal.py",
+      "line": 5,
+      "native_id": "python-redundant-elif-condition",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/branch_aliased_primitive.py",
+      "line": 6,
+      "native_id": "python-redundant-elif-condition",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/branch_non_immediate_primitive.py",
+      "line": 6,
+      "native_id": "python-redundant-elif-condition",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/branch_effectful_truth.py",
+      "line": 14,
+      "native_id": "python-redundant-elif-condition",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/branch_unknown_truth_type.py",
+      "line": 5,
+      "native_id": "python-redundant-elif-condition",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/branch_different_primitive.py",
+      "line": 6,
+      "native_id": "python-redundant-elif-condition",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    }
+  ],
+  "exact_native_hits": [
+    [
+      "python-attrs-field-shares-mutable-default",
+      "controls/attrs_annotated_module_alias.py",
+      7
+    ],
+    [
+      "python-attrs-field-shares-mutable-default",
+      "controls/attrs_annotation_constructor_alias.py",
+      8
+    ],
+    [
+      "python-attrs-field-shares-mutable-default",
+      "controls/attrs_legacy_bound_annotated.py",
+      5
+    ],
+    [
+      "python-attrs-field-shares-mutable-default",
+      "controls/attrs_literal.py",
+      5
+    ],
+    [
+      "python-init-returns-value",
+      "controls/init_literal_value.py",
+      3
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_dict_builtin_alias.py",
+      5
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_dict_literal.py",
+      2
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_dict_module_alias.py",
+      6
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_dict_original_after_alias_rebind.py",
+      6
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_list_builtin_alias.py",
+      5
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_list_literal.py",
+      2
+    ],
+    [
+      "python-mutates-mutable-default",
+      "controls/default_list_module_alias.py",
+      5
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      6
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      12
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      18
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      23
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      29
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      34
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      48
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      54
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      60
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      66
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      71
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      77
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      82
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      96
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      102
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      108
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      114
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      119
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      125
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      130
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      144
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      209
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      291
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-dict.py",
+      374
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      6
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      12
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      18
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      23
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      29
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      34
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      48
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      54
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      60
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      66
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      71
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      77
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      82
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      96
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      102
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      108
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      114
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      119
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      125
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      130
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      144
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      203
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      285
+    ],
+    [
+      "python-mutates-mutable-default",
+      "pinned/default-mutable-list.py",
+      367
+    ],
+    [
+      "python-redundant-elif-condition",
+      "controls/branch_aliased_primitive.py",
+      6
+    ],
+    [
+      "python-redundant-elif-condition",
+      "controls/branch_immediate_literal.py",
+      5
+    ],
+    [
+      "python-redundant-elif-condition",
+      "controls/branch_non_immediate_primitive.py",
+      6
+    ],
+    [
+      "python-string-identity-comparison",
+      "controls/identity_bytes.py",
+      2
+    ],
+    [
+      "python-string-identity-comparison",
+      "controls/identity_constructor_local_alias.py",
+      6
+    ],
+    [
+      "python-string-identity-comparison",
+      "controls/identity_pinned_literal.py",
+      2
+    ],
+    [
+      "python-string-identity-comparison",
+      "controls/identity_two_string_aliases.py",
+      5
+    ],
+    [
+      "python-string-identity-comparison",
+      "pinned/is-comparison-string.py",
+      24
+    ],
+    [
+      "python-string-identity-comparison",
+      "pinned/is-comparison-string.py",
+      28
+    ],
+    [
+      "python-string-identity-comparison",
+      "pinned/is-comparison-string.py",
+      32
+    ]
+  ]
+}

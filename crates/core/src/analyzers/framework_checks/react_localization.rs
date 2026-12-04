@@ -5,12 +5,15 @@ use autoreview_schema::{AgentFinding, LocationRange};
 use tree_sitter::Node;
 
 use super::super::artifact_policy::Rule;
-use super::web::node_calls::{string_literal, NodeCalls};
+use super::web::node_calls::{
+    literal_property, string_literal, unparenthesized, BindingWrites, NodeCalls,
+};
 use super::web::scoped_policy::{self, Scope};
 use super::{children, descendants, text};
 
 const I18NEXT: &[&str] = &["i18next"];
 const REACT_I18NEXT: &[&str] = &["react-i18next"];
+const NOTISTACK: &[&str] = &["notistack"];
 const MUI: &[&str] = &[
     "@mui/material",
     "@mui/material/TextField",
@@ -74,19 +77,19 @@ fn inspect(
         .flat_map(|scope| &scope.config.selection_label_hooks)
         .collect();
     let calls = NodeCalls::new(root, source);
+    let writes = BindingWrites::new(root, &calls, &["i18next", "react-i18next", "notistack"]);
     let mut findings = Vec::new();
     for node in descendants(root) {
         let hit = match node.kind() {
-            "call_expression" if keys && is_translation_call(node, &calls, source) => {
-                invalid_key(node, source).then_some((
+            "call_expression" if keys && is_translation_call(node, &calls, &writes, source) => {
+                invalid_key(node, &calls, &writes, source).then_some((
                     &KEY,
                     node,
                     "Use a translation key of the form module.feature.key.",
                 ))
             }
-            "call_expression" if strings => {
-                call_label(node, &calls, &hooks).and_then(|label| unlocalized(label, source))
-            }
+            "call_expression" if strings => call_label(node, &calls, &writes, &hooks, source)
+                .and_then(|(label, anchor)| unlocalized(label, anchor, &calls, &writes, source)),
             "jsx_text" if strings && !excluded_text(node, &calls, source) => {
                 human_text(text(node, source)).then_some((
                     &TEXT,
@@ -95,7 +98,8 @@ fn inspect(
                 ))
             }
             "jsx_opening_element" | "jsx_self_closing_element" if strings => {
-                component_label(node, &calls, source).and_then(|label| unlocalized(label, source))
+                component_label(node, &calls, source)
+                    .and_then(|(label, anchor)| unlocalized(label, anchor, &calls, &writes, source))
             }
             _ => None,
         };
@@ -132,17 +136,46 @@ fn arguments(call: Node<'_>) -> Option<Vec<Node<'_>>> {
 fn is_translation_call<'tree>(
     call: Node<'tree>,
     calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
     source: &str,
 ) -> bool {
-    if calls.resolve(call, I18NEXT) == Some(("i18next", "t")) {
-        return true;
-    }
-    let Some(callee) = call.child_by_field_name("function") else {
+    calls.stable_api_method(call, I18NEXT, writes) == Some(("i18next", "t"))
+        || hook_method(call, calls, writes, "t", source, |init| {
+            calls.stable_api_method(init, REACT_I18NEXT, writes)
+                == Some(("react-i18next", "useTranslation"))
+        })
+}
+
+fn hook_method<'tree>(
+    call: Node<'tree>,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    method: &str,
+    source: &str,
+    hook_matches: impl Fn(Node<'tree>) -> bool,
+) -> bool {
+    let Some(callee) = call
+        .child_by_field_name("function")
+        .and_then(unparenthesized)
+    else {
         return false;
     };
+    if let Some((receiver, name)) = calls.member(callee) {
+        return name == method
+            && calls
+                .unique_binding(receiver)
+                .is_none_or(|binding| !writes.member_changed(binding, |member| member == method))
+            && (hook_matches(receiver)
+                || calls
+                    .stable_initializer(receiver, writes)
+                    .is_some_and(hook_matches));
+    }
     let Some(binding) = calls.unique_binding(callee) else {
         return false;
     };
+    if writes.reassigned(binding) {
+        return false;
+    }
     let Some(parent) = binding.parent() else {
         return false;
     };
@@ -159,89 +192,126 @@ fn is_translation_call<'tree>(
         }
         _ => return false,
     };
-    if name != "t" || pattern.kind() != "object_pattern" {
+    if name != method || pattern.kind() != "object_pattern" {
         return false;
     }
     pattern
         .parent()
         .filter(|parent| parent.kind() == "variable_declarator")
         .and_then(|declaration| declaration.child_by_field_name("value"))
-        .is_some_and(|init| {
-            calls.resolve(init, REACT_I18NEXT) == Some(("react-i18next", "useTranslation"))
-        })
+        .is_some_and(hook_matches)
 }
 
-fn invalid_key(call: Node<'_>, source: &str) -> bool {
+fn invalid_key<'tree>(
+    call: Node<'tree>,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
+    source: &str,
+) -> bool {
     let Some(args) = arguments(call) else {
         return false;
     };
     let ([argument] | [argument, _]) = args.as_slice() else {
         return false;
     };
-    if let Some(key) = string_literal(*argument, source) {
-        return key_tail(key).is_none_or(|tail| {
-            !tail
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
-        });
-    }
+    let bad_string = |node| {
+        calls.string_value(node, writes).is_some_and(|value| {
+            string_literal(value, source).is_some_and(|value| !valid_key(value))
+        })
+    };
+    let Some(argument) = unparenthesized(*argument) else {
+        return false;
+    };
     if argument.kind() != "array" {
+        return bad_string(argument);
+    }
+    children(argument).any(|item| {
+        bad_string(item)
+            || calls
+                .string_value(item, writes)
+                .is_some_and(|template| invalid_template_key(template, source))
+    })
+}
+
+fn invalid_template_key(template: Node<'_>, source: &str) -> bool {
+    if template.kind() != "template_string" || text(template, source).contains('\\') {
         return false;
     }
-    let items: Vec<_> = children(*argument)
-        .filter(|child| child.kind() != "comment")
-        .collect();
-    let [first, second] = items.as_slice() else {
-        return false;
+    let value = text(template, source).trim_matches('`');
+    let Some((prefix, _)) = value.split_once("${") else {
+        return !valid_key(value);
     };
-    let Some(fallback) = string_literal(*second, source) else {
-        return false;
+    let mut fields = prefix.split('.');
+    let (Some(first), Some(second), Some(tail)) = (fields.next(), fields.next(), fields.next())
+    else {
+        return true;
     };
-    let fallback_valid = key_tail(fallback).is_some_and(|tail| {
+    !valid_prefix(first)
+        || !valid_prefix(second)
+        || !std::iter::once(tail).chain(fields).all(|part| {
+            part.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
+        })
+}
+
+fn valid_key(value: &str) -> bool {
+    key_tail(value).is_some_and(|tail| {
         tail.bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
-    });
-    let dynamic_valid = first.kind() == "template_string"
-        && text(*first, source).strip_prefix('`').is_some_and(|value| {
-            key_tail(value).is_some_and(|tail| !tail.chars().any(char::is_whitespace))
-        });
-    !fallback_valid || !dynamic_valid
+    })
 }
 
 fn key_tail(value: &str) -> Option<&str> {
     let mut fields = value.splitn(3, '.');
     for _ in 0..2 {
-        let field = fields.next()?.as_bytes();
-        if field.is_empty()
-            || !field
-                .iter()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
-        {
+        if !valid_prefix(fields.next()?) {
             return None;
         }
     }
     fields.next().filter(|tail| !tail.is_empty())
 }
 
+fn valid_prefix(field: &str) -> bool {
+    !field.is_empty()
+        && field
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
 fn call_label<'tree>(
     call: Node<'tree>,
     calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
     hooks: &[&autoreview_schema::artifact_config::ReactLocalizationImport],
-) -> Option<Node<'tree>> {
+    source: &str,
+) -> Option<(Node<'tree>, Node<'tree>)> {
     let args = arguments(call)?;
+    let snackbar = || {
+        calls.stable_api_method(call, NOTISTACK, writes) == Some(("notistack", "enqueueSnackbar"))
+            || hook_method(call, calls, writes, "enqueueSnackbar", source, |init| {
+                calls.stable_api_method(init, NOTISTACK, writes)
+                    == Some(("notistack", "useSnackbar"))
+            })
+    };
     match args.as_slice() {
-        [label, _]
-            if calls.resolve(call, &["notistack"]) == Some(("notistack", "enqueueSnackbar")) =>
-        {
-            Some(*label)
+        [label] if snackbar() => {
+            let value = unparenthesized(*label)?;
+            if let Some(options) = calls.options_object(value, call) {
+                return literal_property(options, "message", source)?.map(|message| {
+                    let anchor = if options == value { message } else { *label };
+                    (message, anchor)
+                });
+            }
+            Some((*label, *label))
         }
+        [label, _] if snackbar() => Some((*label, *label)),
         [_, _, label, _]
             if hooks.iter().any(|hook| {
-                calls.resolve(call, &[hook.module.as_str()])
+                calls.stable_api_method(call, &[hook.module.as_str()], writes)
                     == Some((hook.module.as_str(), hook.name.as_str()))
             }) =>
         {
-            Some(*label)
+            Some((*label, *label))
         }
         _ => None,
     }
@@ -251,7 +321,7 @@ fn component_label<'tree>(
     opening: Node<'tree>,
     calls: &NodeCalls<'tree, '_>,
     source: &str,
-) -> Option<Node<'tree>> {
+) -> Option<(Node<'tree>, Node<'tree>)> {
     let tag = opening.child_by_field_name("name")?;
     if !matches!(
         calls.resolve_reference(tag, MUI),
@@ -262,26 +332,45 @@ fn component_label<'tree>(
     ) {
         return None;
     }
-    let attribute = children(opening).find(|node| {
-        node.kind() == "jsx_attribute"
-            && node
+    for attribute in children(opening).rev().filter(|child| *child != tag) {
+        if attribute.kind() == "jsx_expression" {
+            let spread = children(attribute).find(|child| child.kind() != "comment")?;
+            if spread.kind() != "spread_element" {
+                return None;
+            }
+            let value = children(spread).find(|child| child.kind() != "comment")?;
+            let options = calls.options_object(unparenthesized(value)?, opening)?;
+            if let Some(label) = literal_property(options, "label", source)? {
+                return Some((label, attribute));
+            }
+        } else if attribute.kind() == "jsx_attribute"
+            && attribute
                 .named_child(0)
                 .is_some_and(|key| text(key, source) == "label")
-    })?;
-    let value = attribute.named_child(1)?;
-    if value.kind() == "jsx_expression" {
-        return children(value).find(|child| child.kind() != "comment");
+        {
+            let value = attribute.named_child(1)?;
+            let label = if value.kind() == "jsx_expression" {
+                children(value).find(|child| child.kind() != "comment")?
+            } else {
+                value
+            };
+            return Some((label, label));
+        }
     }
-    Some(value)
+    None
 }
 
 fn unlocalized<'tree>(
     label: Node<'tree>,
+    anchor: Node<'tree>,
+    calls: &NodeCalls<'tree, '_>,
+    writes: &BindingWrites<'_>,
     source: &str,
 ) -> Option<(&'static Rule, Node<'tree>, &'static str)> {
-    human_text(string_literal(label, source)?).then_some((
+    let value = calls.string_value(label, writes)?;
+    human_text(string_literal(value, source)?).then_some((
         &TEXT,
-        label,
+        anchor,
         "Pass the visible label through the configured translation function.",
     ))
 }

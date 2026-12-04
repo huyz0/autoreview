@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
+use super::arguments::static_value;
 use super::bindings::Bindings;
 use super::{children, descendants, location, text, unparenthesized, AgentFinding, Rule};
 
@@ -82,13 +83,25 @@ pub(super) fn is_mutable_container<'tree>(
 }
 
 fn container<'tree>(value: Node<'tree>, bindings: &Bindings<'_, 'tree>) -> Option<Container> {
-    let value = unparenthesized(value);
+    let (value, origins) = static_value(bindings, value);
+    // A local default can intentionally retain a fresh outer invocation's state.
+    if !origins.iter().all(|declaration| {
+        declaration.parent().is_some_and(|parent| {
+            parent.kind() == "module"
+                || (parent.kind() == "expression_statement"
+                    && parent
+                        .parent()
+                        .is_some_and(|scope| scope.kind() == "module"))
+        })
+    }) {
+        return None;
+    }
     match value.kind() {
         "list" | "list_comprehension" => Some(Container::List),
         "dictionary" | "dictionary_comprehension" => Some(Container::Dict),
         "set" | "set_comprehension" => Some(Container::Set),
         "call" => {
-            let target = bindings.resolve(value.child_by_field_name("function")?)?;
+            let target = bindings.resolve_aliases(value.child_by_field_name("function")?)?;
             match target.name.as_str() {
                 "list" | "builtins.list" => Some(Container::List),
                 "dict" | "builtins.dict" => Some(Container::Dict),

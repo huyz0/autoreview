@@ -1072,6 +1072,12 @@ bun-explicit-minimum-release-age-zero: >-
 poetry-explicit-minimum-release-age-zero: >-
   Choose a positive solver.min-release-age in days if newly published
   dependencies should wait before resolution.
+bun-project-minimum-release-age-policy: >-
+  Declare install.minimumReleaseAge in the project bunfig.toml as an integer
+  number of seconds that meets the repository's cooldown.
+poetry-project-minimum-release-age-policy: >-
+  Declare solver.min-release-age in the project poetry.toml as an integer
+  number of days that meets the repository's cooldown.
 aspnet-web-config-cookie-ssl-disabled: >-
   Require HTTPS for the affected cookies using requireSSL or cookieRequireSSL
   in the section identified by the finding.
@@ -2267,6 +2273,9 @@ terraform-gcp-storage-protection-policy: >-
   Apply the selected encryption, uniform access, or Terraform lifecycle
   requirement to the scoped Google Cloud resource. Verify that key regions,
   permissions, and replacement plans suit the deployed service.
+terraform-aws-network-requirements: >-
+  Apply the repository's selected deployment requirement to the AWS resource,
+  and verify separate routing, inherited settings, and endpoint state as needed.
 terraform-aws-service-requirements: >-
   Apply the selected AWS settings to eligible resources in the repository
   scope. Review provider defaults and service-level controls when verifying

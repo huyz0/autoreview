@@ -1,0 +1,945 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "416845be323fcfeb4154e4fa45c88c34cde7fd31",
+  "cli_sha256": "c3a7f42e3fde62223aeb4b9b06af17d59517e4c4d338fc14dc1dea446c31354d",
+  "controls_only": true,
+  "exact_rule_ids": [
+    "go-atoi-narrowing-out-of-range",
+    "go-filesystem-path-join-windows-semantics"
+  ],
+  "fixture_head": "7017af5f1ccdcab9882a8853a5dbb76a6edd6a61",
+  "pinned": {
+    "integer-overflow-int16": {
+      "upstream_path": "go/lang/correctness/overflow/overflow.yaml",
+      "native_id": "go-atoi-narrowing-out-of-range",
+      "fixtures": [
+        {
+          "path": "pinned/overflow/overflow.go",
+          "markers": {
+            "ruleid": [
+              10
+            ],
+            "ok": [
+              20
+            ]
+          },
+          "sha256": "18434cdf255adb6bcfbe244e69659d1ca5410036bf227e7e42ae0913e0da99a6"
+        }
+      ],
+      "definition_sha256": "eb55d7a510d5012e1b7ca5ed8b7be319de18692ee1c729a60f7f9821ea64244f"
+    },
+    "integer-overflow-int32": {
+      "upstream_path": "go/lang/correctness/overflow/overflow.yaml",
+      "native_id": "go-atoi-narrowing-out-of-range",
+      "fixtures": [
+        {
+          "path": "pinned/overflow/overflow.go",
+          "markers": {
+            "ruleid": [
+              30
+            ],
+            "ok": [
+              40
+            ]
+          },
+          "sha256": "18434cdf255adb6bcfbe244e69659d1ca5410036bf227e7e42ae0913e0da99a6"
+        }
+      ],
+      "definition_sha256": "eb55d7a510d5012e1b7ca5ed8b7be319de18692ee1c729a60f7f9821ea64244f"
+    },
+    "use-filepath-join": {
+      "upstream_path": "go/lang/correctness/use-filepath-join.yaml",
+      "native_id": "go-filesystem-path-join-windows-semantics",
+      "fixtures": [
+        {
+          "path": "pinned/use-filepath-join/use-filepath-join.go",
+          "markers": {
+            "ruleid": [
+              17,
+              32
+            ],
+            "ok": [
+              12,
+              14,
+              27,
+              35,
+              38
+            ]
+          },
+          "sha256": "7c5d56aca3013cfbabf81eb8e270c686623c42d75ff4947f9a87d26888d9f8f1"
+        }
+      ],
+      "definition_sha256": "f826477c07d3d179b3eb50d3f5d52a089e61fae42c1319502584c31a7a67cc44"
+    },
+    "incorrect-default-permission": {
+      "upstream_path": "go/lang/correctness/permissions/file_permission.yaml",
+      "native_id": null,
+      "fixtures": [
+        {
+          "path": "pinned/file_permission/file_permission.go",
+          "markers": {
+            "ruleid": [
+              14,
+              30,
+              37,
+              53,
+              69
+            ],
+            "ok": [
+              21,
+              44,
+              60
+            ]
+          },
+          "sha256": "25772c33f83f5102b81ddde230559b09554cb77bea72bfd0c822e1fa39f55c2f"
+        },
+        {
+          "path": "pinned/file_permission/file_permission.fixed.go",
+          "markers": {
+            "ruleid": [
+              14,
+              30,
+              37,
+              53,
+              69
+            ],
+            "ok": [
+              21,
+              44,
+              60
+            ]
+          },
+          "sha256": "c1da58c729fc94170bee6faee3a2f4655728289c2649aa0ba8f2ec1220970708"
+        }
+      ],
+      "definition_sha256": "c2c208c4527c400e72c7e6f48c774911b073302dd6d4e43f3a9970ecb304a021"
+    },
+    "channel-guarded-with-mutex": {
+      "upstream_path": "go/lang/best-practice/channel-guarded-with-mutex.yaml",
+      "native_id": null,
+      "fixtures": [
+        {
+          "path": "pinned/channel-guarded-with-mutex/channel-guarded-with-mutex.go",
+          "markers": {
+            "ruleid": [
+              29
+            ],
+            "ok": [
+              16
+            ]
+          },
+          "sha256": "c4cb1a1d8344fb8626791733edfcb0fbf944c18e320ddd8bc8bc3ad1bed0d390"
+        }
+      ],
+      "definition_sha256": "798490d0b32f6db625799489ee3ee7b2d9aafe9840cef112013c046c182138ba"
+    },
+    "hidden-goroutine": {
+      "upstream_path": "go/lang/best-practice/hidden-goroutine.yaml",
+      "native_id": null,
+      "fixtures": [
+        {
+          "path": "pinned/hidden-goroutine/hidden-goroutine.go",
+          "markers": {
+            "ruleid": [
+              6
+            ],
+            "ok": [
+              13,
+              21
+            ]
+          },
+          "sha256": "9d87ed94eda370646a3b577b1f48696f4bf2f546200684c3fbe98304239f2168"
+        }
+      ],
+      "definition_sha256": "2954bed17d70b9b47fbb0f614123e9d54b9f1445671a6dbdd73c7cf674657b85"
+    }
+  },
+  "coverage": [
+    {
+      "analyzer": "call-sequence",
+      "reason": "typed_go_error_source_unavailable",
+      "scope": "rule",
+      "rule": "go-project-error-result-unobserved",
+      "detail": "Go error type verification is not configured; this rule was skipped."
+    }
+  ],
+  "probes": [
+    {
+      "path": "controls/int16_alias_import/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/int16_const_input/sample.go",
+      "line": 7,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/int16_numeric_alias/sample.go",
+      "line": 7,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/int16_decoded_literal/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/int16_lower_boundary/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/int16_range_guard/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/int16_unknown_input/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/int16_width_limited_parse/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int16",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/int32_positive/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int32",
+      "candidate_disposition": "hit_when_int_at_least_64_bits",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/int32_386_only/sample.go",
+      "line": 8,
+      "upstream_id": "integer-overflow-int32",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/int32_below_lower/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int32",
+      "candidate_disposition": "hit_when_int_at_least_64_bits",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/int32_overwrites_value/sample.go",
+      "line": 7,
+      "upstream_id": "integer-overflow-int32",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/int32_upper_boundary/sample.go",
+      "line": 6,
+      "upstream_id": "integer-overflow-int32",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/path_unc_direct/sample.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/path_drive_direct/sample.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/path_unc_local_alias/sample.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/path_unc_const_base/sample.go",
+      "line": 5,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/path_linux/sample_linux.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/path_runtime_windows_only/sample.go",
+      "line": 5,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "hit",
+      "exact_native_hit": true
+    },
+    {
+      "path": "controls/path_runtime_nonwindows/sample.go",
+      "line": 5,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/path_unknown_base/sample.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/path_is_url/sample.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/path_filesystem_join/sample.go",
+      "line": 4,
+      "upstream_id": "use-filepath-join",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_private_policy_file/sample.go",
+      "line": 5,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "policy_hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_private_policy_chmod/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "policy_hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_directory_owner_traverse/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_directory_policy_group_read/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "policy_hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_create_with_group_write/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "policy_hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_no_creation/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_unknown_permissions/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/mode_public_artifact_by_design/sample.go",
+      "line": 4,
+      "upstream_id": "incorrect-default-permission",
+      "candidate_disposition": "quiet_without_private_policy",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/lock_unbuffered_self_deadlock/sample.go",
+      "line": 12,
+      "upstream_id": "channel-guarded-with-mutex",
+      "candidate_disposition": "hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/lock_other_goroutine_no_mutex/sample.go",
+      "line": 8,
+      "upstream_id": "channel-guarded-with-mutex",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/lock_poll_nonblocking/sample.go",
+      "line": 6,
+      "upstream_id": "channel-guarded-with-mutex",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/lock_buffered_send/sample.go",
+      "line": 7,
+      "upstream_id": "channel-guarded-with-mutex",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/lock_unknown_channel_owner/sample.go",
+      "line": 5,
+      "upstream_id": "channel-guarded-with-mutex",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/go_implicit_detachment/sample.go",
+      "line": 3,
+      "upstream_id": "hidden-goroutine",
+      "candidate_disposition": "policy_hit",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/go_named_start/sample.go",
+      "line": 3,
+      "upstream_id": "hidden-goroutine",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/go_completion_handle/sample.go",
+      "line": 2,
+      "upstream_id": "hidden-goroutine",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/go_owned_waitgroup/sample.go",
+      "line": 3,
+      "upstream_id": "hidden-goroutine",
+      "candidate_disposition": "quiet",
+      "exact_native_hit": false
+    },
+    {
+      "path": "controls/go_unresolved_capture_contract/sample.go",
+      "line": 2,
+      "upstream_id": "hidden-goroutine",
+      "candidate_disposition": "quiet_without_explicit_policy",
+      "exact_native_hit": false
+    }
+  ],
+  "exact_native_hits": [
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_alias_import/sample.go",
+      6
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_const_input/sample.go",
+      7
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_decoded_literal/sample.go",
+      6
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_numeric_alias/sample.go",
+      7
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int32_below_lower/sample.go",
+      6
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int32_positive/sample.go",
+      6
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_drive_direct/sample.go",
+      4
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_runtime_windows_only/sample.go",
+      5
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_const_base/sample.go",
+      5
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_direct/sample.go",
+      4
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_local_alias/sample.go",
+      4
+    ]
+  ],
+  "all_findings": [
+    [
+      "duplicate-code-block-cross-file",
+      "controls/int32_overwrites_value/sample.go",
+      1
+    ],
+    [
+      "duplicate-code-block-cross-file",
+      "controls/int32_positive/sample.go",
+      1
+    ],
+    [
+      "duplicate-code-block-cross-file",
+      "controls/lock_unbuffered_self_deadlock/sample.go",
+      1
+    ],
+    [
+      "duplicate-code-block-cross-file",
+      "controls/path_runtime_windows_only/sample.go",
+      5
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_alias_import/sample.go",
+      6
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_const_input/sample.go",
+      7
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_decoded_literal/sample.go",
+      6
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_numeric_alias/sample.go",
+      7
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int32_below_lower/sample.go",
+      6
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int32_positive/sample.go",
+      6
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_drive_direct/sample.go",
+      4
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_runtime_windows_only/sample.go",
+      5
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_const_base/sample.go",
+      5
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_direct/sample.go",
+      4
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_local_alias/sample.go",
+      4
+    ],
+    [
+      "ineffassign",
+      "controls/int32_overwrites_value/sample.go",
+      4
+    ],
+    [
+      "staticcheck",
+      "controls/lock_other_goroutine_no_mutex/sample.go",
+      8
+    ],
+    [
+      "staticcheck",
+      "controls/lock_unbuffered_self_deadlock/sample.go",
+      12
+    ],
+    [
+      "unused",
+      "controls/int16_const_input/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/int16_lower_boundary/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/int16_unknown_input/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/int32_positive/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/lock_buffered_send/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/lock_unbuffered_self_deadlock/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/lock_unknown_channel_owner/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_create_with_group_write/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_directory_owner_traverse/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_directory_policy_group_read/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_no_creation/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_private_policy_chmod/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_private_policy_file/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_private_policy_file/sample.go",
+      4
+    ],
+    [
+      "unused",
+      "controls/mode_public_artifact_by_design/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/mode_unknown_permissions/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/path_drive_direct/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/path_is_url/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/path_linux/sample_linux.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/path_unc_const_base/sample.go",
+      3
+    ],
+    [
+      "unused",
+      "controls/path_unc_local_alias/sample.go",
+      3
+    ]
+  ],
+  "finding_messages": [
+    [
+      "duplicate-code-block-cross-file",
+      "controls/int32_overwrites_value/sample.go",
+      1,
+      "This block duplicates code already at controls/int32_386_only/sample.go:3 \u2014 consider extracting a shared function."
+    ],
+    [
+      "duplicate-code-block-cross-file",
+      "controls/int32_positive/sample.go",
+      1,
+      "This block duplicates code already at controls/int32_386_only/sample.go:3 \u2014 consider extracting a shared function."
+    ],
+    [
+      "duplicate-code-block-cross-file",
+      "controls/lock_unbuffered_self_deadlock/sample.go",
+      1,
+      "This block duplicates code already at controls/lock_other_goroutine_no_mutex/sample.go:1 \u2014 consider extracting a shared function."
+    ],
+    [
+      "duplicate-code-block-cross-file",
+      "controls/path_runtime_windows_only/sample.go",
+      5,
+      "This block duplicates code already at controls/path_runtime_nonwindows/sample.go:5 \u2014 consider extracting a shared function."
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_alias_import/sample.go",
+      6,
+      "Parse with strconv.ParseInt and the destination bit size, then handle its error before converting."
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_const_input/sample.go",
+      7,
+      "Parse with strconv.ParseInt and the destination bit size, then handle its error before converting."
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_decoded_literal/sample.go",
+      6,
+      "Parse with strconv.ParseInt and the destination bit size, then handle its error before converting."
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int16_numeric_alias/sample.go",
+      7,
+      "Parse with strconv.ParseInt and the destination bit size, then handle its error before converting."
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int32_below_lower/sample.go",
+      6,
+      "Parse with strconv.ParseInt and the destination bit size, then handle its error before converting."
+    ],
+    [
+      "go-atoi-narrowing-out-of-range",
+      "controls/int32_positive/sample.go",
+      6,
+      "Parse with strconv.ParseInt and the destination bit size, then handle its error before converting."
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_drive_direct/sample.go",
+      4,
+      "Build this filesystem path with filepath.Join to preserve the Windows drive or UNC volume during cleaning."
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_runtime_windows_only/sample.go",
+      5,
+      "Build this filesystem path with filepath.Join to preserve the Windows drive or UNC volume during cleaning."
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_const_base/sample.go",
+      5,
+      "Build this filesystem path with filepath.Join to preserve the Windows drive or UNC volume during cleaning."
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_direct/sample.go",
+      4,
+      "Build this filesystem path with filepath.Join to preserve the Windows drive or UNC volume during cleaning."
+    ],
+    [
+      "go-filesystem-path-join-windows-semantics",
+      "controls/path_unc_local_alias/sample.go",
+      4,
+      "Build this filesystem path with filepath.Join to preserve the Windows drive or UNC volume during cleaning."
+    ],
+    [
+      "ineffassign",
+      "controls/int32_overwrites_value/sample.go",
+      4,
+      "ineffectual assignment to value"
+    ],
+    [
+      "staticcheck",
+      "controls/lock_other_goroutine_no_mutex/sample.go",
+      8,
+      "S1005: unnecessary assignment to the blank identifier"
+    ],
+    [
+      "staticcheck",
+      "controls/lock_unbuffered_self_deadlock/sample.go",
+      12,
+      "S1005: unnecessary assignment to the blank identifier"
+    ],
+    [
+      "unused",
+      "controls/int16_const_input/sample.go",
+      3,
+      "const limit is unused"
+    ],
+    [
+      "unused",
+      "controls/int16_lower_boundary/sample.go",
+      3,
+      "func parse is unused"
+    ],
+    [
+      "unused",
+      "controls/int16_unknown_input/sample.go",
+      3,
+      "func parse is unused"
+    ],
+    [
+      "unused",
+      "controls/int32_positive/sample.go",
+      3,
+      "func parse is unused"
+    ],
+    [
+      "unused",
+      "controls/lock_buffered_send/sample.go",
+      3,
+      "func stage is unused"
+    ],
+    [
+      "unused",
+      "controls/lock_unbuffered_self_deadlock/sample.go",
+      3,
+      "func stage is unused"
+    ],
+    [
+      "unused",
+      "controls/lock_unknown_channel_owner/sample.go",
+      3,
+      "func stage is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_create_with_group_write/sample.go",
+      3,
+      "func create is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_directory_owner_traverse/sample.go",
+      3,
+      "func initDirectory is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_directory_policy_group_read/sample.go",
+      3,
+      "func initDirectory is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_no_creation/sample.go",
+      3,
+      "func openExisting is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_private_policy_chmod/sample.go",
+      3,
+      "func restrict is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_private_policy_file/sample.go",
+      3,
+      "const mode is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_private_policy_file/sample.go",
+      4,
+      "func write is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_public_artifact_by_design/sample.go",
+      3,
+      "func writeReadme is unused"
+    ],
+    [
+      "unused",
+      "controls/mode_unknown_permissions/sample.go",
+      3,
+      "func write is unused"
+    ],
+    [
+      "unused",
+      "controls/path_drive_direct/sample.go",
+      3,
+      "func read is unused"
+    ],
+    [
+      "unused",
+      "controls/path_is_url/sample.go",
+      3,
+      "func next is unused"
+    ],
+    [
+      "unused",
+      "controls/path_linux/sample_linux.go",
+      3,
+      "func read is unused"
+    ],
+    [
+      "unused",
+      "controls/path_unc_const_base/sample.go",
+      3,
+      "const base is unused"
+    ],
+    [
+      "unused",
+      "controls/path_unc_local_alias/sample.go",
+      3,
+      "func read is unused"
+    ]
+  ]
+}

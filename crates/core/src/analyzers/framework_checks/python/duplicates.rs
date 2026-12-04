@@ -57,7 +57,8 @@ pub(super) fn branches<'tree>(
     let alternative = node.child_by_field_name("alternative")?;
     if alternative.kind() == "elif_clause" {
         let second = unparenthesized(alternative.child_by_field_name("condition")?);
-        let stable = literal_key(condition, file.source, 0).is_some()
+        let (value, _) = super::arguments::static_value(&file.bindings, condition);
+        let stable = literal_key(value, file.source, 0).is_some()
             || immediate_literal(node, condition, file.source);
         return (stable && same_syntax(condition, second, file.source))
             .then(|| anchored(file, &REPEATED_ELIF, condition, second));

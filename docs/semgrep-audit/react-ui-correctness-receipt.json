@@ -1,0 +1,678 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "6beb372547ec09196ce104729fa81980c85f84a2",
+  "cli_sha256": "d321d59f193b0c0ba7f1c38dba9bf5d63b1364102affd8023373e9b59c23804c",
+  "upstream_fixtures": [
+    {
+      "upstream_definition": "typescript/react/portability/i18next/i18next-key-format.yaml",
+      "upstream_fixture": "typescript/react/portability/i18next/i18next-key-format.tsx",
+      "upstream_rule_id": "i18next-key-format",
+      "definition_sha256": "6c19066f55729b3dd28cb6e770f71ef22cd3b9b21cf84e176b9452db9c413b4c",
+      "raw_sha256": "f2e7c36601d567c8b3acbe6f934a101c431912e261458537b4d03488331beb96",
+      "raw_path": "app/keys/raw/i18next-key-format.tsx",
+      "raw_expected_native_lines": [],
+      "replay_path": "app/keys/bound/i18next-key-format.tsx",
+      "prepended_imports": [
+        "import i18next, { t } from 'i18next';"
+      ],
+      "replay_sha256": "a47d6abe89f24c6b6bdf0fd1b88f21e8a915df0e2563de0fbd6805d11b4f0d58",
+      "native_rule_id": "react-i18next-key-format",
+      "native_lines": [
+        3,
+        6,
+        10,
+        13,
+        17,
+        21,
+        24,
+        26,
+        30,
+        34,
+        38,
+        41,
+        44,
+        47,
+        50,
+        62,
+        69,
+        75
+      ],
+      "upstream_anchor_lines": [
+        2,
+        5,
+        9,
+        12,
+        16,
+        20,
+        23,
+        25,
+        29,
+        33,
+        37,
+        40,
+        43,
+        46,
+        49,
+        61,
+        68,
+        74
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/portability/i18next/jsx-label-not-i18n.yaml",
+      "upstream_fixture": "typescript/react/portability/i18next/jsx-label-not-i18n.tsx",
+      "upstream_rule_id": "jsx-label-not-i18n",
+      "definition_sha256": "cf0399134427a21c44182b55b9f8251ca962ad81390c93ca6c8d69ef8880409e",
+      "raw_sha256": "9d9118dce6a8e704731d74992866c49466e2eee0451bf8f8433ffed310f7251d",
+      "raw_path": "app/text/raw/jsx-label-not-i18n.tsx",
+      "raw_expected_native_lines": [],
+      "replay_path": "app/text/bound/jsx-label-not-i18n.tsx",
+      "prepended_imports": [
+        "import { TextField, Tab } from '@mui/material';"
+      ],
+      "replay_sha256": "ef2ebb8deddec5e6598dfb5e8260f7ee2643b617766389c54c567f2b0041f24e",
+      "native_rule_id": "react-unlocalized-user-text",
+      "native_lines": [
+        5,
+        13
+      ],
+      "upstream_anchor_lines": [
+        4,
+        12
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/portability/i18next/jsx-not-internationalized.yaml",
+      "upstream_fixture": "typescript/react/portability/i18next/jsx-not-internationalized.tsx",
+      "upstream_rule_id": "jsx-not-internationalized",
+      "definition_sha256": "57ce5cd8c191e7ea4d4c7a8fa5cbede476403ffca80ae14ce1ce0eb6c582a36e",
+      "raw_sha256": "dea28c354e1995b6555fb11ebb35ba406772e84906cdc9e577cdecfddcbc000b",
+      "raw_path": "app/text/raw/jsx-not-internationalized.tsx",
+      "raw_expected_native_lines": [
+        13
+      ],
+      "replay_path": "app/text/raw/jsx-not-internationalized.tsx",
+      "prepended_imports": [],
+      "replay_sha256": "dea28c354e1995b6555fb11ebb35ba406772e84906cdc9e577cdecfddcbc000b",
+      "native_rule_id": "react-unlocalized-user-text",
+      "native_lines": [
+        13
+      ],
+      "upstream_anchor_lines": [
+        13
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/portability/i18next/mui-snackbar-message.yaml",
+      "upstream_fixture": "typescript/react/portability/i18next/mui-snackbar-message.tsx",
+      "upstream_rule_id": "mui-snackbar-message",
+      "definition_sha256": "af19aee105a5b841a988f58f95dd37c4c88a8c500829bf8266daf84c1c32127d",
+      "raw_sha256": "2f19e1965c00eef6f8046421ebc67af9a91322a23a22c84f4273ccc60fbb845c",
+      "raw_path": "app/text/raw/mui-snackbar-message.tsx",
+      "raw_expected_native_lines": [],
+      "replay_path": "app/text/bound/mui-snackbar-message.tsx",
+      "prepended_imports": [
+        "import { enqueueSnackbar } from 'notistack';"
+      ],
+      "replay_sha256": "ad5917af795733bf92980d8155819962feabfd867118ec5b392076e1dafe62b1",
+      "native_rule_id": "react-unlocalized-user-text",
+      "native_lines": [
+        3
+      ],
+      "upstream_anchor_lines": [
+        2
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/portability/i18next/useselect-label-not-i18n.yaml",
+      "upstream_fixture": "typescript/react/portability/i18next/useselect-label-not-i18n.tsx",
+      "upstream_rule_id": "useselect-label-not-i18n",
+      "definition_sha256": "5f39e9c199cc08b81c6b3866f4894357ac52ce2e46a59fce28ec5f7d2af5a9fc",
+      "raw_sha256": "b714a3044019efe9d0d76cd3db6a7a2655173aec9ddb982ca8ab82ce0107ffa3",
+      "raw_path": "app/text/raw/useselect-label-not-i18n.tsx",
+      "raw_expected_native_lines": [],
+      "replay_path": "app/text/bound/useselect-label-not-i18n.tsx",
+      "prepended_imports": [
+        "import { useSelect } from './useSelect';"
+      ],
+      "replay_sha256": "34bbfb5c1646aef6fb653d23294e1238566ffe27b90c2cee38a82727c003c3d2",
+      "native_rule_id": "react-unlocalized-user-text",
+      "native_lines": [
+        7
+      ],
+      "upstream_anchor_lines": [
+        6
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/best-practice/react-props-in-state.yaml",
+      "upstream_fixture": "typescript/react/best-practice/react-props-in-state.jsx",
+      "upstream_rule_id": "react-props-in-state",
+      "definition_sha256": "8751c7259a19d927342e65a7b1f44e2588804cdca34c72ddcb8c8c742d19f44e",
+      "raw_sha256": "ac45c8297e564f0620d15406b6a1ccd1f0dc084b3fa450d4b82d0db244d08b59",
+      "raw_path": "app/state/raw/react-props-in-state.jsx",
+      "raw_expected_native_lines": [],
+      "upstream_marker_anchors": [
+        4,
+        24,
+        63,
+        69
+      ],
+      "native_rule_id": "react-prop-state-stale-snapshot",
+      "replay_path": "app/state/bound/react-props-in-state.jsx",
+      "prepended_imports": [
+        "import React, { useState, useMemo } from 'react';"
+      ],
+      "replay_sha256": "a3768cbc06a3848645914c773990d167c2d9da12a97f60f5dc2ca0d7057d1431",
+      "native_lines": [
+        64
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/best-practice/react-props-in-state.yaml",
+      "upstream_fixture": "typescript/react/best-practice/react-props-in-state.tsx",
+      "upstream_rule_id": "react-props-in-state",
+      "definition_sha256": "8751c7259a19d927342e65a7b1f44e2588804cdca34c72ddcb8c8c742d19f44e",
+      "raw_sha256": "98389921b3e547d222047e2294c2885d842b9e9cdfab8584397522b9401e8c92",
+      "raw_path": "app/state/raw/react-props-in-state.tsx",
+      "raw_expected_native_lines": [],
+      "upstream_marker_anchors": [
+        4,
+        24,
+        63,
+        69
+      ],
+      "native_rule_id": "react-prop-state-stale-snapshot",
+      "replay_path": "app/state/bound/react-props-in-state.tsx",
+      "prepended_imports": [
+        "import React, { useState, useMemo } from 'react';"
+      ],
+      "replay_sha256": "b055d650d5780e9b628086ee3b4edc436b56b0004c56d147bfee39ce76a97517",
+      "native_lines": [
+        64
+      ]
+    },
+    {
+      "upstream_definition": "typescript/react/best-practice/react-props-spreading.yaml",
+      "upstream_fixture": "typescript/react/best-practice/react-props-spreading.jsx",
+      "upstream_rule_id": "react-props-spreading",
+      "definition_sha256": "a2e3aff5560e372e55c9c8101031fd9c24d3acb3f4d895a2f955557f045b8d6c",
+      "raw_sha256": "8e729099516b0a7fa6116b3f548cd2a3192d62a7d8f00cef2d9b1786124a51d5",
+      "raw_path": "app/state/raw/react-props-spreading.jsx",
+      "raw_expected_native_lines": [],
+      "upstream_marker_anchors": [
+        3,
+        9
+      ],
+      "native_rule_id": null
+    },
+    {
+      "upstream_definition": "typescript/react/best-practice/react-props-spreading.yaml",
+      "upstream_fixture": "typescript/react/best-practice/react-props-spreading.tsx",
+      "upstream_rule_id": "react-props-spreading",
+      "definition_sha256": "a2e3aff5560e372e55c9c8101031fd9c24d3acb3f4d895a2f955557f045b8d6c",
+      "raw_sha256": "8e729099516b0a7fa6116b3f548cd2a3192d62a7d8f00cef2d9b1786124a51d5",
+      "raw_path": "app/state/raw/react-props-spreading.tsx",
+      "raw_expected_native_lines": [],
+      "upstream_marker_anchors": [
+        3,
+        9
+      ],
+      "native_rule_id": null
+    }
+  ],
+  "supplemental_controls": {
+    "state_and_forwarding": "app/controls/state-and-forwarding.jsx",
+    "copy": "app/controls/copy.jsx"
+  },
+  "improvements": [
+    "jsx",
+    "keys",
+    "selection",
+    "snackbar"
+  ],
+  "cases": [
+    {
+      "case": "policy off",
+      "fixture_commit": "a3256d549adb96cadd9cf452ba47e81f20f502fb",
+      "exit_code": 1,
+      "unrelated_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/keys/controls/api-bindings.ts",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/bound/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/controls/visible-surfaces.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/raw/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        }
+      ],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ],
+          "app/state/bound/react-props-in-state.jsx": [
+            64
+          ],
+          "app/state/bound/react-props-in-state.tsx": [
+            64
+          ]
+        },
+        "react-i18next-key-format": {},
+        "react-unlocalized-user-text": {}
+      }
+    },
+    {
+      "case": "keys only",
+      "fixture_commit": "3e376ee9dedb98977cb7d842231241f87a799b0a",
+      "exit_code": 1,
+      "unrelated_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/keys/controls/api-bindings.ts",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/bound/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/controls/visible-surfaces.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/raw/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        }
+      ],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ],
+          "app/state/bound/react-props-in-state.jsx": [
+            64
+          ],
+          "app/state/bound/react-props-in-state.tsx": [
+            64
+          ]
+        },
+        "react-i18next-key-format": {
+          "app/controls/copy.jsx": [
+            16,
+            19
+          ],
+          "app/keys/bound/i18next-key-format.tsx": [
+            3,
+            6,
+            10,
+            13,
+            17,
+            21,
+            24,
+            26,
+            30,
+            34,
+            38,
+            41,
+            44,
+            47,
+            50,
+            62,
+            69,
+            75
+          ],
+          "app/keys/controls/api-bindings.ts": [
+            4,
+            7,
+            8
+          ]
+        },
+        "react-unlocalized-user-text": {}
+      }
+    },
+    {
+      "case": "text only",
+      "fixture_commit": "4c4c56353a681ec0ffb081da05861de9671e1a3c",
+      "exit_code": 1,
+      "unrelated_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/keys/controls/api-bindings.ts",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/bound/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/controls/visible-surfaces.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/raw/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        }
+      ],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ],
+          "app/state/bound/react-props-in-state.jsx": [
+            64
+          ],
+          "app/state/bound/react-props-in-state.tsx": [
+            64
+          ]
+        },
+        "react-i18next-key-format": {},
+        "react-unlocalized-user-text": {
+          "app/controls/copy.jsx": [
+            20,
+            21,
+            22,
+            23,
+            26,
+            30,
+            31,
+            32,
+            35,
+            39
+          ],
+          "app/text/bound/jsx-label-not-i18n.tsx": [
+            5,
+            13
+          ],
+          "app/text/bound/mui-snackbar-message.tsx": [
+            3
+          ],
+          "app/text/bound/useselect-label-not-i18n.tsx": [
+            7
+          ],
+          "app/text/controls/visible-surfaces.tsx": [
+            8,
+            14,
+            28,
+            31
+          ],
+          "app/text/raw/jsx-not-internationalized.tsx": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "case": "both localization policies",
+      "fixture_commit": "a38c70e9410051a8180556abd964e3d8d2d5267f",
+      "exit_code": 1,
+      "unrelated_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/keys/controls/api-bindings.ts",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/bound/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/controls/visible-surfaces.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/raw/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        }
+      ],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ],
+          "app/state/bound/react-props-in-state.jsx": [
+            64
+          ],
+          "app/state/bound/react-props-in-state.tsx": [
+            64
+          ]
+        },
+        "react-i18next-key-format": {
+          "app/controls/copy.jsx": [
+            16,
+            19
+          ],
+          "app/keys/bound/i18next-key-format.tsx": [
+            3,
+            6,
+            10,
+            13,
+            17,
+            21,
+            24,
+            26,
+            30,
+            34,
+            38,
+            41,
+            44,
+            47,
+            50,
+            62,
+            69,
+            75
+          ],
+          "app/keys/controls/api-bindings.ts": [
+            4,
+            7,
+            8
+          ]
+        },
+        "react-unlocalized-user-text": {
+          "app/controls/copy.jsx": [
+            20,
+            21,
+            22,
+            23,
+            26,
+            30,
+            31,
+            32,
+            35,
+            39
+          ],
+          "app/text/bound/jsx-label-not-i18n.tsx": [
+            5,
+            13
+          ],
+          "app/text/bound/mui-snackbar-message.tsx": [
+            3
+          ],
+          "app/text/bound/useselect-label-not-i18n.tsx": [
+            7
+          ],
+          "app/text/controls/visible-surfaces.tsx": [
+            8,
+            14,
+            28,
+            31
+          ],
+          "app/text/raw/jsx-not-internationalized.tsx": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "case": "unmatched paths",
+      "fixture_commit": "efb8a5ec9a8b49a2a0684583b4e84d8a8d3a726e",
+      "exit_code": 1,
+      "unrelated_analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/keys/controls/api-bindings.ts",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/bound/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/controls/visible-surfaces.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "factory_binding_inventory_incomplete",
+          "scope": "function",
+          "path": "app/text/raw/useselect-label-not-i18n.tsx",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "The module's bindings could not be inventoried completely; typed promise analysis may be incomplete."
+        }
+      ],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ],
+          "app/state/bound/react-props-in-state.jsx": [
+            64
+          ],
+          "app/state/bound/react-props-in-state.tsx": [
+            64
+          ]
+        },
+        "react-i18next-key-format": {},
+        "react-unlocalized-user-text": {}
+      }
+    },
+    {
+      "case": "supplemental policy on",
+      "fixture_commit": "2bd37ceaed29116b23b13efe7e3ef3d0cc5bae6b",
+      "exit_code": 0,
+      "unrelated_analysis_coverage": [],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ]
+        },
+        "react-i18next-key-format": {
+          "app/controls/copy.jsx": [
+            16,
+            19
+          ]
+        },
+        "react-unlocalized-user-text": {
+          "app/controls/copy.jsx": [
+            20,
+            21,
+            22,
+            23,
+            26,
+            30,
+            31,
+            32,
+            35,
+            39
+          ]
+        }
+      }
+    },
+    {
+      "case": "supplemental policy off",
+      "fixture_commit": "d1dc840bb9f212329947aff2468e450168428794",
+      "exit_code": 0,
+      "unrelated_analysis_coverage": [],
+      "exact_native_hits": {
+        "react-prop-state-stale-snapshot": {
+          "app/controls/state-and-forwarding.jsx": [
+            5
+          ]
+        },
+        "react-i18next-key-format": {},
+        "react-unlocalized-user-text": {}
+      }
+    }
+  ]
+}

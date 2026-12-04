@@ -4,6 +4,7 @@ use tree_sitter::Node;
 use super::super::{children, descendants, location, text, Rule};
 use super::package::{declaration_names, local_names, package_alias, File};
 use super::package_calls::{selector, string};
+use super::values::{package_string, single_child};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "go-filesystem-path-join-windows-semantics",
@@ -26,38 +27,44 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     };
     let runtime = package_alias(file, "runtime", "runtime");
     let source = &file.source;
-    file.functions()
-        .filter(|function| {
-            let locals = local_names(*function, source);
-            !locals.contains(os)
-                && !locals.contains(path)
-                && !declaration_names(*function)
-                    .iter()
-                    .any(|name| [os, path].contains(&text(*name, source)))
-                && runtime.is_none_or(|alias| {
-                    !descendants(*function)
-                        .any(|node| selector(node, source) == Some((alias, "GOOS")))
-                })
-        })
-        .flat_map(|function| {
-            descendants(function)
-                .filter(|node| node.kind() == "call_expression" && !node.has_error())
-                .flat_map(|sink| {
-                    pathname_arguments(sink, os, source)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|argument| join_changes_volume(argument, path, source))
-                        .map(move |(join, description)| {
-                            let mut primary = location(&file.path, join, source);
-                            primary.snippet = description.into();
-                            let mut operation = location(&file.path, sink, source);
-                            operation.snippet =
-                                "OS filesystem call consuming the joined path".into();
-                            RULE.finding(primary, vec![operation])
-                        })
-                })
-        })
-        .collect()
+    let mut findings = Vec::new();
+    for function in file.functions() {
+        let mut locals = local_names(function, source);
+        locals.extend(
+            declaration_names(function)
+                .into_iter()
+                .map(|name| text(name, source)),
+        );
+        if locals.contains(os)
+            || locals.contains(path)
+            || runtime.is_some_and(|alias| locals.contains(alias))
+        {
+            continue;
+        }
+        let runtime = runtime.filter(|alias| {
+            descendants(function).any(|node| selector(node, source) == Some((alias, "GOOS")))
+        });
+        for sink in descendants(function)
+            .filter(|node| node.kind() == "call_expression" && !node.has_error())
+        {
+            if runtime.is_some_and(|alias| !windows_branch(sink, function, alias, source)) {
+                continue;
+            }
+            for argument in pathname_arguments(sink, os, source).into_iter().flatten() {
+                let candidate = adjacent_path_binding(sink, argument, source).unwrap_or(argument);
+                let Some((join, description)) = join_changes_volume(candidate, path, file, &locals)
+                else {
+                    continue;
+                };
+                let mut primary = location(&file.path, join, source);
+                primary.snippet = description.into();
+                let mut operation = location(&file.path, sink, source);
+                operation.snippet = "OS filesystem call consuming the joined path".into();
+                findings.push(RULE.finding(primary, vec![operation]));
+            }
+        }
+    }
+    findings
 }
 
 fn pathname_arguments<'t>(call: Node<'t>, os: &str, source: &str) -> Option<Vec<Node<'t>>> {
@@ -80,8 +87,10 @@ fn pathname_arguments<'t>(call: Node<'t>, os: &str, source: &str) -> Option<Vec<
 fn join_changes_volume<'t>(
     join: Node<'t>,
     path: &str,
-    source: &str,
+    file: &'t File,
+    locals: &std::collections::HashSet<&str>,
 ) -> Option<(Node<'t>, &'static str)> {
+    let source = &file.source;
     let join = unparenthesized(join)?;
     if join.kind() != "call_expression"
         || selector(join.child_by_field_name("function")?, source) != Some((path, "Join"))
@@ -89,7 +98,7 @@ fn join_changes_volume<'t>(
         return None;
     }
     let mut arguments = parts(join.child_by_field_name("arguments")?);
-    let base = string(unparenthesized(arguments.next()?)?, source)?;
+    let base = package_string(file, arguments.next()?, locals)?;
     let next = arguments.next();
     if next.is_some_and(|node| node.kind() == "variadic_argument")
         || arguments.any(|node| node.kind() == "variadic_argument")
@@ -102,13 +111,77 @@ fn join_changes_volume<'t>(
             "path.Join collapses the initial double slash of a UNC path",
         ));
     }
-    let parent = next
-        .and_then(unparenthesized)
-        .and_then(|node| string(node, source));
+    let parent = next.and_then(|node| package_string(file, node, locals));
     (windows_drive_base(&base) && parent.as_deref() == Some("..")).then_some((
         join,
         "path.Join removes the Windows drive path when it cleans the next parent segment",
     ))
+}
+
+fn adjacent_path_binding<'t>(sink: Node<'t>, argument: Node<'t>, source: &str) -> Option<Node<'t>> {
+    let argument = unparenthesized(argument)?;
+    if argument.kind() != "identifier" {
+        return None;
+    }
+    let statement = std::iter::successors(Some(sink), Node::parent)
+        .take_while(|node| node.kind() != "func_literal")
+        .find(|node| {
+            node.parent()
+                .is_some_and(|parent| parent.kind() == "statement_list")
+        })?;
+    let declaration =
+        std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
+            .find(|node| !node.is_extra())?;
+    if declaration.kind() != "short_var_declaration" {
+        return None;
+    }
+    let target = single_child(declaration.child_by_field_name("left")?)?;
+    if target.kind() != "identifier" || text(target, source) != text(argument, source) {
+        return None;
+    }
+    single_child(declaration.child_by_field_name("right")?)
+}
+
+fn windows_branch(sink: Node<'_>, function: Node<'_>, runtime: &str, source: &str) -> bool {
+    let mut child = sink;
+    let mut windows = false;
+    while let Some(parent) = child.parent().filter(|node| *node != function) {
+        if parent.kind() == "if_statement" {
+            let in_branch = if parent.child_by_field_name("consequence") == Some(child) {
+                Some(true)
+            } else if parent.child_by_field_name("alternative") == Some(child) {
+                Some(false)
+            } else {
+                None
+            };
+            if let Some((taken, matches)) = in_branch.zip(
+                parent
+                    .child_by_field_name("condition")
+                    .and_then(|test| tests_windows(test, runtime, source)),
+            ) {
+                if taken != matches {
+                    return false;
+                }
+                windows = true;
+            }
+        }
+        child = parent;
+    }
+    windows
+}
+
+fn tests_windows(test: Node<'_>, runtime: &str, source: &str) -> Option<bool> {
+    let test = unparenthesized(test)?;
+    let equal = match test.child_by_field_name("operator")?.kind() {
+        "==" => true,
+        "!=" => false,
+        _ => return None,
+    };
+    let left = test.child_by_field_name("left")?;
+    let right = test.child_by_field_name("right")?;
+    let is_goos = |node| selector(node, source) == Some((runtime, "GOOS"));
+    let is_windows = |node| string(node, source).as_deref() == Some("windows");
+    ((is_goos(left) && is_windows(right)) || (is_goos(right) && is_windows(left))).then_some(equal)
 }
 
 fn windows_drive_base(path: &str) -> bool {

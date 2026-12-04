@@ -514,6 +514,15 @@ policy disabled. It hashes both raw upstream files, records the 3.7 syntax
 error, and checks valid bound adaptations and clean runtime guards. API
 versions were verified against CPython's 3.6 and 3.7 release notes.
 
+The [receiver and guard replay](python-stdlib-origins-receipt.json) extends
+six mappings through proven SSL context factories, text opens, private
+keyword dictionaries, and qualified imports. It records 19 exact findings at
+3.5 and 11 at 3.6 across 37 probes, with zero at 3.7 or with no version floor.
+The controls exercise same-receiver feature checks, compound version guards,
+local shadowing, binary files, and streams whose runtime type is unknown.
+Exception fallback and preceding early-return cases still report. The
+replay records three unrelated Flask flow coverage diagnostics per run.
+
 ### Python collection and class behavior
 
 The [exact Python correctness replay](python-core-correctness-receipt.json)
@@ -951,3 +960,56 @@ Clippy. Three live API tests were skipped and the existing historical replay
 stayed ignored. The test-built CLI verified 14 scoped Google Cloud hits, 16
 scoped Azure access hits, independent clean and policy-off controls, the
 .NET exact lines, and the App Service and Dockerfile regression suites.
+
+### AWS network declarations
+
+Use `artifactChecks.terraformPolicies.awsNetworkRequirements` to select
+the deployment paths and applicable resource types for cross-zone load
+balancing, public IPv4 association, security group descriptions, subnet
+public IPv4 defaults, and Transfer Family public endpoints. The
+[exact replay](aws-network-requirements-receipt.json) records 35 scoped hits,
+including all 23 pinned declaration positives. Policy-off, path-excluded,
+and resource-excluded controls stay quiet. Network ACL policy still needs
+subnet association, protocol, address family, and rule-priority evidence.
+
+### Bun and Poetry dependency cooldowns
+
+Set `artifactChecks.dependencyReleaseAge.bunMinimumDays` or
+`poetryMinimumDays` to a positive number of days. The policy checks the
+root configuration of a supported project, converting the Bun threshold
+to seconds. The existing explicit-zero checks remain automatic. The
+[exact replay](package-release-age-receipt.json) records omissions, short
+values, wrong types, a valid threshold, older versions, and policy-off
+behavior. Audited results describe the local declarations. Global settings,
+environment overrides, and registry upload metadata require separate evidence.
+
+### Effective React localization values
+
+The [exact replay](react-ui-correctness-receipt.json) preserves the pinned
+localization hits and verifies stable aliases, fallback arrays, effective
+Material UI labels, and the supported Notistack message APIs. The check
+uses the last reliably resolved JSX label. A later spread with unknown
+contents prevents a finding on an earlier label. The separate React state
+and prop-forwarding cases document their remaining constraints.
+
+### Python value origins
+
+The [exact replay](python-value-origins-receipt.json) preserves 59 native
+finding locations and adds 11 across stable Python defaults, generated
+attrs fields, string identity, and repeated primitive tests. Container
+origins are resolved at declaration time. A separately rebound name does
+not alter an already-captured default. Unknown calls and closures with
+locally captured state stay quiet. The replay also records the existing
+initializer rule and its remaining limits for alias returns.
+
+### Go constant values and build targets
+
+The [exact replay](go-stdlib-receipt.json) verifies three mapped
+definitions through decoded Go literals, package string constants, local
+bindings, and explicit architecture or runtime constraints. A numeric
+conversion outside int32 stays quiet on a known 32-bit-only target when
+Atoi rejects the input. The [controls-only replay](go-stdlib-controls-receipt.json)
+preserves 11 exact findings and permits host Go linting without the raw
+fixture's unresolved imports. It records the separate typed Go analysis
+limitation. The file permissions, channel ownership, and detached task
+fixtures document three remaining coverage gaps.
