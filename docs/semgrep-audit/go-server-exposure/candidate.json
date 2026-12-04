@@ -1,0 +1,93 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "bc390312b483259690f65eeab102ba9afb0aa42225a2a9b178efb76b24a9e13f",
+  "base": "3f62e975019be8309c160e31435dad03b983478f",
+  "head": "7ee6ff7ed744b0c0ffd5bdbbb4767cead56c880c",
+  "pins": {
+    "fs-directory-listing": {
+      "definition_sha256": "f494c53a44a82aa8b33d469602f512b39643f345c38b6aa12e7b7e823d9ae355",
+      "source_sha256": "387ab4a03378af60cd0a21f14486e9061a6564177b1a327309907b145360f8e7",
+      "annotation_targets": {
+        "ruleid": [
+          11,
+          19,
+          25,
+          30
+        ],
+        "ok": [
+          38,
+          48
+        ]
+      }
+    },
+    "websocket-missing-origin-check": {
+      "definition_sha256": "382236f3a1263037931c936c382fb4be1e39280ea15d7cb7a6e9df3f5b7051c9",
+      "source_sha256": "f519d82cd6f7823bb1040c77f36c686b8ae797959264e35777eaa031d3e60ed1",
+      "annotation_targets": {
+        "ruleid": [
+          44
+        ],
+        "ok": [
+          25,
+          35
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/routes.go": "6fd14ebd3624cd2f12ca04279957837cacae3b5b23b9655515f20d738e8c2e7e"
+  },
+  "analysis_coverage": [
+    {
+      "analyzer": "golangci-lint",
+      "reason": "tool_failed",
+      "scope": "analyzer",
+      "detail": "golangci-lint run failed: golangci-lint reported a type-check error outside the changed files; package analysis is incomplete: could not import github.com/gorilla/websocket (controls/routes.go:5: no required module provides package github.com/gorilla/websocket: go.mod file not found in current directory or any parent directory; see 'go help modules')"
+    },
+    {
+      "analyzer": "call-sequence",
+      "reason": "typed_go_error_source_unavailable",
+      "scope": "rule",
+      "rule": "go-project-error-result-unobserved",
+      "detail": "Go error type verification is not configured; this rule was skipped."
+    }
+  ],
+  "findings": [
+    {
+      "rule": "go-gorilla-websocket-unconditional-origin",
+      "path": "controls/routes.go",
+      "activation_line": 17,
+      "configuration_line": 15
+    },
+    {
+      "rule": "go-http-stock-file-server-directory-listing",
+      "path": "controls/routes.go",
+      "activation_line": 10,
+      "configuration_line": 9
+    },
+    {
+      "rule": "go-http-stock-file-server-directory-listing",
+      "path": "pins/fs-directory-listing/main.go",
+      "activation_line": 11,
+      "configuration_line": 9
+    },
+    {
+      "rule": "go-http-stock-file-server-directory-listing",
+      "path": "pins/fs-directory-listing/main.go",
+      "activation_line": 19,
+      "configuration_line": 15
+    },
+    {
+      "rule": "go-http-stock-file-server-directory-listing",
+      "path": "pins/fs-directory-listing/main.go",
+      "activation_line": 25,
+      "configuration_line": 23
+    },
+    {
+      "rule": "go-http-stock-file-server-directory-listing",
+      "path": "pins/fs-directory-listing/main.go",
+      "activation_line": 30,
+      "configuration_line": 30
+    }
+  ]
+}

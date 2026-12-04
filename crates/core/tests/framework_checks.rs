@@ -4762,6 +4762,67 @@ app.get('/config', (req, res) => {
 }
 
 #[test]
+fn go_server_exposure_requires_a_bound_handler_or_effective_origin_callback() {
+    let source = r#"package service
+import (
+ web "net/http"
+ socket "github.com/gorilla/websocket"
+)
+
+func serve(w web.ResponseWriter, r *web.Request) {
+ files := web.FileServer(web.Dir("public"))
+ web.Handle("/files/", files) // expected: go-http-stock-file-server-directory-listing
+ mux := web.NewServeMux()
+ mux.Handle("/assets/", web.StripPrefix("/assets/", web.FileServer(web.Dir("assets")))) // expected: go-http-stock-file-server-directory-listing
+ permissive := socket.Upgrader{CheckOrigin: func(*web.Request) bool { return true }}
+ permissive.Upgrade(w, r, nil) // expected: go-gorilla-websocket-unconditional-origin
+}
+
+func clean(w web.ResponseWriter, r *web.Request) {
+ files := web.FileServer(web.Dir("public"))
+ web.Handle("/files/", gate(files))
+ current := web.FileServer(web.Dir("public"))
+ current = curatedFiles()
+ web.Handle("/curated/", current)
+ secure := socket.Upgrader{}
+ secure.Upgrade(w, r, nil)
+ replaced := socket.Upgrader{CheckOrigin: func(*web.Request) bool { return true }}
+ replaced.CheckOrigin = checkOrigin
+ replaced.Upgrade(w, r, nil)
+ guarded := socket.Upgrader{CheckOrigin: func(req *web.Request) bool { return checkOrigin(req) }}
+ guarded.Upgrade(w, r, nil)
+}
+
+func shadowed(w web.ResponseWriter, r *web.Request, true bool) {
+ configured := socket.Upgrader{CheckOrigin: func(*web.Request) bool { return true }}
+ configured.Upgrade(w, r, nil)
+}
+"#;
+    let mut found: Vec<_> = scan(&[("routes.go", source)], &["routes.go"])
+        .into_iter()
+        .filter_map(|finding| {
+            let id = finding.source.rule_id?;
+            matches!(
+                id.as_str(),
+                "go-http-stock-file-server-directory-listing"
+                    | "go-gorilla-websocket-unconditional-origin"
+            )
+            .then_some((finding.location.range.start_line, id))
+        })
+        .collect();
+    found.sort();
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, text)| {
+            let (_, rule) = text.split_once("// expected: ")?;
+            Some(((line + 1) as u32, rule.to_owned()))
+        })
+        .collect();
+    assert_eq!(found, expected);
+}
+
+#[test]
 fn constructor_dispatch_reports_resolved_overridable_calls() {
     let source = r#"class Base {
     Base(String value) {

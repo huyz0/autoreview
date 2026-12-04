@@ -19,6 +19,7 @@ mod range_assert;
 mod repeated_queries;
 mod reverse_proxy;
 mod sdk_credentials;
+mod server_exposure;
 mod shared_url;
 mod span;
 mod sql_format;
@@ -128,6 +129,8 @@ pub(super) fn run_with_sensitive_excerpts(
         .collect()
 }
 
+pub(super) use server_exposure::{DIRECTORY_LISTING, WEBSOCKET_ORIGIN};
+
 fn package_findings(
     peers: &[&package::File],
     paths: &[String],
@@ -143,6 +146,7 @@ fn package_findings(
         if paths.contains(&file.path) {
             findings.extend(span::findings(file));
             findings.extend(http::findings(file));
+            findings.extend(server_exposure::findings(file, peers));
             findings.extend(http::transport_findings(file, peers));
             findings.extend(http::third_party_transport_findings(file, peers));
             findings.extend(decompression::findings(file, peers));
