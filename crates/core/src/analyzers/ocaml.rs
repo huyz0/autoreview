@@ -17,6 +17,7 @@ use super::framework_checks::{children, descendants, text};
 mod mutex;
 mod pervasives;
 mod portability;
+mod reraise;
 mod stdlib_security;
 mod stdlib_bindings;
 mod source_policy;
@@ -111,7 +112,7 @@ const DECREMENT: Rule = Rule {
     ..INCREMENT
 };
 
-pub(super) const RULES: [&Rule; 21] = [
+pub(super) const RULES: [&Rule; 22] = [
     &BOOLEAN,
     &NEGATION,
     &SELF_EQUALITY,
@@ -121,6 +122,7 @@ pub(super) const RULES: [&Rule; 21] = [
     &NAMED_STR_SLICE,
     &FIND_WITHOUT_HANDLER,
     &mutex::EXCEPTION_UNSAFE,
+    &reraise::ALIASED_RAISE,
     &pervasives::DEPRECATED,
     &UNIT_ELSE,
     &UNIT_THEN,
@@ -301,6 +303,7 @@ fn inspect(
     let mut reopened = false;
     let mut rebound = HashSet::new();
     let mut compare_rebound = false;
+    let mut raise_rebound = false;
     let mut modules_rebound = HashSet::new();
     let mut recursive_values = HashSet::new();
     let mut uses_str = false;
@@ -312,24 +315,24 @@ fn inspect(
                 rebound.extend(parts(node).map(|operator| text(operator, source)))
             }
             "value_name" | "value_pattern"
-                if text(node, source) == "compare"
-                    && node
-                        .parent()
-                        .is_some_and(|parent| parent.kind() != "value_path") =>
+                if node
+                    .parent()
+                    .is_some_and(|parent| parent.kind() != "value_path") =>
             {
-                compare_rebound = true;
+                compare_rebound |= text(node, source) == "compare";
+                raise_rebound |= text(node, source) == "raise";
             }
             "field_name"
-                if text(node, source) == "compare"
-                    && node
-                        .parent()
-                        .and_then(|path| path.parent())
-                        .is_some_and(|parent| {
-                            parent.kind() == "field_pattern"
-                                && parent.child_by_field_name("pattern").is_none()
-                        }) =>
+                if node
+                    .parent()
+                    .and_then(|path| path.parent())
+                    .is_some_and(|parent| {
+                        parent.kind() == "field_pattern"
+                            && parent.child_by_field_name("pattern").is_none()
+                    }) =>
             {
-                compare_rebound = true;
+                compare_rebound |= text(node, source) == "compare";
+                raise_rebound |= text(node, source) == "raise";
             }
             "module_name"
                 if node
@@ -394,6 +397,11 @@ fn inspect(
             .or_else(|| redundant_sprintf(node, source, &modules_rebound))
             .or_else(|| find_without_handler(node, source, &modules_rebound, not_found_rebound))
             .or_else(|| mutex::unprotected_lock(node, source, root, &modules_rebound))
+            .or_else(|| {
+                (!raise_rebound)
+                    .then(|| reraise::aliased_raise(node, source))
+                    .flatten()
+            })
             .or_else(|| {
                 if str_available {
                     named_str_slice(node, source, &modules_rebound, standard_subtraction)

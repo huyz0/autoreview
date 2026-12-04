@@ -1,0 +1,111 @@
+{
+  "cli_sha256": "5c80dd98c0d6ca6a3159dd73b380e36939561c1afab616c2384015a8d0dea0d4",
+  "controls_sha256": "9bb04d958b772996a2d5d1cd3fede69e6051034b8d32254437789e5e7930ea1b",
+  "findings": [
+    [
+      "ocaml-aliased-exception-raise-loses-backtrace",
+      "native_controls.ml",
+      4
+    ],
+    [
+      "ocaml-aliased-exception-raise-loses-backtrace",
+      "native_controls.ml",
+      10
+    ],
+    [
+      "ocaml-find-without-not-found-handler",
+      "fixture_hashtbl.ml",
+      3
+    ],
+    [
+      "ocaml-find-without-not-found-handler",
+      "fixture_hashtbl.ml",
+      23
+    ],
+    [
+      "ocaml-find-without-not-found-handler",
+      "fixture_hashtbl.ml",
+      30
+    ],
+    [
+      "ocaml-find-without-not-found-handler",
+      "native_controls.ml",
+      28
+    ],
+    [
+      "ocaml-find-without-not-found-handler",
+      "native_controls.ml",
+      36
+    ],
+    [
+      "ocaml-find-without-not-found-handler",
+      "native_controls.ml",
+      43
+    ],
+    [
+      "ocaml-mutex-unlock-can-be-skipped",
+      "native_controls.ml",
+      35
+    ]
+  ],
+  "pinned_fixtures": [
+    {
+      "definition_sha256": "76956b070994238d69bd449326aab16ed76693b8e5c6a064231f91e4a8a1e649",
+      "fixture_sha256": "f1c1959984732fff114f6c3d52e23d0b4617f9206bbd652b4d7125b226258aa6",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          5,
+          13,
+          25
+        ]
+      },
+      "native_rule": "ocaml-aliased-exception-raise-loses-backtrace",
+      "path": "fixture_exception.ml",
+      "upstream_rule": "bad-reraise"
+    },
+    {
+      "definition_sha256": "760864740b37ae755541d856c5039908fff2583b231a009f1dffb36962965ba8",
+      "fixture_sha256": "60f4217ef5213a06c354d1d3765714b31e54fb2ea046b9539463e449e2d501f9",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          3,
+          23,
+          30,
+          37
+        ]
+      },
+      "native_rule": "ocaml-find-without-not-found-handler",
+      "path": "fixture_hashtbl.ml",
+      "upstream_rule": "hashtbl-find-outside-try"
+    },
+    {
+      "definition_sha256": "ffd125f4050def028601699d429ba10ee2868f3d5ece073eca906f65d4feb012",
+      "fixture_sha256": "6813c1c01dd265aee2d2fb0dc56808f3352955ca53e514b59813a346f744e6f8",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          3
+        ]
+      },
+      "native_rule": "ocaml-find-without-not-found-handler",
+      "path": "fixture_list.ml",
+      "upstream_rule": "list-find-outside-try"
+    },
+    {
+      "definition_sha256": "26f11979de414e05390f9f71054d749eb30b2af5a247827b7678b5c635358d9c",
+      "fixture_sha256": "53a24ade77c2383a75fab62b52cd1755e975b7cacb58194f58b2fec8d18b3e9e",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          4
+        ]
+      },
+      "native_rule": "ocaml-mutex-unlock-can-be-skipped",
+      "path": "fixture_mutex.ml",
+      "upstream_rule": "mutex-lock-exn"
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
