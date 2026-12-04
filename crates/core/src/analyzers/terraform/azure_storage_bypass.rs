@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
@@ -39,7 +41,7 @@ struct Account {
 
 enum InlineRules {
     Absent,
-    Present(Option<AgentFinding>),
+    Present(Option<Box<AgentFinding>>),
     Unresolved,
 }
 
@@ -76,9 +78,9 @@ impl Module {
                     .as_deref()
                 {
                     Some([]) => InlineRules::Absent,
-                    Some([body]) => {
-                        InlineRules::Present(missing_bypass(path, source, resource, *body))
-                    }
+                    Some([body]) => InlineRules::Present(
+                        missing_bypass(path, source, resource, *body).map(Box::new),
+                    ),
                     _ => InlineRules::Unresolved,
                 };
                 self.accounts.entry(name).or_default().push(Account {
@@ -130,7 +132,9 @@ impl Module {
                 }
                 let writers = self.firewalls.get(name).map_or(&[][..], Vec::as_slice);
                 match (&account.inline, writers) {
-                    (InlineRules::Present(finding), []) if account.changed => finding.clone(),
+                    (InlineRules::Present(finding), []) if account.changed => {
+                        finding.as_deref().cloned()
+                    }
                     (InlineRules::Absent, [writer])
                         if writer.singleton && (writer.changed || account.changed) =>
                     {
@@ -180,4 +184,3 @@ fn missing_bypass(
         finding
     })
 }
-use std::collections::BTreeMap;
