@@ -4,7 +4,11 @@ use autoreview_langsupport::Language;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Severity};
 use tree_sitter::Node;
 
-use super::ai_output_budget::{node_client_initializer, node_receiver_origin, ANTHROPIC};
+mod openai_chat;
+
+pub(super) use openai_chat::RULE as OPENAI_CHAT_INSTRUCTION;
+
+use super::ai_output_budget::{node_client_initializer, node_receiver_origin, ANTHROPIC, OPENAI};
 use super::web::node_calls::{
     blank_string_literal, literal_property, string_literal, BindingWrites, NodeCalls,
 };
@@ -83,7 +87,7 @@ pub(super) fn run(
 }
 
 fn inspect_node(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    let modules: Vec<_> = [ANTHROPIC.module, GEMINI_LEGACY, GEMINI_CURRENT]
+    let modules: Vec<_> = [ANTHROPIC.module, OPENAI.module, GEMINI_LEGACY, GEMINI_CURRENT]
         .into_iter()
         .flatten()
         .copied()
@@ -97,6 +101,11 @@ fn inspect_node(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
     descendants(root)
         .filter(|node| node.kind() == "call_expression")
         .filter_map(|call| {
+            if modules.contains(&OPENAI.module[0]) {
+                if let Some(finding) = openai_chat::inspect(path, source, &calls, &writes, call) {
+                    return Some(finding);
+                }
+            }
             let (rule, anchor, supplied) = if modules.contains(&ANTHROPIC.module[0]) {
                 anthropic_request(call, source, &calls, &writes)
                     .map(|supplied| (&ANTHROPIC_INSTRUCTION, call, supplied))

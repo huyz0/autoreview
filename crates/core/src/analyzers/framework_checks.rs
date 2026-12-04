@@ -92,6 +92,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &ai_output_budget::ANTHROPIC_REQUIRED,
         &ai_system_instructions::ANTHROPIC_INSTRUCTION,
         &ai_system_instructions::GEMINI_INSTRUCTION,
+        &ai_system_instructions::OPENAI_CHAT_INSTRUCTION,
         &ai_output_budget::OPENAI_BUDGET,
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
         &ai_attribution::ANTHROPIC_USER_ID,
