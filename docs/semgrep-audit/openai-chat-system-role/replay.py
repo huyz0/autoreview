@@ -1,4 +1,4 @@
-"""Archive-only replay for the two pinned OpenAI Chat Completions system-role rules."""
+"""Replay the two pinned OpenAI Chat Completions system-role rules."""
 
 import argparse
 import ast
@@ -16,6 +16,7 @@ ARCHIVE_HASH = "ccec23c568124c82f9e99b1f54f33705fd87182dfc3ff72e81919de4ca95a33d
 ROOT = "ai/ai-best-practices/openai-missing-system-message"
 BUDGET = "openai-chat-completion-output-budget-required"
 ATTRIBUTION = "openai-responses-safety-identifier-required"
+INSTRUCTION = "openai-chat-system-instruction-required"
 SOURCES = {
     "selected/chat.cjs": """const OpenAI = require("openai");
 const client = new OpenAI();
@@ -171,6 +172,29 @@ BUDGET_EXPECTED = {BUDGET: {
     "calibration/async_requests.py": [5],
 }}
 ATTRIBUTION_EXPECTED = {ATTRIBUTION: {"responses/probe.mjs": [5], "responses/probe.py": [5]}}
+INSTRUCTION_POLICY = {"aiSystemInstructionPaths": ["pins/*", "selected/**"]}
+PROVED_PYTHON = """from openai import AsyncOpenAI, OpenAI
+
+def scoped(maybe_role):
+    sdk = OpenAI()
+    request = [{"role": "user", "content": "Summarize the shelf labels."}]
+    sdk.chat.completions.create(model="gpt-4.1-mini", max_completion_tokens=128, messages=request)
+    sdk.chat.completions.create(model="gpt-4.1-mini", max_completion_tokens=128, messages=[{"role": "developer", "content": []}, {"role": "user", "content": "Hello"}])
+    sdk.chat.completions.create(model="gpt-4.1-mini", max_completion_tokens=128, messages=[{"role": "developer", "content": "Use one sentence."}, {"role": "user", "content": "Hello"}])
+    sdk.chat.completions.create(model="gpt-4.1-mini", max_completion_tokens=128, messages=[{"role": maybe_role, "content": "Use one sentence."}, {"role": "user", "content": "Hello"}])
+
+async def scoped_async():
+    sdk = AsyncOpenAI()
+    await sdk.chat.completions.create(model="gpt-4.1-mini", max_completion_tokens=128, messages=[{"role": "user", "content": "Hello"}])
+"""
+INSTRUCTION_EXPECTED = {INSTRUCTION: {
+    "pins/openai-missing-system-message-js.js": [5],
+    "pins/openai-missing-system-message-python.py": [6, 14],
+    "selected/chat.cjs": [10, 12, 13],
+    "selected/chat.mjs": [9, 12],
+    "selected/chat.ts": [11],
+    "selected/proved_chat_requests.py": [6, 7, 13],
+}}
 
 
 def safe_environment():
@@ -226,8 +250,10 @@ def stage_pins(repo, upstream, env):
     return records
 
 
-def observe(cli, repo, report, env, base, head, expected):
+def observe(cli, repo, report, env, base, head, expected, candidate):
     selected = {BUDGET, ATTRIBUTION}
+    if candidate:
+        selected.add(INSTRUCTION)
     env = dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(selected)),
                XDG_CACHE_HOME=str(report.parent / "cache"))
     run = subprocess.run(
@@ -257,10 +283,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("upstream", type=lambda p: Path(p).resolve(strict=True))
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     with args.cli.open("rb") as image:
         digest = file_digest(image, "sha256").hexdigest()
-    assert digest == ARCHIVE_HASH, digest
+    if not args.candidate_sha:
+        assert digest == ARCHIVE_HASH, digest
     env = safe_environment()
     with tempfile.TemporaryDirectory(prefix="autoreview-openai-chat-role-") as folder:
         stage = Path(folder)
@@ -272,17 +300,26 @@ def main():
         pins = stage_pins(repo, args.upstream, env)
         for path, content in SOURCES.items():
             put(repo, path, content)
+        if args.candidate_sha:
+            put(repo, "selected/proved_chat_requests.py", PROVED_PYTHON)
         off = commit(repo, env, "Pinned system-role sources and authored controls")
-        runs = {"policy_off": observe(args.cli, repo, stage / "off.json", env, base, off, {})}
+        runs = {"policy_off": observe(args.cli, repo, stage / "off.json", env, base, off, {}, args.candidate_sha)}
         put(repo, ".autoreview/config.yaml", json.dumps({"artifactChecks": BUDGET_POLICY}) + "\n")
         budget_on = commit(repo, env, "Enable existing Chat Completions output budget")
         runs["budget_policy_on"] = observe(
-            args.cli, repo, stage / "budget.json", env, base, budget_on, BUDGET_EXPECTED)
+            args.cli, repo, stage / "budget.json", env, base, budget_on, BUDGET_EXPECTED, args.candidate_sha)
         put(repo, ".autoreview/config.yaml", json.dumps({"artifactChecks": ATTRIBUTION_POLICY}) + "\n")
         attribution_on = commit(repo, env, "Enable existing scoped Responses attribution")
         runs["responses_attribution_on"] = observe(
-            args.cli, repo, stage / "attribution.json", env, base, attribution_on, ATTRIBUTION_EXPECTED)
-    print(json.dumps({"archive_commit": ARCHIVE, "archive_sha256": digest, "semgrep_pin": PIN,
+            args.cli, repo, stage / "attribution.json", env, base, attribution_on, ATTRIBUTION_EXPECTED, args.candidate_sha)
+        if args.candidate_sha:
+            put(repo, ".autoreview/config.yaml", json.dumps({"artifactChecks": INSTRUCTION_POLICY}) + "\n")
+            instructions_on = commit(repo, env, "Enable selected Chat Completions instructions")
+            runs["instruction_policy_on"] = observe(
+                args.cli, repo, stage / "instructions.json", env, base, instructions_on,
+                INSTRUCTION_EXPECTED, args.candidate_sha,
+            )
+    print(json.dumps({"cli_commit": args.candidate_sha or ARCHIVE, "cli_sha256": digest, "semgrep_pin": PIN,
                       "pins": pins, "controls_sha256": {p: sha256(t.encode()).hexdigest() for p, t in SOURCES.items()},
                       "runs": runs}, indent=2))
 

@@ -113,8 +113,12 @@ impl<'tree> Evidence<'_, 'tree, '_> {
             return false;
         };
         if declaration.kind() != "lexical_declaration"
-            || !declaration.child(0).is_some_and(|token| token.kind() == "const")
-            || declaration.parent().is_some_and(|parent| parent.kind() == "export_statement")
+            || !declaration
+                .child(0)
+                .is_some_and(|token| token.kind() == "const")
+            || declaration
+                .parent()
+                .is_some_and(|parent| parent.kind() == "export_statement")
         {
             return false;
         }
@@ -124,7 +128,10 @@ impl<'tree> Evidence<'_, 'tree, '_> {
         let name = super::super::text(binding, self.source);
         for reference in descendants(scope) {
             if reference == binding
-                || !matches!(reference.kind(), "identifier" | "shorthand_property_identifier")
+                || !matches!(
+                    reference.kind(),
+                    "identifier" | "shorthand_property_identifier"
+                )
                 || super::super::text(reference, self.source) != name
                 || self.calls.unique_reference_binding(reference) != Some(binding)
             {
@@ -141,11 +148,16 @@ impl<'tree> Evidence<'_, 'tree, '_> {
     fn used_in_request_data(&mut self, mut value: Node<'tree>) -> bool {
         while let Some(parent) = value.parent() {
             match parent.kind() {
-                "array" | "object" | "spread_element" | "parenthesized_expression"
-                | "as_expression" | "satisfies_expression" => {}
+                "array"
+                | "object"
+                | "spread_element"
+                | "parenthesized_expression"
+                | "as_expression"
+                | "satisfies_expression" => {}
                 "pair" if parent.child_by_field_name("value") == Some(value) => {}
                 "variable_declarator" if parent.child_by_field_name("value") == Some(value) => {
-                    return parent.child_by_field_name("name")
+                    return parent
+                        .child_by_field_name("name")
                         .filter(|binding| binding.kind() == "identifier")
                         .is_some_and(|binding| self.private_binding(binding));
                 }
@@ -157,9 +169,15 @@ impl<'tree> Evidence<'_, 'tree, '_> {
                         return false;
                     }
                     return node_client_initializer(
-                        OPENAI.module, OPENAI.constructors, OPENAI.members,
-                        self.calls, self.writes, call, |name| name == "baseURL",
-                    ).is_some();
+                        OPENAI.module,
+                        OPENAI.constructors,
+                        OPENAI.members,
+                        self.calls,
+                        self.writes,
+                        call,
+                        |name| name == "baseURL",
+                    )
+                    .is_some();
                 }
                 _ => return false,
             }

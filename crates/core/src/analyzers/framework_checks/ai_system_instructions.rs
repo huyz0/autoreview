@@ -78,7 +78,16 @@ pub(super) fn run(
                 return Vec::new();
             }
             if language == Language::Python {
-                super::python::inspect_sdk_system_instructions(project, path, source, tree)
+                let mut findings =
+                    super::python::inspect_sdk_system_instructions(project, path, source, tree);
+                findings.extend(super::python::inspect_openai_chat_system_roles(
+                    project,
+                    path,
+                    source,
+                    tree,
+                    &OPENAI_CHAT_INSTRUCTION,
+                ));
+                findings
             } else {
                 inspect_node(path, source, tree)
             }
@@ -87,12 +96,17 @@ pub(super) fn run(
 }
 
 fn inspect_node(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFinding> {
-    let modules: Vec<_> = [ANTHROPIC.module, OPENAI.module, GEMINI_LEGACY, GEMINI_CURRENT]
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(|module| source.contains(module))
-        .collect();
+    let modules: Vec<_> = [
+        ANTHROPIC.module,
+        OPENAI.module,
+        GEMINI_LEGACY,
+        GEMINI_CURRENT,
+    ]
+    .into_iter()
+    .flatten()
+    .copied()
+    .filter(|module| source.contains(module))
+    .collect();
     if modules.is_empty() {
         return Vec::new();
     }
