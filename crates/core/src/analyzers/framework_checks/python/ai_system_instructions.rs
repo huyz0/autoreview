@@ -1,10 +1,13 @@
 use std::{collections::BTreeMap, path::Path};
 
-use super::super::ai_output_budget::ANTHROPIC;
-use super::super::ai_system_instructions::{finding, ANTHROPIC_INSTRUCTION, GEMINI_INSTRUCTION};
+use super::super::ai_output_budget::{ANTHROPIC, OPENAI};
+use super::super::ai_system_instructions::{ANTHROPIC_INSTRUCTION, GEMINI_INSTRUCTION, finding};
 use super::ai_output_budget::sdk_initializer;
 use super::arguments::{call_arguments, literal_has_content, plain_string, static_value};
-use super::{children, descendants, text, unparenthesized, AgentFinding, Node, PythonBindings};
+use super::{
+    AgentFinding, Node, PythonBindings, Rule, children, descendants, location, text,
+    unparenthesized,
+};
 
 const GEMINI_LEGACY: &[&str] = &["google.generativeai.GenerativeModel"];
 const GEMINI_CURRENT: &[&str] = &["google.genai.Client"];
@@ -236,4 +239,178 @@ fn empty_instruction<'tree>(file: &PythonBindings<'_, 'tree>, value: Node<'tree>
         || (direct.kind() == "list" && children(direct).all(|item| item.is_extra()))
         || literal_has_content(scalar, file.source) == Some(false)
         || plain_string(scalar, file.source).is_some_and(|value| value.trim().is_empty())
+}
+
+pub(in crate::analyzers::framework_checks) fn inspect_openai_chat_system_roles(
+    project: &Path,
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    rule: &Rule,
+) -> Vec<AgentFinding> {
+    if path.ends_with(".pyi")
+        || root.has_error()
+        || !source.contains("openai")
+        || !source.contains("completions")
+    {
+        return Vec::new();
+    }
+    let file = PythonBindings::new(root, source, project, path);
+    descendants(root)
+        .filter(|node| node.kind() == "call")
+        .filter_map(|call| {
+            let mut evidence = missing_openai_chat_instruction(&file, call)?;
+            let mut site = location(path, call, source);
+            site.snippet = "OpenAI Chat Completions request".into();
+            evidence.sort_unstable_by_key(|node| node.start_byte());
+            evidence.dedup_by_key(|node| node.start_position().row);
+            let related = evidence
+                .into_iter()
+                .filter(|node| node.start_position().row != call.start_position().row)
+                .map(|node| {
+                    let mut site = location(path, node, source);
+                    site.snippet = "Chat SDK or message declaration".into();
+                    site
+                })
+                .collect();
+            Some(rule.finding(site, related))
+        })
+        .collect()
+}
+
+fn missing_openai_chat_instruction<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> Option<Vec<Node<'tree>>> {
+    let initializer =
+        sdk_initializer(OPENAI.members, OPENAI.python_constructors, file, call, true)?;
+    let (positionals, constructor) = call_arguments(file.source, initializer)?;
+    if !positionals.is_empty() || constructor.contains_key("http_client") {
+        return None;
+    }
+    if let Some(base) = constructor.get("base_url") {
+        let base = static_value(&file.bindings, *base).0;
+        if base.kind() != "none"
+            && plain_string(base, file.source)?.trim_end_matches('/') != "https://api.openai.com/v1"
+        {
+            return None;
+        }
+    }
+
+    let (arguments, options) = arguments_with_literal_unpack(file, call)?;
+    // Extra request-body fields may replace the serialized messages.
+    if !arguments.is_empty() || !options.contains_key("model") || options.contains_key("extra_body")
+    {
+        return None;
+    }
+    let end = call.end_byte();
+    let constructor = file
+        .bindings
+        .resolve_aliases(initializer.child_by_field_name("function")?)?;
+    let mut evidence = vec![initializer, constructor.import?];
+    for unpack in children(call.child_by_field_name("arguments")?)
+        .filter(|node| node.kind() == "dictionary_splat")
+    {
+        let value = children(unpack).find(|node| !node.is_extra())?;
+        private_message_value(file, value, end, &mut evidence)?;
+    }
+    let messages = private_message_value(file, *options.get("messages")?, end, &mut evidence)?;
+    if !matches!(messages.kind(), "list" | "tuple") {
+        return None;
+    }
+    evidence.push(messages);
+
+    let mut user = false;
+    for message in children(messages).filter(|node| !node.is_extra()) {
+        let message = private_message_value(file, message, end, &mut evidence)?;
+        if message.kind() != "dictionary" {
+            return None;
+        }
+        let fields = literal_dictionary(file, message)?;
+        let role = static_value(&file.bindings, *fields.get("role")?).0;
+        match plain_string(role, file.source)? {
+            "user" => {
+                fields.get("content")?;
+                user = true;
+                evidence.push(role);
+            }
+            "system" | "developer" => {
+                let content = *fields.get("content")?;
+                if !empty_openai_content(file, content, end, &mut evidence)? {
+                    return None;
+                }
+                evidence.extend([role, content]);
+            }
+            "assistant" | "tool" | "function" => {}
+            _ => return None,
+        }
+    }
+    user.then_some(evidence)
+}
+
+fn private_message_value<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    mut value: Node<'tree>,
+    until: usize,
+    related: &mut Vec<Node<'tree>>,
+) -> Option<Node<'tree>> {
+    for _ in 0..8 {
+        value = unparenthesized(value);
+        if value.kind() != "identifier" {
+            return Some(value);
+        }
+        let (suite, _) = super::bindings::scopes(value).next()?;
+        if super::files::may_access_locals_indirectly(suite, &file.bindings) {
+            return None;
+        }
+        let (initializer, declaration) = file.bindings.private_local_binding(value, until)?;
+        related.extend([value, declaration]);
+        value = initializer;
+    }
+    None
+}
+
+fn empty_openai_content<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    content: Node<'tree>,
+    until: usize,
+    related: &mut Vec<Node<'tree>>,
+) -> Option<bool> {
+    let scalar = static_value(&file.bindings, content).0;
+    if scalar.kind() == "string" {
+        return blank_openai_text(file, scalar);
+    }
+    let content = private_message_value(file, content, until, related)?;
+    if !matches!(content.kind(), "list" | "tuple") {
+        return None;
+    }
+
+    for part in children(content).filter(|part| !part.is_extra()) {
+        let part = private_message_value(file, part, until, related)?;
+        if part.kind() != "dictionary" {
+            return None;
+        }
+        let fields = literal_dictionary(file, part)?;
+        let kind = static_value(&file.bindings, *fields.get("type")?).0;
+        if plain_string(kind, file.source)? != "text" {
+            return None;
+        }
+        let text = static_value(&file.bindings, *fields.get("text")?).0;
+        if !blank_openai_text(file, text)? {
+            return Some(false);
+        }
+        related.push(text);
+    }
+    Some(true)
+}
+
+fn blank_openai_text(file: &PythonBindings<'_, '_>, value: Node<'_>) -> Option<bool> {
+    if let Some(literal) = plain_string(value, file.source) {
+        return Some(literal.trim().is_empty());
+    }
+    let start = text(children(value).next()?, file.source);
+    if !start.starts_with(['\'', '"', 'r', 'R', 'u', 'U']) {
+        return None;
+    }
+    (literal_has_content(value, file.source) == Some(false)).then_some(true)
 }
