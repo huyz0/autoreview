@@ -84,6 +84,10 @@ pub struct ArtifactChecksConfig {
     pub dask_security_encryption: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub python_explicit_text_encoding: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_authenticated_encryption_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_tls_cipher_suites: Vec<PythonTlsCipherScope>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub python_minimum_version: Option<PythonMinimumVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +183,13 @@ pub struct ArtifactChecksConfig {
     pub sequelize_explicit_postgres_tls_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub node_gcm_explicit_tag_length_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PythonTlsCipherScope {
+    pub paths: Vec<String>,
+    pub allowed_suites: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

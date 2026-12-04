@@ -1,3 +1,7 @@
+python-standalone-ciphertext-requires-authentication: >-
+  Use authenticated encryption when returning protected ciphertext as a standalone value.
+python-tls-cipher-suite-outside-policy: >-
+  Select the approved cipher suites for this TLS context.
 ruby-jwt-signs-credential-claims: >-
   Keep credential fields out of the signed payload and use an opaque
   identifier for the corresponding protected server-side state.

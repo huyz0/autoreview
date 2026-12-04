@@ -1,0 +1,114 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "ba66c1db96a6c4e53a66b06ea0368eeab8d83fe0a2d0c4f88d63a2d998d452ca",
+  "pins": {
+    "cryptography": {
+      "upstream_rule_id": "crypto-mode-without-authentication",
+      "definition_sha256": "72e998851a3e25c3fd353025a091220bb2d5b7ad66573de957cc40dae24b89cb",
+      "source_sha256": "88419d7e42042405c64cc0ccfae36f940e6f9f3d02cac4f73ffcc4a3a09b3964",
+      "annotation_targets": {
+        "ruleid": [
+          12
+        ],
+        "ok": [
+          23
+        ]
+      },
+      "adapted_sha256": "696814a728d934e388d1bf915aced6b6051ae2d7482a0b1bfeeb3cf8a6e264f1"
+    },
+    "pycryptodome": {
+      "upstream_rule_id": "crypto-mode-without-authentication",
+      "definition_sha256": "3714abccf20deb36cc93226bbb72e508507111dcf1c3e1ab06a20beda7bb50cc",
+      "source_sha256": "cd03006739bc133c3d5e7f01a3864594f431953cbfea3de5064a813c48c6faf4",
+      "annotation_targets": {
+        "ruleid": [
+          13
+        ],
+        "ok": [
+          22
+        ]
+      },
+      "adapted_sha256": "2d2fa01534a2e9c05ebb0e8ec13a789c36e9045882a004d5570a68b9c0cde2ed"
+    },
+    "ssl": {
+      "upstream_rule_id": "no-set-ciphers",
+      "definition_sha256": "4422724b857bd8f0355c011c0d9ed40e1225886f4cc7dc20eebb127de0732785",
+      "source_sha256": "b5818a755e5b968d356202151c2ce4a8331858a3da05638b68d1bdfbf9d28f15",
+      "annotation_targets": {
+        "ruleid": [
+          8
+        ],
+        "ok": [
+          11
+        ]
+      }
+    }
+  },
+  "control_sha256": "d4409a3f9e4f5c9c52b3009ea9e774d5feb4edc956b20e1e89005b53f07e7097",
+  "policy_off": {
+    "base": "4cd870b1c9f5035a9c51261881a798ab3dd7ad4b",
+    "head": "b8ce59ca31d4dcf6c5ad07a4bb75bd1c146f346a",
+    "exact_findings": {},
+    "related_lines": {}
+  },
+  "policy_on": {
+    "base": "4cd870b1c9f5035a9c51261881a798ab3dd7ad4b",
+    "head": "14529346637230d0932e8d4717918a2062790100",
+    "exact_findings": {
+      "python-standalone-ciphertext-requires-authentication": {
+        "controls/selected.py": [
+          7,
+          28
+        ],
+        "pins/sample-cryptography-return.py": [
+          15
+        ],
+        "pins/sample-pycryptodome-return.py": [
+          15
+        ]
+      },
+      "python-tls-cipher-suite-outside-policy": {
+        "controls/selected.py": [
+          38
+        ],
+        "pins/sample-ssl.py": [
+          8
+        ]
+      }
+    },
+    "related_lines": {
+      "python-standalone-ciphertext-requires-authentication": {
+        "controls/selected.py": {
+          "7": [
+            6
+          ],
+          "28": [
+            26
+          ]
+        },
+        "pins/sample-cryptography-return.py": {
+          "15": [
+            12
+          ]
+        },
+        "pins/sample-pycryptodome-return.py": {
+          "15": [
+            13
+          ]
+        }
+      },
+      "python-tls-cipher-suite-outside-policy": {
+        "controls/selected.py": {
+          "38": [
+            38
+          ]
+        },
+        "pins/sample-ssl.py": {
+          "8": [
+            6
+          ]
+        }
+      }
+    }
+  }
+}

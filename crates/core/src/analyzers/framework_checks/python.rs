@@ -20,7 +20,9 @@ mod cors;
 mod credentials;
 mod sdk_credentials;
 mod crypto;
+mod crypto_policy;
 pub(super) use crypto::digest_224_sites;
+pub(super) use crypto_policy::{policy_setting as crypto_policy_setting, run as run_crypto_policies};
 mod dask;
 mod database;
 mod defaults;
@@ -646,6 +648,8 @@ pub(super) const RULES: &[&Rule] = &[
     &crypto::LEGACY_ENCRYPTION,
     &crypto::ECB_ENCRYPTION,
     &crypto::AES_EMPTY_KEY,
+    &crypto_policy::AUTHENTICATION,
+    &crypto_policy::TLS_CIPHERS,
     &dask::ENCRYPTION_DISABLED,
     &pyramid::SECURE,
     &pyramid::HTTP_ONLY,
