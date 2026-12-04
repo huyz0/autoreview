@@ -1,0 +1,72 @@
+{
+  "archive_commit": "f3aaca50971b76ea01b8c642a1abfe4b6e5781c8",
+  "archive_sha256": "716eecc657bb90a7e16704929c4ddd76398541c19b995d003342cd12b491593c",
+  "fixture_base": "be46f7225e7b57e8c7392dc5e8d6a630db2afb35",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream": {
+    "definition": "python/lang/best-practice/manual-collections-create.yaml",
+    "source": "python/lang/best-practice/manual-collections-create.py",
+    "definition_sha256": "e45971c84c5d075fae590be7f556f14f3d4fdcdb2cde7768fc6e0100354ac329",
+    "markers": {
+      "manual-defaultdict-dict-create": {
+        "ruleid": [
+          4,
+          25
+        ],
+        "ok": []
+      },
+      "manual-defaultdict-list-create": {
+        "ruleid": [
+          18,
+          35
+        ],
+        "ok": []
+      },
+      "manual-defaultdict-set-create": {
+        "ruleid": [
+          11,
+          30
+        ],
+        "ok": []
+      }
+    }
+  },
+  "source_sha256": {
+    "controls/adjacent_rules.py": "fc23e1022057df572d2766c1ada9a27a0c0c7b9561b5d849b31a02e6fb27b77f",
+    "controls/boundaries.py": "dcb25449671392902d0872b89509a2f7584b3391e96c81c116dcf40d0aa2d762",
+    "controls/grouping.py": "0aadbb8a9cfe05c117c78fb554a1542dd410d7b09940c3f57c8d5b24d1a916a0",
+    "pins/manual-collections-create.py": "b06d589ccda5026b9aebe85919a68e7b85202cc9ce5b26d4aa1933ec6d5e1b2f"
+  },
+  "catalog": {
+    "calibration_ids": [
+      "python-duplicate-literal-dict-key",
+      "python-overwritten-local-dict-key"
+    ],
+    "defaultdict_or_setdefault_ids": []
+  },
+  "exact_findings": [
+    [
+      "python-duplicate-literal-dict-key",
+      "controls/adjacent_rules.py",
+      2,
+      [
+        [
+          "controls/adjacent_rules.py",
+          2
+        ]
+      ]
+    ],
+    [
+      "python-overwritten-local-dict-key",
+      "controls/adjacent_rules.py",
+      6,
+      [
+        [
+          "controls/adjacent_rules.py",
+          7
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": []
+}
