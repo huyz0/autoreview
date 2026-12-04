@@ -93,7 +93,7 @@ def report(cli, output, phase, sources, candidate):
     assert not coverage, coverage
     if candidate and phase == "authored":
         sites = {hit["line"]: [location["line"] for location in hit["related"]] for hit in hits}
-        assert 47 in sites[48] and 98 in sites[99], sites
+        assert 46 in sites[48] and 98 in sites[99], sites
     return {"base": base, "head": head, "analysis_coverage": coverage,
             "exact_native_hits": hits,
             "other_findings": sorted(incidental, key=lambda hit: (hit["path"], hit["line"], hit["rule"] or ""))}
