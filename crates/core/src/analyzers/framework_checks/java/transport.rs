@@ -66,6 +66,79 @@ pub(super) fn local_origin<'t>(
     Some((initializer, Some(declarator)))
 }
 
+pub(super) fn endpoint_text<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    mut value: Node<'tree>,
+) -> Option<(Node<'tree>, Option<Node<'tree>>)> {
+    let mut declaration = None;
+    for _ in 0..12 {
+        while value.kind() == "parenthesized_expression" {
+            value = children(value).find(|child| !child.is_extra())?;
+        }
+        if jdk::literal(java, value).is_some() {
+            return Some((value, declaration));
+        }
+        let (initializer, binding) = local_origin(java, value, false)?;
+        let binding = binding?;
+        let typ = binding.parent()?.child_by_field_name("type")?;
+        if java.text(typ) != "var" && !jdk::type_name_is(java, types, typ, "java.lang.String") {
+            return None;
+        }
+        declaration.get_or_insert(binding);
+        value = initializer;
+    }
+    None
+}
+
+pub(super) fn local_receiver_updates<'tree>(
+    java: &Java<'tree>,
+    reference: Node<'tree>,
+) -> Option<(Node<'tree>, Node<'tree>, Vec<Node<'tree>>)> {
+    if reference.kind() != "identifier" {
+        return None;
+    }
+    let name = java.text(reference);
+    let (binding, _) = bindings::visible_declaration(java, reference, name)?;
+    let declaration = binding
+        .parent()
+        .filter(|node| node.kind() == "local_variable_declaration")?;
+    let block = declaration.parent().filter(|node| node.kind() == "block")?;
+    let enclosing = std::iter::successors(reference.parent(), Node::parent)
+        .take_while(|node| node.kind() != "block")
+        .find(|node| node.parent() == Some(block))?;
+    if declaration.end_byte() > enclosing.start_byte() {
+        return None;
+    }
+    let uses_receiver = |node: Node<'_>| node.kind() == "identifier" && java.text(node) == name;
+    if descendants(enclosing).any(|node| node != reference && uses_receiver(node)) {
+        return None;
+    }
+    let mut updates = Vec::new();
+    for stmt in children(block)
+        .skip_while(|node| *node != declaration)
+        .skip(1)
+        .take_while(|node| *node != enclosing)
+    {
+        if !descendants(stmt).any(uses_receiver) {
+            continue;
+        }
+        let call = children(stmt).find(|node| !node.is_extra())?;
+        if stmt.kind() != "expression_statement" || call.kind() != "method_invocation" {
+            return None;
+        }
+        let receiver = call.child_by_field_name("object")?;
+        if !uses_receiver(receiver)
+            || descendants(call).any(|node| node != receiver && uses_receiver(node))
+            || updates.len() == 12
+        {
+            return None;
+        }
+        updates.push(call);
+    }
+    Some((binding.child_by_field_name("value")?, binding, updates))
+}
+
 pub(super) fn adjacent_local_origin<'tree>(
     java: &Java<'tree>,
     receiver: Node<'tree>,

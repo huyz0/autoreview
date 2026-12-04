@@ -246,6 +246,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(rails_config::RULES)
     .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
+    .chain(std::iter::once(&java::UNIREST_TRANSPORT_RULE))
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
     .chain([&java::SPRING_RESTTEMPLATE_RULE])
