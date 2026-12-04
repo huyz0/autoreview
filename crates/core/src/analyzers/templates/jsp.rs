@@ -31,6 +31,7 @@ pub(super) const SPRING_EVAL: Rule = Rule {
 #[derive(Default)]
 struct Jsp<'s> {
     masks: Vec<Range<usize>>,
+    scripting: Vec<Range<usize>>,
     parameters: Vec<Range<usize>>,
     taglibs: BTreeMap<&'s str, Option<Taglib<'s>>>,
     el_ignored: bool,
@@ -101,6 +102,8 @@ fn lex(source: &str) -> Option<Jsp<'_>> {
             cursor = start + 2 + end + 2;
             if let Some(directive) = code[..end].strip_prefix('@') {
                 record_directive(directive, cursor, &mut jsp);
+            } else {
+                jsp.scripting.push(start..cursor);
             }
             jsp.masks.push(start..cursor);
         } else if let Some(expression) = remaining.strip_prefix("${") {
@@ -120,6 +123,10 @@ fn lex(source: &str) -> Option<Jsp<'_>> {
         }
     }
     Some(jsp)
+}
+
+pub(super) fn scripting_spans(source: &str) -> Option<Vec<Range<usize>>> {
+    lex(source).map(|page| page.scripting)
 }
 
 fn record_directive<'s>(directive: &'s str, end: usize, jsp: &mut Jsp<'s>) {

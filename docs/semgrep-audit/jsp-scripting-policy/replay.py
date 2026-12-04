@@ -22,6 +22,7 @@ BOUND = "app/src/main/webapp/WEB-INF/views/strict/classic.jsp"
 UPSTREAM = "no-scriptlets"
 EL = "jsp-unescaped-request-parameter"
 EVAL = "jsp-spring-eval-request-parameter"
+SCRIPTING_INVALID = "jsp-scripting-prohibited-by-web-xml"
 SCAN_IDS = (EL, EVAL)
 JSP_XML = "{http://java.sun.com/JSP/Page}"
 SCRIPTING = {"declaration", "expression", "scriptlet"}
@@ -64,7 +65,7 @@ def commit(root, message):
     return git(root, "rev-parse", "HEAD").decode().strip()
 
 
-def report(cli, output, phase, before, after):
+def report(cli, output, phase, before, after, candidate=False):
     root = output / phase
     root.mkdir()
     git(root, "init", "-q")
@@ -74,11 +75,12 @@ def report(cli, output, phase, before, after):
     head = commit(root, f"Stage {phase} JSP fixtures")
     receipt = output / "report.json"
     receipt.unlink(missing_ok=True)
+    selected_ids = SCAN_IDS + (SCRIPTING_INVALID,) if candidate else SCAN_IDS
     run = subprocess.run(
         [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--report-json", receipt],
         cwd=root, env=dict(os.environ, XDG_CACHE_HOME=str(output / "cache"),
-                           AUTOREVIEW_FIXTURE_RULE_IDS=",".join(SCAN_IDS)),
+                           AUTOREVIEW_FIXTURE_RULE_IDS=",".join(selected_ids)),
         capture_output=True, timeout=70,
     )
     assert receipt.is_file(), run.stderr.decode(errors="replace")
@@ -91,10 +93,29 @@ def report(cli, output, phase, before, after):
     exact = [(item["rule"], item["path"], item["line"]) for item in findings if item["rule"] in SCAN_IDS]
     expected = [(EL, ADJACENT, 2)] if phase.startswith("authored_") else []
     assert exact == expected, (phase, exact, expected)
-    return {"base": base, "head": head, "analysis_coverage": coverage,
-            "exact_adjacent_hits": exact,
-            "other_findings": sorted([item for item in findings if item["rule"] not in SCAN_IDS],
-                                     key=lambda item: (item["path"], item["line"], item["rule"] or ""))}
+    result = {"base": base, "head": head, "analysis_coverage": coverage,
+              "exact_adjacent_hits": exact,
+              "other_findings": sorted([item for item in findings if item["rule"] not in selected_ids],
+                                       key=lambda item: (item["path"], item["line"], item["rule"] or ""))}
+    if candidate:
+        mapped = {}
+        for hit in data["findings"]:
+            if hit["source"].get("ruleId") != SCRIPTING_INVALID:
+                continue
+            location = hit["location"]
+            mapped.setdefault(location["path"], []).append(location["range"]["startLine"])
+            assert [(site["path"], site["range"]["startLine"])
+                    for site in hit["relatedLocations"]] == [(DESCRIPTOR, 10)], hit
+        for lines in mapped.values():
+            lines.sort()
+        expected = EXPECTED_POLICY.get(phase, EXPECTED_POLICY["authored_on"] if phase == "descriptor_change_on" else {})
+        assert mapped == expected, (phase, mapped, expected, coverage)
+        skipped = sorted((entry["path"], entry["reason"]) for entry in coverage)
+        expected_skips = [(VIEWS + "/strict/" + basename, "parse_failed")
+                          for basename in ("invalid.jsp", "invalid.jspx")] if phase in ("authored_on", "descriptor_change_on") else []
+        assert skipped == expected_skips, (phase, skipped, expected_skips)
+        result["mapped_hits"] = mapped
+    return result
 
 
 def marks(raw, label):
@@ -126,10 +147,12 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA, checksum
+    if args.candidate_sha is None:
+        assert checksum == CLI_SHA, checksum
     raw = git(args.upstream, "show", f"{PIN}:{STEM}.jsp")
     yaml = git(args.upstream, "show", f"{PIN}:{STEM}.yaml")
     assert re.search(rb"\bid:\s*" + UPSTREAM.encode() + rb"[ \t]*$", yaml, re.MULTILINE)
@@ -147,9 +170,12 @@ def main():
     } for path, source in AUTHORED.items()}
     with tempfile.TemporaryDirectory(prefix="autoreview-jsp-scripting-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
-                  "scan_rule_ids": SCAN_IDS, "pinned": {"definition": STEM + ".yaml",
-                  "fixture": STEM + ".jsp", "upstream_rule_id": UPSTREAM, "mapped_native_ids": [],
+        candidate = args.candidate_sha is not None
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_sha or DETECTOR, "cli_sha256": checksum,
+                  "scan_rule_ids": SCAN_IDS + ((SCRIPTING_INVALID,) if candidate else ()),
+                  "pinned": {"definition": STEM + ".yaml",
+                  "fixture": STEM + ".jsp", "upstream_rule_id": UPSTREAM,
+                  "mapped_native_ids": [SCRIPTING_INVALID] if candidate else [],
                   "raw_path": RAW, "bound_path": BOUND, "definition_sha256": digest(yaml),
                   "source_sha256": digest(raw), "positive_lines": positives, "clean_lines": clean},
                   "policies": {"descriptor_path": DESCRIPTOR, "on_sha256": digest(on), "off_sha256": digest(off),
@@ -157,11 +183,21 @@ def main():
                   "controls": controls, "xml_control_structure": xml_controls(),
                   "expected_bounded_policy_hits": EXPECTED_POLICY,
                   "runs": {
-                      "raw": report(args.cli, output, "raw", {}, {RAW: raw}),
-                      "bound_on": report(args.cli, output, "bound_on", metadata_on, {BOUND: raw}),
-                      "authored_on": report(args.cli, output, "authored_on", metadata_on, AUTHORED),
-                      "authored_off": report(args.cli, output, "authored_off", metadata_off, AUTHORED),
+                      "raw": report(args.cli, output, "raw", {}, {RAW: raw}, candidate),
+                      "bound_on": report(args.cli, output, "bound_on", metadata_on, {BOUND: raw}, candidate),
+                      "authored_on": report(args.cli, output, "authored_on", metadata_on, AUTHORED, candidate),
+                      "authored_off": report(args.cli, output, "authored_off", metadata_off, AUTHORED, candidate),
                   }}
+        if candidate:
+            result["runs"]["descriptor_change_on"] = report(
+                args.cli, output, "descriptor_change_on", dict(metadata_off, **AUTHORED), {DESCRIPTOR: on}, True)
+            overlap = """<jsp-property-group>
+      <url-pattern>/WEB-INF/views/strict/*</url-pattern>
+      <scripting-invalid>false</scripting-invalid>
+    </jsp-property-group>"""
+            ambiguous = on.replace("</jsp-config>", overlap + "</jsp-config>")
+            result["runs"]["overlapping_scope"] = report(
+                args.cli, output, "overlapping_scope", {DESCRIPTOR: ambiguous}, {BOUND: raw}, True)
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
     print(json.dumps(result, indent=2, sort_keys=True))

@@ -380,6 +380,22 @@ fn artifact_findings(
         }
     }
     if input.wants("correctness") {
+        match templates::run_jsp_scripting_policy(root, paths) {
+            Ok(review) => {
+                findings.extend(review.findings);
+                for issue in review.coverage {
+                    record_warning(warnings, issue.detail.clone());
+                    coverage.push(issue);
+                }
+            }
+            Err(error) => record_tool_issue(
+                warnings,
+                coverage,
+                "autoreview-templates",
+                "snapshot_unavailable",
+                format!("JSP scripting policy could not run: {error:#}"),
+            ),
+        }
         findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
         findings.extend(autoreview_core::analyzers::hugo::public_production(
             root,
