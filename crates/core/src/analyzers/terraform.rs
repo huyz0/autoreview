@@ -24,6 +24,7 @@ mod azure_storage_bypass;
 mod azure_queue_logging;
 mod azure_exposure;
 mod azure_flexible_database;
+mod azure_flexible_backups;
 mod azure_frontdoor_waf;
 mod azure_gateway_waf;
 mod azure_waf;
@@ -192,6 +193,7 @@ struct RelatedModule {
     log_subscriptions: log_subscriptions::Module,
     network_acls: aws_network_acl::Module,
     azure_databases: azure_flexible_database::Module,
+    azure_flexible_backups: azure_flexible_backups::Module,
     azure_gateways: azure_gateway_waf::Module,
     azure_front_doors: azure_frontdoor_waf::Module,
     azure_storage_bypass: azure_storage_bypass::Module,
@@ -339,6 +341,12 @@ pub fn run_with_config(
                         .or_default()
                         .network_acls
                         .inspect(path, &syntax, &kind, &resource, policies.aws_acl_checks(path, &kind));
+                }
+                if primary_module_source && policies.has_azure_flexible_backup_checks() && azure_flexible_backups::supports(&kind) {
+                    let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
+                    related_modules.entry(directory.to_path_buf()).or_default().azure_flexible_backups.inspect(
+                        path, &syntax, &kind, &resource, policies.requires_azure_flexible_backup(path, &kind), true,
+                    );
                 }
                 if primary_module_source && policies.has_azure_database_checks() && azure_flexible_database::relates_to(&kind) {
                     let directory = Path::new(path).parent().unwrap_or_else(|| Path::new(""));
@@ -656,6 +664,7 @@ pub fn run_with_config(
             let subscription_order_needed = module.log_subscriptions.needs_siblings();
             let network_acls_needed = module.network_acls.needs_siblings();
             let azure_database_needed = module.azure_databases.needs_siblings();
+            let azure_flexible_backups_needed = module.azure_flexible_backups.needs_siblings();
             let azure_gateway_needed = module.azure_gateways.needs_siblings();
             let azure_front_door_needed = module.azure_front_doors.needs_siblings();
             let azure_storage_bypass_needed = module.azure_storage_bypass.needs_siblings();
@@ -667,6 +676,7 @@ pub fn run_with_config(
                 && !subscription_order_needed
                 && !network_acls_needed
                 && !azure_database_needed
+                && !azure_flexible_backups_needed
                 && !azure_gateway_needed
                 && !azure_front_door_needed
                 && !azure_storage_bypass_needed
@@ -699,6 +709,10 @@ pub fn run_with_config(
                         module
                             .network_acls
                             .inspect(path, source, kind, resource, BTreeSet::new());
+                    }
+                    if azure_flexible_backups_needed && azure_flexible_backups::supports(kind) {
+                        module.azure_flexible_backups.inspect(path, source, kind, resource,
+                            policies.requires_azure_flexible_backup(path, kind), false);
                     }
                     if azure_database_needed {
                         module
@@ -733,6 +747,7 @@ pub fn run_with_config(
                 review.findings.extend(module.log_subscriptions.findings());
                 review.findings.extend(module.network_acls.findings());
                 review.findings.extend(module.azure_databases.findings());
+                review.findings.extend(module.azure_flexible_backups.findings());
                 review.findings.extend(module.azure_gateways.findings());
                 review.findings.extend(module.azure_front_doors.findings());
                 review.findings.extend(module.azure_storage_bypass.findings());

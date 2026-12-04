@@ -1063,8 +1063,9 @@ artifactChecks:
 
 The policy checks nonzero snapshot retention for supported Redis OSS clusters
 and Redis OSS or Valkey replication groups, geo-redundant backup settings on
-Azure Flexible Servers in default creation mode, and
-explicit backup activation on primary Cloud SQL. Select Azure deployments
+Azure Flexible Servers, and explicit backup activation on primary Cloud SQL.
+Azure checks apply to directly managed default-mode servers and point-in-time
+restores from a uniquely linked, same-engine source in the same Terraform module. Select Azure deployments
 where geo-redundant backups are available. Updating that Azure setting can
 require replacement.
 
