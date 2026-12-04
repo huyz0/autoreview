@@ -1119,11 +1119,30 @@ artifactChecks:
         resourceTypes: ["azurerm_data_factory", "azurerm_mssql_server"]
 ```
 
-Also supported are Cognitive Services accounts, Azure Redis caches, and
-Azure Search services. An omitted value uses the provider's enabled
+Also supported are Cognitive Services accounts, Azure Event Grid domains,
+Azure Redis caches, and Azure Search services. An omitted value uses the provider's enabled
 default for these resource types. Verify private connections and DNS
 independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
+
+Use `azureDeploymentRequirements` for Azure Container Group ingress and
+classic API Management network injection requirements.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureDeploymentRequirements:
+      - paths: ["infra/prod/azure/containers/**/*.tf"]
+        checks: ["containerGroupPrivateNetwork"]
+      - paths: ["infra/prod/azure/api/**/*.tf"]
+        checks: ["apiManagementClassicVnetInjection"]
+```
+
+The Container Group check reports current public ingress declarations without
+a subnet. Groups with no inbound IP stay quiet. The API Management check
+reports classic Developer and Premium deployments that omit injection.
+Choose the approved injection mode and a valid subnet for these services.
+[Azure Container Groups in virtual networks](https://learn.microsoft.com/en-us/azure/container-instances/container-instances-virtual-network-concepts) · [API Management network options](https://learn.microsoft.com/en-us/azure/api-management/virtual-network-concepts)
 
 Use `azureAppServiceLogging` to require selected logging channels on
 Windows Web Apps and slots. Legacy App Service resources also match when

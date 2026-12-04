@@ -1,9 +1,9 @@
-use autoreview_schema::{artifact_config::AzureDeploymentCheck, AgentFinding};
+use autoreview_schema::{AgentFinding, artifact_config::AzureDeploymentCheck};
 use tree_sitter::Node;
 
-use super::resource_policy::{nested_body, omitted_or_false, AWS_RDS_MULTI_AZ};
+use super::resource_policy::{AWS_RDS_MULTI_AZ, nested_body, omitted_or_false};
 use super::syntax::{Resource, Source};
-use super::{resource_finding, Rule};
+use super::{Rule, resource_finding};
 
 pub(in crate::analyzers) const RULE: Rule = Rule {
     id: "terraform-azure-deployment-requirements",
@@ -25,6 +25,8 @@ pub(super) fn supports(kind: &str) -> bool {
             | "azurerm_linux_virtual_machine_scale_set"
             | "azurerm_synapse_workspace"
             | "azurerm_network_interface"
+            | "azurerm_container_group"
+            | "azurerm_api_management"
     )
 }
 
@@ -36,7 +38,8 @@ pub(super) fn inspect<'tree>(
     check: AzureDeploymentCheck,
 ) -> Option<AgentFinding> {
     use AzureDeploymentCheck::{
-        AksPolicy, DataExplorerDiskEncryption, DataExplorerDoubleEncryption, DisableNicForwarding,
+        AksPolicy, ApiManagementClassicVnetInjection, ContainerGroupPrivateNetwork,
+        DataExplorerDiskEncryption, DataExplorerDoubleEncryption, DisableNicForwarding,
         DiskEncryptionSet, SynapseManagedNetwork, VmssAutomaticImageUpgrade, VmssHostEncryption,
     };
 
@@ -141,11 +144,66 @@ pub(super) fn inspect<'tree>(
                 "Disable IP forwarding for this Azure network interface.",
             )
         }
+        (ContainerGroupPrivateNetwork, "azurerm_container_group") => (
+            public_container_group(source, resource)?,
+            "ip_address_type",
+            "This Container Group uses public ingress. Use a private IP and an appropriate delegated subnet, or disable inbound IP access if the workload needs none.",
+        ),
+        (ApiManagementClassicVnetInjection, "azurerm_api_management") => (
+            classic_api_management_without_injection(source, resource)?,
+            "virtual_network_type",
+            "This classic API Management deployment supports virtual network injection. Select the approved Internal or External mode and configure its subnet.",
+        ),
         _ => return None,
     };
     Some(resource_finding(
         &RULE, path, resource, site, setting, message,
     ))
+}
+
+fn public_container_group<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let body = resource.body;
+    if source.has_field(body, "network_profile_id") || !missing_or_null(source, body, "subnet_ids")
+    {
+        return None;
+    }
+    literal_or_default(source, body, "ip_address_type", "Public").then_some(resource.name)
+}
+
+fn classic_api_management_without_injection<'tree>(
+    source: &Source<'_>,
+    resource: &Resource<'tree>,
+) -> Option<Node<'tree>> {
+    let body = resource.body;
+    let sku = source.string(source.field(body, "sku_name")?.value)?;
+    let (tier, capacity) = sku.split_once('_')?;
+    if !matches!(tier, "Developer" | "Premium")
+        || !capacity.parse::<u32>().is_ok_and(|count| count > 0)
+        || nested_body(source, body, &["virtual_network_configuration"])?.is_some()
+    {
+        return None;
+    }
+    literal_or_default(source, body, "virtual_network_type", "None").then_some(resource.name)
+}
+
+fn literal_or_default(source: &Source<'_>, body: Node<'_>, field: &str, expected: &str) -> bool {
+    match source.field(body, field) {
+        Some(setting) => {
+            source.is_null(setting.value)
+                || source.string(setting.value).as_deref() == Some(expected)
+        }
+        None => !source.has_field(body, field),
+    }
+}
+
+fn missing_or_null(source: &Source<'_>, body: Node<'_>, field: &str) -> bool {
+    match source.field(body, field) {
+        Some(setting) => source.is_null(setting.value),
+        None => !source.has_field(body, field),
+    }
 }
 
 fn missing_aks_policy<'tree>(
