@@ -7,7 +7,9 @@ use std::net::{IpAddr, Ipv6Addr};
 
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, integer_literal, plain_string, static_value, Argument};
+use super::arguments::{
+    argument_at, call_arguments, integer_literal, plain_string, static_value, Argument,
+};
 use super::bindings::Target;
 use super::{
     calls, children, location, parameter_name, scopes, text, unparenthesized, AgentFinding,
@@ -31,7 +33,7 @@ pub(super) const CLEARTEXT_URL: Rule = Rule {
     id: "python-cleartext-client-url",
     subcategories: &["network.transport"],
     title: "Python client selects a cleartext transport",
-    message: "Use an encrypted transport for remote requests. Use HTTPS for web traffic and a protected protocol for file transfers.",
+    message: "Use HTTPS for remote web requests, SSH for remote terminals, and an encrypted protocol for file transfers.",
     reference: "https://cwe.mitre.org/data/definitions/319.html",
     ..TLS_VERIFICATION
 };
@@ -48,6 +50,7 @@ enum Address {
     RequestsUrl,
     UrllibUrl,
     PoolHost,
+    TelnetHost,
 }
 
 pub(super) fn inspect_call<'tree>(
@@ -71,6 +74,8 @@ pub(super) fn inspect_call<'tree>(
                 "Plain FTP client",
                 "CWE-319",
             ));
+        } else if name == "telnetlib.Telnet" {
+            inspect_telnet(file, call, target.import, findings);
         } else if name == "ssl._create_unverified_context" {
             if server_auth(file, call, usize::MAX) && disables_hostname(file, call) {
                 findings.push(report(
@@ -188,6 +193,8 @@ pub(super) fn inspect_call<'tree>(
         if method == "send" || request_url_slot(method).is_some() {
             inspect_verify(file, call, evidence, findings);
         }
+    } else if method == "open" && factory.name == "telnetlib.Telnet" {
+        inspect_telnet(file, call, evidence, findings);
     } else if method == "open"
         && matches!(
             factory.name.as_str(),
@@ -316,6 +323,33 @@ fn inspect_verify<'tree>(
     }
 }
 
+fn inspect_telnet<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+    related: impl IntoIterator<Item = Node<'tree>>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    const PARAMETERS: [&str; 3] = ["host", "port", "timeout"];
+    let Some((positionals, keywords)) = call_arguments(file.source, call) else {
+        return;
+    };
+    if positionals.len() > PARAMETERS.len()
+        || keywords
+            .keys()
+            .any(|name| !PARAMETERS[positionals.len()..].contains(name))
+    {
+        return;
+    }
+    inspect_url(
+        file,
+        call,
+        (0, "host"),
+        Address::TelnetHost,
+        related,
+        findings,
+    );
+}
+
 fn inspect_url<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
@@ -340,6 +374,13 @@ fn inspect_url<'tree>(
             if !endpoint.contains(['/', '@', '?', '#']) && remote_authority(endpoint).is_some() =>
         {
             "Remote plaintext HTTP connection pool [redacted]"
+        }
+        Address::TelnetHost
+            if (endpoint.parse::<IpAddr>().is_ok()
+                || !endpoint.contains([':', '/', '@', '?', '#', '[', ']']))
+                && remote_host(endpoint).is_some() =>
+        {
+            "Remote plaintext Telnet connection [redacted]"
         }
         Address::RequestsUrl | Address::UrllibUrl => match cleartext_remote_scheme(endpoint) {
             Some("http") => "Remote HTTP URL [redacted]",
@@ -546,9 +587,18 @@ fn remote_authority(authority: &str) -> Option<()> {
         ip.parse::<Ipv6Addr>().ok()?;
         ip
     } else {
-        authority.split(':').next()?.trim_end_matches('.')
+        authority.split(':').next()?
     };
-    if host.is_empty() || host.chars().any(char::is_whitespace) {
+    remote_host(host)
+}
+
+fn remote_host(host: &str) -> Option<()> {
+    let host = host.trim_end_matches('.');
+    if host.is_empty()
+        || host
+            .chars()
+            .any(|value| value.is_whitespace() || value.is_control())
+    {
         return None;
     }
     let lower = host.to_ascii_lowercase();

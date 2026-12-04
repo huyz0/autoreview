@@ -1,5 +1,5 @@
 {
-  "cli_sha256": "f1eea82fea8be9c5000e2f3f029073aea2c6e77cfdfaf81272a4c55de2b60a33",
+  "cli_sha256": "78ac817dfd7f3728b5106d82636f8d1f3bca38f6679604c8433beefba3d18b7c",
   "controls_sha256": {
     "DigestPolicy.java": "4e6232e4cee58b7dd82f2f458ee360e257400673c5fac1fe18121cd47a8e298c",
     "digest.go": "c303a53781495089af62bcad685bee31deb2217c27f95c9756455d4cc0c5949c",

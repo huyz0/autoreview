@@ -824,7 +824,7 @@ fn inspect_with_config(
     let inspect_dask = config.dask_security_encryption && source.contains("distributed");
     let inspect_text_encoding = config.python_explicit_text_encoding && source.contains("open");
     let inspect_transport = [
-        "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "urllib",
+        "ftplib", "logging", "OpenSSL", "paramiko", "requests", "ssl", "telnetlib", "urllib",
     ]
     .into_iter()
     .any(|module| source.contains(module));

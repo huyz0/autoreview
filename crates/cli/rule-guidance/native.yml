@@ -1717,8 +1717,8 @@ python-tls-verification-disabled: >-
   Configure a trusted CA bundle for private services and retain hostname
   checking.
 python-cleartext-client-url: >-
-  Use an HTTPS endpoint for remote web requests and a protected protocol
-  for file transfers. Update the URL source passed to the client.
+  Use HTTPS for remote web requests, SSH for remote terminals, and an
+  encrypted protocol for file transfers.
 python-plaintext-ftp-client: >-
   Use an encrypted file transfer protocol. When using FTP_TLS, protect
   both the control channel and the data channel with prot_p().
