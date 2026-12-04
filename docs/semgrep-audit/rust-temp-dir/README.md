@@ -14,6 +14,8 @@ The Rust pin flags the directory lookup itself. The security condition occurs la
 
 The realistic positives exercise a direct chain, split path and options bindings, append access, and a final override that disables exclusive creation. The clean controls exercise atomic creation, direct reads, missing write access, ordinary paths, and project homonyms. The evidence leaves dynamic names or options, nested directory ownership, an escaping builder, conditional rewrites, and platform flags unresolved. `File::create` and `std::fs::write` illustrate nearby creation APIs independently of the proposed builder rule. [Rust File::create](https://doc.rust-lang.org/std/fs/struct.File.html#method.create)
 
+The native candidate is limited to inline builder chains. Its path must be an inline `temp_dir().join("name")` or the initializer of a directly preceding immutable local in the same block. It anchors `.open` and relates the resolved `temp_dir` call. A build and static candidate replay are required for this source change. The split path and builder fixture remains unresolved in this implementation.
+
 Tempfile controls cover anonymous and named allocation, a unique directory, an explicitly private Unix directory, and retaining the original file handle. By default, tempfile files are private and temporary directories can be world-readable depending on platform and umask. A named temporary file reopened through `File::open(file.path())` adds a separate identity concern. `NamedTempFile::reopen()` verifies that a newly opened handle still refers to the same file. These are separate from the predictable nonexclusive creation case. [Tempfile security](https://docs.rs/tempfile/latest/tempfile/#security) [NamedTempFile::reopen](https://docs.rs/tempfile/latest/tempfile/struct.NamedTempFile.html#method.reopen)
 
 ```bash
@@ -22,3 +24,5 @@ python3 /workspace/audit-runtime/supervise.py --timeout 55 -- \
   /workspace/audit-runtime/verified-clis/express-ai-scala-8fa137b4 \
   /workspace/semgrep-rules --receipt "$RECEIPT"
 ```
+
+Supply the candidate binary and append `--candidate-sha "$CLI_SHA256"` to assert the three exact native hits and every clean or unresolved control.

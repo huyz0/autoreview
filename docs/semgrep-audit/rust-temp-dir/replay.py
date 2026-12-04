@@ -65,21 +65,24 @@ def stage(root, upstream):
         }
     assert pins["temp-dir"]["upstream_markers"] == {"ruleid": [4], "ok": []}
     (root / "controls").mkdir()
-    controls, native, candidate = {}, set(), set()
+    controls, native, candidate = {}, set(), {}
     for file in sorted(Path(__file__).with_name("controls").iterdir()):
         data = file.read_bytes()
         path = f"controls/{file.name}"
         (root / path).write_bytes(data)
-        markers = []
-        for line, text in enumerate(data.decode().splitlines(), 2):
+        markers, origins = [], {}
+        for line, text in enumerate(data.decode().splitlines(), 1):
             if match := re.search(r"audit: (native|positive|clean|unresolved|adjacent) ([a-z0-9-]+)", text):
                 kind, label = match.groups()
-                markers.append({"kind": kind, "label": label, "line": line})
+                markers.append({"kind": kind, "label": label, "line": line + 1})
                 if kind == "native":
-                    native.add((label, path, line))
-                elif kind == "positive":
-                    candidate.add((CANDIDATE, path, line))
-        controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "markers": markers}
+                    native.add((label, path, line + 1))
+            if match := re.search(r"audit: origin ([a-z0-9-]+)", text):
+                origins[match[1]] = line
+        for marker in markers:
+            if marker["kind"] == "positive":
+                candidate[(CANDIDATE, path, marker["line"])] = (path, origins[marker["label"]])
+        controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "markers": markers, "origins": origins}
     return pins, controls, native, candidate
 
 
@@ -97,14 +100,20 @@ def scan(cli, temp, root, base, head, selector, expected_controls, expected_cand
     )
     assert json_path.is_file() and proc.returncode in (0, 1), proc.stderr.decode()
     report = json.loads(json_path.read_bytes())
-    findings = [(entry["source"].get("ruleId"), entry["location"]["path"],
-                 entry["location"]["range"]["startLine"]) for entry in report["findings"]]
+    findings, rust_temp = [], {}
+    for finding in report["findings"]:
+        row = (finding["source"].get("ruleId"), finding["location"]["path"],
+               finding["location"]["range"]["startLine"])
+        findings.append(row)
+        if row[0] in {CANDIDATE, "temp-dir"}:
+            related = finding.get("relatedLocations", [])
+            assert row not in rust_temp and len(related) == 1, finding
+            rust_temp[row] = (related[0]["path"], related[0]["range"]["startLine"])
     native_controls = {row for row in findings if row[0] in NATIVE_IDS and row[1].startswith("controls/")}
     assert native_controls == expected_controls, (selector, native_controls, expected_controls)
-    rust_temp = {row for row in findings if row[0] in {CANDIDATE, "temp-dir"}}
     assert rust_temp == expected_candidate, (selector, rust_temp, expected_candidate)
     return {"selector": selector, "base": base, "head": head, "exit": proc.returncode,
-            "candidate_hits": sorted(rust_temp), "findings": findings,
+            "candidate_hits": sorted(rust_temp.items()), "findings": findings,
             "coverage_issues": report.get("coverageIssues", report.get("coverage_issues", []))}
 
 
@@ -131,7 +140,7 @@ def main():
         pins, controls, native, candidate = stage(root, args.upstream)
         head = commit(root, "Stage temp-dir and independent calibration cases")
         cases = [
-            scan(cli, temp, root, base, head, selector, native, candidate if args.candidate_sha else set())
+            scan(cli, temp, root, base, head, selector, native, candidate if args.candidate_sha else {})
             for selector in (None, ["temp-dir", CANDIDATE, *NATIVE_IDS])
         ]
     args.receipt.write_text(json.dumps({

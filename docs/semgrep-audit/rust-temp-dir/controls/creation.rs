@@ -9,7 +9,7 @@ pub fn lookup_only() -> PathBuf {
 }
 
 pub fn direct_create() -> io::Result<File> {
-    let path: PathBuf = system_env::temp_dir().join("review-lease");
+    let path: PathBuf = system_env::temp_dir().join("review-lease"); // audit: origin direct-create
     // audit: positive direct-create
     std::fs::OpenOptions::new().write(true).create(true).open(path)
 }
@@ -20,20 +20,20 @@ pub fn split_builder() -> io::Result<File> {
     let mut options: FileOptions = FileOptions::new();
     options.write(true);
     options.create(true);
-    // audit: positive split-builder
+    // audit: unresolved split-builder
     options.open(&path)
 }
 
 pub fn append_create() -> io::Result<File> {
-    // audit: positive append-create
     FileOptions::new().append(true).create(true)
-        .open(std::env::temp_dir().join("review-journal"))
+        // audit: positive append-create
+        .open(std::env::temp_dir().join("review-journal")) // audit: origin append-create
 }
 
 pub fn exclusive_then_disabled() -> io::Result<File> {
-    // audit: positive exclusive-then-disabled
     FileOptions::new().write(true).create(true).create_new(true).create_new(false)
-        .open(system_env::temp_dir().join("review-policy"))
+        // audit: positive exclusive-then-disabled
+        .open(system_env::temp_dir().join("review-policy")) // audit: origin exclusive-then-disabled
 }
 
 pub fn exclusive_wins() -> io::Result<File> {
