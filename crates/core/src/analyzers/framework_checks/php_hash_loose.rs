@@ -1,6 +1,6 @@
 use tree_sitter::Node;
 
-use super::{children, descendants, location, text, AgentFinding, Rule};
+use super::{children, descendants, digest_policy::is_224_algorithm, location, php_cors::literal_argument, text, AgentFinding, Rule};
 
 pub(super) const LOOSE_HASH_EQUALITY: Rule = Rule {
     id: "md5-loose-equality",
@@ -41,6 +41,25 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
             candidate.map(|_| {
                 LOOSE_HASH_EQUALITY.finding(location(path, comparison, source), Vec::new())
             })
+        })
+        .collect()
+}
+
+pub(super) fn digest_224_sites<'tree>(root: Node<'tree>, source: &str) -> Vec<Node<'tree>> {
+    let shadowed = shadowed_hash_functions(root, source);
+    descendants(root)
+        .filter(|node| node.kind() == "function_call_expression" && !node.has_error())
+        .filter_map(|node| {
+            let name = text(node.child_by_field_name("function")?, source);
+            if !["hash", "hash_file", "hash_hmac", "hash_hmac_file"].iter().any(|builtin| {
+                name.strip_prefix('\\').unwrap_or(name).eq_ignore_ascii_case(builtin)
+            }) || !hash_expression(node, source, &shadowed)
+            {
+                return None;
+            }
+            let arguments = node.child_by_field_name("arguments")?;
+            let algorithm = children(arguments).find(|argument| !argument.is_extra())?;
+            is_224_algorithm(literal_argument(algorithm, source)?).then_some(node)
         })
         .collect()
 }

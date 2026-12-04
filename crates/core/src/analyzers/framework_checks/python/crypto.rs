@@ -1,12 +1,15 @@
 mod encryption;
 
+use std::path::Path;
+
 use tree_sitter::Node;
 
 use super::arguments::{
     argument_at, integer_literal, literal_has_content, plain_string, static_value, Argument,
 };
 use super::bindings::Target;
-use super::{location, AgentFinding, PythonBindings, Rule};
+use super::{descendants, location, AgentFinding, PythonBindings, Rule};
+use crate::analyzers::framework_checks::digest_policy::is_224_algorithm;
 
 pub(super) use encryption::{inspect_encryption, ECB_ENCRYPTION, LEGACY_ENCRYPTION};
 
@@ -27,6 +30,40 @@ pub(super) const WEAK_HASH: Rule = Rule {
     message: "Use a collision-resistant digest for security decisions. For password storage, use a password hashing algorithm.",
     reference: "https://docs.python.org/3/library/hashlib.html",
 };
+
+pub(in crate::analyzers::framework_checks) fn digest_224_sites<'tree>(
+    project: &Path,
+    path: &str,
+    root: Node<'tree>,
+    source: &str,
+) -> Vec<Node<'tree>> {
+    let file = PythonBindings::new(root, source, project, path);
+    descendants(root)
+        .filter(|node| node.kind() == "call" && !node.has_error())
+        .filter_map(|call| {
+            let target = file.resolve(call.child_by_field_name("function")?)?;
+            match target.as_str() {
+                "hashlib.sha224" | "hashlib.sha3_224" => {}
+                "hashlib.new" => {
+                    let Argument::Value(name) = argument_at(call, 0, "name", source)? else {
+                        return None;
+                    };
+                    let (value, _) = static_value(&file.bindings, name);
+                    if !is_224_algorithm(plain_string(value, source)?) {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+            if let Argument::Value(setting) = argument_at(call, usize::MAX, "usedforsecurity", source)? {
+                if static_value(&file.bindings, setting).0.kind() == "false" {
+                    return None;
+                }
+            }
+            Some(call)
+        })
+        .collect()
+}
 
 pub(super) const RSA_SIZE: Rule = Rule {
     id: "python-cryptography-small-rsa-key",

@@ -1,13 +1,19 @@
 {
-  "cli_sha256": "15318f30a721c7953b8fbc4ddedf221471d3e4e87aae2d04de407aade507e6b5",
+  "cli_sha256": "78ac817dfd7f3728b5106d82636f8d1f3bca38f6679604c8433beefba3d18b7c",
   "controls_sha256": {
     "controls/broken.ts": "16cd72c189ba3d903eb42f589993ad84f0a84555f77448fe18b7d737e2aeb628",
     "controls/broken/package.json": "02cf8a43c6ce0a5c66b564ed658722f359d913c878f8e3bf8ed075e2d9862d48",
+    "controls/endpoints.ts": "3e416be5ddb05b4268603cb22b30bd2903fbf4b18b77f6b459a83f9a8b90e9e6",
     "controls/package.json": "6e591843fa2c557c949f1893dfafce855b1ba78938724b0e70d5a0724bc43446",
     "controls/pyproject.toml": "7865faa1d36fec234b8f8289a9db2672adabc787619488ce5520799ea0bdac28",
+    "controls/reference.cs": "b3870190e06360382443e1e76fa770affd48f9f5e17a5b834eca1b5643061ecf",
+    "controls/reference.dart": "5afe468ac0b4530f8404c010dff07607ec2ada867047ed5667503d3a55956a42",
     "controls/reference.go": "6cea318e31c5a8adadf5bc18863129d66a3cfb51b1a4bbb5aa7a563c6fe88f74",
+    "controls/reference.kt": "a4a1ee5c33fab556017f9b78eab5ca63597eff3070a2f6154712f9fd3e48923b",
     "controls/reference.py": "3838055199c1cab827a9d7968024659275f04d6411ea32cec6af4f1b3b018571",
-    "controls/reference.ts": "e8a44f927ca8328c7e1bfde8fbf664587b30d38ccc7341f03ad63b61ce70f5b1"
+    "controls/reference.swift": "7736d80d6c05bef6106a4694b8bc78501338da9d8d00eec5f813ddda0180cccb",
+    "controls/reference.ts": "e8a44f927ca8328c7e1bfde8fbf664587b30d38ccc7341f03ad63b61ce70f5b1",
+    "controls/shadowed.swift": "9373b4377dcff321a2ce4d47e3469fa01a3830ab87274a40a8825dd6f9c680f2"
   },
   "coverage": [
     {
@@ -73,6 +79,29 @@
       "line": 9,
       "package": "huggingface-hub",
       "path": "controls/pyproject.toml"
+    }
+  ],
+  "endpoints": [
+    {
+      "chatCompletionsPath": true,
+      "detectorId": "ai-endpoint-inventory",
+      "line": 1,
+      "openaiHost": true,
+      "path": "controls/endpoints.ts"
+    },
+    {
+      "chatCompletionsPath": true,
+      "detectorId": "ai-endpoint-inventory",
+      "line": 2,
+      "openaiHost": false,
+      "path": "controls/endpoints.ts"
+    },
+    {
+      "chatCompletionsPath": true,
+      "detectorId": "ai-endpoint-inventory",
+      "line": 3,
+      "openaiHost": false,
+      "path": "pinned/generic/detect-generic-ai-api.js"
     }
   ],
   "fixtures": [
@@ -261,9 +290,116 @@
       ],
       "path": "ai/go/detect-openai.go",
       "upstream_rule": "detect-openai"
+    },
+    {
+      "definition_sha256": "addda7dc8a7306c8406b3940013cbeccb24ce6fc85bf22a63c895240cb3db8e6",
+      "fixture_sha256": "386f0bd11641fba5ed7af275bd15954faad3c60c23d1c455daf6d1051135356f",
+      "markers": [
+        2,
+        5,
+        8
+      ],
+      "path": "ai/csharp/detect-openai.cs",
+      "upstream_rule": "detect-openai"
+    },
+    {
+      "definition_sha256": "d65d3675509136ba639189380207eec5825ec5962c9ea97edc12bd3f1e880ed6",
+      "fixture_sha256": "588c03050882ddb023164b83ec6d1cc59e33a333d587b73ce4d29aa6443f87a5",
+      "markers": [
+        2,
+        13
+      ],
+      "path": "ai/dart/detect-gemini.dart",
+      "upstream_rule": "detect-gemini"
+    },
+    {
+      "definition_sha256": "a60608abcab8e45e8ef49237eca3f16c104a86fd858bd64be0fcdb92840a42a4",
+      "fixture_sha256": "e82cacdb565dd38e5d26346e27f388b30bdbc84c2e957589e069796cfc7719f5",
+      "markers": [
+        3
+      ],
+      "path": "ai/generic/detect-generic-ai-api.js",
+      "upstream_rule": "detect-generic-ai-api"
+    },
+    {
+      "definition_sha256": "ab409855d0ad4082f00cf9c757f8f067d6b4a5763b02d3a65352a98442737f3a",
+      "fixture_sha256": "80cac385d5658d5bb1ff3bc70e44b644c2a56e2b27c407b2a702e00874e52dcd",
+      "markers": [
+        30,
+        32,
+        34,
+        36,
+        53
+      ],
+      "path": "ai/kotlin/detect-gemini.kt",
+      "upstream_rule": "detect-gemini"
+    },
+    {
+      "definition_sha256": "853689a0812a3fdeed0d1ce54c0d64307a671fc06dd5f14ae4bf284e829a1eac",
+      "fixture_sha256": "6590151fd8fe1c69306a4061dd50c739df21342b49060cae4bb849bd4e7fb0d2",
+      "markers": [
+        231,
+        245
+      ],
+      "path": "ai/swift/detect-apple-core-ml.swift",
+      "upstream_rule": "detect-apple-core-ml"
+    },
+    {
+      "definition_sha256": "75917bba137ea59c7c5f117925b0a06205d00ff2d764bcc1de2b99dc8a0a5c4c",
+      "fixture_sha256": "a3cc9a6dcb6d9bb169369ee93b2cbb9ba8fabb79e9260557c83978aba9db57a3",
+      "markers": [
+        2,
+        6
+      ],
+      "path": "ai/swift/detect-gemini.swift",
+      "upstream_rule": "detect-gemini"
+    }
+  ],
+  "framework_uses": [
+    {
+      "detectorId": "ai-sdk-swift-framework-inventory",
+      "family": "apple-core-ml",
+      "line": 4,
+      "module": "CoreML",
+      "path": "controls/reference.swift",
+      "symbol": "MLModelConfiguration"
+    },
+    {
+      "detectorId": "ai-sdk-swift-framework-inventory",
+      "family": "apple-core-ml",
+      "line": 245,
+      "module": "Vision",
+      "path": "pinned/swift/detect-apple-core-ml.swift",
+      "symbol": "VNCoreMLModel"
+    },
+    {
+      "detectorId": "ai-sdk-swift-framework-inventory",
+      "family": "gemini",
+      "line": 6,
+      "module": "GoogleGenerativeAI",
+      "path": "pinned/swift/detect-gemini.swift",
+      "symbol": "GenerativeModel"
     }
   ],
   "observations": [
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "dotnet",
+      "family": "openai",
+      "importedModule": "OpenAI.Chat.ChatClient",
+      "line": 1,
+      "package": "OpenAI",
+      "path": "controls/reference.cs"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "dart",
+      "family": "gemini",
+      "importedModule": "package:google_generative_ai/google_generative_ai.dart",
+      "line": 1,
+      "package": "package:google_generative_ai",
+      "path": "controls/reference.dart"
+    },
     {
       "detectorId": "ai-sdk-import-inventory",
       "ecosystem": "go",
@@ -272,6 +408,24 @@
       "line": 2,
       "package": "github.com/google/generative-ai-go",
       "path": "controls/reference.go"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "kotlin",
+      "family": "gemini",
+      "importedModule": "com.google.ai.client.generativeai.GenerativeModel",
+      "line": 2,
+      "package": "com.google.ai.client.generativeai",
+      "path": "controls/reference.kt"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "kotlin",
+      "family": "gemini",
+      "importedModule": "com.google.genai",
+      "line": 3,
+      "package": "com.google.genai",
+      "path": "controls/reference.kt"
     },
     {
       "detectorId": "ai-sdk-import-inventory",
@@ -302,6 +456,15 @@
     },
     {
       "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "swift",
+      "family": "apple-core-ml",
+      "importedModule": "CoreML.MLModelConfiguration",
+      "line": 1,
+      "package": "CoreML",
+      "path": "controls/reference.swift"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
       "ecosystem": "npm",
       "family": "openai",
       "importedModule": "openai",
@@ -317,6 +480,24 @@
       "line": 2,
       "package": "@google/genai",
       "path": "controls/reference.ts"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "dotnet",
+      "family": "openai",
+      "importedModule": "OpenAI.Chat",
+      "line": 2,
+      "package": "OpenAI",
+      "path": "pinned/csharp/detect-openai.cs"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "dart",
+      "family": "gemini",
+      "importedModule": "package:google_generative_ai/google_generative_ai.dart",
+      "line": 2,
+      "package": "package:google_generative_ai",
+      "path": "pinned/dart/detect-gemini.dart"
     },
     {
       "detectorId": "ai-sdk-import-inventory",
@@ -461,6 +642,15 @@
       "line": 8,
       "package": "tensorflow",
       "path": "pinned/python/detect-tensorflow.py"
+    },
+    {
+      "detectorId": "ai-sdk-import-inventory",
+      "ecosystem": "swift",
+      "family": "gemini",
+      "importedModule": "GoogleGenerativeAI",
+      "line": 2,
+      "package": "GoogleGenerativeAI",
+      "path": "pinned/swift/detect-gemini.swift"
     },
     {
       "detectorId": "ai-sdk-import-inventory",

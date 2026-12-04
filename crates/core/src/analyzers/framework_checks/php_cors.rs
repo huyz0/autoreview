@@ -69,7 +69,7 @@ fn is_function_import(node: Node<'_>, source: &str) -> bool {
         .is_some_and(|kind| text(kind, source).eq_ignore_ascii_case("function"))
 }
 
-fn literal_argument<'source>(argument: Node<'_>, source: &'source str) -> Option<&'source str> {
+pub(super) fn literal_argument<'source>(argument: Node<'_>, source: &'source str) -> Option<&'source str> {
     if argument.child_by_field_name("name").is_some() {
         return None;
     }

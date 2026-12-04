@@ -62,6 +62,7 @@ pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE, SE
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
 pub(super) use digest::RULE as WEAK_HASH_RULE;
+pub(super) use digest::digest_224_findings;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
     &expression_evaluators::SCRIPT_RULE,

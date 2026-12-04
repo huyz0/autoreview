@@ -1,0 +1,60 @@
+{
+  "cli_sha256": "78ac817dfd7f3728b5106d82636f8d1f3bca38f6679604c8433beefba3d18b7c",
+  "controls_sha256": {
+    "clients.py": "c7843003c437a7dc726669016762138c96eb52ecf3b7ae765ab625f1d56e8e87",
+    "local/client.py": "28c88d591111c68072d2db4743bbf3f52108c881c5bc1988398aaac1ba027381",
+    "local/telnetlib.py": "77eeed870b3127f4f7afb6fa2ba3e8939905418192dc3816fd993ecd0185e7cb"
+  },
+  "findings": [
+    [
+      "clients.py",
+      4
+    ],
+    [
+      "clients.py",
+      6
+    ],
+    [
+      "clients.py",
+      7
+    ],
+    [
+      "clients.py",
+      21
+    ],
+    [
+      "pinned-http-pool.py",
+      4
+    ]
+  ],
+  "fixtures": [
+    {
+      "definition_sha256": "48034e8afb1dc6e5af48c5f1c41a0c3899d6c91601373a8dff5aa59de0be74a3",
+      "destination": "pinned-telnet.py",
+      "fixture_sha256": "14597c95d9f78e6c26dfd5e6bbfef3bf6d57c0a2b774619ac069e2d284faf448",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          11
+        ]
+      },
+      "source": "python/lang/security/audit/telnetlib.py"
+    },
+    {
+      "definition_sha256": "a687d760cd55747ee465a820a9ca19ca693eeac51d3058defe1d6c47c87b2b67",
+      "destination": "pinned-http-pool.py",
+      "fixture_sha256": "56ca9f9aff86e99ea9ce4e5db3878a497ea13b037af53669337e5e4acfd9269a",
+      "markers": {
+        "ok": [
+          7
+        ],
+        "ruleid": [
+          4
+        ]
+      },
+      "source": "python/lang/security/audit/network/http-not-https-connection.py"
+    }
+  ],
+  "rule_id": "python-cleartext-client-url",
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

@@ -403,6 +403,7 @@ pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool 
             | "ssl"
             | "subprocess"
             | "sys"
+            | "telnetlib"
             | "tempfile"
             | "transformers"
             | "unittest"

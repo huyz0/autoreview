@@ -12,7 +12,7 @@ pub(crate) struct InventoryArgs {
 
 #[derive(Subcommand)]
 enum InventoryCommand {
-    /// List imports and dependency declarations for known AI SDK packages as JSON
+    /// Report AI SDK imports, dependency declarations, and endpoint candidates as JSON
     AiSdks {
         /// Git revision to inventory
         #[arg(long = "ref", default_value = "HEAD")]

@@ -1,10 +1,12 @@
+mod endpoint;
 mod manifest;
+mod mobile;
 
 use std::{collections::HashMap, path::Path};
 
 use autoreview_langsupport::{language_for_path, parser_for, Language};
 use serde::Serialize;
-use tree_sitter::Node;
+use tree_sitter::{Node, Parser};
 
 use super::artifact_policy::read_snapshot_file;
 use super::framework_checks::{children, descendants, text, web};
@@ -17,6 +19,10 @@ pub struct Inventory {
     pub observations: Vec<Observation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub declarations: Vec<Declaration>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub endpoints: Vec<endpoint::Endpoint>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub framework_uses: Vec<mobile::FrameworkUse>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coverage: Vec<Coverage>,
 }
@@ -113,6 +119,44 @@ const GO: &[(&str, &str)] = &[
     ("github.com/sashabaranov/go-openai", "openai"),
     ("github.com/openai/openai-go", "openai"),
 ];
+const DOTNET: &[(&str, &str)] = &[("OpenAI", "openai")];
+const KOTLIN: &[(&str, &str)] = &[
+    ("com.google.ai.client.generativeai", "gemini"),
+    ("com.google.genai", "gemini"),
+];
+const DART: &[(&str, &str)] = &[("package:google_generative_ai", "gemini")];
+const SWIFT: &[(&str, &str)] = &[
+    ("GoogleGenerativeAI", "gemini"),
+    ("CoreML", "apple-core-ml"),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Source {
+    Native(Language),
+    Dart,
+    Swift,
+}
+
+impl Source {
+    fn for_path(path: &Path) -> Option<Self> {
+        match path.extension()?.to_str()? {
+            "dart" => Some(Self::Dart),
+            "swift" => Some(Self::Swift),
+            _ => language_for_path(path).map(Self::Native),
+        }
+    }
+
+    fn parser(self) -> Option<Parser> {
+        let language = match self {
+            Self::Native(language) => return parser_for(language),
+            Self::Dart => tree_sitter_dart::LANGUAGE,
+            Self::Swift => tree_sitter_swift::LANGUAGE,
+        };
+        let mut parser = Parser::new();
+        parser.set_language(&language.into()).ok()?;
+        Some(parser)
+    }
+}
 
 pub fn inspect(root: &Path, paths: &[String]) -> anyhow::Result<Inventory> {
     let root = root.canonicalize()?;
@@ -135,13 +179,19 @@ pub fn inspect(root: &Path, paths: &[String]) -> anyhow::Result<Inventory> {
             }
             continue;
         }
-        let Some(language) = language_for_path(Path::new(path)) else {
+        let Some(language) = Source::for_path(Path::new(path)) else {
             continue;
         };
         let (ecosystem, packages, separator) = match language {
-            Language::Python => ("python", PYTHON, '.'),
-            Language::Go => ("go", GO, '/'),
-            Language::JavaScript | Language::TypeScript | Language::Tsx => ("npm", NPM, '/'),
+            Source::Native(Language::CSharp) => ("dotnet", DOTNET, '.'),
+            Source::Native(Language::Kotlin) => ("kotlin", KOTLIN, '.'),
+            Source::Native(Language::Python) => ("python", PYTHON, '.'),
+            Source::Native(Language::Go) => ("go", GO, '/'),
+            Source::Native(Language::JavaScript | Language::TypeScript | Language::Tsx) => {
+                ("npm", NPM, '/')
+            }
+            Source::Dart => ("dart", DART, '/'),
+            Source::Swift => ("swift", SWIFT, '.'),
             _ => continue,
         };
         let Some(source) = read_snapshot_file(&root, Path::new(path)) else {
@@ -153,7 +203,7 @@ pub fn inspect(root: &Path, paths: &[String]) -> anyhow::Result<Inventory> {
         };
         let tree = parsers
             .entry(language)
-            .or_insert_with(|| parser_for(language))
+            .or_insert_with(|| language.parser())
             .as_mut()
             .and_then(|parser| parser.parse(&source, None));
         let Some(tree) = tree.filter(|tree| !tree.root_node().has_error()) else {
@@ -163,6 +213,19 @@ pub fn inspect(root: &Path, paths: &[String]) -> anyhow::Result<Inventory> {
             });
             continue;
         };
+        if matches!(
+            language,
+            Source::Native(Language::JavaScript | Language::TypeScript | Language::Tsx)
+        ) {
+            result
+                .endpoints
+                .extend(endpoint::inspect(path, tree.root_node(), &source));
+        }
+        if language == Source::Swift {
+            result
+                .framework_uses
+                .extend(mobile::framework_uses(path, tree.root_node(), &source));
+        }
         for (node, imported_module) in imported_modules(language, tree.root_node(), &source) {
             let Some((package, family)) = packages.iter().copied().find(|(package, _)| {
                 imported_module == *package
@@ -205,6 +268,10 @@ pub fn inspect(root: &Path, paths: &[String]) -> anyhow::Result<Inventory> {
             && left.package == right.package
             && left.group == right.group
     });
+    result.endpoints.sort_unstable();
+    result.endpoints.dedup();
+    result.framework_uses.sort_unstable();
+    result.framework_uses.dedup();
     result
         .coverage
         .sort_by(|left, right| left.path.cmp(&right.path));
@@ -222,12 +289,35 @@ fn valid_subpath(path: &str, separator: char) -> bool {
 }
 
 fn imported_modules<'tree>(
-    language: Language,
+    language: Source,
     root: Node<'tree>,
     source: &str,
 ) -> Vec<(Node<'tree>, String)> {
     match language {
-        Language::Python => descendants(root)
+        Source::Dart => mobile::dart_imports(root, source),
+        Source::Swift => mobile::swift_imports(root, source),
+        Source::Native(Language::CSharp) => descendants(root)
+            .filter(|node| node.kind() == "using_directive")
+            .filter_map(|node| {
+                let alias = node.child_by_field_name("name");
+                let target =
+                    children(node).find(|child| !child.is_extra() && Some(*child) != alias)?;
+                Some((node, csharp_namespace(target, source)?))
+            })
+            .collect(),
+        Source::Native(Language::Kotlin) => children(root)
+            .filter(|node| node.kind() == "import")
+            .filter_map(|node| {
+                let target = children(node).find(|child| child.kind() == "qualified_identifier")?;
+                let name = children(target)
+                    .filter(|part| part.kind() == "identifier")
+                    .map(|part| text(part, source).trim_matches('`'))
+                    .collect::<Vec<_>>()
+                    .join(".");
+                Some((node, name))
+            })
+            .collect(),
+        Source::Native(Language::Python) => descendants(root)
             .filter(|node| matches!(node.kind(), "import_statement" | "import_from_statement"))
             .flat_map(|node| {
                 python_imports(node, source)
@@ -235,20 +325,35 @@ fn imported_modules<'tree>(
                     .map(move |name| (node, name))
             })
             .collect(),
-        Language::Go => descendants(root)
+        Source::Native(Language::Go) => descendants(root)
             .filter(|node| node.kind() == "import_spec")
             .filter_map(|node| {
                 let name = exact_string(node.child_by_field_name("path")?, source)?;
                 Some((node, name.to_owned()))
             })
             .collect(),
-        Language::TypeScript | Language::Tsx | Language::JavaScript => {
+        Source::Native(Language::TypeScript | Language::Tsx | Language::JavaScript) => {
             web::source_imports(root, source)
                 .into_iter()
                 .filter_map(|(node, path)| Some((node, exact_string(path, source)?.to_owned())))
                 .collect()
         }
         _ => Vec::new(),
+    }
+}
+
+fn csharp_namespace(node: Node<'_>, source: &str) -> Option<String> {
+    match node.kind() {
+        "identifier" => Some(text(node, source).trim_start_matches('@').to_owned()),
+        "qualified_name" => {
+            let qualifier = csharp_namespace(node.child_by_field_name("qualifier")?, source)?;
+            let member = csharp_namespace(node.child_by_field_name("name")?, source)?;
+            Some(format!("{qualifier}.{member}"))
+        }
+        "alias_qualified_name" if text(node.child_by_field_name("alias")?, source) == "global" => {
+            csharp_namespace(node.child_by_field_name("name")?, source)
+        }
+        _ => None,
     }
 }
 

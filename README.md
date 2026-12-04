@@ -196,8 +196,10 @@ files, including findings whose locations are outside the changed hunks.
 
 Collect AI SDK evidence for a Git revision with
 `autoreview inventory ai-sdks --ref HEAD`. The JSON inventory identifies source
-imports for Python, JavaScript, TypeScript, TSX, and Go, plus declared dependencies
-in `package.json` and PEP 621 `pyproject.toml` files.
+imports for Python, JavaScript, TypeScript, TSX, Go, C#, Kotlin, Dart, and Swift.
+It also records dependencies declared in `package.json` and PEP 621
+`pyproject.toml` files, selected Swift framework calls, and web endpoint
+candidates.
 [Inventory behavior and replay](docs/semgrep-audit/ai-sdk-inventory/README.md).
 
 Use `--no-finding-details` to keep individual findings out of terminal output

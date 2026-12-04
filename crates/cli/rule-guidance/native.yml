@@ -1717,8 +1717,8 @@ python-tls-verification-disabled: >-
   Configure a trusted CA bundle for private services and retain hostname
   checking.
 python-cleartext-client-url: >-
-  Use an HTTPS endpoint for remote web requests and a protected protocol
-  for file transfers. Update the URL source passed to the client.
+  Use HTTPS for remote web requests, SSH for remote terminals, and an
+  encrypted protocol for file transfers.
 python-plaintext-ftp-client: >-
   Use an encrypted file transfer protocol. When using FTP_TLS, protect
   both the control channel and the data channel with prot_p().
@@ -2580,6 +2580,9 @@ go-http-listener-requires-tls: >-
   Use ListenAndServeTLS with the service certificate and key where the application terminates TLS.
 go-grpc-listener-requires-tls: >-
   Require server-side TLS credentials or pass a TLS listener to Serve where the application terminates TLS.
+crypto-224-bit-digest-disallowed: >-
+  Use a digest with at least 256 output bits that the protocol accepts. Scope
+  the setting to protocol and compliance source covered by the requirement.
 go-request-data-in-raw-html-response: >-
   Render request values through html/template in their intended output context.
 
