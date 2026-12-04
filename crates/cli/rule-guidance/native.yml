@@ -578,6 +578,12 @@ rails-cookie-marshal-serialization: >-
 rails-detailed-exceptions-enabled: >-
   Disable detailed responses in production and send debugging information to
   restricted logs.
+rails-format-validation-incomplete-anchors: >-
+  Use \\A and \\z around the entire value pattern. Group alternation branches
+  inside the anchors. Use multiline: true only for intentional line validation.
+ruby-integer-division-by-zero: >-
+  Reject or handle a zero divisor before performing integer division. Check
+  the value on every path that reaches the division.
 node-hmac-hardcoded-key: >-
   Read a signing key from a configured secret store and rotate a key that appeared
   in source control. Keep key values out of logs and review findings.
@@ -856,6 +862,10 @@ go-tls-minimum-version-policy: >-
   Set MinVersion explicitly on crypto/tls.Config literals. Use at least the
   project's configured floor of 1.2 or 1.3. Leave the setting disabled if
   the project intentionally relies on Go's default floor.
+go-private-path-permissions: >-
+  Remove group and other permission bits on configured private paths. Use an
+  owner-only mode such as 0600 for a regular private file or 0700 for a
+  directory the owner needs to traverse.
 go-rsa-undersized-key: >-
   If a protocol requires RSA, set the requested key size to at least 2048 bits.
   This check can resolve a literal size or a simple file-level constant.
@@ -1237,6 +1247,9 @@ java-jdk-httpclient-cleartext-request: >-
 java-jdk-httpurlconnection-cleartext-request: >-
   Open an HTTPS URL and preserve the default certificate and hostname
   verification.
+java-unirest-cleartext-request: >-
+  Configure the Unirest request to use an HTTPS endpoint and preserve
+  certificate and hostname verification.
 java-auth0-jwt-none-signing: >-
   Sign the token with an approved algorithm. Configure the verifier to require
   that same algorithm.
@@ -2297,6 +2310,12 @@ terraform-gcp-storage-protection-policy: >-
 terraform-aws-network-requirements: >-
   Apply the repository's selected deployment requirement to the AWS resource,
   and verify separate routing, inherited settings, and endpoint state as needed.
+terraform-aws-network-acl-effective-all-protocols: >-
+  Replace the all-protocol allow with the approved protocol and address ranges.
+  Check priority in each direction and consider the subnet's return traffic.
+terraform-aws-network-acl-effective-world-sensitive-ingress: >-
+  Restrict the sensitive TCP ports to approved sources. Review earlier ACL rules
+  for the same direction and IP family before changing the entry's priority.
 terraform-aws-service-requirements: >-
   Apply the selected AWS settings to eligible resources in the repository
   scope. Review provider defaults and service-level controls when verifying
@@ -2309,3 +2328,7 @@ terraform-azure-key-vault-requirements: >-
   Apply the selected metadata, expiration, or key protection requirement to
   the scoped Key Vault object. Coordinate expiration and key replacement with
   the applications that consume the object.
+terraform-azure-flexible-database-settings: >-
+  Apply the configured transport, logging, throttling, or TLS floor policy
+  to the declared Flexible Server parameter. Use values supported by the
+  server version and verify downstream log routing and client compatibility.

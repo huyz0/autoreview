@@ -3,7 +3,7 @@ use tree_sitter::Node;
 
 use super::{
     descendants, jdk, jdk_transport,
-    transport::{arguments, constructor_of, local_origin, one_argument},
+    transport::{arguments, constructor_of, endpoint_text, local_origin, one_argument},
     Hierarchy, Java,
 };
 use crate::analyzers::framework_checks::Rule;
@@ -79,35 +79,44 @@ fn request<'tree>(
         return None;
     }
     let (endpoint, endpoint_binding) = local_origin(java, url, false)?;
-    let (literal, literal_binding, uri_owner) = if endpoint.kind() == "string_literal" {
-        if !declared_as(java, types, endpoint_binding, STRING) {
-            return None;
-        }
-        (endpoint, None, None)
-    } else {
-        if count != arity || !declared_as(java, types, endpoint_binding, URI) {
-            return None;
-        }
-        let created = constructor_of(java, types, endpoint, URI);
-        let uri_owner = if created {
-            endpoint.child_by_field_name("type")?
-        } else {
-            let owner = endpoint.child_by_field_name("object")?;
-            if endpoint.kind() != "method_invocation"
-                || java.field(endpoint, "name") != Some("create")
-                || !jdk::standard_receiver(java, types, owner, URI)
-            {
+    let (literal, literal_binding, uri_owner) =
+        if let Some((literal, binding)) = endpoint_text(java, types, url) {
+            if !declared_as(java, types, endpoint_binding, STRING) {
                 return None;
             }
-            owner
+            (
+                literal,
+                binding.filter(|binding| Some(*binding) != endpoint_binding),
+                None,
+            )
+        } else {
+            if count != arity || !declared_as(java, types, endpoint_binding, URI) {
+                return None;
+            }
+            let created = constructor_of(java, types, endpoint, URI);
+            let uri_owner = if created {
+                endpoint.child_by_field_name("type")?
+            } else {
+                let owner = endpoint.child_by_field_name("object")?;
+                if endpoint.kind() != "method_invocation"
+                    || java.field(endpoint, "name") != Some("create")
+                    || !jdk::standard_receiver(java, types, owner, URI)
+                {
+                    return None;
+                }
+                owner
+            };
+            let (value, binding) = endpoint_text(java, types, one_argument(endpoint)?)?;
+            if !declared_as(java, types, binding, STRING) {
+                return None;
+            }
+            (value, binding, Some(uri_owner))
         };
-        let (value, binding) = local_origin(java, one_argument(endpoint)?, false)?;
-        if !declared_as(java, types, binding, STRING) {
-            return None;
-        }
-        (value, binding, Some(uri_owner))
-    };
-    if !jdk_transport::remote_http_literal(java, literal) {
+    if !jdk_transport::remote_http_literal(java, literal)
+        && !(uri_owner.is_none()
+            && count > arity
+            && jdk::literal(java, literal).is_some_and(remote_path_template))
+    {
         return None;
     }
 
@@ -152,6 +161,37 @@ fn request<'tree>(
         related.push(evidence);
     }
     Some(RULE.finding(anchor, related))
+}
+
+fn remote_path_template(value: &str) -> bool {
+    let Some((_, remainder)) = value.split_once("://") else {
+        return false;
+    };
+    let Some((authority, path)) = remainder.split_once('/') else {
+        return false;
+    };
+    if authority.contains(['{', '}']) || !path.contains('{') {
+        return false;
+    }
+    let mut reduced = value[..value.len() - path.len()].to_owned();
+    let mut remaining = path;
+    while let Some((prefix, variable)) = remaining.split_once('{') {
+        let Some((name, tail)) = variable.split_once('}') else {
+            return false;
+        };
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return false;
+        }
+        reduced.push_str(prefix);
+        reduced.push('x');
+        remaining = tail;
+    }
+    reduced.push_str(remaining);
+    jdk_transport::remote_http_destination(&reduced)
 }
 
 fn declared_as(

@@ -12,6 +12,7 @@ mod loop_closure;
 mod narrowing;
 mod package;
 mod package_calls;
+mod permissions;
 mod range_assert;
 mod repeated_queries;
 mod reverse_proxy;
@@ -49,6 +50,8 @@ pub(super) use narrowing::RULE as NARROWING_RULE;
 pub(super) use package_calls::{
     FTP_CLEARTEXT, LIBXML2_ENTITY_SUBSTITUTION, PPROF_RULE, SSH_RULE, TELNET_CLEARTEXT, TEMP_RULE,
 };
+pub(super) use permissions::{run as run_private_path_permissions, POLICY as PERMISSIONS_POLICY};
+pub(super) use permissions::RULE as PRIVATE_PATH_PERMISSIONS;
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
 pub(super) use span::RULE as SPAN_RULE;

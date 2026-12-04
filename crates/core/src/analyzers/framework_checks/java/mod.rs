@@ -33,6 +33,7 @@ mod spring;
 mod spring_transport;
 mod sql;
 mod transport;
+mod unirest;
 mod trust_callbacks;
 mod xml_factory;
 
@@ -92,6 +93,7 @@ pub(super) use servlet_cookie::{
 pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
 pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
+pub(super) use unirest::RULE as UNIREST_TRANSPORT_RULE;
 pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
 pub(in crate::analyzers) use trust_callbacks::TrustCallbacks;
 pub(super) use xml_factory::RULE as XML_FACTORY_RULE;
@@ -131,7 +133,7 @@ pub(super) fn run_with_cookie_names(
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));
         }
-        if source.contains("org.apache.http") {
+        if source.contains("org.apache.http") || source.contains("org.apache.hc.client5") {
             findings.extend(apache::findings(&java, types));
         }
         if source.contains("com.auth0.jwt") && source.contains("sign") {
@@ -146,6 +148,7 @@ pub(super) fn run_with_cookie_names(
         findings.extend(expression_evaluators::findings(&java));
         if (source.contains("HttpClient") && source.contains("send"))
             || source.contains("openConnection")
+            || source.contains("openStream")
         {
             findings.extend(jdk_transport::findings(&java, types));
         }
@@ -157,6 +160,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("org.apache.commons.net") && source.contains("connect") {
             findings.extend(commons_net::findings(&java, types));
+        }
+        if source.contains("kong.unirest") {
+            findings.extend(unirest::findings(&java, types));
         }
         if source.contains("RestTemplate") {
             findings.extend(spring_transport::findings(&java, types));

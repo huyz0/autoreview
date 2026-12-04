@@ -20,6 +20,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "DependencyReleaseAge::is_empty")]
     pub dependency_release_age: DependencyReleaseAge,
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub go_private_path_permissions: Vec<GoPrivatePathScope>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -120,6 +122,13 @@ impl DependencyReleaseAge {
     fn is_empty(&self) -> bool {
         self.bun_minimum_days.is_none() && self.poetry_minimum_days.is_none()
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GoPrivatePathScope {
+    pub paths: Vec<String>,
+    pub destinations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -315,6 +324,10 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_network_requirements: Vec<TerraformCheckScope<AwsNetworkCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_network_acl_requirements: Vec<TerraformCheckScope<AwsNetworkAclCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_flexible_database_settings: Vec<TerraformCheckScope<AzureFlexibleDatabaseCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
@@ -343,6 +356,8 @@ impl TerraformPolicies {
             && self.gcp_storage_protection.is_empty()
             && self.aws_service_requirements.is_empty()
             && self.aws_network_requirements.is_empty()
+            && self.aws_network_acl_requirements.is_empty()
+            && self.azure_flexible_database_settings.is_empty()
             && self.azure_deployment_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
             && self.azure_key_vault_requirements.is_empty()
@@ -454,6 +469,23 @@ pub enum AwsNetworkCheck {
     SecurityGroupDescription,
     SubnetNoImplicitPublicIp,
     TransferPrivateEndpoint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwsNetworkAclCheck {
+    NoEffectiveAllProtocols,
+    NoWorldSensitiveIngress,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzureFlexibleDatabaseCheck {
+    SecureTransport,
+    LogCheckpoints,
+    LogConnections,
+    ConnectionThrottling,
+    ExplicitTls13Floor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

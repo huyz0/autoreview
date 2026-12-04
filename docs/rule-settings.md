@@ -669,6 +669,7 @@ verify the configuration. Other artifact settings take these values.
 | `githubActionsLeastPrivilege` | Check for effective `write-all` permissions in workflow jobs. |
 | `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |
 | `goTlsMinimumVersion` | Set to `"1.2"` or `"1.3"` to require an explicit `MinVersion` at least that high in Go `crypto/tls.Config` literals. Omit the setting to leave this policy disabled. |
+| `goPrivatePathPermissions` | A list of scopes with repository-relative source globs in `paths` and POSIX runtime path globs in `destinations`. In scope, bound Go file operations with statically known destinations and modes report requested group or other permission bits. `OpenFile` must include `O_CREATE`. |
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
 | `dockerfilePackageUpgrades` | List Dockerfile path scopes that enforce a package upgrade policy. Set `includeTargeted: true` in a scope to include package-specific updates. |
 | `dockerfileAptRetainedArchives` | List Dockerfile path globs for builds where APT retains downloaded package archives in its default location. |
@@ -1120,3 +1121,37 @@ artifactChecks:
 The policies check the resource declaration. Verify access, retention, and
 delivery separately.
 [Windows App Service diagnostic logging](https://learn.microsoft.com/en-us/azure/app-service/troubleshoot-diagnostic-logs#overview-of-log-types)
+
+Use `awsNetworkAclRequirements` to review selected AWS network ACL entries
+with a resolvable same-module subnet association.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsNetworkAclRequirements:
+      - paths: ["infra/prod/aws/**/*.tf"]
+        checks: ["noEffectiveAllProtocols", "noWorldSensitiveIngress"]
+```
+
+The checks evaluate world IPv4 and IPv6 prefixes in priority order. Complex
+overrides, computed bindings, and partially covered address ranges stay
+unresolved. Routes and return traffic determine actual connectivity.
+[Amazon VPC network ACLs](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
+
+Use `azureFlexibleDatabaseSettings` for explicit parameters on Azure
+PostgreSQL and MySQL Flexible Server with a directly referenced local server.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureFlexibleDatabaseSettings:
+      - paths: ["infra/prod/azure/db/**/*.tf"]
+        checks: ["secureTransport", "logCheckpoints", "logConnections", "connectionThrottling"]
+```
+
+Transport checks cover supported PostgreSQL and MySQL versions. PostgreSQL
+logging and throttling checks consider the parameter's version support. Add
+`explicitTls13Floor` to flag explicit TLS 1.2 on supported versions. The
+parameter checks leave omitted values, computed values, and ambiguous
+ownership unresolved.
+[Azure PostgreSQL server parameters](https://learn.microsoft.com/en-us/azure/postgresql/server-parameters/concepts-server-parameters)

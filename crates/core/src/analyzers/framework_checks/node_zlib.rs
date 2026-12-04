@@ -74,7 +74,11 @@ fn counted_loop_call<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tre
     let start = decimal(variable.child_by_field_name("value")?, source)?;
     let test = node.child_by_field_name("condition")?;
     let update = node.child_by_field_name("increment")?;
-    let end = decimal(test.child_by_field_name("right")?, source)?;
+    let bound = test.child_by_field_name("right")?;
+    if same_name(bound, name, source) {
+        return None;
+    }
+    let end = loop_limit(node, bound, source)?;
     let inclusive = match test.child_by_field_name("operator")?.kind() {
         "<" => 0u64,
         "<=" => 1,
@@ -100,11 +104,48 @@ fn counted_loop_call<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tre
     let mut arguments =
         children(call.child_by_field_name("arguments")?).filter(|node| !node.is_extra());
     let input = arguments.next()?;
-    let callback = arguments.next()?;
+    let second = arguments.next()?;
+    let callback = if second.kind() == "object" {
+        if !children(second)
+            .filter(|node| !node.is_extra())
+            .all(|node| {
+                node.kind() == "pair"
+                    && node
+                        .child_by_field_name("key")
+                        .is_some_and(|key| matches!(key.kind(), "property_identifier" | "string"))
+            })
+        {
+            return None;
+        }
+        arguments.next()?
+    } else {
+        second
+    };
     (matches!(input.kind(), "identifier" | "string")
         && matches!(callback.kind(), "arrow_function" | "function_expression")
         && arguments.next().is_none())
     .then_some(call)
+}
+
+fn loop_limit(loop_node: Node<'_>, value: Node<'_>, source: &str) -> Option<u32> {
+    if value.kind() != "identifier" {
+        return decimal(value, source);
+    }
+    let parent = loop_node.parent()?;
+    if !matches!(parent.kind(), "program" | "statement_block") {
+        return None;
+    }
+    let preceding = std::iter::successors(loop_node.prev_named_sibling(), Node::prev_named_sibling)
+        .find(|node| !node.is_extra())?;
+    if preceding.kind() != "lexical_declaration"
+        || preceding.child_by_field_name("kind")?.kind() != "const"
+    {
+        return None;
+    }
+    let binding = only_named(preceding)?;
+    let name = binding.child_by_field_name("name")?;
+    let initializer = binding.child_by_field_name("value")?;
+    same_name(value, name, source).then_some(decimal(initializer, source)?)
 }
 
 fn same_name(left: Node<'_>, right: Node<'_>, source: &str) -> bool {
@@ -137,10 +178,14 @@ fn decimal(node: Node<'_>, source: &str) -> Option<u32> {
         return None;
     }
     let literal = text(node, source);
-    if literal.len() > 1 && literal.starts_with('0') {
+    if literal.len() > 1 && literal.starts_with('0')
+        || literal
+            .split('_')
+            .any(|digits| digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_digit()))
+    {
         return None;
     }
-    literal.parse().ok()
+    literal.replace('_', "").parse().ok()
 }
 
 fn only_named(node: Node<'_>) -> Option<Node<'_>> {

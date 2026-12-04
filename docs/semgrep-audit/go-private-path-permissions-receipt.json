@@ -1,0 +1,381 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "b0e130550af3b4b0536f3b111965e6b461a2e4ac",
+  "cli_sha256": "e606846cb6995c2565e9fb7178b9d525a46f99fbadb9e22ad135504e237202e6",
+  "exact_native_and_local_ids": [
+    "fixture-go-private-report-mode",
+    "go-identical-if-branches",
+    "go-no-self-comparison",
+    "go-private-path-permissions",
+    "go-project-error-result-unobserved",
+    "go-redundant-else-if-condition",
+    "go-stored-loop-closure-captures-reused-variable",
+    "loopvar-address-pre-1.22",
+    "loopvar-capture-pre-1.22"
+  ],
+  "pinned": {
+    "incorrect-default-permission": {
+      "upstream_path": "go/lang/correctness/permissions/file_permission.yaml",
+      "native_ids": [],
+      "definition_sha256": "c2c208c4527c400e72c7e6f48c774911b073302dd6d4e43f3a9970ecb304a021",
+      "fixtures": [
+        {
+          "path": "pinned/file_permission/file_permission.go",
+          "sha256": "25772c33f83f5102b81ddde230559b09554cb77bea72bfd0c822e1fa39f55c2f",
+          "markers": {
+            "ruleid": [
+              14,
+              30,
+              37,
+              53,
+              69
+            ],
+            "ok": [
+              21,
+              44,
+              60
+            ]
+          }
+        },
+        {
+          "path": "pinned/file_permission/file_permission.fixed.go",
+          "sha256": "c1da58c729fc94170bee6faee3a2f4655728289c2649aa0ba8f2ec1220970708",
+          "markers": {
+            "ruleid": [
+              14,
+              30,
+              37,
+              53,
+              69
+            ],
+            "ok": [
+              21,
+              44,
+              60
+            ]
+          }
+        }
+      ]
+    },
+    "exported_loop_pointer": {
+      "upstream_path": "go/lang/correctness/looppointer.yaml",
+      "native_ids": [
+        "loopvar-address-pre-1.22",
+        "loopvar-capture-pre-1.22",
+        "go-stored-loop-closure-captures-reused-variable"
+      ],
+      "definition_sha256": "c4deab587211975725c4ae174bdc7659280a1f3f1990d7417e6675f8874c6200",
+      "fixtures": [
+        {
+          "path": "pinned/looppointer/looppointer.go",
+          "sha256": "5ac08df7139a6f0a3d4212391affb9c9384bffe4a0c8c21e37a6d4fe1197ee64",
+          "markers": {
+            "ruleid": [
+              5,
+              14
+            ],
+            "ok": [
+              24,
+              36
+            ]
+          }
+        }
+      ]
+    },
+    "eqeq-is-bad": {
+      "upstream_path": "go/lang/correctness/useless-eqeq.yaml",
+      "native_ids": [
+        "go-no-self-comparison"
+      ],
+      "definition_sha256": "8a5f5d13c3e14c2d0deeac6077a80636e61ae330bb7e91ee8c22db04bbd8a64e",
+      "fixtures": [
+        {
+          "path": "pinned/useless-eqeq/useless-eqeq.go",
+          "sha256": "8b0a461dfa6d914d4f766f7785597631ecb864c164159822d27c2beb2cf2481f",
+          "markers": {
+            "ruleid": [
+              8
+            ],
+            "ok": [
+              10
+            ]
+          }
+        }
+      ]
+    },
+    "useless-if-conditional": {
+      "upstream_path": "go/lang/maintainability/useless-ifelse.yaml",
+      "native_ids": [
+        "go-redundant-else-if-condition"
+      ],
+      "definition_sha256": "d2b248fa493d3cb70ee0748c4686dce4cd105c1dfff64473874b7d996c7ab324",
+      "fixtures": [
+        {
+          "path": "pinned/useless-ifelse/useless-ifelse.go",
+          "sha256": "6825925fef6b38bae430e26f0415b1df86dca5141ef978f4185dfada0c894007",
+          "markers": {
+            "ruleid": [
+              14
+            ],
+            "ok": []
+          }
+        }
+      ]
+    },
+    "useless-if-body": {
+      "upstream_path": "go/lang/maintainability/useless-ifelse.yaml",
+      "native_ids": [
+        "go-identical-if-branches"
+      ],
+      "definition_sha256": "d2b248fa493d3cb70ee0748c4686dce4cd105c1dfff64473874b7d996c7ab324",
+      "fixtures": [
+        {
+          "path": "pinned/useless-ifelse/useless-ifelse.go",
+          "sha256": "6825925fef6b38bae430e26f0415b1df86dca5141ef978f4185dfada0c894007",
+          "markers": {
+            "ruleid": [
+              21
+            ],
+            "ok": []
+          }
+        }
+      ]
+    }
+  },
+  "control_lines": {
+    "mode/check.go": {
+      "creates_private": 8,
+      "does_not_create": 11,
+      "private_file": 14,
+      "owner_only_file": 17,
+      "private_directory_broad": 20,
+      "private_directory_owner_traverse": 23,
+      "private_directory_no_traverse": 26,
+      "private_legacy": 29,
+      "private_chmod": 32,
+      "public_destination": 35,
+      "unknown_mode": 38,
+      "local_lookalike": 41,
+      "shadowed_receiver": 44
+    },
+    "mode/constants.go": {
+      "constant_mode": 9,
+      "constant_create_flags": 12,
+      "constant_read_flags": 15,
+      "constant_private_mode": 18
+    },
+    "outside_scope/check.go": {
+      "unselected_source": 4
+    },
+    "mode/platform_windows.go": {
+      "windows_only": 4
+    }
+  },
+  "runs": {
+    "pinned_off": {
+      "base": "f21ada4798bc261f5bc4d1e4dba19d0aff9cfdbe",
+      "head": "60036858d957187a524394d6d4ee16e494cb2e3b",
+      "exact_findings": [
+        [
+          "go-identical-if-branches",
+          "pinned/useless-ifelse/useless-ifelse.go",
+          24,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "pinned/useless-eqeq/useless-eqeq.go",
+          8,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "pinned/useless-eqeq/useless-eqeq.go",
+          10,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "pinned/useless-ifelse/useless-ifelse.go",
+          16,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ]
+      ],
+      "comparison_findings": [],
+      "other_findings": {
+        "typecheck": 18,
+        "duplicate-code-block": 4,
+        "go-predictable-shared-temp-file": 2,
+        "duplicate-code-block-cross-file": 6,
+        "go-literal-boolean-condition": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    "pinned_on": {
+      "base": "f21ada4798bc261f5bc4d1e4dba19d0aff9cfdbe",
+      "head": "a59318c5b9b9a1997ea825809e3f6846fbdf9e44",
+      "exact_findings": [
+        [
+          "go-identical-if-branches",
+          "pinned/useless-ifelse/useless-ifelse.go",
+          24,
+          "Check whether a branch should do something different. Preserve evaluation of the condition and any initializer effects if you consolidate the statements."
+        ],
+        [
+          "go-no-self-comparison",
+          "pinned/useless-eqeq/useless-eqeq.go",
+          8,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-no-self-comparison",
+          "pinned/useless-eqeq/useless-eqeq.go",
+          10,
+          "This expression compares the same syntax on both sides. Check that the comparison uses the intended values."
+        ],
+        [
+          "go-private-path-permissions",
+          "pinned/file_permission/file_permission.go",
+          14,
+          "This Chmod call requests mode 0o777, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "pinned/file_permission/file_permission.go",
+          30,
+          "This Mkdir call requests mode 0o777, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "pinned/file_permission/file_permission.go",
+          37,
+          "This MkdirAll call requests mode 0o777, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "pinned/file_permission/file_permission.go",
+          53,
+          "This OpenFile call requests mode 0o666, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "pinned/file_permission/file_permission.go",
+          69,
+          "This WriteFile call requests mode 0o644, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-redundant-else-if-condition",
+          "pinned/useless-ifelse/useless-ifelse.go",
+          16,
+          "The previous branch already tested this condition. Check whether the else-if should test a different value."
+        ]
+      ],
+      "comparison_findings": [],
+      "other_findings": {
+        "typecheck": 18,
+        "duplicate-code-block": 4,
+        "go-predictable-shared-temp-file": 2,
+        "duplicate-code-block-cross-file": 6,
+        "go-literal-boolean-condition": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    "controls_off": {
+      "base": "67a2c34b0edf011bce03e87828957b52a33ca395",
+      "head": "3c974e40b8537fc236b54098013f39015801b996",
+      "exact_findings": [],
+      "comparison_findings": [],
+      "other_findings": {
+        "staticcheck": 1,
+        "govet": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    "controls_on": {
+      "base": "67a2c34b0edf011bce03e87828957b52a33ca395",
+      "head": "a1cb65aa9303dc08e3f09755f2a9c3ce06dd6af7",
+      "exact_findings": [
+        [
+          "go-private-path-permissions",
+          "mode/check.go",
+          8,
+          "This OpenFile call requests mode 0o640, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "mode/check.go",
+          14,
+          "This WriteFile call requests mode 0o640, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "mode/check.go",
+          20,
+          "This MkdirAll call requests mode 0o750, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "mode/check.go",
+          29,
+          "This WriteFile call requests mode 0o640, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "mode/check.go",
+          32,
+          "This Chmod call requests mode 0o640, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "mode/constants.go",
+          9,
+          "This WriteFile call requests mode 0o640, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ],
+        [
+          "go-private-path-permissions",
+          "mode/constants.go",
+          12,
+          "This OpenFile call requests mode 0o640, including group or other bits. Use an owner-only mode and retain owner search permission for directories."
+        ]
+      ],
+      "comparison_findings": [],
+      "other_findings": {
+        "staticcheck": 1,
+        "govet": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_go_error_source_unavailable",
+          "scope": "rule",
+          "rule": "go-project-error-result-unobserved",
+          "detail": "Go error type verification is not configured; this rule was skipped."
+        }
+      ]
+    }
+  }
+}

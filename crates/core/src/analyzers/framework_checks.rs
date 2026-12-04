@@ -41,6 +41,7 @@ mod request_sinks;
 pub(super) mod react_localization;
 pub(super) mod route_policy;
 mod ruby_http;
+mod ruby_integer;
 mod ruby_digest_security;
 mod ruby_jwt;
 mod ruby_openssl;
@@ -96,6 +97,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::REVERSE_PROXY_DIRECTOR_RULE,
         &go_cancel::HTTP_REQUEST_DECOMPRESSION_RULE,
         &go_cancel::FILESYSTEM_PATH_RULE,
+        &go_cancel::PRIVATE_PATH_PERMISSIONS,
         &go_cancel::THIRD_PARTY_SEND,
         &go_cancel::TEMPLATE_RULE,
         &go_cancel::LITERAL_CONDITION,
@@ -252,7 +254,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(promise_value::RULES)
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
+    .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
     .chain(java::JDK_TRANSPORT_RULES)
+    .chain(std::iter::once(&java::UNIREST_TRANSPORT_RULE))
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
     .chain([&java::SPRING_RESTTEMPLATE_RULE])
@@ -321,6 +325,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
     match id {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
+        id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
@@ -401,8 +406,17 @@ fn review_source_checks(
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut coverage = Vec::new();
     let mut findings = go_cancel::run_with_sensitive_excerpts(
-        root, changed, &mut sensitive, cross_file_smells.then_some(&mut coverage),
+        root,
+        changed,
+        &mut sensitive,
+        cross_file_smells.then_some(&mut coverage),
     );
+    findings.extend(go_cancel::run_private_path_permissions(
+        root,
+        changed,
+        &config.go_private_path_permissions,
+        &mut coverage,
+    ));
     findings.extend(rails_config::inspect_legacy_secrets(
         root,
         changed,
@@ -430,6 +444,10 @@ fn review_source_checks(
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(rails_config::inspect(path, source, syntax));
+                findings.extend(rails_config::inspect_model_format(
+                    root, path, source, syntax,
+                ));
+                findings.extend(ruby_integer::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_session(
                     path,
                     source,

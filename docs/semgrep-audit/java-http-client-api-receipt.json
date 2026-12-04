@@ -1,0 +1,336 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "8a3efd15357fb97bd1fb92ba3e61dc5643183d4d",
+  "cli_sha256": "3b80c918267cc4e8b18c4b5f9ec684045c7112825ade9879ded62703cc8e5498",
+  "fixtures": [
+    {
+      "upstream_definition": "problem-based-packs/insecure-transport/java-stdlib/http-components-request.yaml",
+      "upstream_fixture": "problem-based-packs/insecure-transport/java-stdlib/http-components-request.java",
+      "definition_sha256": "ec9777dfd92eccde91c479d43e8efdc4f2106e69312a5d738dfb207e7d96f383",
+      "raw_sha256": "1696c7ba7df056c7a4ef079437cdd1f44080451e4d6b2bdc5424758847076b8c",
+      "upstream_rule_id": "http-components-request",
+      "native_rule_id": "java-apache-httpclient-cleartext-request",
+      "raw_path": "upstream/raw/http-components-request.java",
+      "upstream_marker_anchors": [
+        4,
+        11,
+        18
+      ],
+      "upstream_ok_anchors": [
+        26,
+        33,
+        40
+      ],
+      "bound_path": "upstream/bound/http-components-request.java",
+      "prepended_imports": [
+        "org.apache.http.impl.client.CloseableHttpClient",
+        "org.apache.http.impl.client.HttpClients",
+        "org.apache.http.client.methods.HttpGet",
+        "org.apache.http.client.methods.HttpPost",
+        "org.apache.http.client.methods.CloseableHttpResponse"
+      ],
+      "bound_sha256": "d3ff6813b3998ad51b9a7d37a22afdbcf63d3cf5fffb3a7b83a216c79d8e568e"
+    },
+    {
+      "upstream_definition": "problem-based-packs/insecure-transport/java-stdlib/httpclient-http-request.yaml",
+      "upstream_fixture": "problem-based-packs/insecure-transport/java-stdlib/httpclient-http-request.java",
+      "definition_sha256": "b01e202216157ecb0cd0ed1f427174e0ee3577ce1f2f3ef1fdc256e00a9ffb6c",
+      "raw_sha256": "0a5c03bfec5b5e4bbb47f840e49da1911f90ffd19033fe3d9563d3b6ff60bc30",
+      "upstream_rule_id": "httpclient-http-request",
+      "native_rule_id": "java-jdk-httpclient-cleartext-request",
+      "raw_path": "upstream/raw/httpclient-http-request.java",
+      "upstream_marker_anchors": [
+        6,
+        19,
+        35,
+        54,
+        69,
+        83
+      ],
+      "upstream_ok_anchors": [
+        99,
+        112,
+        128,
+        147,
+        162,
+        176
+      ],
+      "bound_path": "upstream/bound/httpclient-http-request.java",
+      "prepended_imports": [
+        "java.net.URI",
+        "java.net.Authenticator",
+        "java.net.InetSocketAddress",
+        "java.net.ProxySelector",
+        "java.net.http.HttpClient",
+        "java.net.http.HttpClient.Redirect",
+        "java.net.http.HttpClient.Version",
+        "java.net.http.HttpRequest",
+        "java.net.http.HttpRequest.BodyPublishers",
+        "java.net.http.HttpResponse",
+        "java.net.http.HttpResponse.BodyHandlers",
+        "java.nio.file.Paths",
+        "java.time.Duration"
+      ],
+      "bound_sha256": "3a840aeb657262b896ac22ab9ee52554ffced9345b10e287edc6c8e268b7d16d"
+    },
+    {
+      "upstream_definition": "problem-based-packs/insecure-transport/java-stdlib/httpget-http-request.yaml",
+      "upstream_fixture": "problem-based-packs/insecure-transport/java-stdlib/httpget-http-request.java",
+      "definition_sha256": "172be7e74b6908fd8c975f0f3411abd7842899e79a5c8595e9a822f848cd0802",
+      "raw_sha256": "a065fec3e623fc165fbabc170e2f2aea215ff7118a35b849fca3d1f90a6f9769",
+      "upstream_rule_id": "httpget-http-request",
+      "native_rule_id": "java-apache-httpclient-cleartext-request",
+      "raw_path": "upstream/raw/httpget-http-request.java",
+      "upstream_marker_anchors": [
+        12,
+        19
+      ],
+      "upstream_ok_anchors": [
+        27,
+        34
+      ]
+    },
+    {
+      "upstream_definition": "problem-based-packs/insecure-transport/java-stdlib/httpurlconnection-http-request.yaml",
+      "upstream_fixture": "problem-based-packs/insecure-transport/java-stdlib/httpurlconnection-http-request.java",
+      "definition_sha256": "e951d9b8b464625760b920529832baf57b15060768d5f2aae71c36bf3865c3cb",
+      "raw_sha256": "97b7daf86336367ed83f839e9740e291286f296cc8dc6028229302eb44fc032f",
+      "upstream_rule_id": "httpurlconnection-http-request",
+      "native_rule_id": "java-jdk-httpurlconnection-cleartext-request",
+      "raw_path": "upstream/raw/httpurlconnection-http-request.java",
+      "upstream_marker_anchors": [
+        4,
+        15,
+        26,
+        33
+      ],
+      "upstream_ok_anchors": [
+        42,
+        53,
+        64,
+        71
+      ],
+      "bound_path": "upstream/bound/httpurlconnection-http-request.java",
+      "prepended_imports": [
+        "java.io.IOException",
+        "java.io.InputStream",
+        "java.net.URL",
+        "java.net.HttpURLConnection",
+        "java.net.URLConnection"
+      ],
+      "bound_sha256": "6069ba2e95a0eead588c46ebd0a70257014c2b2b56b5f618c199079ac88edbe4"
+    },
+    {
+      "upstream_definition": "problem-based-packs/insecure-transport/java-spring/spring-http-request.yaml",
+      "upstream_fixture": "problem-based-packs/insecure-transport/java-spring/spring-http-request.java",
+      "definition_sha256": "af0ce6826901c6c8dc461f7f62a0bcfe539401f8e9c79b25c13f845f88c36d33",
+      "raw_sha256": "3c0673ace7bcb0e5313ee9eec61f8a01252717b9ec0dfcbe5cd1244d711ef1bb",
+      "upstream_rule_id": "spring-http-request",
+      "native_rule_id": "java-spring-resttemplate-cleartext-request",
+      "raw_path": "upstream/raw/spring-http-request.java",
+      "upstream_marker_anchors": [
+        4,
+        10,
+        17,
+        24,
+        30,
+        37,
+        44,
+        54,
+        64
+      ],
+      "upstream_ok_anchors": [
+        76,
+        82,
+        89,
+        96,
+        102,
+        109,
+        116,
+        126,
+        136
+      ],
+      "bound_path": "upstream/bound/spring-http-request.java",
+      "prepended_imports": [
+        "java.net.URI",
+        "org.springframework.web.client.RestTemplate",
+        "org.springframework.http.HttpEntity",
+        "org.springframework.http.HttpMethod",
+        "org.springframework.http.ResponseEntity"
+      ],
+      "bound_sha256": "36f351926c642a4a365e322ba10381e30fc39cc7a4da98d0cf39c31bb17bcc6c"
+    },
+    {
+      "upstream_definition": "problem-based-packs/insecure-transport/java-stdlib/unirest-http-request.yaml",
+      "upstream_fixture": "problem-based-packs/insecure-transport/java-stdlib/unirest-http-request.java",
+      "definition_sha256": "72ede5f85d7d442f7a61e2955c16cdc1e2be9c509caafeeb3736e9910702b443",
+      "raw_sha256": "9fdc6fd5281edf4bb1c4ddb901e87547056b752947bea4972da5e2897e24f274",
+      "upstream_rule_id": "unirest-http-request",
+      "native_rule_id": null,
+      "raw_path": "upstream/raw/unirest-http-request.java",
+      "upstream_marker_anchors": [
+        4,
+        14
+      ],
+      "upstream_ok_anchors": [
+        24,
+        34
+      ],
+      "syntax_repairs_at_raw_lines": [
+        15,
+        35
+      ],
+      "bound_path": "upstream/bound/unirest-http-request.java",
+      "prepended_imports": [
+        "kong.unirest.core.Unirest"
+      ],
+      "bound_sha256": "f266d2631d8a731516d133ed065a6d9310230493cfc80e964095e8ab147e11cd"
+    }
+  ],
+  "control_sha256": {
+    "controls/ApacheRequests.java": "ea20b8fde011419057d537be460c6e2c5a4e865bd7f2cb14fff0602b598f5ad2",
+    "controls/InvalidDestinations.java": "c46b4646fd3595dfe7b14127e7a565b1e1b320e286c3ad0981cf1e4ecd1c58ab",
+    "controls/JdkRequests.java": "7bfac45b6c0b229460555ccdd4ed639c1a7e0b349e09f3c529795e43d5233eff",
+    "controls/LocalHomonyms.java": "0c4e2e10d1fc409ad47960950bb7b57a9b22330851d85d4972b483e21cf8ffc4",
+    "controls/SpringRequests.java": "f2c0d6993b37e0e0c2b107d72e6336da2a5401e49557be21d296dcd885eaf926",
+    "controls/UnirestRequests.java": "c8e377fb9ca506d19c4abfaffff7b4eee68509b34f7ebe158b04266a9d61300e"
+  },
+  "cases": [
+    {
+      "case": "unaltered pinned fixtures",
+      "fixture_commit": "d507bd8aa854ec656ef322127c918da94331ddfc",
+      "analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "entry_package_unresolved",
+          "scope": "file",
+          "path": "upstream/raw/unirest-http-request.java",
+          "rule": "java-completable-future-unobserved",
+          "detail": "The source package could not be resolved safely; same-package call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "entry_package_unresolved",
+          "scope": "file",
+          "path": "upstream/raw/unirest-http-request.java",
+          "rule": "java-discarded-objects-comparison",
+          "detail": "The source package could not be resolved safely; same-package call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "jvm_taint_entry_package_unresolved",
+          "scope": "file",
+          "path": "upstream/raw/unirest-http-request.java",
+          "detail": "The source package could not be resolved safely; same-package JVM helper taint analysis may be incomplete."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "syntax_errors",
+          "scope": "file",
+          "path": "upstream/raw/unirest-http-request.java",
+          "detail": "The source has syntax errors; dataflow results may be incomplete."
+        }
+      ],
+      "exact_native_hits": {
+        "upstream/raw/httpget-http-request.java": {
+          "java-apache-httpclient-cleartext-request": [
+            13,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "case": "pinned fixtures with explicit API bindings",
+      "fixture_commit": "fe1c2893924dd5180ccfd3479637691caeaf985b",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "upstream/bound/http-components-request.java": {
+          "java-apache-httpclient-cleartext-request": [
+            11,
+            18,
+            24
+          ]
+        },
+        "upstream/bound/httpclient-http-request.java": {
+          "java-jdk-httpclient-cleartext-request": [
+            19,
+            32,
+            48,
+            67,
+            82,
+            96
+          ]
+        },
+        "upstream/bound/httpurlconnection-http-request.java": {
+          "java-jdk-httpurlconnection-cleartext-request": [
+            9,
+            20,
+            31
+          ]
+        },
+        "upstream/bound/spring-http-request.java": {
+          "java-spring-resttemplate-cleartext-request": [
+            10,
+            17,
+            62
+          ]
+        },
+        "upstream/bound/unirest-http-request.java": {
+          "java-unirest-cleartext-request": [
+            10,
+            18
+          ]
+        },
+        "upstream/raw/httpget-http-request.java": {
+          "java-apache-httpclient-cleartext-request": [
+            13,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "case": "authored API-contract controls",
+      "fixture_commit": "dd6d5655f335da8b5ec31c8e55b9567ccdfab4e4",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "controls/ApacheRequests.java": {
+          "java-apache-httpclient-cleartext-request": [
+            10,
+            13,
+            16,
+            24,
+            30
+          ]
+        },
+        "controls/JdkRequests.java": {
+          "java-jdk-httpclient-cleartext-request": [
+            14,
+            25,
+            29,
+            34
+          ],
+          "java-jdk-httpurlconnection-cleartext-request": [
+            38,
+            43,
+            45
+          ]
+        },
+        "controls/SpringRequests.java": {
+          "java-spring-resttemplate-cleartext-request": [
+            11,
+            31,
+            41
+          ]
+        },
+        "controls/UnirestRequests.java": {
+          "java-unirest-cleartext-request": [
+            7,
+            14
+          ]
+        }
+      }
+    }
+  ]
+}

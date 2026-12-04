@@ -326,6 +326,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn go_permission_replay_applies_the_snapshot_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = "private.go";
+        std::fs::write(
+            dir.path().join(path),
+            "package sample\nimport \"os\"\nfunc store() error { return os.Mkdir(\"private/cache\", 0770) }\n",
+        )
+        .unwrap();
+        let id = "go-private-path-permissions";
+        let rules = BTreeSet::from([id.to_owned()]);
+        let scan = || {
+            Tool::AutoreviewFrameworks
+                .scan(dir.path(), &[path.to_owned()], &rules)
+                .unwrap()
+                .into_iter()
+                .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
+                .count()
+        };
+        assert_eq!(scan(), 0);
+        let settings = dir.path().join(".autoreview");
+        std::fs::create_dir(&settings).unwrap();
+        std::fs::write(
+            settings.join("config.yaml"),
+            "artifactChecks:\n  goPrivatePathPermissions:\n    - paths: [private.go]\n      destinations: ['private/**']\n",
+        )
+        .unwrap();
+        assert_eq!(scan(), 1);
+    }
+
+    #[test]
     fn servlet_cookie_replay_applies_the_snapshot_policy() {
         let dir = tempfile::tempdir().unwrap();
         let path = "CookieIssuer.java";
