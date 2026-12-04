@@ -1,0 +1,10 @@
+{
+  "resource": {
+    "aws_iam_policy": {
+      "literal_json": {
+        "name": "fixture-json-policy",
+        "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"secretsmanager:GetSecretValue\",\"Resource\":\"*\"}]}"
+      }
+    }
+  }
+}
