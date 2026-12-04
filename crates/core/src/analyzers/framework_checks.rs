@@ -2,6 +2,7 @@ mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
 mod ai_system_instructions;
+mod apex_contracts;
 mod apex_loops;
 mod ai_attribution;
 mod react_jwt_route;
@@ -149,6 +150,10 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &apex_loops::SOQL,
         &apex_loops::SOSL,
         &apex_loops::METERED_CALL,
+        &apex_contracts::INSTANCE_URL,
+        &apex_contracts::CLEARTEXT,
+        &apex_contracts::FIXED_KEY,
+        &apex_contracts::FIXED_IV,
         &java::APACHE_OLD_PROTOCOL,
         &java::POSIX_PERMISSIONS_RULE,
         &java::SQL_CONSTRUCTED,

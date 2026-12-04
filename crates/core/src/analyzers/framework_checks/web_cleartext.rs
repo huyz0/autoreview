@@ -244,7 +244,7 @@ fn constant_url<'tree>(
     None
 }
 
-fn remote_url(url: &str, expected: &str) -> Option<()> {
+pub(super) fn remote_url(url: &str, expected: &str) -> Option<()> {
     let (scheme, rest) = url.trim().split_once("://")?;
     if !scheme.eq_ignore_ascii_case(expected) || (expected == "ws" && rest.contains('#')) {
         return None;
