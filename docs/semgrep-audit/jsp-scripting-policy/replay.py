@@ -14,7 +14,7 @@ from fixtures import ADJACENT, AUTHORED, DESCRIPTOR, POM, VIEWS, descriptor
 
 
 PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
-DETECTOR = "65446c72f458146ddca7efd39aff70dbf985e3ae"
+DETECTOR = "65446c7231c4bd53ec069b71d9d7c46acbc5cefa"
 CLI_SHA = "6ca06edd45b3bb3bc49deaf98442674b084940e013126fb7deb1ead51db8015d"
 STEM = "java/lang/security/audit/xss/jsp/no-scriptlets"
 RAW = "pins/raw/no-scriptlets.jsp"

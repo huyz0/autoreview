@@ -1,6 +1,6 @@
 # JSP scripting authoring policy
 
-This replay starts at 65446c72f458146ddca7efd39aff70dbf985e3ae and uses that checkpoint's archived test-built AutoReview executable. The Semgrep source comes from a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2. The unmodified no-scriptlets definition matches a broad classic JSP delimiter expression other than <%@. Its source pin marks the empty scriptlet at line 5, declaration at 10, statement scriptlet at 13 and script expression at 20. It marks the page directive at line 3 clean.
+This replay starts at 65446c7231c4bd53ec069b71d9d7c46acbc5cefa and uses that checkpoint's archived test-built AutoReview executable. The Semgrep source comes from a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2. The unmodified no-scriptlets definition matches a broad classic JSP delimiter expression other than <%@. Its source pin marks the empty scriptlet at line 5, declaration at 10, statement scriptlet at 13 and script expression at 20. It marks the page directive at line 3 clean.
 
 | Baseline phase | Exact current output |
 | --- | --- |

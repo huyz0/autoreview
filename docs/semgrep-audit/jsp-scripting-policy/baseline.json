@@ -202,7 +202,7 @@
       "sha256": "05a86672cc7d2b9a16aae95cdb3bee40b605598e9d88809691fdb727ee6e1ccb"
     }
   },
-  "detector_commit": "65446c72f458146ddca7efd39aff70dbf985e3ae",
+  "detector_commit": "65446c7231c4bd53ec069b71d9d7c46acbc5cefa",
   "expected_bounded_policy_hits": {
     "authored_off": {},
     "authored_on": {
