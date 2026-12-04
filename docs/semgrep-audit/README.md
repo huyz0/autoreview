@@ -1034,3 +1034,11 @@ checks confidence, impact, likelihood, subcategory, and registry-managed
 license on the original drafts and their completed search formulas. A
 draft must declare a valid rule header and a direct null `patterns`
 value. Registry checks still require their corresponding opt-in path scope.
+
+### Apex governor operations in loops
+
+The [Apex platform-call replay](apex-governor-loops/README.md) verifies
+native DML, dynamic SOQL and SOSL, email, async submission, and approval
+operations in repeated loop regions. The metered-operations mapping
+records the difference between the pinned approval request constructors
+and the native findings on actual approval operations.
