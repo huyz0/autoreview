@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::{children, descendants, Java, Node};
+use super::{Java, Node, bindings, children, descendants};
 use crate::analyzers::framework_checks::Rule;
 use autoreview_schema::AgentFinding;
 
@@ -22,6 +22,15 @@ pub(in crate::analyzers::framework_checks) const CONSTANT_CONDITION_RULE: Rule =
     reference: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.9",
 };
 
+pub(in crate::analyzers::framework_checks) const SELF_COMPARISON_RULE: Rule = Rule {
+    id: "java-self-comparison",
+    category: "correctness",
+    subcategories: &["correctness.control-flow"],
+    title: "Java compares a stable value with itself",
+    message: "Check that the comparison uses the intended values.",
+    reference: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.21",
+};
+
 // Presence proves that this is a primitive local. The value is unknown
 // after any write whose effect cannot be established in the current block.
 type Locals<'source> = HashMap<&'source str, Option<bool>>;
@@ -40,9 +49,55 @@ pub(super) fn findings(java: &Java<'_>) -> Vec<AgentFinding> {
             && !node.parent().is_some_and(|parent| parent.kind() == "block")
         {
             inspect(java, node, &unknown, &mut findings);
+        } else if node.kind() == "binary_expression" {
+            findings.extend(self_comparison(java, node));
         }
     }
     findings
+}
+
+fn self_comparison<'tree>(java: &Java<'tree>, node: Node<'tree>) -> Option<AgentFinding> {
+    let result = match node.child_by_field_name("operator")?.kind() {
+        "==" => true,
+        "!=" => false,
+        _ => return None,
+    };
+    let left = unwrapped(node.child_by_field_name("left")?);
+    let right = unwrapped(node.child_by_field_name("right")?);
+    if left.kind() != "identifier"
+        || right.kind() != "identifier"
+        || java.text(left) != java.text(right)
+        || super::containing(node, "assert_statement").is_some()
+    {
+        return None;
+    }
+    let name = java.text(left);
+    let (binding, ty) = bindings::visible_value(java, left, name)?;
+    if bindings::visible_value(java, right, name) != Some((binding, ty))
+        || !matches!(
+            binding.parent()?.kind(),
+            "local_variable_declaration" | "formal_parameter" | "enhanced_for_statement"
+        )
+        || !matches!(
+            ty.kind(),
+            "boolean_type"
+                | "integral_type"
+                | "type_identifier"
+                | "scoped_type_identifier"
+                | "generic_type"
+                | "array_type"
+        )
+        || java.text(ty) == "var"
+    {
+        return None;
+    }
+    let mut finding =
+        SELF_COMPARISON_RULE.finding(java.location(node), vec![java.location(binding)]);
+    finding.message = format!(
+        "Both operands resolve to the same stable local value, so this comparison is always {result}. {}",
+        SELF_COMPARISON_RULE.message,
+    );
+    Some(finding)
 }
 
 fn is_condition_statement(node: Node<'_>) -> bool {

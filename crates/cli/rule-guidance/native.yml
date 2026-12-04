@@ -1747,6 +1747,13 @@ java-servlet-session-cookie-missing-http-only: >-
 java-servlet-session-cookie-missing-secure: >-
   Set Secure on the session cookie before adding it to an HTTPS response.
   Verify any response policy that sets this attribute centrally.
+java-self-comparison: >-
+  Use the two intended values in the comparison. For revision checks, compare
+  the stored revision with the requested revision.
+java-permissive-cors: >-
+  For an API used by a known frontend, configure the expected origins and
+  apply the same policy to each response. A deliberate wildcard can serve
+  public, credential-free reads.
 agent-instructions-invisible-unicode: >-
   Inspect the reported code point in the instruction file and remove it if
   it is unnecessary. Use a visible notation for code point examples.
