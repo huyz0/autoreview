@@ -58,7 +58,7 @@ struct Route<'file, 'tree> {
 enum View {
     File(String, String),
     Import(String),
-    TemplateView(String),
+    Template(String),
 }
 
 type Capture<'file> = (&'file str, &'file str);
@@ -182,7 +182,7 @@ fn template_view<'tree>(file: &PythonBindings<'_, 'tree>, route: Node<'tree>) ->
         return None;
     }
     let template = literal(*keywords.get("template_name")?, file.source, false)?;
-    (!template.is_empty()).then(|| View::TemplateView(template.to_owned()))
+    (!template.is_empty()).then(|| View::Template(template.to_owned()))
 }
 
 fn literal<'file>(node: Node<'_>, source: &'file str, raw_regex: bool) -> Option<&'file str> {
