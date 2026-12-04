@@ -9,6 +9,9 @@ anthropic-messages-missing-max-tokens: >-
   suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
+c-unchecked-random-device-read: >-
+  Check how many bytes read returned before using the buffer. Handle errors
+  and incomplete reads, and close the descriptor on every owning exit path.
 go-unreferenced-package-declaration: >-
   Check whether the package should call this helper or use this type. Remove it
   if it has no callers, including build-specific and generated callers.

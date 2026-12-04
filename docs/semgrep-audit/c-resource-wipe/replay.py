@@ -122,6 +122,7 @@ def scan(cli, temp, root, base, head, selector, expected):
     )
     assert json_path.is_file() and proc.returncode in (0, 1), proc.stderr.decode()
     report = json.loads(json_path.read_bytes())
+    assert report["target"]["commits"] == {"base": base, "head": head}, report["target"]
     hits = [{
         "native_rule_id": item["source"].get("ruleId"),
         "path": item["location"]["path"],
@@ -143,7 +144,7 @@ def scan(cli, temp, root, base, head, selector, expected):
         assert origin_path == path
         actual.add((path, line, origin_line))
     assert actual == expected, (actual, expected)
-    coverage = report.get("coverage_issues", report.get("coverageIssues", []))
+    coverage = report.get("analysisCoverage", [])
     assert not coverage, coverage
     return {"exact_selector": selector, "base": base, "head": head, "exact_relevant_hits": exact,
             "all_findings": hits, "coverage_issues": coverage, "cli_exit": proc.returncode}
