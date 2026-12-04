@@ -436,6 +436,7 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
         (!descendants(body).any(|node| {
             node.kind() == "identifier"
                 && node != use_site
+                && !is_keyword_label(node)
                 && declaration.end_byte() <= node.start_byte()
                 && node.start_byte() < until
                 && text(node, self.source) == name
@@ -529,11 +530,10 @@ impl<'source, 'tree> Bindings<'source, 'tree> {
         let mentions_name = |node: Node<'_>| {
             node.kind() == "identifier"
                 && text(node, self.source) == name
+                && !is_keyword_label(node)
                 && !node.parent().is_some_and(|parent| {
-                    ["name", "attribute"].into_iter().any(|field| {
-                        matches!(parent.kind(), "keyword_argument" | "attribute")
-                            && parent.child_by_field_name(field) == Some(node)
-                    })
+                    parent.kind() == "attribute"
+                        && parent.child_by_field_name("attribute") == Some(node)
                 })
         };
         if descendants(statement).any(|node| node != reference && mentions_name(node)) {
@@ -939,6 +939,12 @@ fn value_binding<'tree>(
             declaration,
         },
     ))
+}
+
+fn is_keyword_label(node: Node<'_>) -> bool {
+    node.parent().is_some_and(|parent| {
+        parent.kind() == "keyword_argument" && parent.child_by_field_name("name") == Some(node)
+    })
 }
 
 fn dotted_name(node: Node<'_>, source: &str) -> String {

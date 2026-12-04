@@ -5,9 +5,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::arguments::{argument_at, plain_string, Argument};
-use super::{
-    calls, children, location, scopes, text, unparenthesized, PythonBindings, Rule, Scope,
-};
+use super::{calls, children, location, text, unparenthesized, PythonBindings, Rule};
 
 pub(super) const DJANGO_MANUAL_JSON_RESPONSE: Rule = Rule {
     id: "django-manual-json-response",
@@ -81,9 +79,7 @@ fn django_content_type<'tree>(
     };
     let header = match argument_at(call, 5, "headers", file.source)? {
         Argument::Value(value) if unparenthesized(value).kind() != "none" => {
-            let headers = dictionary(file, value, call.end_byte())
-                .or_else(|| same_name_django_headers(file, value, call))?;
-            let mut content_types = headers
+            let mut content_types = dictionary(file, value, call.end_byte())?
                 .into_iter()
                 .filter(|(key, _)| key.eq_ignore_ascii_case("content-type"));
             let header = content_types.next().map(|(_, value)| value);
@@ -100,41 +96,6 @@ fn django_content_type<'tree>(
         (None, Some(value)) => Some((value, Some(value))),
         _ => None,
     }
-}
-
-fn same_name_django_headers<'file, 'tree>(
-    file: &PythonBindings<'file, 'tree>,
-    argument: Node<'tree>,
-    call: Node<'tree>,
-) -> Option<HashMap<&'file str, Node<'tree>>> {
-    let keyword = argument.parent()?;
-    let reference = unparenthesized(argument);
-    if keyword.kind() != "keyword_argument"
-        || keyword.child_by_field_name("value") != Some(argument)
-        || reference.kind() != "identifier"
-        || text(reference, file.source) != text(keyword.child_by_field_name("name")?, file.source)
-    {
-        return None;
-    }
-    let (scope, Scope::Function(_)) = scopes(reference).next()? else {
-        return None;
-    };
-    if super::files::may_access_locals_indirectly(scope, &file.bindings) {
-        return None;
-    }
-    // The keyword label in headers=headers cannot read or mutate the local.
-    let (value, declaration) = file
-        .bindings
-        .preceding_assignment(reference, call.end_byte())?;
-    if declaration.parent() != Some(scope) {
-        return None;
-    }
-    let assignment = children(declaration).find(|part| !part.is_extra())?;
-    let name = assignment.child_by_field_name("left")?;
-    if name.kind() != "identifier" || text(name, file.source) != text(reference, file.source) {
-        return None;
-    }
-    dictionary(file, value, call.end_byte())
 }
 
 pub(super) fn sinks<'tree>(
