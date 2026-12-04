@@ -1,0 +1,43 @@
+openapi: 3.1.0
+info:
+  title: Example support actions
+  version: 1.0.0
+servers:
+  - url: https://actions.example.invalid
+paths:
+  /tickets:
+    post:
+      operationId: closeTicket
+      x-openai-isConsequential: false
+      responses: {'204': {description: Closed}}
+    patch:
+      operationId: amendTicket
+      x-openai-isConsequential: true
+      responses: {'204': {description: Updated}}
+    delete:
+      operationId: archiveTicket
+      responses: {'204': {description: Archived}}
+  /ticket-search:
+    post:
+      operationId: searchTicket
+      x-openai-isConsequential: false
+      responses: {'200': {description: Results}}
+  /support-directory:
+    get:
+      operationId: readDirectory
+      x-openai-isConsequential: false
+      responses: {'200': {description: Directory}}
+  /private-export:
+    get:
+      operationId: exportPrivateRecords
+      responses: {'200': {description: Export}}
+  /bad-extension:
+    put:
+      operationId: invalidFlag
+      x-openai-isConsequential: 'false'
+      responses: {'204': {description: Updated}}
+  /path-level-only:
+    x-openai-isConsequential: false
+    post:
+      operationId: pathLevelFlag
+      responses: {'204': {description: Updated}}

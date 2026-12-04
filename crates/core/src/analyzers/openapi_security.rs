@@ -1,9 +1,15 @@
-use std::path::Path;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
-use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
+use autoreview_schema::{
+    artifact_config::ArtifactChecksConfig, AgentFinding, AnalysisCoverageIssue, Location,
+    LocationRange, Side,
+};
 use semver::Version;
 
-use super::artifact_policy::{read_snapshot_file, Rule};
+use super::artifact_policy::{match_policy_paths, read_snapshot_file, Rule};
 use super::marked_yaml::{document, Node};
 
 pub(super) const QUERY_API_KEY: Rule = Rule {
@@ -16,11 +22,54 @@ pub(super) const QUERY_API_KEY: Rule = Rule {
     enabled_by: "OpenAPI 3 security scheme",
 };
 
+pub(super) const BASIC_AUTH_IN_USE: Rule = Rule {
+    id: "openapi-basic-authentication-in-use",
+    subcategory: "authentication.scheme-policy",
+    title: "OpenAPI operation allows Basic authentication under a restricted contract",
+    reference: "https://spec.openapis.org/oas/v3.1.0.html#security-requirement-object",
+    enabled_by: "artifactChecks.openApiBasicAuthenticationDenied",
+    ..QUERY_API_KEY
+};
+
+pub(super) const ACTIONS_CONFIRMATION: Rule = Rule {
+    id: "openai-actions-confirmation-required",
+    subcategory: "api.action-confirmation",
+    title: "Selected OpenAI action does not require confirmation",
+    reference: "https://platform.openai.com/docs/actions/consequential-flag",
+    enabled_by: "artifactChecks.openAiActionsConfirmation",
+    ..QUERY_API_KEY
+};
+
+#[derive(Default)]
+pub struct Review {
+    pub findings: Vec<AgentFinding>,
+    pub coverage: Vec<AnalysisCoverageIssue>,
+}
+
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    run_with_config(root, paths, &ArtifactChecksConfig::default()).findings
+}
+
+pub fn run_with_config(root: &Path, paths: &[String], config: &ArtifactChecksConfig) -> Review {
+    let mut review = Review::default();
     let Ok(root) = root.canonicalize() else {
-        return Vec::new();
+        return review;
     };
-    let mut findings = Vec::new();
+    let basic_paths = match_policy_paths(
+        &config.open_api_basic_authentication_denied,
+        &BASIC_AUTH_IN_USE,
+        &mut review.coverage,
+    );
+    let action_scopes = config
+        .open_ai_actions_confirmation
+        .iter()
+        .map(|scope| {
+            (
+                match_policy_paths(&scope.paths, &ACTIONS_CONFIRMATION, &mut review.coverage),
+                &scope.operation_ids,
+            )
+        })
+        .collect::<Vec<_>>();
     for path in paths {
         let file = Path::new(path);
         let Some(extension @ ("json" | "yaml" | "yml")) =
@@ -31,7 +80,15 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         let Some(source) = read_snapshot_file(&root, file) else {
             continue;
         };
-        if !source.contains("openapi") || !source.contains("securitySchemes") {
+        let check_basic = basic_paths.is_match(path);
+        let action_ids = action_scopes
+            .iter()
+            .filter(|(paths, _)| paths.is_match(path))
+            .flat_map(|(_, ids)| ids.iter().map(String::as_str))
+            .collect::<HashSet<_>>();
+        if !source.contains("openapi")
+            || !source.contains("securitySchemes") && action_ids.is_empty()
+        {
             continue;
         }
         if extension == "json" && serde_json::from_str::<serde::de::IgnoredAny>(&source).is_err() {
@@ -40,10 +97,28 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         let Some(root) = document(&source) else {
             continue;
         };
-        let Some(schemes) = security_schemes(&root) else {
+        if openapi_document(&root).is_none() {
             continue;
-        };
-        findings.extend(schemes.fields().iter().filter_map(|(key, scheme)| {
+        }
+        let schemes = security_schemes(&root);
+        if let Some(schemes) = schemes {
+            review.findings.extend(query_keys(path, schemes));
+        }
+        if check_basic || !action_ids.is_empty() {
+            inspect_operations(
+                path,
+                &root,
+                schemes.filter(|_| check_basic),
+                &action_ids,
+                &mut review.findings,
+            );
+        }
+    }
+    review
+}
+
+fn query_keys<'a>(path: &'a str, schemes: &'a Node) -> impl Iterator<Item = AgentFinding> + 'a {
+    schemes.fields().iter().filter_map(|(key, scheme)| {
             let name = typed_string(key)?;
             if !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
                 || !scheme.has_unique_direct_fields()
@@ -64,18 +139,16 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
                 "Clients using this scheme put the API key in the URL, where logs and intermediaries can retain it. Declare a header-based scheme where clients can migrate.".into(),
             );
             finding.related_locations = Some(vec![Location {
-                path: path.clone(),
+                path: path.into(),
                 range: line_range(key),
                 snippet: "Security scheme declaration".into(),
                 side: Side::New,
             }]);
             Some(finding)
-        }));
-    }
-    findings
+        })
 }
 
-fn security_schemes(root: &Node) -> Option<&Node> {
+fn openapi_document(root: &Node) -> Option<()> {
     if !root.has_unique_direct_fields() {
         return None;
     }
@@ -96,12 +169,152 @@ fn security_schemes(root: &Node) -> Option<&Node> {
     }
     typed_string(info.field("title")?.1)?;
     typed_string(info.field("version")?.1)?;
+    Some(())
+}
+
+fn security_schemes(root: &Node) -> Option<&Node> {
     let (_, components) = root.field("components")?;
     if !components.has_unique_direct_fields() {
         return None;
     }
     let (_, schemes) = components.field("securitySchemes")?;
     schemes.has_unique_direct_fields().then_some(schemes)
+}
+
+fn inspect_operations(
+    path: &str,
+    root: &Node,
+    schemes: Option<&Node>,
+    selected_ids: &HashSet<&str>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    let Some((_, paths)) = root
+        .field("paths")
+        .filter(|(_, node)| node.has_unique_direct_fields())
+    else {
+        return;
+    };
+    let operations = paths
+        .fields()
+        .iter()
+        .filter(|(route, item)| {
+            typed_string(route).is_some_and(|route| route.starts_with('/'))
+                && item.has_unique_direct_fields()
+                && item.field("$ref").is_none()
+        })
+        .flat_map(|(_, item)| item.fields())
+        .filter(|(method, operation)| {
+            typed_string(method).is_some_and(|name| {
+                matches!(
+                    name,
+                    "get" | "put" | "post" | "delete" | "options" | "head" | "patch" | "trace"
+                )
+            }) && operation.has_unique_direct_fields()
+        })
+        .collect::<Vec<_>>();
+    let mut id_counts = HashMap::new();
+    if !selected_ids.is_empty() {
+        for (_, operation) in &operations {
+            if let Some(id) = operation
+                .field("operationId")
+                .and_then(|(_, value)| typed_string(value))
+            {
+                *id_counts.entry(id).or_insert(0usize) += 1;
+            }
+        }
+    }
+    let inherited = root.field("security");
+    for (method, operation) in operations {
+        if let Some((_, security)) = operation.field("security").or(inherited) {
+            if let Some(setting) = schemes.and_then(|schemes| basic_requirement(security, schemes))
+            {
+                findings.push(operation_finding(
+                    &BASIC_AUTH_IN_USE, path, method, "OpenAPI operation",
+                    "A Basic authentication scheme is available for this operation. Use a scheme permitted by the selected repository policy.",
+                    setting, "Basic authentication scheme",
+                ));
+            }
+        }
+        let Some((id_key, id)) = operation.field("operationId") else {
+            continue;
+        };
+        let Some(id) = typed_string(id) else { continue };
+        if !selected_ids.contains(id) || id_counts.get(id) != Some(&1) {
+            continue;
+        }
+        let setting = match operation.field("x-openai-isConsequential") {
+            Some((key, value))
+                if value.is_plain_scalar()
+                    && !value.is_tagged()
+                    && value
+                        .text()
+                        .is_some_and(|value| value.eq_ignore_ascii_case("false")) =>
+            {
+                key
+            }
+            None if typed_string(method) == Some("get") => method,
+            _ => continue,
+        };
+        findings.push(operation_finding(
+            &ACTIONS_CONFIRMATION, path, setting, "OpenAI action confirmation setting",
+            "Set x-openai-isConsequential to true on this selected operation to require confirmation.",
+            id_key, "Selected action operationId",
+        ));
+    }
+}
+
+fn basic_requirement<'a>(security: &Node, schemes: &'a Node) -> Option<&'a Node> {
+    if !security.is_sequence() || security.is_tagged() {
+        return None;
+    }
+    security
+        .sequence()
+        .iter()
+        .filter(|requirement| {
+            requirement.has_unique_direct_fields()
+                && requirement.fields().iter().all(|(name, scopes)| {
+                    typed_string(name).is_some_and(|name| schemes.field(name).is_some())
+                        && scopes.is_sequence()
+                        && !scopes.is_tagged()
+                        && scopes
+                            .sequence()
+                            .iter()
+                            .all(|scope| typed_string(scope).is_some())
+                })
+        })
+        .flat_map(|requirement| requirement.fields())
+        .find_map(|(name, _)| {
+            let (_, scheme) = schemes.field(typed_string(name)?)?;
+            if !scheme.has_unique_direct_fields()
+                || scheme.field("$ref").is_some()
+                || typed_string(scheme.field("type")?.1) != Some("http")
+            {
+                return None;
+            }
+            let (key, value) = scheme.field("scheme")?;
+            typed_string(value)?
+                .eq_ignore_ascii_case("basic")
+                .then_some(key)
+        })
+}
+
+fn operation_finding(
+    rule: &Rule,
+    path: &str,
+    site: &Node,
+    snippet: &str,
+    message: &str,
+    related: &Node,
+    related_label: &str,
+) -> AgentFinding {
+    let mut finding = rule.finding(path, line_range(site), snippet, message.into());
+    finding.related_locations = Some(vec![Location {
+        path: path.into(),
+        range: line_range(related),
+        snippet: related_label.into(),
+        side: Side::New,
+    }]);
+    finding
 }
 
 fn typed_string(value: &Node) -> Option<&str> {

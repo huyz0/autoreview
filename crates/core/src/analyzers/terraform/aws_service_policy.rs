@@ -26,6 +26,8 @@ pub(super) fn supports(kind: &str) -> bool {
             | "aws_alb"
             | "aws_config_configuration_aggregator"
             | "aws_kms_key"
+            | "aws_s3_bucket"
+            | "aws_s3_bucket_cors_configuration"
     ) || observability::supports(kind)
 }
 
@@ -67,6 +69,14 @@ pub(super) fn inspect<'tree>(
             "all_regions",
             "Configure this AWS Config aggregation source to cover all regions.",
         ),
+        (
+            AwsServiceCheck::S3RestrictedCorsOrigins,
+            "aws_s3_bucket" | "aws_s3_bucket_cors_configuration",
+        ) => (
+            s3_wildcard_origin(source, resource)?,
+            "cors_rule.allowed_origins",
+            "Replace the all-origins wildcard with explicit trusted origins in this S3 CORS rule.",
+        ),
         (AwsServiceCheck::KmsAutomaticRotation, "aws_kms_key") => (
             disabled_automatic_rotation(source, resource)?,
             "enable_key_rotation",
@@ -77,6 +87,15 @@ pub(super) fn inspect<'tree>(
     Some(resource_finding(
         &RULE, path, resource, site, setting, message,
     ))
+}
+
+fn s3_wildcard_origin<'tree>(source: &Source<'_>, resource: &Resource<'tree>) -> Option<Node<'tree>> {
+    source
+        .complete_blocks(resource.body, "cors_rule")?
+        .into_iter()
+        .filter_map(|block| source.field(block, "allowed_origins"))
+        .find(|origins| source.sequence_contains_string(origins.value, "*"))
+        .map(|origins| origins.site)
 }
 
 fn missing_enabled_block<'tree>(

@@ -32,6 +32,7 @@ mod servlet_cookie;
 mod servlet_cors;
 mod spel;
 mod spring;
+mod spring_request_mapping;
 mod spring_transport;
 mod sql;
 mod transport;
@@ -96,6 +97,7 @@ pub(super) use servlet_cookie::{
 pub(super) use servlet_cors::RULE as SERVLET_CORS_RULE;
 pub(super) use spel::RULE as SPEL_RULE;
 pub(super) use spring::RULE as SPRING_RULE;
+pub(super) use spring_request_mapping::RULE as SPRING_REQUEST_MAPPING_RULE;
 pub(super) use spring_transport::RULE as SPRING_RESTTEMPLATE_RULE;
 pub(super) use unirest::RULE as UNIREST_TRANSPORT_RULE;
 pub(super) use sql::{CONSTRUCTED as SQL_CONSTRUCTED, RUNTIME as SQL_RUNTIME};
@@ -221,6 +223,9 @@ pub(super) fn run_with_cookie_names(
         }
         findings.extend(constructor::findings(&java, types));
         findings.extend(spring::findings(&java, types));
+        if source.contains("RequestMapping") && source.contains("JdbcTemplate") {
+            findings.extend(spring_request_mapping::findings(&java, types));
+        }
         if source.contains("addShutdownHook") {
             findings.extend(executor_shutdown::findings(&java));
         }

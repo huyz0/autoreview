@@ -1,0 +1,44 @@
+{
+  "archive_commit": "50f9793d0d629b342869e298e402bf75359d7376",
+  "archive_sha256": "228f63ee692e21ae5636249c6a501c9420f1f215c83035d6382c48e7a5e8a328",
+  "fixture_base": "8df5834b91991efa198ef2e75686dbff2e63fc1e",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream": {
+    "definition": "python/lang/security/audit/subprocess-list-passed-as-string.yaml",
+    "source": "python/lang/security/audit/subprocess-list-passed-as-string.py",
+    "definition_sha256": "3e85d8148402dd3fd437afda07afc1aeff3fdbe395073d968cc01dfaa80e638d",
+    "rule_id": "subprocess-list-passed-as-string",
+    "markers": {
+      "ruleid": [
+        6
+      ],
+      "ok": [
+        9
+      ]
+    }
+  },
+  "source_sha256": {
+    "controls/process_args.py": "2afa02755554b9a768ab3b5d16c4bca3c5b4b804ba79909931916d8e4dcfb4f0",
+    "controls/status.py": "73e79d395f533ab18e813177f54f2e25812c362b5376335cab30bd7e826742a1",
+    "pins/subprocess-list-passed-as-string.py": "581f552f40dc5d000dc6164fb31ba00e33a3e398d6652bc222da1239aef22cbf",
+    "shadow/subprocess.py": "a1cc7d3abf09a61ee57700b2674ea8e1fe7f344545af1ce971acbe5460831ce7",
+    "shadow/tool.py": "ffaa0cdad9a5a4465a6c670011cfa5b8c602be1dfa6803c9fe225332468137b4"
+  },
+  "catalog_related_native_ids": [
+    "python-subprocess-call-status-discarded"
+  ],
+  "exact_findings": [
+    [
+      "python-subprocess-call-status-discarded",
+      "controls/status.py",
+      5,
+      [
+        [
+          "controls/status.py",
+          1
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": []
+}

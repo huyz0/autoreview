@@ -1,0 +1,195 @@
+{
+  "authored": {
+    "reports/src/main/java/audit/reports/ReportMappings.java": {
+      "anchors": [
+        {
+          "contract": "implicit-empty-methods-literal-insert",
+          "line": 21
+        },
+        {
+          "contract": "explicit-empty-methods-literal-update",
+          "line": 26
+        },
+        {
+          "contract": "read-only-jdbc",
+          "line": 31
+        },
+        {
+          "contract": "ephemeral-local-counter",
+          "line": 36
+        },
+        {
+          "contract": "post-guard-before-shared-change",
+          "line": 42
+        },
+        {
+          "contract": "explicit-post",
+          "line": 50
+        },
+        {
+          "contract": "composed-stock-post",
+          "line": 55
+        },
+        {
+          "contract": "explicit-get-mutation-outside-pin",
+          "line": 60
+        },
+        {
+          "contract": "delegates-to-helper-outside-direct-proof",
+          "line": 65
+        },
+        {
+          "contract": "same-execute-overload-with-read-only-sql",
+          "line": 74
+        },
+        {
+          "contract": "application-updater-homonym",
+          "line": 79
+        }
+      ],
+      "sha256": "38fff48bd4da254935225f260bbfff34ece8e1d70b19cce7eb292e343d30fee4"
+    },
+    "reports/src/main/java/audit/reports/TypeScopedMappings.java": {
+      "anchors": [
+        {
+          "contract": "inherits-stock-post-type",
+          "line": 20
+        },
+        {
+          "contract": "two-nonempty-conditions-union-get-and-post",
+          "line": 32
+        },
+        {
+          "contract": "application-composed-post",
+          "line": 49
+        },
+        {
+          "contract": "conditional-component-activation",
+          "line": 62
+        },
+        {
+          "contract": "stock-annotation-on-unregistered-class",
+          "line": 72
+        }
+      ],
+      "sha256": "d83c4946cc467b5905972f5363bdeb9d9663794c3c13669f5ac72dec2161828d"
+    },
+    "reports/src/main/java/audit/reports/UnboundMappings.java": {
+      "anchors": [
+        {
+          "contract": "unrelated-annotation-homonym",
+          "line": 21
+        }
+      ],
+      "sha256": "41764aea41e3b0d04ebee0cdcd612f90c6c2ee7d1f2b67cce153b57b95975882"
+    }
+  },
+  "cli_sha256": "4d7ed5a33a092d856559b7a2f068dd358729f081874681abeac6cba7d23e5998",
+  "detector_commit": "cf0ef153b2969573f8a5dec3d0dafcab19bda86e",
+  "expected_bounded_candidate": {
+    "reports/src/main/java/audit/reports/ReportMappings.java": {
+      "java-spring-unrestricted-mutating-request-mapping": [
+        21,
+        26
+      ]
+    }
+  },
+  "pinned": {
+    "bound_path": "pin/bound/Controller.java",
+    "bound_prefix_lines": 3,
+    "bound_sha256": "5867433768e8695428fb0a5b8c03b940796c368e1f79b85cfe19c9a169aded7c",
+    "clean_lines": [
+      23,
+      34
+    ],
+    "definition": "java/spring/security/unrestricted-request-mapping.yaml",
+    "definition_sha256": "473023a58cfbb7f33f47c9b575ee1fc155939c3a203f36b88f50a33673399fc1",
+    "fixture": "java/spring/security/unrestricted-request-mapping.java",
+    "mapped_native_ids": [],
+    "positive_lines": [
+      7,
+      13
+    ],
+    "raw_path": "pin/raw/Controller.java",
+    "raw_sha256": "404787937a6b357a230c144eb774e9ace6475ffee8157d793cbc90957e7508ae",
+    "upstream_rule_id": "unrestricted-request-mapping"
+  },
+  "project": {
+    "reports/pom.xml": "655ff13d61dc17f874a95f1f80d9167fe24576c473acbd0a7b0c520c534d3c74",
+    "reports/src/main/java/audit/reports/ReportApplication.java": "22f6bc6fc44387e4c0a3c4114c6901284cbdb5e16c85b384db6746934c43daac",
+    "reports/src/main/resources/schema.sql": "d31c0a1ad258dc5bdb4c7121ba53173cbd051165cf9c604c9818b80e8f9d0084"
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [],
+      "base": "eb8bb6bd1f4a645feeaa195c7db0f568b5a38dbb",
+      "exact_native_hits": {},
+      "head": "99d39764d4f670632dc87ea99625703787e67525",
+      "other_findings": [
+        {
+          "line": 23,
+          "path": "reports/src/main/java/audit/reports/ReportMappings.java",
+          "rule": "duplicate-string-literal"
+        },
+        {
+          "line": 47,
+          "path": "reports/src/main/java/audit/reports/ReportMappings.java",
+          "rule": "duplicate-string-literal"
+        },
+        {
+          "line": 81,
+          "path": "reports/src/main/java/audit/reports/ReportMappings.java",
+          "rule": "java-resource-not-closed"
+        },
+        {
+          "line": 9,
+          "path": "reports/src/main/java/audit/reports/TypeScopedMappings.java",
+          "rule": "duplicate-code-block-cross-file"
+        },
+        {
+          "line": 20,
+          "path": "reports/src/main/java/audit/reports/TypeScopedMappings.java",
+          "rule": "duplicate-string-literal"
+        },
+        {
+          "line": 1,
+          "path": "reports/src/main/java/audit/reports/UnboundMappings.java",
+          "rule": "duplicate-code-block-cross-file"
+        }
+      ]
+    },
+    "bound": {
+      "analysis_coverage": [],
+      "base": "d4e7635e79ec37df8018b11a56d412a9778d180f",
+      "exact_native_hits": {},
+      "head": "98312b2900e70a6889d14d9f7600f470e495c45f",
+      "other_findings": [
+        {
+          "line": 10,
+          "path": "pin/bound/Controller.java",
+          "rule": "duplicate-string-literal"
+        }
+      ]
+    },
+    "raw": {
+      "analysis_coverage": [],
+      "base": "5859f43484069bbef3dfcf67d7527c355954b460",
+      "exact_native_hits": {},
+      "head": "6ed5044e1c1df9b7d114e7ee21f697fecd77f52e",
+      "other_findings": [
+        {
+          "line": 7,
+          "path": "pin/raw/Controller.java",
+          "rule": "duplicate-string-literal"
+        }
+      ]
+    }
+  },
+  "scan_rule_ids": [
+    "java-spring-csrf-disabled",
+    "java-sql-injection-taint",
+    "java-sql-string-concat",
+    "java-sql-runtime-text"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

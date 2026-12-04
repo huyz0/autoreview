@@ -1,0 +1,115 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pin": {
+    "definition": "generic/bicep/security/secure-parameter-for-secrets.yaml",
+    "fixture": "generic/bicep/security/secure-parameter-for-secrets.bicep",
+    "marked_positive_lines": [
+      9,
+      12
+    ],
+    "sha256": {
+      "yaml": "1b34a21b6a2d422f60ac5f449ea75b5c799ac3fd1e537d963766b04fd5439113",
+      "bicep": "86f735b4f4b9cebbc8cee78087458110aa812889d731495fd81ae203c9e83732"
+    }
+  },
+  "archived_cli_commit": "3d4318cdbb33d37b2dfc8f23873d6dde050c5e8f",
+  "cli_sha256": "e485a807539fdf445fac5ac641ae20361096626513ad6a406329f0c9d407dad1",
+  "candidate_commit": "50a78488542546b8c95e2d6dd19c45a7265f2c4f",
+  "external_tools_in_path": {
+    "bicep": false,
+    "az": false,
+    "dotnet": false,
+    "semgrep": false
+  },
+  "ast_grep_probe": {
+    "ast_grep": "ast-grep 0.51.3",
+    "exit": 2,
+    "diagnostic": "error: invalid value 'bicep' for '--lang <LANG>': bicep is not supported!"
+  },
+  "static": [
+    {
+      "selector": null,
+      "base": "e59e19a4cef568c0b05304b3f3b7fc4822723ae5",
+      "head": "6462450dda0b35e5f18143d65a67b82bcd45a194",
+      "status": 0,
+      "findings": {
+        "c-string-literal-address-comparison": {
+          "controls/calibration.c": [
+            2
+          ]
+        },
+        "bicep-secure-parameter-for-secrets": {
+          "controls/direct.bicep": [
+            2,
+            5,
+            8
+          ],
+          "controls/local-types.bicep": [
+            14
+          ],
+          "pinned/secure-parameter-for-secrets.bicep": [
+            9,
+            12
+          ]
+        }
+      },
+      "bicep_semantic_findings": {
+        "controls/direct.bicep": [
+          2,
+          5,
+          8
+        ],
+        "controls/local-types.bicep": [
+          14
+        ],
+        "pinned/secure-parameter-for-secrets.bicep": [
+          9,
+          12
+        ]
+      },
+      "coverage_skips": []
+    },
+    {
+      "selector": "secure-parameter-for-secrets,bicep-secure-parameter-for-secrets,c-string-literal-address-comparison",
+      "base": "e59e19a4cef568c0b05304b3f3b7fc4822723ae5",
+      "head": "6462450dda0b35e5f18143d65a67b82bcd45a194",
+      "status": 0,
+      "findings": {
+        "c-string-literal-address-comparison": {
+          "controls/calibration.c": [
+            2
+          ]
+        },
+        "bicep-secure-parameter-for-secrets": {
+          "controls/direct.bicep": [
+            2,
+            5,
+            8
+          ],
+          "controls/local-types.bicep": [
+            14
+          ],
+          "pinned/secure-parameter-for-secrets.bicep": [
+            9,
+            12
+          ]
+        }
+      },
+      "bicep_semantic_findings": {
+        "controls/direct.bicep": [
+          2,
+          5,
+          8
+        ],
+        "controls/local-types.bicep": [
+          14
+        ],
+        "pinned/secure-parameter-for-secrets.bicep": [
+          9,
+          12
+        ]
+      },
+      "coverage_skips": []
+    }
+  ]
+}

@@ -1,0 +1,384 @@
+{
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "use-of-basic-authentication": {
+      "path": "yaml/openapi/security/use-of-basic-authentication.yaml",
+      "fixture": "yaml/openapi/security/use-of-basic-authentication.test.yaml",
+      "definition_sha256": "c7266e739bbc67ae83670bd6d236eee2ca02a30ef6ccbc081862e9352897059d",
+      "fixture_sha256": "e5790e34995452c3c6f37b477faf4e15084b66f3ae9f84ddecd97635a6bf5468",
+      "positive_marker_targets": [
+        30
+      ],
+      "clean_marker_targets": [
+        34
+      ]
+    },
+    "openai-consequential-action-false": {
+      "path": "yaml/openapi/security/openai-consequential-action-false.yaml",
+      "fixture": "yaml/openapi/security/openai-consequential-action-false.test.yaml",
+      "definition_sha256": "a6ad4a22b6b39ad8a042371641b8292d082e05085061c58273cac6e81d6447a9",
+      "fixture_sha256": "b0e582bf3bc3d6e866d658bb5ce8a3ca4c02c4e398dc1c90f3be9684a9171a2a",
+      "positive_marker_targets": [
+        16,
+        23,
+        30,
+        37
+      ],
+      "clean_marker_targets": [
+        9
+      ]
+    },
+    "api-key-in-query-parameter": {
+      "path": "yaml/openapi/security/api-key-in-query-parameter.yaml",
+      "fixture": "yaml/openapi/security/api-key-in-query-parameter.test.yaml",
+      "definition_sha256": "224b60c2ab8915b1b3979bc690f825a46f97297808ef200bcb20100dd5f999f7",
+      "fixture_sha256": "b6a825e268ff49c8b9f2f4d911ffaf4238d1553e5eaed0af2d23e88541c59d8c",
+      "positive_marker_targets": [
+        29
+      ],
+      "clean_marker_targets": [
+        34
+      ]
+    }
+  },
+  "archived_source": "f3aaca50971b76ea01b8c642a1abfe4b6e5781c8",
+  "cli_sha256": "caae90a35b578397c342d951550b3f213ec55a5431af0380c5248c5849bb714b",
+  "candidate": true,
+  "runs": [
+    {
+      "policy_enabled": false,
+      "selector": null,
+      "base": "654b601398308712d9458639337b05dcbd762ce5",
+      "head": "feef13393da2f99b2adf1c75aefd47d98d30ebfa",
+      "findings": {
+        "openapi-query-api-key": {
+          "contracts/calibration/api-key-in-query-parameter.test.yaml": [
+            31
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "contracts/selected/use-of-basic-authentication.test.yaml": [
+            1
+          ]
+        }
+      },
+      "related": {},
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": false,
+      "selector": "use-of-basic-authentication,openai-consequential-action-false,api-key-in-query-parameter,openapi-basic-authentication-in-use,openai-actions-confirmation-required,openapi-query-api-key,openapi-backward-compatibility",
+      "base": "654b601398308712d9458639337b05dcbd762ce5",
+      "head": "feef13393da2f99b2adf1c75aefd47d98d30ebfa",
+      "findings": {
+        "openapi-query-api-key": {
+          "contracts/calibration/api-key-in-query-parameter.test.yaml": [
+            31
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "contracts/selected/use-of-basic-authentication.test.yaml": [
+            1
+          ]
+        }
+      },
+      "related": {},
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": true,
+      "selector": null,
+      "base": "654b601398308712d9458639337b05dcbd762ce5",
+      "head": "c38557c699c5efc027428a5140eb11608991a424",
+      "findings": {
+        "openai-actions-confirmation-required": {
+          "actions/actions-policy.yaml": [
+            11,
+            31
+          ],
+          "actions/openai-consequential-action-false.test.yaml": [
+            18,
+            25,
+            32,
+            39
+          ]
+        },
+        "openapi-query-api-key": {
+          "contracts/calibration/api-key-in-query-parameter.test.yaml": [
+            31
+          ]
+        },
+        "openapi-basic-authentication-in-use": {
+          "contracts/selected/auth-policy.yaml": [
+            12,
+            16,
+            23
+          ],
+          "contracts/selected/use-of-basic-authentication.test.yaml": [
+            12
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "contracts/selected/use-of-basic-authentication.test.yaml": [
+            1
+          ]
+        }
+      },
+      "related": {
+        "openai-actions-confirmation-required": [
+          {
+            "path": "actions/actions-policy.yaml",
+            "line": 11,
+            "locations": [
+              [
+                "actions/actions-policy.yaml",
+                10
+              ]
+            ]
+          },
+          {
+            "path": "actions/actions-policy.yaml",
+            "line": 31,
+            "locations": [
+              [
+                "actions/actions-policy.yaml",
+                32
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 18,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                17
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 25,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                24
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 32,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                31
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 39,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                38
+              ]
+            ]
+          }
+        ],
+        "openapi-basic-authentication-in-use": [
+          {
+            "path": "contracts/selected/auth-policy.yaml",
+            "line": 12,
+            "locations": [
+              [
+                "contracts/selected/auth-policy.yaml",
+                56
+              ]
+            ]
+          },
+          {
+            "path": "contracts/selected/auth-policy.yaml",
+            "line": 16,
+            "locations": [
+              [
+                "contracts/selected/auth-policy.yaml",
+                56
+              ]
+            ]
+          },
+          {
+            "path": "contracts/selected/auth-policy.yaml",
+            "line": 23,
+            "locations": [
+              [
+                "contracts/selected/auth-policy.yaml",
+                56
+              ]
+            ]
+          },
+          {
+            "path": "contracts/selected/use-of-basic-authentication.test.yaml",
+            "line": 12,
+            "locations": [
+              [
+                "contracts/selected/use-of-basic-authentication.test.yaml",
+                31
+              ]
+            ]
+          }
+        ]
+      },
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": true,
+      "selector": "use-of-basic-authentication,openai-consequential-action-false,api-key-in-query-parameter,openapi-basic-authentication-in-use,openai-actions-confirmation-required,openapi-query-api-key,openapi-backward-compatibility",
+      "base": "654b601398308712d9458639337b05dcbd762ce5",
+      "head": "c38557c699c5efc027428a5140eb11608991a424",
+      "findings": {
+        "openai-actions-confirmation-required": {
+          "actions/actions-policy.yaml": [
+            11,
+            31
+          ],
+          "actions/openai-consequential-action-false.test.yaml": [
+            18,
+            25,
+            32,
+            39
+          ]
+        },
+        "openapi-query-api-key": {
+          "contracts/calibration/api-key-in-query-parameter.test.yaml": [
+            31
+          ]
+        },
+        "openapi-basic-authentication-in-use": {
+          "contracts/selected/auth-policy.yaml": [
+            12,
+            16,
+            23
+          ],
+          "contracts/selected/use-of-basic-authentication.test.yaml": [
+            12
+          ]
+        },
+        "duplicate-code-block-cross-file": {
+          "contracts/selected/use-of-basic-authentication.test.yaml": [
+            1
+          ]
+        }
+      },
+      "related": {
+        "openai-actions-confirmation-required": [
+          {
+            "path": "actions/actions-policy.yaml",
+            "line": 11,
+            "locations": [
+              [
+                "actions/actions-policy.yaml",
+                10
+              ]
+            ]
+          },
+          {
+            "path": "actions/actions-policy.yaml",
+            "line": 31,
+            "locations": [
+              [
+                "actions/actions-policy.yaml",
+                32
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 18,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                17
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 25,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                24
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 32,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                31
+              ]
+            ]
+          },
+          {
+            "path": "actions/openai-consequential-action-false.test.yaml",
+            "line": 39,
+            "locations": [
+              [
+                "actions/openai-consequential-action-false.test.yaml",
+                38
+              ]
+            ]
+          }
+        ],
+        "openapi-basic-authentication-in-use": [
+          {
+            "path": "contracts/selected/auth-policy.yaml",
+            "line": 12,
+            "locations": [
+              [
+                "contracts/selected/auth-policy.yaml",
+                56
+              ]
+            ]
+          },
+          {
+            "path": "contracts/selected/auth-policy.yaml",
+            "line": 16,
+            "locations": [
+              [
+                "contracts/selected/auth-policy.yaml",
+                56
+              ]
+            ]
+          },
+          {
+            "path": "contracts/selected/auth-policy.yaml",
+            "line": 23,
+            "locations": [
+              [
+                "contracts/selected/auth-policy.yaml",
+                56
+              ]
+            ]
+          },
+          {
+            "path": "contracts/selected/use-of-basic-authentication.test.yaml",
+            "line": 12,
+            "locations": [
+              [
+                "contracts/selected/use-of-basic-authentication.test.yaml",
+                31
+              ]
+            ]
+          }
+        ]
+      },
+      "coverage_skips": []
+    }
+  ],
+  "candidate_commit": "1ee5973ce1f1e25e0c1a858b6a289de76ea7bf9b"
+}

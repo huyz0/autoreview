@@ -33,7 +33,7 @@ pub(super) fn queryset_len_method<'tree>(
         return None;
     }
     let object = callee.child_by_field_name("object")?;
-    let model = queryset(file, object, 10)?;
+    let model = queryset(file, object, 10, &["values", "values_list", "annotate"])?;
     let mut anchor = location(file.path, call, file.source);
     anchor.snippet = "Django QuerySet len() method call".into();
     Some(QUERYSET_LEN_METHOD.finding(anchor, model.into_iter().collect()))
@@ -51,7 +51,7 @@ pub(super) fn member_call<'t>(
     };
     Some((
         method,
-        queryset(file, callee.child_by_field_name("object")?, 10)?,
+        queryset(file, callee.child_by_field_name("object")?, 10, &[])?,
     ))
 }
 
@@ -59,6 +59,7 @@ fn queryset<'t>(
     file: &PythonBindings<'_, 't>,
     expression: Node<'t>,
     fuel: u8,
+    additional_methods: &[&str],
 ) -> Option<Option<Location>> {
     let fuel = fuel.checked_sub(1)?;
     let (node, _) = static_value(&file.bindings, expression);
@@ -86,8 +87,14 @@ fn queryset<'t>(
                 | "select_related"
                 | "prefetch_related"
                 | "get_queryset"
-        ) {
-            return queryset(file, function.child_by_field_name("object")?, fuel);
+        ) || additional_methods.contains(&name)
+        {
+            return queryset(
+                file,
+                function.child_by_field_name("object")?,
+                fuel,
+                additional_methods,
+            );
         }
     }
     if node.kind() != "attribute"

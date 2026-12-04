@@ -1,0 +1,255 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "use-json-response": {
+      "definition": "python/django/best-practice/json_response.yaml",
+      "source": "python/django/best-practice/json_response.py",
+      "fixture": "pins/json_response.py",
+      "markers": {
+        "ruleid": [
+          6,
+          11
+        ],
+        "ok": []
+      },
+      "definition_sha256": "2f648a49d71e383ef12c61f348eb9095adc1b8a8888ffd710e94e29c471b8621"
+    },
+    "use-jsonify": {
+      "definition": "python/flask/best-practice/use-jsonify.yaml",
+      "source": "python/flask/best-practice/use-jsonify.py",
+      "fixture": "pins/use-jsonify.py",
+      "markers": {
+        "ruleid": [
+          10,
+          18
+        ],
+        "ok": [
+          21,
+          25
+        ]
+      },
+      "definition_sha256": "2a1527ad692b62f50c87f40bd4a5423bc4286b4fd8810607822b9b423a61a0c5"
+    }
+  },
+  "source_sha256": {
+    "controls/django_views.py": "4d65765e0653cf4f15ef943a15c0239e6748586ad0617e5e31330fddb394cb08",
+    "controls/flask_provider.py": "4a38873af26e9dda87b527f11342c674c1e55af25e5e88433f7efc37b5c76287",
+    "controls/flask_views.py": "23cbd23efa6c029741c7705cd4d76da7ecb2b37a4e32feae4b02890e9a33011f",
+    "pins/json_response.py": "94e9845c488cd1e1ac395c3815b2ae3bf341861e72a61209d2bd2bcf46b1af0a",
+    "pins/use-jsonify.py": "aa3ccd0e77c0001c08c751b4d2add64b08ab986867821ce5e37178f1ae41c645",
+    "shadow/django_views.py": "61cb565194bc224c5e2387ecf32845bae67e45123b5ab2770fbd9169fc85a6d3",
+    "shadow/flask_views.py": "8ce123ca808c9d2f659ea995b218182e9cffa61183f344b6d1dc5db69cc93b28",
+    "shadow/json.py": "9dd2778af3dca2a2fe96321b9d0e56135d3c81988f0750c64ac9da60ae5e4f09",
+    "controls/django_header_bindings.py": "2490c1d635e06b88e99e31801e29fa1c74e54895d9f0dcacc1f03d00355c8fd6",
+    "controls/flask_context_overrides.py": "a26dcd1cec4c9d9710129fce57038cbc0ecb81d5b71397fb35983f534b58f0f4",
+    "controls/flask_ambiguous_apps.py": "763b67b3f873682f5282398103f4d742a0757cf977d56842a9b95b867f0c5cda",
+    "controls/flask_escaped_app_provider.py": "1c6f57fa609bc8577af8323afb8c4eba602e227104b209d30ef8110308597024",
+    "controls/flask_escaped_proxy_provider.py": "73442a4293f7567005b5a80952fa5b0b73f77eba6dcf41b6c96043a8275c85e8",
+    "controls/flask_replaced_proxy_provider.py": "0ab6fef1a2797320e0e0cc5bd285e8a9dc87e445d3d5d3d14b84ed8782b27a39"
+  },
+  "exact_findings": [
+    [
+      "django-manual-json-response",
+      "controls/django_header_bindings.py",
+      7,
+      [
+        [
+          "controls/django_header_bindings.py",
+          5
+        ],
+        [
+          "controls/django_header_bindings.py",
+          7
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      6,
+      [
+        [
+          "controls/django_views.py",
+          7
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      10,
+      [
+        [
+          "controls/django_views.py",
+          11
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      15,
+      [
+        [
+          "controls/django_views.py",
+          14
+        ],
+        [
+          "controls/django_views.py",
+          16
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      21,
+      [
+        [
+          "controls/django_views.py",
+          19
+        ],
+        [
+          "controls/django_views.py",
+          21
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "controls/django_views.py",
+      57,
+      [
+        [
+          "controls/django_views.py",
+          57
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "pins/json_response.py",
+      6,
+      [
+        [
+          "pins/json_response.py",
+          7
+        ]
+      ]
+    ],
+    [
+      "django-manual-json-response",
+      "pins/json_response.py",
+      11,
+      [
+        [
+          "pins/json_response.py",
+          12
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      11,
+      [
+        [
+          "controls/flask_views.py",
+          8
+        ],
+        [
+          "controls/flask_views.py",
+          10
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      15,
+      [
+        [
+          "controls/flask_views.py",
+          13
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      19,
+      [
+        [
+          "controls/flask_views.py",
+          5
+        ],
+        [
+          "controls/flask_views.py",
+          17
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      24,
+      [
+        [
+          "controls/flask_views.py",
+          5
+        ],
+        [
+          "controls/flask_views.py",
+          21
+        ],
+        [
+          "controls/flask_views.py",
+          23
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/flask_views.py",
+      28,
+      [
+        [
+          "controls/flask_views.py",
+          5
+        ],
+        [
+          "controls/flask_views.py",
+          26
+        ]
+      ]
+    ],
+    [
+      "python-flask-json-text-response",
+      "pins/use-jsonify.py",
+      10,
+      [
+        [
+          "pins/use-jsonify.py",
+          6
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": [
+    {
+      "analyzer": "dataflow",
+      "reason": "unsupported_python_flow",
+      "scope": "function",
+      "path": "controls/flask_context_overrides.py",
+      "line": 9,
+      "rule": "python-flask-request-to-html-response",
+      "detail": "Python dataflow cannot analyze with_statement in this function."
+    }
+  ],
+  "candidate_commit": "d3ffcca0b7a528200a5d0466a906e25ab029a604",
+  "candidate_sha256": "716eecc657bb90a7e16704929c4ddd76398541c19b995d003342cd12b491593c",
+  "baseline_archive_commit": "e9f442180a58e6a2d016c138aa1f057f3240bb2f",
+  "django_headers": true,
+  "json_shadow_fixed": true,
+  "flask_context": true
+}

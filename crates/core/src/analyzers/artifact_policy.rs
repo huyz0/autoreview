@@ -128,6 +128,8 @@ pub(super) fn rule_metadata(
 pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &super::agent_instruction_unicode::RULE,
+        &super::bicep::SECURE_PARAMETER,
+        &super::semgrep_ignore::RULE,
         &super::workflow_policy::RULE,
         &super::workflow_policy::DOCKER_IMAGE,
         &super::workflow_contracts::RULE,
@@ -143,6 +145,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::workflow_security::PUSH_BRANCHES,
         &super::workflow_security::DEPENDABOT_COOLDOWN,
         &super::openapi_security::QUERY_API_KEY,
+        &super::openapi_security::BASIC_AUTH_IN_USE,
+        &super::openapi_security::ACTIONS_CONFIRMATION,
         &super::spring_session_policy::SECURE,
         &super::spring_session_policy::HTTP_ONLY,
         &super::spring_actuator::RULE,
@@ -199,6 +203,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::dockerfile::run_commands::PIP_CACHE_RETAINED,
         &super::dockerfile::run_commands::PIP_EXTRA_INDEX,
         &super::dockerfile::add::REMOTE_ADD_WITHOUT_CHECKSUM,
+        &super::dockerfile::local_archives::RULE,
         &super::dockerfile::BUILD_SECRET,
         &super::gitleaks::RULE,
         &super::aspnet_web_config::DEBUG,

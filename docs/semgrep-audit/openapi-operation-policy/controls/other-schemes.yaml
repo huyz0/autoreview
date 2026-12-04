@@ -1,0 +1,5 @@
+components:
+  securitySchemes:
+    unknown:
+      type: http
+      scheme: bearer

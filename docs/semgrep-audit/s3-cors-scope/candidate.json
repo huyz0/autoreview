@@ -1,0 +1,294 @@
+{
+  "source_checkpoint": "7caccda446f9b0ee4ffdc66176bff89306ab1809",
+  "archive_checkpoint": "cf0ef153b2969573f8a5dec3d0dafcab19bda86e",
+  "candidate_commit": "d3ffcca0b7a528200a5d0466a906e25ab029a604",
+  "cli_sha256": "716eecc657bb90a7e16704929c4ddd76398541c19b995d003342cd12b491593c",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "candidate_mode": true,
+  "pin": {
+    "upstream_path": "terraform/lang/security/s3-cors-all-origins.yaml",
+    "fixture_path": "terraform/lang/security/s3-cors-all-origins.tf",
+    "definition_sha256": "b4308a2323ba5e2c19d89ef2d0aaaf8bdf83f1ea97780c76a1459d0bb1b274b8",
+    "fixture_sha256": "341112ab7857cd9beddefc92146da66500762f80aea681be800cf766c7d64a77",
+    "positive_and_clean_anchors": {
+      "ruleid": [
+        23
+      ],
+      "ok": [
+        9
+      ]
+    },
+    "replay_path": "pinned/legacy.tf"
+  },
+  "controls": {
+    "controls/approved/cors.tf": {
+      "sha256": "cc13fc177bf1c1175aecc5ce650915f07e4cf7f6fad23537be68871ec621347e",
+      "anchors": [
+        {
+          "kind": "clean",
+          "label": "excluded-writer-with-selected-owner",
+          "line": 7
+        }
+      ]
+    },
+    "controls/approved/owner.tf": {
+      "sha256": "2b90c37cc8fc7c5711d59c75790bdb571005bbb8eb63895210db83e310d010c1",
+      "anchors": []
+    },
+    "controls/calibration/owner.tf": {
+      "sha256": "0a0d24101e70f9307646d34c7e92d4a1867527992ad79033da495aae5cf4d30c",
+      "anchors": [
+        {
+          "kind": "calibration",
+          "label": "terraform-aws-s3-bucket-object-lock-required",
+          "line": 3
+        }
+      ]
+    },
+    "controls/selected/bucket-only.tf": {
+      "sha256": "deb8ddd08ba8cbf35868db06d5f1677f8994e1e2a7216a21b4af304e5d22483a",
+      "anchors": [
+        {
+          "kind": "clean",
+          "label": "configured-path-but-excluded-type",
+          "line": 7
+        }
+      ]
+    },
+    "controls/selected/inline.tf": {
+      "sha256": "506609a0ec61c2949b242dc541e27a2f05cb2f233526ae9da22a9b70d07737b5",
+      "anchors": [
+        {
+          "kind": "hit",
+          "label": "legacy-wildcard",
+          "line": 8
+        },
+        {
+          "kind": "clean",
+          "label": "wildcard-headers-and-domain-suffix",
+          "line": 19
+        }
+      ]
+    },
+    "controls/selected/owner.tf": {
+      "sha256": "c7e56b1b4b7ffd053dba0d6195e2f9109a5e1552f9c540d4dffd7d94b4d34c5e",
+      "anchors": []
+    },
+    "controls/selected/standalone.tf": {
+      "sha256": "bfc1146be65e216d05628bd7f3834387c80c8d79cd3c482dfd627acb9f6aa175",
+      "anchors": [
+        {
+          "kind": "hit",
+          "label": "first-wildcard-in-multi-rule-declaration",
+          "line": 22
+        },
+        {
+          "kind": "clean",
+          "label": "subsequent-wildcard-in-same-resource",
+          "line": 29
+        },
+        {
+          "kind": "hit",
+          "label": "selected-writer-external-or-computed-bucket",
+          "line": 39
+        },
+        {
+          "kind": "clean",
+          "label": "computed-origin-list",
+          "line": 49
+        },
+        {
+          "kind": "clean",
+          "label": "wildcard-headers-restricted-origin",
+          "line": 60
+        }
+      ]
+    },
+    "controls/selected/writer.tf.json": {
+      "sha256": "09235076c8891cd36f3856bad3fbd9888ab848356086f1d226e4a62ea76f482c",
+      "anchors": [
+        {
+          "kind": "hit",
+          "label": "json-literal-cors-rule",
+          "line": 9
+        }
+      ]
+    }
+  },
+  "candidate_sites": [
+    [
+      "controls/selected/inline.tf",
+      8
+    ],
+    [
+      "controls/selected/standalone.tf",
+      22
+    ],
+    [
+      "controls/selected/standalone.tf",
+      39
+    ],
+    [
+      "controls/selected/writer.tf.json",
+      9
+    ],
+    [
+      "pinned/legacy.tf",
+      23
+    ]
+  ],
+  "cases": [
+    {
+      "label": "No scoped policy",
+      "fixture_head": "f41d6f67277604aa64f59d34868c13c5feba6d6e",
+      "selector": null,
+      "policies": {},
+      "exit": 0,
+      "report_written": true,
+      "findings": [
+        [
+          "duplicate-code-block",
+          "pinned/legacy.tf",
+          17,
+          "  acl    = \"private\"\n\n  cors_rule {\n    allowed_headers = [\"*\"]\n    allowed_methods = [\"PUT\", \"POST\"]"
+        ]
+      ],
+      "coverage": []
+    },
+    {
+      "label": "Existing Object Lock policy only",
+      "fixture_head": "903b3e15f5fb858618010d34f4d9196a1350606c",
+      "selector": [
+        "terraform-aws-service-requirements",
+        "terraform-aws-s3-bucket-object-lock-required",
+        "all-origins-allowed"
+      ],
+      "policies": {
+        "awsS3ObjectLock": [
+          {
+            "paths": [
+              "controls/calibration/owner.tf"
+            ],
+            "resourceTypes": [
+              "aws_s3_bucket"
+            ]
+          }
+        ]
+      },
+      "exit": 0,
+      "report_written": true,
+      "findings": [
+        [
+          "duplicate-code-block",
+          "pinned/legacy.tf",
+          17,
+          "  acl    = \"private\"\n\n  cors_rule {\n    allowed_headers = [\"*\"]\n    allowed_methods = [\"PUT\", \"POST\"]"
+        ],
+        [
+          "terraform-aws-s3-bucket-object-lock-required",
+          "controls/calibration/owner.tf",
+          3,
+          "object_lock_enabled = false"
+        ]
+      ],
+      "coverage": []
+    },
+    {
+      "label": "CORS declaration path and type scopes",
+      "fixture_head": "205ad9be5a31cb9a1413b2462eeab66f7c2ba4a8",
+      "selector": [
+        "terraform-aws-service-requirements",
+        "terraform-aws-s3-bucket-object-lock-required",
+        "all-origins-allowed"
+      ],
+      "policies": {
+        "awsS3ObjectLock": [
+          {
+            "paths": [
+              "controls/calibration/owner.tf"
+            ],
+            "resourceTypes": [
+              "aws_s3_bucket"
+            ]
+          }
+        ],
+        "awsServiceRequirements": [
+          {
+            "paths": [
+              "pinned/legacy.tf",
+              "controls/selected/inline.tf",
+              "controls/selected/standalone.tf",
+              "controls/approved/owner.tf",
+              "controls/selected/writer.tf.json"
+            ],
+            "resourceTypes": [
+              "aws_s3_bucket",
+              "aws_s3_bucket_cors_configuration"
+            ],
+            "checks": [
+              "s3RestrictedCorsOrigins"
+            ]
+          },
+          {
+            "paths": [
+              "controls/selected/bucket-only.tf"
+            ],
+            "resourceTypes": [
+              "aws_s3_bucket"
+            ],
+            "checks": [
+              "s3RestrictedCorsOrigins"
+            ]
+          }
+        ]
+      },
+      "exit": 0,
+      "report_written": true,
+      "findings": [
+        [
+          "duplicate-code-block",
+          "pinned/legacy.tf",
+          17,
+          "  acl    = \"private\"\n\n  cors_rule {\n    allowed_headers = [\"*\"]\n    allowed_methods = [\"PUT\", \"POST\"]"
+        ],
+        [
+          "terraform-aws-s3-bucket-object-lock-required",
+          "controls/calibration/owner.tf",
+          3,
+          "object_lock_enabled = false"
+        ],
+        [
+          "terraform-aws-service-requirements",
+          "controls/selected/inline.tf",
+          8,
+          "cors_rule.allowed_origins"
+        ],
+        [
+          "terraform-aws-service-requirements",
+          "controls/selected/standalone.tf",
+          22,
+          "cors_rule.allowed_origins"
+        ],
+        [
+          "terraform-aws-service-requirements",
+          "controls/selected/standalone.tf",
+          39,
+          "cors_rule.allowed_origins"
+        ],
+        [
+          "terraform-aws-service-requirements",
+          "controls/selected/writer.tf.json",
+          9,
+          "cors_rule.allowed_origins"
+        ],
+        [
+          "terraform-aws-service-requirements",
+          "pinned/legacy.tf",
+          23,
+          "cors_rule.allowed_origins"
+        ]
+      ],
+      "coverage": []
+    }
+  ]
+}

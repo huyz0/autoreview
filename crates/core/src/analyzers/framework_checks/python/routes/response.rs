@@ -1,7 +1,7 @@
 use tree_sitter::Node;
 
 use super::super::arguments::{argument_at, plain_string, static_value, Argument};
-use super::super::{children, flask, unparenthesized, PythonBindings};
+use super::super::{children, descendants, flask, text, unparenthesized, PythonBindings};
 
 const FLASK_RESPONSE: &[&str] = &["flask.Response", "flask.wrappers.Response"];
 const FLASK_MAKE_RESPONSE: &[&str] = &["flask.make_response", "flask.helpers.make_response"];
@@ -360,10 +360,132 @@ pub(super) fn json_dump<'tree>(
     let Some(("json", receiver)) = flask::member(file, provider) else {
         return false;
     };
-    flask::app_origin(file, receiver).is_some_and(|(factory, _)| {
-        Some(factory) == app
-            && factory
-                .child_by_field_name("function")
-                .is_some_and(|class| !file.bindings.writes_through_object_alias(class, |_| true))
+    flask::app_origin(file, receiver)
+        .is_some_and(|(factory, _)| Some(factory) == app && has_stock_json_class(file, factory))
+}
+
+pub(super) fn context_json_dump<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    call: Node<'tree>,
+) -> bool {
+    let Some(callee) = call.child_by_field_name("function") else {
+        return false;
+    };
+    if flask::imported(file, callee).is_some_and(|target| target.name == "flask.json.dumps") {
+        return true;
+    }
+    let Some(("dumps", provider)) = flask::member(file, callee) else {
+        return false;
+    };
+    let Some(("json", proxy)) = flask::member(file, provider) else {
+        return false;
+    };
+    flask::imported(file, proxy).is_some_and(|target| current_app(&target.name))
+}
+
+pub(super) fn stock_context_provider<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    factory: Node<'tree>,
+) -> bool {
+    let Some(setup) = super::application_setup(factory) else {
+        return false;
+    };
+    let Some(binding) = std::iter::successors(factory.parent(), Node::parent)
+        .find(|node| node.kind() == "assignment")
+        .and_then(|assignment| assignment.child_by_field_name("left"))
+    else {
+        return false;
+    };
+    has_stock_json_class(file, factory)
+        && descendants(setup).all(|node| {
+            if node.kind() == "identifier"
+                && node != binding
+                && text(node, file.source) == text(binding, file.source)
+                && !node.parent().is_some_and(|parent| {
+                    parent.child_by_field_name("attribute") == Some(node)
+                        || (parent.kind() == "keyword_argument"
+                            && parent.child_by_field_name("name") == Some(node))
+                })
+            {
+                return node.parent().is_some_and(|access| {
+                    let Some((field, object)) = flask::member(file, access) else {
+                        return false;
+                    };
+                    node == object
+                        && match field {
+                            "json" => directly_dumps(file, access),
+                            "route" | "get" | "post" | "put" | "delete" | "patch"
+                            | "add_url_rule" | "register_blueprint" => is_called(access),
+                            _ => false,
+                        }
+                });
+            }
+            if (node.kind() == "identifier"
+                || flask::member(file, node).is_some_and(|(field, _)| field == "current_app"))
+                && file
+                    .bindings
+                    .resolve_aliases_with_member_writes(node, |_| true)
+                    .is_some_and(|target| current_app(&target.name))
+            {
+                return node.parent().is_some_and(|access| {
+                    flask::member(file, access) == Some(("json", node))
+                        && directly_dumps(file, access)
+                });
+            }
+            true
+        })
+}
+
+pub(super) fn ordinary_app_context<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    function: Node<'tree>,
+    serializer: Node<'tree>,
+) -> bool {
+    let Some(body) = function.child_by_field_name("body") else {
+        return false;
+    };
+    let block = std::iter::successors(serializer.parent(), Node::parent)
+        .find(|node| node.kind() == "block");
+    block == Some(body)
+        && !descendants(body)
+            .take_while(|node| node.start_byte() < serializer.start_byte())
+            .any(|node| {
+                node.kind() == "with_statement"
+                    || (node.kind() == "call"
+                        && node
+                            .child_by_field_name("function")
+                            .and_then(|callee| flask::member(file, callee))
+                            .is_some_and(|(field, _)| {
+                                matches!(
+                                    field,
+                                    "app_context"
+                                        | "request_context"
+                                        | "test_request_context"
+                                        | "push"
+                                        | "pop"
+                                )
+                            }))
+            })
+}
+
+fn current_app(target: &str) -> bool {
+    matches!(target, "flask.current_app" | "flask.globals.current_app")
+}
+
+fn has_stock_json_class<'tree>(file: &PythonBindings<'_, 'tree>, factory: Node<'tree>) -> bool {
+    factory
+        .child_by_field_name("function")
+        .is_some_and(|class| !file.bindings.writes_through_object_alias(class, |_| true))
+}
+
+fn directly_dumps<'tree>(file: &PythonBindings<'_, 'tree>, provider: Node<'tree>) -> bool {
+    provider.parent().is_some_and(|access| {
+        flask::member(file, access) == Some(("dumps", provider)) && is_called(access)
+    })
+}
+
+fn is_called(callee: Node<'_>) -> bool {
+    callee.parent().is_some_and(|call| {
+        call.kind() == "call" && call.child_by_field_name("function") == Some(callee)
     })
 }

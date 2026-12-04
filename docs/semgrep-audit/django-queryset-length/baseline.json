@@ -1,0 +1,83 @@
+{
+  "archive_commit": "3d4318cdbb33d37b2dfc8f23873d6dde050c5e8f",
+  "archive_sha256": "cf3124b819b18c6a6981ddb037c2bb7f3ba26d45e8191049fd509d80a0bed9f0",
+  "fixture_base": "049fcd8f350c8c3776f4029f29d98ae2d2c7942f",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream": {
+    "definition": "python/django/performance/upsell-count.yaml",
+    "source": "python/django/performance/upsell-count.py",
+    "definition_sha256": "2ba72513bef7c2abae35278c9eb5c3589024e91ac702e75395747c835dac2e10",
+    "rule_id": "use-count-method",
+    "markers": {
+      "ruleid": [
+        2,
+        4,
+        6
+      ],
+      "ok": []
+    },
+    "adapted_marker_line_offset": 5
+  },
+  "source_sha256": {
+    "adapted/bound_upsell_count.py": "2a4f3eb1c2f0bbdecc084965e955e2f4f67c3088390259b91ce67e765321083b",
+    "controls/querysets.py": "4453de0103d181da90919a64609f488713e5c9dcf944e97efa118dad28b17a2e",
+    "pins/upsell-count.py": "9bbaaf52435e37a78e6807fe2cc0cd3bf2a3ca50413944a8aa839c9b31b631a5",
+    "reports/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "reports/model_api.py": "3ec76414594c76d6f6cb239ab19d32706aa81c4077365c5d2caeadac506feeaf",
+    "reports/models.py": "802bcc2d849b9433caa3d58110d4b6b8213cdba658c4a447a52d192283798dc1",
+    "reports/queries.py": "e031001b9d140c9a468696dc5228f4b8cc62974ff2b0b44ec8e41d2e460b0997"
+  },
+  "exact_findings": [
+    [
+      "django-queryset-nonexistent-len-method",
+      "adapted/bound_upsell_count.py",
+      7,
+      [
+        [
+          "adapted/bound_upsell_count.py",
+          3
+        ]
+      ]
+    ],
+    [
+      "django-queryset-nonexistent-len-method",
+      "adapted/bound_upsell_count.py",
+      11,
+      [
+        [
+          "adapted/bound_upsell_count.py",
+          3
+        ]
+      ]
+    ],
+    [
+      "django-queryset-nonexistent-len-method",
+      "controls/querysets.py",
+      10,
+      [
+        [
+          "controls/querysets.py",
+          4
+        ]
+      ]
+    ],
+    [
+      "django-queryset-nonexistent-len-method",
+      "controls/querysets.py",
+      13,
+      []
+    ],
+    [
+      "django-queryset-nonexistent-len-method",
+      "reports/queries.py",
+      4,
+      [
+        [
+          "reports/models.py",
+          3
+        ]
+      ]
+    ]
+  ],
+  "analysis_coverage": []
+}

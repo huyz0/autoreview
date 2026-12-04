@@ -487,6 +487,10 @@ java-spring-unpaged-repository-endpoint: >-
   For a listing API, accept a bounded page size and query a Page or Slice instead of
   Pageable.unpaged(). Use stable ordering so clients can request the next page
   consistently.
+java-spring-unrestricted-mutating-request-mapping: >-
+  Map the handler to the single HTTP method intended for the state change.
+  Review client callers and keep the application's request protections enabled
+  for that handler.
 javascript-debugger-statement: >-
   Remove the debugger statement from code that ships unless pausing an
   attached debugger is intentional.
@@ -1053,6 +1057,9 @@ dockerfile-run-sudo: >-
 dockerfile-remote-add-without-checksum: >-
   Download over HTTPS and set ADD --checksum to the expected SHA-256 digest
   so Docker can verify the downloaded file.
+dockerfile-local-tar-add-policy: >-
+  Use COPY if the build should keep the archive intact. Make any intended
+  extraction explicit in the build steps for this selected Dockerfile.
 dockerfile-pip-cache-retained: >-
   Mount the pip cache as a build cache, or disable it for the install when
   the image should contain only the installed packages.
@@ -1589,6 +1596,9 @@ python-blocking-sleep-in-async: >-
 python-subprocess-call-status-discarded: >-
   Check or propagate the exit status. When a nonzero status should fail
   the operation, call subprocess.run with check=True.
+python-subprocess-posix-argv-collapsed-to-string: >-
+  Pass the argument vector as a list or tuple so the process receives the
+  executable name and each argument separately.
 python-tempfile-mktemp: >-
   Use tempfile.NamedTemporaryFile for a managed file or tempfile.mkstemp
   when you need the file descriptor and path. The creating operation
@@ -2220,6 +2230,12 @@ github-actions-insecure-commands-enabled: >-
   to update variables or PATH.
 openapi-query-api-key: >-
   Define a header-based security scheme and migrate clients away from the query parameter.
+openapi-basic-authentication-in-use: >-
+  Remove Basic authentication from the effective operation requirements.
+  Confirm that clients can use an approved scheme before changing the contract.
+openai-actions-confirmation-required: >-
+  Set x-openai-isConsequential to true on the selected action so it requires
+  confirmation. Confirm that the action configuration uses this contract.
 go-http-client-cleartext-request: >-
   Use an HTTPS destination so the Go HTTP client can protect the request in transit.
 go-http-request-constructed-with-cleartext-url: >-
@@ -2513,3 +2529,9 @@ terraform-azure-flexible-database-settings: >-
   Apply the configured transport, logging, throttling, or TLS floor policy
   to the declared Flexible Server parameter. Use values supported by the
   server version and verify downstream log routing and client compatibility.
+bicep-secure-parameter-for-secrets: >-
+  Use the secure decorator on this sensitive string or object parameter, or
+  declare it with a secure type. Keep sensitive values out of parameter defaults.
+semgrep-ignore-exclusion-added: >-
+  Confirm that the new exclusion is needed. Narrow it to the intended paths
+  and keep separate review coverage for any security-sensitive files it excludes.

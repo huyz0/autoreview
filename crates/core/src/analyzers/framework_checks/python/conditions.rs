@@ -114,6 +114,25 @@ pub(super) fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>
         .then_some((left, operator.kind(), right))
 }
 
+pub(super) fn os_name_comparison<'source, 'tree>(
+    file: &super::PythonBindings<'source, 'tree>,
+    node: Node<'tree>,
+) -> Option<(&'source str, &'static str)> {
+    let (left, operator, right) = binary(unparenthesized(node))?;
+    let is_os_name = |node| {
+        super::path_literals::stock_target(file, unparenthesized(node))
+            .is_some_and(|target| target.name == "os.name")
+    };
+    let value = if is_os_name(left) {
+        right
+    } else if is_os_name(right) {
+        left
+    } else {
+        return None;
+    };
+    Some((super::arguments::plain_string(value, file.source)?, operator))
+}
+
 pub(super) fn literal_truth(node: Node<'_>) -> Option<bool> {
     let node = unparenthesized(node);
     match node.kind() {

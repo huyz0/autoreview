@@ -95,6 +95,7 @@ pub(in super::super) fn inspect<'tree>(
     let mut reported = HashSet::new();
     let mut inspected = HashSet::new();
     let mut inspected_methodviews = HashSet::new();
+    let mut stock_json_providers = HashMap::new();
     for node in descendants(module) {
         let entries = match node.kind() {
             "decorated_definition" => decorated(file, node),
@@ -118,7 +119,14 @@ pub(in super::super) fn inspect<'tree>(
             );
             if allows_dispatch(file, entry.call) && inspected.insert(entry.function.id()) {
                 let app = super::serving_app(file, entry.call, entry.owner).map(|(app, _)| app);
-                inspect_returns(file, entry.function, entry.site, app, findings);
+                inspect_returns(
+                    file,
+                    entry.function,
+                    entry.site,
+                    app,
+                    &mut stock_json_providers,
+                    findings,
+                );
             }
             let Some(endpoint) = entry.endpoint else {
                 continue;
@@ -286,11 +294,13 @@ fn inspect_returns<'tree>(
     function: Node<'tree>,
     registration: Node<'tree>,
     app: Option<Node<'tree>>,
+    stock_json_providers: &mut HashMap<usize, bool>,
     findings: &mut Vec<AgentFinding>,
 ) {
     let Some(body) = function.child_by_field_name("body") else {
         return;
     };
+    let mut stock_context = None;
     for statement in descendants(body).filter(|node| {
         node.kind() == "return_statement"
             && scopes(*node)
@@ -302,14 +312,31 @@ fn inspect_returns<'tree>(
         };
         for rendered in response::html_bodies(file, value, statement, function, false) {
             let serialized = static_value(&file.bindings, rendered).0;
-            if serialized.kind() != "call" || !response::json_dump(file, serialized, app) {
+            if serialized.kind() != "call" {
                 continue;
+            }
+            let mut provider = None;
+            if !response::json_dump(file, serialized, app) {
+                let Some(app) = app else { continue };
+                if !response::context_json_dump(file, serialized)
+                    || !*stock_context.get_or_insert_with(|| {
+                        has_one_serving_app(file, function, app)
+                            && *stock_json_providers
+                                .entry(app.id())
+                                .or_insert_with(|| response::stock_context_provider(file, app))
+                    })
+                    || !response::ordinary_app_context(file, function, serialized)
+                {
+                    continue;
+                }
+                provider = Some(app);
             }
             findings.push(
                 JSON_TEXT.finding(
                     location(file.path, statement, file.source),
                     [registration, serialized]
                         .into_iter()
+                        .chain(provider)
                         .filter(|node| node.start_position().row != statement.start_position().row)
                         .map(|node| location(file.path, node, file.source))
                         .collect(),
@@ -318,4 +345,33 @@ fn inspect_returns<'tree>(
             break;
         }
     }
+}
+
+fn has_one_serving_app<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    function: Node<'tree>,
+    app: Node<'tree>,
+) -> bool {
+    let decorators: Vec<_> = route_decorators(file, function).collect();
+    if function
+        .parent()
+        .filter(|node| node.kind() == "decorated_definition")
+        .is_some_and(|statement| {
+            children(statement)
+                .filter(|node| node.kind() == "decorator")
+                .count()
+                != decorators.len()
+        })
+    {
+        return false;
+    }
+    decorators
+        .into_iter()
+        .map(|(_, route, owner)| (route, owner))
+        .chain(super::direct_routes(file, function))
+        .filter(|(route, _)| allows_dispatch(file, *route))
+        .all(|(route, owner)| {
+            !owner.blueprint
+                && super::serving_app(file, route, owner).is_some_and(|(owner, _)| owner == app)
+        })
 }
