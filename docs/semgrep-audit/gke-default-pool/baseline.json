@@ -1,0 +1,758 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_checkpoint": "bde00596c9f62cf586b4adb3b0cfe13f5bea23df",
+  "cli_commit": "bde00596c9f62cf586b4adb3b0cfe13f5bea23df",
+  "cli_sha256": "6f5e81def4a005e131eea24b1d9273b5b60fcdcd9b92ff7a4f01afdcfd5032e0",
+  "pinned_fixtures": [
+    {
+      "upstream_definition": "terraform/gcp/security/gcp-gke-legacy-instance-metadata-disabled.yaml",
+      "upstream_id": "gcp-gke-legacy-instance-metadata-disabled",
+      "definition_sha256": "51edfd4fc64f3de6c25e299968c0237f8d64bef808cc4f7ccf452b71d09bf6a0",
+      "fixture_path": "terraform/gcp/security/gcp-gke-legacy-instance-metadata-disabled.tf",
+      "fixture_sha256": "e70a33ce35332052cb0dc7a462da909a5268490c44da57b2f497d368e3ad142b",
+      "replay_path": "pinned/gcp-gke-legacy-instance-metadata-disabled/main.tf",
+      "pinned_positive_lines": [
+        3,
+        22
+      ],
+      "pinned_clean_lines": [
+        47,
+        72
+      ],
+      "exact_unconditional": {},
+      "exact_scoped": {
+        "terraform-gcp-gke-operations-policy": [
+          3
+        ]
+      }
+    },
+    {
+      "upstream_definition": "terraform/gcp/best-practice/gcp-gke-metadata-server-enabled.yaml",
+      "upstream_id": "gcp-gke-metadata-server-enabled",
+      "definition_sha256": "e1ef25939b1b1665cdc95ed0280eb3b30f7813d1101298fede8b02432c4ca60d",
+      "fixture_path": "terraform/gcp/best-practice/gcp-gke-metadata-server-enabled.tf",
+      "fixture_sha256": "e9878cd329338459dfd84ff2152c15d85a8422aa6f37d32f816dbd1a7f9f4cd3",
+      "replay_path": "pinned/gcp-gke-metadata-server-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_lines": [
+        21,
+        45,
+        69
+      ],
+      "exact_unconditional": {},
+      "exact_scoped": {
+        "terraform-gcp-gke-operations-policy": [
+          3
+        ]
+      }
+    },
+    {
+      "upstream_definition": "terraform/gcp/best-practice/gcp-gke-nodepool-metadata-server-enabled.yaml",
+      "upstream_id": "gcp-gke-nodepool-metadata-server-enabled",
+      "definition_sha256": "5ae1c5bdd518128e2648b23546080a95941e45b598e79a761f8490bb4a258903",
+      "fixture_path": "terraform/gcp/best-practice/gcp-gke-nodepool-metadata-server-enabled.tf",
+      "fixture_sha256": "645a9fd170f1938133b462f6482b6fe19e3598c759c5950ef54b0d8c3d976ebf",
+      "replay_path": "pinned/gcp-gke-nodepool-metadata-server-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_lines": [
+        27,
+        54
+      ],
+      "exact_unconditional": {},
+      "exact_scoped": {}
+    },
+    {
+      "upstream_definition": "terraform/gcp/security/gcp-gke-legacy-auth-enabled.yaml",
+      "upstream_id": "gcp-gke-legacy-auth-enabled",
+      "definition_sha256": "489ba3b73ab8d512d4ddb25850726b5f3b15ad90f355941791ead92859e5b625",
+      "fixture_path": "terraform/gcp/security/gcp-gke-legacy-auth-enabled.tf",
+      "fixture_sha256": "51fb5474888714c7c7d5c18b87b62af40b2701053967fa0af6b9a85636882afe",
+      "replay_path": "pinned/gcp-gke-legacy-auth-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_lines": [
+        11
+      ],
+      "exact_unconditional": {
+        "terraform-gcp-gke-legacy-abac-enabled": [
+          7
+        ]
+      },
+      "exact_scoped": {}
+    }
+  ],
+  "control_fixtures": {
+    "prod/current/retained-standard-no-wif/cluster.tf": {
+      "sha256": "2441a05dde8d4713748cb1f9d4939786c0c5bd5e9c6822ab80dfe0c7f3b4c5fa",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": [
+        1
+      ]
+    },
+    "prod/current/retained-standard-wif-inherited/cluster.tf": {
+      "sha256": "59bdc2f1c552a7238cb2f6ae654c86ce8be159e21afa3ebb65804178e3688032",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/retained-standard-explicit-gce/cluster.tf": {
+      "sha256": "a1221481096c1cf1902f3312ca9262e5201c82c7fe55e7da76a89803a8c47d9f",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [
+        13
+      ],
+      "exact_scoped": [
+        13
+      ]
+    },
+    "prod/current/retained-standard-explicit-gke/cluster.tf": {
+      "sha256": "44ed9467ff0f2798d0bee00c8a2811d8e66c627a39d221f690a8cbde8ea7e7c8",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/retained-standard-computed-mode/cluster.tf": {
+      "sha256": "e1b5c679222596ee25100a65d291602a8570c0633eb3c71e87090e8e4ee7f42b",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/retained-standard-computed-workload-pool/cluster.tf": {
+      "sha256": "83d5174fee2cd7c1092af2dace1b0fb3200ad0e6ab27c1330f620b89b30500ff",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/retained-standard-computed-pool/cluster.tf": {
+      "sha256": "92d57e58f141ee737fab661961bd67cd19a0429ed174180aa82e220d7d86372e",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/autopilot-always-wif/cluster.tf": {
+      "sha256": "fbe9fba5ee84529b8cede5e2750ef14b96a8833010b48b4c43dbbc5fc4a70fa8",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/modern-standard-zero-default-count/cluster.tf": {
+      "sha256": "0aff1bd81ed728c4e7f39aa2f574ad585605c1dc0617a5dc18003d1a1736df66",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": [
+        1
+      ]
+    },
+    "prod/current/modern-standard-omitted-default-count/cluster.tf": {
+      "sha256": "9dcdbe4f1b73425e58859ddcb0e949caf53438e4bf0d4020cd2a7615e31e7897",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": [
+        1
+      ]
+    },
+    "prod/current/retained-standard-computed-initial-count/cluster.tf": {
+      "sha256": "edb3bdbe5d636d7fb9ec899935b59eb6dfe20a96e25b1a23fc22b9a0d0f582d3",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": [
+        1
+      ]
+    },
+    "prod/current/modern-standard-positive-default-count/cluster.tf": {
+      "sha256": "4bd2b5daa893f524d1036c1d8725a7ada1b59ac9bd148232ab14555c10890ab2",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": [
+        1
+      ]
+    },
+    "prod/current/modern-standard-later-release/cluster.tf": {
+      "sha256": "adbe74a253bcc940046ce25fce7224df4d3dfbd7d8989070ed7a350e8c823a47",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": [
+        1
+      ]
+    },
+    "prod/current/modern-standard-without-default-wif/cluster.tf": {
+      "sha256": "0df389b8c5b5be9478294bbb6f31d4a782af34d23b63b8824a045d15028a4cfc",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/modern-standard-without-default-wif/pool.tf": {
+      "sha256": "3f82b42fa29b948147561e5613801b13b0947a63714719851c846157463bf3bc",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/removed-default-control/cluster.tf": {
+      "sha256": "93003b1118aed0bbc29e6158277c10900ea3eee56bedff57982ba5b769218ede",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-omission-bound-no-wif/cluster.tf": {
+      "sha256": "8d55a498d6f2d53431f86499b0d7857581b6675c24dfaa77d01634f80097bf33",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-omission-bound-no-wif/pool.tf": {
+      "sha256": "8730ef7002c84fad4d805c5744362d79621ed0125a301cc8cf9a0e267c85ea07",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-omission-bound-inherits-wif/cluster.tf": {
+      "sha256": "1dfcd1df23cf578f7ff02122f81db4ea065975e855244c9a063cd4ecad0cc111",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-omission-bound-inherits-wif/pool.tf": {
+      "sha256": "3ed445a600644ab29603c632c9ff6e382bf021c2169d5de8a6a15ceb711ed3e0",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-explicit-gce/cluster.tf": {
+      "sha256": "0e380cd326ca2862f77eb44788122fc244e44e888c2fb0469895f00c4b0f66d5",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-explicit-gce/pool.tf": {
+      "sha256": "cea4b27a2cd4d15d4a99384a71016a3be1bc8759b1e852312fb114b4e5a9da11",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [
+        10
+      ],
+      "exact_scoped": [
+        10
+      ]
+    },
+    "prod/current/pool-explicit-gke/cluster.tf": {
+      "sha256": "7ccda15e99eb7f38505e3f62667228b64c7ca81e970132c4a9066c7036a9d1d9",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-explicit-gke/pool.tf": {
+      "sha256": "07e25460cb87a6985d3a31e0b1cf4abad325f19bce61c756eba2417b39cdde9a",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-computed-mode/cluster.tf": {
+      "sha256": "683316515b716c7d0c5630a30fe601350cbe3159e0574445134f2229f2e07127",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-computed-mode/pool.tf": {
+      "sha256": "2b48759666e1fb863a7cf8c0275d9a59b08e4c52dd8a4c11b0bbfa0ca000711c",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-provider-unspecified-mode/cluster.tf": {
+      "sha256": "ced0e9bbe604e87e57b229f4fdb6f9708aba291fa7fda46306807724834769c3",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-provider-unspecified-mode/pool.tf": {
+      "sha256": "5de2efbc7cbb1d4d94f7fb17c71647658c35777fe45534aaa5656b64bb107f99",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-dedicated-account-cloud-scope/cluster.tf": {
+      "sha256": "194b552112cf7bd2ffba9bb0033988342a38c963af204200aa42cd0314b78835",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-dedicated-account-cloud-scope/pool.tf": {
+      "sha256": "575c233d8415acb54b06c74f80108a03dd2f8f71b2e46f1402218452c6e898b8",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-dedicated-account-cloud-scope/account.tf": {
+      "sha256": "9912bbc37e55fbfef97ae463fa264d7bad0ac525a82791de2025d81cc742d66a",
+      "resource_kind": null,
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-default-account-omitted/cluster.tf": {
+      "sha256": "5df7a1e4955270ee9cad9f4c599f1351ab879ff3a6815204f7c98fdf83a57408",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-default-account-omitted/pool.tf": {
+      "sha256": "5353001fa2d81c567fef3ae596594eddf5f4389cc24c9fb76129a4667010e515",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-explicit-default-account/cluster.tf": {
+      "sha256": "aa702a8773390921dcc96c7d80a3f7afda25f244bea2c32d204c0836939c167a",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-explicit-default-account/pool.tf": {
+      "sha256": "df6040df82ecbd10302dc3c35fe1c7414f1e7506bf76e9952bf22735e22a8fb8",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-external-account/cluster.tf": {
+      "sha256": "4135dc11848b7a44bc65a164f348617b0ef9fb752d4077796cc7b5f774e92bbe",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-external-account/pool.tf": {
+      "sha256": "0befbba3599b19ff029bf373ee23b39f1db27f880fb11bf6e774b5198004653c",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/current/pool-unresolved-cluster-identity/pool.tf": {
+      "sha256": "3a4a982551fbedb9dbc97292f33e8c045c6242429bfc08cd72fe4116cee781f6",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/historical/vm-legacy-endpoint-opt-in-debris/cluster.tf": {
+      "sha256": "691411e9f321387600188fdd70b711fdeb19cc7bc0f2a6b714d292a43135c8a9",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/historical/removed-node-metadata-expose/cluster.tf": {
+      "sha256": "02c2e53b32faa5e11e42da718d9d347cf205d6c9a1ddb852809b640639b20d72",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/historical/removed-node-metadata-expose/pool.tf": {
+      "sha256": "27cc2ccbdd5aeeb0896beed1e266b87cf18b5eec457cb3f929cf3575fcbd973a",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [
+        10
+      ],
+      "exact_scoped": [
+        10
+      ]
+    },
+    "prod/historical/removed-node-metadata-server/cluster.tf": {
+      "sha256": "d0fd2580f5e69fec654c1895d5de5c01acc1214f09223995a8897eb242b17aaa",
+      "resource_kind": "google_container_cluster",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    },
+    "prod/historical/removed-node-metadata-server/pool.tf": {
+      "sha256": "ae96e6d67dffe5197639a82a45f66a9faf11511793a87f9d64a011b69b97464b",
+      "resource_kind": "google_container_node_pool",
+      "exact_unconditional": [],
+      "exact_scoped": []
+    }
+  },
+  "cases": [
+    {
+      "label": "all native IDs, policy off",
+      "exact_selector": null,
+      "fixture_head": "3c4896431f76f9b91cf89250caf24eda18f83f8d",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Compute metadata exposure, policy off",
+      "exact_selector": "terraform-gcp-gke-exposes-compute-metadata-to-pods",
+      "fixture_head": "a3b209a3bcd4a247127676130b426167e1ca14ec",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact operations policy, selected cluster and pool",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "7c4bd9353acf93a2b98f856fabcb1c549e1eae7b",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        },
+        "terraform-gcp-gke-operations-policy": {
+          "pinned/gcp-gke-legacy-instance-metadata-disabled/main.tf": [
+            3
+          ],
+          "pinned/gcp-gke-metadata-server-enabled/main.tf": [
+            3
+          ],
+          "prod/current/modern-standard-later-release/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-omitted-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-positive-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-zero-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-computed-initial-count/cluster.tf": [
+            1
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/current/retained-standard-no-wif/cluster.tf": [
+            1
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact operations policy, inferred kinds",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "b1b94d4b41911afcb422f3ada1cad09a4067eec7",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        },
+        "terraform-gcp-gke-operations-policy": {
+          "pinned/gcp-gke-legacy-instance-metadata-disabled/main.tf": [
+            3
+          ],
+          "pinned/gcp-gke-metadata-server-enabled/main.tf": [
+            3
+          ],
+          "prod/current/modern-standard-later-release/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-omitted-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-positive-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-zero-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-computed-initial-count/cluster.tf": [
+            1
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/current/retained-standard-no-wif/cluster.tf": [
+            1
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact operations policy, excluded path",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "1587946171a773be57054edbfe5cc8a4b3e67ab9",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact operations policy, excluded kind",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "591d8a7a69a64157a3c9e0c168945fd6c38dde56",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact operations policy, pool kind only",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "494df71c2bf43246e9f737982c324e5ef12f95c2",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        },
+        "terraform-gcp-gke-operations-policy": {
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Secure Boot policy, default-pool applicability",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "5b9fc1c02b0b8e6dddb9839b338586b172de0a7a",
+      "fixture_base": "38623bed451cd31041c4cd3ff5a966582d0a58d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-gcp-gke-exposes-compute-metadata-to-pods": {
+          "dev/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "dev/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "dev/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ],
+          "prod/current/pool-explicit-gce/pool.tf": [
+            10
+          ],
+          "prod/current/retained-standard-explicit-gce/cluster.tf": [
+            13
+          ],
+          "prod/historical/removed-node-metadata-expose/pool.tf": [
+            10
+          ]
+        },
+        "terraform-gcp-gke-legacy-abac-enabled": {
+          "pinned/gcp-gke-legacy-auth-enabled/main.tf": [
+            7
+          ]
+        },
+        "terraform-gcp-gke-operations-policy": {
+          "prod/current/modern-standard-later-release/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-omitted-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-positive-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/modern-standard-zero-default-count/cluster.tf": [
+            1
+          ],
+          "prod/current/retained-standard-computed-initial-count/cluster.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "Pool omission with unchanged cluster, WIF enabled",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "74be4c8efcd62b66be0a7ce1ee1b7fac9d326d8b",
+      "fixture_base": "7a2a30766ac170bef6789fd68cca13a004296a3a",
+      "analysis_coverage": [],
+      "native_hits": {}
+    },
+    {
+      "label": "Pool omission with unchanged cluster, WIF undeclared",
+      "exact_selector": "terraform-gcp-gke-operations-policy",
+      "fixture_head": "cea303c6b2fd47df37509479b6bbb73814f19536",
+      "fixture_base": "8d8aa62e1b4416faa18c0119f572382707136fe8",
+      "analysis_coverage": [],
+      "native_hits": {}
+    }
+  ]
+}

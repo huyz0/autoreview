@@ -1,4 +1,4 @@
-"""Compare exact GKE metadata/identity behavior of the archived AutoReview CLI."""
+"""Compare exact GKE metadata and default-pool policy findings."""
 
 import argparse
 import hashlib
@@ -113,8 +113,10 @@ def run(cli, repo, output, base, label, selector):
     assert report["target"]["commits"] == {"base": base, "head": head}
     findings = {}
     for finding in report["findings"]:
-        location = finding["location"]
         native = finding["source"].get("ruleId", "unknown")
+        if native not in IDENTITY_IDS:
+            continue
+        location = finding["location"]
         findings.setdefault(native, {}).setdefault(location["path"], []).append(location["range"]["startLine"])
     return {"label": label, "exact_selector": selector, "fixture_head": head, "fixture_base": base,
             "analysis_coverage": report.get("analysisCoverage", []),
@@ -123,7 +125,7 @@ def run(cli, repo, output, base, label, selector):
 
 
 def compare(case, expected):
-    actual = {native: case["native_hits"][native] for native in IDENTITY_IDS if native in case["native_hits"]}
+    actual = case["native_hits"]
     assert actual == expected, (case["label"], actual, expected)
     assert not case["analysis_coverage"], case
 
@@ -190,7 +192,8 @@ def main():
     args = parser.parse_args()
     if args.no_default_fixed and not args.candidate:
         parser.error("--no-default-fixed requires --candidate")
-    assert git(args.checkout, "rev-parse", "HEAD").decode().strip() == SOURCE
+    detector = args.candidate or SOURCE
+    assert git(args.checkout, "rev-parse", "HEAD").decode().strip() == detector
     sha = digest(args.cli.read_bytes())
     if not args.candidate:
         assert sha == CLI_SHA
@@ -203,7 +206,7 @@ def main():
         pins, controls, unconditional, on, kinds = stage(repo, args.upstream, no_default_fixed=args.no_default_fixed)
         cases = replay(args.cli, repo, output, base, unconditional, on, kinds)
         cases.extend(unchanged_cluster(args.cli, output, configured=value) for value in (True, False))
-    receipt = {"semgrep_pin": PIN, "source_checkpoint": SOURCE, "cli_commit": args.candidate or SOURCE,
+    receipt = {"semgrep_pin": PIN, "source_checkpoint": SOURCE, "cli_commit": detector,
                "cli_sha256": sha, "pinned_fixtures": pins, "control_fixtures": controls, "cases": cases}
     args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
 
