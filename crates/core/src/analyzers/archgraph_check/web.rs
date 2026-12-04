@@ -1,4 +1,5 @@
 mod config;
+pub mod react_projects;
 mod resolve;
 pub(in crate::analyzers) mod syntax;
 

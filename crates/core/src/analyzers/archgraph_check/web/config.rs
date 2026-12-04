@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 use globset::GlobBuilder;
 use serde_json::Value;
 
-use super::resolve::{normalize, resolve_base};
+use super::resolve::{normalize, resolve_base, resolve_next_base};
 use crate::analyzers::artifact_policy::read_snapshot_file;
 
 pub(super) struct Project<'a> {
     root: &'a Path,
+    next: bool,
     workspaces: Option<HashMap<String, Option<(PathBuf, Value)>>>,
     typescript: HashMap<PathBuf, Option<Value>>,
 }
@@ -17,8 +18,21 @@ impl<'a> Project<'a> {
     pub(super) fn new(root: &'a Path) -> Self {
         Self {
             root,
+            next: false,
             workspaces: None,
             typescript: HashMap::new(),
+        }
+    }
+
+    pub(super) fn for_next(root: &'a Path) -> Self {
+        Self { next: true, ..Self::new(root) }
+    }
+
+    fn resolve_base(&self, base: &Path, importer_ext: &str) -> Option<String> {
+        if self.next {
+            resolve_next_base(self.root, base)
+        } else {
+            resolve_base(self.root, base, importer_ext)
         }
     }
 
@@ -29,7 +43,7 @@ impl<'a> Project<'a> {
         let extension = importer.extension()?.to_str()?;
         if specifier.starts_with("./") || specifier.starts_with("../") {
             let base = normalize(&importer.parent()?.join(specifier))?;
-            return resolve_base(self.root, &base, extension);
+            return self.resolve_base(&base, extension);
         }
         if matches!(extension, "ts" | "tsx" | "mts" | "cts") {
             if let Some(resolved) = self.alias(importer, specifier) {
@@ -80,6 +94,7 @@ impl<'a> Project<'a> {
             .and_then(Value::as_str)
             .unwrap_or(".");
         let base = directory.join(base_url);
+        let next = self.next;
         // Explicit aliases represent extensionless paths even for ESM importers.
         targets
             .as_array()?
@@ -87,7 +102,11 @@ impl<'a> Project<'a> {
             .filter_map(Value::as_str)
             .find_map(|target| {
                 let path = normalize(&base.join(target.replace('*', wildcard)))?;
-                resolve_base(self.root, &path, "ts")
+                if next {
+                    resolve_next_base(self.root, &path)
+                } else {
+                    resolve_base(self.root, &path, "ts")
+                }
             })
     }
 
@@ -119,7 +138,7 @@ impl<'a> Project<'a> {
         let target = target.strip_prefix("./")?;
         let base = normalize(&directory.join(target))?;
         (base.starts_with(directory)).then_some(())?;
-        resolve_base(self.root, &base, extension)
+        self.resolve_base(&base, extension)
     }
 }
 

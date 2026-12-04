@@ -1,0 +1,3 @@
+id: react-review
+version: "1"
+description: React DOM JSX correctness checks for contradictory form and content props.
