@@ -1130,6 +1130,22 @@ default for these resource types. Verify private connections and DNS
 independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
 
+Use `azureStorageTrustedServiceBypass` only for storage accounts that require
+the trusted Azure service exception. Scope the account declaration, including
+when its firewall lives in a separate `azurerm_storage_account_network_rules`
+resource in the same module. The check covers a unique firewall that declares
+`Deny` and a complete literal `bypass` list without `AzureServices`.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureStorageTrustedServiceBypass:
+      - paths: ["infra/prod/storage/account.tf"]
+        resourceTypes: ["azurerm_storage_account"]
+```
+
+[Azure Storage network exceptions](https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security-manage-exceptions)
+
 Use `azureDeploymentRequirements` for Azure Container Group ingress and
 classic API Management network injection requirements, or to require encrypted
 Automation variables in selected scopes.

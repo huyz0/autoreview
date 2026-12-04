@@ -208,6 +208,7 @@ pub(super) struct Policies {
     gcp_logging: Vec<ResourceScope>,
     azure_explicit_minimum_tls: Vec<ResourceScope>,
     azure_private_endpoints: Vec<ResourceScope>,
+    azure_storage_trusted_service_bypass: Vec<ResourceScope>,
     azure_app_service_logging: Vec<(ResourceScope, Vec<AppServiceLoggingChannel>)>,
     azure_app_service_requirements: ScopedChecks<AzureAppServiceCheck>,
     gcp_gke_operations: ScopedChecks<GkeOperationCheck>,
@@ -245,6 +246,11 @@ impl Policies {
             azure_defender_pricing: ResourceScope::compile(
                 &config.azure_defender_standard_pricing,
                 &AZURE_DEFENDER_STANDARD_PRICING,
+                coverage,
+            ),
+            azure_storage_trusted_service_bypass: ResourceScope::compile(
+                &config.azure_storage_trusted_service_bypass,
+                &super::azure_storage_bypass::RULE,
                 coverage,
             ),
             explicit_encryption_keys: ResourceScope::compile(
@@ -395,6 +401,15 @@ impl Policies {
 
     pub(super) fn has_azure_perimeter_checks(&self) -> bool {
         !self.azure_perimeter_requirements.0.is_empty()
+    }
+
+    pub(super) fn has_azure_storage_bypass(&self) -> bool {
+        !self.azure_storage_trusted_service_bypass.is_empty()
+    }
+
+    pub(super) fn requires_azure_storage_bypass(&self, path: &str, kind: &str) -> bool {
+        kind == super::azure_storage_bypass::ACCOUNT
+            && self.azure_storage_trusted_service_bypass.iter().any(|scope| scope.matches(path, Some(kind)))
     }
 
     pub(super) fn azure_perimeter_checks(&self, path: &str, kind: &str) -> BTreeSet<AzurePerimeterCheck> {

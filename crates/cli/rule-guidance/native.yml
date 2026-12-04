@@ -1877,6 +1877,10 @@ terraform-azure-service-fabric-weak-cluster-protection: >-
   Set ClusterProtectionLevel to EncryptAndSign in the Security fabric
   settings. Follow the service's cluster security change procedure when
   applying the setting to an existing deployment.
+terraform-azure-storage-trusted-service-bypass-required: >-
+  For the selected storage account, add AzureServices to the one effective
+  firewall bypass declaration. Keep the Deny fallback and require the
+  service's intended identity and data-plane permissions.
 terraform-azure-aks-unrestricted-api-server: >-
   Make the AKS cluster private or authorize only the networks that need to
   reach its public API server.
