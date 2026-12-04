@@ -81,6 +81,7 @@ if backup_enabled:
                 source,
                 tree.root_node(),
                 &config,
+                &mut Default::default(),
             );
             let lines: Vec<_> = findings
                 .iter()
