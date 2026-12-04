@@ -158,7 +158,8 @@ def candidate(cli, repo, output, base, future, checks, *, event_grid_private_end
         ):
             configure(repo, policy, scopes)
             case = run(cli, repo, output, base, f"candidate {check} {label}", native)
-            assert case["native_hits"].get(native, {}) == expected, (check, label, expected, case)
+            observed = case["native_hits"].get(native, {})
+            assert observed == expected, (check, label, expected, observed)
             assert not case["analysis_coverage"], (check, label, case["analysis_coverage"])
             cases.append(case)
     return cases

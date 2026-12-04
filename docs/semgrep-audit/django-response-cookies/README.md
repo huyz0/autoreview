@@ -21,3 +21,7 @@ The pin also includes cookies written to the result of Django render and
 other response-producing functions. Factory return ownership and
 deployment transport remain separate modeling constraints.
 [Django response cookie API](https://docs.djangoproject.com/en/5.2/ref/request-response/#django.http.HttpResponse.set_cookie)
+
+The candidate at `4b8a61f7` passed five policy modes and reports the
+17 expected exact path, line and flag triples with no analysis coverage
+skips. The receipt is `django-response-cookie-receipt.json`.

@@ -25,3 +25,8 @@ python3 /workspace/audit-runtime/supervise.py --timeout 100 -- \
   --candidate <exact-cli-commit> --check applicationGatewayWaf \
   --receipt candidate.json
 ```
+
+The exact candidate at `4b8a61f7` passed 12 static replay cases with no
+coverage skips. The receipt is `azure-gateway-waf-receipt.json`. A
+listener policy lives in the ordinary `listener-policy.tf` fixture
+so Terraform override-file semantics do not change the module.

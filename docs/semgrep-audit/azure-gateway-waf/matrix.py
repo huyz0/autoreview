@@ -340,10 +340,10 @@ CONTROLS = {
         sku="WAF_v2", root=GATEWAY_POLICY + marker(APP)), "policy.tf": app_policy("false" + baseline(WAF))},
     "gateway-listener-disabled-override": {"gateway.tf": app_gateway(
         sku="WAF_v2", root=GATEWAY_POLICY, listener=LISTENER_POLICY + marker(APP)),
-        "policy.tf": app_policy(), "override.tf": app_policy("false" + baseline(WAF), label="override")},
+        "policy.tf": app_policy(), "listener-policy.tf": app_policy("false" + baseline(WAF), label="override")},
     "gateway-listener-enabled-override": {"gateway.tf": app_gateway(
         sku="WAF_v2", root=GATEWAY_POLICY, listener=LISTENER_POLICY),
-        "policy.tf": app_policy("false" + baseline(WAF)), "override.tf": app_policy(label="override")},
+        "policy.tf": app_policy("false" + baseline(WAF)), "listener-policy.tf": app_policy(label="override")},
     "gateway-path-rule-unresolved-ownership": {"gateway.tf": gateway_path_rule(app_gateway(
         sku="WAF_v2", root=GATEWAY_POLICY)), "policy.tf": app_policy("false" + baseline(WAF))},
     "frontdoor-no-policy": {"route.tf": frontdoor(tag=marker(FRONT))},
