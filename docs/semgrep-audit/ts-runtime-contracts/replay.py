@@ -15,7 +15,8 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 ZLIB = "javascript-zlib-large-callback-loop"
 JS_STRING = "javascript-discarded-string-transformation"
 TS_STRING = "typescript-discarded-string-transformation"
-RULES = ZLIB, JS_STRING, TS_STRING
+LOOP_DIRECTION = "typescript-for-counter-wrong-direction"
+RULES = ZLIB, JS_STRING, TS_STRING, LOOP_DIRECTION
 PINS = (
     ("javascript/lang/best-practice", "zlib-async-loop", "js", ZLIB),
     ("javascript/lang/best-practice", "lazy-load-module", "js", None),
@@ -26,7 +27,7 @@ EXPECTED = {
     "pinned": {"pinned/zlib-async-loop.js": {ZLIB: [7]}},
     "typescript": {"typescript/zlib-async-loop.ts": {ZLIB: [7]}},
     "controls": {
-        "compression.ts": {ZLIB: [7, 60]},
+        "compression.ts": {ZLIB: [7, 60], LOOP_DIRECTION: [65]},
         "current/labels.ts": {TS_STRING: [6]},
         "legacy/labels.ts": {TS_STRING: [6]},
         "polyfilled/labels.ts": {TS_STRING: [7]},
@@ -137,7 +138,9 @@ def main():
         if args.candidate_zlib:
             expectations = {
                 **EXPECTED,
-                "controls": {**EXPECTED["controls"], "compression.ts": {ZLIB: [7, 13, 20, 26, 60]}},
+                "controls": {**EXPECTED["controls"], "compression.ts": {
+                    ZLIB: [7, 13, 20, 26, 60], LOOP_DIRECTION: [65],
+                }},
             }
         for case, expected in expectations.items():
             repo = output / case
