@@ -80,6 +80,7 @@ pub(super) use aws_lb_listener::{LB_LISTENER_HTTP_FORWARD, LB_LISTENER_LEGACY_TL
 pub(super) use aws_network::AWS_SECURITY_GROUP_WORLD_INGRESS;
 pub(super) use aws_network_acl::{ALL_PROTOCOLS as AWS_ACL_ALL_PROTOCOLS, WORLD_INGRESS as AWS_ACL_WORLD_INGRESS};
 pub(super) use azure_flexible_database::RULE as AZURE_FLEXIBLE_DATABASE_SETTINGS;
+pub(super) use aws_encryption::ATHENA_RESULT_REQUIREMENTS;
 pub(super) use aws_service_policy::RULE as AWS_SERVICE_REQUIREMENTS;
 pub(super) use aws_network_policy::RULE as AWS_NETWORK_REQUIREMENTS;
 pub(super) use gcp_compute_policy::RULE as GCP_COMPUTE_REQUIREMENTS;

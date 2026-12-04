@@ -1759,6 +1759,10 @@ terraform-aws-athena-result-encryption-can-be-overridden: >-
   settings. If clients must choose their own output settings, set
   enable_minimum_encryption_configuration to true to enforce the encryption
   level separately.
+terraform-aws-athena-result-protection-requirements: >-
+  Add an explicit encryption_configuration to the Athena database or
+  workgroup result settings. Choose the encryption_option required by
+  repository policy and supply a KMS key when selecting a KMS option.
 terraform-aws-ebs-default-encryption-disabled: >-
   Set enabled to true on the regional EBS encryption-by-default resource.
   To encrypt existing volumes, plan a separate migration for their data.
@@ -2128,8 +2132,9 @@ terraform-aws-dynamodb-point-in-time-recovery-disabled: >-
   recovery from accidental data changes or deletions.
 terraform-database-backup-policy: >-
   Enable the required backup mode for the selected resource. Use a nonzero
-  snapshot retention for Redis, geo-redundant backups for Azure PostgreSQL,
-  or an explicitly enabled backup configuration for primary Cloud SQL.
+  snapshot retention for supported Redis OSS or Valkey resources, geo-redundant
+  backups for Azure Flexible Server, or an explicitly enabled backup
+  configuration for primary Cloud SQL.
 kubernetes-run-as-non-root-policy: >-
   Set runAsNonRoot to true in the effective Pod or container security context.
   Ensure that the configured user and the image can run as a non-root user.
