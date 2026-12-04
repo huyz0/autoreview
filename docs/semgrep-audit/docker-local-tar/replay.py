@@ -171,6 +171,7 @@ def main():
     parser.add_argument("--receipt", required=True, type=Path)
     parser.add_argument("--ast-grep-dir", type=Path, default=AST_GREP)
     parser.add_argument("--candidate-sha256", help="Require exact policy findings from a newer binary")
+    parser.add_argument("--candidate-commit")
     args = parser.parse_args()
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -179,6 +180,9 @@ def main():
     cli = args.cli.resolve(strict=True)
     cli_sha = sha(cli.read_bytes())
     assert cli_sha == (args.candidate_sha256 or ARCHIVED_BINARY)
+    if args.candidate_commit:
+        assert args.candidate_sha256 and len(args.candidate_commit) == 40
+        int(args.candidate_commit, 16)
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
     with tempfile.TemporaryDirectory(prefix="docker-local-tar-") as name:
         temp = Path(name)
@@ -197,6 +201,8 @@ def main():
                                      bool(args.candidate_sha256)))
     output = {"semgrep_pin": PIN, "pin": pins, "assets": assets, "archive_source": SOURCE,
               "cli_sha256": cli_sha, "candidate": bool(args.candidate_sha256), "runs": checks}
+    if args.candidate_commit:
+        output["candidate_commit"] = args.candidate_commit
     args.receipt.write_text(json.dumps(output, indent=2) + "\n")
     print(json.dumps(output, indent=2))
 

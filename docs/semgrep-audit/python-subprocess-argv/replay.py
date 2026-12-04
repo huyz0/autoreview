@@ -159,20 +159,21 @@ def stage(repo, env, upstream):
     return evidence, {path: sha256(files[path]).hexdigest() for path in sorted(files)}
 
 
-def check_catalog(cli, repo, env):
+def check_catalog(cli, repo, env, candidate):
     catalog = json.loads(subprocess.check_output([cli, "rules", "list", "--json"],
                                                 cwd=repo, env=env, timeout=15))
     native_ids = {entry["id"] for entry in catalog if entry["kind"] == "framework"}
-    assert CALIBRATION in native_ids and PROPOSED not in native_ids
+    assert CALIBRATION in native_ids and (PROPOSED in native_ids) == candidate
     return sorted(rule for rule in native_ids if rule.startswith("python-")
                   and any(term in rule for term in ("subprocess", "executable", "argv")))
 
 
-def observe(cli, repo, report, env, base, head):
+def observe(cli, repo, report, env, base, head, candidate):
+    selected = {CALIBRATION, PROPOSED} if candidate else {CALIBRATION}
     process = subprocess.run(
         [cli, "diff", "--static-only", "--base", base, "--head", head, "--expected-head", head,
          "--report-json", report],
-        cwd=repo, env=dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=CALIBRATION,
+        cwd=repo, env=dict(env, AUTOREVIEW_FIXTURE_RULE_IDS=",".join(sorted(selected)),
                            XDG_CACHE_HOME=str(report.parent / "cache")),
         capture_output=True, timeout=40,
     )
@@ -184,7 +185,7 @@ def observe(cli, repo, report, env, base, head):
     hits = []
     for finding in result["findings"]:
         rule = finding["source"].get("ruleId")
-        if rule != CALIBRATION:
+        if rule not in selected:
             continue
         primary = finding["location"]
         related = sorted([loc["path"], loc["range"]["startLine"]]
@@ -198,10 +199,15 @@ def main():
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate-commit")
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    assert checksum == ARCHIVE_SHA256, checksum
+    assert checksum == (args.candidate_sha or ARCHIVE_SHA256), checksum
+    if args.candidate_sha:
+        assert re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit or "")
+    candidate = args.candidate_sha is not None
     env = dict(os.environ, GIT_CONFIG_COUNT="2",
                GIT_CONFIG_KEY_0="maintenance.auto", GIT_CONFIG_VALUE_0="false",
                GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
@@ -214,14 +220,28 @@ def main():
         base = commit(repo, env, "Prepare subprocess argument baseline")
         upstream, hashes = stage(repo, env, args.upstream)
         head = commit(repo, env, "Stage pinned and authored subprocess argument cases")
-        catalog = check_catalog(args.cli, repo, env)
-        hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head)
+        catalog = check_catalog(args.cli, repo, env, candidate)
+        hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head, candidate)
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "fixture_base": FIXTURE_BASE,
                "semgrep_pin": PIN, "upstream": upstream, "source_sha256": hashes,
                "catalog_related_native_ids": catalog, "exact_findings": hits,
                "analysis_coverage": coverage}
-    if args.expected:
-        expected = json.loads(args.expected.read_bytes())
+    if args.expected or candidate:
+        expected_path = args.expected or Path(__file__).with_name("baseline.json")
+        expected = json.loads(expected_path.read_bytes())
+        if candidate:
+            path = "controls/process_args.py"
+            receipt["candidate_commit"] = args.candidate_commit
+            expected["candidate_commit"] = args.candidate_commit
+            expected["archive_sha256"] = checksum
+            expected["catalog_related_native_ids"] = sorted(
+                expected["catalog_related_native_ids"] + [PROPOSED]
+            )
+            expected["exact_findings"] = sorted(expected["exact_findings"] + [
+                [PROPOSED, path, 8, [[path, 7]]],
+                [PROPOSED, path, 14, [[path, 11], [path, 12]]],
+                [PROPOSED, path, 18, [[path, 17]]],
+            ])
         assert receipt == expected, {"expected": expected, "actual": receipt}
     print(json.dumps(receipt, indent=2))
 
