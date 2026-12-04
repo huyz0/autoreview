@@ -56,6 +56,9 @@ pub(super) enum Provider {
     Anthropic,
     HuggingFace,
     Gemini,
+    OpenAi,
+    Cohere,
+    Mistral,
 }
 
 impl Provider {
@@ -70,6 +73,9 @@ impl Provider {
             Self::Gemini => value
                 .strip_prefix("AIza")
                 .filter(|suffix| suffix.len() == 35),
+            // The caller proves the provider and its credential argument before checking the literal.
+            Self::Cohere | Self::Mistral => (value.len() >= 12).then_some(value),
+            Self::OpenAi => return SourceKey::literal(value, true) == Some(SourceKey::OpenAi),
         };
         let Some(suffix) = suffix else {
             return false;

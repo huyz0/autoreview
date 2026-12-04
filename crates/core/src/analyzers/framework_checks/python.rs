@@ -772,7 +772,7 @@ fn inspect_with_config(
     };
     let executable = !path.ends_with(".pyi");
     let mut local_dict_writes = duplicates::LocalDictWrites::default();
-    let inspect_ai_credentials = ["anthropic", "huggingface_hub", "transformers", "genai", "generativeai"]
+    let inspect_ai_credentials = ["anthropic", "huggingface_hub", "transformers", "genai", "generativeai", "openai", "cohere", "mistralai"]
         .iter().any(|package| source.contains(package));
     let inspect_security_sdks = ["jwt", "cryptography", "Crypto", "hashlib", "pyramid"]
         .into_iter()
