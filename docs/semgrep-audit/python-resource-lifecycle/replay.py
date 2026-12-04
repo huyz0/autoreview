@@ -171,6 +171,26 @@ def stop():
 }
 
 
+ASSIGNMENT_CONTROLS = {
+    "controls/executor_assignment.py": """from concurrent.futures import ThreadPoolExecutor as Pool
+
+def consume_after_context(transform, items):
+    with Pool(max_workers=2) as pool:
+        results = pool.map(transform, items)
+    return list(results)
+
+def reflect_on_assignment(transform, items):
+    with Pool(max_workers=2) as pool:
+        results = pool.map(transform, items)
+    return locals()
+
+def store_on_object(transform, items, owner):
+    with Pool(max_workers=2) as pool:
+        owner.results = pool.map(transform, items)
+""",
+}
+
+
 def environment():
     env = dict(os.environ)
     start = int(env.get("GIT_CONFIG_COUNT", "0"))
@@ -259,7 +279,7 @@ def observe(cli, repo, report, env, base, head):
     return sorted(hits), coverage
 
 
-def candidate_findings(baseline, socket_shadow_fixed):
+def candidate_findings(baseline, socket_shadow_fixed, executor_assignment):
     executor_path = "controls/executors.py"
     socket_path = "controls/sockets.py"
     hits = baseline + [
@@ -271,6 +291,10 @@ def candidate_findings(baseline, socket_shadow_fixed):
     ]
     if socket_shadow_fixed:
         hits = [hit for hit in hits if hit[1] != "project_shadow/job.py"]
+    if executor_assignment:
+        source = CONTROLS[executor_path].splitlines()
+        line = next(i for i, text in enumerate(source, 1) if "pending = pool.map" in text)
+        hits.append([EXECUTOR, executor_path, line, [[executor_path, 1], [executor_path, line - 1]]])
     return sorted(hits)
 
 
@@ -282,11 +306,14 @@ def main():
     parser.add_argument("--candidate", action="store_true")
     parser.add_argument("--candidate-commit")
     parser.add_argument("--socket-shadow-fixed", action="store_true")
+    parser.add_argument("--executor-assignment", action="store_true")
     args = parser.parse_args()
     if args.socket_shadow_fixed and not args.candidate:
         parser.error("--socket-shadow-fixed requires --candidate")
     if args.candidate_commit and not args.candidate:
         parser.error("--candidate-commit requires --candidate")
+    if args.executor_assignment and not args.candidate:
+        parser.error("--executor-assignment requires --candidate")
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
     if not args.candidate:
@@ -300,7 +327,8 @@ def main():
         put(repo, "README.md", b"Static Python resource-lifecycle fixtures\n")
         base = commit(repo, env, "Prepare resource-lifecycle fixture baseline")
         pins, hashes = stage_pins(repo, args.upstream, env)
-        for path, source in CONTROLS.items():
+        controls = {**CONTROLS, **ASSIGNMENT_CONTROLS} if args.executor_assignment else CONTROLS
+        for path, source in controls.items():
             put(repo, path, source.encode())
             hashes[path] = sha256(source.encode()).hexdigest()
         head = commit(repo, env, "Stage pinned and authored resource-lifecycle controls")
@@ -316,13 +344,20 @@ def main():
         if args.candidate:
             expected["archive_sha256"] = checksum
             expected["exact_findings"] = candidate_findings(
-                expected["exact_findings"], args.socket_shadow_fixed
+                expected["exact_findings"], args.socket_shadow_fixed, args.executor_assignment
             )
+            if args.executor_assignment:
+                expected["source_sha256"].update({
+                    path: sha256(source.encode()).hexdigest()
+                    for path, source in ASSIGNMENT_CONTROLS.items()
+                })
         assert receipt == expected, {"expected": expected, "actual": receipt}
     if args.candidate:
         receipt["candidate_sha256"] = receipt.pop("archive_sha256")
         receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
         receipt["socket_shadow_fixed"] = args.socket_shadow_fixed
+        if args.executor_assignment:
+            receipt["executor_assignment"] = True
         if args.candidate_commit:
             receipt["candidate_commit"] = args.candidate_commit
     print(json.dumps(receipt, indent=2))
