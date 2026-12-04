@@ -20,6 +20,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "DependencyReleaseAge::is_empty")]
     pub dependency_release_age: DependencyReleaseAge,
     pub go_tls_minimum_version: Option<GoTlsMinimumVersion>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub go_private_path_permissions: Vec<GoPrivatePathScope>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -120,6 +122,13 @@ impl DependencyReleaseAge {
     fn is_empty(&self) -> bool {
         self.bun_minimum_days.is_none() && self.poetry_minimum_days.is_none()
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GoPrivatePathScope {
+    pub paths: Vec<String>,
+    pub destinations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

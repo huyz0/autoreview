@@ -95,6 +95,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::REVERSE_PROXY_DIRECTOR_RULE,
         &go_cancel::HTTP_REQUEST_DECOMPRESSION_RULE,
         &go_cancel::FILESYSTEM_PATH_RULE,
+        &go_cancel::PRIVATE_PATH_PERMISSIONS,
         &go_cancel::THIRD_PARTY_SEND,
         &go_cancel::TEMPLATE_RULE,
         &go_cancel::LITERAL_CONDITION,
@@ -315,6 +316,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
     match id {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
+        id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
         python::DRF_THROTTLE_POLICY_ID => Some(python::DRF_THROTTLE_POLICY_SETTING),
         python::DASK_ENCRYPTION_POLICY_ID => Some(python::DASK_ENCRYPTION_POLICY_SETTING),
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
@@ -377,6 +379,12 @@ pub fn review_framework_checks_with_config(
     let mut sensitive = super::sensitive_excerpts::SensitiveExcerpts::default();
     let mut coverage = Vec::new();
     let mut findings = go_cancel::run_with_sensitive_excerpts(root, changed, &mut sensitive);
+    findings.extend(go_cancel::run_private_path_permissions(
+        root,
+        changed,
+        &config.go_private_path_permissions,
+        &mut coverage,
+    ));
     findings.extend(rails_config::inspect_legacy_secrets(
         root,
         changed,

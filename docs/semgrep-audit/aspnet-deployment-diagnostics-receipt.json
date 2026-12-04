@@ -1,0 +1,312 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "4b7ef8bd048a27c3673c724e7ad781a87870d63c",
+  "cli_sha256": "844788d16b57c5abb92e884bc2c73e735cadfe829c37f1e55d2607ad57a32915",
+  "fixtures": [
+    {
+      "upstream_definition": "csharp/dotnet/security/net-webconfig-debug.yaml",
+      "upstream_fixture": "csharp/dotnet/security/net-webconfig-debug.web.config",
+      "upstream_rule_id": "net-webconfig-debug",
+      "native_rule_id": "aspnet-web-config-debug-enabled",
+      "definition_sha256": "ab3a616b573655331118bc78bc5569745e919639903e36a8da4335795a14bd9a",
+      "raw_path": "raw/net-webconfig-debug/net-webconfig-debug.web.config",
+      "raw_sha256": "f8fb734b7fc3fc153922cf7713573c07f739eb1388d00bb07562fb2066b3a216",
+      "upstream_marker_anchors": [
+        5
+      ],
+      "upstream_ok_anchors": [
+        16
+      ],
+      "normalized": [
+        {
+          "path": "normalized/net-webconfig-debug/1/Web.config",
+          "sha256": "0de44a430d93ead1f4028f3268e99c32511b665f6d55e6e31a69bb9b2fcad708",
+          "raw_first_line": 1,
+          "raw_last_line": 11,
+          "prefix_lines": 0
+        },
+        {
+          "path": "normalized/net-webconfig-debug/2/Web.config",
+          "sha256": "4e95ff640454340e67bf0b88443b7836c28d3668a4d0211b117f9a2ff4208cd0",
+          "raw_first_line": 13,
+          "raw_last_line": 20,
+          "prefix_lines": 0
+        }
+      ]
+    },
+    {
+      "upstream_definition": "csharp/dotnet/security/net-webconfig-trace-enabled.yaml",
+      "upstream_fixture": "csharp/dotnet/security/net-webconfig-trace-enabled.web.config",
+      "upstream_rule_id": "net-webconfig-trace-enabled",
+      "native_rule_id": "aspnet-web-config-trace-enabled",
+      "definition_sha256": "0577a288e9591ff3cbb897aa71506558ac5871f5a185ae5f031c2f6fe4653980",
+      "raw_path": "raw/net-webconfig-trace-enabled/net-webconfig-trace-enabled.web.config",
+      "raw_sha256": "6df40ef117afe00464c5700cf9006fa08a7f490f33e23a5c24dff47cfafb3a90",
+      "upstream_marker_anchors": [
+        9
+      ],
+      "upstream_ok_anchors": [
+        16,
+        28
+      ],
+      "normalized": [
+        {
+          "path": "normalized/net-webconfig-trace-enabled/1/Web.config",
+          "sha256": "afd3ebf101ad1438fc0ba46921cf684ea20a1c3b1e4f864f482d9fe331e5053a",
+          "raw_first_line": 1,
+          "raw_last_line": 11,
+          "prefix_lines": 0
+        },
+        {
+          "path": "normalized/net-webconfig-trace-enabled/2/Web.config",
+          "sha256": "47d01ef3a658d2273a4a8b49b90cf9539464e1ef380fe1aa5e2a088e8287d683",
+          "raw_first_line": 13,
+          "raw_last_line": 20,
+          "prefix_lines": 0
+        },
+        {
+          "path": "normalized/net-webconfig-trace-enabled/3/Web.config",
+          "sha256": "65f997a5feb3075909e84c42c1f295dd60848ed1d6375e644e04c52818dc1c1d",
+          "raw_first_line": 22,
+          "raw_last_line": 30,
+          "prefix_lines": 0
+        }
+      ]
+    },
+    {
+      "upstream_definition": "csharp/dotnet/security/audit/open-directory-listing.yaml",
+      "upstream_fixture": "csharp/dotnet/security/audit/open-directory-listing.cs",
+      "upstream_rule_id": "open-directory-listing",
+      "native_rule_id": "csharp-aspnet-directory-browsing-enabled",
+      "definition_sha256": "41e49d8f79f6b0c61820737c87f21a50753d1fc13f55087eb8041d7a34b0cccf",
+      "raw_path": "raw/open-directory-listing/open-directory-listing.cs",
+      "raw_sha256": "380588f77b2b1097195adda61a95244a2754c563b46ccf1ec389c6c3bae4fc3f",
+      "upstream_marker_anchors": [
+        6,
+        12
+      ],
+      "upstream_ok_anchors": [
+        24,
+        27
+      ],
+      "normalized": [
+        {
+          "path": "normalized/open-directory-listing/1/Startup.cs",
+          "sha256": "243fd146b8572a111b5e1c7ef9618ce1a9740564fbf78653930619ac16eb03b7",
+          "raw_first_line": 2,
+          "raw_last_line": 19,
+          "prefix_lines": 8
+        },
+        {
+          "path": "normalized/open-directory-listing/2/Startup.cs",
+          "sha256": "1f26a9fde287693597f62ea918895d73e64dea4aa05efa10d1090d09460c5285",
+          "raw_first_line": 20,
+          "raw_last_line": 28,
+          "prefix_lines": 8
+        }
+      ]
+    },
+    {
+      "upstream_definition": "csharp/lang/security/stacktrace-disclosure.yaml",
+      "upstream_fixture": "csharp/lang/security/stacktrace-disclosure.cs",
+      "upstream_rule_id": "stacktrace-disclosure",
+      "native_rule_id": "csharp-aspnet-unguarded-developer-exception-page",
+      "definition_sha256": "caf9fd2a275bb18ed58764e2dcc9640c5767bc2a1ec79c01a595134a15152f62",
+      "raw_path": "raw/stacktrace-disclosure/stacktrace-disclosure.cs",
+      "raw_sha256": "08165b15207f2dbc91221b8ef97ddd1a020f78e69930ae309e591f1028838679",
+      "upstream_marker_anchors": [
+        6,
+        39
+      ],
+      "upstream_ok_anchors": [
+        20,
+        32,
+        46
+      ],
+      "normalized": [
+        {
+          "path": "normalized/stacktrace-disclosure/1/Startup.cs",
+          "sha256": "2e8f2446716f2cd436deacedfcd801ea5f973a57ac2afdca9e45779bfbc11270",
+          "raw_first_line": 1,
+          "raw_last_line": 14,
+          "prefix_lines": 5
+        },
+        {
+          "path": "normalized/stacktrace-disclosure/2/Startup.cs",
+          "sha256": "98d010a1836cbf6ff0e74312bfe6ee5463c89539c28c8921e260f4733586e0e4",
+          "raw_first_line": 15,
+          "raw_last_line": 27,
+          "prefix_lines": 5
+        },
+        {
+          "path": "normalized/stacktrace-disclosure/3/Startup.cs",
+          "sha256": "7aa17a240d65f47f19d864737e51c976b998d6213e403e311d7eff0f2cc15bf5",
+          "raw_first_line": 28,
+          "raw_last_line": 34,
+          "prefix_lines": 5
+        },
+        {
+          "path": "normalized/stacktrace-disclosure/4/Startup.cs",
+          "sha256": "8c316e35bf3c40b8043deed4b74e6f9b799141ad4dd48e100b36b69e5be3aa68",
+          "raw_first_line": 35,
+          "raw_last_line": 41,
+          "prefix_lines": 5
+        },
+        {
+          "path": "normalized/stacktrace-disclosure/5/Startup.cs",
+          "sha256": "96138ac2e9e790a8be8fd5483aa2353ea4cb3dbeafc76328fc4d342962946e73",
+          "raw_first_line": 42,
+          "raw_last_line": 47,
+          "prefix_lines": 5
+        }
+      ]
+    }
+  ],
+  "control_sha256": {
+    "classic/active/Web.config": "bdae7246946ff25e23edb671500a7ace16842dc3a82e8d5f1ba15cd9f25e8452",
+    "classic/explicit-off/Web.config": "296a1db32f50d3c44d08040dca81220314cdcdaaa1e217e94478a000101a51c4",
+    "classic/child-override/Web.config": "5f4253e6f3c1a7afcf410ecc1dbba1d4365c3b6898a7b3de67f97930b1d9b565",
+    "classic/child-enable/Web.config": "53eea73dc128dac4134acdf005af6663b7bbc53d2cc58b1979bf96290ac1e630",
+    "classic/transformed/Web.config": "2314d19e65180b58d93dc870994516faa9672adf46c515a5f63329d65d80d1ea",
+    "classic/transformed/Web.Release.config": "a0b5b8a33c4a82c9f1c89b3e5d27806bb1f0cfab40c1d201ed0f865ed339b64d",
+    "classic/deployed/Web.config": "c802cc95bdb144533722e19f2187819b15303383327224c15e8d19f6daa94433",
+    "classic/machine-policy/Resource/Machine.config": "1287437f03853cf428395885cc121cf2cb1cc8487a9bb272c633679f5fb220b3",
+    "classic/machine-policy/Site/Web.config": "e1546eafbf2a3c7915281b7a60a5b13dce715d1a0c03730cc9d71387a41f33dc",
+    "core/iis/Web.config": "ac81a83cc3cddf4e7cf445ba1471c43c07006a1f68febd4b0c21d44d5bb8ef8d",
+    "core/directory-startup/Startup.cs": "b0db4bb4490d6f3b47d2901069a7cb7e0c98c6d357eb8d7c982a63552f0b3b8e",
+    "core/directory-service-only/Program.cs": "9de1386325cdb3f4edd13954370c052ad87b05d59843277d99293aa0f6dccba8",
+    "core/directory-direct/Program.cs": "1155e58db09d671861eca91864c4605d7f8d430a2e532d3dc65dc031d4a74121",
+    "core/directory-fileserver/Program.cs": "64748fedaa7c1e99ee00cf37b2982e59a4efee4293da77b1dba1a132c0a1859b",
+    "core/directory-other-app/Program.cs": "808c827ba9ef25f7c202ecd8d9b90bd470f23135a439ec551cf3b972da2da3dd",
+    "core/directory-fileserver-override/Program.cs": "f55b12c7870014d94108284cfb696dcbc7c6bc81beb3dd17bbe1213d30310445",
+    "core/directory-fileserver-off/Program.cs": "a2647bfe49c0c5525e1b0d28e9332837f42ddaec7229b57bcb55e5513fe69dc7",
+    "core/exception-direct/Program.cs": "09c50c5d260121ecb845767b348be0f52551220a1f7c0520d7bc9b5ef57d7584",
+    "core/exception-pipeline/Program.cs": "90b0e53e666e8d4334a431a030fb1ad114221744d8bdfd59a3a70f43c364f9d5",
+    "core/exception-development/Program.cs": "506ae915e0c673a2ffb55c5681cb3675c2e8dcae9007d87520db40c3242269f4",
+    "core/exception-nondevelopment/Program.cs": "c7a6e7f38d3b1800a243ed9d0c0043f8cdc286794c7297b1d43bf01efa06c817",
+    "core/exception-unknown-environment/Program.cs": "7b6c8cee53e18de1438c10b7eb559a74e4c9b8751e8a8b1e66851e4c02969455",
+    "core/exception-other-app/Program.cs": "06b97ec2d1370393bd818e82ae922a782b14561c51e52092b2022f40d04a2714",
+    "core/exception-bound-startup/Program.cs": "672051cd8d4d347b4de6ef0e7698db93d748977f40bf67e325bac2b62679a9f6",
+    "core/exception-auto-development/Program.cs": "a26d397c582438377aad7c28b2c68b9eb7fcfd989330e612b99fd7295ab2462a",
+    "core/homonym/Helpers.cs": "b48d5a586149ba2fc1ad57f6409c9472bc5123749edd7ca149c0f025e0bd4a25"
+  },
+  "cases": [
+    {
+      "case": "raw",
+      "fixture_commit": "92f221fe82bcc5bacf3e19bf959ae62d452001af",
+      "analysis_coverage": [],
+      "exact_native_hits": {}
+    },
+    {
+      "case": "normalized",
+      "fixture_commit": "d280626a5d69d2b07bf07707c411b52bb8204cda",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "normalized/net-webconfig-debug/1/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            7
+          ],
+          "aspnet-web-config-trace-enabled": [
+            9
+          ]
+        },
+        "normalized/net-webconfig-trace-enabled/1/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            6
+          ],
+          "aspnet-web-config-trace-enabled": [
+            9
+          ]
+        },
+        "normalized/open-directory-listing/1/Startup.cs": {
+          "csharp-aspnet-directory-browsing-enabled": [
+            19
+          ]
+        }
+      }
+    },
+    {
+      "case": "controls",
+      "fixture_commit": "4e4423c91664bd36961dd7b3a59e38cc68c759ef",
+      "analysis_coverage": [],
+      "exact_native_hits": {
+        "classic/active/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            3
+          ],
+          "aspnet-web-config-trace-enabled": [
+            4
+          ]
+        },
+        "classic/child-enable/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            8
+          ],
+          "aspnet-web-config-trace-enabled": [
+            9
+          ]
+        },
+        "classic/child-override/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            3
+          ],
+          "aspnet-web-config-trace-enabled": [
+            4
+          ]
+        },
+        "classic/machine-policy/Site/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            3
+          ],
+          "aspnet-web-config-trace-enabled": [
+            4
+          ]
+        },
+        "classic/transformed/Web.config": {
+          "aspnet-web-config-debug-enabled": [
+            3
+          ],
+          "aspnet-web-config-trace-enabled": [
+            4
+          ]
+        },
+        "core/directory-direct/Program.cs": {
+          "csharp-aspnet-directory-browsing-enabled": [
+            6
+          ]
+        },
+        "core/directory-fileserver/Program.cs": {
+          "csharp-aspnet-directory-browsing-enabled": [
+            6
+          ]
+        },
+        "core/directory-startup/Startup.cs": {
+          "csharp-aspnet-directory-browsing-enabled": [
+            12,
+            22
+          ]
+        },
+        "core/exception-bound-startup/Program.cs": {
+          "csharp-aspnet-unguarded-developer-exception-page": [
+            19
+          ]
+        },
+        "core/exception-direct/Program.cs": {
+          "csharp-aspnet-unguarded-developer-exception-page": [
+            4
+          ]
+        },
+        "core/exception-nondevelopment/Program.cs": {
+          "csharp-aspnet-unguarded-developer-exception-page": [
+            6
+          ]
+        },
+        "core/exception-pipeline/Program.cs": {
+          "csharp-aspnet-unguarded-developer-exception-page": [
+            5
+          ]
+        }
+      }
+    }
+  ]
+}

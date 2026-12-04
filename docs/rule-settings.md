@@ -669,6 +669,7 @@ verify the configuration. Other artifact settings take these values.
 | `githubActionsLeastPrivilege` | Check for effective `write-all` permissions in workflow jobs. |
 | `githubActionsWorkflowContracts` | Set to `true` to use actionlint from `PATH` on changed workflows and their local callers. Reports missing required inputs, wrong input types, and invalid output references. Shell and Python linters are disabled. |
 | `goTlsMinimumVersion` | Set to `"1.2"` or `"1.3"` to require an explicit `MinVersion` at least that high in Go `crypto/tls.Config` literals. Omit the setting to leave this policy disabled. |
+| `goPrivatePathPermissions` | A list of scopes with repository-relative source globs in `paths` and POSIX runtime path globs in `destinations`. In scope, bound Go file operations with statically known destinations and modes report requested group or other permission bits. `OpenFile` must include `O_CREATE`. |
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |
 | `dockerfilePackageUpgrades` | List Dockerfile path scopes that enforce a package upgrade policy. Set `includeTargeted: true` in a scope to include package-specific updates. |
 | `dockerfileAptRetainedArchives` | List Dockerfile path globs for builds where APT retains downloaded package archives in its default location. |

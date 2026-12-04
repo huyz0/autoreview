@@ -10,12 +10,13 @@ use super::{
 };
 
 mod developer_exceptions;
+mod pipeline;
 
 const DIRECTORY: Rule = Rule {
     id: "csharp-aspnet-directory-browsing-enabled",
     category: "security",
     subcategories: &["access-control.network"],
-    title: "ASP.NET Core application calls UseDirectoryBrowser",
+    title: "ASP.NET Core application registers directory browsing",
     message: "Keep directory browsing out of production or restrict access to the intended route and environment.",
     reference: "https://learn.microsoft.com/aspnet/core/fundamentals/static-files",
 };
@@ -46,15 +47,16 @@ pub(super) fn inspect(
     source: &str,
     tree: Node<'_>,
 ) -> Vec<AgentFinding> {
-    let directory = source.contains("UseDirectoryBrowser").then(|| {
-        Names::in_directory(
-            "Microsoft.AspNetCore.Builder",
-            workspace,
-            Path::new(path),
-            tree,
-            source,
-        )
-    });
+    let directory = (source.contains("UseDirectoryBrowser") || source.contains("UseFileServer"))
+        .then(|| {
+            Names::in_directory(
+                "Microsoft.AspNetCore.Builder",
+                workspace,
+                Path::new(path),
+                tree,
+                source,
+            )
+        });
     let lockout = (source.contains("PasswordSignInAsync") && source.contains("lockoutOnFailure"))
         .then(|| {
             Names::in_directory(
@@ -70,6 +72,9 @@ pub(super) fn inspect(
     let mut findings: Vec<_> = developer_exceptions::inspect(workspace, path, source, tree)
         .into_iter()
         .collect();
+    if let Some(names) = &directory {
+        findings.extend(minimal_directory_findings(path, source, tree, names));
+    }
     if directory.is_some() || lockout.is_some() || listener.is_some() {
         findings.extend(
             descendants(tree)
@@ -78,7 +83,7 @@ pub(super) fn inspect(
                     let function = call.child_by_field_name("function")?;
                     let name = function.child_by_field_name("name")?;
                     let (rule, evidence) = match text(name, source) {
-                        "UseDirectoryBrowser" => (
+                        "UseDirectoryBrowser" | "UseFileServer" => (
                             &DIRECTORY,
                             directory_evidence(call, function, source, directory.as_ref()?)?,
                         ),
@@ -108,7 +113,8 @@ fn directory_evidence<'tree>(
     source: &str,
     names: &Names,
 ) -> Option<Node<'tree>> {
-    if names.has_extension_method("UseDirectoryBrowser") || arguments(call)?.next().is_some() {
+    let middleware = identifier(function.child_by_field_name("name")?, source);
+    if !directory_options_enable(call, middleware, source, names) {
         return None;
     }
     let statement = call
@@ -132,7 +138,7 @@ fn directory_evidence<'tree>(
     {
         return None;
     }
-    let ty = receiver_type(function, "UseDirectoryBrowser", source)?;
+    let ty = receiver_type(function, middleware, source)?;
     names
         .resolves(
             ty,
@@ -141,6 +147,115 @@ fn directory_evidence<'tree>(
             false,
         )
         .then_some(ty)
+}
+
+fn minimal_directory_findings(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    names: &Names,
+) -> Vec<AgentFinding> {
+    let Some(app) = pipeline::minimal_app(root, source, names).filter(|app| app.directory_services)
+    else {
+        return Vec::new();
+    };
+    let mut findings = Vec::new();
+    for statement in app.pipeline {
+        let Some(call) = pipeline::statement_call(statement) else {
+            return Vec::new();
+        };
+        let name = call
+            .child_by_field_name("function")
+            .and_then(|function| function.child_by_field_name("name"))
+            .map(|node| identifier(node, source));
+        let Some(method @ ("UseDirectoryBrowser" | "UseFileServer")) = name else {
+            if pipeline::stock_middleware(call, app.name, source, names) {
+                continue;
+            }
+            return Vec::new();
+        };
+        let owner = pipeline::call_owner(call, method, source);
+        if !owner
+            .is_some_and(|node| node.kind() == "identifier" && identifier(node, source) == app.name)
+            || !arguments(call).is_some_and(|args| {
+                args.into_iter().all(|argument| {
+                    !descendants(argument).any(|node| {
+                        node.kind() == "identifier" && identifier(node, source) == app.name
+                    })
+                })
+            })
+            || names.has_extension_method(method)
+        {
+            return Vec::new();
+        }
+        if directory_options_enable(call, method, source, names) {
+            findings.push(
+                DIRECTORY.finding(
+                    location(path, call, source),
+                    app.evidence
+                        .into_iter()
+                        .map(|node| location(path, node, source))
+                        .collect(),
+                ),
+            );
+        }
+    }
+    findings
+}
+
+fn directory_options_enable(call: Node<'_>, method: &str, source: &str, names: &Names) -> bool {
+    fn option_is_true(value: Node<'_>, source: &str) -> bool {
+        value.kind() == "boolean_literal" && text(value, source) == "true"
+    }
+
+    let check = || {
+        if names.has_extension_method(method) {
+            return None;
+        }
+        let mut args = arguments(call)?;
+        let Some(argument) = args.next() else {
+            return Some(method == "UseDirectoryBrowser");
+        };
+        if args.next().is_some() {
+            return None;
+        }
+        let expected = match method {
+            "UseDirectoryBrowser" => "DirectoryBrowserOptions",
+            "UseFileServer" => "FileServerOptions",
+            _ => return None,
+        };
+        let option = argument_value(argument)?;
+        if method == "UseFileServer" && option_is_true(option, source) {
+            return Some(
+                argument
+                    .child_by_field_name("name")
+                    .is_none_or(|name| identifier(name, source) == "enableDirectoryBrowsing"),
+            );
+        }
+        if argument
+            .child_by_field_name("name")
+            .is_some_and(|name| identifier(name, source) != "options")
+        {
+            return None;
+        }
+        names.new_type(option, source, &[expected])?;
+        if arguments(option).is_some_and(|mut args| args.next().is_some()) {
+            return None;
+        }
+        if method == "UseDirectoryBrowser" {
+            return Some(true);
+        }
+        let initializer = children(option).find(|node| node.kind() == "initializer_expression")?;
+        let mut enablement = children(initializer).filter_map(|part| {
+            let name = part.child_by_field_name("left")?;
+            (part.kind() == "assignment_expression"
+                && identifier(name, source) == "EnableDirectoryBrowsing")
+                .then_some(part.child_by_field_name("right")?)
+        });
+        let value = enablement.next()?;
+        Some(enablement.next().is_none() && option_is_true(strip_parens(value), source))
+    };
+    check() == Some(true)
 }
 
 fn lockout_evidence<'tree>(
