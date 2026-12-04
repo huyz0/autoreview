@@ -134,6 +134,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &repeated_query::JAVA,
         &repeated_query::TYPESCRIPT,
         &java::SPRING_RULE,
+        &java::SPRING_REQUEST_MAPPING_RULE,
         &java::HIBERNATE_RULE,
         &java::FIXED_SIZE_LIST_RULE,
         &java::SPEL_RULE,

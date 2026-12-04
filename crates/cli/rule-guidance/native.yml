@@ -487,6 +487,10 @@ java-spring-unpaged-repository-endpoint: >-
   For a listing API, accept a bounded page size and query a Page or Slice instead of
   Pageable.unpaged(). Use stable ordering so clients can request the next page
   consistently.
+java-spring-unrestricted-mutating-request-mapping: >-
+  Map the handler to the single HTTP method intended for the state change.
+  Review client callers and keep the application's request protections enabled
+  for that handler.
 javascript-debugger-statement: >-
   Remove the debugger statement from code that ships unless pausing an
   attached debugger is intentional.
