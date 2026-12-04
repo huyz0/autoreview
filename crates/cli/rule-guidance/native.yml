@@ -328,6 +328,10 @@ go-goroutine-blocked-on-local-channel: >-
   Give a sender or closer access to the channel before the receive, or
   remove the wait if the goroutine has nothing to receive. Make the owner
   responsible for cancellation when a background wait needs a deadline.
+go-http-handler-mutates-shared-url: >-
+  Copy the URL value into a request-local variable before changing it.
+  Use one shared synchronization mechanism for all readers and writers
+  if the application needs a single mutable URL.
 go-http-handler-discards-request-context: >-
   If a Go handler fetches a profile from another service, pass r.Context() to
   http.NewRequestWithContext. To cap the upstream call, derive a timeout from

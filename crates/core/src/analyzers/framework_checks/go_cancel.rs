@@ -17,6 +17,7 @@ mod permissions;
 mod range_assert;
 mod repeated_queries;
 mod reverse_proxy;
+mod shared_url;
 mod span;
 mod sql_format;
 mod template;
@@ -57,6 +58,7 @@ pub(super) use permissions::{run as run_private_path_permissions, POLICY as PERM
 pub(super) use permissions::RULE as PRIVATE_PATH_PERMISSIONS;
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
+pub(super) use shared_url::RULE as SHARED_HTTP_URL;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;
 pub(super) use sql_format::RULE as SQL_FORMAT_RULE;
@@ -150,6 +152,7 @@ fn package_findings(
             if !incomplete {
                 findings.extend(channel_mutex::findings(file, peers));
                 findings.extend(channel_mutex::unowned_receive::findings(file, peers));
+                findings.extend(shared_url::findings(file, peers));
             }
             findings.extend(narrowing::findings(file, peers));
             findings.extend(loop_closure::findings(file, peers, pre_1_22));

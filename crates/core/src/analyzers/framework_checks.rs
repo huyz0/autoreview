@@ -91,6 +91,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::RULE,
         &go_cancel::CHANNEL_MUTEX_RULE,
         &go_cancel::GOROUTINE_LOCAL_CHANNEL_RULE,
+        &go_cancel::SHARED_HTTP_URL,
         &go_cancel::SPAN_RULE,
         &go_cancel::TRACE_PARENT_RULE,
         &go_cancel::TRANSACTION_RULE,

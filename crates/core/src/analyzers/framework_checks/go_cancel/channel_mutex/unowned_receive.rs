@@ -3,7 +3,10 @@ use tree_sitter::Node;
 
 use super::super::super::{location, text, Rule};
 use super::super::package::{declaration_names, functions, local_names, package_declares, File};
-use super::{direct_receive, empty_channel, imports_name, is_identifier, only, parts, statements};
+use super::super::package::{
+    direct_statements as statements, only_named_child as only, ordinary_children as parts,
+};
+use super::{direct_receive, empty_channel, imports_name, is_identifier};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "go-goroutine-blocked-on-local-channel",

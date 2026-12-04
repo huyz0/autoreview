@@ -3,10 +3,13 @@ use std::collections::HashSet;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{children, descendants, location, text, Rule};
+use super::super::{descendants, location, text, Rule};
 use super::http::{handler_request, qualified};
 use super::package::{
     declaration_names, functions, local_names, package_alias, unsigned_integer, File,
+};
+use super::package::{
+    direct_statements as statements, only_named_child as only, ordinary_children as parts,
 };
 use super::package_calls::selector;
 
@@ -341,19 +344,4 @@ fn url_string_field(name: &str) -> bool {
         name,
         "Scheme" | "Opaque" | "Host" | "Path" | "RawPath" | "RawQuery" | "Fragment" | "RawFragment"
     )
-}
-
-fn statements(block: Node<'_>) -> Option<Vec<Node<'_>>> {
-    let list = only(block)?;
-    (list.kind() == "statement_list").then(|| parts(list).collect())
-}
-
-fn only(node: Node<'_>) -> Option<Node<'_>> {
-    let mut nodes = parts(node);
-    let node = nodes.next()?;
-    nodes.next().is_none().then_some(node)
-}
-
-fn parts(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    children(node).filter(|node| !node.is_extra())
 }
