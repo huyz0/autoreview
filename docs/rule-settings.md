@@ -677,6 +677,8 @@ verify the configuration. Other artifact settings take these values.
 | `jsxNoPropSpreadPaths` | Repository-relative JSX and TSX source globs for surfaces that require explicit props. Reports spread attributes on opening or self-closing tags. |
 | `htmlIndexablePaths` | Repository-relative HTML source globs for pages that should be indexed. Reports literal `noindex` or `none` directives in a robots meta tag in the document head. |
 | `htmlSubresourceIntegrity` | HTML integrity scopes with `paths` and optional exact `exemptHosts`. Reports missing or empty integrity metadata on remote scripts and stylesheets. |
+| `apexNoGlobalPaths` | Repository-relative Apex globs for package source that excludes global API visibility. Reports declared `global` modifiers outside test source. |
+| `apexExplicitSharingPaths` | Repository-relative Apex globs for classes that need an explicit sharing mode. Known Salesforce exception subclasses and test source stay quiet. |
 | `pythonPrivatePathPermissions` | A list of scopes with source globs in `paths` and absolute POSIX runtime path globs in `destinations`. In scope, bound `os.chmod` and `pathlib.Path.chmod` calls with known modes report requested group or other permission bits. |
 | `laravelSessionCookies` | A list of scopes with `paths` for Laravel `config/session.php` files. Select `requireSecure`, `hostOnly`, `requireSameSiteLaxOrStrict`, or a positive `maxPersistentCookieMinutes`. Policies use effective literal settings in the selected file. A browser-session cookie has a separate server-side lifetime. |
 | `dockerfileImageDigests` | Set to `true` to require a digest on literal external Dockerfile base images. The default policy reports omitted tags and explicit `latest` tags when the reference has no digest. |

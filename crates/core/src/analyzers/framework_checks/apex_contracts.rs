@@ -281,7 +281,7 @@ fn is_instance_url(value: &str) -> bool {
         })
 }
 
-fn test_path(path: &str) -> bool {
+pub(super) fn test_path(path: &str) -> bool {
     path.rsplit('/')
         .next()
         .is_some_and(|file| file.eq_ignore_ascii_case("test.cls"))
@@ -292,8 +292,8 @@ fn test_path(path: &str) -> bool {
             .any(|part| part.eq_ignore_ascii_case("test") || part.eq_ignore_ascii_case("tests"))
 }
 
-fn in_test_scope(node: Node<'_>, source: &str) -> bool {
-    std::iter::successors(node.parent(), |owner| owner.parent())
+pub(super) fn in_test_scope(node: Node<'_>, source: &str) -> bool {
+    std::iter::successors(Some(node), |owner| owner.parent())
         .filter(|owner| matches!(owner.kind(), "class_declaration" | "method_declaration"))
         .filter_map(|owner| children(owner).find(|node| node.kind() == "modifiers"))
         .any(|modifiers| {

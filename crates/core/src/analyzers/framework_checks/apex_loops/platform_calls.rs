@@ -11,6 +11,7 @@ pub(in crate::analyzers::framework_checks) enum Owner {
     Blob,
     Crypto,
     Database,
+    Exception,
     HttpRequest,
     Messaging,
     Search,
@@ -24,6 +25,7 @@ impl Owner {
             "blob" => Self::Blob,
             "crypto" => Self::Crypto,
             "database" => Self::Database,
+            "exception" => Self::Exception,
             "httprequest" => Self::HttpRequest,
             "messaging" => Self::Messaging,
             "search" => Self::Search,
@@ -262,7 +264,12 @@ mod tests {
 }"#;
         std::fs::write(root.path().join("Operations.cls"), source).unwrap();
         let mut coverage = Vec::new();
-        let results = run(root.path(), &["Operations.cls".into()], &mut coverage);
+        let results = run(
+            root.path(),
+            &["Operations.cls".into()],
+            &autoreview_schema::artifact_config::ArtifactChecksConfig::default(),
+            &mut coverage,
+        );
         assert!(coverage.is_empty(), "{coverage:?}");
         let expect_line = |needle| {
             source

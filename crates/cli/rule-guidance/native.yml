@@ -777,6 +777,12 @@ apex-sosl-in-repeated-loop-region: >-
   Check whether the SOSL search can run once or be batched for this transaction.
 apex-governor-metered-call-in-repeated-loop-region: >-
   Move the metered call outside the repeated region or use a supported bulk operation.
+apex-global-visibility-disallowed: >-
+  Keep managed-package API visibility as narrow as possible. Scope explicitly
+  published extension interfaces separately.
+apex-class-sharing-mode-required: >-
+  Declare the sharing mode appropriate to the class's access contract and
+  callers.
 apex-fixed-salesforce-instance-url: >-
   Use an org-relative path or resolve the active org domain at runtime.
 apex-http-request-cleartext-endpoint: >-

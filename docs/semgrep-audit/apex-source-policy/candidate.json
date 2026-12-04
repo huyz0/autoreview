@@ -1,0 +1,199 @@
+{
+  "cli_sha256": "2630d902a22d5584e4ed0c6dbc90facc2d0039cf581451fd9094bf8b511a880d",
+  "controls_sha256": {
+    "PolicyControls.cls": "9045bf376e85936f43244c772764ccfffe069f375b702383af2ff80d0ccf5739",
+    "UnitTest.cls": "93efd422441ce0db82558b6949e3fe33052488ede017fda0863f031e28db0e31",
+    "binding/Exception.cls": "c0cdc9150bff2e69b2854a08bb721172e7856fa80e631a42b2c92b39609b0cba",
+    "binding/LocalException.cls": "044f9f5ecd2f67b71897018cc4b2249b2e45a719bac908ec7a967a08fb71a9d4"
+  },
+  "findings": {
+    "both": [
+      [
+        "apex-class-sharing-mode-required",
+        "package/PolicyControls.cls",
+        3
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "package/binding/LocalException.cls",
+        1
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        2
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        4
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        10
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        16
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "package/PolicyControls.cls",
+        2
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "package/PolicyControls.cls",
+        6
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        7
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        9
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        20
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        31
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        42
+      ]
+    ],
+    "off": [],
+    "sharing": [
+      [
+        "apex-class-sharing-mode-required",
+        "package/PolicyControls.cls",
+        3
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "package/binding/LocalException.cls",
+        1
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        2
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        4
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        10
+      ],
+      [
+        "apex-class-sharing-mode-required",
+        "pinned/SpecifySharingLevel.cls",
+        16
+      ]
+    ],
+    "visibility": [
+      [
+        "apex-global-visibility-disallowed",
+        "package/PolicyControls.cls",
+        2
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "package/PolicyControls.cls",
+        6
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        7
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        9
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        20
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        31
+      ],
+      [
+        "apex-global-visibility-disallowed",
+        "pinned/GlobalAccessModifiers.cls",
+        42
+      ]
+    ]
+  },
+  "fixtures": [
+    {
+      "definition_sha256": "f0d77a4a4a0edb53e1bc5c8ddcf0deec575238eb71a003b116f100b8282b61f9",
+      "fixture": "apex/lang/best-practice/ncino/accessModifiers/GlobalAccessModifiers.cls",
+      "fixture_sha256": "fc17b752f22ac277ad1b66b90c0f8bf28a14613f7bfe0e3b0af6465a84c777cf",
+      "markers": {
+        "ok": [
+          12,
+          15,
+          18,
+          23,
+          26,
+          29,
+          34,
+          37,
+          40,
+          45,
+          48
+        ],
+        "ruleid": [
+          7,
+          9,
+          20,
+          31,
+          42
+        ]
+      }
+    },
+    {
+      "definition_sha256": "41354bde1f367566fc33c8e7b66d449b8f72fce0f0455d150e0432994742a6e8",
+      "fixture": "apex/lang/security/ncino/sharing/SpecifySharingLevel.cls",
+      "fixture_sha256": "a787dc8d24f0f7b5c2c2c0e525226be2af714d23f385263bdc71082a75c095d5",
+      "markers": {
+        "ok": [
+          22,
+          28,
+          32,
+          38,
+          44,
+          51
+        ],
+        "ruleid": [
+          2,
+          4,
+          10,
+          16
+        ]
+      }
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

@@ -2,7 +2,9 @@ use std::ops::Range;
 use std::path::Path;
 
 use autoreview_langsupport::Language;
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Severity};
+use autoreview_schema::{
+    artifact_config::ArtifactChecksConfig, AgentFinding, AnalysisCoverageIssue, Severity,
+};
 use tree_sitter::Node;
 
 use super::{children, descendants, location, run_sources, text, Rule};
@@ -45,8 +47,10 @@ pub(super) const METERED_CALL: Rule = Rule {
 pub(super) fn run(
     project: &Path,
     changed: &[String],
+    config: &ArtifactChecksConfig,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<AgentFinding> {
+    let policies = super::apex_source_policy::Policy::compile(config, coverage);
     run_sources(
         project,
         changed,
@@ -66,6 +70,7 @@ pub(super) fn run(
             }
             let platform = platform_calls::PlatformCalls::new(project.join(path), root, source);
             let mut findings = super::apex_contracts::inspect(path, source, root, &platform);
+            findings.extend(policies.inspect(path, source, root, &platform));
             findings.extend(descendants(root).filter_map(|operation| {
                 let (rule, kind) = match operation.kind() {
                     "dml_expression" => (&DML, "Native Apex DML statement"),

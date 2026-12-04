@@ -92,6 +92,10 @@ pub struct ArtifactChecksConfig {
     pub html_indexable_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub html_subresource_integrity: Vec<HtmlIntegrityScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apex_no_global_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apex_explicit_sharing_paths: Vec<String>,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
