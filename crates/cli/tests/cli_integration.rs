@@ -6093,27 +6093,31 @@ fn react_next_review_resolves_extensionless_javascript_imports() {
     let repo = init_repo(&[
         ("package.json", r#"{"dependencies":{"next":"^16.0.0"}}"#),
         ("client.js", "'use client';\nimport './barrel';"),
-        ("barrel.js", "import './server';"),
+        ("barrel.js", "import './server';\nimport './data.server';"),
         ("server.js", "export const value = 1;"),
         ("server.ts", "import 'server-only';\nexport const value = 2;"),
+        ("data.server.ts", "export const data = 1;"),
         ("client-clean.js", "'use client';\nimport './safe';"),
         ("safe.js", "export const label = 1;"),
         ("safe.ts", "import 'server-only';\nexport const label = 2;"),
     ]);
     repo.commit(&[
         ("server.js", "import 'server-only';\nexport const value = 1;"),
+        ("data.server.ts", "import 'server-only';\nexport const data = 1;"),
         ("safe.ts", "import 'server-only';\nexport const label = 3;"),
     ], "change both a resolved JavaScript module and an overridden TypeScript candidate");
 
     write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: ['.']\n");
     let report = scoped_static_diff(repo.path(), "frontend.client-server-boundaries");
-    let [finding] = &report.findings[..] else {
-        panic!("expected one resolved JavaScript boundary, got {:?}", report.findings);
-    };
-    assert_eq!(finding.location.path, "client.js");
-    let related = finding.related_locations.as_ref().unwrap();
-    assert_eq!(related[1].path, "barrel.js");
-    assert_eq!(related[2].path, "server.js");
+    let mut targets = Vec::new();
+    for finding in &report.findings {
+        assert_eq!(finding.location.path, "client.js");
+        let related = finding.related_locations.as_ref().unwrap();
+        assert_eq!(related[1].path, "barrel.js");
+        targets.push(related[2].path.as_str());
+    }
+    targets.sort_unstable();
+    assert_eq!(targets, ["data.server.ts", "server.js"]);
 }
 
 #[test]

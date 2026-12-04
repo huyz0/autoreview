@@ -44,17 +44,17 @@ pub(super) fn resolve_base(root: &Path, base: &Path, importer_ext: &str) -> Opti
 
 pub(super) fn resolve_next_base(root: &Path, base: &Path) -> Option<String> {
     let absolute = root.join(base);
-    if base.extension().is_some() {
-        return local_source(root, &absolute);
-    }
     if absolute.is_file() {
-        return None;
+        return local_source(root, &absolute);
     }
     // Next.js resolves ordinary JavaScript imports through its bundler, using
     // this extension order for local files before trying a directory index.
     // https://github.com/vercel/next.js/blob/v16.0.0/packages/next/src/build/webpack-config.ts#L765
     let extensions = &["js", "mjs", "tsx", "ts", "jsx", "json", "wasm"];
-    let mut candidates = with_extensions(base, extensions);
+    let mut candidates: Vec<_> = extensions
+        .iter()
+        .map(|extension| base.with_added_extension(extension))
+        .collect();
     if !absolute.join("package.json").is_file() {
         candidates.extend(with_extensions(&base.join("index"), extensions));
     }
