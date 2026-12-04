@@ -1,0 +1,812 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_checkpoint": "e74c388fd1a334bb4be7911f298009635ac1d2d9",
+  "cli_commit": "52cd6dc912f125ba293228f1980b153f9d08f302",
+  "cli_sha256": "977da64c5e070a6e76948386a3b1f2396d5007939610b63d7fba44d764a2cdfe",
+  "pins": [
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-mysql-geo-backup-enabled.yaml",
+      "upstream_id": "azure-mysql-geo-backup-enabled",
+      "definition_sha256": "d28210927531d77d49723ddfaa3a23f619d570ff8d9f4013d04265fa5363c331",
+      "fixture_path": "terraform/azure/best-practice/azure-mysql-geo-backup-enabled.tf",
+      "fixture_sha256": "8a4836cf65093d1790c0fed14c69dab15e0208a122db8a263839fd76f837f61e",
+      "replay_path": "prod/pinned/azure-mysql-geo-backup-enabled/main.tf",
+      "pinned_positive_lines": [
+        3,
+        23
+      ],
+      "explicit_clean_resource_lines": [
+        40
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-mysql-server-tlsenforcement-enabled.yaml",
+      "upstream_id": "azure-mysql-server-tlsenforcement-enabled",
+      "definition_sha256": "e38d215a366feeaea8e8dd73286d0a9dc86bc5eb6f09f9861f38089c02d6653b",
+      "fixture_path": "terraform/azure/best-practice/azure-mysql-server-tlsenforcement-enabled.tf",
+      "fixture_sha256": "9b271fbafb65224cb5003a323b56954b7b14049fbeb1621f50ee369b1a1f1be1",
+      "replay_path": "prod/pinned/azure-mysql-server-tlsenforcement-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "explicit_clean_resource_lines": [
+        25
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-postgresql-flexi-server-geo-backup-enabled.yaml",
+      "upstream_id": "azure-postgresql-flexi-server-geo-backup-enabled",
+      "definition_sha256": "a489d1879f69435537c48682dea6767ba1465d72da9ae7e231e46b3f60d2c2d2",
+      "fixture_path": "terraform/azure/best-practice/azure-postgresql-flexi-server-geo-backup-enabled.tf",
+      "fixture_sha256": "06537d62927629c8812edf0b307bc819a5ac9d99a81d09190eed57d8910455d8",
+      "replay_path": "prod/pinned/azure-postgresql-flexi-server-geo-backup-enabled/main.tf",
+      "pinned_positive_lines": [
+        23,
+        44
+      ],
+      "explicit_clean_resource_lines": [
+        2
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-postgresql-geo-backup-enabled.yaml",
+      "upstream_id": "azure-postgresql-geo-backup-enabled",
+      "definition_sha256": "02ce74da4112aa11857d9a206e169a52a17ac7754007ad2645f94c5b6de3b3e4",
+      "fixture_path": "terraform/azure/best-practice/azure-postgresql-geo-backup-enabled.tf",
+      "fixture_sha256": "5ff9c0c64cafa8adf67c0ef97e042a965829712dfdba238287623e0337973251",
+      "replay_path": "prod/pinned/azure-postgresql-geo-backup-enabled/main.tf",
+      "pinned_positive_lines": [
+        3,
+        26
+      ],
+      "explicit_clean_resource_lines": [
+        45
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-postgresql-server-connection-throttling-enabled.yaml",
+      "upstream_id": "azure-postgresql-server-connection-throttling-enabled",
+      "definition_sha256": "4b5009344f4f60679e7d85a9909f1894ee399ccc3b6cfaccb3c8f9d2941d7bfb",
+      "fixture_path": "terraform/azure/best-practice/azure-postgresql-server-connection-throttling-enabled.tf",
+      "fixture_sha256": "b1ac6e4405ad43b163db7eb8f8602b4093390c6e41a3d66b5ed60646d76fe0eb",
+      "replay_path": "prod/pinned/azure-postgresql-server-connection-throttling-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "explicit_clean_resource_lines": [
+        11
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-postgresql-server-log-checkpoint-enabled.yaml",
+      "upstream_id": "azure-postgresql-server-log-checkpoint-enabled",
+      "definition_sha256": "54bcb3e7ac8a23827e554e3dab7e7250da7d0271b6cef8c0b5ac7dd03351dc2a",
+      "fixture_path": "terraform/azure/best-practice/azure-postgresql-server-log-checkpoint-enabled.tf",
+      "fixture_sha256": "ca07ef19a63909a99f27e2110c8711034d1394e53d25ab403c388674d096aee9",
+      "replay_path": "prod/pinned/azure-postgresql-server-log-checkpoint-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "explicit_clean_resource_lines": [
+        11
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-postgresql-server-log-connections-enabled.yaml",
+      "upstream_id": "azure-postgresql-server-log-connections-enabled",
+      "definition_sha256": "70fcff7c4c67004aa82dc8054a17a9d2421c763e0db828fcc971820d3b24da3b",
+      "fixture_path": "terraform/azure/best-practice/azure-postgresql-server-log-connections-enabled.tf",
+      "fixture_sha256": "ad4ac0b27dd2df78966ad36e769297070017efb0fecc8cb57fa4bebc6fa231e3",
+      "replay_path": "prod/pinned/azure-postgresql-server-log-connections-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "explicit_clean_resource_lines": [
+        11
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/best-practice/azure-postgresql-ssl-enforcement-enabled.yaml",
+      "upstream_id": "azure-postgresql-ssl-enforcement-enabled",
+      "definition_sha256": "194799b1afbd1f0db7036236b3738463652d3c4457f79cf0b41e04230e657b51",
+      "fixture_path": "terraform/azure/best-practice/azure-postgresql-ssl-enforcement-enabled.tf",
+      "fixture_sha256": "02cad631a8012723c92eab13cfd3c1737ff607d5f046b942308c6c2cd2362d42",
+      "replay_path": "prod/pinned/azure-postgresql-ssl-enforcement-enabled/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "explicit_clean_resource_lines": [
+        25
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/security/azure-mysql-mintls-version.yaml",
+      "upstream_id": "azure-mysql-mintls-version",
+      "definition_sha256": "17d9c19bb5467a6e76cf26efcce40f024d9f274384279b657969fd8693c8080b",
+      "fixture_path": "terraform/azure/security/azure-mysql-mintls-version.tf",
+      "fixture_sha256": "6d86f8e41e21de285904ecd708a3c0fe106c73df0964900d963051a3b836443d",
+      "replay_path": "prod/pinned/azure-mysql-mintls-version/main.tf",
+      "pinned_positive_lines": [
+        21
+      ],
+      "explicit_clean_resource_lines": [
+        25
+      ]
+    },
+    {
+      "upstream_path": "terraform/azure/security/azure-postgresql-min-tls-version.yaml",
+      "upstream_id": "azure-postgresql-min-tls-version",
+      "definition_sha256": "b433ac6fd136f3e5a47f98f789630d8ad1ddf368b82d41771cdfcabc1d351dbf",
+      "fixture_path": "terraform/azure/security/azure-postgresql-min-tls-version.tf",
+      "fixture_sha256": "b5c3689e7c8366b1359466da06ed771a460f3ba7f6b9ec7a8dce9fa294022620",
+      "replay_path": "prod/pinned/azure-postgresql-min-tls-version/main.tf",
+      "pinned_positive_lines": [
+        21
+      ],
+      "explicit_clean_resource_lines": [
+        25
+      ]
+    }
+  ],
+  "control_fixtures": {
+    "prod/current/pg-transport-off/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-transport-off/parameters.tf": {
+      "source_sha256": "b08d998dfdb6ee788182b959a2cee62fcc2c5783c0884680b01e619b78842dd8",
+      "anchors": {
+        "secureTransport": [
+          4
+        ]
+      }
+    },
+    "prod/current/pg-transport-on/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-transport-on/parameters.tf": {
+      "source_sha256": "288f83db295827f1b9bc92eb0037d5f6898edded60f74bfb05f3f817fa47fee1",
+      "anchors": {}
+    },
+    "prod/current/mysql-transport-off/server.tf": {
+      "source_sha256": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+      "anchors": {}
+    },
+    "prod/current/mysql-transport-off/parameters.tf": {
+      "source_sha256": "6d96d1bffa4afb11b854ccfac8ee66e0e483867e4777be8ee3956995f1fe8e90",
+      "anchors": {
+        "secureTransport": [
+          4
+        ]
+      }
+    },
+    "prod/current/mysql-transport-on/server.tf": {
+      "source_sha256": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+      "anchors": {}
+    },
+    "prod/current/mysql-transport-on/parameters.tf": {
+      "source_sha256": "7e1e82162666765bb8fdb8c9cdbea91495897e038ae4434533f42006c14ae855",
+      "anchors": {}
+    },
+    "prod/current/pg-transport-off-tls12/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-transport-off-tls12/parameters.tf": {
+      "source_sha256": "0c2acfaa6651cef34eecf3980f2f94260739fdb062c2594a52e08df9916d297d",
+      "anchors": {
+        "secureTransport": [
+          4
+        ],
+        "explicitTls13Floor": [
+          9
+        ]
+      }
+    },
+    "prod/current/pg-modern-config-disabled/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-modern-config-disabled/parameters.tf": {
+      "source_sha256": "e2c93eaced5ed1f2852a5fdc0c2cca41412c2b04e6dddc8d2c0cefdf5aa69d21",
+      "anchors": {
+        "logConnections": [
+          4
+        ],
+        "logCheckpoints": [
+          9
+        ],
+        "connectionThrottling": [
+          14
+        ]
+      }
+    },
+    "prod/current/pg-modern-config-enabled/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-modern-config-enabled/parameters.tf": {
+      "source_sha256": "364a5ef4aef81c7992ef0d7557a8710c921e6ef44f732a54481b0d8d271303d2",
+      "anchors": {}
+    },
+    "prod/current/pg18-version-traits/server.tf": {
+      "source_sha256": "5c04ad26b5efa83302330354b8d6acc2a53dcd90ea3537dfe568590bb9b2383f",
+      "anchors": {}
+    },
+    "prod/current/pg18-version-traits/parameters.tf": {
+      "source_sha256": "9035a5bdac2387cfafa320533783f4b7d59e76c60226f58d09cc2720bd6eca73",
+      "anchors": {}
+    },
+    "prod/current/pg-unresolved-value/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-unresolved-value/parameters.tf": {
+      "source_sha256": "461b252b761973dae6e2a19f7f10d48547d8d7fa5b76552710bd3065375c3b45",
+      "anchors": {}
+    },
+    "prod/current/pg-unresolved-owner/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-unresolved-owner/parameters.tf": {
+      "source_sha256": "11a105b968f2aae29c0f911ae60718b6650550b00ea1ab54c4d42564246be703",
+      "anchors": {}
+    },
+    "prod/current/pg-secure-default/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/mysql-secure-default/server.tf": {
+      "source_sha256": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+      "anchors": {}
+    },
+    "prod/current/pg-tls12-policy/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-tls12-policy/parameters.tf": {
+      "source_sha256": "ac5a4dc66a5df866f8992cd882ca9a2b965b08ef622aebd2933bab53a3f63b9b",
+      "anchors": {
+        "explicitTls13Floor": [
+          4
+        ]
+      }
+    },
+    "prod/current/pg-tls13-policy/server.tf": {
+      "source_sha256": "144d3daca88b38a7f1da26ed1cee5c361d13b145d7684bec75558a532fe77d4d",
+      "anchors": {}
+    },
+    "prod/current/pg-tls13-policy/parameters.tf": {
+      "source_sha256": "4cc10a68120e84caa34abebcadd8d100ceb6cf58e0dee19e009572689440b659",
+      "anchors": {}
+    },
+    "prod/current/mysql-tls12-policy/server.tf": {
+      "source_sha256": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+      "anchors": {}
+    },
+    "prod/current/mysql-tls12-policy/parameters.tf": {
+      "source_sha256": "559e586017829d5de08965b4f703fbd951b3787f7afcfc889c1b8b7de06cab30",
+      "anchors": {
+        "explicitTls13Floor": [
+          4
+        ]
+      }
+    },
+    "prod/current/mysql-tls13-policy/server.tf": {
+      "source_sha256": "aa042a14db1a4283b76c63badfc89025c46a8abf53fce2aaf3205c3b96f316bb",
+      "anchors": {}
+    },
+    "prod/current/mysql-tls13-policy/parameters.tf": {
+      "source_sha256": "4a2ec31d9753ef6408dca70588c2d4743aa54f583df91cd1bd744fadc56a74fe",
+      "anchors": {}
+    },
+    "prod/current/mysql57-no-tls13/server.tf": {
+      "source_sha256": "7041ee4363a4b5bf8649cc0ed37982894812b6c5a8d7a991dec9cc8e10352638",
+      "anchors": {}
+    },
+    "prod/current/mysql57-no-tls13/parameters.tf": {
+      "source_sha256": "df63d2a925a7b566725737dc21721d643c220cdd7ca14238d47c2d227aa13aa7",
+      "anchors": {}
+    },
+    "prod/current/pg-default-geo-false/server.tf": {
+      "source_sha256": "e783de794ea49033d2f185a9cdafd3520e37c08146a4d5fc6831e577a7cb485c",
+      "anchors": {
+        "geoBackup": [
+          11
+        ]
+      }
+    },
+    "prod/current/pg-default-geo-omitted/server.tf": {
+      "source_sha256": "43a07be7d8a1b2b2acddcbfb78a0492c3595caed3c65752eb025d1c10309385f",
+      "anchors": {
+        "geoBackup": [
+          1
+        ]
+      }
+    },
+    "prod/current/pg-default-geo-computed/server.tf": {
+      "source_sha256": "6e8e5c226e60dedc19962d3167a9d54a3f724d9b1dc2190a780e815bfe2d9131",
+      "anchors": {}
+    },
+    "prod/current/mysql-default-geo-false/server.tf": {
+      "source_sha256": "50bd2c25951a0378f6e24d8377135c9a66bfcead0e34c3ddb44da6bc6ba54294",
+      "anchors": {
+        "geoBackup": [
+          11
+        ]
+      }
+    },
+    "prod/current/mysql-default-geo-omitted/server.tf": {
+      "source_sha256": "4774a55df035989c49ac39446608639b6d5e216e21de31b63fe49bc41ce38b17",
+      "anchors": {
+        "geoBackup": [
+          1
+        ]
+      }
+    },
+    "prod/current/mysql-default-geo-computed/server.tf": {
+      "source_sha256": "ee4746231393e7e549f15a677be95dac2c776b8430b9f68811dcdccf2b163915",
+      "anchors": {}
+    },
+    "prod/current/pg-replica-geo-inherited/server.tf": {
+      "source_sha256": "7910d055ee7f23166bd9e110f535598c49210a5a149d4802903b6c3d522cba6c",
+      "anchors": {}
+    },
+    "prod/current/mysql-replica-geo-inherited/server.tf": {
+      "source_sha256": "0801f5456ffe3d65a7d1a64baa4e74ff8512b16208ec658acced06f685cf8d20",
+      "anchors": {}
+    }
+  },
+  "cases": [
+    {
+      "label": "all IDs, backup policy disabled",
+      "exact_selector": null,
+      "fixture_head": "d28e8793a8c71fe779f140cda8034212cb322546",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "exact backup ID, policy enabled",
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_head": "9624fa1c2e9a414ad96e740b5c0252a0bae828ed",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-database-backup-policy": {
+          "prod/current/mysql-default-geo-false/server.tf": [
+            11
+          ],
+          "prod/current/mysql-default-geo-omitted/server.tf": [
+            1
+          ],
+          "prod/current/pg-default-geo-false/server.tf": [
+            11
+          ],
+          "prod/current/pg-default-geo-omitted/server.tf": [
+            1
+          ],
+          "prod/pinned/azure-postgresql-flexi-server-geo-backup-enabled/main.tf": [
+            35,
+            44
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact backup ID, unrelated path",
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_head": "ad53d58dac0961dec1e72bb5caec3f385a44ac6a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "exact backup ID, unrelated resource kinds",
+      "exact_selector": "terraform-database-backup-policy",
+      "fixture_head": "0341e7864cca3d4cc814e08bfe7a95ff13c903b3",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "all parameter policies scoped to raw pins",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "828ce32173a8f5fe09dba154f5e794a966fa1a3c",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "secureTransport off",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "54a4482a7d9d388ba51c5f362bfb4cc2c4300faa",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "secureTransport on",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "edf87d8b44695bb7cc87e3967bc01f893260e74e",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/mysql-transport-off/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-transport-off-tls12/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-transport-off/parameters.tf": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "label": "secureTransport outside path",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "c48f25cc7e89aa2f0e54a4aa3e8646fac5abe3d8",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "secureTransport outside kind",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "bdf7f3d89f5e6d470cf3ffba3fd9e6f97aab0769",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "secureTransport inferred kinds",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "f3419cf4838dede0f2d4875d1c1dedf7d2600423",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/mysql-transport-off/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-transport-off-tls12/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-transport-off/parameters.tf": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "label": "logConnections off",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "4e55c9ab8e3528d1ee16b153d80671f82650386d",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "logConnections on",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "8376999c11529ec266c1de79b7933a148996691b",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-modern-config-disabled/parameters.tf": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "label": "logConnections outside path",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "73161ff6197de247079d17c0d2b97e14cac4a32a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "logConnections outside kind",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "2010c077d931049f7e62537e52fddd32a4fd3fac",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "logConnections inferred kinds",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "17a3ac1a628ccd0827d2b219a357e784f3fe0831",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-modern-config-disabled/parameters.tf": [
+            4
+          ]
+        }
+      }
+    },
+    {
+      "label": "logCheckpoints off",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "32491dfc8aa0f159ceae442eda2edaa1db5d47ab",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "logCheckpoints on",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "ec4f00b8dd8104e6cde9e500574bfe019482bc94",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-modern-config-disabled/parameters.tf": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "label": "logCheckpoints outside path",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "2ccd98b81f4f8f233009b290e8c8f7ee8cac3edf",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "logCheckpoints outside kind",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "ea127cdf05ba5f7ff62281c721ace1badec58d77",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "logCheckpoints inferred kinds",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "c2ef6d86ed21265bf1a077620d19a977f4b0422a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-modern-config-disabled/parameters.tf": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "label": "connectionThrottling off",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "1669ecdedc4bb1ccaf353c0b4e043b03fc856359",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "connectionThrottling on",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "6282fea709cc1ee22020c15ffe880e4433a3ee4d",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-modern-config-disabled/parameters.tf": [
+            14
+          ]
+        }
+      }
+    },
+    {
+      "label": "connectionThrottling outside path",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "8612d0726d0a8e0b26e04df6c6645ba34dfa122e",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "connectionThrottling outside kind",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "aeb8ec631ac4091822b1920842792cca7b4c7242",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "connectionThrottling inferred kinds",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "8f0e890d024731291df1f979fef95c3bce7987f2",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-modern-config-disabled/parameters.tf": [
+            14
+          ]
+        }
+      }
+    },
+    {
+      "label": "explicitTls13Floor off",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "59e471d873b8558c86540e0e9e9c738b72498045",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "explicitTls13Floor on",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "5bad9fff01a77367322f5e69b102a6d296546bd1",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/mysql-tls12-policy/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-tls12-policy/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-transport-off-tls12/parameters.tf": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "label": "explicitTls13Floor outside path",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "341b2e10e0193250187c9f4af84ffc4cb2e61556",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "explicitTls13Floor outside kind",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "945a2fa509a62da460aaea13cb8f4c4749f821a5",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {}
+    },
+    {
+      "label": "explicitTls13Floor inferred kinds",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "d9aea4e5142a6bdc96f7c0c3847e73ae2344291f",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 12,
+        "duplicate-code-block-cross-file": 125
+      },
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/mysql-tls12-policy/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-tls12-policy/parameters.tf": [
+            4
+          ],
+          "prod/current/pg-transport-off-tls12/parameters.tf": [
+            9
+          ]
+        }
+      }
+    },
+    {
+      "label": "only runtime configuration changes",
+      "exact_selector": "terraform-azure-flexible-database-settings",
+      "fixture_head": "c33307a6d80b8fadaef96da655208898c76c7b03",
+      "analysis_coverage": [],
+      "other_finding_counts": {},
+      "native_hits": {
+        "terraform-azure-flexible-database-settings": {
+          "prod/current/pg-transport-off/parameters.tf": [
+            4
+          ]
+        }
+      },
+      "fixture_base": "d3e1b66c19bde2db6fa6de9d68f03228b218c568"
+    }
+  ]
+}

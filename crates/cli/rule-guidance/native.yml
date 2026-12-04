@@ -2307,3 +2307,7 @@ terraform-azure-key-vault-requirements: >-
   Apply the selected metadata, expiration, or key protection requirement to
   the scoped Key Vault object. Coordinate expiration and key replacement with
   the applications that consume the object.
+terraform-azure-flexible-database-settings: >-
+  Apply the configured transport, logging, throttling, or TLS floor policy
+  to the declared Flexible Server parameter. Use values supported by the
+  server version and verify downstream log routing and client compatibility.
