@@ -79,25 +79,32 @@ def stage(root, upstream):
             write(root, KUBE_ADAPTED, typed)
             pins[rule]["type_only_derivative"] = {"path": KUBE_ADAPTED, "sha256": sha(typed), "changed_line": 16}
 
-    authored, expected = {}, set()
+    authored, expected, candidate = {}, set(), {}
     controls = Path(__file__).with_name("controls")
     for file in sorted(controls.rglob("*")):
         if file.is_file():
             path = f"controls/{file.relative_to(controls).as_posix()}"
             data = file.read_bytes()
             write(root, path, data)
-            expected_here = []
-            for line, text in enumerate(data.decode().splitlines(), 2):
+            expected_here, projected, related = [], {}, {}
+            for line, text in enumerate(data.decode().splitlines(), 1):
                 if marker := re.search(r"# audit: ([a-z0-9-]+)$", text):
                     rule = marker[1]
-                    expected_here.append((rule, line))
-                    expected.add((rule, path, line))
+                    expected_here.append((rule, line + 1))
+                    expected.add((rule, path, line + 1))
+                if marker := re.search(r"# candidate: ([a-z-]+)$", text):
+                    projected[marker[1]] = line + 1
+                if marker := re.search(r"# candidate-related: ([a-z-]+)$", text):
+                    related.setdefault(marker[1], []).append(line)
+            assert set(projected) == set(related)
+            for label, line in projected.items():
+                candidate[(KUBE, path, line)] = {(path, site) for site in related[label]}
             authored[path] = {"sha256": sha(data), "expected_here": expected_here}
     excluded = "controls/policy-off/workload.yaml"
     same_input = (root / POLICY_PATH).read_bytes()
     write(root, excluded, same_input)
     authored[excluded] = {"sha256": sha(same_input), "identical_to": POLICY_PATH}
-    return pins, authored, expected
+    return pins, authored, expected, candidate
 
 
 def scan(cli, temp, root, base, enabled):
@@ -137,11 +144,12 @@ def main():
     parser.add_argument("cli", type=Path)
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    assert digest == ARCHIVE_SHA
+    assert digest == (args.candidate_sha or ARCHIVE_SHA)
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
@@ -151,20 +159,27 @@ def main():
         root.mkdir()
         git(root, "init", "-q")
         base = commit(root, "Initial empty fixture")
-        pins, authored, expected = stage(root, args.upstream)
+        pins, authored, expected, candidate = stage(root, args.upstream)
         cases = [scan(cli, temp, root, base, enabled) for enabled in (False, True)]
     args.receipt.write_text(json.dumps({
         "source_checkpoint": CHECKPOINT, "cli_sha256": digest, "semgrep_pin": PIN,
+        "candidate_mode": bool(args.candidate_sha),
+        "candidate_anchors": [(site, sorted(related)) for site, related in sorted(candidate.items())],
         "pins": pins, "controls": authored, "cases": cases,
     }, indent=2) + "\n")
     expected |= {(KUBE, KUBE_ADAPTED, 10), (CALIBRATION, "pinned/image/Dockerfile", 1)}
     expected |= {(COMPOSE, COMPOSE_RAW, line) for line in COMPOSE_RAW_LINES}
+    if args.candidate_sha:
+        expected |= candidate.keys()
     for case in cases:
-        sites = {(hit["rule"], hit["path"], hit["line"]) for hit in case["findings"]}
+        sites = {(hit["rule"], hit["path"], hit["line"]): hit for hit in case["findings"]}
         applicable = {site for site in expected if site[0] != READONLY or case["policy_enabled"]}
-        assert sites == applicable, (sorted(sites), sorted(applicable))
+        assert sites.keys() == applicable, (sorted(sites), sorted(applicable))
         adapted = next(hit for hit in case["findings"] if hit["path"] == KUBE_ADAPTED)
         assert {(KUBE_ADAPTED, line) for line in (11, 13, 16, 17)} <= set(map(tuple, adapted["related"])), adapted
+        if args.candidate_sha:
+            for site, support in candidate.items():
+                assert support <= set(map(tuple, sites[site]["related"])), (site, support, sites[site])
         assert not case["coverage_issues"], case["coverage_issues"]
 
 

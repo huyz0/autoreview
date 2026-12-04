@@ -96,13 +96,14 @@ spec:
     - name: audit
       image: registry.example.invalid/fixture:1.0
       volumeMounts:
-        - name: host-runtime
+        - name: host-runtime # candidate-related: varrun
+          # candidate: varrun
           mountPath: /mnt/fixture-api
-          subPath: docker.sock
+          subPath: docker.sock # candidate-related: varrun
   volumes:
     - name: host-runtime
       hostPath:
-        path: /var/run
+        path: /var/run # candidate-related: varrun
         type: Directory
 ---
 apiVersion: audit.example.invalid/v1
