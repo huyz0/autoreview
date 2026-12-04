@@ -117,15 +117,22 @@ fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
         (
             "list",
             "application.yml",
-            LIST.to_owned(),
-            format!("{LIST}  - env\n"),
-            3,
+            format!("spring.config.import: one.properties\n{LIST}"),
+            format!("spring.config.import: two.properties\n{LIST}  - env\n"),
+            4,
         ),
         (
             "empty",
             "application-prod.yml",
             "management.endpoints.web.exposure.exclude: [env]\n".to_owned(),
             "management.endpoints.web.exposure.exclude: []\n".to_owned(),
+            1,
+        ),
+        (
+            "subset",
+            "application-prod.yml",
+            "custom.setting: true\n".to_owned(),
+            "management.endpoints.web.exposure.exclude: [beans]\n".to_owned(),
             1,
         ),
         (
@@ -152,6 +159,21 @@ fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
         (
             "empty/src/main/resources/application.properties",
             INHERITED_EXCLUSION,
+        ),
+        (
+            "subset/src/main/resources/application.properties",
+            concat!(
+                "management.endpoints.web.exposure.include=*\n",
+                "management.endpoints.web.exposure.exclude=env,beans\n",
+            ),
+        ),
+        (
+            "list/src/main/resources/one.properties",
+            "custom.value=one\n",
+        ),
+        (
+            "list/src/main/resources/two.properties",
+            "custom.value=two\n",
         ),
         ("import/src/main/resources/application.properties", WILDCARD),
         (
@@ -204,6 +226,9 @@ fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
             .iter()
             .find(|item| item["meta"]["module"] == *module)
             .unwrap();
+        if *module == "list" {
+            assert!(item["relatedLocations"].is_null(), "{item:#?}");
+        }
         assert!(
             std::iter::once(&item["location"])
                 .chain(item["relatedLocations"].as_array().into_iter().flatten())

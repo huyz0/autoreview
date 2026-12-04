@@ -63,8 +63,14 @@ struct Effective {
     properties: BTreeMap<String, Property>,
     duplicates: BTreeMap<String, Vec<Origin>>,
     visited: BTreeSet<String>,
-    controls: BTreeMap<(String, usize, String), Property>,
+    controls: BTreeMap<(String, usize, String), ExposureControl>,
+    exposure_writes: usize,
     incomplete: BTreeSet<String>,
+}
+
+struct ExposureControl {
+    property: Property,
+    affects_exposure: bool,
 }
 
 struct ConfigSnapshot<'a> {
@@ -168,13 +174,18 @@ impl<'a> ConfigSnapshot<'a> {
             }
         };
         for (index, doc) in documents.iter().enumerate() {
+            let before_document = output.exposure_writes;
+            let activation_key = (path.to_owned(), index, ACTIVATE.to_owned());
             let active = doc
                 .properties
                 .get(ACTIVATE)
                 .map_or(Some(true), |activation| {
                     output.controls.insert(
-                        (path.to_owned(), index, ACTIVATE.to_owned()),
-                        activation.clone(),
+                        activation_key.clone(),
+                        ExposureControl {
+                            property: activation.clone(),
+                            affects_exposure: false,
+                        },
                     );
                     profile_active(&activation.value, profiles)
                 });
@@ -214,7 +225,8 @@ impl<'a> ConfigSnapshot<'a> {
                     .insert(format!("custom configuration loading in {path}"));
             }
             for key in [INCLUDE, EXCLUDE] {
-                if list(&doc.properties, key).is_some() {
+                if list_entries(&doc.properties, key).is_some() {
+                    output.exposure_writes += 1;
                     output.properties.retain(|existing, _| {
                         existing != key
                             && !existing
@@ -223,19 +235,14 @@ impl<'a> ConfigSnapshot<'a> {
                     });
                 }
             }
-            for (key, item) in &doc.properties {
-                if key == IMPORT
-                    || key
-                        .strip_prefix(IMPORT)
-                        .is_some_and(|suffix| suffix.starts_with('['))
-                {
-                    output
-                        .controls
-                        .insert((path.to_owned(), index, key.clone()), item.clone());
-                }
-                output.properties.insert(key.clone(), item.clone());
-            }
-            for import in list(&doc.properties, IMPORT).into_iter().flatten() {
+            output.properties.extend(doc.properties.clone());
+            for (import_index, (import, origin)) in list_entries(&doc.properties, IMPORT)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let before_import = output.exposure_writes;
+                let raw_import = import;
                 let optional = import.starts_with("optional:");
                 let import = import.strip_prefix("optional:").unwrap_or(import);
                 let Some(location) = resolve_import(self.root, path, import) else {
@@ -259,6 +266,19 @@ impl<'a> ConfigSnapshot<'a> {
                         .incomplete
                         .insert(format!("missing required configuration import in {path}"));
                 }
+                output.controls.insert(
+                    (path.to_owned(), index, format!("{IMPORT}[{import_index}]")),
+                    ExposureControl {
+                        property: Property {
+                            value: raw_import.to_owned(),
+                            origin: origin.clone(),
+                        },
+                        affects_exposure: output.exposure_writes != before_import,
+                    },
+                );
+            }
+            if let Some(control) = output.controls.get_mut(&activation_key) {
+                control.affects_exposure = output.exposure_writes != before_document;
             }
         }
     }
@@ -574,19 +594,26 @@ impl Case<'_> {
         let before = list_entries(&self.before.properties, key).unwrap_or_default();
         let after = list_entries(&self.after.properties, key).unwrap_or_default();
         let mut changes = Vec::new();
-        for (entries, other, state, side) in [
-            (&after, &before, self.after, Side::New),
-            (&before, &after, self.before, Side::Old),
+        for (entries, other, state, other_state, side) in [
+            (&after, &before, self.after, self.before, Side::New),
+            (&before, &after, self.before, self.after, Side::Old),
         ] {
             changes.extend(entries.iter().filter_map(|(value, origin)| {
                 (!other.iter().any(|(value_other, _)| value == value_other)
                     && self.changed.contains(origin.path.as_str()))
                 .then_some((*origin, side))
             }));
-            if entries.is_empty() && !other.is_empty() {
-                if let Some(origin) = list_origin(&state.properties, key)
-                    .filter(|origin| self.changed.contains(origin.path.as_str()))
-                {
+            // A replacement list can remove an inherited entry while only
+            // spelling out values that were already present.
+            let removes_entry = other
+                .iter()
+                .any(|(value, _)| !entries.iter().any(|(current, _)| current == value));
+            if removes_entry {
+                if let Some(origin) = list_origin(&state.properties, key).filter(|origin| {
+                    self.changed.contains(origin.path.as_str())
+                        && (entries.is_empty()
+                            || Some(*origin) != list_origin(&other_state.properties, key))
+                }) {
                     changes.push((origin, side));
                 }
             }
@@ -601,11 +628,13 @@ impl Case<'_> {
         ]
         .into_iter()
         .flat_map(move |(current, other, side)| {
-            current.iter().filter_map(move |(id, property)| {
+            current.iter().filter_map(move |(id, control)| {
+                let previous = other.get(id);
+                let property = &control.property;
                 (self.changed.contains(property.origin.path.as_str())
-                    && other
-                        .get(id)
-                        .is_none_or(|previous| previous.value != property.value))
+                    && (control.affects_exposure
+                        || previous.is_some_and(|other| other.affects_exposure))
+                    && previous.is_none_or(|other| other.property.value != property.value))
                 .then_some((&property.origin, side))
             })
         })
