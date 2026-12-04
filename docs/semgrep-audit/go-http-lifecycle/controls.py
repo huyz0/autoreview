@@ -175,6 +175,40 @@ func localData(compressed []byte) error {
     _, err = io.Copy(io.Discard, reader)
     return err
 }
+
+func reboundBody(w http.ResponseWriter, r *http.Request) {
+    body := r.Body
+    body = http.NoBody
+    reader, err := gzip.NewReader(body)
+    if err != nil {
+        return
+    }
+    defer reader.Close()
+    _, _ = io.Copy(io.Discard, reader)
+}
+
+func reboundReader(w http.ResponseWriter, r *http.Request) {
+    reader, err := zlib.NewReader(r.Body)
+    if err != nil {
+        return
+    }
+    defer reader.Close()
+    decoded := reader
+    decoded = io.NopCloser(bytes.NewReader(nil))
+    _, _ = io.Copy(io.Discard, decoded)
+}
+
+func requiredDecodedBudget(w http.ResponseWriter, r *http.Request) {
+    reader, err := gzip.NewReader(r.Body)
+    if err != nil {
+        http.Error(w, "invalid encoding", http.StatusBadRequest)
+        return
+    }
+    defer reader.Close()
+    decoded := reader
+    scratch := make([]byte, 4096)
+    _, _ = io.CopyBuffer(io.Discard, io.LimitReader(decoded, 1024), scratch)
+}
 """
 
 URL_OWNERSHIP = """package ownership
