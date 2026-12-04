@@ -1,3 +1,23 @@
+pnpm-workspace-minimum-release-age-policy: >-
+  Set minimumReleaseAge in minutes to meet the project's configured minimum.
+yarn-project-minimum-release-age-policy: >-
+  Set npmMinimalAgeGate to an explicit duration meeting the project's minimum.
+npm-manifest-exact-dependency-version: >-
+  Declare the project-approved exact registry version for this dependency.
+  Update the lockfile with the manifest change when the project tracks one.
+claude-code-unapproved-provider-endpoint: >-
+  Use the default provider endpoint or an endpoint approved for this repository
+  scope. Review the configured trust boundary before approving an override.
+vscode-unapproved-relative-executable: >-
+  Use the approved local toolchain. Add an exact workspace-relative tool path
+  to the policy only when the project intentionally uses it.
+cohere-safety-mode-required: >-
+  Supply the repository-approved safety mode on the selected Cohere chat request.
+gemini-safety-settings-required: >-
+  Supply explicit repository-approved safety settings for the selected Gemini
+  model or generation request.
+mistral-safe-prompt-required: >-
+  Enable safe_prompt or safePrompt on the selected Mistral chat request.
 openai-chat-system-instruction-required: >-
   Add a nonempty system or developer message supported by the selected model
   for the scoped Chat Completions request.
@@ -2225,6 +2245,12 @@ react-next-client-imports-server-only: >-
 semgrep-config-canonical-language: >-
   Use the repository's configured canonical spelling for recognized Semgrep
   language aliases.
+semgrep-config-disallowed-cwe: >-
+  Choose a specific CWE approved by the target rule registry for the weakness
+  this rule detects.
+semgrep-config-unapproved-option-key: >-
+  Use an option supported by the configured Semgrep engine version. Update the
+  repository allowlist when intentionally adopting a new option.
 semgrep-config-registry-metadata: >-
   Match the selected publishing registry's metadata requirements for this rule.
 semgrep-config-message-format: >-

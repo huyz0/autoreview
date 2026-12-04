@@ -6,6 +6,7 @@ use tree_sitter::{Node, Parser};
 use super::text;
 use crate::analyzers::artifact_policy::read_snapshot_file;
 
+#[derive(Clone, Copy)]
 pub(super) enum Syntax {
     Strict,
     WithComments,

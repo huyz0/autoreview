@@ -287,6 +287,7 @@ mod tests {
         let policy = DependencyReleaseAge {
             bun_minimum_days: NonZeroU32::new(7),
             poetry_minimum_days: NonZeroU32::new(7),
+            ..Default::default()
         };
         let changed = [BUN_MANIFEST.into(), POETRY_MANIFEST.into()];
         for (bun_config, poetry_config, expected) in [

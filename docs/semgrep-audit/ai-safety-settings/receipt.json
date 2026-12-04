@@ -1,0 +1,309 @@
+{
+  "controls": {
+    "outside/.claude/settings.json": {
+      "positive": [],
+      "source_sha256": "9c212cba02fb907edf8ee1dec8cdae4212d9ff1e09fa39f5e5e160d61cf26982"
+    },
+    "outside/.vscode/settings.json": {
+      "positive": [],
+      "source_sha256": "a0b8b5f3857bacf7148ff7108b85b781cab2ed0a1d11e5f339b3de8c5ac41894"
+    },
+    "outside/cohere/excluded.py": {
+      "positive": [],
+      "source_sha256": "f097242ac9e6d335b54c533c4b754736fec546850d083d5e2c58cc7bccbf5cd2"
+    },
+    "selected/approved/.claude/settings.json": {
+      "positive": [],
+      "source_sha256": "e2b3d47549ad1f2cd4ec56bbaa595851ab59c21bf5c1c5cb834cead9ecf72aa4"
+    },
+    "selected/approved/.vscode/settings.json": {
+      "positive": [],
+      "source_sha256": "7a8d4990091938e475956ccfb6fe93084a7e90842c81be0bc7b7656423beae93"
+    },
+    "selected/cohere/chat.ts": {
+      "positive": [
+        3
+      ],
+      "source_sha256": "aa9d11d155f6a3d4428fba462d8b1c644d169f75562039aaeee7f7ca7b17977f"
+    },
+    "selected/cohere/options.py": {
+      "positive": [
+        3
+      ],
+      "source_sha256": "c6536ce46897074b7e297e42aa83ef2a90a7cfda4f77a6f56b1f0b4ca4435541"
+    },
+    "selected/duplicate/.claude/settings.json": {
+      "positive": [],
+      "source_sha256": "a2c56eb17559eecbcdad090732b92bfc2c0fbdfc69b5c8a031e8eca8523c3fe9"
+    },
+    "selected/gemini/current.mjs": {
+      "positive": [
+        3
+      ],
+      "source_sha256": "1992f310fbe405f9d0010dd4447bc45285dfae16c70e5da9cb66611adfa92121"
+    },
+    "selected/gemini/current.py": {
+      "positive": [
+        3
+      ],
+      "source_sha256": "b9bc4535c20521d0993d7818fe4e729e09e02b24a0a45a1718c529a40aeea085"
+    },
+    "selected/gemini/legacy.js": {
+      "positive": [],
+      "source_sha256": "5296ece64fe7c5741496681304f6622a907ea164d1c8436c9223994d8839c485"
+    },
+    "selected/gemini/legacy.py": {
+      "positive": [],
+      "source_sha256": "152e75f0c54f2694361e8ddf62fd9a446423691410a2958a6e1c98933a50bd6d"
+    },
+    "selected/mistral/alternate.js": {
+      "positive": [
+        5
+      ],
+      "source_sha256": "b8a331bd1c459b0c6c55579d80131c9be5c711ae66a42de4eee79c772d183090"
+    },
+    "selected/mistral/async.py": {
+      "positive": [
+        4
+      ],
+      "source_sha256": "9e34279f2352a3743f5a829b24bdf5ec8368945c318d9ba593ddc1c26c0e4fa3"
+    },
+    "selected/relative/.vscode/settings.json": {
+      "positive": [
+        2,
+        3,
+        4
+      ],
+      "source_sha256": "c84bcd0bc69ec82096b5cbd830a662ed6cfbd8076993b8d283be78bdf17f269e"
+    },
+    "selected/unapproved/.claude/settings.local.json": {
+      "positive": [
+        1
+      ],
+      "source_sha256": "04fd5aff5c9f87828eb7a1386a207a684c7753a75b928a81fcdce01da03c6371"
+    },
+    "selected/unapproved/.vscode/settings.json": {
+      "positive": [
+        3
+      ],
+      "source_sha256": "c6381bbade502060eec17c2e0f6746160096e1d2c42a6a8efa0dbff6fad4905e"
+    }
+  },
+  "pinned": {
+    "pins/cohere/request.js": {
+      "clean": [
+        12
+      ],
+      "definition_sha256": "9ab64230c8eb9e2bad54f0f4196a2bd03f974e0f23494a07baa058db8cc49543",
+      "id": "cohere-missing-safety-mode-javascript",
+      "positive": [
+        6
+      ],
+      "source_sha256": "2164ff51af8d3ace74cc9e00267daa2ff054e775b5a39ba08ca828f1fd2caa5c"
+    },
+    "pins/cohere/request.py": {
+      "clean": [
+        12,
+        19
+      ],
+      "definition_sha256": "10817ba0749b21c70cbe0de834749d918bebfc047ca0b2d31ed7a513304d895f",
+      "id": "cohere-missing-safety-mode-python",
+      "positive": [
+        6
+      ],
+      "source_sha256": "94e5e415749b02a6a82a2f1d39889edd52a31d782ffd50f5dda5deb9de180db8"
+    },
+    "pins/gemini/request.js": {
+      "clean": [
+        13
+      ],
+      "definition_sha256": "336735c3b7713837b02042550ba0afcf19eb61b045d649a724563c92c1c20127",
+      "id": "gemini-missing-safety-settings-javascript",
+      "positive": [
+        8
+      ],
+      "source_sha256": "c0a3f371458ce2305a222dc582a4ad6dd648202d81f9383843b50510afcc8634"
+    },
+    "pins/gemini/request.py": {
+      "clean": [
+        9
+      ],
+      "definition_sha256": "fe3ddaff309614c4606379486bc329aacb1fcc659ddf7fb86b42cdc54e0252de",
+      "id": "gemini-missing-safety-settings-python",
+      "positive": [
+        6
+      ],
+      "source_sha256": "1552920dafc41830eab398fb5ab8f6a7d6bfb8ef0d49e5133044f9f006a21aba"
+    },
+    "pins/mistral/request.js": {
+      "clean": [
+        12
+      ],
+      "definition_sha256": "17e84ba1373ca8a2b9c09b13f5c80416784ee83fb4d99d7d3f528808acc44f09",
+      "id": "mistral-missing-safe-prompt-javascript",
+      "positive": [
+        6
+      ],
+      "source_sha256": "f9f6cd1bef110e38e300efc34c05cdf1fe6476f2d8f9fb0a09138d8d0e6edef9"
+    },
+    "pins/mistral/request.py": {
+      "clean": [
+        12
+      ],
+      "definition_sha256": "ae9fb355da4229a97d8691fb3df9270db526799ffed9711f646b2663fde05841",
+      "id": "mistral-missing-safe-prompt-python",
+      "positive": [
+        6
+      ],
+      "source_sha256": "d2255112050d9ea171542fc881e37767339b3561ddac594661f3949cbb39d6b1"
+    },
+    "raw/claude-settings-env-url-override.settings.json": {
+      "adapted_expected_unmatched": {
+        "3": "Top-level setting is not a Claude environment variable",
+        "6": "Top-level setting is not a Claude environment variable"
+      },
+      "adapted_path": "adapted/.claude/settings.json",
+      "adapted_positive": [
+        9
+      ],
+      "adapted_sha256": "683a57ce57cf667ce2ee476323f7cc9298774892f099a6b943257e59964dd182",
+      "clean": [
+        12,
+        15,
+        18
+      ],
+      "definition_sha256": "051facf6c572c6b7dcf2cda4bce71b15897b7ee396488fceb0415bc97fcb9565",
+      "id": "claude-settings-env-url-override-generic",
+      "positive": [
+        3,
+        6,
+        9
+      ],
+      "source_sha256": "aa3166c651f8fb6ddc8e67321b12d55f510dbbce586a0ba363f12693ea173f4a"
+    },
+    "raw/ide-settings-executable-path.settings.json": {
+      "adapted_expected_unmatched": {
+        "3": "Later absolute PHP setting overrides this value",
+        "6": "Later absolute Python setting overrides this value",
+        "12": "Later absolute shell setting overrides this value",
+        "18": "Not a recognized ESLint executable setting"
+      },
+      "adapted_path": "adapted/.vscode/settings.json",
+      "adapted_positive": [
+        9,
+        15
+      ],
+      "adapted_sha256": "de2ea9dc92888b7b163a827fb41d46aca7ff0239fd7c448d65d8778e8bc920f0",
+      "clean": [
+        21,
+        24,
+        27,
+        30,
+        33
+      ],
+      "definition_sha256": "5dccb25b34dfe217141718d26b16a34f5460b87da9d3e07e3141c7b6085af5f8",
+      "id": "ide-settings-executable-path-generic",
+      "positive": [
+        3,
+        6,
+        9,
+        12,
+        15,
+        18
+      ],
+      "source_sha256": "de2ea9dc92888b7b163a827fb41d46aca7ff0239fd7c448d65d8778e8bc920f0"
+    }
+  },
+  "policy_off": {},
+  "policy_on": {
+    "adapted/.claude/settings.json": {
+      "claude-code-unapproved-provider-endpoint": [
+        9
+      ]
+    },
+    "adapted/.vscode/settings.json": {
+      "vscode-unapproved-relative-executable": [
+        9,
+        15
+      ]
+    },
+    "pins/cohere/request.js": {
+      "cohere-safety-mode-required": [
+        6
+      ]
+    },
+    "pins/cohere/request.py": {
+      "cohere-safety-mode-required": [
+        6
+      ]
+    },
+    "pins/gemini/request.js": {
+      "gemini-safety-settings-required": [
+        8
+      ]
+    },
+    "pins/gemini/request.py": {
+      "gemini-safety-settings-required": [
+        6
+      ]
+    },
+    "pins/mistral/request.js": {
+      "mistral-safe-prompt-required": [
+        6
+      ]
+    },
+    "pins/mistral/request.py": {
+      "mistral-safe-prompt-required": [
+        6
+      ]
+    },
+    "selected/cohere/chat.ts": {
+      "cohere-safety-mode-required": [
+        3
+      ]
+    },
+    "selected/cohere/options.py": {
+      "cohere-safety-mode-required": [
+        3
+      ]
+    },
+    "selected/gemini/current.mjs": {
+      "gemini-safety-settings-required": [
+        3
+      ]
+    },
+    "selected/gemini/current.py": {
+      "gemini-safety-settings-required": [
+        3
+      ]
+    },
+    "selected/mistral/alternate.js": {
+      "mistral-safe-prompt-required": [
+        5
+      ]
+    },
+    "selected/mistral/async.py": {
+      "mistral-safe-prompt-required": [
+        4
+      ]
+    },
+    "selected/relative/.vscode/settings.json": {
+      "vscode-unapproved-relative-executable": [
+        2,
+        3,
+        4
+      ]
+    },
+    "selected/unapproved/.claude/settings.local.json": {
+      "claude-code-unapproved-provider-endpoint": [
+        1
+      ]
+    },
+    "selected/unapproved/.vscode/settings.json": {
+      "vscode-unapproved-relative-executable": [
+        3
+      ]
+    }
+  },
+  "upstream_commit": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

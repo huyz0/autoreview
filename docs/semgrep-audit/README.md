@@ -617,6 +617,13 @@ edition-stamped OWASP entries in YAML and JSON, and stricter rejection of
 partial tags. It evaluates the declared format without checking taxonomy
 availability, CWE suitability, or engine version.
 
+The [registry option replay](semgrep-registry-options/receipt.json) checks
+exact CWE IDs and engine option keys in the configured YAML rule paths.
+Set `disallowedCweIds` to the numeric IDs disallowed by the target registry.
+Set `allowedOptionKeys` to the exact option names accepted by the selected
+engine version. An empty option list rejects all explicit option keys.
+Overlapping scopes combine their configured IDs and option keys.
+
 ### React localization policies
 
 The [React localization replay](react-localization-receipt.json) checks

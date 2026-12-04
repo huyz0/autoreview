@@ -692,6 +692,9 @@ verify the configuration. Other artifact settings take these values.
 | `djangoCsrfExemptSessionPosts` | List path globs for active URLConf modules that use Django session authentication in the deployment. The policy checks proved local login-required POST routes that write to the session and explicitly exempt CSRF. |
 | `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
 | `aiSdkAttribution` | Select source path globs and required attribution checks. Supported checks are `openAiResponsesSafetyIdentifier` and `anthropicMessagesUserId`. |
+| `aiSafetySettingScopes` | A list of SDK safety policy scopes with repository-relative `paths`, a `provider` of `cohere`, `gemini`, or `mistral`, and exact `models` known to support the requested setting. In scope, report omitted settings on resolved SDK calls. |
+| `claudeProviderEndpoints` | List Claude settings scopes with repository-relative `paths` and exact `allowedEndpoints`. Reports an effective provider URL override under `env` outside the matching allowlist. |
+| `ideRelativeExecutables` | List VS Code settings scopes with repository-relative `paths` and optional exact `approvedPaths`. Reports unapproved workspace-relative values in recognized toolchain settings. |
 | `aiSystemInstructionPaths` | Select source path globs for roles that require a nonempty instruction in stock Anthropic Messages, Gemini generation, or OpenAI Chat Completions requests. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
 | `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
@@ -699,6 +702,8 @@ verify the configuration. Other artifact settings take these values.
 | `localeCatalogs` | List entries with a `reference` locale file and its `translations` file paths. |
 | `reactNextApplications` | List Next.js application directories for merge-base comparison of client imports reaching explicit `server-only` markers. See [React review checks](react-review.md). |
 | `npmPackageCompleteness` | List `package.json` globs of npm packages to check for omitted entry-point dependencies. |
+| `dependencyReleaseAge` | Set positive whole-day floors using `bunMinimumDays`, `poetryMinimumDays`, `pnpmMinimumDays`, or `yarnMinimumDays`. The policies check explicit settings in supported, versioned project configurations. |
+| `npmExactDependencyVersions` | List manifest scopes with repository-relative `paths` and selected `groups` of `dependencies`, `devDependencies`, `optionalDependencies`, or `peerDependencies`. In those blocks, require exact versions for registry packages and registry aliases. |
 | `postgresRequiredColumns` | Provide a tracked `schema` SQL file and `migrations` globs. The merge-base schema establishes which tables existed before the changed migrations. Use schema-qualified table names and migrations ordered by repository path. |
 | `protobufCompatibility` | List the path globs of schemas to compare across the review base and head. |
 | `openApiCompatibility` | List tracked root OpenAPI document globs, such as `apis/*/openapi.yaml`. AutoReview compares the merge base and head with oasdiff, including changes in local files referenced by an unchanged root document. |

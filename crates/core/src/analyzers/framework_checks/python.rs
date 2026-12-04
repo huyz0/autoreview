@@ -1,6 +1,8 @@
 mod ai_attribution;
 mod ai_output_budget;
 mod ai_system_instructions;
+mod ai_safety_settings;
+pub(super) use ai_safety_settings::inspect as inspect_ai_safety_settings;
 pub(super) use ai_system_instructions::{
     inspect as inspect_sdk_system_instructions, inspect_openai_chat_system_roles,
 };

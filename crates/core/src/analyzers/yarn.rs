@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{num::NonZeroU32, path::Path};
 
 use autoreview_schema::{AgentFinding, LocationRange};
 
@@ -21,7 +21,23 @@ pub(super) const RELEASE_AGE: Rule = Rule {
     enabled_by: "Pinned Yarn 4.15 or newer within major version 4",
 };
 
+const RELEASE_AGE_POLICY: Rule = Rule {
+    id: "yarn-project-minimum-release-age-policy",
+    title: "Yarn project must declare the required minimum release age",
+    enabled_by: "artifactChecks.dependencyReleaseAge yarnMinimumDays",
+    ..RELEASE_AGE
+};
+pub(super) const RULES: [&Rule; 2] = [&RELEASE_AGE, &RELEASE_AGE_POLICY];
+
 pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
+    run_with_minimum_age(root, paths, None)
+}
+
+pub fn run_with_minimum_age(
+    root: &Path,
+    paths: &[String],
+    minimum_days: Option<NonZeroU32>,
+) -> Vec<AgentFinding> {
     if !paths
         .iter()
         .any(|path| matches!(path.as_str(), CONFIG | MANIFEST))
@@ -31,36 +47,88 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
     let Ok(root) = root.canonicalize() else {
         return Vec::new();
     };
-    inspect(&root).into_iter().collect()
+    inspect(&root, minimum_days).into_iter().collect()
 }
 
-fn inspect(root: &Path) -> Option<AgentFinding> {
+fn inspect(root: &Path, minimum_days: Option<NonZeroU32>) -> Option<AgentFinding> {
     let source = read_snapshot_file(root, Path::new(CONFIG))?;
     let config = document(&source)?;
     if !config.has_unique_direct_fields() || config.field("yarnPath").is_some() {
         return None;
     }
-    let (key, value) = config.field("npmMinimalAgeGate")?;
-    if !is_zero_duration(value) {
-        return None;
-    }
     let (version, pin) = manifest_pin(root, Path::new(MANIFEST), "yarn")?;
-    // Yarn 4.15 changed the default from zero minutes to one day.
-    if version.major != 4 || version.minor < 15 {
+    if version.major != 4 || version.minor < 10 {
         return None;
     }
-    let mut finding = RELEASE_AGE.finding(
+    let setting = config.field("npmMinimalAgeGate");
+    let (anchor, rule, message) = if let Some((key, value)) = setting.filter(|(_, value)| {
+        // Yarn 4.15 changed the default from zero minutes to one day.
+        version.minor >= 15 && is_zero_duration(value)
+    }) {
+        (
+            (key.line, value.end_line),
+            &RELEASE_AGE,
+            "This repository config sets a zero delay for the npm release-age gate. Remove the setting to use the pinned Yarn default, or choose a positive duration.".into(),
+        )
+    } else {
+        let days = minimum_days?;
+        let minimum_minutes = f64::from(days.get()) * 1440.0;
+        let anchor = if let Some((key, value)) = setting {
+            if value.is_tagged() || value.text().is_some_and(|text| text.contains("${")) {
+                return None;
+            }
+            if duration_minutes(value).is_some_and(|minutes| minutes >= minimum_minutes) {
+                return None;
+            }
+            (key.line, value.end_line)
+        } else {
+            let anchor = config.fields().first().map_or(&config, |(key, _)| key);
+            (anchor.line, anchor.end_line)
+        };
+        (
+            anchor,
+            &RELEASE_AGE_POLICY,
+            format!(
+                "Declare npmMinimalAgeGate of at least {days} days in this project configuration."
+            ),
+        )
+    };
+    let mut finding = rule.finding(
         CONFIG,
         LocationRange {
-            start_line: key.line,
-            end_line: Some(value.end_line),
+            start_line: anchor.0,
+            end_line: Some(anchor.1),
             ..Default::default()
         },
         "npmMinimalAgeGate",
-        "This repository config sets a zero delay for the npm release-age gate. Remove the setting to use the pinned Yarn default, or choose a positive duration.".into(),
+        message,
     );
     finding.related_locations = Some(pin);
     Some(finding)
+}
+
+fn duration_minutes(value: &Node) -> Option<f64> {
+    if !(value.is_plain_scalar() || value.is_quoted_scalar()) {
+        return None;
+    }
+    let text = value.text()?;
+    let suffix =
+        text.trim_start_matches(|character: char| character.is_ascii_digit() || character == '.');
+    let scale = match suffix {
+        "ms" => 1.0 / 60_000.0,
+        "s" => 1.0 / 60.0,
+        "" | "m" => 1.0,
+        "h" => 60.0,
+        "d" => 1440.0,
+        "w" => 10080.0,
+        _ => return None,
+    };
+    let number = &text[..text.len() - suffix.len()];
+    if number.ends_with('.') {
+        return None;
+    }
+    let minutes = number.parse::<f64>().ok()? * scale;
+    minutes.is_finite().then_some(minutes)
 }
 
 fn is_zero_duration(value: &Node) -> bool {

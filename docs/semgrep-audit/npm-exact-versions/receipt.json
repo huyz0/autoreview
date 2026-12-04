@@ -1,0 +1,81 @@
+{
+  "adapted_fixture": {
+    "clean": [
+      29,
+      31,
+      33,
+      35,
+      37,
+      39
+    ],
+    "path": "adapted/package.json",
+    "positive": [
+      9,
+      11,
+      13,
+      15,
+      17,
+      19,
+      21,
+      23,
+      25,
+      27
+    ],
+    "sha256": "3e0cc5ff1c3da6b0ede357bfd4d3df1876833574cfccd8fccdccf35742016379"
+  },
+  "controls": {
+    "consumer/package.json": {
+      "positive": [
+        3
+      ],
+      "sha256": "adc907dcccaa41989f42e9c6b723a6ca7815dcd6a5fddd35c26dc0b1b3512541"
+    },
+    "outside/package.json": {
+      "positive": [],
+      "sha256": "adc907dcccaa41989f42e9c6b723a6ca7815dcd6a5fddd35c26dc0b1b3512541"
+    },
+    "selected/example.package.json": {
+      "positive": [],
+      "sha256": "e315fdbb725bb08ad8515da789eee88b72068839fb6dc233d15162116cc0d8d8"
+    },
+    "selected/package.json": {
+      "positive": [
+        6,
+        7,
+        9,
+        17
+      ],
+      "sha256": "e315fdbb725bb08ad8515da789eee88b72068839fb6dc233d15162116cc0d8d8"
+    }
+  },
+  "definition_sha256": "108fbb9f76fa92aa6c67c402a5f0150d7460e5ad7ab7d7d3b40e29f29c29b715",
+  "policy_off": {},
+  "policy_on": {
+    "adapted/package.json": [
+      9,
+      11,
+      13,
+      15,
+      17,
+      19,
+      21,
+      23,
+      25,
+      27
+    ],
+    "consumer/package.json": [
+      3
+    ],
+    "selected/package.json": [
+      6,
+      7,
+      9,
+      17
+    ]
+  },
+  "raw_fixture": {
+    "path": "raw/package-dependencies-check.package.json",
+    "sha256": "d9a3c305f7b21b3cd5c89c3d87f0236393bb7c9edfbcdd510a96a1160fb59ac3"
+  },
+  "upstream_commit": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

@@ -64,6 +64,12 @@ pub struct ArtifactChecksConfig {
     pub ai_sdk_attribution: Vec<AiSdkAttributionScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_system_instruction_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_safety_setting_scopes: Vec<AiSafetySettingScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claude_provider_endpoints: Vec<ClaudeProviderEndpointScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ide_relative_executables: Vec<IdeRelativeExecutableScope>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -141,6 +147,8 @@ pub struct ArtifactChecksConfig {
     pub npm_advisory_snapshot: Option<String>,
     #[serde(default)]
     pub npm_package_completeness: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub npm_exact_dependency_versions: Vec<NpmExactDependencyVersionScope>,
     #[serde(default)]
     pub transactional_postgres_migrations: Vec<String>,
     #[serde(default)]
@@ -210,11 +218,18 @@ pub struct DependencyReleaseAge {
     pub bun_minimum_days: Option<NonZeroU32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poetry_minimum_days: Option<NonZeroU32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pnpm_minimum_days: Option<NonZeroU32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub yarn_minimum_days: Option<NonZeroU32>,
 }
 
 impl DependencyReleaseAge {
     fn is_empty(&self) -> bool {
-        self.bun_minimum_days.is_none() && self.poetry_minimum_days.is_none()
+        self.bun_minimum_days.is_none()
+            && self.poetry_minimum_days.is_none()
+            && self.pnpm_minimum_days.is_none()
+            && self.yarn_minimum_days.is_none()
     }
 }
 
@@ -268,6 +283,53 @@ pub struct AiSdkAttributionScope {
 pub enum AiSdkAttributionCheck {
     OpenAiResponsesSafetyIdentifier,
     AnthropicMessagesUserId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AiSafetySettingScope {
+    pub paths: Vec<String>,
+    pub provider: AiSafetyProvider,
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiSafetyProvider {
+    Cohere,
+    Gemini,
+    Mistral,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClaudeProviderEndpointScope {
+    pub paths: Vec<String>,
+    pub allowed_endpoints: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdeRelativeExecutableScope {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub approved_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NpmExactDependencyVersionScope {
+    pub paths: Vec<String>,
+    pub groups: Vec<NpmDependencyGroup>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NpmDependencyGroup {
+    Dependencies,
+    DevDependencies,
+    OptionalDependencies,
+    PeerDependencies,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -395,7 +457,12 @@ pub struct ReactLocalizationImport {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SemgrepAuthoringScope {
     pub paths: Vec<String>,
+    #[serde(default)]
     pub checks: Vec<SemgrepAuthoringCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disallowed_cwe_ids: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_option_keys: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
