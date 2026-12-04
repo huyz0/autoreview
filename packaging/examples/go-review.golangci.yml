@@ -1,0 +1,28 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - errcheck
+    - govet
+    - ineffassign
+    - nilnesserr
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+    - testifylint
+    - unused
+  settings:
+    errcheck:
+      check-blank: true
+    govet:
+      enable:
+        - nilness
+        - unusedwrite
+        - waitgroup
+
+formatters:
+  enable:
+    - gofmt

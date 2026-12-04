@@ -2,12 +2,12 @@
 //! The compiler path is supplied explicitly by the caller and executes code;
 //! it must point to a trusted TypeScript installation.
 
-use super::process::wait_for_child;
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::io::Write;
+use std::process::Command;
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
 const SCRIPT: &str = include_str!("typescript_promise_probe.cjs");
 const MAX_BYTES: usize = 256 * 1024;
@@ -83,45 +83,7 @@ pub(super) fn run_bounded(
     input: Vec<u8>,
     timeout: Duration,
 ) -> Option<Vec<u8>> {
-    if input.len() > MAX_BYTES {
-        return None;
-    }
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdin = child.stdin.take()?;
-    let mut stdout = child.stdout.take()?;
-    let (written_tx, written_rx) = mpsc::sync_channel(1);
-    let (output_tx, output_rx) = mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let _ = written_tx.send(stdin.write_all(&input));
-    });
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let result = stdout
-            .by_ref()
-            .take((MAX_BYTES + 1) as u64)
-            .read_to_end(&mut bytes)
-            .map(|_| bytes);
-        let _ = output_tx.send(result);
-    });
-    let started = Instant::now();
-    let status = wait_for_child(&mut child, started, timeout);
-    let written = written_rx
-        .recv_timeout(timeout.saturating_sub(started.elapsed()))
-        .ok()?
-        .is_ok();
-    let output = output_rx
-        .recv_timeout(timeout.saturating_sub(started.elapsed()))
-        .ok()?
-        .ok()?;
-    if !written || !status?.success() || output.len() > MAX_BYTES {
-        return None;
-    }
-    Some(output)
+    super::process::run_bounded(command, input, timeout, MAX_BYTES)
 }
 
 fn valid_response(result: &TypeScriptResult, request: &TypeScriptRequest<'_>) -> bool {

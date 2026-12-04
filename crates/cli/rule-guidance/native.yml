@@ -2631,3 +2631,180 @@ ocaml-aliased-exception-raise-loses-backtrace: >-
 
 angularjs-sce-trust-untrusted-input: >-
   Verify AngularJS route and location values for their actual output context before passing them to a trust method.
+
+# Affected-package Go review
+go-project-package-load: >-
+  Check the related build context and changed input. Restore missing generated
+  or embedded files, repair module and workspace references, or make the
+  selected dependency available to the trusted Go toolchain.
+go-project-compile: >-
+  Fix the compiler diagnostic in the affected package. When an unchanged
+  caller fails, reconcile its API use with the changed dependency or build input.
+go-project-required-package-missing: >-
+  Restore the package to this configured build context. Update requiredPackages
+  only when the repository intends to remove or move the checked package.
+go-review-time-instant-structural-comparison: >-
+  Use Time.Equal for equality of instants and negate it for inequality.
+  Keep representation identity in code where that comparison is intentional.
+go-review-time-calendar-day-duration: >-
+  Use Time.AddDate with the intended signed day count to advance by local
+  calendar days across offset changes. Use Time.Add for elapsed durations.
+go-review-http-decode-before-status-check: >-
+  Check the accepted HTTP status before decoding the success payload. Decode a
+  distinct error body on the rejected-status path when the API supplies one.
+go-review-concurrent-file-overwrite: >-
+  Order whole-file writes to the same destination with a join or another
+  synchronization point, or give each writer its own destination.
+go-review-grpc-client-connection-not-closed: >-
+  Close the owned ClientConn after use, including early exits after successful
+  construction. When returning a shared connection, transfer ownership to
+  the caller that will close it.
+go-review-redis-pipeline-error-discarded: >-
+  Check the error returned by Exec, Pipelined, or TxPipelined. Handle the
+  command results needed by the caller before reporting success.
+go-review-redis-pipeline-result-read-before-exec: >-
+  Execute the pipeline and handle the execution error before reading queued
+  command results with Result or Val.
+go-review-aws-s3-paginator-error-discarded: >-
+  Handle or propagate NextPage errors before using the page or continuing the
+  loop. Return partial results only when the caller's contract permits them.
+go-review-stale-error-guard: >-
+  Test the error returned by the fresh operation and propagate or handle it
+  on its failure path.
+go-review-zero-error-returned-after-failure: >-
+  Return the observed non-nil error from the failed branch, wrapping it
+  when useful, or handle the failure explicitly before returning success.
+go-review-path-error-compared-to-sentinel: >-
+  Use errors.Is to check a filesystem error for a sentinel when the OS
+  operation can wrap it in a path error.
+go-review-fixed-width-decode-after-short-read: >-
+  Use io.ReadFull or verify the byte count before decoding the buffer.
+  Preserve the read error and handle incomplete input separately.
+go-review-process-pipe-read-after-wait: >-
+  Drain the pipe before a successful Wait can close it. For bounded output,
+  consider letting the command copy to a buffer or writer it manages.
+go-review-process-wait-before-pipe-drain: >-
+  Join the worker that drains stdout or stderr before calling Wait. Preserve
+  the reader and process errors according to the caller's contract.
+go-review-http-response-write-after-handler-return: >-
+  Finish response writes in the handler or wait for the writer goroutine
+  to finish before returning. Copy independent data for background work.
+go-review-deferred-cleanup-overwrites-error: >-
+  Preserve the primary operation error when deferred cleanup also fails,
+  for example by joining errors or assigning the cleanup error only on success.
+go-review-deferred-finalization-error-discarded: >-
+  Observe the deferred Close or Flush error when it can indicate lost output.
+  Return it on success and preserve any earlier operation failure.
+go-review-owned-file-not-closed: >-
+  After a successful open, close the file on every owning exit or transfer
+  ownership explicitly to the caller.
+go-review-file-name-before-open-check: >-
+  Check the error returned by the open before calling Name on the file.
+go-review-signal-notification-not-stopped: >-
+  Stop the signal notification when the owner no longer uses the channel.
+  Use the same channel that was passed to signal.Notify.
+go-review-signal-context-stop-discarded: >-
+  Keep the stop function returned by signal.NotifyContext and call it when
+  the owner stops listening for signals.
+go-review-local-waitgroup-negative-count: >-
+  Match every Done with an outstanding Add. Keep registration and
+  completion balanced for the same WaitGroup instance.
+go-review-local-waitgroup-blocked: >-
+  Ensure workers can reach a matching Done for every count registered
+  before Wait, including paths that return early.
+go-review-waitgroup-go-extra-done: >-
+  Remove the explicit Done from the WaitGroup.Go callback. The group
+  accounts for completion when the callback returns.
+go-review-local-channel-range-without-close: >-
+  Arrange for the sender or coordinator to close the channel after the last
+  send, or use an explicit bounded receive or cancellation protocol.
+go-review-file-used-after-close: >-
+  Finish file operations before closing the handle. Open a new handle
+  when more I/O is required afterward.
+go-review-errgroup-context-after-wait: >-
+  Use the errgroup context for work owned by that group. Use a suitable parent
+  or a fresh bounded context for operations that start after Wait.
+go-review-errgroup-limit-changed-with-active-worker: >-
+  Set the limit before starting workers, or wait for the running group to
+  finish before changing it.
+go-review-split-only-to-count: >-
+  For the proved nonempty separator, calculate the number of parts as
+  strings.Count or bytes.Count plus one when only the length is needed.
+go-review-copy-into-zero-length-slice: >-
+  Allocate or extend the destination to the required length before copy.
+  Capacity alone leaves the destination length at zero.
+go-review-goroutine-send-without-receiver: >-
+  Keep a receiver for the worker's result, supply enough buffer for it, or
+  let the worker exit through a cancellation path.
+go-review-local-mutex-locked-twice: >-
+  Keep one acquisition for the critical section and release the lock before
+  acquiring it again. Avoid upgrading a held read lock in place.
+go-review-local-mutex-unlocked-without-lock: >-
+  Release only after acquisition and pair Lock with Unlock or RLock with
+  RUnlock. Check TryLock or TryRLock before releasing.
+go-review-mutex-channel-deadlock: >-
+  Release the held mutex before waiting on the channel, or arrange for
+  the worker to signal without acquiring that mutex.
+go-review-send-on-closed-channel: >-
+  Finish all sends before the channel owner closes it. Coordinate concurrent
+  senders and the closer through an explicit completion path.
+go-review-channel-closed-twice: >-
+  Give a single owner responsibility for closing the channel. Use one-time
+  coordination when multiple shutdown paths can reach that owner.
+go-review-closed-channel-receive-spin: >-
+  Use a channel range or check the receive's ok result and exit when
+  the channel is closed and drained.
+go-review-nil-channel-operation: >-
+  Initialize the channel before a direct send or receive, or guard the action
+  until a usable channel is available.
+go-review-interface-assertion-always-fails: >-
+  Assert the dynamic type that the interface actually contains. Use a
+  checked assertion or type switch where the dynamic type can vary.
+go-review-interface-comparison-panics: >-
+  Compare the underlying data with an operation suited to its type, such
+  as slices.Equal for slices, when interface equality can panic.
+go-review-scanner-error-unobserved: >-
+  Call Scanner.Err after scanning stops and handle the error separately
+  from reaching the end of input.
+go-review-retry-context-canceled: >-
+  Create a fresh context for each retry attempt from the live parent.
+  Cancel each attempt when it finishes.
+go-review-http-late-header: >-
+  Set response headers before the first write that commits the final status.
+  Declare and write trailers using the HTTP trailer protocol.
+go-review-http-duplicate-status: >-
+  Choose and write the final status once, before the body commits a status.
+  Route mutually exclusive outcomes to separate response paths.
+go-review-buffered-writer-unflushed: >-
+  Flush after the last write and check the flush error before reporting
+  the output as written.
+go-review-csv-writer-error-unobserved: >-
+  After flushing the CSV writer, check its Error result. WriteAll can
+  also return the combined write and flush error.
+go-review-sql-row-unscanned: >-
+  Call Scan on the result of QueryRow and handle its error, including
+  sql.ErrNoRows when absence is expected.
+go-review-deferred-rollback-before-begin-check: >-
+  Check that the transaction began successfully before deferring Rollback
+  on the returned transaction.
+go-review-sql-commit-error-unobserved: >-
+  Handle or propagate the Commit error before treating the transaction
+  as successful.
+go-review-sql-transaction-unfinished: >-
+  Arrange rollback after a successful begin and commit only on success,
+  or transfer ownership explicitly to the code that completes the transaction.
+go-review-sql-transaction-used-after-completion: >-
+  Move the operation before Commit or Rollback, or begin a new transaction
+  for work that must run after the first one completes.
+go-review-sql-commit-on-operation-failure: >-
+  Roll back when the transaction operation fails. Commit only after its
+  required operations have succeeded.
+go-review-process-run-with-pipe: >-
+  Start the command, drain its pipes, and then call Wait. When output can
+  be buffered, let the command manage the copy instead of exposing a pipe.
+go-review-process-not-waited: >-
+  Call Wait for a successfully started command and handle the result.
+  When handing off the command, give the next owner responsibility for Wait.
+go-review-context-nil-done-receive: >-
+  Use a cancellable context for an unconditional Done receive, or handle
+  an absent Done channel before blocking on it.
