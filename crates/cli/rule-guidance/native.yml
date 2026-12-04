@@ -1585,8 +1585,8 @@ python-obsolete-tls-version: >-
   Set the TLS context's minimum version to TLS 1.2 or higher. Keep
   protocol negotiation enabled within supported versions.
 python-flask-get-mutates-session: >-
-  Keep MethodView GET handlers read-only. Move session writes to a non-GET
-  handler that represents the update.
+  Keep GET routes and MethodView GET handlers read-only. Move session
+  writes to a handler for the HTTP method that represents the update.
 python-flask-duplicate-route-endpoint: >-
   Give the views distinct endpoint names or register the same callable for both
   paths.
@@ -1600,6 +1600,13 @@ python-flask-json-text-response: >-
 python-flask-import-time-server: >-
   Keep Flask.run behind the script entry point guard or start the local server
   with the Flask CLI.
+python-flask-legacy-api-for-declared-version: >-
+  Replace the deprecated or removed API with the supported API listed in
+  the finding. Review the Flask requirement before changing it.
+python-flask-strict-json-on-proven-non-json-request: >-
+  Parse JSON only when the route accepts a JSON media type. Return the
+  appropriate response for other media types before using request.json or
+  strict request.get_json().
 python-flask-debug-enabled: >-
   Turn off debug mode in deployable configuration. Enable it through a local
   Flask CLI invocation when needed.
@@ -1618,6 +1625,21 @@ python-flask-cors-wildcard-credentials: >-
 php-laravel-session-cookie-disables-http-only: >-
   Set http_only to true in the Laravel session configuration unless browser
   scripts need access to the session cookie.
+php-laravel-session-cookie-incompatible-same-site: >-
+  Use a supported SameSite setting. A cookie that uses None for cross-site
+  requests also needs Secure to be accepted by browsers.
+php-laravel-session-cookie-secure-policy: >-
+  Keep Secure enabled for the selected HTTPS application. Verify the
+  proxy and deployment recognize the original request scheme.
+php-laravel-session-cookie-host-only-policy: >-
+  Remove the cookie Domain option for an application that requires
+  host-only cookies. Remove deployment overrides that restore the domain.
+php-laravel-session-cookie-same-site-policy: >-
+  Choose Lax or Strict as required by the selected repository scope.
+  Review cross-site redirects and embedded flows before changing this setting.
+php-laravel-session-cookie-lifetime-policy: >-
+  Set the persistent cookie lifetime within the configured minute limit.
+  Check the server-side session expiration separately.
 python-flask-cookie-security-flags: >-
   Mark session and authentication cookies Secure and HttpOnly. Set a SameSite
   policy consistent with where the cookie must be sent.
@@ -1744,6 +1766,10 @@ terraform-aws-athena-result-encryption-can-be-overridden: >-
   settings. If clients must choose their own output settings, set
   enable_minimum_encryption_configuration to true to enforce the encryption
   level separately.
+terraform-aws-athena-result-protection-requirements: >-
+  Add an explicit encryption_configuration to the Athena database or
+  workgroup result settings. Choose the encryption_option required by
+  repository policy and supply a KMS key when selecting a KMS option.
 terraform-aws-ebs-default-encryption-disabled: >-
   Set enabled to true on the regional EBS encryption-by-default resource.
   To encrypt existing volumes, plan a separate migration for their data.
@@ -2113,8 +2139,9 @@ terraform-aws-dynamodb-point-in-time-recovery-disabled: >-
   recovery from accidental data changes or deletions.
 terraform-database-backup-policy: >-
   Enable the required backup mode for the selected resource. Use a nonzero
-  snapshot retention for Redis, geo-redundant backups for Azure PostgreSQL,
-  or an explicitly enabled backup configuration for primary Cloud SQL.
+  snapshot retention for supported Redis OSS or Valkey resources, geo-redundant
+  backups for Azure Flexible Server, or an explicitly enabled backup
+  configuration for primary Cloud SQL.
 kubernetes-run-as-non-root-policy: >-
   Set runAsNonRoot to true in the effective Pod or container security context.
   Ensure that the configured user and the image can run as a non-root user.
@@ -2301,8 +2328,9 @@ terraform-gcp-iam-repository-policy: >-
   access.
 
 terraform-gcp-compute-requirements: >-
-  Apply the selected networking or project OS Login policy to the declared
-  Compute Engine resource.
+  Apply the selected networking, guest protection, or project metadata policy
+  to the declared Compute Engine resource. Verify image support and organization
+  enforcement for policies that depend on the deployed guest.
 terraform-gcp-storage-protection-policy: >-
   Apply the selected encryption, uniform access, or Terraform lifecycle
   requirement to the scoped Google Cloud resource. Verify that key regions,

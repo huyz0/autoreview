@@ -6,12 +6,16 @@ use super::{
     PythonBindings, Rule, Scope,
 };
 
+mod compatibility;
 mod config;
 mod http;
+mod strict_json;
 pub(super) mod url_origin;
 
 pub(super) use config::{CSRF_DISABLED, SECRET_KEY};
+pub(super) use compatibility::{inspect as inspect_release_compatibility, RELEASE_COMPATIBILITY};
 pub(super) use http::{COOKIE_FLAGS, WILDCARD_CORS};
+pub(super) use strict_json::STRICT_JSON_WRONG_MEDIA;
 
 pub(super) const IMPORT_TIME_SERVER: Rule = Rule {
     id: "python-flask-import-time-server",

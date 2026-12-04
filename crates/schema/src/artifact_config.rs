@@ -83,6 +83,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_csrf: Vec<PyramidCsrfScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub laravel_session_cookies: Vec<LaravelSessionCookieScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_input_security: Vec<OcamlInputSecurityScope>,
@@ -129,6 +131,19 @@ impl DependencyReleaseAge {
 pub struct GoPrivatePathScope {
     pub paths: Vec<String>,
     pub destinations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LaravelSessionCookieScope {
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub require_secure: bool,
+    #[serde(default)]
+    pub host_only: bool,
+    #[serde(default)]
+    pub require_same_site_lax_or_strict: bool,
+    pub max_persistent_cookie_minutes: Option<NonZeroU32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -300,6 +315,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub database_backups: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_athena_result_requirements: Vec<TerraformCheckScope<AwsAthenaResultCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_logging: Vec<TerraformResourcePolicyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_explicit_minimum_tls: Vec<TerraformResourcePolicyScope>,
@@ -344,6 +361,7 @@ impl TerraformPolicies {
             && self.gcp_postgres_database_flags.is_empty()
             && self.explicit_encryption_keys.is_empty()
             && self.database_backups.is_empty()
+            && self.aws_athena_result_requirements.is_empty()
             && self.gcp_logging.is_empty()
             && self.azure_explicit_minimum_tls.is_empty()
             && self.azure_private_endpoints.is_empty()
@@ -437,6 +455,10 @@ pub enum GcpComputeCheck {
     DisableIpForwarding,
     NoExternalIp,
     ProjectOsLogin,
+    ShieldedSecureBoot,
+    ShieldedVtpm,
+    InheritedOsLogin,
+    InheritedSerialConsole,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -476,6 +498,12 @@ pub enum AwsNetworkCheck {
 pub enum AwsNetworkAclCheck {
     NoEffectiveAllProtocols,
     NoWorldSensitiveIngress,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AwsAthenaResultCheck {
+    ExplicitResultEncryption,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

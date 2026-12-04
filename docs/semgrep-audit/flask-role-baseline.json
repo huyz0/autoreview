@@ -1,0 +1,425 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "8dd5c82f3b5493536b26a64d381e1345112a8b23",
+  "cli_sha256": "b79344a0813432964e6eef9f0009869e35394eca8b1d85e5cc4577fb4be3f2fb",
+  "fixture_head": "69946e5b21e653616597c61a018e09e004ea2e52",
+  "pinned": {
+    "flask-class-method-get-side-effects": {
+      "definition_path": "python/flask/best-practice/get-class-method-with-side-effects.yaml",
+      "native_id": "python-flask-get-mutates-session",
+      "fixture_path": "pinned/get-class-method-with-side-effects.py",
+      "fixture_sha256": "2e95a60008402182637f45a607cf6621b75e0e7cbae78eb380057b8e2191805b",
+      "definition_sha256": "57100461aac99187eb1db4a35ed243d7e8a36f5cb778403851bf9305bb69580b",
+      "markers": {
+        "ruleid": [
+          6,
+          11,
+          16
+        ],
+        "ok": []
+      }
+    },
+    "use-jsonify": {
+      "definition_path": "python/flask/best-practice/use-jsonify.yaml",
+      "native_id": "python-flask-json-text-response",
+      "fixture_path": "pinned/use-jsonify.py",
+      "fixture_sha256": "aa3ccd0e77c0001c08c751b4d2add64b08ab986867821ce5e37178f1ae41c645",
+      "definition_sha256": "2a1527ad692b62f50c87f40bd4a5423bc4286b4fd8810607822b9b423a61a0c5",
+      "markers": {
+        "ruleid": [
+          10,
+          18
+        ],
+        "ok": [
+          21,
+          25
+        ]
+      }
+    },
+    "flask-cache-query-string": {
+      "definition_path": "python/flask/caching/query-string.yaml",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "fixture_path": "pinned/query-string.py",
+      "fixture_sha256": "d156ba82043ece048864224ee247770723c38edcc5af1041e3021a442ba9c05b",
+      "definition_sha256": "9f87d273e99967c12105a370fe7096003edc2134b15eb898cdbeb65abcf53732",
+      "markers": {
+        "ruleid": [
+          8,
+          44,
+          55
+        ],
+        "ok": [
+          20,
+          33,
+          66
+        ]
+      }
+    },
+    "avoid-accessing-request-in-wrong-handler": {
+      "definition_path": "python/flask/correctness/access-request-in-wrong-handler.yaml",
+      "native_id": null,
+      "fixture_path": "pinned/access-request-in-wrong-handler.py",
+      "fixture_sha256": "9f0e2c1033685ed3beba3d5bd595d5f5c9c4c13d782a6acd11075a09f780d271",
+      "definition_sha256": "0d416c469b7a96c2cb7c7a57c814d8aeed4eefaeeded65a0d1b63f433bbad0fc",
+      "markers": {
+        "ruleid": [
+          9,
+          15,
+          21
+        ],
+        "ok": []
+      }
+    },
+    "flask-deprecated-apis": {
+      "definition_path": "python/flask/maintainability/deprecated/deprecated-apis.yaml",
+      "native_id": null,
+      "fixture_path": "pinned/deprecated-apis.py",
+      "fixture_sha256": "6393c6f81faed3eb5ec49178f92b908ebfdfd3321807c2ef674acf2bbf679352",
+      "definition_sha256": "4e4d0fb0a23fafa8ed28abc1c0fc5b6556f9392810484cc8332dac28a78f9862",
+      "markers": {
+        "ruleid": [
+          4,
+          7,
+          11,
+          14,
+          17,
+          20,
+          23,
+          26,
+          29,
+          32,
+          35
+        ],
+        "ok": []
+      }
+    }
+  },
+  "controls": {
+    "controls/get_bound_session.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 6,
+      "disposition": "hit"
+    },
+    "controls/post_bound_session.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 8,
+      "disposition": "quiet"
+    },
+    "controls/get_unregistered_view.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/get_plain_accessor.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 5,
+      "disposition": "quiet"
+    },
+    "controls/get_shadowed_session.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 7,
+      "disposition": "quiet"
+    },
+    "controls/get_reads_session.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/get_blueprint_session.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 8,
+      "disposition": "scope_gap"
+    },
+    "controls/get_function_session.py": {
+      "upstream_id": "flask-class-method-get-side-effects",
+      "native_id": "python-flask-get-mutates-session",
+      "anchor": 6,
+      "disposition": "scope_gap"
+    },
+    "controls/json_direct.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 6,
+      "disposition": "hit"
+    },
+    "controls/json_import_alias.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 6,
+      "disposition": "hit"
+    },
+    "controls/json_outside_route.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 5,
+      "disposition": "quiet"
+    },
+    "controls/json_explicit_mime.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 7,
+      "disposition": "quiet"
+    },
+    "controls/json_explicit_header.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/json_automatic_dict.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 5,
+      "disposition": "quiet"
+    },
+    "controls/json_local_serializer.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 9,
+      "disposition": "quiet"
+    },
+    "controls/json_registered_blueprint.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 8,
+      "disposition": "hit_if_bound"
+    },
+    "controls/json_flask_provider.py": {
+      "upstream_id": "use-jsonify",
+      "native_id": "python-flask-json-text-response",
+      "anchor": 5,
+      "disposition": "scope_gap"
+    },
+    "controls/cache_path_key.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "hit"
+    },
+    "controls/cache_query_key.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/cache_query_alias.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "hit"
+    },
+    "controls/cache_constant_response.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/cache_query_not_in_response.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/cache_different_app.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 7,
+      "disposition": "quiet"
+    },
+    "controls/cache_custom_key.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 8,
+      "disposition": "quiet"
+    },
+    "controls/cache_lazy_initialized.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 7,
+      "disposition": "scope_gap"
+    },
+    "controls/cache_post.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "separate_verb_policy"
+    },
+    "controls/cache_path_parameters.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 6,
+      "disposition": "scope_gap"
+    },
+    "controls/cache_bound_blueprint.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 8,
+      "disposition": "scope_gap"
+    },
+    "controls/cache_unrelated_feature_name.py": {
+      "upstream_id": "flask-cache-query-string",
+      "native_id": "python-flask-cache-key-ignores-query",
+      "anchor": 8,
+      "disposition": "scope_gap"
+    },
+    "controls/get_json_strict.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "context_required"
+    },
+    "controls/get_json_explicit_media.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 8,
+      "disposition": "quiet"
+    },
+    "controls/get_json_proven_non_json.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 7,
+      "disposition": "context_required"
+    },
+    "controls/get_json_silent.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/get_form_and_raw_data.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/post_json.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/get_query.py": {
+      "upstream_id": "avoid-accessing-request-in-wrong-handler",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/removed_application_session.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 5,
+      "disposition": "version_required"
+    },
+    "controls/current_session_interface.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 5,
+      "disposition": "quiet"
+    },
+    "controls/removed_test_builder.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 5,
+      "disposition": "version_required"
+    },
+    "controls/current_test_builder.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 5,
+      "disposition": "quiet"
+    },
+    "controls/removed_request_module.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "version_required"
+    },
+    "controls/current_request_blueprint.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 6,
+      "disposition": "quiet"
+    },
+    "controls/removed_config_from_json.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 3,
+      "disposition": "version_required"
+    },
+    "controls/current_config_from_file.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 4,
+      "disposition": "quiet"
+    },
+    "controls/unowned_similarly_named_method.py": {
+      "upstream_id": "flask-deprecated-apis",
+      "native_id": null,
+      "anchor": 2,
+      "disposition": "quiet"
+    }
+  },
+  "exact_finding_ids": [
+    "python-flask-cache-key-ignores-query",
+    "python-flask-get-mutates-session",
+    "python-flask-json-text-response"
+  ],
+  "exact_findings": [
+    [
+      "python-flask-cache-key-ignores-query",
+      "controls/cache_path_key.py",
+      6,
+      "Include the query value read by this view in its cache key, or remove caching from the view."
+    ],
+    [
+      "python-flask-cache-key-ignores-query",
+      "controls/cache_query_alias.py",
+      6,
+      "Include the query value read by this view in its cache key, or remove caching from the view."
+    ],
+    [
+      "python-flask-get-mutates-session",
+      "controls/get_bound_session.py",
+      6,
+      "Keep GET handlers read-only. Move the session update to the appropriate non-GET handler."
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/json_direct.py",
+      6,
+      "Use Flask's JSON response helper or return a response with an explicit application/json media type. Preserve any deliberate serialization settings."
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/json_import_alias.py",
+      7,
+      "Use Flask's JSON response helper or return a response with an explicit application/json media type. Preserve any deliberate serialization settings."
+    ],
+    [
+      "python-flask-json-text-response",
+      "controls/json_registered_blueprint.py",
+      8,
+      "Use Flask's JSON response helper or return a response with an explicit application/json media type. Preserve any deliberate serialization settings."
+    ],
+    [
+      "python-flask-json-text-response",
+      "pinned/use-jsonify.py",
+      10,
+      "Use Flask's JSON response helper or return a response with an explicit application/json media type. Preserve any deliberate serialization settings."
+    ]
+  ],
+  "other_finding_ids": {
+    "duplicate-code-block-cross-file": 12,
+    "python-flask-request-to-html-response": 7,
+    "duplicate-code-block": 6,
+    "python-flask-duplicate-route-endpoint": 1
+  },
+  "coverage": []
+}

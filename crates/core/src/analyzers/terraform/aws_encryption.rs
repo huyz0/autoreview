@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
-use super::syntax::{Resource, Source};
+use super::module_context::direct_reference;
+use super::resource_policy::nested_body;
+use super::syntax::{Field, Resource, Source};
 use super::{location, resource_finding, TOOL};
 use crate::analyzers::artifact_policy::Rule;
 
@@ -26,6 +28,14 @@ pub(in crate::analyzers) const ATHENA_RESULT_ENCRYPTION_OVERRIDE: Rule = Rule {
     title: "Athena workgroup lets clients choose weaker result encryption",
     reference: "https://docs.aws.amazon.com/athena/latest/ug/workgroups-minimum-encryption.html",
     enabled_by: "Terraform AWS Athena workgroup resources",
+};
+
+pub(in crate::analyzers) const ATHENA_RESULT_REQUIREMENTS: Rule = Rule {
+    id: "terraform-aws-athena-result-protection-requirements",
+    title: "Repository policy requires explicit Athena result encryption",
+    reference: "https://docs.aws.amazon.com/athena/latest/ug/encrypting-query-results-stored-in-s3.html",
+    enabled_by: "artifactChecks.terraformPolicies.awsAthenaResultRequirements",
+    ..ATHENA_RESULT_ENCRYPTION_OVERRIDE
 };
 
 pub(in crate::analyzers) const EBS_DEFAULT_ENCRYPTION_DISABLED: Rule = Rule {
@@ -294,6 +304,100 @@ pub(super) fn athena(
         related.push(location(path, minimum.site, minimum_key));
     }
     Some(finding)
+}
+
+pub(super) fn explicit_athena_result_encryption(
+    path: &str,
+    source: &Source<'_>,
+    kind: &str,
+    resource: &Resource<'_>,
+) -> Option<AgentFinding> {
+    let (result, destination, label) = match kind {
+        "aws_athena_database" => {
+            let bucket = source.field(resource.body, "bucket")?;
+            let literal = source.string(bucket.value);
+            let reference = source.reference_text(bucket.value);
+            let is_bucket = literal.as_deref().is_some_and(valid_s3_bucket_name)
+                || matches!(
+                    reference.as_deref().and_then(direct_reference),
+                    Some(("aws_s3_bucket", _, "bucket" | "id"))
+                );
+            if !is_bucket {
+                return None;
+            }
+            (resource.body, bucket, "bucket")
+        }
+        "aws_athena_workgroup" => {
+            let (result, output) = governed_workgroup_results(source, resource.body)?;
+            (result, output, "output_location")
+        }
+        _ => return None,
+    };
+    if nested_body(source, result, &["encryption_configuration"])?.is_some() {
+        return None;
+    }
+    Some(resource_finding(
+        &ATHENA_RESULT_REQUIREMENTS,
+        path,
+        resource,
+        destination.site,
+        label,
+        "The Athena declaration selects an S3 result destination without an explicit encryption configuration. Set the encryption option required by this repository. Athena and S3 service settings may already encrypt results.",
+    ))
+}
+
+fn governed_workgroup_results<'tree>(
+    source: &Source<'_>,
+    body: Node<'tree>,
+) -> Option<(Node<'tree>, Field<'tree>)> {
+    if source.has_field(body, "state") {
+        let state = source.field(body, "state")?;
+        if source.string(state.value)?.as_str() != "ENABLED" {
+            return None;
+        }
+    }
+    let configuration = nested_body(source, body, &["configuration"])??;
+    if source.has_field(configuration, "enforce_workgroup_configuration") {
+        let enforce = source.field(configuration, "enforce_workgroup_configuration")?;
+        if source.boolean(enforce.value) != Some(true) {
+            return None;
+        }
+    }
+    if let Some(managed) = nested_body(
+        source,
+        configuration,
+        &["managed_query_results_configuration"],
+    )? {
+        let enabled = source.field(managed, "enabled")?;
+        if source.boolean(enabled.value) != Some(false) {
+            return None;
+        }
+    }
+    if let Some(engine) = nested_body(source, configuration, &["engine_version"])? {
+        let version = source.field(engine, "selected_engine_version")?;
+        if !matches!(
+            source.string(version.value).as_deref(),
+            Some("AUTO" | "Athena engine version 2" | "Athena engine version 3")
+        ) {
+            return None;
+        }
+    }
+    let result = nested_body(source, configuration, &["result_configuration"])??;
+    let output = source.field(result, "output_location")?;
+    let location = source.string(output.value)?;
+    let bucket = location.strip_prefix("s3://")?.split('/').next()?;
+    valid_s3_bucket_name(bucket).then_some((result, output))
+}
+
+fn valid_s3_bucket_name(bucket: &str) -> bool {
+    (3..=63).contains(&bucket.len())
+        && bucket.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && bucket.ends_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !bucket.contains("..")
+        && bucket.parse::<std::net::Ipv4Addr>().is_err()
+        && bucket
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'.'))
 }
 
 pub(super) fn ebs(

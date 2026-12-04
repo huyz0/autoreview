@@ -1,11 +1,13 @@
+use std::collections::BTreeSet;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{children, descendants, location, text, Rule};
+use super::super::{Rule, children, descendants, location, text};
 use super::http::{handler_request, qualified};
 use super::package::{
-    declaration_names, item_declares_nil, local_names, package_alias, package_declares_nil,
-    unsigned_integer, File,
+    File, declaration_names, item_declares_nil, local_names, package_alias, package_declares,
+    package_declares_nil, unsigned_integer,
 };
 use super::package_calls::selector;
 use super::two_result_call;
@@ -28,13 +30,44 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
     };
     let package_shadows_nil = peers.iter().any(|peer| package_declares_nil(peer));
     let builtin_discard = !peers.iter().any(|peer| writes_discard(peer));
+    let package_scratch = !peers.iter().any(|peer| {
+        ["make", "byte"]
+            .into_iter()
+            .any(|name| package_declares(peer, name))
+    });
     file.functions()
         .filter(|function| !function.has_error() && imports.unshadowed(*function, &file.source))
         .flat_map(|function| {
             let builtin_nil = !package_shadows_nil && !item_declares_nil(function, &file.source);
-            imports.check_handler(file, function, builtin_nil, builtin_discard)
+            let scratch = package_scratch && !declares_scratch_builtin(function, &file.source);
+            imports.check_handler(
+                file,
+                function,
+                Builtins {
+                    nil: builtin_nil,
+                    discard: builtin_discard,
+                    scratch,
+                },
+            )
         })
         .collect()
+}
+
+#[derive(Clone, Copy)]
+struct Builtins {
+    nil: bool,
+    discard: bool,
+    scratch: bool,
+}
+
+fn declares_scratch_builtin(function: Node<'_>, source: &str) -> bool {
+    let names = local_names(function, source);
+    ["make", "byte"].into_iter().any(|builtin| {
+        names.contains(builtin)
+            || declaration_names(function)
+                .iter()
+                .any(|name| text(*name, source) == builtin)
+    })
 }
 
 struct Imports<'s> {
@@ -80,8 +113,7 @@ impl<'s> Imports<'s> {
         &self,
         file: &File,
         function: Node<'_>,
-        builtin_nil: bool,
-        builtin_discard: bool,
+        builtins: Builtins,
     ) -> Option<AgentFinding> {
         let source = &file.source;
         let request = handler_request(function, source, self.http)?;
@@ -99,12 +131,17 @@ impl<'s> Imports<'s> {
             return None;
         }
         let request_name = text(request, source);
+        let writer_name = parts(function.child_by_field_name("parameters")?)
+            .next()?
+            .child_by_field_name("name")
+            .map(|name| text(name, source));
         let body = function.child_by_field_name("body")?;
         let list = parts(body).find(|node| node.kind() == "statement_list")?;
         let mut statements = parts(list);
+        let mut body_aliases = BTreeSet::new();
         let (decoder, error, initialization) = loop {
             let statement = statements.next()?;
-            if let Some(binding) = self.decoder(statement, request_name, source) {
+            if let Some(binding) = self.decoder(statement, request_name, &body_aliases, source) {
                 if std::iter::successors(statement.prev_named_sibling(), |node| {
                     node.prev_named_sibling()
                 })
@@ -114,20 +151,25 @@ impl<'s> Imports<'s> {
                 }
                 break binding;
             }
-            if uses(statement, request_name, source) || stops_scan(statement) {
+            if let Some((name, value)) = short_binding(statement, source) {
+                if selector(value, source) == Some((request_name, "Body"))
+                    || value.kind() == "identifier" && body_aliases.contains(text(value, source))
+                {
+                    body_aliases.insert(name);
+                    continue;
+                }
+            }
+            if uses(statement, request_name, source)
+                || uses_alias(statement, &body_aliases, source)
+                || stops_scan(statement)
+            {
                 return None;
             }
         };
+        let mut readers = BTreeSet::from([decoder]);
         let mut prior = None;
         for statement in statements {
-            if let Some(copy) = self.copy(
-                statement,
-                prior,
-                decoder,
-                source,
-                builtin_nil,
-                builtin_discard,
-            ) {
+            if let Some(copy) = self.copy(statement, prior, &readers, source, builtins) {
                 return Some(RULE.finding(
                     location(&file.path, copy, source),
                     vec![
@@ -136,9 +178,23 @@ impl<'s> Imports<'s> {
                     ],
                 ));
             }
-            if !defers_close(statement, decoder, source)
-                && !error_exit(statement, error, source, builtin_nil)
-                && (uses(statement, decoder, source) || stops_scan(statement))
+            if let Some((name, value)) = short_binding(statement, source) {
+                if value.kind() == "identifier" && readers.contains(text(value, source)) {
+                    readers.insert(name);
+                    prior = Some(statement);
+                    continue;
+                }
+            }
+            if !defers_close(statement, &readers, source)
+                && !error_exit(
+                    statement,
+                    error,
+                    source,
+                    builtins.nil,
+                    self.http,
+                    writer_name,
+                )
+                && (uses_alias(statement, &readers, source) || stops_scan(statement))
             {
                 return None;
             }
@@ -151,6 +207,7 @@ impl<'s> Imports<'s> {
         &self,
         statement: Node<'t>,
         request: &str,
+        body_aliases: &BTreeSet<&str>,
         source: &'s str,
     ) -> Option<(&'s str, &'s str, Node<'t>)> {
         if statement.kind() != "short_var_declaration" {
@@ -173,16 +230,12 @@ impl<'s> Imports<'s> {
             return None;
         }
         let argument = exactly::<1>(call.child_by_field_name("arguments")?)?[0];
-        let body = if selector(argument, source) == Some((request, "Body")) {
-            argument
-        } else {
-            self.compressed_input(argument, source)?
+        let is_body = |value: Node<'_>| {
+            selector(value, source) == Some((request, "Body"))
+                || value.kind() == "identifier" && body_aliases.contains(text(value, source))
         };
-        (selector(body, source) == Some((request, "Body"))).then_some((
-            text(reader, source),
-            text(error, source),
-            call,
-        ))
+        (is_body(argument) || self.compressed_input(argument, source).is_some_and(is_body))
+            .then_some((text(reader, source), text(error, source), call))
     }
 
     fn compressed_input<'t>(&self, call: Node<'t>, source: &str) -> Option<Node<'t>> {
@@ -213,10 +266,9 @@ impl<'s> Imports<'s> {
         &self,
         statement: Node<'t>,
         previous: Option<Node<'_>>,
-        reader: &str,
+        readers: &BTreeSet<&str>,
         source: &str,
-        builtin_nil: bool,
-        builtin_discard: bool,
+        builtins: Builtins,
     ) -> Option<Node<'t>> {
         let call = direct_call(statement)?;
         let (alias, name) = selector(call.child_by_field_name("function")?, source)?;
@@ -229,22 +281,56 @@ impl<'s> Imports<'s> {
                 let [destination, origin] = exactly(args)?;
                 (destination, origin)
             }
-            "CopyBuffer" if builtin_nil => {
+            "CopyBuffer" => {
                 let [destination, origin, buffer] = exactly(args)?;
-                if buffer.kind() != "nil" {
+                if !(builtins.nil && buffer.kind() == "nil"
+                    || builtins.scratch && known_scratch(buffer, previous, source))
+                {
                     return None;
                 }
                 (destination, origin)
             }
             _ => return None,
         };
-        if origin.kind() != "identifier" || text(origin, source) != reader {
+        if origin.kind() != "identifier" || !readers.contains(text(origin, source)) {
             return None;
         }
-        (builtin_discard && selector(destination, source) == Some((self.io, "Discard"))
+        (builtins.discard && selector(destination, source) == Some((self.io, "Discard"))
             || stock_buffer(destination, previous, self.bytes, source))
         .then_some(call)
     }
+}
+
+fn short_binding<'src, 'tree>(
+    statement: Node<'tree>,
+    source: &'src str,
+) -> Option<(&'src str, Node<'tree>)> {
+    if statement.kind() != "short_var_declaration" {
+        return None;
+    }
+    let [name] = exactly(statement.child_by_field_name("left")?)?;
+    let [value] = exactly(statement.child_by_field_name("right")?)?;
+    (name.kind() == "identifier" && text(name, source) != "_")
+        .then_some((text(name, source), value))
+}
+
+fn known_scratch(buffer: Node<'_>, previous: Option<Node<'_>>, source: &str) -> bool {
+    let check = || {
+        let (name, make) = short_binding(previous?, source)?;
+        if buffer.kind() != "identifier" || text(buffer, source) != name {
+            return None;
+        }
+        let callee = make.child_by_field_name("function")?;
+        let [slice, length] = exactly(make.child_by_field_name("arguments")?)?;
+        let [element] = exactly(slice)?;
+        (callee.kind() == "identifier"
+            && text(callee, source) == "make"
+            && slice.kind() == "slice_type"
+            && text(element, source) == "byte"
+            && unsigned_integer(length, source).is_some_and(|count| (1..=65536).contains(&count)))
+        .then_some(())
+    };
+    check().is_some()
 }
 
 fn writes_discard(file: &File) -> bool {
@@ -329,7 +415,7 @@ fn direct_call(statement: Node<'_>) -> Option<Node<'_>> {
     (call.kind() == "call_expression").then_some(call)
 }
 
-fn defers_close(statement: Node<'_>, reader: &str, source: &str) -> bool {
+fn defers_close(statement: Node<'_>, readers: &BTreeSet<&str>, source: &str) -> bool {
     if statement.kind() != "defer_statement" {
         return false;
     }
@@ -337,13 +423,22 @@ fn defers_close(statement: Node<'_>, reader: &str, source: &str) -> bool {
         let [call] = exactly(statement)?;
         let callee = call.child_by_field_name("function")?;
         let args = call.child_by_field_name("arguments")?;
-        (selector(callee, source) == Some((reader, "Close")) && parts(args).next().is_none())
-            .then_some(())
+        let (receiver, "Close") = selector(callee, source)? else {
+            return None;
+        };
+        (readers.contains(receiver) && parts(args).next().is_none()).then_some(())
     };
     check().is_some()
 }
 
-fn error_exit(statement: Node<'_>, error: &str, source: &str, builtin_nil: bool) -> bool {
+fn error_exit(
+    statement: Node<'_>,
+    error: &str,
+    source: &str,
+    builtin_nil: bool,
+    http: &str,
+    writer: Option<&str>,
+) -> bool {
     if !builtin_nil || statement.kind() != "if_statement" {
         return false;
     }
@@ -351,12 +446,42 @@ fn error_exit(statement: Node<'_>, error: &str, source: &str, builtin_nil: bool)
         let condition = statement.child_by_field_name("condition")?;
         let block = statement.child_by_field_name("consequence")?;
         let [list] = exactly(block)?;
-        let [ret] = exactly(list)?;
+        let mut statements = parts(list);
+        let first = statements.next()?;
+        let ret = if first.kind() == "return_statement" {
+            first
+        } else {
+            let call = direct_call(first)?;
+            let (alias, "Error") = selector(call.child_by_field_name("function")?, source)? else {
+                return None;
+            };
+            let [response, message, status] = exactly(call.child_by_field_name("arguments")?)?;
+            let explicit_error = unsigned_integer(status, source)
+                .is_some_and(|status| (400..=599).contains(&status))
+                || matches!(
+                    selector(status, source),
+                    Some((package, "StatusBadRequest" | "StatusUnsupportedMediaType" | "StatusRequestEntityTooLarge"))
+                        if package == http
+                );
+            if alias != http
+                || response.kind() != "identifier"
+                || Some(text(response, source)) != writer
+                || !matches!(
+                    message.kind(),
+                    "interpreted_string_literal" | "raw_string_literal"
+                )
+                || !explicit_error
+            {
+                return None;
+            }
+            statements.next()?
+        };
         (statement.child_by_field_name("initializer").is_none()
             && statement.child_by_field_name("alternative").is_none()
             && condition.child_by_field_name("operator")?.kind() == "!="
             && text(condition.child_by_field_name("left")?, source) == error
             && condition.child_by_field_name("right")?.kind() == "nil"
+            && statements.next().is_none()
             && ret.kind() == "return_statement"
             && parts(ret).next().is_none())
         .then_some(())
@@ -379,6 +504,12 @@ fn stops_scan(statement: Node<'_>) -> bool {
 
 fn uses(node: Node<'_>, name: &str, source: &str) -> bool {
     descendants(node).any(|part| part.kind() == "identifier" && text(part, source) == name)
+}
+
+fn uses_alias(node: Node<'_>, aliases: &BTreeSet<&str>, source: &str) -> bool {
+    !aliases.is_empty()
+        && descendants(node)
+            .any(|part| part.kind() == "identifier" && aliases.contains(text(part, source)))
 }
 
 fn parts(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {

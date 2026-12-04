@@ -46,6 +46,7 @@ pub(in crate::analyzers) use pyramid::{COOKIE_POLICY, CSRF_POLICY};
 mod pymongo;
 mod pytest_snapshot;
 mod redirects;
+mod requirements;
 mod responses;
 mod routes;
 mod socket_close;
@@ -598,6 +599,8 @@ pub(super) const RULES: &[&Rule] = &[
     &attrs_defaults::RULE,
     &jinja::AUTOESCAPE_DISABLED,
     &flask::IMPORT_TIME_SERVER,
+    &flask::RELEASE_COMPATIBILITY,
+    &flask::STRICT_JSON_WRONG_MEDIA,
     &flask::DEBUG_ENABLED,
     &flask::SECRET_KEY,
     &flask::CSRF_DISABLED,
@@ -798,6 +801,7 @@ fn inspect_with_config(
         findings.extend(django_settings::inspect_templates(&file, root));
         if inspect_flask {
             routes::inspect(&file, root, &mut findings);
+            flask::inspect_release_compatibility(&file, root, &mut findings);
             if source.contains("flask_caching") {
                 findings.extend(routes::inspect_query_cache(&file, root));
             }
