@@ -16,6 +16,8 @@ Four further authored positives stayed quiet. A pure intervening declaration bet
 
 The raw use-after-free misses include evaluation of a member from a released containing object as an argument to `free` at line 106 and release of an object reached through a nested member at line 134. Line 185 redeclares the local destination in the same scope. In the raw function-use pin, some sites pass only the pointer value, and other sites use wider or malformed expressions and fall beyond the adjacency proof. The authored typed call deliberately avoids those confounders. A bare stale pointer passed to an opaque callee remains unresolved for the native dereference predicate.
 
+The bounded candidate keeps the same allocation, release, and evaluated-operand proofs. It skips up to four adjacent automatic `int` declarations with simple identifiers and either no initializer or a portable integer literal. It treats additional qualifiers such as `volatile`, attributes, macro homonyms, assignments, calls, branch nodes, and pointer aliases as boundaries. The candidate replay expects one new hit at `controls/lifetime.c:37` related to the first release at line 34. Guards, conditional releases, and multiargument evaluation still need separate proof.
+
 Fresh allocation, null reset, and a branch that returns immediately after releasing the object are clean controls. Scalar `sizeof` and the controlling expression of `_Generic` are unevaluated here. A same-spelling release macro stays outside the standard `free` model. These controls establish compile-time and binding distinctions. Runtime allocator behavior and actual callers of opaque functions were not exercised. [C working draft](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3096.pdf) [SEI CERT MEM30-C](https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/memory-management-mem/mem30-c/)
 
 ```bash
@@ -24,3 +26,5 @@ python3 /workspace/audit-runtime/supervise.py --timeout 55 -- \
   /workspace/audit-runtime/verified-clis/apex-jsp-734771a8 \
   /workspace/semgrep-rules --receipt "$RECEIPT"
 ```
+
+Pass the candidate binary and append `--candidate-sha "$CLI_SHA256"` to check the expected new finding and preserved raw and clean results.

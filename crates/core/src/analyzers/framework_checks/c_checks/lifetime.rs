@@ -7,6 +7,7 @@ use super::super::{children, descendants, location, text, Rule};
 use super::declared_name;
 
 const REFERENCE: &str = "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/memory-management-mem/mem30-c/";
+const MAX_INERT_STATEMENTS: usize = 4;
 
 pub(super) const DOUBLE_FREE: Rule = Rule {
     id: "c-local-pointer-double-free",
@@ -49,8 +50,7 @@ pub(super) fn inspect(
             continue;
         }
         let statements: Vec<_> = parts(body).collect();
-        for (index, span) in statements.windows(3).enumerate() {
-            let [assignment, release, later] = [span[0], span[1], span[2]];
+        for (index, &release) in statements.iter().enumerate() {
             let Some((free_call, pointer)) = free_statement(release, source) else {
                 continue;
             };
@@ -58,10 +58,17 @@ pub(super) fn inspect(
             if macros.contains(name) {
                 continue;
             }
-            let earlier = index.checked_sub(1).map(|prior| statements[prior]);
-            if !owns_allocation(assignment, earlier, name, source, shadows) {
+            let mut preceding = statements[..index].iter().rev().copied();
+            let Some(assignment) = next_lifetime_statement(&mut preceding, source, macros) else {
+                continue;
+            };
+            if !owns_allocation(assignment, preceding.next(), name, source, shadows) {
                 continue;
             }
+            let mut following = statements[index + 1..].iter().copied();
+            let Some(later) = next_lifetime_statement(&mut following, source, macros) else {
+                continue;
+            };
             let issue = free_statement(later, source)
                 .filter(|(_, second)| text(*second, source) == name)
                 .map(|(call, _)| (DOUBLE_FREE, call))
@@ -79,6 +86,56 @@ pub(super) fn inspect(
             }
         }
     }
+}
+
+fn next_lifetime_statement<'tree>(
+    statements: &mut impl Iterator<Item = Node<'tree>>,
+    source: &str,
+    macros: &HashSet<&str>,
+) -> Option<Node<'tree>> {
+    statements
+        .take(MAX_INERT_STATEMENTS + 1)
+        .find(|&statement| !inert_integer_declaration(statement, source, macros))
+}
+
+fn inert_integer_declaration(statement: Node<'_>, source: &str, macros: &HashSet<&str>) -> bool {
+    let inert = || {
+        if statement.kind() != "declaration" || macros.contains("int") || macros.contains("const") {
+            return None;
+        }
+        let ty = statement.child_by_field_name("type")?;
+        if ty.kind() != "primitive_type" || text(ty, source) != "int" {
+            return None;
+        }
+        let mut cursor = statement.walk();
+        let mut declarators = statement.children_by_field_name("declarator", &mut cursor);
+        let declaration = declarators.next()?;
+        if declarators.next().is_some()
+            || !parts(statement).all(|part| {
+                part == ty
+                    || part == declaration
+                    || part.kind() == "type_qualifier" && text(part, source) == "const"
+            })
+        {
+            return None;
+        }
+        if declaration.kind() == "identifier" {
+            return (!macros.contains(text(declaration, source))).then_some(());
+        }
+        if declaration.kind() != "init_declarator" {
+            return None;
+        }
+        let binding = declaration.child_by_field_name("declarator")?;
+        let value = declaration.child_by_field_name("value")?;
+        (binding.kind() == "identifier"
+            && !macros.contains(text(binding, source))
+            && value.kind() == "number_literal"
+            // Only accept literals representable in an int on every supported target.
+            && text(value, source).parse::<i16>().is_ok_and(|value| value != i16::MIN)
+            && parts(declaration).all(|part| part == binding || part == value))
+        .then_some(())
+    };
+    inert().is_some()
 }
 
 fn has_duplicate_locals(body: Node<'_>, source: &str) -> bool {

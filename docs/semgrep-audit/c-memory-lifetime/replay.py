@@ -36,7 +36,7 @@ def commit(path, title):
     return git(path, "rev-parse", "HEAD").decode().strip()
 
 
-def stage(root, upstream):
+def stage(root, upstream, candidate_mode):
     (root / "pinned").mkdir()
     (root / "controls").mkdir()
     pins, controls, expected_raw, expected_control = {}, {}, set(), {}
@@ -70,7 +70,7 @@ def stage(root, upstream):
             if origin := re.search(r"audit: origin ([a-z-]+)", text):
                 origins[origin[1]] = line
         for marker in markers:
-            if marker["kind"] == "native":
+            if marker["kind"] == "native" or candidate_mode and marker["label"] == "separated-releases":
                 expected_control[(marker["native_id"], path, marker["line"])] = (path, origins[marker["label"]])
         controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "markers": markers, "origins": origins}
     return pins, controls, expected_raw, expected_control
@@ -114,11 +114,12 @@ def main():
     parser.add_argument("cli", type=Path)
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    assert digest == ARCHIVE_SHA
+    assert digest == (args.candidate_sha or ARCHIVE_SHA)
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
@@ -128,7 +129,7 @@ def main():
         root.mkdir()
         git(root, "init", "-q")
         base = commit(root, "Initial empty fixture")
-        pins, controls, raw, contextual = stage(root, args.upstream)
+        pins, controls, raw, contextual = stage(root, args.upstream, bool(args.candidate_sha))
         head = commit(root, "Stage C memory lifetime fixtures")
         cases = [
             scan(cli, temp, root, base, head, selector, raw, contextual)
@@ -136,6 +137,7 @@ def main():
         ]
     args.receipt.write_text(json.dumps({
         "source_checkpoint": CHECKPOINT, "cli_sha256": digest, "semgrep_pin": PIN,
+        "candidate_mode": bool(args.candidate_sha),
         "pins": pins, "controls": controls, "cases": cases,
     }, indent=2) + "\n")
 
