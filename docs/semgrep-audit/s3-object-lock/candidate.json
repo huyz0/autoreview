@@ -1,0 +1,468 @@
+{
+  "source_checkout": "3a2daf732b4fe5ae03a73ecff1162a516673721b",
+  "cli_archive": "50b0036dbfa8da238c50aed650d98705dc0b58ab",
+  "cli_sha256": "673987be8408f696b21b26f87ad3c8956821537d25c0afc5cef03f9d5e7a6e80",
+  "mode": "candidate",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pin": {
+    "path": "terraform/aws/best-practice/aws-s3-object-lock-not-enabled.yaml",
+    "fixture": "terraform/aws/best-practice/aws-s3-object-lock-not-enabled.tf",
+    "id": "aws-s3-object-lock-not-enabled",
+    "definition_sha256": "481507a7eae6da03190e77d28ed1b85fd83b3137fcb9be08fc43d2e771536bed",
+    "fixture_sha256": "8c591d33096069e752a11fcf0931407abb4a08c1678a0e912bca6fcbe8daa10f",
+    "positive": [
+      23,
+      32
+    ],
+    "clean": [
+      3,
+      12
+    ],
+    "unannotated_default": 43,
+    "replay_path": "pinned/object-lock/main.tf"
+  },
+  "control_file_digests": {
+    "prod/explicit-false/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/explicit-false-json/bucket.tf.json": "704254c273324d623f3457aa1e4ab31de08e7b9330484557aabebe0defbc7e92",
+    "prod/explicit-false-versioning-enabled/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/explicit-false-versioning-enabled/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/explicit-false-different-owner/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/explicit-false-different-owner/other.tf": "215b77c800f54d244aeb693159356545b1eb571507074e9db8680b9f10f00ec3",
+    "prod/explicit-false-different-owner/lock.tf": "079013024ce8ab23294f28317949f9265bce31ddfc7bad486c6c8deba083bef3",
+    "prod/explicit-false-other-module/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/explicit-false-other-module/separate/bucket.tf": "2e6f71944bf75144c2e0619e03ccf96c45fb49c91ac0fa6970dbdfe46c952212",
+    "prod/explicit-false-other-module/separate/lock.tf": "0a752f72c393aab81a4a0ee15348c71759ad4c737e65ec6928b7519ae44437aa",
+    "prod/explicit-false-tags-delegated/bucket.tf": "42edbd53ff20657925d620df50f2c14f1b5d8348c2da2d95ef2cf0374747136c",
+    "prod/true-capability-only/bucket.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "prod/true-and-distinct-retention/bucket.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "prod/true-and-distinct-retention/configuration.tf": "0a752f72c393aab81a4a0ee15348c71759ad4c737e65ec6928b7519ae44437aa",
+    "prod/omitted/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "prod/null/bucket.tf": "c30679c802c99debc1cdf0decae22bfb18f67bd38e26270a578932afafba62cf",
+    "prod/explicit-null-json/bucket.tf.json": "2fc58cbd31fa1bd14ad2afc9cd1c9135164d01324a5b11a7608f9e76d64e846a",
+    "prod/computed/bucket.tf": "9e60b378f138808ae6fdb44549a80a4f137cc6bf3aa96e18293a1252d5e4d74f",
+    "prod/counted/bucket.tf": "49f2a2397684adcba2850dadb4f2aa22d17a1e86670510dc57f4096f55f4eb40",
+    "prod/matrix/bucket.tf": "89b01dad61f6fb4e69359d42d99aff3924e3e2dc176bc1084963cd1dd117640b",
+    "prod/lifecycle-delegated/bucket.tf": "673e9c7fe2e245d7a82cd542970eb7f3219f13c82f65cdd58ab7f858ece8831d",
+    "prod/lifecycle-ignore-all/bucket.tf": "c0d4b1a8d319aa0a89dee305c8dc083c2a051b29ab965f2eefb179bfcc9da214",
+    "prod/lifecycle-json-delegated/bucket.tf.json": "16f3af476f316ba98436dfa67ecd475cefb5c86b9b27763aa4b27df2190c12b2",
+    "prod/legacy-inline-enabled/bucket.tf": "332cc1632b8b736cb26921729f87340bb98c5d36056e90ed9711ef22e072da46",
+    "prod/legacy-inline-disabled/bucket.tf": "c1a6e2500b9fa5155ad17221467ddceeda65cf56c410e5acfec8a2a166c76256",
+    "prod/legacy-attribute-disabled/bucket.tf": "c5b6d490f9e606eb6db64b58acf0a816da2e9402bf2e129f9929c2a358e5a055",
+    "prod/linked-default-enable/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "prod/linked-default-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-default-enable/lock.tf": "72d3e241e13987104af24b39c87038b73bd61370b62c8bcc19debd616415d15d",
+    "prod/linked-explicit-enable/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "prod/linked-explicit-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-explicit-enable/lock.tf": "2d4ca9739a53657832f6a580202f658bf4860112333f6c5fe128d835f7dcee65",
+    "prod/linked-default-retention/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "prod/linked-default-retention/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-default-retention/lock.tf": "a2724872b52c762701526030315fe7925c4e2090411d6f182fa63183a6812c8f",
+    "prod/linked-json-enable/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "prod/linked-json-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-json-enable/lock.tf.json": "a81eedb8cfb10eab08b0cd8da3aa541a58847caf020bbd66399971eb579c09df",
+    "prod/linked-explicit-false-conflict/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/linked-explicit-false-conflict/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-explicit-false-conflict/lock.tf": "72d3e241e13987104af24b39c87038b73bd61370b62c8bcc19debd616415d15d",
+    "prod/linked-explicit-false-json-conflict/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/linked-explicit-false-json-conflict/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-explicit-false-json-conflict/lock.tf.json": "0dfcac751249d44407e2ee43fdd8b4a98a8ca32bff2e23b63eb13cc765f0202d",
+    "prod/linked-bare-resource-bucket-name/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/linked-bare-resource-bucket-name/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-bare-resource-bucket-name/lock.tf": "6e68cd76e664ff46dcb44a9393666059b39dfb27c200397a876cd93a6f599a44",
+    "prod/linked-literal-bucket-name/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/linked-literal-bucket-name/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/linked-literal-bucket-name/lock.tf": "7dc4afb82186d0ec517ab2e0359050728bc971bbff1f16fd91f540a2c39c8df5",
+    "prod/duplicate-linked-writers/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/duplicate-linked-writers/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/duplicate-linked-writers/lock.tf": "72d3e241e13987104af24b39c87038b73bd61370b62c8bcc19debd616415d15d",
+    "prod/duplicate-linked-writers/other.tf": "87760e3789a8b3d7f5bf9fc0b09511daafc9b2e1a274291f4625db2f24b096fe",
+    "prod/duplicate-bucket-address/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/duplicate-bucket-address/other.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "prod/controlled-external/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/controlled-external/lock.tf": "5298f5b8970c25e8e02742bf79138ea27ca38b05190901a42b522d2a28fa7a80",
+    "prod/external-data-source/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/external-data-source/lock.tf": "d03f6a601e85d4e09a18a1243aadd657aae09237f5cd96cd3a08130441471010",
+    "prod/computed-owner-data/bucket.tf": "f89fe0dce2ffb65c8189ea8305436f845c05cbb39daf3849ab714a6fbb0805d9",
+    "prod/computed-owner-data/lock.tf": "d4f50f4cfd1a68abf6d6f8a11aea8647449c163fa9bd7c52378db0d468c65811",
+    "prod/counted-writer/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/counted-writer/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/counted-writer/lock.tf": "a8acf19a3cf429736beaa897431e7c1d6e0c94845cdacd03dc5c5e4af062022d",
+    "prod/computed-enable/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/computed-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "prod/computed-enable/lock.tf": "dcfede9143a460f792072c0925243ddcbb7764994d841e128378631c51c65ba0",
+    "prod/object-lock-override/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "prod/object-lock-override/bucket_override.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "prod/directory-bucket/bucket.tf": "509370f6342e300c353ea5e7e4119ae5d77bb46a2f192d45e54fa57892c6b8c1",
+    "prod/versioning-calibration/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "prod/versioning-calibration/versioning.tf": "a465b81a0cfdb586dad500b6bf56c105855c22bbcc78ba2b2ee2982777151037",
+    "dev/explicit-false/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/explicit-false-json/bucket.tf.json": "704254c273324d623f3457aa1e4ab31de08e7b9330484557aabebe0defbc7e92",
+    "dev/explicit-false-versioning-enabled/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/explicit-false-versioning-enabled/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/explicit-false-different-owner/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/explicit-false-different-owner/other.tf": "215b77c800f54d244aeb693159356545b1eb571507074e9db8680b9f10f00ec3",
+    "dev/explicit-false-different-owner/lock.tf": "079013024ce8ab23294f28317949f9265bce31ddfc7bad486c6c8deba083bef3",
+    "dev/explicit-false-other-module/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/explicit-false-other-module/separate/bucket.tf": "2e6f71944bf75144c2e0619e03ccf96c45fb49c91ac0fa6970dbdfe46c952212",
+    "dev/explicit-false-other-module/separate/lock.tf": "0a752f72c393aab81a4a0ee15348c71759ad4c737e65ec6928b7519ae44437aa",
+    "dev/explicit-false-tags-delegated/bucket.tf": "42edbd53ff20657925d620df50f2c14f1b5d8348c2da2d95ef2cf0374747136c",
+    "dev/true-capability-only/bucket.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "dev/true-and-distinct-retention/bucket.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "dev/true-and-distinct-retention/configuration.tf": "0a752f72c393aab81a4a0ee15348c71759ad4c737e65ec6928b7519ae44437aa",
+    "dev/omitted/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "dev/null/bucket.tf": "c30679c802c99debc1cdf0decae22bfb18f67bd38e26270a578932afafba62cf",
+    "dev/explicit-null-json/bucket.tf.json": "2fc58cbd31fa1bd14ad2afc9cd1c9135164d01324a5b11a7608f9e76d64e846a",
+    "dev/computed/bucket.tf": "9e60b378f138808ae6fdb44549a80a4f137cc6bf3aa96e18293a1252d5e4d74f",
+    "dev/counted/bucket.tf": "49f2a2397684adcba2850dadb4f2aa22d17a1e86670510dc57f4096f55f4eb40",
+    "dev/matrix/bucket.tf": "89b01dad61f6fb4e69359d42d99aff3924e3e2dc176bc1084963cd1dd117640b",
+    "dev/lifecycle-delegated/bucket.tf": "673e9c7fe2e245d7a82cd542970eb7f3219f13c82f65cdd58ab7f858ece8831d",
+    "dev/lifecycle-ignore-all/bucket.tf": "c0d4b1a8d319aa0a89dee305c8dc083c2a051b29ab965f2eefb179bfcc9da214",
+    "dev/lifecycle-json-delegated/bucket.tf.json": "16f3af476f316ba98436dfa67ecd475cefb5c86b9b27763aa4b27df2190c12b2",
+    "dev/legacy-inline-enabled/bucket.tf": "332cc1632b8b736cb26921729f87340bb98c5d36056e90ed9711ef22e072da46",
+    "dev/legacy-inline-disabled/bucket.tf": "c1a6e2500b9fa5155ad17221467ddceeda65cf56c410e5acfec8a2a166c76256",
+    "dev/legacy-attribute-disabled/bucket.tf": "c5b6d490f9e606eb6db64b58acf0a816da2e9402bf2e129f9929c2a358e5a055",
+    "dev/linked-default-enable/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "dev/linked-default-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-default-enable/lock.tf": "72d3e241e13987104af24b39c87038b73bd61370b62c8bcc19debd616415d15d",
+    "dev/linked-explicit-enable/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "dev/linked-explicit-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-explicit-enable/lock.tf": "2d4ca9739a53657832f6a580202f658bf4860112333f6c5fe128d835f7dcee65",
+    "dev/linked-default-retention/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "dev/linked-default-retention/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-default-retention/lock.tf": "a2724872b52c762701526030315fe7925c4e2090411d6f182fa63183a6812c8f",
+    "dev/linked-json-enable/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "dev/linked-json-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-json-enable/lock.tf.json": "a81eedb8cfb10eab08b0cd8da3aa541a58847caf020bbd66399971eb579c09df",
+    "dev/linked-explicit-false-conflict/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/linked-explicit-false-conflict/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-explicit-false-conflict/lock.tf": "72d3e241e13987104af24b39c87038b73bd61370b62c8bcc19debd616415d15d",
+    "dev/linked-explicit-false-json-conflict/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/linked-explicit-false-json-conflict/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-explicit-false-json-conflict/lock.tf.json": "0dfcac751249d44407e2ee43fdd8b4a98a8ca32bff2e23b63eb13cc765f0202d",
+    "dev/linked-bare-resource-bucket-name/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/linked-bare-resource-bucket-name/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-bare-resource-bucket-name/lock.tf": "6e68cd76e664ff46dcb44a9393666059b39dfb27c200397a876cd93a6f599a44",
+    "dev/linked-literal-bucket-name/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/linked-literal-bucket-name/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/linked-literal-bucket-name/lock.tf": "7dc4afb82186d0ec517ab2e0359050728bc971bbff1f16fd91f540a2c39c8df5",
+    "dev/duplicate-linked-writers/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/duplicate-linked-writers/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/duplicate-linked-writers/lock.tf": "72d3e241e13987104af24b39c87038b73bd61370b62c8bcc19debd616415d15d",
+    "dev/duplicate-linked-writers/other.tf": "87760e3789a8b3d7f5bf9fc0b09511daafc9b2e1a274291f4625db2f24b096fe",
+    "dev/duplicate-bucket-address/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/duplicate-bucket-address/other.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "dev/controlled-external/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/controlled-external/lock.tf": "5298f5b8970c25e8e02742bf79138ea27ca38b05190901a42b522d2a28fa7a80",
+    "dev/external-data-source/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/external-data-source/lock.tf": "d03f6a601e85d4e09a18a1243aadd657aae09237f5cd96cd3a08130441471010",
+    "dev/computed-owner-data/bucket.tf": "f89fe0dce2ffb65c8189ea8305436f845c05cbb39daf3849ab714a6fbb0805d9",
+    "dev/computed-owner-data/lock.tf": "d4f50f4cfd1a68abf6d6f8a11aea8647449c163fa9bd7c52378db0d468c65811",
+    "dev/counted-writer/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/counted-writer/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/counted-writer/lock.tf": "a8acf19a3cf429736beaa897431e7c1d6e0c94845cdacd03dc5c5e4af062022d",
+    "dev/computed-enable/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/computed-enable/versioning.tf": "4f3b783ba7e51557ce18609f6c9a82e19ba32db5faab3b307813dfb58c47c57f",
+    "dev/computed-enable/lock.tf": "dcfede9143a460f792072c0925243ddcbb7764994d841e128378631c51c65ba0",
+    "dev/object-lock-override/bucket.tf": "73b1f00b96029a903265691fa6a22b998ed19a1e3550b6a9042a93373f96eb50",
+    "dev/object-lock-override/bucket_override.tf": "8b40cb0d5c5ece6b92c09312be2c208137258c4e61dca67c100dc2c0539433c0",
+    "dev/directory-bucket/bucket.tf": "509370f6342e300c353ea5e7e4119ae5d77bb46a2f192d45e54fa57892c6b8c1",
+    "dev/versioning-calibration/bucket.tf": "922f1a612a9f2ffb388c2f0ff1776db68630719c74c711527af1f0720e36e18d",
+    "dev/versioning-calibration/versioning.tf": "a465b81a0cfdb586dad500b6bf56c105855c22bbcc78ba2b2ee2982777151037"
+  },
+  "proposed_lock_spans": {
+    "prod/explicit-false/bucket.tf": [
+      3
+    ],
+    "prod/explicit-false-json/bucket.tf.json": [
+      6
+    ],
+    "prod/explicit-false-versioning-enabled/bucket.tf": [
+      3
+    ],
+    "prod/explicit-false-different-owner/bucket.tf": [
+      3
+    ],
+    "prod/explicit-false-other-module/bucket.tf": [
+      3
+    ],
+    "prod/explicit-false-tags-delegated/bucket.tf": [
+      3
+    ]
+  },
+  "proposed_bucket_evidence_lines": {
+    "prod/explicit-false/bucket.tf": 1,
+    "prod/explicit-false-json/bucket.tf.json": 4,
+    "prod/explicit-false-versioning-enabled/bucket.tf": 1,
+    "prod/explicit-false-different-owner/bucket.tf": 1,
+    "prod/explicit-false-other-module/bucket.tf": 1,
+    "prod/explicit-false-tags-delegated/bucket.tf": 1
+  },
+  "runs": [
+    {
+      "label": "all static rules, policies off",
+      "selector": null,
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "c197666f3db3126bb4f1b878a89488c9908388ca",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "exact S3 versioning policy on",
+      "selector": "terraform-aws-s3-bucket-versioning-not-enabled",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "9b9dd3ee74f0e961a1c9948cc7e566c2de55745c",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {
+        "dev/versioning-calibration/versioning.tf": [
+          4
+        ],
+        "prod/versioning-calibration/versioning.tf": [
+          4
+        ]
+      },
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "owner path selected",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "96945756f43d2ec35114bf643ae504eeb4a2b6f1",
+      "coverage_skips": [],
+      "exact_lock": {
+        "prod/explicit-false-different-owner/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false-json/bucket.tf.json": [
+          6
+        ],
+        "prod/explicit-false-other-module/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false-tags-delegated/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false-versioning-enabled/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false/bucket.tf": [
+          3
+        ]
+      },
+      "bucket_evidence": {
+        "prod/explicit-false-different-owner/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false-json/bucket.tf.json": [
+          4
+        ],
+        "prod/explicit-false-other-module/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false-tags-delegated/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false-versioning-enabled/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false/bucket.tf": [
+          1
+        ]
+      },
+      "exact_versioning": {},
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "owner path and independent versioning selected",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "3b065e76a772f3270657c78d879f7f273a8c4d81",
+      "coverage_skips": [],
+      "exact_lock": {
+        "prod/explicit-false-different-owner/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false-json/bucket.tf.json": [
+          6
+        ],
+        "prod/explicit-false-other-module/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false-tags-delegated/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false-versioning-enabled/bucket.tf": [
+          3
+        ],
+        "prod/explicit-false/bucket.tf": [
+          3
+        ]
+      },
+      "bucket_evidence": {
+        "prod/explicit-false-different-owner/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false-json/bucket.tf.json": [
+          4
+        ],
+        "prod/explicit-false-other-module/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false-tags-delegated/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false-versioning-enabled/bucket.tf": [
+          1
+        ],
+        "prod/explicit-false/bucket.tf": [
+          1
+        ]
+      },
+      "exact_versioning": {
+        "dev/versioning-calibration/versioning.tf": [
+          4
+        ],
+        "prod/versioning-calibration/versioning.tf": [
+          4
+        ]
+      },
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "lock policy off",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "6e244bdf6641b5b218d4d316d668766c37dc304a",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "owner kind excluded",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "c15787a8183176621aabc32d4b44541b8768d508",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "only standalone lock config path selected",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "ba3db8c696d5f9307ce268695904b97baeaebb04",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "owner path excluded",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "9cc75e4e4f088d61e874746137c78a3673e43239",
+      "fixture_head": "aa41d268cfc840b6589e4e1907a0a89b6b2f761d",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [
+        "duplicate-code-block-cross-file"
+      ]
+    },
+    {
+      "label": "unchanged linked writer",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "bcbf2ee58d57d15e6d74e9f3ada1746554e664e8",
+      "fixture_head": "bd9d9f0b17a7edf56c96be4fd05ea6c5e4969ad3",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [],
+      "proposed_lock_spans": {}
+    },
+    {
+      "label": "unchanged JSON writer",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "88e1621b128910985e7b2fc7d468585d1fc5146f",
+      "fixture_head": "8c9e3a0eaea39c9d918c00e14f16146fe47c71fc",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [],
+      "proposed_lock_spans": {}
+    },
+    {
+      "label": "unchanged unrelated writer",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "661f5da4a2fc2491235cfb83b1e20410f9757d2e",
+      "fixture_head": "3976597f6ced8587aad378ae376db8a80d105555",
+      "coverage_skips": [],
+      "exact_lock": {
+        "bucket.tf": [
+          3
+        ]
+      },
+      "bucket_evidence": {
+        "bucket.tf": [
+          1
+        ]
+      },
+      "exact_versioning": {},
+      "other_ids": [],
+      "proposed_lock_spans": {
+        "bucket.tf": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "unchanged potentially linked",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "4ce10d041e484861e16511f98bb70bb477d1612b",
+      "fixture_head": "08a481e4babd23ecb3b88c677815c44727e4fb76",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [],
+      "proposed_lock_spans": {}
+    },
+    {
+      "label": "unchanged override",
+      "selector": "terraform-aws-s3-bucket-object-lock-required",
+      "fixture_base": "1e94fea8c94d53ecf6004292ed6da09022907cc3",
+      "fixture_head": "eb962077c8eea49af4af091dff238a7d5b0c9ec3",
+      "coverage_skips": [],
+      "exact_lock": {},
+      "bucket_evidence": {},
+      "exact_versioning": {},
+      "other_ids": [],
+      "proposed_lock_spans": {}
+    }
+  ]
+}
