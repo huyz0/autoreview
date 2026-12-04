@@ -41,3 +41,13 @@ Start with deterministic invalid-option and incompatible-option combinations sup
 - Symfony normalizes recognized SameSite strings and can reject an invalid option. A null Secure setting defers to the request-context default. [Symfony 7.3 Cookie](https://github.com/symfony/http-foundation/blob/7.3/Cookie.php) · [Symfony 7.3 Response](https://github.com/symfony/http-foundation/blob/7.3/Response.php)
 - The web cookie contract distinguishes host-only cookies from explicit Domain, and requires Secure for SameSite None. [Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
 - PHP uses the last value of a duplicate array key, and string-key unpacking requires PHP 8.1 or later. Laravel documents environment sources and configuration caching as deployment inputs. [PHP arrays](https://www.php.net/manual/en/language.types.array.php) · [Laravel configuration caching](https://laravel.com/docs/12.x/configuration#configuration-caching)
+
+## Candidate replay
+
+Use `--candidate-policy` with the test-built CLI. Candidate `e2140d9c`
+preserves all five normalized HttpOnly anchors and adds three authored
+literal-key and spread cases. The two authored incompatible SameSite
+controls report with repository policy disabled. Enabling the selected
+policy reports five normalized and five authored settings across the
+four policy IDs. The unrelated deployment-oracle files provide expected
+policy inputs for the replay and have no engine role on their own.
