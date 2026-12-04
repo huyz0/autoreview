@@ -154,6 +154,9 @@ fn resolved_security<'tree>(
 ) -> Option<bool> {
     let mut secure = false;
     for _ in 0..9 {
+        if ty.kind() == "type" {
+            ty = children(ty).next()?;
+        }
         let name = spelling(ty, source);
         if ty.kind() == "object" || matches!(name, "string" | "object") {
             return Some(secure);
@@ -180,6 +183,9 @@ fn secure_decorator(decorator: Node<'_>, source: &str, bare_secure: bool) -> boo
                             && spelling(function, source).eq_ignore_ascii_case("secure");
                     }
                     function.kind() == "member_expression"
+                        && function
+                            .children(&mut function.walk())
+                            .any(|part| part.kind() == ".")
                         && function.child_by_field_name("object").is_some_and(|owner| {
                             owner.kind() == "identifier"
                                 && spelling(owner, source).eq_ignore_ascii_case("sys")
