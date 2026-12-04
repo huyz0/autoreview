@@ -30,3 +30,7 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
 ## Django header candidate
 
 Use a test-built CLI and `--candidate-django-headers` to verify new diagnostics at `controls/django_views.py:10,15,21`, with the conflict at :44 quiet. The replay retains the bound custom encoder at :57 and the typed, mutated, escaped, duplicate-case, and unknown controls. The candidate-only keyword fixture reports :7 where two labels share a local's spelling. It leaves actual value escape, member assignment, and possible loop-carried mutation quiet. Use the independent `--json-shadow-fixed` switch for the shared stock-module fix, which removes the two findings under `shadow/`. Both switches can be combined.
+
+## Flask provider candidate
+
+Pass `--candidate-flask-context` with a test-built CLI to verify `controls/flask_views.py:19,24,28` for `flask.json.dumps`, `current_app.json.dumps`, and the helper inside a stock default response wrapper. Each report includes the app setup and route. The candidate keeps effective explicit media, custom providers, applications or providers handed to other code, uncertain app contexts, and blueprint or multiple-app ownership quiet for these additional APIs. It leaves the earlier Flask forms in the archived replay. The three candidate switches can be used independently or together.

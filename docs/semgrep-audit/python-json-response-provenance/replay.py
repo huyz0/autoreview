@@ -217,6 +217,81 @@ def loop_can_mutate_the_aliased_original(payload, attempts, observe):
         observe(HttpResponse(dumps(payload), headers=headers))
         headers["Content-Type"] = "text/plain"
 """
+FLASK_CONTEXT_CONTROLS = {
+    "controls/flask_context_overrides.py": """from flask import Flask, current_app
+from flask.json import dumps
+
+primary = Flask(__name__)
+other = Flask("other")
+
+@primary.get("/nested")
+def different_app_context():
+    with other.app_context():
+        return current_app.json.dumps({"ok": True})
+
+@primary.get("/pushed")
+def explicitly_pushed_app():
+    context = other.app_context()
+    context.push()
+    return dumps({"ok": True})
+""",
+    "controls/flask_ambiguous_apps.py": """from flask import Blueprint, Flask, current_app
+from flask.json import dumps
+
+first = Flask("first")
+second = Flask("second")
+shared = Blueprint("shared", __name__)
+
+@first.get("/direct")
+@second.get("/direct")
+def shared_view():
+    return current_app.json.dumps({"ok": True})
+
+@shared.get("/blueprint")
+def shared_blueprint():
+    return dumps({"ok": True})
+
+first.register_blueprint(shared)
+second.register_blueprint(shared)
+""",
+    "controls/flask_escaped_app_provider.py": """from flask import Flask
+from flask.json import dumps
+from .extensions import configure_provider
+
+app = Flask(__name__)
+provider = app.json
+configure_provider(provider)
+
+@app.get("/escaped")
+def served():
+    return dumps({"ok": True})
+""",
+    "controls/flask_escaped_proxy_provider.py": """from flask import Flask, current_app as proxy
+from flask.json import dumps
+from .extensions import configure_provider
+
+app = Flask(__name__)
+
+def setup_provider():
+    configure_provider(proxy.json)
+
+@app.get("/escaped")
+def served():
+    return dumps({"ok": True})
+""",
+    "controls/flask_replaced_proxy_provider.py": """from flask import Flask, current_app as proxy
+from flask.json import dumps
+
+app = Flask(__name__)
+
+def replace_provider(provider):
+    proxy.json = provider
+
+@app.get("/replaced")
+def served():
+    return dumps({"ok": True})
+""",
+}
 
 
 def git(repo, env, *args):
@@ -291,7 +366,7 @@ def observe(cli, repo, report, env, base, head):
     return sorted(hits), coverage
 
 
-def candidate_findings(baseline, django_headers, json_shadow_fixed):
+def candidate_findings(baseline, django_headers, json_shadow_fixed, flask_context):
     hits = baseline
     if django_headers:
         path = "controls/django_views.py"
@@ -305,6 +380,13 @@ def candidate_findings(baseline, django_headers, json_shadow_fixed):
         ])
     if json_shadow_fixed:
         hits = [hit for hit in hits if hit[1] not in {"shadow/django_views.py", "shadow/flask_views.py"}]
+    if flask_context:
+        path = "controls/flask_views.py"
+        hits = hits + [
+            [FLASK, path, 19, [[path, 5], [path, 17]]],
+            [FLASK, path, 24, [[path, 5], [path, 21], [path, 23]]],
+            [FLASK, path, 28, [[path, 5], [path, 26]]],
+        ]
     return sorted(hits)
 
 
@@ -317,8 +399,9 @@ def main():
     parser.add_argument("--candidate-sha")
     parser.add_argument("--candidate-django-headers", action="store_true")
     parser.add_argument("--json-shadow-fixed", action="store_true")
+    parser.add_argument("--candidate-flask-context", action="store_true")
     args = parser.parse_args()
-    candidate = args.candidate_django_headers or args.json_shadow_fixed
+    candidate = args.candidate_django_headers or args.json_shadow_fixed or args.candidate_flask_context
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
     if not candidate:
@@ -336,9 +419,17 @@ def main():
         put(repo, "README.md", b"Static JSON response provenance fixtures\n")
         base = commit(repo, env, "Prepare JSON response fixture baseline")
         pins, hashes = stage(repo, env, args.upstream)
+        additional = {}
         if args.candidate_django_headers:
-            put(repo, DJANGO_HEADER_EDGES_PATH, DJANGO_HEADER_EDGES.encode())
-            hashes[DJANGO_HEADER_EDGES_PATH] = sha256(DJANGO_HEADER_EDGES.encode()).hexdigest()
+            additional[DJANGO_HEADER_EDGES_PATH] = DJANGO_HEADER_EDGES
+        if args.candidate_flask_context:
+            additional.update(FLASK_CONTEXT_CONTROLS)
+        additional_hashes = {}
+        for path, source in additional.items():
+            data = source.encode()
+            put(repo, path, data)
+            additional_hashes[path] = sha256(data).hexdigest()
+        hashes.update(additional_hashes)
         head = commit(repo, env, "Stage exact and authored JSON response controls")
         hits, coverage = observe(args.cli, repo, stage_dir / "report.json", env, base, head)
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
@@ -356,12 +447,10 @@ def main():
             expected["archive_sha256"] = checksum
             if args.candidate_commit:
                 expected["candidate_commit"] = args.candidate_commit
-            if args.candidate_django_headers:
-                expected["source_sha256"][DJANGO_HEADER_EDGES_PATH] = sha256(
-                    DJANGO_HEADER_EDGES.encode()
-                ).hexdigest()
+            expected["source_sha256"].update(additional_hashes)
             expected["exact_findings"] = candidate_findings(
-                expected["exact_findings"], args.candidate_django_headers, args.json_shadow_fixed
+                expected["exact_findings"], args.candidate_django_headers, args.json_shadow_fixed,
+                args.candidate_flask_context,
             )
         assert receipt == expected, {"expected": expected, "actual": receipt}
     if candidate:
@@ -369,6 +458,7 @@ def main():
         receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
         receipt["django_headers"] = args.candidate_django_headers
         receipt["json_shadow_fixed"] = args.json_shadow_fixed
+        receipt["flask_context"] = args.candidate_flask_context
     print(json.dumps(receipt, indent=2))
 
 
