@@ -373,6 +373,7 @@ pub(super) fn local_module(project: &Path, path: &str, qualified: &str) -> bool 
             | "io"
             | "ipaddress"
             | "jinja2"
+            | "json"
             | "jsonpickle"
             | "jwt"
             | "logging"
