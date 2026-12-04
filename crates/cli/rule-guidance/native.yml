@@ -2009,6 +2009,9 @@ terraform-gcp-cloud-sql-postgres-log-min-messages-invalid: >-
 terraform-gcp-storage-bucket-versioning-required: >-
   Add a versioning block with enabled set to true for buckets matched by the
   recovery policy. Plan object lifecycle rules for older versions.
+terraform-aws-s3-bucket-object-lock-required: >-
+  Enable Object Lock for the selected bucket and verify the intended
+  versioning, retention and deployment requirements.
 terraform-aws-s3-bucket-versioning-not-enabled: >-
   Set status to Enabled in the bucket's aws_s3_bucket_versioning resource.
   Migrate legacy inline versioning before managing it separately.

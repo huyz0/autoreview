@@ -327,6 +327,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_rds_multi_az: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_s3_object_lock: Vec<TerraformResourcePolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aws_load_balancer_deletion_protection: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcp_storage_versioning: Vec<String>,
@@ -385,6 +387,7 @@ pub struct TerraformPolicies {
 impl TerraformPolicies {
     pub fn is_empty(&self) -> bool {
         self.aws_rds_multi_az.is_empty()
+            && self.aws_s3_object_lock.is_empty()
             && self.aws_load_balancer_deletion_protection.is_empty()
             && self.gcp_storage_versioning.is_empty()
             && self.azure_defender_standard_pricing.is_empty()

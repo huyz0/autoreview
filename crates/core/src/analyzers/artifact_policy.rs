@@ -291,6 +291,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::terraform::DOCDB_AUDIT_LOGS_NOT_EXPORTED,
         &super::terraform::DOCDB_STORAGE_ENCRYPTION_DISABLED,
         &super::terraform::S3_VERSIONING_NOT_ENABLED,
+        &super::terraform::AWS_S3_OBJECT_LOCK_REQUIRED,
         &super::terraform::AWS_RDS_MULTI_AZ,
         &super::terraform::AWS_LOAD_BALANCER_DELETION_PROTECTION,
         &super::terraform::GCP_BUCKET_VERSIONING,

@@ -1023,6 +1023,21 @@ artifactChecks:
 The check uses literal PostgreSQL engine versions, complete settings blocks,
 and unique flag declarations. Dynamic or competing flags stay unresolved.
 
+Select S3 buckets that require Object Lock with `awsS3ObjectLock`.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    awsS3ObjectLock:
+      - paths: ["infra/releases/**/*.tf", "infra/releases/**/*.tf.json"]
+        resourceTypes: ["aws_s3_bucket"]
+```
+
+The check reports an explicitly disabled modern Object Lock setting on a
+selected, uniquely declared bucket. A linked standalone configuration,
+computed value, legacy inline setting or delegated lifecycle leaves effective
+ownership unresolved. Check retention and existing versioning separately.
+
 Use `explicitEncryptionKeys` when selected Terraform resources must name
 an encryption key rather than relying on the provider's defaults. Use
 `resourceTypes` to select the applicable Terraform resource kinds, or
