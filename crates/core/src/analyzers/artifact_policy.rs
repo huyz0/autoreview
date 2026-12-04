@@ -165,6 +165,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::framework_checks::CSRF_POLICY,
         &super::framework_checks::react_localization::KEY,
         &super::framework_checks::react_localization::TEXT,
+        &super::archgraph_check::react_projects::RULE,
         &super::framework_checks::route_policy::AUTHORIZATION,
         &super::framework_checks::route_policy::LIMIT,
         &super::framework_checks::route_policy::RACE,

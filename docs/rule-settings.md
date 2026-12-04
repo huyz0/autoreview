@@ -686,6 +686,7 @@ verify the configuration. Other artifact settings take these values.
 | `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
 | `semgrepConfig` | Path to a local Semgrep Community Edition rule file with unique IDs. AutoReview checks reporting fields on unversioned search and taint rules before invoking `semgrep` on `PATH`. |
 | `localeCatalogs` | List entries with a `reference` locale file and its `translations` file paths. |
+| `reactNextApplications` | List Next.js application directories for merge-base comparison of client imports reaching explicit `server-only` markers. See [React review checks](react-review.md). |
 | `npmPackageCompleteness` | List `package.json` globs of npm packages to check for omitted entry-point dependencies. |
 | `postgresRequiredColumns` | Provide a tracked `schema` SQL file and `migrations` globs. The merge-base schema establishes which tables existed before the changed migrations. Use schema-qualified table names and migrations ordered by repository path. |
 | `protobufCompatibility` | List the path globs of schemas to compare across the review base and head. |

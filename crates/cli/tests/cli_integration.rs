@@ -6000,3 +6000,147 @@ fn feedback_fp_on_a_real_finding_from_a_prior_diff_run_succeeds() {
             "Recorded 'false positive' feedback",
         ));
 }
+
+#[test]
+fn react_next_review_follows_workspace_sources_and_ignores_existing_boundaries() {
+    let manifest = r#"{"name":"app","dependencies":{"next":"^16.0.0","@fixture/shared":"workspace:*"}}"#;
+    let client = "/* preface */\n'use strict';\n'use client';\nimport {value} from '@fixture/shared';\nexport const label = value;\n";
+    let repo = init_repo(&[
+        ("package.json", r#"{"workspaces":["apps/*","packages/*"]}"#),
+        ("apps/web/package.json", manifest),
+        ("apps/web/client.tsx", client),
+        ("apps/web/existing.tsx", "'use client';\nimport './existing-server';"),
+        ("apps/web/existing-server.ts", "import 'server-only';\n"),
+        ("apps/web/type.tsx", "'use client';\nimport type {value} from '@fixture/shared';\nexport type T = typeof value;"),
+        ("apps/web/action-client.tsx", "'use client';\nimport {action} from './action';\nexport {action};"),
+        ("apps/web/action.ts", "'use server';\nimport {value} from '@fixture/shared';\nexport async function action() { return value; }"),
+        ("apps/web/ordinary.tsx", "const n = 1;\n'use client';\nimport {value} from '@fixture/shared';\nexport {n, value};"),
+        ("apps/web/nested/package.json", r#"{"name":"nested"}"#),
+        ("apps/web/nested/client.tsx", client),
+        ("apps/other/package.json", r#"{"name":"other","dependencies":{"next":"^16.0.0","@fixture/shared":"workspace:*"}}"#),
+        ("apps/other/client.tsx", client),
+        ("packages/shared/package.json", r#"{"name":"@fixture/shared","exports":"./index.ts"}"#),
+        ("packages/shared/index.ts", "export {value} from './value';"),
+        ("packages/shared/value.ts", "import './index';\nexport const value = 1;"),
+    ]);
+    repo.commit(&[
+        ("packages/shared/value.ts", "import './index';\nimport 'server-only';\nexport const value = 1;"),
+    ], "mark the shared source server only");
+
+    let category = "frontend.client-server-boundaries";
+    assert!(scoped_static_diff(repo.path(), category).findings.is_empty());
+    write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: [apps/web]\n");
+    let report = scoped_static_diff(repo.path(), category);
+    let [finding] = &report.findings[..] else {
+        panic!("expected one newly reachable boundary, got {:?}", report.findings);
+    };
+    assert_eq!(finding.source.rule_id.as_deref(), Some("react-next-client-imports-server-only"));
+    assert_eq!(finding.location.path, "apps/web/client.tsx");
+    assert_eq!(finding.location.range.start_line, 3);
+    let related = finding.related_locations.as_ref().unwrap();
+    let locations: Vec<_> = related.iter().map(|location| (location.path.as_str(), location.range.start_line)).collect();
+    assert_eq!(locations, [("apps/web/client.tsx", 4), ("packages/shared/index.ts", 1), ("packages/shared/value.ts", 2)]);
+}
+
+#[test]
+fn react_next_review_compares_config_only_changes_with_the_merge_base() {
+    let repo = init_repo(&[
+        ("package.json", r#"{"dependencies":{"next":"^16.0.0"}}"#),
+        ("client.tsx", "'use client';\nimport {value} from '@/data';\nexport const label = value;"),
+        ("client-data.ts", "export const value = 1;"),
+        ("server-data.ts", "import 'server-only';\nexport const value = 2;"),
+        ("tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./client-data"]}}}"#),
+    ]);
+    repo.commit(&[("tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./server-data"]}}}"#)], "reroute the data alias");
+    write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: ['.']\n");
+    let category = "frontend.client-server-boundaries";
+    let report = scoped_static_diff(repo.path(), category);
+    let [finding] = &report.findings[..] else {
+        panic!("expected one config-induced boundary finding, got {:?}", report.findings);
+    };
+    assert_eq!(finding.location.path, "client.tsx");
+    assert!(finding.related_locations.as_ref().unwrap().iter().any(|location| location.path == "tsconfig.json"));
+    repo.commit(&[("tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./client-data"]}}}"#)], "restore the browser data alias");
+    assert!(scoped_static_diff(repo.path(), category).findings.is_empty());
+}
+
+#[test]
+fn react_next_review_attributes_a_removed_local_alias_config() {
+    let repo = init_repo(&[
+        ("apps/web/package.json", r#"{"dependencies":{"next":"^16.0.0"}}"#),
+        ("apps/web/client.ts", "'use client';\nimport {value} from '@/data';\nexport const label = value;"),
+        ("apps/web/browser.ts", "export const value = 1;"),
+        ("server.ts", "import 'server-only';\nexport const value = 2;"),
+        ("apps/web/tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./browser"]}}}"#),
+        ("tsconfig.json", r#"{"compilerOptions":{"paths":{"@/data":["./server"]}}}"#),
+    ]);
+    assert!(StdCommand::new("git")
+        .args(["rm", "apps/web/tsconfig.json"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(StdCommand::new("git")
+        .args(["commit", "-m", "inherit the root aliases"])
+        .current_dir(repo.path())
+        .output()
+        .unwrap()
+        .status
+        .success());
+
+    write_artifact_config(repo.path(), "artifactChecks:\n  reactNextApplications: [apps/web]\n");
+    let report = scoped_static_diff(repo.path(), "frontend.client-server-boundaries");
+    let [finding] = &report.findings[..] else {
+        panic!("expected one boundary after alias removal, got {:?}", report.findings);
+    };
+    assert_eq!(finding.location.path, "apps/web/client.ts");
+    assert!(finding.related_locations.as_ref().unwrap().iter().any(|location|
+        location.path == "apps/web/tsconfig.json" && location.side == autoreview_schema::Side::Old
+    ));
+}
+
+#[test]
+fn react_review_pack_matches_literal_conflicts_in_jsx_and_tsx() {
+    if !ast_grep_available() {
+        eprintln!("skipping React pack test because ast-grep is unavailable");
+        return;
+    }
+    let source = r#"
+const provenValue = <input value="now" defaultValue="before" />;
+const provenCheck = <input checked={false} defaultChecked={true} />;
+const provenHtml = <div dangerouslySetInnerHTML={{__html:"demo"}}><span /></div>;
+const provenText = <div dangerouslySetInnerHTML={{__html:"demo"}}>Hello</div>;
+const customControl = <Input value="now" defaultValue="before" />;
+const customHtml = <App dangerouslySetInnerHTML={{__html:"demo"}}><span /></App>;
+const dynamicValue = <input value={value} defaultValue="before" />;
+const dynamicHtml = <div dangerouslySetInnerHTML={{__html:html}}><span /></div>;
+const emptyChild = <div dangerouslySetInnerHTML={{__html:"demo"}}>{null}</div>;
+const withSpread = <input value="now" defaultValue="before" {...props} />;
+"#;
+    let repo = init_repo_with_diff(
+        &[("README.md", "# Example\n")],
+        &[("App.jsx", source), ("App.tsx", source)],
+        "add React DOM controls",
+    );
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/react-review").canonicalize().unwrap();
+    std::fs::create_dir_all(repo.path().join(".autoreview")).unwrap();
+    std::fs::write(repo.path().join(".autoreview/rulepacks.yaml"), format!(
+        "packs:\n  - id: react-review\n    source:\n      kind: local\n      path: {}\n",
+        serde_json::to_string(&pack).unwrap(),
+    )).unwrap();
+
+    for (category, expected) in [
+        ("frontend.form-state", vec![2, 3]),
+        ("frontend.render-content", vec![4, 5]),
+    ] {
+        let report = scoped_static_diff(repo.path(), category);
+        for ext in ["jsx", "tsx"] {
+            let mut actual: Vec<_> = report.findings.iter()
+                .filter(|finding| finding.location.path == format!("App.{ext}"))
+                .map(|finding| finding.location.range.start_line).collect();
+            actual.sort_unstable();
+            assert_eq!(actual, expected, "{ext}: {category}, coverage: {:?}", report.analysis_coverage);
+        }
+    }
+}

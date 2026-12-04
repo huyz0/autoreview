@@ -87,6 +87,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub react_localization: Vec<ReactLocalizationScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub react_next_applications: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_cookies: Vec<PyramidCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_csrf: Vec<PyramidCsrfScope>,
