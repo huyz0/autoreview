@@ -1,0 +1,228 @@
+{
+  "cli_sha256": "228f63ee692e21ae5636249c6a501c9420f1f215c83035d6382c48e7a5e8a328",
+  "detector_commit": "50f9793d0d629b342869e298e402bf75359d7376",
+  "expected_root_lines": {
+    "deleted_entry": [],
+    "deleted_root": [],
+    "diverged_target": [
+      2
+    ],
+    "new_root": [
+      2,
+      3
+    ],
+    "off_root_only": [],
+    "only_moved": [],
+    "root_delta": [
+      9,
+      10,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  "pinned": {
+    "companion_fixture": null,
+    "definition": "generic/ci/audit/changed-semgrepignore.yaml",
+    "sha256": "83e03f6d3f96c23a7fecb5118a03d484db62d9297cc48787aa8085af76d7dec7",
+    "upstream_rule_id": "changed-semgrepignore"
+  },
+  "runs": {
+    "deleted_entry": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "M\t.semgrepignore"
+      ],
+      "exact_native_hits": [],
+      "head": "9f3516fb5c8bfb4201256cbf36724522e96d3ae7",
+      "merge_base": "db1651323a906c36e74e7b1be47f60c5ea9387dc",
+      "other_findings": [],
+      "root_at_base": {
+        "mode": "100644",
+        "oid": "b5d1b179e5bae4e75b714c16a1c167fc317934c3",
+        "sha256": "ce77a1eac008fe837474c81cd3a10526ff849fbbbd0560a49544746a9ad1efcb"
+      },
+      "root_at_head": {
+        "mode": "100644",
+        "oid": "16be8f2193eadbfc2e56f06968aca064a36735a2",
+        "sha256": "3ed62b18dfd1f7bdf737dcffa3ab7d5396082ee18152c7d95c1efa5523030583"
+      },
+      "target_tip": "db1651323a906c36e74e7b1be47f60c5ea9387dc"
+    },
+    "deleted_root": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "D\t.semgrepignore"
+      ],
+      "exact_native_hits": [],
+      "head": "762ff2510d4fc6b1804cbf89714b135da5c0c26a",
+      "merge_base": "e7b2caae93c47b6b3f6078e076b1c0770fd513da",
+      "other_findings": [],
+      "root_at_base": {
+        "mode": "100644",
+        "oid": "1b513b31721ad33a03b568567a3093c5f9e39f40",
+        "sha256": "5642b90efa70d0cad3dfeceee81a9b76e778a730282eaa38909a471158827389"
+      },
+      "root_at_head": null,
+      "target_tip": "e7b2caae93c47b6b3f6078e076b1c0770fd513da"
+    },
+    "diverged_target": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "M\t.semgrepignore"
+      ],
+      "exact_native_hits": [
+        {
+          "line": 2,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        }
+      ],
+      "head": "38a816280611fb7c1e1a2bcd0384a59796bda6e8",
+      "merge_base": "64ab5e57fcaa8ab28e6b3bd48af2c9739f565d25",
+      "other_findings": [],
+      "root_at_base": {
+        "mode": "100644",
+        "oid": "01739d4eb87162dc8aea1c018990bee0d275ea28",
+        "sha256": "ebb8d0fbdfdd599e913f25258a4fcd2fcc67a1dee410a5d9f18ed95cafed9131"
+      },
+      "root_at_head": {
+        "mode": "100644",
+        "oid": "26294c2e881931b861f0fb95615fce1c8ff8177c",
+        "sha256": "0fdc2312353f034d82304810dfa75f4e9b1fb13959cce803ebdac7e73a5eb166"
+      },
+      "target_tip": "e0c1568d3af50a8b0bf816581adc0918f7a32e9d"
+    },
+    "new_root": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "A\t.semgrepignore"
+      ],
+      "exact_native_hits": [
+        {
+          "line": 2,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        },
+        {
+          "line": 3,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        }
+      ],
+      "head": "7fee180ce6242331f18b7ed4346eaa2d461a3bb8",
+      "merge_base": "3543351e86186f927035913c0453df8a88b030ae",
+      "other_findings": [],
+      "root_at_base": null,
+      "root_at_head": {
+        "mode": "100644",
+        "oid": "0c53da00e2f26f5becbb8449790edff9a544f2b3",
+        "sha256": "a3de1f4a9a14ea3a4baf97632d62afe7e778f2f85d01ae087acaabfb742e7651"
+      },
+      "target_tip": "3543351e86186f927035913c0453df8a88b030ae"
+    },
+    "off_root_only": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "A\t.gitignore",
+        "M\tconfig/fixture.ignore",
+        "A\tdocs/.semgrepignore.example",
+        "A\texamples/.semgrepignore"
+      ],
+      "exact_native_hits": [],
+      "head": "7a8825c725f35282fb213de4a89dbe4d77e1cdcc",
+      "merge_base": "64cd63ae2b03ab7f7295dd4c7909b3ae42798b34",
+      "other_findings": [],
+      "root_at_base": {
+        "mode": "100644",
+        "oid": "dd858f0b5d7b7d26cea9ffbdb0c8c39be00d9fe1",
+        "sha256": "38055bd8cc86952102fb53f938547e916770416618ab1b51988778aac05f23ca"
+      },
+      "root_at_head": {
+        "mode": "100644",
+        "oid": "dd858f0b5d7b7d26cea9ffbdb0c8c39be00d9fe1",
+        "sha256": "38055bd8cc86952102fb53f938547e916770416618ab1b51988778aac05f23ca"
+      },
+      "target_tip": "64cd63ae2b03ab7f7295dd4c7909b3ae42798b34"
+    },
+    "only_moved": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "M\t.semgrepignore"
+      ],
+      "exact_native_hits": [],
+      "head": "b458d3433f772b6411a94564a552b44ea8d188fa",
+      "merge_base": "dc33b93c897a959ea3fbacd59f3a7f00b97b1897",
+      "other_findings": [],
+      "root_at_base": {
+        "mode": "100644",
+        "oid": "c362ccad38070e0bee4ba3e9325dbb91eb28f4fa",
+        "sha256": "4b3605d1153e2748af3059e9abdf4213ccd01a64eaa1882e5d17a6c7e411e9ae"
+      },
+      "root_at_head": {
+        "mode": "100644",
+        "oid": "84a356113fe3a6cff49abba2c7389b3b84a81e44",
+        "sha256": "8397ab1c46a9d7cbe066973ad44023b67edcaad9f3a7452aeb18f4e744b167ac"
+      },
+      "target_tip": "dc33b93c897a959ea3fbacd59f3a7f00b97b1897"
+    },
+    "root_delta": {
+      "analysis_coverage": [],
+      "changed_paths": [
+        "M\t.semgrepignore",
+        "M\tconfig/fixture.ignore"
+      ],
+      "exact_native_hits": [
+        {
+          "line": 9,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        },
+        {
+          "line": 10,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        },
+        {
+          "line": 12,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        },
+        {
+          "line": 13,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        },
+        {
+          "line": 14,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        },
+        {
+          "line": 15,
+          "path": ".semgrepignore",
+          "rule": "semgrep-ignore-exclusion-added"
+        }
+      ],
+      "head": "3a8991a0c866658b6fac74a437d4bf47e6f0a717",
+      "merge_base": "7a14e5b4ccf17b7358f86d960d1ed546c9a707d9",
+      "other_findings": [],
+      "root_at_base": {
+        "mode": "100644",
+        "oid": "d4d00325f35127695bddf7cbbe73247f042c49ca",
+        "sha256": "945c221ffb535b00148b939a7ea37fa463344bdaaa041367fa5e236f52df0122"
+      },
+      "root_at_head": {
+        "mode": "100644",
+        "oid": "83593f0922af7e4da7aae997d385445be45facc9",
+        "sha256": "6e0ca929d00deed814f5df69dffe6854de2acfe1c207cf02868660ee53a48ced"
+      },
+      "target_tip": "7a14e5b4ccf17b7358f86d960d1ed546c9a707d9"
+    }
+  },
+  "scan_rule_ids": [
+    "semgrep-ignore-exclusion-added"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
