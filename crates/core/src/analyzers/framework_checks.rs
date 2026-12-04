@@ -369,6 +369,12 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_output_budget::OPENAI_BUDGET.id => Some(ai_output_budget::OPENAI_POLICY_SETTING),
         id if ai_attribution::checks_rule(id) => Some(ai_attribution::POLICY_SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
+        id if id == go_cancel::listeners::EXPLICIT_BIND.id => {
+            Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
+        }
+        id if [go_cancel::listeners::HTTP_TLS.id, go_cancel::listeners::GRPC_TLS.id].contains(&id) => {
+            Some(go_cancel::listeners::LISTENER_TLS_SETTING)
+        }
         id if id == python::PRIVATE_PATH_PERMISSIONS.id => Some(python::PRIVATE_PATH_PERMISSIONS_SETTING),
         id if php_laravel::is_policy(id) => Some(php_laravel::POLICY_SETTING),
         id if id == php_symfony::CSRF.id => Some(php_symfony::CSRF_SETTING),

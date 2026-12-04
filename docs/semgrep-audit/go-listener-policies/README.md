@@ -21,7 +21,9 @@ python3 docs/semgrep-audit/go-listener-policies/replay.py \
 The replay checks exact rule IDs and source lines with both policies off, each
 policy on independently, and both policies on. It includes a copy of the
 controls outside both path scopes. The gRPC positive also requires related
-locations for the TCP listener and the serving call.
+locations for the TCP listener and the serving call. The CLI workspace suite
+also checks targeted rule replay for each rule in isolation, with its snapshot
+policy absent and present.
 
 - Both pinned wildcard binds report at lines 10 and 19. The pinned explicit
   address at line 28 stays quiet. The native rule also reports on a stock TLS

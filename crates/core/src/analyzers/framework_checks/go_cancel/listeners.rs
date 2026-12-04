@@ -42,6 +42,11 @@ pub(in crate::analyzers::framework_checks) const GRPC_TLS: Rule = Rule {
     reference: "https://pkg.go.dev/google.golang.org/grpc#Creds",
 };
 
+pub(in crate::analyzers::framework_checks) const EXPLICIT_BIND_SETTING: &str =
+    "artifactChecks.goExplicitListenerBindPaths";
+pub(in crate::analyzers::framework_checks) const LISTENER_TLS_SETTING: &str =
+    "artifactChecks.goListenerTlsPaths";
+
 pub(in crate::analyzers::framework_checks) fn run(
     project: &Path,
     paths: &[String],
@@ -50,13 +55,13 @@ pub(in crate::analyzers::framework_checks) fn run(
 ) -> Vec<AgentFinding> {
     let explicit_bind = policy_paths(
         &config.go_explicit_listener_bind_paths,
-        "goExplicitListenerBindPaths",
+        EXPLICIT_BIND_SETTING,
         &[&EXPLICIT_BIND],
         coverage,
     );
     let require_tls = policy_paths(
         &config.go_listener_tls_paths,
-        "goListenerTlsPaths",
+        LISTENER_TLS_SETTING,
         &[&HTTP_TLS, &GRPC_TLS],
         coverage,
     );
@@ -96,7 +101,7 @@ fn policy_paths(
                 path: Some(".autoreview/config.yaml".into()),
                 line: None,
                 rule: Some(rule.id.into()),
-                detail: format!("Could not apply artifactChecks.{setting}: {error}"),
+                detail: format!("Could not apply {setting}: {error}"),
             });
         }
         GlobSet::empty()
