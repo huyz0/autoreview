@@ -2,9 +2,13 @@ use tree_sitter::Node;
 
 use super::super::arguments::{call_arguments, plain_string, static_value};
 use super::super::{
-    children, flask, location, text, unparenthesized, AgentFinding, PythonBindings, Rule,
+    children, descendants, flask, location, text, unparenthesized, AgentFinding, PythonBindings,
+    Rule,
 };
-use super::{allows_dispatch, application_setup, ordinary_rule, registration};
+use super::{
+    allows_dispatch, application_setup, get_only_registration, ordinary_rule, registration,
+    route_names, rule_path, serving_app,
+};
 
 pub(in super::super) const CACHE_IGNORES_QUERY: Rule = Rule {
     id: "python-flask-cache-key-ignores-query",
@@ -19,16 +23,7 @@ pub(in super::super) fn inspect_query_cache<'tree>(
     file: &PythonBindings<'_, 'tree>,
     root: Node<'tree>,
 ) -> Vec<AgentFinding> {
-    if [
-        "make_cache_key",
-        "init_app",
-        "before_request",
-        "after_request",
-        "request_class",
-    ]
-    .iter()
-    .any(|feature| file.source.contains(feature))
-    {
+    if !file.source.contains("flask_caching") {
         return Vec::new();
     }
     children(root)
@@ -49,41 +44,54 @@ fn inspect_view<'tree>(
         return None;
     }
     let (method, owner) = registration(file, route_call)?;
-    let (path, options) = call_arguments(file.source, route_call)?;
-    if owner.blueprint
-        || application_setup(owner.factory) != Some(root)
+    let (app, blueprint_registration) = serving_app(file, route_call, owner)?;
+    if application_setup(app) != Some(root)
         || !ordinary_rule(file, route_call, owner)
         || !allows_dispatch(file, route_call)
-        || !matches!(method, "route" | "get")
-        || (method == "get" && !options.is_empty())
+        || !get_only_registration(file, route_call, method)
+        || changes_request_behavior(file, root, app, owner.factory)
     {
         return None;
     }
-    if !options.is_empty() {
-        let methods = *options.get("methods")?;
-        let mut entries = children(methods).filter(|node| !node.is_extra());
-        if options.len() != 1
-            || methods.kind() != "list"
-            || plain_string(entries.next()?, file.source) != Some("GET")
-            || entries.next().is_some()
-        {
-            return None;
-        }
-    }
-    let [path] = path.as_slice() else {
-        return None;
-    };
-    if plain_string(*path, file.source)?.contains('<') {
+    let (path, _) = call_arguments(file.source, route_call)?;
+    if path.len() != 1 {
         return None;
     }
-    let (factory, cache_import) = bound_cache(file, cached_call, owner.factory)?;
+    let path = rule_path(file, route_call, owner)?;
+    let (factory, cache_import, initializer) = bound_cache(file, cached_call, app, root)?;
     let function = view.child_by_field_name("definition")?;
-    let lookup = returned_query_value(file, function)?;
+    let lookup = returned_query_value(file, function, path)?;
     let related = [route_call, factory, cache_import, lookup]
         .into_iter()
+        .chain(blueprint_registration)
+        .chain(initializer)
         .map(|node| location(file.path, node, file.source))
         .collect();
     Some(CACHE_IGNORES_QUERY.finding(location(file.path, cached_call, file.source), related))
+}
+
+fn changes_request_behavior<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    root: Node<'tree>,
+    app: Node<'tree>,
+    owner: Node<'tree>,
+) -> bool {
+    descendants(root)
+        .filter(|node| node.kind() == "attribute")
+        .any(|attribute| {
+            let Some((
+                "before_request" | "after_request" | "before_app_request" | "after_app_request"
+                | "request_class",
+                receiver,
+            )) = flask::member(file, attribute)
+            else {
+                return false;
+            };
+            flask::app_origin(file, receiver).is_some_and(|(factory, _)| factory == app)
+                || (owner != app
+                    && flask::call_origin(file, receiver, |target| target == attribute)
+                        .is_some_and(|(factory, _)| factory == owner))
+        })
 }
 
 fn decorator_call(decorator: Node<'_>) -> Option<Node<'_>> {
@@ -97,7 +105,8 @@ fn bound_cache<'tree>(
     file: &PythonBindings<'_, 'tree>,
     call: Node<'tree>,
     flask_app: Node<'tree>,
-) -> Option<(Node<'tree>, Node<'tree>)> {
+    root: Node<'tree>,
+) -> Option<(Node<'tree>, Node<'tree>, Option<Node<'tree>>)> {
     let ("cached", receiver) = flask::member(file, call.child_by_field_name("function")?)? else {
         return None;
     };
@@ -125,10 +134,7 @@ fn bound_cache<'tree>(
         return None;
     }
     let (args, config) = call_arguments(file.source, factory)?;
-    let [app] = args.as_slice() else {
-        return None;
-    };
-    if flask::app_origin(file, *app)?.0 != flask_app || config.len() != 1 {
+    if config.len() != 1 {
         return None;
     }
     let settings = *config.get("config")?;
@@ -143,15 +149,58 @@ fn bound_cache<'tree>(
     {
         return None;
     }
-    Some((factory, target.import?))
+    let mut initializers = descendants(root)
+        .filter(|site| site.kind() == "call")
+        .filter(|site| {
+            let Some(("init_app", receiver)) = site
+                .child_by_field_name("function")
+                .and_then(|callee| flask::member(file, callee))
+            else {
+                return false;
+            };
+            flask::call_origin(file, receiver, |_| false).is_some_and(|(owner, _)| owner == factory)
+        });
+    let initializer = match args.as_slice() {
+        [app] if flask::app_origin(file, *app)?.0 == flask_app && initializers.next().is_none() => {
+            None
+        }
+        [] => {
+            let init = initializers.next()?;
+            if initializers.next().is_some()
+                || init.start_byte() >= call.start_byte()
+                || init.parent().is_none_or(|statement| {
+                    statement.kind() != "expression_statement" || statement.parent() != Some(root)
+                })
+            {
+                return None;
+            }
+            let (args, options) = call_arguments(file.source, init)?;
+            let [app] = args.as_slice() else { return None };
+            if !options.is_empty() || flask::app_origin(file, *app)?.0 != flask_app {
+                return None;
+            }
+            Some(init)
+        }
+        _ => return None,
+    };
+    Some((factory, target.import?, initializer))
 }
 
 fn returned_query_value<'tree>(
     file: &PythonBindings<'_, 'tree>,
     function: Node<'tree>,
+    route: &str,
 ) -> Option<Node<'tree>> {
     let parameters = function.child_by_field_name("parameters")?;
-    if children(parameters).any(|node| !node.is_extra()) {
+    let path_names: Vec<_> = route_names(route).collect();
+    let parameters = children(parameters)
+        .filter(|node| !node.is_extra())
+        .map(|part| (part.kind() == "identifier").then(|| text(part, file.source)))
+        .collect::<Option<Vec<_>>>()?;
+    if route.matches('<').count() != path_names.len()
+        || parameters.len() != path_names.len()
+        || parameters.iter().any(|param| !path_names.contains(param))
+    {
         return None;
     }
     let body = function.child_by_field_name("body")?;

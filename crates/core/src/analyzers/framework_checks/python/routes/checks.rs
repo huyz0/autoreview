@@ -108,8 +108,17 @@ pub(in super::super) fn inspect<'tree>(
             _ => Vec::new(),
         };
         for entry in entries {
+            methodview::inspect_function(
+                file,
+                entry.call,
+                entry.owner,
+                entry.function,
+                &mut inspected_methodviews,
+                findings,
+            );
             if allows_dispatch(file, entry.call) && inspected.insert(entry.function.id()) {
-                inspect_returns(file, entry.function, entry.site, findings);
+                let app = super::serving_app(file, entry.call, entry.owner).map(|(app, _)| app);
+                inspect_returns(file, entry.function, entry.site, app, findings);
             }
             let Some(endpoint) = entry.endpoint else {
                 continue;
@@ -276,6 +285,7 @@ fn inspect_returns<'tree>(
     file: &PythonBindings<'_, 'tree>,
     function: Node<'tree>,
     registration: Node<'tree>,
+    app: Option<Node<'tree>>,
     findings: &mut Vec<AgentFinding>,
 ) {
     let Some(body) = function.child_by_field_name("body") else {
@@ -292,7 +302,7 @@ fn inspect_returns<'tree>(
         };
         for rendered in response::html_bodies(file, value, statement, function, false) {
             let serialized = static_value(&file.bindings, rendered).0;
-            if serialized.kind() != "call" || !response::json_dump(file, serialized) {
+            if serialized.kind() != "call" || !response::json_dump(file, serialized, app) {
                 continue;
             }
             findings.push(

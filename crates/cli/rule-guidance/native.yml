@@ -1564,8 +1564,8 @@ python-obsolete-tls-version: >-
   Set the TLS context's minimum version to TLS 1.2 or higher. Keep
   protocol negotiation enabled within supported versions.
 python-flask-get-mutates-session: >-
-  Keep MethodView GET handlers read-only. Move session writes to a non-GET
-  handler that represents the update.
+  Keep GET routes and MethodView GET handlers read-only. Move session
+  writes to a handler for the HTTP method that represents the update.
 python-flask-duplicate-route-endpoint: >-
   Give the views distinct endpoint names or register the same callable for both
   paths.
