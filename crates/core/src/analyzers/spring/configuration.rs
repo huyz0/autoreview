@@ -69,8 +69,15 @@ struct Effective {
 }
 
 struct ExposureControl {
-    property: Property,
+    origin: Origin,
+    action: ControlAction,
     affects_exposure: bool,
+}
+
+#[derive(PartialEq, Eq)]
+enum ControlAction {
+    Profile(String),
+    ImportPriority(usize),
 }
 
 struct ConfigSnapshot<'a> {
@@ -183,7 +190,8 @@ impl<'a> ConfigSnapshot<'a> {
                     output.controls.insert(
                         activation_key.clone(),
                         ExposureControl {
-                            property: activation.clone(),
+                            origin: activation.origin.clone(),
+                            action: ControlAction::Profile(activation.value.clone()),
                             affects_exposure: false,
                         },
                     );
@@ -236,11 +244,8 @@ impl<'a> ConfigSnapshot<'a> {
                 }
             }
             output.properties.extend(doc.properties.clone());
-            for (import_index, (import, origin)) in list_entries(&doc.properties, IMPORT)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
+            let mut exposure_import_order = 0;
+            for (import, origin) in list_entries(&doc.properties, IMPORT).into_iter().flatten() {
                 let before_import = output.exposure_writes;
                 let raw_import = import;
                 let optional = import.starts_with("optional:");
@@ -266,16 +271,17 @@ impl<'a> ConfigSnapshot<'a> {
                         .incomplete
                         .insert(format!("missing required configuration import in {path}"));
                 }
-                output.controls.insert(
-                    (path.to_owned(), index, format!("{IMPORT}[{import_index}]")),
-                    ExposureControl {
-                        property: Property {
-                            value: raw_import.to_owned(),
+                if output.exposure_writes != before_import {
+                    output.controls.insert(
+                        (path.to_owned(), index, format!("{IMPORT}:{raw_import}")),
+                        ExposureControl {
                             origin: origin.clone(),
+                            action: ControlAction::ImportPriority(exposure_import_order),
+                            affects_exposure: true,
                         },
-                        affects_exposure: output.exposure_writes != before_import,
-                    },
-                );
+                    );
+                    exposure_import_order += 1;
+                }
             }
             if let Some(control) = output.controls.get_mut(&activation_key) {
                 control.affects_exposure = output.exposure_writes != before_document;
@@ -630,12 +636,11 @@ impl Case<'_> {
         .flat_map(move |(current, other, side)| {
             current.iter().filter_map(move |(id, control)| {
                 let previous = other.get(id);
-                let property = &control.property;
-                (self.changed.contains(property.origin.path.as_str())
+                (self.changed.contains(control.origin.path.as_str())
                     && (control.affects_exposure
                         || previous.is_some_and(|other| other.affects_exposure))
-                    && previous.is_none_or(|other| other.property.value != property.value))
-                .then_some((&property.origin, side))
+                    && previous.is_none_or(|other| other.action != control.action))
+                .then_some((&control.origin, side))
             })
         })
     }

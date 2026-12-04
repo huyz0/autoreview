@@ -117,9 +117,9 @@ fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
         (
             "list",
             "application.yml",
-            format!("spring.config.import: one.properties\n{LIST}"),
-            format!("spring.config.import: two.properties\n{LIST}  - env\n"),
-            4,
+            format!("spring.config.import:\n  - restrictions.properties\n  - one.properties\n{LIST}"),
+            format!("spring.config.import:\n  - two.properties\n  - restrictions.properties\n{LIST}  - env\n"),
+            6,
         ),
         (
             "empty",
@@ -166,6 +166,10 @@ fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
                 "management.endpoints.web.exposure.include=*\n",
                 "management.endpoints.web.exposure.exclude=env,beans\n",
             ),
+        ),
+        (
+            "list/src/main/resources/restrictions.properties",
+            "management.endpoints.web.exposure.exclude=beans\n",
         ),
         (
             "list/src/main/resources/one.properties",
@@ -233,7 +237,7 @@ fn spring_configuration_anchors_exposure_to_list_and_control_edits() {
             std::iter::once(&item["location"])
                 .chain(item["relatedLocations"].as_array().into_iter().flatten())
                 .any(|location| location["path"] == *path
-                    && location["side"] == "new"
+                    && location["side"] == if *module == "import" { "old" } else { "new" }
                     && location["range"]["startLine"] == *line),
             "{module}: {item:#?}"
         );
