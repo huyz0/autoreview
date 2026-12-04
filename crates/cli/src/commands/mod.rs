@@ -8,6 +8,7 @@ pub mod explain;
 pub mod feedback;
 pub mod history;
 pub(crate) mod invariants;
+pub(crate) mod inventory;
 mod output;
 pub(crate) mod replay;
 pub(crate) mod report;

@@ -194,6 +194,12 @@ to keep deterministic findings whose primary or related location overlaps
 added or modified lines. By default, deterministic checks report across touched
 files, including findings whose locations are outside the changed hunks.
 
+Collect AI SDK evidence for a Git revision with
+`autoreview inventory ai-sdks --ref HEAD`. The JSON inventory identifies source
+imports for Python, JavaScript, TypeScript, TSX, and Go, plus declared dependencies
+in `package.json` and PEP 621 `pyproject.toml` files.
+[Inventory behavior and replay](docs/semgrep-audit/ai-sdk-inventory/README.md).
+
 Use `--no-finding-details` to keep individual findings out of terminal output
 while retaining the full reports. Inspect a saved run by ID or by exported JSON
 path without running the review again:

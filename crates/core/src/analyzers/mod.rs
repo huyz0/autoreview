@@ -1,4 +1,5 @@
 pub mod agent_instruction_unicode;
+pub mod ai_sdk_inventory;
 pub mod android_xml;
 pub mod apply_condition;
 pub mod archgraph_check;
