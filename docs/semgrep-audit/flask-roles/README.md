@@ -21,3 +21,12 @@ PYTHONDONTWRITEBYTECODE=1 python3 /workspace/audit-runtime/supervise.py --timeou
   python3 "$root/replay.py" /workspace/audit-runtime/verified-clis/python-go-values-8dd5c82f \
   /workspace/semgrep-rules --compare-baseline "$root/extended-receipt.json"
 ```
+
+## Candidate replay
+
+Candidate `2e4a826c` preserves seven exact baseline findings and adds
+seven authored findings. The new cases cover module-local registered
+Blueprints, direct GET handlers, the serving app's JSON provider, cache
+initialization, path variables and unrelated helper text. A cache bound
+to another app, an actual request hook, a custom JSON provider and an
+unregistered Blueprint stay quiet. The replay reports no analysis skips.
