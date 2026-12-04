@@ -101,6 +101,10 @@ testing-library-user-event-unobserved-promise: >-
   Await userEvent v14 interactions such as user.click before asserting what
   changed. A test can also return the interaction promise when it has no
   later assertions. The rule requires a package.json range confined to v14.
+testing-library-unobserved-async-query: >-
+  Use `await screen.findByRole("status")` before reading the result, or return
+  the promise from the test callback so the runner waits and reports rejection.
+  Keep `getBy` for elements that must be available synchronously.
 testing-library-wait-for-side-effects: >-
   Render or perform the interaction once before calling waitFor. Await an
   asynchronous interaction and keep assertions about its effects inside the
@@ -834,6 +838,21 @@ react-url-input-to-raw-html: >-
   For a URL-derived page heading, render the value in JSX as text, for example
   <h1>{title}</h1>. Use an HTML sanitizer for content that genuinely requires rendering
   as markup.
+react-effect-async-setup: >-
+  Define and start an async function inside the synchronous effect setup.
+  Observe rejections, then return an ordinary cleanup that aborts or ignores
+  work that can finish after teardown.
+react-effect-non-function-cleanup: >-
+  Wrap teardown in a function, such as `return () => connection.close()`.
+  Omit the return value when setup has no teardown.
+react-effect-observer-not-disconnected: >-
+  Return a cleanup that calls `disconnect()` on the same locally owned
+  observer. Capture that observer in the cleanup so it remains the instance
+  that started observing during setup.
+react-dom-render-after-root-unmount: >-
+  Render updates on the mounted root before calling `unmount()`. If the
+  container is reused after unmount, call `createRoot(container)` again and
+  render through the new root.
 react-use-effect-listener-not-removed: >-
   Capture the event target and listener used during setup. Remove that listener
   in the returned cleanup function with the same event name and capture setting.

@@ -1,0 +1,58 @@
+id: react-tsx-duplicate-literal-sibling-key
+language: Tsx
+category: correctness
+severity: warning
+message: Two explicit JSX siblings use the same literal key. Give each sibling a distinct, stable identity.
+metadata:
+  references: ["https://react.dev/learn/rendering-lists#keeping-list-items-in-order-with-key"]
+  subcategory: [frontend.render-identity]
+rule:
+  any:
+    - kind: jsx_element
+    - kind: jsx_self_closing_element
+  all:
+    - matches: keyed-element
+    - inside:
+        any:
+          - kind: jsx_element
+          - kind: array
+            inside: {kind: jsx_expression}
+    - follows:
+        matches: keyed-element
+        stopBy: end
+utils:
+  keyed-element:
+    any:
+      - all:
+          - kind: jsx_self_closing_element
+          - matches: literal-key-tag
+      - all:
+          - kind: jsx_element
+          - has:
+              kind: jsx_opening_element
+              matches: literal-key-tag
+  literal-key-tag:
+    all:
+      - has:
+          kind: jsx_attribute
+          all:
+            - has: {kind: property_identifier, regex: '^key$'}
+            - has:
+                any:
+                  - kind: string
+                    pattern: $KEY
+                  - kind: jsx_expression
+                    has:
+                      any: [{kind: string}, {kind: number}]
+                      pattern: $KEY
+      - not:
+          has: {kind: jsx_expression}
+      - not:
+          has:
+            kind: jsx_attribute
+            all:
+              - has: {kind: property_identifier, regex: '^key$'}
+              - follows:
+                  kind: jsx_attribute
+                  stopBy: end
+                  has: {kind: property_identifier, regex: '^key$'}

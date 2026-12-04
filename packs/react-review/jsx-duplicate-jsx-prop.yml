@@ -1,0 +1,22 @@
+id: react-jsx-duplicate-jsx-prop
+language: JavaScript
+category: correctness
+severity: warning
+message: This JSX prop is specified more than once on the same element. Keep the intended assignment and remove the duplicate.
+metadata:
+  references: ["https://react.dev/learn/passing-props-to-a-component"]
+  subcategory: [frontend.render-content]
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        pattern:
+          context: 'const view = <X $PROP />'
+          selector: property_identifier
+    - follows:
+        kind: jsx_attribute
+        stopBy: end
+        has:
+          pattern:
+            context: 'const view = <X $PROP />'
+            selector: property_identifier
