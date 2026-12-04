@@ -1,0 +1,192 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "detector_commit": "f87e57e9ca795c764253d0e4079b85022019df83",
+  "cli_sha256": "cd2cb99d036b6f3109926f12ca893a273284a031b1da988e67bfa9d1ccd3a084",
+  "native_id": "terraform-explicit-encryption-key-required",
+  "pins": [
+    {
+      "definition": "terraform/aws/security/aws-lambda-environment-unencrypted.yaml",
+      "fixture": "terraform/aws/security/aws-lambda-environment-unencrypted.tf",
+      "upstream_id": "aws-lambda-environment-unencrypted",
+      "definition_sha256": "487ec5244ca0a98b569f4e83e15f19da7ecb5aa4f172254c958624f0636b13bf",
+      "fixture_sha256": "bb645f29b165630b1078f424e9c13d5563ac6753164e563e780adc2491516bca",
+      "positive_lines": [
+        14,
+        30,
+        74
+      ],
+      "clean_lines": []
+    },
+    {
+      "definition": "terraform/aws/security/aws-emr-encrypted-with-cmk.yaml",
+      "fixture": "terraform/aws/security/aws-emr-encrypted-with-cmk.tf",
+      "upstream_id": "aws-emr-encrypted-with-cmk",
+      "definition_sha256": "5ea9b443916e6d2fc50cedcee0cd5fb5ca36263674713391a488c4fb0e797466",
+      "fixture_sha256": "a11605149550b2b7ec17fe128d7c6b4188c25a6fd939adb83d0a63bf2516dc98",
+      "positive_lines": [
+        5
+      ],
+      "clean_lines": []
+    },
+    {
+      "definition": "terraform/aws/security/aws-opensearchserverless-encrypted-with-cmk.yaml",
+      "fixture": "terraform/aws/security/aws-opensearchserverless-encrypted-with-cmk.tf",
+      "upstream_id": "aws-opensearchserverless-encrypted-with-cmk",
+      "definition_sha256": "ce2de8de774cafde65f75ec31f04480fa2183f016f2363626376927b161184a3",
+      "fixture_sha256": "8b2ec222988207f4b6c1ead26ff80c9a04a606a6438c94cb69ced638f4919549",
+      "positive_lines": [
+        6,
+        24
+      ],
+      "clean_lines": [
+        44,
+        64
+      ]
+    }
+  ],
+  "authored": {
+    "prod/lambda-missing.tf": "52ca975c3cae208f4f97e23b283a61a3d38ff241653b966845048cad1f04da19",
+    "prod/lambda-empty.tf": "28056b9a38f1d81d3fc2851a321e9a0bb7da53c306de7e5ffa95405425566a81",
+    "prod/lambda-null.tf": "ee527edd5e00f4307a377ea39e06c27c12c5ef83f6673520766dc1fa1d2901cb",
+    "prod/lambda-customer.tf": "c43722275ca8c4850f1076e83e8546d8a415567d90a4f4872fc4dad3120abacd",
+    "prod/lambda-unknown-env.tf": "be0ab789602b658a6c6075b153f1176cf92c2378b33f5bff7b4111751ee5638d",
+    "prod/lambda-empty-env.tf": "0443e981207bfffe8c8670815f7d5841cdac88ae81e5db84757c3c705d22f9a2",
+    "prod/lambda-no-env.tf": "8194c421a7af1e6ece8679dba55699ea0a55ba9f19e999bc5c086f469c592b5e",
+    "prod/lambda-delegated.tf": "9feb628fe59e8128c25f7176f0c2d375a191aa5e8d3eef59ef9576397dad6c4e",
+    "prod/lambda-json.tf.json": "90505df3ce8f0d8d5a3ee55a72cb456f5ecc7fbae1f84e95cbfcfe3e93e814a6",
+    "prod/emr-sse-s3.tf": "e987534a4618857327c4609f5c8231db759611c26cce8c92096f936e167f73b3",
+    "prod/emr-sse-kms.tf": "7cd2db6ae1dc7a912b8a3dbc4f749d142893e208c3b54814aee3cd9c9c6e3f25",
+    "prod/emr-unresolved.tf": "f8ce40832bb39ccc6d4f739116a10807a456914bd3bf0c0a507e2ddd79157c5f",
+    "prod/emr-inactive.tf": "4909168523bc2945b0946c491699ae13dbabedff028bab75940fca0b0230c5d9",
+    "prod/emr-delegated.tf": "64c3723eadabb058d38e4868a0d3124f0227a83d97f652678a3504804640ac40",
+    "prod/search-aws.tf": "fa172ee2f72d1b21bb2e1dc186780afbfc1721861409e736e96bb8d1530216df",
+    "prod/search-customer.tf": "de67ce2a0d58ebd65e54ccee53eebda7e448c7c8222ca3699f7aee64a41eb749",
+    "prod/search-conflict.tf": "d5c78767114b4e2969cf2e79cf8c58d5a9a5fd9cfeee96917c982a1e112e811e",
+    "prod/search-unknown.tf": "ec3aa3c9f88306e64538210a01679e1072b6cf5372c9c430a536f1716d36d91e",
+    "prod/search-noncollection.tf": "2c8b4275731bca4fc5c3260b68beb5ceec902748cd8d3ae2aaf8fa89a3b6f4e4",
+    "prod/search-network.tf": "13806c2110980da49a9a721e0e7794910857c035e45f873466feb3213743a6c9",
+    "prod/search-json.tf.json": "9113a72e316bc918071705a1ced8a9d5289ee98109b044e337bf63c9ece7cad6"
+  },
+  "cases": [
+    {
+      "label": "policy off",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "d6a00b10a040e02ecd76cdbe43b063899967185a",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {}
+    },
+    {
+      "label": "selected AWS key policy",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "992b7851a6a06f785f1508e112f7ba113fc8743e",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {
+        "pinned/aws-emr-encrypted-with-cmk.tf": [
+          5
+        ],
+        "pinned/aws-opensearchserverless-encrypted-with-cmk.tf": [
+          6,
+          24
+        ],
+        "prod/emr-sse-s3.tf": [
+          3
+        ],
+        "prod/lambda-empty.tf": [
+          8
+        ],
+        "prod/lambda-json.tf.json": [
+          12
+        ],
+        "prod/lambda-missing.tf": [
+          7
+        ],
+        "prod/lambda-null.tf": [
+          8
+        ],
+        "prod/search-aws.tf": [
+          4
+        ],
+        "prod/search-json.tf.json": [
+          7
+        ]
+      }
+    },
+    {
+      "label": "policy paths excluded",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "01adbbb776626d31a99968f06ab03b98d8ba7980",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {}
+    },
+    {
+      "label": "nearby exact Backup calibration",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "72d89c57cf09404696b9104a67238204c7fe6dfc",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {
+        "prod/calibration.tf": [
+          1
+        ]
+      }
+    },
+    {
+      "label": "selected only aws_lambda_function",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "02145fac62e38221118aed515963649b80e7048f",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {
+        "prod/lambda-empty.tf": [
+          8
+        ],
+        "prod/lambda-json.tf.json": [
+          12
+        ],
+        "prod/lambda-missing.tf": [
+          7
+        ],
+        "prod/lambda-null.tf": [
+          8
+        ]
+      }
+    },
+    {
+      "label": "selected only aws_emr_security_configuration",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "c409c4a155644b9b9b2d108b33b373fa6bf62d71",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {
+        "pinned/aws-emr-encrypted-with-cmk.tf": [
+          5
+        ],
+        "prod/emr-sse-s3.tf": [
+          3
+        ]
+      }
+    },
+    {
+      "label": "selected only aws_opensearchserverless_security_policy",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "78e44480e079044419fb6eabe2277f08451c8a29",
+      "fixture_base": "28437ac144f74db302e7b7e176597202aa31153f",
+      "analysis_coverage": [],
+      "native_hits": {
+        "pinned/aws-opensearchserverless-encrypted-with-cmk.tf": [
+          6,
+          24
+        ],
+        "prod/search-aws.tf": [
+          4
+        ],
+        "prod/search-json.tf.json": [
+          7
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "archive_commit": "564079b28d8723176ba5ba96814c6c537ab2e8a5",
+  "archive_sha256": "2f4360a55b74ba292770112dec1d65fb6bcf6329ea6bc384dfaaa4517e381ce4",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "base": "730759b3ffe5a85317fd9f102c3e839ff1ab3057",
+  "head": "f05a566a147fc12bee35b059f4654d70ce91aa18",
+  "pins": {
+    "aead-no-final": {
+      "definition": "javascript/node-crypto/security/aead-no-final.yaml",
+      "source": "javascript/node-crypto/security/aead-no-final.js",
+      "path": "pins/aead-no-final.js",
+      "definition_sha256": "4c993da95b21b43a8a5890dbaf7c9767af846abd2b9fdae36fb46c88ca4aa5f9",
+      "source_sha256": "58de9ade6606b300622ff5435ccd1d8a9491784ef8cb54c1f2aa797a85421cb2",
+      "markers": {
+        "ruleid": [
+          7,
+          20,
+          33,
+          46,
+          58
+        ],
+        "ok": [
+          71,
+          84,
+          98,
+          110
+        ]
+      }
+    },
+    "create-de-cipher-no-iv": {
+      "definition": "javascript/node-crypto/security/create-de-cipher-no-iv.yaml",
+      "source": "javascript/node-crypto/security/create-de-cipher-no-iv.js",
+      "path": "pins/create-de-cipher-no-iv.js",
+      "definition_sha256": "4b922a0df84b85469500b92eb4a8023bf64e0aca889c85ba5fdf3d23ffa2f406",
+      "source_sha256": "2a751e30058e52d50a8582efced78862a4f2de45bd4daaed0f5228962093b5ec",
+      "markers": {
+        "ruleid": [
+          7,
+          18,
+          27
+        ],
+        "ok": [
+          39,
+          50
+        ]
+      }
+    },
+    "gcm-no-tag-length": {
+      "definition": "javascript/node-crypto/security/gcm-no-tag-length.yaml",
+      "source": "javascript/node-crypto/security/gcm-no-tag-length.js",
+      "path": "pins/gcm-no-tag-length.js",
+      "definition_sha256": "1ed0553e584f3a12feba324ed352db660acb177f8f631876747372c27193962e",
+      "source_sha256": "a380b71faa33a14f3f39abaa7c83af1e24e0a0227760526167fa170dcd976975",
+      "markers": {
+        "ruleid": [
+          10,
+          25
+        ],
+        "ok": [
+          38,
+          52,
+          66,
+          79
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "controls/direct.cjs": "184a4e99ecaad636218fd7ebba6da174e970bd66c5afceccf43d74d2de473289",
+    "controls/completion.mjs": "66619ca8b993357f598139649af2fdf97f66b573d4e7718298f3a8540e49a0dd",
+    "controls/tag_width.ts": "7f5115ab58e98fdcd03c0b5445a59ff7ef40291faf99d32f686c292e7b1c01fe",
+    "controls/legacy.cjs": "5450fb2c414fdb43fa1f96f58defa93c9dc7bef13946c3c02bec50b7b8f9a38f",
+    "controls/shadowed.mjs": "3877e45cdeb125eb43887c60691880e80fcc9f4eb9ee300d16be05c29bd94f7f"
+  },
+  "exact_findings": {
+    "node-decipher-returns-before-aead-final": {
+      "controls/completion.mjs": [
+        11
+      ],
+      "controls/direct.cjs": [
+        5
+      ]
+    },
+    "node-legacy-cipher-with-derived-iv": {
+      "controls/legacy.cjs": [
+        3
+      ],
+      "pins/create-de-cipher-no-iv.js": [
+        7,
+        18,
+        27
+      ]
+    }
+  },
+  "analysis_coverage": []
+}
