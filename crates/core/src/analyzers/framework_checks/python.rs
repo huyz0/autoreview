@@ -24,6 +24,8 @@ mod django_mark_safe;
 mod django_model_save;
 mod django_orm;
 mod django_passwords;
+mod django_response_cookies;
+pub(super) use django_response_cookies::run as run_django_response_cookie_policy;
 mod django_settings;
 mod django_templates;
 mod django_urls;
@@ -654,6 +656,7 @@ pub(super) const RULES: &[&Rule] = &[
     &jwt::HARDCODED_KEY,
     &jwt::PASSWORD_CLAIM,
     &django_model_save::RULE,
+    &django_response_cookies::COOKIE_SECURITY_POLICY,
     &django_passwords::EMPTY_PASSWORD,
     &django_passwords::EMPTY_DEFAULT,
     &django_fields::BLANK_UNIQUE_CHAR_FIELD,
@@ -689,6 +692,8 @@ pub(super) const TEXT_ENCODING_POLICY_ID: &str = files::EXPLICIT_TEXT_ENCODING.i
 pub(super) const TEXT_ENCODING_POLICY_SETTING: &str = "artifactChecks.pythonExplicitTextEncoding";
 pub(super) const LIBRARY_VERSION_POLICY_ID: &str = compatibility::RULE.id;
 pub(super) const DJANGO_MINIMUM_VERSION_POLICY_ID: &str = django_compatibility::RULE.id;
+pub(super) const DJANGO_RESPONSE_COOKIE_POLICY_ID: &str = django_response_cookies::COOKIE_SECURITY_POLICY.id;
+pub(super) const DJANGO_RESPONSE_COOKIE_POLICY_SETTING: &str = django_response_cookies::POLICY_SETTING;
 pub(super) const LIBRARY_VERSION_POLICY_SETTING: &str = "artifactChecks.pythonMinimumVersion";
 
 pub(super) const BASE_METHOD_POLICY_ID: &str = language_correctness::INHERITED_METHOD_CONFLICT.id;

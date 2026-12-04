@@ -85,6 +85,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub laravel_session_cookies: Vec<LaravelSessionCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub django_response_cookies: Vec<DjangoResponseCookieScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_portability: Vec<OcamlPortabilityScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ocaml_input_security: Vec<OcamlInputSecurityScope>,
@@ -236,6 +238,22 @@ pub enum PyramidCookieCheck {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DjangoResponseCookieScope {
+    pub paths: Vec<String>,
+    pub cookie_names: Vec<String>,
+    pub checks: Vec<DjangoResponseCookieCheck>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DjangoResponseCookieCheck {
+    Secure,
+    HttpOnly,
+    SameSite,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PyramidCsrfScope {
     pub paths: Vec<String>,
     pub checks: Vec<PyramidCsrfCheck>,
@@ -347,6 +365,8 @@ pub struct TerraformPolicies {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_deployment_requirements: Vec<TerraformCheckScope<AzureDeploymentCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub azure_perimeter_requirements: Vec<TerraformCheckScope<AzurePerimeterCheck>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_security_notifications: Vec<TerraformCheckScope<AzureSecurityNotificationCheck>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub azure_key_vault_requirements: Vec<TerraformCheckScope<AzureKeyVaultCheck>>,
@@ -377,6 +397,7 @@ impl TerraformPolicies {
             && self.aws_network_acl_requirements.is_empty()
             && self.azure_flexible_database_settings.is_empty()
             && self.azure_deployment_requirements.is_empty()
+            && self.azure_perimeter_requirements.is_empty()
             && self.azure_security_notifications.is_empty()
             && self.azure_key_vault_requirements.is_empty()
     }
@@ -548,6 +569,12 @@ pub enum AzureDeploymentCheck {
     VmssAutomaticImageUpgrade,
     SynapseManagedNetwork,
     DisableNicForwarding,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AzurePerimeterCheck {
+    ApplicationGatewayWaf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

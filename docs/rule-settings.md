@@ -676,6 +676,7 @@ verify the configuration. Other artifact settings take these values.
 | `dockerfileAptRetainedArchives` | List Dockerfile path globs for builds where APT retains downloaded package archives in its default location. |
 | `terraformS3VersioningRequired` | Set to `true` when the repository requires S3 object versioning for recovery. Reports explicit inline disablement and `Suspended` or `Disabled` declarations linked to a bucket in the same Terraform module. Buckets whose versioning setting is omitted, dynamic, or managed outside the module remain unresolved. |
 | `djangoRestFrameworkDefaultThrottling` | Set to `true` when the project requires default throttling in its Django REST framework settings. Checks final literal `REST_FRAMEWORK` declarations for default classes and matching rates for built-in user and anonymous scopes. |
+| `djangoResponseCookies` | Select deployment paths and exact cookie names for `secure`, `httpOnly`, and `sameSite` checks on bound Django responses. |
 | `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
 | `aiSdkAttribution` | Select source path globs and required attribution checks. Supported checks are `openAiResponsesSafetyIdentifier` and `anthropicMessagesUserId`. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
@@ -1124,6 +1125,24 @@ Azure Search services. An omitted value uses the provider's enabled
 default for these resource types. Verify private connections and DNS
 independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
+
+Use `azurePerimeterRequirements` to require WAF for selected Azure
+Application Gateways.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azurePerimeterRequirements:
+      - paths: ["infra/prod/azure/gateway/**/*.tf"]
+        checks: ["applicationGatewayWaf"]
+```
+
+The check covers a proven Basic backend route with one HTTP listener.
+It reports Standard_v2 without WAF, an explicit inline disable on WAF_v2,
+and an explicitly disabled linked policy. A listener policy takes
+precedence over the gateway policy. Computed associations, external
+policies, and path-based routing require separate evidence.
+[Application Gateway WAF policies](https://learn.microsoft.com/en-us/azure/web-application-firewall/ag/policy-overview)
 
 Use `azureAppServiceLogging` to require selected logging channels on
 Windows Web Apps and slots. Legacy App Service resources also match when

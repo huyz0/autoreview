@@ -337,6 +337,7 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         python::TEXT_ENCODING_POLICY_ID => Some(python::TEXT_ENCODING_POLICY_SETTING),
         python::LIBRARY_VERSION_POLICY_ID => Some(python::LIBRARY_VERSION_POLICY_SETTING),
         python::DJANGO_MINIMUM_VERSION_POLICY_ID => Some("artifactChecks.djangoMinimumVersion"),
+        python::DJANGO_RESPONSE_COOKIE_POLICY_ID => Some(python::DJANGO_RESPONSE_COOKIE_POLICY_SETTING),
         python::BASE_METHOD_POLICY_ID => Some(python::BASE_METHOD_POLICY_SETTING),
         id if id == web_syntax::STRINGIFIED_OBJECT_KEY.id => Some("artifactChecks.javascriptStringifiedObjectKeys"),
         _ => python::django_field_policy_setting(id),
@@ -494,6 +495,12 @@ fn review_source_checks(
         },
     ));
     findings.extend(python::run_with_config(root, changed, config));
+    findings.extend(python::run_django_response_cookie_policy(
+        root,
+        changed,
+        &config.django_response_cookies,
+        &mut coverage,
+    ));
     findings.extend(ai_attribution::run(root, changed, &config.ai_sdk_attribution, &mut coverage));
     findings.extend(c_checks::run(root, changed));
     let mut web_queries = cross_file_smells.then(|| web::repeated_queries::Queries::new(root));

@@ -1,11 +1,18 @@
 use std::net::IpAddr;
+use std::path::Path;
 
-use autoreview_schema::AgentFinding;
+use autoreview_langsupport::Language;
+use autoreview_schema::artifact_config::{DjangoResponseCookieCheck, DjangoResponseCookieScope};
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
 use tree_sitter::Node;
+
+use crate::analyzers::artifact_policy::compile_policy_paths;
 
 use super::arguments::{call_arguments, integer_literal, literal_has_content, plain_string};
 use super::compatibility::imported;
-use super::{PythonBindings, Rule, children, location, text, unparenthesized};
+use super::{PythonBindings, Rule, children, descendants, location, text, unparenthesized};
+
+pub(super) const POLICY_SETTING: &str = "artifactChecks.djangoResponseCookies";
 
 pub(super) const COOKIE_SECURITY_POLICY: Rule = Rule {
     id: "python-django-response-cookie-security-policy",
@@ -21,6 +28,84 @@ pub(super) struct Requirements {
     pub secure: bool,
     pub http_only: bool,
     pub same_site: bool,
+}
+
+pub(in super::super) fn run(
+    root: &Path,
+    changed: &[String],
+    configured: &[DjangoResponseCookieScope],
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> Vec<AgentFinding> {
+    let scopes: Vec<_> = configured
+        .iter()
+        .filter(|scope| !scope.cookie_names.is_empty() && !scope.checks.is_empty())
+        .filter_map(|scope| match compile_policy_paths(&scope.paths) {
+            Ok(paths) => Some((paths, scope)),
+            Err(error) => {
+                coverage.push(AnalysisCoverageIssue {
+                    analyzer: "autoreview-frameworks".into(),
+                    reason: "invalid_policy_glob".into(),
+                    scope: "rule".into(),
+                    path: Some(".autoreview/config.yaml".into()),
+                    line: None,
+                    rule: Some(COOKIE_SECURITY_POLICY.id.into()),
+                    detail: format!("{POLICY_SETTING} contains an invalid path glob ({error})."),
+                });
+                None
+            }
+        })
+        .collect();
+    if scopes.is_empty() {
+        return Vec::new();
+    }
+    let selected: Vec<_> = changed
+        .iter()
+        .filter(|path| scopes.iter().any(|(paths, _)| paths.is_match(path)))
+        .cloned()
+        .collect();
+    super::super::run_sources(
+        root,
+        &selected,
+        |language| language == Language::Python,
+        |path, source, syntax, _| {
+            if path.ends_with(".pyi")
+                || !source.contains("django")
+                || !source.contains("set_cookie")
+            {
+                return Vec::new();
+            }
+            let policies: Vec<_> = scopes
+                .iter()
+                .filter(|(paths, _)| paths.is_match(path))
+                .map(|(_, scope)| *scope)
+                .collect();
+            let file = PythonBindings::new(syntax, source, root, path);
+            descendants(syntax)
+                .filter(|node| node.kind() == "call")
+                .flat_map(|call| {
+                    inspect(&file, call, |name| {
+                        let mut requirements = Requirements::default();
+                        for check in policies
+                            .iter()
+                            .filter(|scope| scope.cookie_names.iter().any(|cookie| cookie == name))
+                            .flat_map(|scope| &scope.checks)
+                        {
+                            match check {
+                                DjangoResponseCookieCheck::Secure => requirements.secure = true,
+                                DjangoResponseCookieCheck::HttpOnly => {
+                                    requirements.http_only = true
+                                }
+                                DjangoResponseCookieCheck::SameSite => {
+                                    requirements.same_site = true
+                                }
+                            }
+                        }
+                        requirements
+                    })
+                })
+                .collect()
+        },
+    )
 }
 
 pub(super) fn inspect<'tree>(

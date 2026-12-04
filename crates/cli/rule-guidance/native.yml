@@ -1625,6 +1625,9 @@ python-flask-cors-wildcard-credentials: >-
 php-laravel-session-cookie-disables-http-only: >-
   Set http_only to true in the Laravel session configuration unless browser
   scripts need access to the session cookie.
+python-django-response-cookie-security-policy: >-
+  Apply the selected security setting to this cookie. Preserve the application's
+  expected HTTPS, browser scripting, and cross-site behavior when updating it.
 php-laravel-session-cookie-incompatible-same-site: >-
   Use a supported SameSite setting. A cookie that uses None for cross-site
   requests also needs Secure to be accepted by browsers.
@@ -2352,6 +2355,9 @@ terraform-aws-service-requirements: >-
 terraform-azure-deployment-requirements: >-
   Apply the selected deployment requirements to the scoped Azure resource
   and use the field spelling supported by the pinned AzureRM provider.
+terraform-azure-perimeter-requirements: >-
+  Apply an enabled WAF policy to the selected gateway listener or gateway.
+  Verify which association applies and choose a supported WAF tier.
 terraform-azure-key-vault-requirements: >-
   Apply the selected metadata, expiration, or key protection requirement to
   the scoped Key Vault object. Coordinate expiration and key replacement with
