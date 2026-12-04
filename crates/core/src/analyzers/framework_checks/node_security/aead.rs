@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -14,6 +16,65 @@ pub(super) const RULE: Rule = Rule {
     message: "Complete decipher.final() successfully before returning any plaintext from update().",
     reference: "https://nodejs.org/api/crypto.html#decipherupdatedata-inputencoding-outputencoding",
 };
+
+pub(in crate::analyzers::framework_checks) const TAG_LENGTH_SETTING: &str =
+    "artifactChecks.nodeGcmExplicitTagLengthPaths";
+
+pub(in crate::analyzers::framework_checks) const EXPLICIT_TAG_LENGTH: Rule = Rule {
+    id: "node-gcm-explicit-tag-length-required",
+    title: "Selected AES-GCM decipher omits an explicit authentication tag length",
+    message: "Set authTagLength to the required authentication tag length in bytes.",
+    reference: "https://nodejs.org/api/crypto.html#cryptocreatedecipherivalgorithm-key-iv-options",
+    ..RULE
+};
+
+pub(in crate::analyzers::framework_checks) fn inspect_tag_length(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+) -> Vec<AgentFinding> {
+    if root.has_error()
+        || !source.contains("setAuthTag")
+        || !MODULES.iter().any(|module| source.contains(module))
+    {
+        return Vec::new();
+    }
+    let calls = NodeCalls::new(root, source);
+    let writes = BindingWrites::new(root, &calls, MODULES);
+    let mut reported = HashSet::new();
+    descendants(root)
+        .filter_map(|setter| {
+            let (receiver, "setAuthTag") = member_call(&calls, setter)? else {
+                return None;
+            };
+            if arguments(setter)?.len() != 1 {
+                return None;
+            }
+            let binding = calls.unique_binding(receiver)?;
+            if writes.member_changed(binding, |_| true) {
+                return None;
+            }
+            let create = unparenthesized(calls.stable_initializer(receiver, &writes)?)?;
+            if calls.stable_api_method(create, MODULES, &writes)?.1 != "createDecipheriv" {
+                return None;
+            }
+            let [algorithm, _, _] = arguments(create)?[..] else {
+                return None;
+            };
+            let algorithm = calls.string_value(algorithm, &writes)?;
+            if !matches!(
+                string_literal(algorithm, source)?,
+                "aes-128-gcm" | "aes-192-gcm" | "aes-256-gcm"
+            ) || !reported.insert(create.id())
+            {
+                return None;
+            }
+            let mut site = location(path, create, source);
+            site.snippet = "AES-GCM createDecipheriv without explicit authTagLength".into();
+            Some(EXPLICIT_TAG_LENGTH.finding(site, Vec::new()))
+        })
+        .collect()
+}
 
 pub(super) fn inspect<'tree>(
     path: &str,

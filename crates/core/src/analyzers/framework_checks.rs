@@ -18,6 +18,7 @@ mod csharp_checks;
 mod claude_settings;
 mod discarded_strings;
 mod digest_policy;
+mod express_middleware_policy;
 mod elixir_checks;
 mod fetch;
 mod go_cancel;
@@ -111,6 +112,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &ai_safety_settings::MISTRAL,
         &ai_toolchain_policies::CLAUDE_ENDPOINT,
         &ai_toolchain_policies::IDE_EXECUTABLE,
+        &express_middleware_policy::DIRECTORY,
+        &express_middleware_policy::REVOCATION,
+        &web_source_policy::ARGON2_TYPE,
         &npm_dependency_versions::RULE,
         &ai_output_budget::OPENAI_BUDGET,
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
@@ -274,6 +278,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
+        &node_tls::sequelize::EXPLICIT,
         &angularjs_sce::DISABLED,
         &angularjs_sce::RESOURCE,
         &angularjs_sce::RUNTIME_TRUST,
@@ -405,6 +410,12 @@ fn rule_policy_setting(id: &str) -> Option<&'static str> {
         id if id == ai_toolchain_policies::CLAUDE_ENDPOINT.id => Some(ai_toolchain_policies::CLAUDE_SETTING),
         id if id == ai_toolchain_policies::IDE_EXECUTABLE.id => Some(ai_toolchain_policies::IDE_SETTING),
         id if id == npm_dependency_versions::RULE.id => Some(npm_dependency_versions::SETTING),
+        id if id == node_security::aead::EXPLICIT_TAG_LENGTH.id => {
+            Some(node_security::aead::TAG_LENGTH_SETTING)
+        }
+        id if id == node_tls::sequelize::EXPLICIT.id => Some(node_tls::sequelize::EXPLICIT_SETTING),
+        id if id == web_source_policy::ARGON2_TYPE.id => Some(web_source_policy::ARGON2_SETTING),
+        id if express_middleware_policy::checks_rule(id) => Some(express_middleware_policy::SETTING),
         id if id == go_cancel::PRIVATE_PATH_PERMISSIONS.id => Some(go_cancel::PERMISSIONS_POLICY),
         id if id == go_cancel::listeners::EXPLICIT_BIND.id => {
             Some(go_cancel::listeners::EXPLICIT_BIND_SETTING)
@@ -633,6 +644,12 @@ fn review_source_checks(
         root,
         changed,
         &config.ai_safety_setting_scopes,
+        &mut coverage,
+    ));
+    findings.extend(express_middleware_policy::run(
+        root,
+        changed,
+        &config.express_middleware_policies,
         &mut coverage,
     ));
     findings.extend(web_source_policy::run(root, changed, config, &mut coverage));

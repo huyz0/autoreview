@@ -1,3 +1,18 @@
+node-gcm-explicit-tag-length-required: >-
+  Set the required authentication tag length in bytes in authTagLength on the
+  AES-GCM decipher and keep final authentication enabled.
+sequelize-postgres-explicit-tls-required: >-
+  Enable dialectOptions.ssl on the selected Sequelize v6 PostgreSQL
+  connection and retain certificate verification.
+node-argon2id-required: >-
+  Select the package's argon2id variant for password hashing in this source
+  scope and verify the configured work factors separately.
+express-unapproved-directory-listing: >-
+  Remove the listing middleware from this mount or approve the exact public
+  directory and mount for the deployment.
+express-jwt-revocation-required: >-
+  Supply the deployment-approved isRevoked callback for the selected
+  express-jwt middleware.
 pnpm-workspace-minimum-release-age-policy: >-
   Set minimumReleaseAge in minutes to meet the project's configured minimum.
 yarn-project-minimum-release-age-policy: >-

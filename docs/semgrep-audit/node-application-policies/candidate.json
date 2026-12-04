@@ -1,0 +1,158 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "7fe549d0db6d64aabfa31eb12d25fc592ff810b7522f2d85225c78a49f701ebe",
+  "pins": {
+    "express-check-directory-listing": {
+      "definition_sha256": "1e74ace508017ac44d8fb8d54981f7fd5d446825f5352e00e726fbec51ccee9e",
+      "source_sha256": "759e862ac294322382287f10e157552b2b8c6b63d5ce096b39ebda68c79b9500",
+      "positive_lines": [
+        12,
+        19
+      ],
+      "clean_annotation_targets": [
+        24
+      ]
+    },
+    "express-jwt-not-revoked": {
+      "definition_sha256": "a8c3d45fbcd35eab0443e98e6770dfd74642a1f6841dac59ca3617bb0042039b",
+      "source_sha256": "25deeb3efe49e832153a4b74de4936966c13691fc75fba5a2bb2354613092540",
+      "positive_lines": [
+        5,
+        13
+      ],
+      "clean_annotation_targets": [
+        19,
+        25
+      ],
+      "adapted_sha256": "c6cb743aec40dc4952141b733daebfdb14b43ed1bf0c88f45735e8a8c9b40eb3"
+    },
+    "unsafe-argon2-config": {
+      "definition_sha256": "694bf4a2db7b031f8e886a87eca661a7604d48047341cf06d45897e460d12fd5",
+      "source_sha256": "c0a99dd53c6245220dd2f6e0554e2e10ee006c6d7d459b4b6c1df27d1d6d9600",
+      "positive_lines": [
+        32,
+        47
+      ],
+      "clean_annotation_targets": [
+        21,
+        55
+      ]
+    },
+    "sequelize-enforce-tls": {
+      "definition_sha256": "59cdb04721b35e398f0f35e73fc68cdc44d4c9ff11ecd8f83c9470cbee1c2440",
+      "source_sha256": "6fba5ae2ac2810f194dddcf8b5d71c4ed1a7edaef6e78bad98a9566209ae1ee9",
+      "positive_lines": [
+        3,
+        13,
+        23,
+        61
+      ],
+      "clean_annotation_targets": [
+        33,
+        48
+      ],
+      "adapted_profiles_sha256": {
+        "postgres/remote-default/config/config.js": "a1a06f46cbf9d74e8e8efe1994f207388b21a0ffe43e2e7f298e66bcded98e7a",
+        "postgres/local-default/config/config.js": "b0b04f57a0617a18cf2655eec7907d0a8c25efada46f3ccb7c8df4ab53f8b4cc",
+        "postgres/remote-mariadb/config/config.js": "6b9e81bca43a32806b5617b5c28bb545bfeaa414a315b56c612354540d4434ce",
+        "postgres/remote-mysql/config/config.js": "0788ee7858adb1f81bc5a398908612349661850a61b9f5cf7cfbdea1ef10cb72",
+        "postgres/remote-ssl-options/config/config.js": "fce45bd4c5e241487c823ef3264a59db37b2bd0ddacff80fc5646c69f5e3103a",
+        "postgres/remote-ssl-true/config/config.js": "ad4a5bcb904a8e49d402f691c60011f523716f3a4853dacdd51c55c33b785dc3",
+        "postgres/remote-ssl-false/config/config.js": "7d0c16d7eda8c2ce9be563a48283ed42d28439ffe53ac39a97cd14fb5ddc8543"
+      }
+    },
+    "gcm-no-tag-length": {
+      "definition_sha256": "1ed0553e584f3a12feba324ed352db660acb177f8f631876747372c27193962e",
+      "source_sha256": "a380b71faa33a14f3f39abaa7c83af1e24e0a0227760526167fa170dcd976975",
+      "positive_lines": [
+        10,
+        25
+      ],
+      "clean_annotation_targets": [
+        38,
+        52,
+        66,
+        79
+      ],
+      "adapted_sha256": "105e6d8d6c5d22f2d8a10d2851f89dca114efcb89ff4ba894590fc222b5452fb"
+    }
+  },
+  "controls_sha256": {
+    "selected/app.cjs": "fd18f6591f14dde7774a7aa9dc1ee317700495784990bbe3570b1457a5a5d1df",
+    "selected/router.mjs": "13f0a2b04b503f39c99bf0d29a300cdec807f4b702f7d5278c60771dece7412c",
+    "selected/credentials.mjs": "368d705bbea340bfab5c5395f8ca306d50259458dd65f4296fc5d7ee9e2b89df",
+    "selected/database.cjs": "ceccb19aaa7ce8a97f60c3fec8da74bb38d6014747224487f6e9f30181834837",
+    "selected/crypto.mjs": "7f73e4a14fbc8b64f9ec91441a500eb13b13ac2e529968c474efdb96bea6172a"
+  },
+  "policy_off": {
+    "base": "7020d3753145711bb6877c9a4160268a6c114c17",
+    "head": "a03e3d4c3dd3ed36fabe51a02fefa3f5fe224077",
+    "exact_findings": {}
+  },
+  "policy_on": {
+    "base": "7020d3753145711bb6877c9a4160268a6c114c17",
+    "head": "9ce4521cb6a79888d808713fb9cc60d44c03fa0b",
+    "exact_findings": {
+      "express-unapproved-directory-listing": {
+        "pins/express-check-directory-listing.js": [
+          19
+        ],
+        "selected/app.cjs": [
+          7,
+          9,
+          10
+        ],
+        "selected/router.mjs": [
+          8
+        ]
+      },
+      "node-gcm-explicit-tag-length-required": {
+        "pins/gcm-bound-algorithm.js": [
+          10,
+          25
+        ],
+        "pins/gcm-no-tag-length.js": [
+          25
+        ],
+        "selected/crypto.mjs": [
+          5
+        ]
+      },
+      "express-jwt-revocation-required": {
+        "pins/jwt-bound-app.js": [
+          6,
+          14
+        ],
+        "selected/app.cjs": [
+          14,
+          15
+        ],
+        "selected/router.mjs": [
+          10
+        ]
+      },
+      "node-argon2id-required": {
+        "pins/unsafe-argon2-config.js": [
+          32,
+          47
+        ],
+        "selected/credentials.mjs": [
+          6,
+          7
+        ]
+      },
+      "sequelize-postgres-explicit-tls-required": {
+        "postgres/remote-default/config/config.js": [
+          3
+        ],
+        "postgres/remote-ssl-false/config/config.js": [
+          3
+        ],
+        "selected/database.cjs": [
+          3,
+          4
+        ]
+      }
+    }
+  }
+}

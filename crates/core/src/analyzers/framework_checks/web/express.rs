@@ -53,7 +53,7 @@ pub(in crate::analyzers::framework_checks) fn registered_handler<'t>(
     None
 }
 
-fn router_initializer<'t>(
+pub(in crate::analyzers::framework_checks) fn router_initializer<'t>(
     call: Node<'t>,
     calls: &NodeCalls<'t, '_>,
     writes: &BindingWrites<'_>,

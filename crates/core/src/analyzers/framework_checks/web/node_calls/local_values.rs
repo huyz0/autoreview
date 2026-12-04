@@ -47,6 +47,24 @@ impl<'t> NodeCalls<'t, '_> {
         (decl.end_byte() <= position.start_byte()).then_some(value)
     }
 
+    pub fn single_use_const_initializer(&self, reference: Node<'t>) -> Option<Node<'t>> {
+        let binding = self.unique_binding(reference)?;
+        let declaration = binding.parent()?.parent()?;
+        let name = text(reference, self.source);
+        if declaration.parent()?.kind() == "export_statement"
+            || descendants(self.root).any(|node| {
+                node != binding
+                    && node != reference
+                    && matches!(node.kind(), "identifier" | "shorthand_property_identifier")
+                    && text(node, self.source) == name
+                    && self.unique_binding(node) == Some(binding)
+            })
+        {
+            return None;
+        }
+        self.const_initializer(reference)
+    }
+
     pub fn stable_initializer(
         &self,
         reference: Node<'t>,

@@ -759,6 +759,52 @@ local options passed to stock `express-session` or `cookie-session`. Select
 the source scope that corresponds to the relevant deployment. Cookie expiry
 and server-side session retention are separate settings.
 
+Use `artifactChecks.expressMiddlewarePolicies` to select Express application
+and router files with directory-listing or JWT revocation requirements.
+
+```yaml
+artifactChecks:
+  expressMiddlewarePolicies:
+    - paths: ["apps/accounts/src/routes.ts"]
+      approvedDirectoryListings:
+        - mount: "/help"
+          directory: "public/help"
+      jwtRevocationMounts: ["/accounts", "/billing"]
+```
+
+List approved `serve-index` pairs by their local mount and directory strings.
+An empty list prohibits all resolved listings in the selected files. Omit
+the list to leave directory listings unchecked. Approvals and revocation
+requirements are combined across matching scopes. Use `/` for a standalone
+`app.use(middleware)` registration. Router mounts are matched as written in
+the selected file.
+
+On selected mounts, AutoReview reports a missing or explicitly null
+`isRevoked` option on recognized `express-jwt` middleware registrations.
+The check covers literal options and bounded local declarations.
+
+Use `artifactChecks.argon2idRequiredPaths` to select JavaScript or
+TypeScript files where password hashing requires Argon2id. AutoReview
+reports explicit Argon2i or Argon2d selections on proven `argon2.hash`
+calls. It leaves the package default, unresolved options and work-factor
+configuration to separate checks.
+
+Use `artifactChecks.sequelizeExplicitPostgresTlsPaths` to select Sequelize
+v6 source files or CLI configuration profiles that require explicit TLS for
+remote PostgreSQL connections. AutoReview checks literal non-loopback hosts
+and reports absent or false `dialectOptions.ssl` in recognized configurations.
+The policy requires explicit configuration even when the deployment can set
+`PGSSLMODE`. It leaves connection URLs, replication, dynamic options and
+runtime certificate validation outside the check.
+
+Use `artifactChecks.nodeGcmExplicitTagLengthPaths` to select Node.js
+AES-GCM decryption source files where the cipher must declare its
+authentication tag length. AutoReview checks recognized
+`crypto.createDecipheriv` calls that omit the options argument and whose
+result receives an authentication tag. The policy requires the constructor
+setting even when a caller checks the length. Options supplied as a fourth
+argument and the validity of the configured length require separate analysis.
+
 Use `artifactChecks.androidPinExpirationPaths` to select Android Network
 Security Config paths where every valid pin set requires a rotation deadline.
 The Android check follows the main manifest's local XML resource on projects
