@@ -76,6 +76,12 @@ python-anthropic-parse-without-refusal-check: >-
 python-openai-parse-without-refusal-check: >-
   Check refusal on the selected Chat Completions message and handle unavailable
   content before passing the message content to json.loads.
+go-http-stock-file-server-directory-listing: >-
+  Publish the specific files the route needs, or reject directory requests
+  before passing a request to the stock file server.
+go-gorilla-websocket-unconditional-origin: >-
+  Let Gorilla apply its default same-origin check, or validate the request
+  Origin against the deployment's explicit list of allowed origins.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
 terraform-exec-provisioner-disallowed: >-

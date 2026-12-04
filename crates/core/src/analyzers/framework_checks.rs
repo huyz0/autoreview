@@ -130,6 +130,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::TRACE_PARENT_RULE,
         &go_cancel::TRANSACTION_RULE,
         &go_cancel::HTTP_RULE,
+        &go_cancel::DIRECTORY_LISTING,
+        &go_cancel::WEBSOCKET_ORIGIN,
         &go_cancel::CLEARTEXT_SEND,
         &go_cancel::CLEARTEXT_CONSTRUCTOR,
         &go_cancel::REVERSE_PROXY_DIRECTOR_RULE,
