@@ -1,0 +1,174 @@
+{
+  "cli_sha256": "3840d24f2f2bccc491a71893e2e9a51c33c00129a0feb72453855f2dc083c3a5",
+  "controls_sha256": "53f7825df57b9ebe3bc828c0da93189e400bbc341739f6ba3c15f8347120ba8c",
+  "findings": [
+    [
+      "angularjs-resource-url-unbounded-trust",
+      "provider-controls.js",
+      4
+    ],
+    [
+      "angularjs-sce-disabled",
+      "provider-controls.js",
+      3
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      7
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      8
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      9
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      10
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      11
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      12
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      13
+    ],
+    [
+      "angularjs-sce-trust-untrusted-input",
+      "controls.js",
+      29
+    ]
+  ],
+  "fixtures": [
+    {
+      "definition_sha256": "74b296e8e806034f616893136c16a174303f9c556cca8d3b93f755a6127126e7",
+      "fixture_sha256": "de9c8b436ff586f55117080f1f3d549d0be91138bd4243e8bf556038b419f1a9",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          7,
+          9
+        ]
+      },
+      "path": "detect-angular-trust-as-css.js",
+      "upstream_rule": "detect-angular-trust-as-css-method"
+    },
+    {
+      "definition_sha256": "31185bca9e3d04444467bf5de6285b0cb1fb4538b96d70bf4378862ef9d07baa",
+      "fixture_sha256": "ecef768e48967620e5292c141e884f9329132fa31d1ed4f4d9a3735559388938",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          7,
+          9
+        ]
+      },
+      "path": "detect-angular-trust-as-html-method.js",
+      "upstream_rule": "detect-angular-trust-as-html-method"
+    },
+    {
+      "definition_sha256": "bc0fedd40efd649153c4135192ae0a867d7810246db3a11a151bd08b7b42aa03",
+      "fixture_sha256": "6d5c2d7470abd024aea12a936469740fc05bb54f6d24d983660411139d9f988a",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          7,
+          9
+        ]
+      },
+      "path": "detect-angular-trust-as-js-method.js",
+      "upstream_rule": "detect-angular-trust-as-js-method"
+    },
+    {
+      "definition_sha256": "98471a1374782cd2eaca97da3ebbd3a4ce05c18c7bc006a9329ad4fe61142a9f",
+      "fixture_sha256": "cb57f45f048674380a61ccb4c7001ed50e1528692fc9f5e638f695dde4249266",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          9,
+          11,
+          13,
+          15,
+          17
+        ]
+      },
+      "path": "detect-angular-trust-as-method.js",
+      "upstream_rule": "detect-angular-trust-as-method"
+    },
+    {
+      "definition_sha256": "933e25b0d8ec6e0914823144de0561485ba49fb2fd7731d1aba68bed7310fb8b",
+      "fixture_sha256": "43232acabac07c05837b09ab88027779f22e6c55c93f6aa7a42e365456f4ab13",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          7,
+          9
+        ]
+      },
+      "path": "detect-angular-trust-as-resourceurl-method.js",
+      "upstream_rule": "detect-angular-trust-as-resourceurl-method"
+    },
+    {
+      "definition_sha256": "d379e93983bf77fb8be0f2684e096944bae15c1a16878e1c873486213c367085",
+      "fixture_sha256": "da90c5f9a5dc8a73d46f482951a4b8c00a73acf2d1c5f08d5d963875c0a8df30",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          7,
+          9
+        ]
+      },
+      "path": "detect-angular-trust-as-url-method.js",
+      "upstream_rule": "detect-angular-trust-as-url-method"
+    }
+  ],
+  "related_input_reads": [
+    [
+      7,
+      6
+    ],
+    [
+      8,
+      5
+    ],
+    [
+      9,
+      9
+    ],
+    [
+      10,
+      10
+    ],
+    [
+      11,
+      11
+    ],
+    [
+      12,
+      5
+    ],
+    [
+      13,
+      13
+    ],
+    [
+      29,
+      29
+    ]
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

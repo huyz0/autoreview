@@ -2585,3 +2585,6 @@ go-request-data-in-raw-html-response: >-
 
 ocaml-aliased-exception-raise-loses-backtrace: >-
   Raise the exception handler's original identifier or capture its raw backtrace and pass it to Printexc.raise_with_backtrace.
+
+angularjs-sce-trust-untrusted-input: >-
+  Verify AngularJS route and location values for their actual output context before passing them to a trust method.

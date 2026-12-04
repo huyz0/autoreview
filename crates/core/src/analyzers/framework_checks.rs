@@ -252,6 +252,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_tls::sequelize::MINIMUM,
         &angularjs_sce::DISABLED,
         &angularjs_sce::RESOURCE,
+        &angularjs_sce::RUNTIME_TRUST,
         &mustache::RULE,
         &php_laravel::SESSION_HTTP_ONLY,
         &php_laravel::SAME_SITE_INCOMPATIBLE,
