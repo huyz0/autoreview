@@ -1346,6 +1346,12 @@ c-local-pointer-double-free: >-
   Release the allocation once. Reset the owning pointer if later cleanup can run again.
 c-local-pointer-use-after-free: >-
   Finish all accesses before releasing the allocation or keep ownership until its final use.
+c-argv-used-as-printf-format: >-
+  Choose a fixed format string and place the command-line argument in a data
+  slot. Bounded output functions still interpret the format string.
+c-derived-key-cleared-with-memset: >-
+  Clear derived keys with an explicit wipe supported by the target, such as
+  memset_explicit or OPENSSL_cleanse, before the key goes out of scope.
 c-unbounded-gets: >-
   Use fgets with the destination buffer size. Check the return value and detect
   a truncated line before continuing.
