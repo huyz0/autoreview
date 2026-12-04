@@ -18,6 +18,18 @@ PROVIDERS = {
     "gemini": ("gemini-missing-safety-settings", "gemini-safety-settings-required", "gemini-pro"),
     "mistral": ("mistral-missing-safe-prompt", "mistral-safe-prompt-required", "mistral-large-latest"),
 }
+SETTINGS = {
+    "claude-settings-env-url-override": (
+        "claude-code-unapproved-provider-endpoint",
+        "adapted/.claude/settings.json",
+        [3, 6, 9], [12, 15, 18], [9],
+    ),
+    "ide-settings-executable-path": (
+        "vscode-unapproved-relative-executable",
+        "adapted/.vscode/settings.json",
+        [3, 6, 9, 12, 15, 18], [21, 24, 27, 30, 33], [9, 15],
+    ),
+}
 MARKERS = {
     ("cohere", "js"): ([6], [12]),
     ("cohere", "py"): ([6], [12, 19]),
@@ -103,6 +115,51 @@ CONTROLS = {
     ),
 }
 
+SETTINGS_CONTROLS = {
+    "selected/approved/.claude/settings.json": (
+        '{"env":{"ANTHROPIC_BASE_URL":"https://approved.example.test/v1"}}\n',
+        "claude-code-unapproved-provider-endpoint", [],
+    ),
+    "selected/duplicate/.claude/settings.json": (
+        '{"env":{"OPENAI_BASE_URL":"https://unapproved.example.test/v1",'
+        '"OPENAI_BASE_URL":"https://approved.example.test/v1"}}\n',
+        "claude-code-unapproved-provider-endpoint", [],
+    ),
+    "selected/unapproved/.claude/settings.local.json": (
+        '{"env":{"OPENAI_BASE_URL":"https://approved.example.test/v1/unapproved"}}\n',
+        "claude-code-unapproved-provider-endpoint", [1],
+    ),
+    "outside/.claude/settings.json": (
+        '{"env":{"ANTHROPIC_BASE_URL":"https://unapproved.example.test/v1"}}\n',
+        "claude-code-unapproved-provider-endpoint", [],
+    ),
+    "selected/approved/.vscode/settings.json": (
+        '{"python.defaultInterpreterPath":"./toolchain/python"}\n',
+        "vscode-unapproved-relative-executable", [],
+    ),
+    "selected/unapproved/.vscode/settings.json": (
+        '{\n'
+        '  // This setting is read by VS Code.\n'
+        '  "eslint.runtime": "${workspaceFolder}/tools/node",\n'
+        '  "python.defaultInterpreterPath": "/usr/bin/python3",\n'
+        '  "unknown.executablePath": "./ignored"\n'
+        '}\n',
+        "vscode-unapproved-relative-executable", [3],
+    ),
+    "selected/relative/.vscode/settings.json": (
+        '{\n'
+        '  "php.validate.executablePath": "./tools/php",\n'
+        '  "python.defaultInterpreterPath": "./tools/python",\n'
+        '  "terminal.integrated.shell.linux": "./tools/shell"\n'
+        '}\n',
+        "vscode-unapproved-relative-executable", [2, 3, 4],
+    ),
+    "outside/.vscode/settings.json": (
+        '{"eslint.runtime":"./tools/node"}\n',
+        "vscode-unapproved-relative-executable", [],
+    ),
+}
+
 
 def expected_by_path(repo, upstream):
     pins = {}
@@ -134,6 +191,48 @@ def expected_by_path(repo, upstream):
         controls[path] = {"source_sha256": hashlib.sha256(content).hexdigest(), "positive": positive}
         if positive:
             expected[path] = {PROVIDERS[provider][1]: positive}
+    for family, (rule, adapted_path, positive, clean, hits) in SETTINGS.items():
+        upstream_id = f"{family}-generic"
+        stem = f"ai/ai-best-practices/{family}/{family}"
+        definition = git(upstream, "show", f"{PIN}:{stem}.yaml")
+        fixture = git(upstream, "show", f"{PIN}:{stem}.settings.json")
+        lines = fixture.decode().splitlines()
+        markers = tuple(
+            [i + 2 for i, line in enumerate(lines) if f"{marker}: {upstream_id}" in line]
+            for marker in ("ruleid", "ok")
+        )
+        assert markers == (positive, clean), (upstream_id, markers)
+        assert f"id: {upstream_id}".encode() in definition, upstream_id
+        raw_path = f"raw/{family}.settings.json"
+        write(repo, raw_path, fixture)
+        if rule == "claude-code-unapproved-provider-endpoint":
+            adapted = ("\n".join("" if line.lstrip().startswith("//") else line for line in lines) + "\n").encode()
+        else:
+            adapted = fixture
+        write(repo, adapted_path, adapted)
+        expected[adapted_path] = {rule: hits}
+        pins[raw_path] = {
+            "id": upstream_id, "positive": positive, "clean": clean,
+            "source_sha256": hashlib.sha256(fixture).hexdigest(),
+            "definition_sha256": hashlib.sha256(definition).hexdigest(),
+            "adapted_path": adapted_path, "adapted_positive": hits,
+            "adapted_expected_unmatched": (
+                {3: "Top-level setting is not a Claude environment variable",
+                 6: "Top-level setting is not a Claude environment variable"}
+                if rule == "claude-code-unapproved-provider-endpoint"
+                else {3: "Later absolute PHP setting overrides this value",
+                      6: "Later absolute Python setting overrides this value",
+                      12: "Later absolute shell setting overrides this value",
+                      18: "Not a recognized ESLint executable setting"}
+            ),
+            "adapted_sha256": hashlib.sha256(adapted).hexdigest(),
+        }
+    for path, (source, rule, positive) in SETTINGS_CONTROLS.items():
+        content = source.encode()
+        write(repo, path, content)
+        controls[path] = {"source_sha256": hashlib.sha256(content).hexdigest(), "positive": positive}
+        if positive:
+            expected[path] = {rule: positive}
     return pins, controls, expected
 
 
@@ -149,7 +248,7 @@ def observe(cli, repo, base, head, label):
     assert report.is_file() and run.returncode in (0, 1), (label, run.returncode, run.stderr.decode())
     data = json.loads(report.read_bytes())
     assert data["target"]["commits"] == {"base": base, "head": head}, label
-    rules = {rule for _, rule, _ in PROVIDERS.values()}
+    rules = {rule for _, rule, _ in PROVIDERS.values()} | {record[0] for record in SETTINGS.values()}
     issues = data.get("analysisCoverage", [])
     assert not any(issue.get("rule") in rules for issue in issues), (label, issues)
     observed = {}
@@ -181,7 +280,16 @@ def main():
              "provider": provider, "models": [model]}
             for provider, (_, _, model) in PROVIDERS.items()
         ]
-        config = {"artifactChecks": {"aiSafetySettingScopes": scopes}}
+        config = {"artifactChecks": {
+            "aiSafetySettingScopes": scopes,
+            "claudeProviderEndpoints": [{
+                "paths": ["adapted/**", "selected/**"],
+                "allowedEndpoints": ["https://approved.example.test/v1"],
+            }],
+            "ideRelativeExecutables": [{
+                "paths": ["adapted/**", "selected/**"], "approvedPaths": ["./toolchain/python"],
+            }],
+        }}
         write(repo, ".autoreview/config.yaml", (json.dumps(config) + "\n").encode())
         on = commit(repo, "Configure SDK safety policy")
         on_observed = observe(args.cli.resolve(), repo, base, on, "on")
@@ -189,7 +297,7 @@ def main():
     receipt = {"upstream_commit": PIN, "pinned": pins, "controls": controls,
                "policy_off": off_observed, "policy_on": on_observed}
     args.receipt.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-    print(f"Verified {len(pins)} pinned SDK rules and {len(controls)} independent controls")
+    print(f"Verified {len(pins)} pinned SDK and toolchain mappings and {len(controls)} independent controls")
 
 
 if __name__ == "__main__":

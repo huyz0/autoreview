@@ -1,8 +1,24 @@
 {
   "controls": {
+    "outside/.claude/settings.json": {
+      "positive": [],
+      "source_sha256": "9c212cba02fb907edf8ee1dec8cdae4212d9ff1e09fa39f5e5e160d61cf26982"
+    },
+    "outside/.vscode/settings.json": {
+      "positive": [],
+      "source_sha256": "a0b8b5f3857bacf7148ff7108b85b781cab2ed0a1d11e5f339b3de8c5ac41894"
+    },
     "outside/cohere/excluded.py": {
       "positive": [],
       "source_sha256": "f097242ac9e6d335b54c533c4b754736fec546850d083d5e2c58cc7bccbf5cd2"
+    },
+    "selected/approved/.claude/settings.json": {
+      "positive": [],
+      "source_sha256": "e2b3d47549ad1f2cd4ec56bbaa595851ab59c21bf5c1c5cb834cead9ecf72aa4"
+    },
+    "selected/approved/.vscode/settings.json": {
+      "positive": [],
+      "source_sha256": "7a8d4990091938e475956ccfb6fe93084a7e90842c81be0bc7b7656423beae93"
     },
     "selected/cohere/chat.ts": {
       "positive": [
@@ -15,6 +31,10 @@
         3
       ],
       "source_sha256": "c6536ce46897074b7e297e42aa83ef2a90a7cfda4f77a6f56b1f0b4ca4435541"
+    },
+    "selected/duplicate/.claude/settings.json": {
+      "positive": [],
+      "source_sha256": "a2c56eb17559eecbcdad090732b92bfc2c0fbdfc69b5c8a031e8eca8523c3fe9"
     },
     "selected/gemini/current.mjs": {
       "positive": [
@@ -47,6 +67,26 @@
         4
       ],
       "source_sha256": "9e34279f2352a3743f5a829b24bdf5ec8368945c318d9ba593ddc1c26c0e4fa3"
+    },
+    "selected/relative/.vscode/settings.json": {
+      "positive": [
+        2,
+        3,
+        4
+      ],
+      "source_sha256": "c84bcd0bc69ec82096b5cbd830a662ed6cfbd8076993b8d283be78bdf17f269e"
+    },
+    "selected/unapproved/.claude/settings.local.json": {
+      "positive": [
+        1
+      ],
+      "source_sha256": "04fd5aff5c9f87828eb7a1386a207a684c7753a75b928a81fcdce01da03c6371"
+    },
+    "selected/unapproved/.vscode/settings.json": {
+      "positive": [
+        3
+      ],
+      "source_sha256": "c6381bbade502060eec17c2e0f6746160096e1d2c42a6a8efa0dbff6fad4905e"
     }
   },
   "pinned": {
@@ -116,10 +156,77 @@
         6
       ],
       "source_sha256": "d2255112050d9ea171542fc881e37767339b3561ddac594661f3949cbb39d6b1"
+    },
+    "raw/claude-settings-env-url-override.settings.json": {
+      "adapted_expected_unmatched": {
+        "3": "Top-level setting is not a Claude environment variable",
+        "6": "Top-level setting is not a Claude environment variable"
+      },
+      "adapted_path": "adapted/.claude/settings.json",
+      "adapted_positive": [
+        9
+      ],
+      "adapted_sha256": "683a57ce57cf667ce2ee476323f7cc9298774892f099a6b943257e59964dd182",
+      "clean": [
+        12,
+        15,
+        18
+      ],
+      "definition_sha256": "051facf6c572c6b7dcf2cda4bce71b15897b7ee396488fceb0415bc97fcb9565",
+      "id": "claude-settings-env-url-override-generic",
+      "positive": [
+        3,
+        6,
+        9
+      ],
+      "source_sha256": "aa3166c651f8fb6ddc8e67321b12d55f510dbbce586a0ba363f12693ea173f4a"
+    },
+    "raw/ide-settings-executable-path.settings.json": {
+      "adapted_expected_unmatched": {
+        "3": "Later absolute PHP setting overrides this value",
+        "6": "Later absolute Python setting overrides this value",
+        "12": "Later absolute shell setting overrides this value",
+        "18": "Not a recognized ESLint executable setting"
+      },
+      "adapted_path": "adapted/.vscode/settings.json",
+      "adapted_positive": [
+        9,
+        15
+      ],
+      "adapted_sha256": "de2ea9dc92888b7b163a827fb41d46aca7ff0239fd7c448d65d8778e8bc920f0",
+      "clean": [
+        21,
+        24,
+        27,
+        30,
+        33
+      ],
+      "definition_sha256": "5dccb25b34dfe217141718d26b16a34f5460b87da9d3e07e3141c7b6085af5f8",
+      "id": "ide-settings-executable-path-generic",
+      "positive": [
+        3,
+        6,
+        9,
+        12,
+        15,
+        18
+      ],
+      "source_sha256": "de2ea9dc92888b7b163a827fb41d46aca7ff0239fd7c448d65d8778e8bc920f0"
     }
   },
   "policy_off": {},
   "policy_on": {
+    "adapted/.claude/settings.json": {
+      "claude-code-unapproved-provider-endpoint": [
+        9
+      ]
+    },
+    "adapted/.vscode/settings.json": {
+      "vscode-unapproved-relative-executable": [
+        9,
+        15
+      ]
+    },
     "pins/cohere/request.js": {
       "cohere-safety-mode-required": [
         6
@@ -178,6 +285,23 @@
     "selected/mistral/async.py": {
       "mistral-safe-prompt-required": [
         4
+      ]
+    },
+    "selected/relative/.vscode/settings.json": {
+      "vscode-unapproved-relative-executable": [
+        2,
+        3,
+        4
+      ]
+    },
+    "selected/unapproved/.claude/settings.local.json": {
+      "claude-code-unapproved-provider-endpoint": [
+        1
+      ]
+    },
+    "selected/unapproved/.vscode/settings.json": {
+      "vscode-unapproved-relative-executable": [
+        3
       ]
     }
   },
