@@ -1,6 +1,7 @@
 use tree_sitter::Node;
 
 use super::arguments::{argument_at, plain_string, static_value, Argument};
+use super::bindings::Target;
 use super::{
     calls, children, descendants, location, scopes, text, unparenthesized, AgentFinding,
     PythonBindings, Rule, Scope,
@@ -14,6 +15,16 @@ pub(super) const WILDCARD_ASGI_ORIGINS: Rule = Rule {
     message: "Use an explicit list of trusted origins unless this API is intended for unrestricted cross-origin access.",
     reference: "https://fastapi.tiangolo.com/tutorial/cors/#use-corsmiddleware",
 };
+
+const ASGI_APPS: &[&str] = &[
+    "fastapi.FastAPI",
+    "fastapi.applications.FastAPI",
+    "starlette.applications.Starlette",
+];
+const CORS_MIDDLEWARE: &[&str] = &[
+    "fastapi.middleware.cors.CORSMiddleware",
+    "starlette.middleware.cors.CORSMiddleware",
+];
 
 pub(super) fn has_literal_origin_member<'tree>(
     file: &PythonBindings<'_, 'tree>,
@@ -35,38 +46,48 @@ pub(super) fn inspect_asgi<'tree>(
     call: Node<'tree>,
 ) -> Option<AgentFinding> {
     let function = unparenthesized(call.child_by_field_name("function")?);
-    if text(function.child_by_field_name("attribute")?, file.source) != "add_middleware" {
-        return None;
-    }
-    let receiver = function.child_by_field_name("object")?;
-    let (factory, receiver_aliases) = file.bindings.call_origin(receiver)?;
-    let app = file
-        .bindings
-        .resolve_aliases(factory.child_by_field_name("function")?)?;
-    if !matches!(
-        app.name.as_str(),
-        "fastapi.FastAPI" | "fastapi.applications.FastAPI" | "starlette.applications.Starlette"
-    ) || app.import.is_none()
-        || calls::local_module(file.project, file.path, &app.name)
-        || file.bindings.has_alias_member_write(receiver)
+    let (position, registrations) = if function
+        .child_by_field_name("attribute")
+        .is_some_and(|name| text(name, file.source) == "add_middleware")
     {
-        return None;
-    }
-
-    let Argument::Value(middleware) = argument_at(call, 0, "middleware_class", file.source)? else {
-        return None;
+        let receiver = function.child_by_field_name("object")?;
+        let mut related = app_origin(file, receiver)?;
+        let Argument::Value(middleware) = argument_at(call, 0, "middleware_class", file.source)?
+        else {
+            return None;
+        };
+        related.push(stock_import(
+            file,
+            file.bindings.resolve_aliases(middleware)?,
+            CORS_MIDDLEWARE,
+        )?);
+        (usize::MAX, related)
+    } else {
+        let target = file.bindings.resolve_aliases(function)?;
+        if target.name == "starlette.middleware.Middleware" {
+            let wrapper = stock_import(file, target, &["starlette.middleware.Middleware"])?;
+            let owner = constructor_with_middleware(file, call)?;
+            let Argument::Value(middleware) = argument_at(call, 0, "cls", file.source)? else {
+                return None;
+            };
+            let binding = stock_import(
+                file,
+                file.bindings.resolve_aliases(middleware)?,
+                CORS_MIDDLEWARE,
+            )?;
+            (usize::MAX, vec![owner, wrapper, binding])
+        } else {
+            let middleware = stock_import(file, target, CORS_MIDDLEWARE)?;
+            let Argument::Value(app) = argument_at(call, 0, "app", file.source)? else {
+                return None;
+            };
+            let mut related = app_origin(file, app)?;
+            related.push(middleware);
+            (1, related)
+        }
     };
-    let middleware = file.bindings.resolve_aliases(middleware)?;
-    if !matches!(
-        middleware.name.as_str(),
-        "fastapi.middleware.cors.CORSMiddleware" | "starlette.middleware.cors.CORSMiddleware"
-    ) || middleware.import.is_none()
-        || calls::local_module(file.project, file.path, &middleware.name)
-    {
-        return None;
-    }
 
-    let Argument::Value(origins) = argument_at(call, usize::MAX, "allow_origins", file.source)?
+    let Argument::Value(origins) = argument_at(call, position, "allow_origins", file.source)?
     else {
         return None;
     };
@@ -82,9 +103,7 @@ pub(super) fn inspect_asgi<'tree>(
 
     let related = declarations
         .into_iter()
-        .chain(receiver_aliases)
-        .chain(app.import)
-        .chain(middleware.import)
+        .chain(registrations)
         .map(|node| location(file.path, node, file.source))
         .collect();
     let mut finding =
@@ -93,6 +112,62 @@ pub(super) fn inspect_asgi<'tree>(
         meta.insert("cwe".into(), serde_json::json!(["CWE-942"]));
     }
     Some(finding)
+}
+
+fn stock_import<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    target: Target<'tree>,
+    names: &[&str],
+) -> Option<Node<'tree>> {
+    let import = target.import?;
+    (names.contains(&target.name.as_str())
+        && !calls::local_module(file.project, file.path, &target.name))
+    .then_some(import)
+}
+
+fn app_origin<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    receiver: Node<'tree>,
+) -> Option<Vec<Node<'tree>>> {
+    if file.bindings.has_alias_member_write(receiver) {
+        return None;
+    }
+    let (factory, mut declarations) = file.bindings.call_origin(receiver)?;
+    let target = file
+        .bindings
+        .resolve_aliases(factory.child_by_field_name("function")?)?;
+    declarations.push(stock_import(file, target, ASGI_APPS)?);
+    Some(declarations)
+}
+
+fn constructor_with_middleware<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    entry: Node<'tree>,
+) -> Option<Node<'tree>> {
+    let mut list = entry.parent()?;
+    while list.kind() == "parenthesized_expression" {
+        list = list.parent()?;
+    }
+    if !matches!(list.kind(), "list" | "tuple") {
+        return None;
+    }
+    let mut keyword = list.parent()?;
+    while keyword.kind() == "parenthesized_expression" {
+        keyword = keyword.parent()?;
+    }
+    let arguments = keyword.parent()?;
+    let owner = arguments.parent()?;
+    let Argument::Value(middleware) = argument_at(owner, usize::MAX, "middleware", file.source)?
+    else {
+        return None;
+    };
+    if unparenthesized(middleware) != list {
+        return None;
+    }
+    let target = file
+        .bindings
+        .resolve_aliases(owner.child_by_field_name("function")?)?;
+    stock_import(file, target, ASGI_APPS)
 }
 
 fn untouched_module_collection<'tree>(
