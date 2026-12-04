@@ -101,7 +101,7 @@ impl Tool {
                 } else {
                     Default::default()
                 };
-                let result = framework_checks::review_framework_checks_with_config(source, paths, &config);
+                let result = framework_checks::review_with_cross_file_smells(source, paths, &config);
                 completed_findings(result.findings, result.coverage, rules, packs)?
             }
             Self::AutoreviewMybatis => {
