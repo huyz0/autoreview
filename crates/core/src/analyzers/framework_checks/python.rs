@@ -35,6 +35,7 @@ mod django_fields;
 mod django_foreign_key;
 mod django_forms;
 mod django_mark_safe;
+mod django_mail;
 mod django_model_save;
 mod django_orm;
 mod django_passwords;
@@ -687,6 +688,7 @@ pub(super) const RULES: &[&Rule] = &[
     &django_model_save::RULE,
     &django_forms::RAW_POST_AFTER_VALIDATION,
     &django_trusted_output::TRUSTED_HTML,
+    &django_mail::REQUEST_HTML,
     &shared_temp_path::RULE,
     &private_path_permissions::RULE,
     &django_response_cookies::COOKIE_SECURITY_POLICY,
@@ -820,6 +822,8 @@ fn inspect_with_config(
             .iter()
             .any(|term| source.contains(term));
     let inspect_django_mark_safe = source.contains("django") && source.contains("mark_safe");
+    let inspect_django_mail =
+        source.contains("django") && (source.contains("EmailMessage") || source.contains("send_mail"));
     let inspect_django_trusted_output = source.contains("django") && source.contains("format_html");
     let inspect_shared_temp_path = source.contains("/tmp");
     let inspect_django_json = source.contains("HttpResponse") && source.contains("json");
@@ -957,6 +961,9 @@ fn inspect_with_config(
                 }
                 if inspect_asgi_cors {
                     findings.extend(cors::inspect_asgi(&file, node));
+                }
+                if inspect_django_mail {
+                    findings.extend(django_mail::inspect(&file, node));
                 }
                 if inspect_django_trusted_output {
                     findings.extend(django_trusted_output::inspect(&file, node));

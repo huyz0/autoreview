@@ -915,6 +915,10 @@ python-sqlalchemy-count-materializes-query: >-
   between SQL rows and distinct ORM entities.
 python-attrs-field-shares-mutable-default: >-
   Use a per-instance factory for mutable attrs field defaults.
+django-mail-unescaped-request-html: >-
+  Escape submitted text before composing an HTML message or pass it as data
+  to a template with HTML autoescaping enabled. For plain messages, keep the
+  plain-text body.
 django-user-empty-password: >-
   Validate the intended password before saving the account. Use
   set_unusable_password() when the account should have no password.
