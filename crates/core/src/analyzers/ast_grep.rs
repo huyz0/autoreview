@@ -1,6 +1,7 @@
 mod callback_coverage;
 mod catalog;
 mod go_shutdown;
+mod go_rows;
 
 use catalog::{
     default_category, default_kind, parse_rule_meta, rule_categories, rule_metadata, walk_disk_dir,
@@ -213,6 +214,7 @@ pub fn run_ast_grep_with_coverage(
         })
         .collect();
     go_shutdown::filter(repo_root, &mut findings);
+    go_rows::filter(repo_root, &mut findings);
     let coverage = callback_coverage::annotate(repo_root, &mut findings);
     Ok(PatternReviewResult { findings, coverage })
 }

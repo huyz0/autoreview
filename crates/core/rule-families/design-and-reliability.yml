@@ -1,0 +1,186 @@
+repeated-logical-operand:
+  category: design
+  severity: info
+  message: Both operands name the same value in this logical expression.
+  note: Check whether a different operand was intended. Simplify a repeat only when reading the value again
+    has no observable effect.
+  metadata:
+    references:
+    - https://clang.llvm.org/extra/clang-tidy/checks/misc/redundant-expression.html
+    subcategory:
+    - maintainability.boolean-logic
+  rule:
+    any:
+    - pattern: $VALUE && $VALUE
+    - pattern: $VALUE || $VALUE
+  languages:
+    Java: {}
+    JavaScript: {}
+    TypeScript: {}
+    Rust: {}
+    CSharp:
+      rule:
+        any:
+        - pattern:
+            context: class C { bool F() { return $VALUE && $VALUE; } }
+            selector: binary_expression
+        - pattern:
+            context: class C { bool F() { return $VALUE || $VALUE; } }
+            selector: binary_expression
+    Ruby: {}
+    Go:
+      rule:
+        any:
+        - pattern:
+            context: func f() { return $VALUE && $VALUE }
+            selector: binary_expression
+        - pattern:
+            context: func f() { return $VALUE || $VALUE }
+            selector: binary_expression
+    Python:
+      rule:
+        any:
+        - pattern: $VALUE and $VALUE
+        - pattern: $VALUE or $VALUE
+    Php:
+      constraints:
+        VALUE:
+          kind: variable_name
+    Solidity:
+      rule:
+        any:
+        - pattern:
+            context: contract C { function f() external returns (bool) { return $VALUE && $VALUE; } }
+            selector: binary_expression
+        - pattern:
+            context: contract C { function f() external returns (bool) { return $VALUE || $VALUE; } }
+            selector: binary_expression
+      constraints:
+        VALUE:
+          regex: ^[A-Za-z_][A-Za-z0-9_]*$
+    Kotlin:
+      constraints:
+        VALUE:
+          regex: ^[A-Za-z_][A-Za-z0-9_]*$
+    Elixir:
+      rule:
+        any:
+        - pattern: $VALUE and $VALUE
+        - pattern: $VALUE or $VALUE
+      constraints:
+        VALUE:
+          kind: identifier
+  constraints:
+    VALUE:
+      kind: identifier
+  semantic: true
+
+return-in-finally:
+  category: correctness
+  severity: warning
+  message: This return in a cleanup block can replace a pending return value or exception.
+  note: Perform cleanup in finally and put the return before or after it according to the intended control
+    flow. Preserve how the operation reports errors.
+  metadata:
+    references:
+    - https://eslint.org/docs/latest/rules/no-unsafe-finally
+    subcategory:
+    - reliability.error-handling
+  rule:
+    kind: return_statement
+    inside:
+      kind: statement_block
+      inside:
+        kind: finally_clause
+  languages:
+    JavaScript: {}
+    TypeScript: {}
+    Php:
+      rule:
+        kind: return_statement
+        inside:
+          kind: compound_statement
+          inside:
+            kind: finally_clause
+    Ruby:
+      id: ruby-return-in-ensure
+      rule:
+        kind: return
+        inside:
+          kind: ensure
+
+constant-success-assertion:
+  category: correctness
+  severity: warning
+  message: This assertion checks a literal success value without observing the code under review.
+  note: Assert a property of the actual result or compare it with an independent expected value.
+  metadata:
+    references:
+    - https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement
+    subcategory: &assertion_labels [testing.assertions]
+  rule:
+    pattern: assert True
+  languages:
+    Python: {}
+    Java:
+      rule:
+        pattern: org.junit.jupiter.api.Assertions.assertTrue(true)
+      metadata:
+        references: [https://docs.junit.org/current/api/org.junit.jupiter.api/org/junit/jupiter/api/Assertions.html]
+        subcategory: *assertion_labels
+    Kotlin:
+      rule:
+        pattern: kotlin.test.assertTrue(true)
+      metadata:
+        references: [https://kotlinlang.org/api/core/kotlin-test/kotlin.test/assert-true.html]
+        subcategory: *assertion_labels
+    Rust:
+      rule:
+        pattern: ::std::assert!(true)
+      metadata:
+        references: [https://doc.rust-lang.org/std/macro.assert.html]
+        subcategory: *assertion_labels
+
+literal-regex-compiled-in-loop:
+  category: performance
+  severity: info
+  message: This loop constructs a regular expression from the same string literal on each iteration.
+  note: Compile the pattern once before the loop if the compiled expression can be shared by each iteration.
+  metadata:
+    references:
+    - https://docs.rs/regex/latest/regex/#avoid-re-compiling-regexes-especially-in-a-loop
+    subcategory:
+    - performance.repeated-work
+  rule:
+    kind: call_expression
+  languages:
+    Rust:
+      rule:
+        pattern:
+          context: fn f() { let $VAR = ::regex::Regex::new($PATTERN); }
+          selector: let_declaration
+        inside:
+          kind: block
+          inside:
+            kind: for_expression
+      constraints:
+        PATTERN:
+          kind: string_literal
+    CSharp:
+      metadata:
+        references: [https://learn.microsoft.com/dotnet/standard/base-types/best-practices-regex]
+        subcategory: [performance.repeated-work]
+      rule:
+        pattern:
+          context: 'class C { void F() { var $VAR = new global::System.Text.RegularExpressions.Regex($PATTERN); } }'
+          selector: local_declaration_statement
+        inside:
+          kind: block
+          inside:
+            kind: foreach_statement
+      constraints:
+        PATTERN:
+          any:
+          - kind: string_literal
+          - has:
+              kind: string_literal

@@ -1,0 +1,1 @@
+class C { void F(string[] lines) { var r = new global::System.Text.RegularExpressions.Regex("x"); foreach (var line in lines) { Use(r, line); var dynamic = new global::System.Text.RegularExpressions.Regex(line); } } }

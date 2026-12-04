@@ -39,7 +39,7 @@ fn design_diff_reaches_new_source_and_configuration_analyzers() {
         &[
             ("scheduler.py", &python),
             ("Dockerfile", "FROM scratch\nEXPOSE 80 80/tcp 80/udp\n"),
-            ("compose.yaml", "version: '3.9'\nservices: {app: {image: busybox}}\n"),
+            ("compose.yaml", "version: '3.9'\nservices: {app: {image: busybox, environment: [MODE=prod, MODE]}}\n"),
             ("nginx.conf", "http { server { location /a { return 200; } location /a { return 400; } } }\n"),
             ("pod.yaml", "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - name: app\n    env: [{name: MODE, value: one}, {name: MODE, value: two}]\n"),
         ],
@@ -52,6 +52,7 @@ fn design_diff_reaches_new_source_and_configuration_analyzers() {
         .filter_map(|finding| finding.source.rule_id.as_deref())
         .collect();
     let expected = BTreeSet::from([
+        "docker-compose-duplicate-environment-name",
         "docker-compose-obsolete-version",
         "dockerfile-duplicate-expose-port",
         "god-class",

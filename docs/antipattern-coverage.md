@@ -7,6 +7,8 @@ The [stack-by-stack sweep](smell-coverage-sweep.md) lists the newer syntax,
 complexity, cohesion, and configuration checks and their evidence requirements.
 See [cross-file smell coverage](cross-file-smell-coverage.md) for private
 declarations, near-duplicate blocks, and database queries through a helper.
+The [smell-rule coverage matrix](smell-rule-coverage-matrix.md) records the
+coverage and remaining evidence requirements for each source and artifact stack.
 
 Autoreview can report a concrete instance of a broad antipattern when it has enough evidence in the diff and the surrounding code. This inventory records the scope of those checks and the next testable case for each family. Rule IDs are representative. JavaScript and TypeScript are listed as web languages, and TypeScript patterns also run on TSX.
 
