@@ -10,6 +10,7 @@ const FAMILY_SOURCES: &[&str] = &[
     "rule-families/metrics.yml",
     "rule-families/contracts.yml",
     "rule-families/smells.yml",
+    "rule-families/design-and-reliability.yml",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

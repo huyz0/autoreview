@@ -77,10 +77,13 @@ direct imports in changed Go, Java, Kotlin, JavaScript, and TypeScript files.
 It also checks transitive package dependencies for Go, Java, and Kotlin.
 
 `internalDependencyBudgets` optionally limits the number of distinct internal
-packages imported directly by a Go, Java, or Kotlin package. Use the exact Go
-import path or JVM package name. Set a budget of zero to disallow direct
-internal dependencies. A finding points to supporting imports in a changed
-file. The budget works independently of layer rules.
+packages imported directly by a Go, Java, or Kotlin package or internal runtime
+modules imported by a JavaScript or TypeScript file. Use the exact Go import
+path, JVM package name, or repository-relative web source path. Web budgets
+count resolved targets once, including supported TypeScript aliases and
+workspace exports. Type-only and unresolved imports contribute no edges. Set
+a budget of zero to disallow direct internal dependencies. The finding points
+to the supporting imports. Budgets work independently of layer rules.
 
 For Rust, the same layer globs match workspace member `Cargo.toml` paths.
 Autoreview checks declared direct normal dependencies between those members,
@@ -95,6 +98,7 @@ architecture:
   internalDependencyBudgets:
     example.com/app/handler: 4
     com.example.handler: 3
+    web/src/handler.ts: 4
   layers:
     - name: handler
       match: ["**/handler/**"]
