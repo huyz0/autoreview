@@ -1,0 +1,15 @@
+{
+  "resource": {
+    "aws_s3_bucket_cors_configuration": {
+      "json_control": {
+        "bucket": "audit-fixture-json-endpoint",
+        "cors_rule": [
+          {
+            "allowed_methods": ["GET", "HEAD"],
+            "allowed_origins": ["*"]
+          }
+        ]
+      }
+    }
+  }
+}
