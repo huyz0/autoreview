@@ -14,6 +14,7 @@ use tree_sitter::Node;
 use super::artifact_policy::{match_policy_paths, read_snapshot_file, source_lines, Rule};
 use super::framework_checks::{children, descendants, text};
 
+mod dune;
 mod mutex;
 mod pervasives;
 mod portability;
@@ -183,6 +184,7 @@ pub fn run_with_policies(
     let mut implementation = None;
     let mut interface = None;
     let mut compiler_targets = HashMap::new();
+    let mut str_targets = HashMap::new();
     let compiled_portability: Vec<_> = portability_scopes
         .iter()
         .map(|scope| (
@@ -236,13 +238,29 @@ pub fn run_with_policies(
                         .iter()
                         .any(|name| root.join(dir).join(name).is_file())
                 });
+            let (str_linked, slice_modules_shadowed) = if source.contains("String.sub") {
+                let directory = Path::new(path).parent().unwrap_or(Path::new(""));
+                *str_targets.entry(directory).or_insert_with(|| {
+                    let absolute_directory = root.join(directory);
+                    let shadowed = [["str", "Str"], ["string", "String"], ["stdlib", "Stdlib"]]
+                        .into_iter()
+                        .any(|names| stdlib_bindings::sibling_module(&absolute_directory, names));
+                    (!shadowed && dune::links_str(&root, directory), shadowed)
+                })
+            } else {
+                (false, false)
+            };
             inspect(
                 path,
                 &source,
                 tree.root_node(),
                 &mut result.findings,
-                target,
-                stdlib_available,
+                SourceContext {
+                    pervasives_deprecated: target,
+                    stdlib_available,
+                    str_linked,
+                    slice_modules_shadowed,
+                },
             );
             if language == Language::Ocaml && !compiled_portability.is_empty() {
                 let checks: BTreeSet<_> = compiled_portability.iter()
@@ -292,13 +310,20 @@ fn issue(path: &str, reason: &str, line: Option<u32>, detail: &str) -> AnalysisC
     }
 }
 
+#[derive(Default)]
+struct SourceContext {
+    pervasives_deprecated: bool,
+    stdlib_available: bool,
+    str_linked: bool,
+    slice_modules_shadowed: bool,
+}
+
 fn inspect(
     path: &str,
     source: &str,
     root: Node<'_>,
     findings: &mut Vec<AgentFinding>,
-    pervasives_deprecated: bool,
-    stdlib_available: bool,
+    context: SourceContext,
 ) {
     let mut reopened = false;
     let mut rebound = HashSet::new();
@@ -337,7 +362,9 @@ fn inspect(
             "module_name"
                 if node
                     .parent()
-                    .is_some_and(|parent| parent.kind() != "module_path") =>
+                    .is_some_and(|parent| {
+                        !matches!(parent.kind(), "module_path" | "extended_module_path")
+                    }) =>
             {
                 modules_rebound.insert(text(node, source));
             }
@@ -367,18 +394,20 @@ fn inspect(
             _ => {}
         }
     }
-    if stdlib_available && !reopened && !modules_rebound.contains("Stdlib") {
+    if context.stdlib_available && !reopened && !modules_rebound.contains("Stdlib") {
         stdlib_security::inspect(path, source, root, findings);
     }
     let standard =
         |operators: &[&str]| !reopened && operators.iter().all(|op| !rebound.contains(op));
     let compare = standard(&["=", "==", "!=", "<>"]);
     let structural_equality = standard(&["="]);
-    let str_available = uses_str && !modules_rebound.contains("Str");
+    let str_available = (uses_str || context.str_linked)
+        && !context.slice_modules_shadowed
+        && !modules_rebound.contains("Str");
     let standard_subtraction = standard(&["-"]);
     let update = standard(&[":=", "!", "+", "-"]);
     let integer_operators = ["+", "-", "*"].map(|operator| (operator, standard(&[operator])));
-    let standard_pervasives = pervasives_deprecated
+    let standard_pervasives = context.pervasives_deprecated
         && !reopened
         && !modules_rebound.contains("Pervasives")
         && !modules_rebound.contains("Stdlib");
@@ -386,7 +415,11 @@ fn inspect(
         let hit = match node.kind() {
             "if_expression" => conditional(node, source),
             "let_expression" => identity_let(node, source),
-            "value_path" if standard_pervasives => pervasives::deprecated_reference(node, source),
+            "value_path" | "constructor_path" | "type_constructor_path"
+                if standard_pervasives =>
+            {
+                pervasives::deprecated_reference(node, source)
+            }
             "application_expression" if !reopened => integer_compare(
                 node,
                 source,
@@ -1104,8 +1137,7 @@ let standard p xs = Stdlib.List.find p xs (* expected *)
                 input,
                 tree.root_node(),
                 &mut findings,
-                false,
-                false,
+                SourceContext::default(),
             );
             let actual: Vec<_> = findings
                 .iter()
@@ -1165,8 +1197,7 @@ let prefix s n = String.sub s 0 n (* expected *)
                 input,
                 tree.root_node(),
                 &mut findings,
-                false,
-                false,
+                SourceContext::default(),
             );
             let actual: Vec<_> = findings
                 .into_iter()
@@ -1215,8 +1246,7 @@ let local = Printf.sprintf "hello"
                 input,
                 tree.root_node(),
                 &mut findings,
-                false,
-                false,
+                SourceContext::default(),
             );
             let actual: Vec<_> = findings
                 .into_iter()
