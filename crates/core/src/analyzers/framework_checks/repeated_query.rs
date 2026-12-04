@@ -6,7 +6,7 @@ use super::Rule;
 pub(super) const GO: Rule = Rule {
     id: "go-query-in-loop-through-helper",
     category: "performance",
-    subcategories: &["performance.query-efficiency"],
+    subcategories: &["persistence.query-efficiency"],
     title: "Loop calls a database query through a helper",
     message: "This loop calls a resolved helper that issues a database query. Confirm the expected query count and consider fetching a batch outside the loop.",
     reference: "https://go.dev/doc/database/querying",
