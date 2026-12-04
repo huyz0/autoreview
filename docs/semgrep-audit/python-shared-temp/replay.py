@@ -158,6 +158,7 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--baseline", action="store_true", help="Expect no hits from older CLI")
+    parser.add_argument("--detector-commit")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="autoreview-shared-temp-replay-") as folder:
@@ -183,8 +184,10 @@ def main():
         verify(changed, {} if args.baseline else {BOUNDARY: [5, 9]},
                {(BOUNDARY, 5): {1}, (BOUNDARY, 9): {2}})
         print(json.dumps({
+            "detector_commit": args.detector_commit, "cli_sha256": sha256(args.cli.read_bytes()).hexdigest(),
             "rule": RULE, "pin": PIN, "definition_sha256": sha256(definition).hexdigest(),
             "pinned_source_sha256": sha256(pinned).hexdigest(),
+            "fixture_base": base, "fixture_head": head, "changed_base": before, "changed_head": after,
             "full": full, "full_skips": full_skips, "changed_lines": changed, "changed_skips": changed_skips,
         }, indent=2))
 

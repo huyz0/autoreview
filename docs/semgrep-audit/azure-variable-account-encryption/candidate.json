@@ -1,0 +1,782 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_checkpoint": "fab018129ef0199df1fd32a836aa88043f725a09",
+  "cli_commit": "30feec1c9333a62970a3aacb02b6e7565d1ad6a1",
+  "cli_sha256": "5f183080bfa493a3c1868e56eaf6e37d45144d687aa9b6e499b1dbadb383dec0",
+  "pinned_fixtures": [
+    {
+      "upstream_definition": "terraform/azure/security/azure-automation-encrypted.yaml",
+      "upstream_id": "azure-automation-encrypted",
+      "definition_sha256": "3fb8a1f7431e389b4caf78d19c8ffb54ce74445cc191193d55ecd91701ff523a",
+      "fixture_path": "terraform/azure/security/azure-automation-encrypted.tf",
+      "fixture_sha256": "9b6a1af98843545ece6373704d9833372b3c7993501d6fee68484777212fcdbc",
+      "replay_path": "pinned/azure-automation-encrypted/main.tf",
+      "pinned_positive_lines": [
+        3,
+        13
+      ],
+      "pinned_clean_lines": [
+        21
+      ],
+      "exact_native_comparators": {}
+    },
+    {
+      "upstream_definition": "terraform/azure/security/azure-batchaccount-uses-keyvault-encrpytion.yaml",
+      "upstream_id": "azure-batchaccount-uses-keyvault-encrpytion",
+      "definition_sha256": "f7a9c2d95fe04a4b715e25e6d13afe02e0d3f55abb5d19aa7ed086a71f8eb736",
+      "fixture_path": "terraform/azure/security/azure-batchaccount-uses-keyvault-encrpytion.tf",
+      "fixture_sha256": "f3bfc2ece088cc467a2324821773ba33979e9c7fd224f9b45e8fe32f0f7ef744",
+      "replay_path": "pinned/azure-batchaccount-uses-keyvault-encrpytion/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_lines": [
+        16
+      ],
+      "exact_native_comparators": {}
+    },
+    {
+      "upstream_definition": "terraform/azure/security/azure-cosmosdb-have-cmk.yaml",
+      "upstream_id": "azure-cosmosdb-have-cmk",
+      "definition_sha256": "39143029acaf35fadfc30a4205391bcef5284f1f17280a5da00dfa20e941280c",
+      "fixture_path": "terraform/azure/security/azure-cosmosdb-have-cmk.tf",
+      "fixture_sha256": "71bfcd297c3391209d3b01ff720206f59d3ff3182dd793bbeee14a1ea2bc6422",
+      "replay_path": "pinned/azure-cosmosdb-have-cmk/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_lines": [
+        42
+      ],
+      "exact_native_comparators": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": [
+          3,
+          42
+        ],
+        "terraform-azure-cosmosdb-account-key-metadata-writes": [
+          3,
+          42
+        ]
+      }
+    }
+  ],
+  "control_fixtures": {
+    "prod/governed/automation-sensitive-value-omitted/variable.tf": {
+      "sha256": "36abbb86a536cf34d623422049be04e258a12cec8c4794c896bf748f31046668",
+      "proposed_policy_locations": {
+        "automation": [
+          1
+        ]
+      }
+    },
+    "prod/governed/automation-sensitive-value-omitted/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-sensitive-value-explicit-false/variable.tf": {
+      "sha256": "941e5b8519aac967a6918f67b9044e16920a8066321c823915ba3787723405ab",
+      "proposed_policy_locations": {
+        "automation": [
+          6
+        ]
+      }
+    },
+    "prod/governed/automation-sensitive-value-explicit-false/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-sensitive-value-protected/variable.tf": {
+      "sha256": "e8cd051242e5d9837697036137d32b704109d4ae29ffdf2a9be44b7e90204942",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-sensitive-value-protected/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-datetime-omitted/variable.tf": {
+      "sha256": "ac2638fa76406d38a7106a7b1f982d363c142876bcf35e6192a43af87e3e3135",
+      "proposed_policy_locations": {
+        "automation": [
+          1
+        ]
+      }
+    },
+    "prod/governed/automation-datetime-omitted/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-integer-protected/variable.tf": {
+      "sha256": "be8da44a0c11bf7b48b1afb26a161cf4511bce95e6de6d4302bfa6db230980f3",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-integer-protected/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-computed-encryption/variable.tf": {
+      "sha256": "4f9e6f1adb79815d20890a34f3848c68e133929819633a98db0d82ae2738c5c9",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-computed-encryption/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-account-cmk-is-separate/variable.tf": {
+      "sha256": "941e5b8519aac967a6918f67b9044e16920a8066321c823915ba3787723405ab",
+      "proposed_policy_locations": {
+        "automation": [
+          6
+        ]
+      }
+    },
+    "prod/governed/automation-account-cmk-is-separate/account.tf": {
+      "sha256": "84c9018707f6b685d707d261327f0a7b6fc28557c757b266b97df56a2bc0b53d",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/automation-account-cmk-is-separate/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/public/automation-open-configuration/variable.tf": {
+      "sha256": "d24505cb73b219e9c0ca5d0432613dd89fac3fadac67c71db1c7c4b83166ba8e",
+      "proposed_policy_locations": {}
+    },
+    "prod/public/automation-open-configuration/account.tf": {
+      "sha256": "a16be6c1f010b2fe8c1ac7ac3c3b781945a6f1d7fdfd2b594a3c4d218b77672a",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-platform-default/batch.tf": {
+      "sha256": "66ba623ae428ae45af5c730ec4e173a278d3e68bbd23a6b8ca9997da3884c644",
+      "proposed_policy_locations": {
+        "batch": [
+          1
+        ]
+      }
+    },
+    "prod/governed/batch-vault-reference-only/batch.tf": {
+      "sha256": "d31868608630bc912a8c4066f0c01810faad2e611986536687f15d34036bbb77",
+      "proposed_policy_locations": {
+        "batch": [
+          1
+        ]
+      }
+    },
+    "prod/governed/batch-vault-reference-only/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-inline-key/batch.tf": {
+      "sha256": "77ec37c95498b589356bb0fe3c66e8dfafcbc7bca76dd833d6d7d2110393161e",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-inline-key/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-inline-external-key/batch.tf": {
+      "sha256": "14abef2922b7a5fda84a1a1bcfb593b9c06eb7f3979f0e2de9eeadef85009ebe",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-inline-external-key/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-dynamic-key/batch.tf": {
+      "sha256": "73ea19b851c098395c0bf4a08a8933881e637a30f2cd2f8f1e5e24e31d842913",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-dynamic-key/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-computed-identity/batch.tf": {
+      "sha256": "d7acc2ecb9680b2582af8aab0acf4807802456ca66be28eccef918d70ae9b920",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-computed-identity/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-auto-storage-key-only/batch.tf": {
+      "sha256": "71718d4bcc8372252e07d35ece33c8e237fcee1e1317ee35761ee029fca9ce98",
+      "proposed_policy_locations": {
+        "batch": [
+          1
+        ]
+      }
+    },
+    "prod/governed/batch-auto-storage-key-only/storage.tf": {
+      "sha256": "b751739983f1145c7b92074594da43831f4974f39de23239b3a5c5de06031ab8",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-auto-storage-key-only/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-matched-azapi-patch/batch.tf": {
+      "sha256": "f3cfdc3aa58e18e59090433271a089e805d08118d1498d2aa53a651475ba97af",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-matched-azapi-patch/encryption.tf": {
+      "sha256": "cd27aeee2f2730e1aa99b7649141b8bfb36fed03780a48755b53aed43761b336",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-matched-azapi-patch/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-unrelated-azapi-patch/batch.tf": {
+      "sha256": "66ba623ae428ae45af5c730ec4e173a278d3e68bbd23a6b8ca9997da3884c644",
+      "proposed_policy_locations": {
+        "batch": [
+          1
+        ]
+      }
+    },
+    "prod/governed/batch-unrelated-azapi-patch/other.tf": {
+      "sha256": "9c03f4b0e1eded6036287fe165c9d52467aca4c7df5d6df70f9e430dd6be5a03",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-unrelated-azapi-patch/encryption.tf": {
+      "sha256": "7ef9c2a2fc66064013c2a260004b003828168a82c651522afbc8693cf9c806f5",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-unrelated-azapi-patch/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-unresolved-azapi-patch/batch.tf": {
+      "sha256": "f3cfdc3aa58e18e59090433271a089e805d08118d1498d2aa53a651475ba97af",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-unresolved-azapi-patch/encryption.tf": {
+      "sha256": "5df9fe40acdd7a8d186a7e2bfee6e5ecbe52b41f5befd489c756bdd674db8fa0",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/batch-unresolved-azapi-patch/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-platform-default/cosmos.tf": {
+      "sha256": "ca053d9cccea3a7f9e69f411cfe6fc330e70509333ef52ebc4204054350ccbbd",
+      "proposed_policy_locations": {
+        "cosmos": [
+          1
+        ]
+      }
+    },
+    "prod/governed/cosmos-null-key/cosmos.tf": {
+      "sha256": "dd899c47749936592948f8e20f772179bc18b196b1cf1c4f8d373dddd9f80fd2",
+      "proposed_policy_locations": {
+        "cosmos": [
+          16
+        ]
+      }
+    },
+    "prod/governed/cosmos-inline-key/cosmos.tf": {
+      "sha256": "6ff01200ce188978be991151eb8389574ac8450454e12576b41997fe73c9f725",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-inline-key/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-inline-external-key/cosmos.tf": {
+      "sha256": "72e4a4acab971b0898effaad9fbc5693b1c39e966fbfa110e23f9e3ee31c9715",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-inline-external-key/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-unreferenced-vault-key/cosmos.tf": {
+      "sha256": "ca053d9cccea3a7f9e69f411cfe6fc330e70509333ef52ebc4204054350ccbbd",
+      "proposed_policy_locations": {
+        "cosmos": [
+          1
+        ]
+      }
+    },
+    "prod/governed/cosmos-unreferenced-vault-key/vault.tf": {
+      "sha256": "f54a32d85c7c3d02671d358dddc11eb21639a41da65d5c363bbc755b2d190943",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-external-management/cosmos.tf": {
+      "sha256": "bf1e5dc837a076c132fd70e53c9c7b9fd6df920e9514220dff09533a6ae63cbb",
+      "proposed_policy_locations": {}
+    },
+    "prod/governed/cosmos-ignore-unrelated/cosmos.tf": {
+      "sha256": "6eadaebd321d8efb122628f5b0ae8c55cf7d1922bafdf3ea652d21dcfeb933dd",
+      "proposed_policy_locations": {
+        "cosmos": [
+          1
+        ]
+      }
+    },
+    "prod/public/cosmos-neighboring-rules/cosmos.tf": {
+      "sha256": "b4fd2af54fdee3df90e35bc8535909fd9c0e759a2080b75a32cb170aea529823",
+      "proposed_policy_locations": {}
+    },
+    "prod/controls/existing-key-policy/backup.tf": {
+      "sha256": "84135ee2a4354c04ca615a1a0370739792d9309b2849515b9564f2c7103d890b",
+      "proposed_policy_locations": {}
+    },
+    "prod/controls/existing-vault-key-policy/vault.tf": {
+      "sha256": "651eb776c62613ba65373b68c95a361c4d800bbcb858c9ddf233bf3a71ae997c",
+      "proposed_policy_locations": {}
+    }
+  },
+  "cases": [
+    {
+      "label": "all native IDs, policies off",
+      "exact_selector": null,
+      "fixture_head": "33e4a1bc8d0b6409cc26bbdf7644af8edb5215d2",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Cosmos network, policies off",
+      "exact_selector": "terraform-azure-cosmosdb-unrestricted-public-access",
+      "fixture_head": "3664bbcded493510c52363d2259243aec24f1ad3",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Cosmos account-key metadata writes, policies off",
+      "exact_selector": "terraform-azure-cosmosdb-account-key-metadata-writes",
+      "fixture_head": "a494aa75a3e29cefd43014b0815b66036f9f9eac",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact explicit key policy, selected Azure and AWS kinds",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "19b1cd6cfcfd9057898a4d4e5b70006eb15e9cf6",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        },
+        "terraform-explicit-encryption-key-required": {
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3
+          ],
+          "prod/controls/existing-key-policy/backup.tf": [
+            1
+          ],
+          "prod/governed/cosmos-ignore-unrelated/cosmos.tf": [
+            1
+          ],
+          "prod/governed/cosmos-null-key/cosmos.tf": [
+            16
+          ],
+          "prod/governed/cosmos-platform-default/cosmos.tf": [
+            1
+          ],
+          "prod/governed/cosmos-unreferenced-vault-key/cosmos.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact explicit key policy, inferred kinds",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "7309ecdf9ff4d5aca502c2be46040c9e03961965",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        },
+        "terraform-explicit-encryption-key-required": {
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3
+          ],
+          "prod/controls/existing-key-policy/backup.tf": [
+            1
+          ],
+          "prod/governed/cosmos-ignore-unrelated/cosmos.tf": [
+            1
+          ],
+          "prod/governed/cosmos-null-key/cosmos.tf": [
+            16
+          ],
+          "prod/governed/cosmos-platform-default/cosmos.tf": [
+            1
+          ],
+          "prod/governed/cosmos-unreferenced-vault-key/cosmos.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact explicit key policy, Azure kinds only",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "cf14586ec88ab399f59cee026ec83f3f3c2ab3ea",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        },
+        "terraform-explicit-encryption-key-required": {
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3
+          ],
+          "prod/governed/cosmos-ignore-unrelated/cosmos.tf": [
+            1
+          ],
+          "prod/governed/cosmos-null-key/cosmos.tf": [
+            16
+          ],
+          "prod/governed/cosmos-platform-default/cosmos.tf": [
+            1
+          ],
+          "prod/governed/cosmos-unreferenced-vault-key/cosmos.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact explicit key policy, excluded path",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "b2e2a75a80d5495dc72c649f41680c9ae718539a",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact explicit key policy, excluded kind",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "4cbc9bd1d3202968bc48214d78aafde0c496cd47",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Key Vault key expiration scope",
+      "exact_selector": "terraform-azure-key-vault-requirements",
+      "fixture_head": "1897fa3cc2f85c48ab8b47ed52dfbbecc75b209f",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        },
+        "terraform-azure-key-vault-requirements": {
+          "prod/controls/existing-vault-key-policy/vault.tf": [
+            26
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Automation variable encryption, selected paths and kinds",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "ffb52fbe6a61913de25e6c05b4d3c4058f006112",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        },
+        "terraform-azure-deployment-requirements": {
+          "pinned/azure-automation-encrypted/main.tf": [
+            8,
+            13
+          ],
+          "prod/governed/automation-account-cmk-is-separate/variable.tf": [
+            6
+          ],
+          "prod/governed/automation-datetime-omitted/variable.tf": [
+            1
+          ],
+          "prod/governed/automation-sensitive-value-explicit-false/variable.tf": [
+            6
+          ],
+          "prod/governed/automation-sensitive-value-omitted/variable.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact Automation variable encryption, excluded kind",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "7f83505c6b0177974d4bb118130da804746e52e0",
+      "fixture_base": "bf668b0b999087b2fb0f52c094d196d1b0b824fc",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-cosmosdb-unrestricted-public-access": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            7
+          ]
+        },
+        "terraform-azure-cosmosdb-account-key-metadata-writes": {
+          "dev/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ],
+          "pinned/azure-cosmosdb-have-cmk/main.tf": [
+            3,
+            42
+          ],
+          "prod/public/cosmos-neighboring-rules/cosmos.tf": [
+            8
+          ]
+        }
+      }
+    },
+    {
+      "label": "Batch account changes with explicit unchanged same-account CMK patch",
+      "exact_selector": "terraform-explicit-encryption-key-required",
+      "fixture_head": "200f9e951d44e8a4f0861aaf07a0f32e68afac90",
+      "fixture_base": "1023ae42d7b1259f6000a2edd2820506c52af38b",
+      "analysis_coverage": [],
+      "native_hits": {}
+    }
+  ]
+}
