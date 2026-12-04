@@ -51,3 +51,18 @@ Only introduce Spring template parsing for a stock, unmodified client and a know
 - Apache 4 request instances expose `setURI`. Apache 5 uses different package names and supports response handlers that close response resources. [Apache HttpClient 4.5.14 HttpRequestBase](https://hc.apache.org/httpcomponents-client-4.5.x/current/httpclient/apidocs/org/apache/http/client/methods/HttpRequestBase.html) · [Apache HttpClient 5.5.2 HttpClient](https://hc.apache.org/components/httpcomponents-client-5.5.x/5.5.2/httpclient5/apidocs/org/apache/hc/client5/http/classic/HttpClient.html)
 - The Spring 6.2 API supports URI objects and string templates with expansion variables. It documents `doExecute` as protected. [Spring 6.2 RestTemplate](https://docs.spring.io/spring-framework/docs/6.2.0/javadoc-api/org/springframework/web/client/RestTemplate.html)
 - Unirest documents the terminal `asString` and `asJson` calls, and version 4 renamed the core package from `kong.unirest` to `kong.unirest.core`. Model each supported package and version independently. [Unirest request guide](https://kong.github.io/unirest-java/requests/) · [Unirest upgrade guide](https://kong.github.io/unirest-java/upgrade-guide/)
+
+## Candidate replay
+
+Candidate `8a3efd15` preserves all baseline exact anchor sets. It adds two
+normalized Unirest positives and exact authored positives for the JDK split
+builder and immutable aliases, URL stream activation, effective Apache URI
+updates, the Apache 5 response-handler overload, and Spring path templates.
+Use `--candidate` with the test-built CLI to assert the new anchors. The
+candidate receipt retains the four raw Unirest coverage diagnostics. Both
+normalized and authored replays complete without coverage diagnostics.
+
+```sh
+python3 replay.py /path/to/autoreview /path/to/semgrep-rules \
+  8a3efd15 --candidate --receipt candidate.json
+```
