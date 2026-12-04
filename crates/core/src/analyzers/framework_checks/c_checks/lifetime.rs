@@ -347,7 +347,18 @@ fn dereference<'t>(
             if callee.kind() == "identifier" {
                 let callee_name = text(callee, source);
                 if functions.contains(callee_name) && !macros.contains(callee_name) {
-                    return nested(sole_part(arguments)?);
+                    let mut operands = parts(arguments).filter(|part| {
+                        !unparenthesized(*part).is_some_and(|operand| {
+                            matches!(
+                                operand.kind(),
+                                "number_literal" | "string_literal" | "char_literal"
+                            )
+                        })
+                    });
+                    let operand = operands.next()?;
+                    if operands.next().is_none() {
+                        return nested(operand);
+                    }
                 }
             } else if parts(arguments).all(|part| {
                 matches!(

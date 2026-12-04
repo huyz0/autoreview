@@ -36,7 +36,7 @@ def commit(path, title):
     return git(path, "rev-parse", "HEAD").decode().strip()
 
 
-def stage(root, upstream, candidate_mode):
+def stage(root, upstream, candidate_mode, multiple_arguments):
     (root / "pinned").mkdir()
     (root / "controls").mkdir()
     pins, controls, expected_raw, expected_control = {}, {}, set(), {}
@@ -70,7 +70,9 @@ def stage(root, upstream, candidate_mode):
             if origin := re.search(r"audit: origin ([a-z-]+)", text):
                 origins[origin[1]] = line
         for marker in markers:
-            if marker["kind"] == "native" or candidate_mode and marker["label"] == "separated-releases":
+            if (marker["kind"] == "native"
+                or candidate_mode and marker["label"] == "separated-releases"
+                or multiple_arguments and marker["label"] == "nonfirst-argument"):
                 expected_control[(marker["native_id"], path, marker["line"])] = (path, origins[marker["label"]])
         controls[path] = {"sha256": hashlib.sha256(data).hexdigest(), "markers": markers, "origins": origins}
     return pins, controls, expected_raw, expected_control
@@ -90,6 +92,7 @@ def scan(cli, temp, root, base, head, selector, expected_raw, expected_control):
     )
     assert json_path.is_file() and proc.returncode in (0, 1), proc.stderr.decode()
     report = json.loads(json_path.read_bytes())
+    assert report["target"]["commits"] == {"base": base, "head": head}
     findings, relevant = [], {}
     for finding in report["findings"]:
         row = (finding["source"].get("ruleId"), finding["location"]["path"],
@@ -103,7 +106,7 @@ def scan(cli, temp, root, base, head, selector, expected_raw, expected_control):
     controls = {key: evidence for key, evidence in relevant.items() if key[1].startswith("controls/")}
     assert raw == expected_raw, (selector, raw, expected_raw)
     assert controls == expected_control, (selector, controls, expected_control)
-    coverage = report.get("coverageIssues", report.get("coverage_issues", []))
+    coverage = report.get("analysisCoverage", [])
     assert not coverage, coverage
     return {"selector": selector, "base": base, "head": head, "exit": proc.returncode,
             "lifetime_hits": sorted(relevant.items()), "findings": findings, "coverage_issues": coverage}
@@ -115,7 +118,11 @@ def main():
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
     parser.add_argument("--candidate-sha")
+    parser.add_argument("--candidate-commit")
+    parser.add_argument("--candidate-multiple-arguments", action="store_true")
     args = parser.parse_args()
+    if (args.candidate_commit or args.candidate_multiple_arguments) and not args.candidate_sha:
+        parser.error("candidate replay requires --candidate-sha")
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
@@ -129,14 +136,17 @@ def main():
         root.mkdir()
         git(root, "init", "-q")
         base = commit(root, "Initial empty fixture")
-        pins, controls, raw, contextual = stage(root, args.upstream, bool(args.candidate_sha))
+        pins, controls, raw, contextual = stage(
+            root, args.upstream, bool(args.candidate_sha), args.candidate_multiple_arguments,
+        )
         head = commit(root, "Stage C memory lifetime fixtures")
         cases = [
             scan(cli, temp, root, base, head, selector, raw, contextual)
             for selector in (None, [DOUBLE_FREE, USE_AFTER_FREE])
         ]
     args.receipt.write_text(json.dumps({
-        "source_checkpoint": CHECKPOINT, "cli_sha256": digest, "semgrep_pin": PIN,
+        "source_checkpoint": args.candidate_commit or CHECKPOINT,
+        "cli_sha256": digest, "semgrep_pin": PIN,
         "candidate_mode": bool(args.candidate_sha),
         "pins": pins, "controls": controls, "cases": cases,
     }, indent=2) + "\n")

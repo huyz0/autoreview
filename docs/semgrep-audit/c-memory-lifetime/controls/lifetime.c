@@ -122,3 +122,19 @@ int opaque_callee(void) {
     // audit: unresolved c-local-pointer-use-after-free bare-pointer-unknown-callee
     return opaque_pointer(record);
 }
+
+extern int audit_count(void);
+
+int unordered_argument_effects(void) {
+    int *record = malloc(sizeof(*record));
+    free(record);
+    // audit: unresolved c-local-pointer-use-after-free opaque-sibling-argument
+    return consume_two(audit_count(), *record);
+}
+
+int unevaluated_argument(void) {
+    int *record = malloc(sizeof(*record));
+    free(record);
+    // audit: nonapplicable c-local-pointer-use-after-free unevaluated-multiple-arguments
+    return consume_two(sizeof(*record), 0);
+}
