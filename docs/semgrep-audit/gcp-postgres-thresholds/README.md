@@ -24,9 +24,13 @@ HashiCorp Google provider v8.6.0 uses the SDK `TypeString` for `settings.databas
 
 An optional first parity extension could compare direct, in-range signed integers on these two known flag names using provider string semantics. The raw pin anchors and exact-source absence semantics would remain separate from that extension. Dynamic expressions, conflicting blocks, and overridable values need additional resolution. This fixture packet makes no engine change and preserves the verified partial mappings.
 
+Candidate replay expects the required-value case to add findings at strict lines 101, 106, and 200. The forbidden-only case adds findings at strict lines 106 and 200, where the numeric values are `-1` for temporary-file logging and `0` for statement-duration logging. Explicitly compliant numeric values at lines 205, 220, and 225 stay quiet. The raw anchors and duplicate, computed, and dynamic-inventory controls retain their archived expectations. The expanded packet still replays successfully with the archive.
+
 ```bash
 python3 /workspace/audit-runtime/supervise.py --timeout 58 -- \
   python3 docs/semgrep-audit/gcp-postgres-thresholds/replay.py \
   /workspace/audit-runtime/verified-clis/c-openai-feeafc82 \
   /workspace/semgrep-rules --receipt "$RECEIPT"
 ```
+
+Use the candidate CLI in place of the archive and append `--candidate-sha "$CLI_SHA256"` to check those numeric findings.

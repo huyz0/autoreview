@@ -98,12 +98,12 @@ resource "google_sql_database_instance" "numeric_literals" {
 
     database_flags {
       name  = "log_min_duration_statement"
-      value = 250
+      value = 250 # numeric-required: log_min_duration_statement
     }
 
     database_flags {
       name  = "log_temp_files"
-      value = -1
+      value = -1 # numeric-required-and-forbidden: log_temp_files
     }
   }
 }
@@ -184,5 +184,45 @@ resource "google_sql_database_instance" "other_engine" {
 
   settings {
     tier = "db-custom-2-7680"
+  }
+}
+
+resource "google_sql_database_instance" "numeric_opposite_duration" {
+  name             = "fixture-numeric-opposite-duration"
+  database_version = "POSTGRES_16"
+  region           = "us-central1"
+
+  settings {
+    tier = "db-custom-2-7680"
+
+    database_flags {
+      name  = "log_min_duration_statement"
+      value = 0 # numeric-required-and-forbidden: log_min_duration_statement
+    }
+
+    database_flags {
+      name  = "log_temp_files"
+      value = 0
+    }
+  }
+}
+
+resource "google_sql_database_instance" "numeric_matching_policy" {
+  name             = "fixture-numeric-matching-policy"
+  database_version = "POSTGRES_16"
+  region           = "us-central1"
+
+  settings {
+    tier = "db-custom-2-7680"
+
+    database_flags {
+      name  = "log_min_duration_statement"
+      value = -1
+    }
+
+    database_flags {
+      name  = "log_temp_files"
+      value = 0
+    }
   }
 }

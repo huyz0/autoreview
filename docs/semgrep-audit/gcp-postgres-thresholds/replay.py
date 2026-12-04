@@ -49,6 +49,7 @@ def sha(data):
 
 def stage(root, upstream):
     pins, policies, expected = {}, [], set()
+    numeric_required, numeric_forbidden = set(), set()
     for title, (flag, required, positive, clean, anchor) in PINS.items():
         stem = f"terraform/gcp/best-practice/{title}"
         definition = git(upstream, "show", f"{PIN}:{stem}.yaml")
@@ -78,6 +79,13 @@ def stage(root, upstream):
                 assert set(flags) <= {DURATION, TEMP_FILES}
                 expected.update((path, line, flag) for flag in flags)
                 anchors[line] = flags
+            if marker := re.search(r"# numeric-(required(?:-and-forbidden)?): ([a-z_]+)$", text):
+                scope, flag = marker.groups()
+                assert flag in (DURATION, TEMP_FILES)
+                site = (path, line, flag)
+                numeric_required.add(site)
+                if scope == "required-and-forbidden":
+                    numeric_forbidden.add(site)
         controls[path] = {"sha256": sha(content), "required_policy_anchors": anchors}
     unselected_path = "controls/unselected/main.tf"
     duplicate = (root / STRICT_PATH).read_bytes()
@@ -87,7 +95,7 @@ def stage(root, upstream):
         {"paths": [STRICT_PATH], "requiredValues": {DURATION: "-1", TEMP_FILES: "0"}},
         {"paths": [DIAGNOSTIC_PATH], "requiredValues": {DURATION: "250", TEMP_FILES: "64"}},
     ]
-    return pins, controls, policies, expected
+    return pins, controls, policies, expected, numeric_required, numeric_forbidden
 
 
 def run(cli, temp, root, base, label, policies, selector):
@@ -123,11 +131,12 @@ def main():
     parser.add_argument("cli", type=Path)
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--candidate-sha", help="Verify integer normalization using this candidate CLI digest.")
     args = parser.parse_args()
     cli = args.cli.resolve(strict=True)
     with cli.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    assert digest == ARCHIVE_SHA
+    assert digest == (args.candidate_sha or ARCHIVE_SHA)
     os.environ.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
     assert git(args.upstream, "rev-parse", PIN).decode().strip() == PIN
@@ -137,18 +146,23 @@ def main():
         root.mkdir()
         git(root, "init", "-q")
         base = commit(root, "Initial empty fixture")
-        pins, controls, policies, expected = stage(root, args.upstream)
+        pins, controls, policies, expected, numeric_required, numeric_forbidden = stage(root, args.upstream)
         off = run(cli, temp, root, base, "No selected PostgreSQL policy", [], False)
         required = run(cli, temp, root, base, "Scoped exact required values", policies, True)
         forbidden = run(cli, temp, root, base, "Forbid the opposite sentinels", [
             {"paths": [STRICT_PATH], "forbiddenValues": {DURATION: ["0"], TEMP_FILES: ["-1"]}},
         ], True)
     receipt = {"source_checkpoint": CHECKPOINT, "cli_sha256": digest, "semgrep_pin": PIN,
+               "candidate_mode": bool(args.candidate_sha),
+               "numeric_expected": {"required": sorted(numeric_required), "forbidden": sorted(numeric_forbidden)},
                "pins": pins, "controls": controls, "cases": [off, required, forbidden]}
     args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
     assert not off["hits"], off
-    assert set(required["hits"]) == expected, (required["hits"], sorted(expected))
     opposite_sites = {(STRICT_PATH, 51, DURATION), (STRICT_PATH, 56, TEMP_FILES)}
+    if args.candidate_sha:
+        expected |= numeric_required
+        opposite_sites |= numeric_forbidden
+    assert set(required["hits"]) == expected, (required["hits"], sorted(expected))
     assert set(forbidden["hits"]) == opposite_sites, (forbidden["hits"], sorted(opposite_sites))
 
 
