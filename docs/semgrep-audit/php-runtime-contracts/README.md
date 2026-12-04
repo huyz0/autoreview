@@ -29,3 +29,16 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
   /workspace/audit-runtime/verified-clis/main-reconciliation-focused-aa5562c4 /workspace/semgrep-rules \
   --expected docs/semgrep-audit/php-runtime-contracts/baseline.json
 ```
+
+## Laravel candidate
+
+The candidate replay expects `php-laravel-production-route-enables-debug` at `laravel/routes/web.php:8,15,49`. Each finding relates to its production guard at :7, :14, or :48, respectively. The last case appends an explicit stock helper write with string `'true'`, preserving all archived source markers. Selected controls cover missing Composer evidence, missing or unrelated bootstrap routing, imported custom helpers and facades, an unresolved facade, statements outside the production branch, and a duplicate array entry whose last value is Boolean false.
+
+The candidate checks all ten FTP and mcrypt findings against the archive receipt, preserving the quiet alias cases. The expanded fixture sources were also replayed separately against the archived CLI and reproduced those ten findings with zero skipped checks. Candidate mode records the supplied build commit after checking that the full SHA resolves and computes the candidate binary's SHA-256.
+
+```bash
+python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
+  python3 docs/semgrep-audit/php-runtime-contracts/replay.py \
+  "$TEST_BUILT_CLI" /workspace/semgrep-rules \
+  --candidate --candidate-source "$LARAVEL_BUILD_COMMIT"
+```
