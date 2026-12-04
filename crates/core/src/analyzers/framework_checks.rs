@@ -270,6 +270,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(std::iter::once(&java::UNIREST_TRANSPORT_RULE))
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
+    .chain([&java::SMTP_SESSION_RULE])
     .chain([&java::SPRING_RESTTEMPLATE_RULE])
     .chain(java::AUTH0_JWT_RULES)
     .chain(java::JJWT_RULES)

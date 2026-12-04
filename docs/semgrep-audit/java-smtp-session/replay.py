@@ -17,6 +17,7 @@ PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 CHECKPOINT = "e318eefa99192130e02f26bc2d6120dfdc2a0a66"
 CLI_SHA = "6c1b84a023c37887c03e5c82518ee6f160ef4b19f6e055a5f736c4821746a5f4"
 RULE = "insecure-smtp-connection"
+CANDIDATE = "java-commons-email-smtp-hostname-verification-disabled"
 STEM = f"java/lang/security/audit/{RULE}"
 ADJACENT = (
     "java-tls-verification-disabled",
@@ -40,7 +41,8 @@ def digest(data):
 def git(root, *args):
     return subprocess.run(
         ["git", "-C", root, "-c", "user.name=Fixture Replay",
-         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+         "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
         env=dict(os.environ, GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
                  GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"),
         capture_output=True, check=True, timeout=20,
@@ -59,7 +61,7 @@ def put(root, path, source):
     target.write_bytes(source.encode() if isinstance(source, str) else source)
 
 
-def report(cli, output, name, before, after):
+def report(cli, output, name, before, after, candidate=False):
     root = output / name
     root.mkdir()
     git(root, "init", "-q")
@@ -74,7 +76,7 @@ def report(cli, output, name, before, after):
         [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--aspects", "security", "--report-json", receipt],
         cwd=root, env=dict(os.environ, XDG_CACHE_HOME=str(output / "cache"),
-                           AUTOREVIEW_FIXTURE_RULE_IDS=",".join(ADJACENT)),
+                           AUTOREVIEW_FIXTURE_RULE_IDS=",".join((*ADJACENT, CANDIDATE) if candidate else ADJACENT)),
         capture_output=True, timeout=80,
     )
     assert receipt.is_file(), run.stderr.decode(errors="replace")
@@ -88,6 +90,10 @@ def report(cli, output, name, before, after):
         findings.append({"rule": item["source"].get("ruleId"), "tool": item["source"]["tool"],
                          "path": loc["path"], "line": loc["range"]["startLine"]})
     assert not any(item["rule"] in ADJACENT for item in findings), findings
+    hits = [(item["path"], item["line"]) for item in findings if item["rule"] == CANDIDATE]
+    expected = [("legacy/src/main/java/audit/delivery/Delivery.java", 235)] if candidate and name == "authored" else []
+    assert hits == expected, (name, hits)
+    assert not coverage, (name, coverage)
     return {"base": base, "head": head, "analysis_coverage": coverage,
             "findings": sorted(findings, key=lambda item: (item["path"], item["line"], item["rule"] or "")),
             "finding_counts": Counter(item["rule"] or "unmapped" for item in findings)}
@@ -98,10 +104,13 @@ def main():
     parser.add_argument("cli", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("upstream", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate-sha")
     args = parser.parse_args()
+    assert git(args.upstream, "rev-parse", "HEAD").decode().strip() == PIN
     with args.cli.open("rb") as binary:
         cli_sha = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert cli_sha == CLI_SHA, cli_sha
+    if not args.candidate_sha:
+        assert cli_sha == CLI_SHA, cli_sha
 
     raw = git(args.upstream, "show", f"{PIN}:{STEM}.java")
     definition = git(args.upstream, "show", f"{PIN}:{STEM}.yaml")
@@ -126,16 +135,17 @@ def main():
         "anchors": [{"line": idx, "contract": line.partition("// control: ")[2]}
                     for idx, line in enumerate(source.splitlines(), 1) if "// control: " in line],
     } for path, source in FILES.items()}
+    candidate = bool(args.candidate_sha)
     with tempfile.TemporaryDirectory(prefix="autoreview-java-smtp-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": CHECKPOINT, "cli_sha256": cli_sha,
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_sha or CHECKPOINT, "cli_sha256": cli_sha,
                   "compared_adjacent_rule_ids": ADJACENT, "pinned": pin, "controls": controls,
                   "project_manifests": {path: digest(source) for path, source in PROJECTS.items()},
                   "runs": {
-                      "raw": report(args.cli, output, "raw", {}, {raw_path: raw}),
+                      "raw": report(args.cli, output, "raw", {}, {raw_path: raw}, candidate),
                       "bound": report(args.cli, output, "bound", {"legacy/pom.xml": PROJECTS["legacy/pom.xml"]},
-                                      {bound_path: bound}),
-                      "authored": report(args.cli, output, "authored", PROJECTS, FILES),
+                                      {bound_path: bound}, candidate),
+                      "authored": report(args.cli, output, "authored", PROJECTS, FILES, candidate),
                   }}
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt differs"

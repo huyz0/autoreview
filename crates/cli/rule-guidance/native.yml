@@ -1182,6 +1182,9 @@ node-ftp-cleartext-connection: >-
   transfers.
 node-telnet-client-cleartext-connection: >-
   Use SSH with server identity verification for remote connections.
+java-commons-email-smtp-hostname-verification-disabled: >-
+  Enable mail.smtp.ssl.checkserveridentity in the SMTP session used for
+  delivery and use a certificate matching the configured relay hostname.
 java-commons-net-ftp-cleartext-connection: >-
   Use SFTP or an FTPS client that verifies the server identity for the remote
   transfer.

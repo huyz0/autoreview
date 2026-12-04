@@ -2,6 +2,7 @@ mod apache;
 mod auth0_jwt;
 mod bindings;
 mod commons_net;
+mod smtp_session;
 mod conditions;
 mod constructor;
 mod digest;
@@ -55,6 +56,7 @@ pub(super) use apache::{
 };
 pub(super) use auth0_jwt::RULES as AUTH0_JWT_RULES;
 pub(super) use commons_net::RULES as COMMONS_NET_RULES;
+pub(super) use smtp_session::RULE as SMTP_SESSION_RULE;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE, SELF_COMPARISON_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
 pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
@@ -162,6 +164,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("org.apache.commons.net") && source.contains("connect") {
             findings.extend(commons_net::findings(&java, types));
+        }
+        if source.contains("org.apache.commons.mail") && source.contains("setMailSession") {
+            findings.extend(smtp_session::findings(&java, types));
         }
         if source.contains("kong.unirest") {
             findings.extend(unirest::findings(&java, types));
