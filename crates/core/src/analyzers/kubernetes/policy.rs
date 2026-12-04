@@ -64,6 +64,15 @@ pub(super) const READ_ONLY_ROOT: Rule = Rule {
     enabled_by: "artifactChecks.kubernetesReadOnlyRootFilesystem",
     ..HOST_IPC
 };
+pub(super) const STATIC_CPU_MANAGER_FRACTIONAL_REQUEST: Rule = Rule {
+    id: "kubernetes-static-cpu-manager-fractional-request",
+    category: "correctness",
+    subcategory: "correctness.configuration",
+    tool: TOOL,
+    title: "Fractional CPU request cannot receive exclusive static-policy CPUs",
+    reference: "https://kubernetes.io/docs/tasks/administer-cluster/cpu-management-policies/",
+    enabled_by: "artifactChecks.kubernetesStaticCpuManager",
+};
 pub(super) const SOCKET: Rule = Rule {
     id: "kubernetes-host-docker-socket",
     title: "Container mounts the host Docker API socket",
@@ -121,6 +130,7 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &SECCOMP,
     &NON_ROOT,
     &READ_ONLY_ROOT,
+    &STATIC_CPU_MANAGER_FRACTIONAL_REQUEST,
     &SOCKET,
     &WILDCARD_RBAC,
     &KUBECONFIG_TLS,

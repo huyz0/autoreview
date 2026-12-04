@@ -40,6 +40,8 @@ pub struct ArtifactChecksConfig {
     pub kubernetes_disallow_privilege_escalation: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kubernetes_read_only_root_filesystem: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kubernetes_static_cpu_manager: Vec<KubernetesStaticCpuScope>,
     #[serde(default)]
     pub terraform_s3_versioning_required: bool,
     #[serde(default, skip_serializing_if = "TerraformPolicies::is_empty")]
@@ -148,6 +150,15 @@ pub struct PrivatePathScope {
 }
 
 pub type GoPrivatePathScope = PrivatePathScope;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KubernetesStaticCpuScope {
+    pub paths: Vec<String>,
+    pub namespaces: Vec<String>,
+    pub kinds: Vec<String>,
+    pub containers: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

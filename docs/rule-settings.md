@@ -916,6 +916,22 @@ the omission check because setting the flag alone cannot limit their access.
 These checks cover regular, init, and ephemeral containers. Use separate
 evidence for the image user, admission policies, and overlays.
 
+Use `artifactChecks.kubernetesStaticCpuManager` to select regular containers
+that need exclusive CPUs on Linux nodes using the static CPU Manager policy.
+
+```yaml
+artifactChecks:
+  kubernetesStaticCpuManager:
+    - paths: ["deploy/compute/**/*.yaml"]
+      namespaces: ["compute"]
+      kinds: ["Deployment", "Job"]
+      containers: ["worker"]
+```
+
+The check verifies explicit equal CPU and memory requests and limits for
+each regular and init container before reporting a fractional CPU request
+for a selected container. Confirm the node policy and placement separately.
+
 ### Run local Semgrep rules
 
 ```yaml

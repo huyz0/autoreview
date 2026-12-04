@@ -2231,6 +2231,10 @@ kubernetes-run-as-non-root-policy: >-
   Ensure that the configured user and the image can run as a non-root user.
 kubernetes-require-no-privilege-escalation-policy: >-
   Declare allowPrivilegeEscalation: false in the container security context.
+kubernetes-static-cpu-manager-fractional-request: >-
+  Review CPU sizing and placement for the selected container. Exclusive CPUs
+  under the static CPU Manager policy require a whole-core request in a
+  Guaranteed Pod.
 kubernetes-read-only-root-filesystem-policy: >-
   Set readOnlyRootFilesystem to true for this container and use explicit
   writable volume mounts for application data or temporary files.
