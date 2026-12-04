@@ -131,6 +131,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::workflow_policy::RULE,
         &super::workflow_policy::DOCKER_IMAGE,
         &super::workflow_contracts::RULE,
+        &super::gitlab_ci::RULE,
         &super::workflow_security::SCRIPT_INPUT,
         &super::workflow_security::WRITE_ALL,
         &super::workflow_security::INSECURE_COMMANDS,

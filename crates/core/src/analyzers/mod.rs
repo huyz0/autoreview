@@ -22,6 +22,7 @@ pub mod dockerfile;
 pub mod duplication;
 pub mod framework_checks;
 pub mod gitleaks;
+pub mod gitlab_ci;
 pub mod golangci_lint;
 pub mod hugo;
 pub mod kubernetes;

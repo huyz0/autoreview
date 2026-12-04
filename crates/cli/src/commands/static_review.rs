@@ -381,6 +381,7 @@ fn artifact_findings(
     }
     if input.wants("correctness") {
         findings.extend(autoreview_core::analyzers::hugo::run(root, paths));
+        findings.extend(autoreview_core::analyzers::gitlab_ci::run(root, paths));
         if !checks.react_localization.is_empty() {
             match autoreview_core::run_react_localization(root, paths, &checks.react_localization) {
                 Ok(hits) => findings.extend(hits),

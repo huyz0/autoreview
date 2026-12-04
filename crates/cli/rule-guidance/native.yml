@@ -2307,6 +2307,9 @@ github-actions-reusable-secrets-inherit-policy: >-
   reusable workflow reference in the repository policy.
 github-actions-push-branch-allowlist: >-
   Declare the branches that should run this workflow on push.
+gitlab-ci-schedule-excluded-by-changes: >-
+  Move the scheduled inclusion above the changes exclusion when it should take
+  priority or constrain the exclusion to its intended pipeline source.
 dependabot-version-update-cooldown: >-
   Set the version update cooldown and any supported SemVer overrides to
   values that meet the configured minimum. Security updates are independent.

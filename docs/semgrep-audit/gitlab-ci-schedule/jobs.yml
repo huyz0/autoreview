@@ -1,0 +1,79 @@
+nightly-report:
+  script: ./ci/report
+  rules:
+    - changes:
+        - reports/**/*
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+nightly-publish:
+  script: ./ci/publish
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - changes: [reports/build.yml]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == 'schedule'
+      when: always
+
+nightly-first:
+  script: ./ci/report
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - changes: [reports/**/*]
+      when: never
+
+push-diff:
+  script: ./ci/report
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+      changes: [reports/**/*]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+against-default-branch:
+  script: ./ci/report
+  rules:
+    - changes:
+        paths: [reports/**/*]
+        compare_to: refs/heads/main
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+uncertain-predecessor:
+  script: ./ci/report
+  rules:
+    - if: $CI_PROJECT_PATH == "team/service"
+    - changes: [reports/**/*]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+intentional-changes-exclusion:
+  script: ./ci/report
+  rules:
+    - changes: [reports/**/*]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "push"
+
+inherited-job:
+  extends: .common
+  script: ./ci/report
+  rules:
+    - changes: [reports/**/*]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+.common:
+  script: ./ci/report
+  rules:
+    - changes: [reports/**/*]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+explicitly-excluded:
+  script: ./ci/report
+  rules:
+    - changes: [reports/**/*]
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
