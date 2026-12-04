@@ -18,20 +18,44 @@ rule:
         field: operator
         regex: '^~~~$'
     - not:
-        inside:
-          kind: source
-          stopBy: end
-          has:
-            stopBy: end
-            kind: call
-            all:
-              - has:
+        any:
+          - inside:
+              kind: arguments
+              inside: &definition
+                kind: call
+                has:
                   field: target
                   regex: '^(def|defp|defmacro|defmacrop|defguard|defguardp)$'
-              - has:
-                  kind: arguments
-                  has:
-                    kind: unary_operator
-                    has:
-                      field: operator
-                      regex: '^~~~$'
+          - inside:
+              field: left
+              kind: binary_operator
+              has:
+                field: operator
+                regex: '^when$'
+              inside:
+                kind: arguments
+                inside: *definition
+          - inside:
+              stopBy: end
+              kind: do_block
+              has:
+                all:
+                  - *definition
+                  - has:
+                      kind: arguments
+                      has:
+                        any:
+                          - &operator_head
+                            kind: unary_operator
+                            has:
+                              field: operator
+                              regex: '^~~~$'
+                          - all:
+                              - kind: binary_operator
+                              - has:
+                                  field: operator
+                                  regex: '^when$'
+                              - has:
+                                  field: left
+                                  all:
+                                    - *operator_head
