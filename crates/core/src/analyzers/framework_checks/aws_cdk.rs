@@ -52,7 +52,37 @@ const SSL_DISABLED: Rule = Rule {
     reference: "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_s3.BucketProps.html",
 };
 
-pub(super) const RULES: [&Rule; 4] = [&UNENCRYPTED, &PUBLIC_BUILDS, &PUBLIC_GRANT, &SSL_DISABLED];
+pub(super) const EXPLICIT_BUCKET_ENCRYPTION_SETTING: &str =
+    "artifactChecks.awsCdkBucketExplicitEncryptionPaths";
+pub(super) const CODEBUILD_BADGE_SETTING: &str = "artifactChecks.awsCdkCodebuildNoBadgePaths";
+
+pub(super) const EXPLICIT_BUCKET_ENCRYPTION: Rule = Rule {
+    id: "aws-cdk-s3-explicit-encryption-required",
+    category: "security",
+    subcategories: &["data-protection.encryption-at-rest"],
+    title: "AWS CDK bucket is missing the required explicit encryption",
+    message: "Select an encryption mode or supply a KMS key to satisfy the repository's bucket encryption policy.",
+    reference: "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_s3.BucketProps.html",
+};
+
+pub(super) const CODEBUILD_BADGE: Rule = Rule {
+    id: "aws-cdk-codebuild-badge-disallowed",
+    category: "security",
+    subcategories: &["access-control.network"],
+    title: "AWS CDK CodeBuild project enables a disallowed build badge",
+    message: "Disable the build badge where repository policy restricts publishing build status.",
+    reference:
+        "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_codebuild.ProjectProps.html",
+};
+
+pub(super) const RULES: [&Rule; 6] = [
+    &UNENCRYPTED,
+    &PUBLIC_BUILDS,
+    &PUBLIC_GRANT,
+    &SSL_DISABLED,
+    &EXPLICIT_BUCKET_ENCRYPTION,
+    &CODEBUILD_BADGE,
+];
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Service {
@@ -110,6 +140,80 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                 finding.severity = Severity::Info;
             }
             Some(finding)
+        })
+        .collect()
+}
+
+pub(super) fn inspect_policy(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+    explicit_encryption: bool,
+    no_build_badge: bool,
+) -> Vec<AgentFinding> {
+    if !source.contains("aws-cdk")
+        || !(explicit_encryption || no_build_badge && source.contains("badge"))
+    {
+        return Vec::new();
+    }
+    let calls = NodeCalls::new(root, source);
+    let writes = BindingWrites::new(root, &calls, MODULES);
+    descendants(root)
+        .filter(|site| site.kind() == "new_expression" && !site.has_error())
+        .filter_map(|site| {
+            let constructor = site.child_by_field_name("constructor")?;
+            let (service, generation, name) = cdk_export(constructor, &calls, &writes)?;
+            let rule = match (service, name) {
+                (Service::S3, "Bucket") if explicit_encryption => &EXPLICIT_BUCKET_ENCRYPTION,
+                (Service::CodeBuild, "Project" | "PipelineProject") if no_build_badge => {
+                    &CODEBUILD_BADGE
+                }
+                _ => return None,
+            };
+            let mut arguments = children(site.child_by_field_name("arguments")?)
+                .filter(|argument| !argument.is_extra());
+            if arguments.next()?.kind() == "spread_element"
+                || arguments.next()?.kind() == "spread_element"
+            {
+                return None;
+            }
+            let properties = arguments.next();
+            if arguments.next().is_some() {
+                return None;
+            }
+            let anchor = match (service, properties) {
+                (Service::S3, None) => site,
+                (Service::S3, Some(properties)) => {
+                    let object = calls.options_object(properties, site)?;
+                    match literal_property(object, "encryption", source)? {
+                        Some(value)
+                            if enum_member(value, &calls, &writes)
+                                == Some((
+                                    service,
+                                    generation,
+                                    "BucketEncryption",
+                                    "UNENCRYPTED",
+                                )) =>
+                        {
+                            value
+                        }
+                        None if literal_property(object, "encryptionKey", source)?.is_none() => {
+                            site
+                        }
+                        _ => return None,
+                    }
+                }
+                (Service::CodeBuild, Some(properties)) => {
+                    let object = calls.options_object(properties, site)?;
+                    let value = literal_property(object, "badge", source)??;
+                    (value.kind() == "true").then_some(value)?
+                }
+                _ => return None,
+            };
+            Some(rule.finding(
+                location(path, anchor, source),
+                vec![location(path, constructor, source)],
+            ))
         })
         .collect()
 }
@@ -301,6 +405,51 @@ new Storage(scope, "Opaque", overrideProps);
                 (12, PUBLIC_GRANT.id),
             ]
         );
+    }
+
+    #[test]
+    fn policy_requires_resolved_options_and_distinguishes_build_badges() {
+        let source = r#"import { Bucket as Store, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { aws_codebuild as build } from "aws-cdk-lib";
+new Store(scope, "Missing");
+new Store(scope, "Named", { versioned: true });
+new Store(scope, "Disabled", { encryption: BucketEncryption.UNENCRYPTED });
+new Store(scope, "Managed", { encryption: BucketEncryption.S3_MANAGED });
+new Store(scope, "Key", { encryptionKey: managedKey });
+new Store(scope, "External", props);
+new Store(scope, "Spread", { ...props });
+new build.Project(scope, "Badge", { badge: true });
+new build.PipelineProject(scope, "PipelineBadge", { badge: true });
+new build.Project(scope, "Private", { badge: false });
+function custom(Store: MyBucket) { new Store(scope, "Local"); }
+"#;
+        let tree = parser_for(Language::TypeScript)
+            .unwrap()
+            .parse(source, None)
+            .unwrap();
+        assert!(!tree.root_node().has_error());
+        let root = tree.root_node();
+        let findings = inspect_policy("stack.ts", source, root, true, true);
+        let results: Vec<_> = findings
+            .iter()
+            .map(|finding| {
+                (
+                    finding.location.range.start_line,
+                    finding.source.rule_id.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            results,
+            [
+                (3, EXPLICIT_BUCKET_ENCRYPTION.id),
+                (4, EXPLICIT_BUCKET_ENCRYPTION.id),
+                (5, EXPLICIT_BUCKET_ENCRYPTION.id),
+                (10, CODEBUILD_BADGE.id),
+                (11, CODEBUILD_BADGE.id),
+            ]
+        );
+        assert!(inspect_policy("stack.ts", source, root, false, false).is_empty());
     }
 
     #[test]

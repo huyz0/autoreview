@@ -99,6 +99,10 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub browser_no_native_dialog_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_cdk_bucket_explicit_encryption_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aws_cdk_codebuild_no_badge_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jsx_no_prop_spread_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub html_indexable_paths: Vec<String>,

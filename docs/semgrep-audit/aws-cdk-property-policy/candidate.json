@@ -1,0 +1,131 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "cli_sha256": "bb39b492ba8fc62f761d200338963e67fec94efecf50e45bd0097ad5cd1ffc54",
+  "pins": {
+    "awscdk-bucket-encryption": {
+      "definition_sha256": "79b5b1b67fa4c830d1dadd76e32c69def1da136a8537c6338c56d77bbf6b8345",
+      "source_sha256": "1213ec15bf45a9338479d287422583ed6805094576ea584b355cee9af25feb27",
+      "annotation_targets": {
+        "ruleid": [
+          15,
+          21,
+          29,
+          35,
+          44,
+          50
+        ],
+        "ok": [
+          11,
+          17,
+          25,
+          31,
+          39,
+          46
+        ]
+      },
+      "unmapped_nonstock_enum_targets": [
+        21,
+        35,
+        50
+      ]
+    },
+    "awscdk-codebuild-project-public": {
+      "definition_sha256": "2e58af401f1c4c318b17a0b370152d58c6ffabdd4af4a69895f3b0c5c20b8de8",
+      "source_sha256": "1b4c06d2a2236240d38d0cea1e2f60f4c5aba87ebe5bcc61f1cb8a818402ba3a",
+      "annotation_targets": {
+        "ruleid": [
+          12,
+          33,
+          53
+        ],
+        "ok": [
+          18,
+          25,
+          30,
+          38,
+          45,
+          50,
+          58,
+          65,
+          70
+        ]
+      },
+      "unmapped_nonstock_enum_targets": []
+    }
+  },
+  "controls_sha256": "2b807c3cedc427a69c0b442149e5a0fc6c08aba2a6307f755c872242a7612528",
+  "policy_off": {
+    "base": "4030c4ef0642f6685c97a7d06662a10e7d160529",
+    "head": "ba6f4f39e7195a835c139b075df017ef93423ef3",
+    "findings": [],
+    "analysis_coverage": [
+      {
+        "analyzer": "call-sequence",
+        "reason": "typed_promise_source_unavailable",
+        "scope": "rule",
+        "rule": "typescript-factory-promise-unobserved",
+        "detail": "Typed promise source verification is not configured; this rule was skipped."
+      }
+    ]
+  },
+  "policy_on": {
+    "base": "4030c4ef0642f6685c97a7d06662a10e7d160529",
+    "head": "c68a80e378224015446b2831dc0de4989cf97de0",
+    "findings": [
+      [
+        "aws-cdk-codebuild-badge-disallowed",
+        "pinned/awscdk-codebuild-project-public.ts",
+        13
+      ],
+      [
+        "aws-cdk-codebuild-badge-disallowed",
+        "pinned/awscdk-codebuild-project-public.ts",
+        34
+      ],
+      [
+        "aws-cdk-codebuild-badge-disallowed",
+        "pinned/awscdk-codebuild-project-public.ts",
+        54
+      ],
+      [
+        "aws-cdk-codebuild-badge-disallowed",
+        "selected/controls.ts",
+        10
+      ],
+      [
+        "aws-cdk-s3-explicit-encryption-required",
+        "pinned/awscdk-bucket-encryption.ts",
+        15
+      ],
+      [
+        "aws-cdk-s3-explicit-encryption-required",
+        "pinned/awscdk-bucket-encryption.ts",
+        29
+      ],
+      [
+        "aws-cdk-s3-explicit-encryption-required",
+        "pinned/awscdk-bucket-encryption.ts",
+        44
+      ],
+      [
+        "aws-cdk-s3-explicit-encryption-required",
+        "selected/controls.ts",
+        4
+      ],
+      [
+        "aws-cdk-s3-explicit-encryption-required",
+        "selected/controls.ts",
+        5
+      ]
+    ],
+    "analysis_coverage": [
+      {
+        "analyzer": "call-sequence",
+        "reason": "typed_promise_source_unavailable",
+        "scope": "rule",
+        "rule": "typescript-factory-promise-unobserved",
+        "detail": "Typed promise source verification is not configured; this rule was skipped."
+      }
+    ]
+  }
+}

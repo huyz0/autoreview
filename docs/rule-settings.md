@@ -673,6 +673,8 @@ verify the configuration. Other artifact settings take these values.
 | `goExplicitListenerBindPaths` | Repository-relative Go source globs for services that must bind to a specific interface. Detects confirmed wildcard TCP addresses in direct `net.Listen` and `tls.Listen` calls. |
 | `goListenerTlsPaths` | Repository-relative Go source globs for services that must terminate TLS in the application. Detects direct `http.ListenAndServe` and provable plaintext gRPC serving on non-loopback TCP listeners. Select files that require application-side TLS. |
 | `digestMinimum256Paths` | Repository-relative source globs for protocol or compliance code that requires a digest output of at least 256 bits. Reports recognized 224-bit digest selections in Go, Java, PHP, Python, and Ruby. Keep checksum-only files outside this scope. |
+| `awsCdkBucketExplicitEncryptionPaths` | Repository-relative JavaScript and TypeScript source globs requiring a stock S3 bucket construct to set an encryption mode or supply a KMS key. |
+| `awsCdkCodebuildNoBadgePaths` | Repository-relative JavaScript and TypeScript source globs disallowing an enabled build badge on stock CodeBuild projects. |
 | `browserNoNativeDialogPaths` | Repository-relative JavaScript and TypeScript source globs for surfaces that use application-provided dialogs. Reports resolved browser `alert`, `confirm`, and `prompt` calls. |
 | `jsxNoPropSpreadPaths` | Repository-relative JSX and TSX source globs for surfaces that require explicit props. Reports spread attributes on opening or self-closing tags. |
 | `htmlIndexablePaths` | Repository-relative HTML source globs for pages that should be indexed. Reports literal `noindex` or `none` directives in a robots meta tag in the document head. |
