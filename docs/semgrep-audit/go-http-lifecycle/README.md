@@ -1,0 +1,37 @@
+# Go HTTP request lifecycle fixtures
+
+This fixture-only batch compares five pinned definitions at Semgrep commit `a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2`. The baseline is the test-built CLI at `5499f7c79e4be074144b8e606739da0668d94b33`, SHA-256 `c2143417497e9b32deae8d9923a6978a56db4a0af2082e74580c9a48f53cc568`.
+
+Run the replay with the installed trusted Go binary and probe in `AUTOREVIEW_GO_BINARY` and `AUTOREVIEW_GO_ERROR_PROBE`. The runner uses separate synthetic Go modules for unmodified pinned fixtures, isolated import-normalized pins and authored controls. Review is static, and the fixtures do not send requests, start servers or decompress any data.
+
+```sh
+python3 replay.py /path/to/autoreview /path/to/semgrep-rules \
+  5499f7c79e4be074144b8e606739da0668d94b33 --receipt baseline.json
+```
+
+The exact filter includes `go-http-client-cleartext-request`, `go-http-request-constructed-with-cleartext-url` and `go-http-request-decompression-unbounded`. The pinned shared-URL fixture independently reports the already-covered server timeout rule at line 117. The receipt verifies that incidental diagnostic separately. Each pinned repository has four existing package-load limitations for the unrelated `go-project-error-result-unobserved` rule and one package-initializer limitation at shared URL line 8. The authored repository completes with no skips.
+
+## Pinned comparison
+
+| Upstream definition and rule | Exact baseline | Remaining difference |
+| --- | --- | --- |
+| `problem-based-packs/insecure-transport/go-stdlib/http-request.yaml` · `http-request` | Raw positives 3, 5, 7, 9 and 18 produce no mapped hits. A four-line package and import prefix recovers `go-http-client-cleartext-request` at 7, 9, 11 and 13. HTTPS and loopback controls remain quiet. | The pinned local client at raw 18 has an unresolved redirect callback and misses the native proof for a stock client. The native requires a bound transfer with a literal remote HTTP URL and recognizes only narrow local client origins. |
+| `problem-based-packs/insecure-transport/go-stdlib/http-customized-request.yaml` · `http-customized-request` | Raw positive 3 and clean 8 stay quiet. The same prefix recovers `go-http-request-constructed-with-cleartext-url` at 7, corresponding to raw line 3. HTTPS remains quiet. | The pin describes request construction. Native deliberately distinguishes constructing a request with an initial URL from sending it. The fixture contains no send. |
+| `go/lang/security/decompression_bomb.yaml` · `potential-dos-via-decompression-bomb` | Pinned positives 19, 36, 59 and clean 80, 96 have no exact mapped hit. Authored HTTP-bound reader controls independently confirm `go-http-request-decompression-unbounded`. | The pin also matches local compressed literals and local ZIP reads without proving input provenance. The current native rule limits itself to HTTP request-body gzip/zlib readers and selected unbounded copy consumers. The illustrative raw line 96 supplies the wrong signature for `io.CopyN`. The authored bounded case uses a valid decoded limit. |
+| `go/lang/security/shared-url-struct-mutation.yaml` · `shared-url-struct-mutation` | No exact mapping. Raw positive 26 and controls 45, 89, 103, 105, 109 remain quiet. | The raw positive follows an alias back to a package-level URL. A defensible native check would distinguish a proven shared object across handlers from request-local or copied URL values. The side effect of mutating a shallow copy is possible without proving a concurrent race. |
+| `go/lang/security/audit/net/dynamic-httptrace-clienttrace.yaml` · `dynamic-httptrace-clienttrace` | No exact mapping. Pinned positive 12 stays quiet. | A caller-provided `*httptrace.ClientTrace` is already a typed Go callback collection. Neither a missing local composite literal nor an imported constructor demonstrates deserialization or a hazard. Lifecycle concerns would require separate evidence about the callback state or effects. |
+
+## Authored controls and scoped improvement
+
+- `transport/requests.go` reports actual transfer at 9 and 14 and initial URL construction at 30, 38 and 46. A zero-value stock client remains semantically the same when an unrelated local statement separates declaration and use at 21, but the current detector misses that shape. The constant endpoint at 26 is also quiet. The actual `Do` calls at 42 and 51 remain outside the current detector. A transfer proof could follow the request from the bound constructor to the stock client after confirming no intervening URL changes or escapes. In the rewritten case at 51 the effective scheme is HTTPS, even though the initial construction at 46 remains an exact finding. Preserve quiet HTTPS, loopback and unknown destination controls.
+- `decoder/handlers.go` reports an unbounded post-decode copy at 84 and a compressed-input-only budget at 93, both with the currently recognized bare return guard. It misses 17 and 45 when the error branch first writes a fixed stock `http.Error` response before returning. It also misses the stable body alias at 55, stable reader alias at 65, and non-nil scratch buffer at 75. Keep decoded `LimitReader` copies at 28 and 102 quiet. Local-data consumption at 111 is outside the HTTP request rule. Pass `--candidate-decompression` to require only the five missing authored anchors while preserving all other baselines.
+- `ownership/requests.go` demonstrates a path mutation at 12 through a shallow `WithContext` copy. A `Request.Clone` URL mutation at 18 or replacing the pointer with a value copy at 25 leaves the original URL's path unchanged. A fresh typed URL is also local. This does not assert unsafe concurrency without a shared execution context.
+- `tracing/hooks.go` keeps three trusted callback forms quiet. A separately defined function can select a trace, a caller can pass one after a nil check, and a literal can be supplied locally. Any concern about shared mutable callback state needs a separate call and concurrency proof.
+
+The narrow common capability is bounded, same-function origin tracking for typed HTTP values. Start with immutable string and reference assignments that cannot escape or be reassigned before their consumer. A decoder-side extension can accept a known terminating error branch and documented `io.CopyBuffer` staging without treating staging as a size limit. Keep compressed input bounds separate from decoded budgets. Request transfer and URL sharing can reuse the same origin checks but require separate consuming-call and mutation or ownership proof.
+
+## Provider references
+
+- The stock HTTP client, its default transport and constructors are documented individually. `WithContext` makes a shallow request copy, while `Clone` copies the URL but still shares the Body. [Go net/http](https://pkg.go.dev/net/http) · [Go Request source](https://go.dev/src/net/http/request.go)
+- `CopyBuffer` copies to EOF like `Copy`; buffer length controls staging. `LimitReader` stops reading at its byte limit. `MaxBytesReader` limits the particular reader it wraps. [Go io.CopyBuffer](https://pkg.go.dev/io#CopyBuffer) · [Go io.LimitReader](https://pkg.go.dev/io#LimitReader) · [Go net/http.MaxBytesReader](https://pkg.go.dev/net/http#MaxBytesReader)
+- Go defines ClientTrace as a set of outgoing-request hooks, some of which may run concurrently or after the request has completed. [Go net/http/httptrace](https://pkg.go.dev/net/http/httptrace#ClientTrace)
