@@ -380,7 +380,7 @@ fn artifact_findings(
         }
     }
     if input.wants("correctness") {
-        match templates::run_jsp_scripting_policy(root, paths) {
+        match autoreview_core::analyzers::templates::run_jsp_scripting_policy(root, paths) {
             Ok(review) => {
                 findings.extend(review.findings);
                 for issue in review.coverage {
