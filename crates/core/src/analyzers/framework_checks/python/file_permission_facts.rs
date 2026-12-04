@@ -1,7 +1,7 @@
 use autoreview_schema::Location;
 use tree_sitter::Node;
 
-use super::arguments::{call_arguments, integer_literal, plain_string};
+use super::arguments::{call_arguments, integer_literal};
 use super::path_literals::{path_value, stock_target};
 use super::{location, text, unparenthesized, PythonBindings};
 
@@ -145,28 +145,17 @@ fn non_posix_branch<'tree>(file: &PythonBindings<'_, 'tree>, call: Node<'tree>) 
         if !matches!(guard.kind(), "if_statement" | "elif_clause") {
             return false;
         }
-        let Some((left, operator, right)) = guard
+        let Some((platform, operator)) = guard
             .child_by_field_name("condition")
-            .map(unparenthesized)
-            .and_then(super::conditions::binary)
+            .and_then(|condition| super::conditions::os_name_comparison(file, condition))
         else {
             return false;
         };
-        let is_os_name = |node| {
-            stock_target(file, unparenthesized(node)).is_some_and(|target| target.name == "os.name")
-        };
-        let platform = if is_os_name(left) {
-            plain_string(right, file.source)
-        } else if is_os_name(right) {
-            plain_string(left, file.source)
-        } else {
-            None
-        };
         match (platform, operator) {
-            (Some("nt"), "==") | (Some("posix"), "!=") => {
+            ("nt", "==") | ("posix", "!=") => {
                 guard.child_by_field_name("consequence") == Some(branch)
             }
-            (Some("nt"), "!=") | (Some("posix"), "==") if branch.kind() == "else_clause" => {
+            ("nt", "!=") | ("posix", "==") if branch.kind() == "else_clause" => {
                 guard.child_by_field_name("alternative") == Some(branch)
             }
             _ => false,

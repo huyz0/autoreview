@@ -1,0 +1,213 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pin": {
+    "definition": "dockerfile/best-practice/prefer-copy-over-add.yaml",
+    "fixture": "dockerfile/best-practice/prefer-copy-over-add.dockerfile",
+    "definition_sha256": "05e8527831913776ae92f037a09c3e9afaa740ecf5c44a1ffe525d9b32d4475f",
+    "fixture_sha256": "8d68283bea58330baf6fdb14a95fbf17cbe363278a11307e9eeb63eda0263bf4",
+    "positive_marker_targets": [
+      4,
+      7,
+      10,
+      13
+    ],
+    "clean_marker_targets": [
+      16,
+      19,
+      22,
+      25,
+      28,
+      31
+    ]
+  },
+  "assets": {
+    "ustar": "7b5f555b88426fc51d73810238ba76a0d7578c1beb01c9c3e4abeddd6aaca109",
+    "tar_named_text": "820cdc92d2e03ea5e129957335fdaadf024bdfbdfd29fea6ac9581dd58ac048b",
+    "incorrect_header_checksum": "4110cf33faddfd876ccf679b80c06be3cff934eeb5435d85f2b725e9f83cbbbc",
+    "gzip": "54ca3731def9cb63d2a05df55747ca4db805e50308e4ee516f74d5ebce4fb5a0"
+  },
+  "archive_source": "50f9793d0d629b342869e298e402bf75359d7376",
+  "cli_sha256": "18e61a566861cca59f8cd106863efe17cb24a756006e022a7e76fe3d204e6909",
+  "candidate": true,
+  "runs": [
+    {
+      "policy_enabled": false,
+      "selector": null,
+      "base": "59b094a1c76d7fb53c7fb56a46c3c341371d1f66",
+      "head": "0c8e94b6ad01d8b7450563547aaca7716d09b115",
+      "findings": {
+        "dockerfile-remote-add-without-checksum": {
+          "app/Dockerfile": [
+            17
+          ],
+          "pinned/prefer-copy-over-add.dockerfile": [
+            4,
+            7
+          ]
+        },
+        "dockerfile-base-image-without-tag": {
+          "pinned/prefer-copy-over-add.dockerfile": [
+            1
+          ]
+        }
+      },
+      "local_assets": [],
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": false,
+      "selector": "prefer-copy-over-add,dockerfile-remote-add-without-checksum,dockerfile-local-tar-add-policy",
+      "base": "59b094a1c76d7fb53c7fb56a46c3c341371d1f66",
+      "head": "0c8e94b6ad01d8b7450563547aaca7716d09b115",
+      "findings": {
+        "dockerfile-remote-add-without-checksum": {
+          "app/Dockerfile": [
+            17
+          ],
+          "pinned/prefer-copy-over-add.dockerfile": [
+            4,
+            7
+          ]
+        },
+        "dockerfile-base-image-without-tag": {
+          "pinned/prefer-copy-over-add.dockerfile": [
+            1
+          ]
+        }
+      },
+      "local_assets": [],
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": true,
+      "selector": null,
+      "base": "59b094a1c76d7fb53c7fb56a46c3c341371d1f66",
+      "head": "92538177bcaa7cc43b133a577e1f742a63da6e15",
+      "findings": {
+        "dockerfile-local-tar-add-policy": {
+          "app/Dockerfile": [
+            3,
+            4
+          ],
+          "commented/Dockerfile": [
+            2
+          ],
+          "empty/Dockerfile": [
+            2
+          ]
+        },
+        "dockerfile-remote-add-without-checksum": {
+          "app/Dockerfile": [
+            17
+          ],
+          "pinned/prefer-copy-over-add.dockerfile": [
+            4,
+            7
+          ]
+        },
+        "dockerfile-base-image-without-tag": {
+          "pinned/prefer-copy-over-add.dockerfile": [
+            1
+          ]
+        }
+      },
+      "local_assets": [
+        {
+          "path": "app/Dockerfile",
+          "line": 3,
+          "related": [
+            "build-context/content/extensionless"
+          ]
+        },
+        {
+          "path": "app/Dockerfile",
+          "line": 4,
+          "related": [
+            "build-context/content/package.tar"
+          ]
+        },
+        {
+          "path": "commented/Dockerfile",
+          "line": 2,
+          "related": [
+            "commented-context/content/extensionless"
+          ]
+        },
+        {
+          "path": "empty/Dockerfile",
+          "line": 2,
+          "related": [
+            "empty-context/content/extensionless"
+          ]
+        }
+      ],
+      "coverage_skips": []
+    },
+    {
+      "policy_enabled": true,
+      "selector": "prefer-copy-over-add,dockerfile-remote-add-without-checksum,dockerfile-local-tar-add-policy",
+      "base": "59b094a1c76d7fb53c7fb56a46c3c341371d1f66",
+      "head": "92538177bcaa7cc43b133a577e1f742a63da6e15",
+      "findings": {
+        "dockerfile-local-tar-add-policy": {
+          "app/Dockerfile": [
+            3,
+            4
+          ],
+          "commented/Dockerfile": [
+            2
+          ],
+          "empty/Dockerfile": [
+            2
+          ]
+        },
+        "dockerfile-remote-add-without-checksum": {
+          "app/Dockerfile": [
+            17
+          ],
+          "pinned/prefer-copy-over-add.dockerfile": [
+            4,
+            7
+          ]
+        },
+        "dockerfile-base-image-without-tag": {
+          "pinned/prefer-copy-over-add.dockerfile": [
+            1
+          ]
+        }
+      },
+      "local_assets": [
+        {
+          "path": "app/Dockerfile",
+          "line": 3,
+          "related": [
+            "build-context/content/extensionless"
+          ]
+        },
+        {
+          "path": "app/Dockerfile",
+          "line": 4,
+          "related": [
+            "build-context/content/package.tar"
+          ]
+        },
+        {
+          "path": "commented/Dockerfile",
+          "line": 2,
+          "related": [
+            "commented-context/content/extensionless"
+          ]
+        },
+        {
+          "path": "empty/Dockerfile",
+          "line": 2,
+          "related": [
+            "empty-context/content/extensionless"
+          ]
+        }
+      ],
+      "coverage_skips": []
+    }
+  ],
+  "candidate_commit": "97e8978db233761834a0c0fe0b1e54988554de8b"
+}

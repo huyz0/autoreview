@@ -72,6 +72,7 @@ mod shared_temp_path;
 mod socket_close;
 mod sqlalchemy_query;
 mod strings;
+mod subprocess_argv;
 mod transport;
 
 use std::{
@@ -598,6 +599,7 @@ pub(super) const RULES: &[&Rule] = &[
     &UNREACHABLE_AFTER_RETURN,
     &calls::BLOCKING_SLEEP,
     &calls::DISCARDED_PROCESS_STATUS,
+    &subprocess_argv::RULE,
     &calls::TEMPFILE_NAME_RACE,
     &calls::DEBUGGER,
     &calls::INTERACTIVE_EXIT,
@@ -813,6 +815,7 @@ fn inspect_with_config(
     let inspect_snapshot = source.contains("pytest_snapshot") && source.contains("assert_match");
     let inspect_attrs_defaults = source.contains("attr");
     let inspect_tempfile = source.contains("tempfile");
+    let inspect_subprocess_argv = source.contains("subprocess") && source.contains("join");
     let inspect_socket_close = source.contains("shutdown") && source.contains("socket");
     let inspect_sqlalchemy = source.contains("sqlalchemy");
     let inspect_pymongo = source.contains("pymongo");
@@ -915,6 +918,9 @@ fn inspect_with_config(
                 findings.extend(duplicates::collection_constructor(&file, node));
                 findings.extend(language_correctness::hash_call(&file, node));
                 findings.extend(calls::inspect(project, path, source, node, bindings));
+                if inspect_subprocess_argv {
+                    findings.extend(subprocess_argv::inspect(&file, node));
+                }
                 findings.extend(boto3::inspect(project, path, source, node, bindings, sensitive));
                 if inspect_ai_credentials {
                     findings.extend(sdk_credentials::inspect(&file, node, sensitive));

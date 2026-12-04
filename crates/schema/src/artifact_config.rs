@@ -31,6 +31,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dockerfile_apt_retained_archives: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dockerfile_local_archive_adds: Vec<DockerfileLocalArchiveAddScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compose_no_new_privileges: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compose_read_only_root_filesystem: Vec<String>,
@@ -142,6 +144,13 @@ pub struct ArtifactChecksConfig {
 pub struct OpenAiActionsConfirmationScope {
     pub paths: Vec<String>,
     pub operation_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DockerfileLocalArchiveAddScope {
+    pub paths: Vec<String>,
+    pub context: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
