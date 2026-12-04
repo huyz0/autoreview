@@ -1,0 +1,278 @@
+{
+  "cli_sha256": "60b1eb003f7f30517579b01d3b444bae708cfe158a780675e9fe6d46259a2dd3",
+  "controls_sha256": "00f424bb768db86c33364ba9c3386d69f5ae91ffe60980e1e669c37ce852edde",
+  "findings": [
+    [
+      "elixir-deprecated-bnot-operator",
+      "deprecated-bnot-operator.exs",
+      2
+    ],
+    [
+      "elixir-deprecated-bnot-operator",
+      "deprecated-bnot-operator.exs",
+      5
+    ],
+    [
+      "elixir-deprecated-bnot-operator",
+      "native-controls.exs",
+      13
+    ],
+    [
+      "elixir-deprecated-bnot-operator",
+      "native-controls.exs",
+      14
+    ],
+    [
+      "elixir-deprecated-bxor-operator",
+      "deprecated-bxor-operator.exs",
+      2
+    ],
+    [
+      "elixir-deprecated-bxor-operator",
+      "native-controls.exs",
+      14
+    ],
+    [
+      "elixir-deprecated-calendar-iso-day-of-week-3",
+      "deprecated-calendar-iso-day-of-week-3.exs",
+      2
+    ],
+    [
+      "elixir-deprecated-use-bitwise",
+      "deprecated-use-bitwise.exs",
+      2
+    ],
+    [
+      "elixir-enum-map-then-into-map",
+      "enum-map-into.exs",
+      2
+    ],
+    [
+      "elixir-enum-map-then-into-map",
+      "enum-map-into.exs",
+      5
+    ],
+    [
+      "elixir-enum-map-then-into-map",
+      "enum-map-into.exs",
+      9
+    ],
+    [
+      "elixir-enum-map-then-join",
+      "enum-map-join.exs",
+      2
+    ],
+    [
+      "elixir-enum-map-then-join",
+      "enum-map-join.exs",
+      5
+    ],
+    [
+      "elixir-enum-map-then-join",
+      "enum-map-join.exs",
+      9
+    ],
+    [
+      "elixir-request-input-to-atom-creation",
+      "native-controls.exs",
+      27
+    ]
+  ],
+  "pinned_fixtures": [
+    {
+      "definition_sha256": "6cbd815f8fa9ac9ca742011eb3ba074a846b4828cc04f50db519365c146895f4",
+      "fixture_sha256": "52a87f20a9bca9beef28308c8c09acc45835a5532541209b90cdc794d2b53bd0",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          5
+        ]
+      },
+      "native_rule": "elixir-deprecated-bnot-operator",
+      "path": "deprecated-bnot-operator.exs",
+      "upstream_rule": "deprecated_bnot_operator"
+    },
+    {
+      "definition_sha256": "6cbd815f8fa9ac9ca742011eb3ba074a846b4828cc04f50db519365c146895f4",
+      "fixture_sha256": "38f34c1247920fd5897e176ae089765be5f2e967db9a77a9d2341b3dffb08d58",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          5
+        ]
+      },
+      "native_rule": "elixir-deprecated-bnot-operator",
+      "path": "deprecated-bnot-operator.fixed.exs",
+      "upstream_rule": "deprecated_bnot_operator"
+    },
+    {
+      "definition_sha256": "2bb520301e1834f3c6ac98807d3b8e59cc6edd45432d469106ac03889545aa4d",
+      "fixture_sha256": "aac2d7d7561e637d8308ea055698fee567ec23a075cab6d490753d52c122a012",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2
+        ]
+      },
+      "native_rule": "elixir-deprecated-bxor-operator",
+      "path": "deprecated-bxor-operator.exs",
+      "upstream_rule": "deprecated_bxor_operator"
+    },
+    {
+      "definition_sha256": "2bb520301e1834f3c6ac98807d3b8e59cc6edd45432d469106ac03889545aa4d",
+      "fixture_sha256": "eb5850423a1824e017a4ea53e79161eb9bf97e8ed67febe257710966a40b31d4",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2
+        ]
+      },
+      "native_rule": "elixir-deprecated-bxor-operator",
+      "path": "deprecated-bxor-operator.fixed.exs",
+      "upstream_rule": "deprecated_bxor_operator"
+    },
+    {
+      "definition_sha256": "69c866b5a3702c89ff84e52006ada2c3d8b6f2b5a4f3627f871661450e3cb125",
+      "fixture_sha256": "3112d91bf5c39270ac20c97769c0b482c9375c4594e5dee7f5c70eaed7a490c3",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2
+        ]
+      },
+      "native_rule": "elixir-deprecated-calendar-iso-day-of-week-3",
+      "path": "deprecated-calendar-iso-day-of-week-3.exs",
+      "upstream_rule": "deprecated_calendar_iso_day_of_week_3"
+    },
+    {
+      "definition_sha256": "69c866b5a3702c89ff84e52006ada2c3d8b6f2b5a4f3627f871661450e3cb125",
+      "fixture_sha256": "5ebc05e10bdbd1f632fd310891d7a37cdbff03f00995893288682077ba998052",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2
+        ]
+      },
+      "native_rule": "elixir-deprecated-calendar-iso-day-of-week-3",
+      "path": "deprecated-calendar-iso-day-of-week-3.fixed.exs",
+      "upstream_rule": "deprecated_calendar_iso_day_of_week_3"
+    },
+    {
+      "definition_sha256": "388d9859626f55bf7be33e1fe3ecedf4c5b61fa8b7fee25422908a7acb4aafd8",
+      "fixture_sha256": "c321adc739aef438f8acb36f1a0d87e84c7e07840a1e023c3e79216c1a7e2ce9",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2
+        ]
+      },
+      "native_rule": "elixir-deprecated-use-bitwise",
+      "path": "deprecated-use-bitwise.exs",
+      "upstream_rule": "deprecated_use_bitwise"
+    },
+    {
+      "definition_sha256": "388d9859626f55bf7be33e1fe3ecedf4c5b61fa8b7fee25422908a7acb4aafd8",
+      "fixture_sha256": "c54ab867d6fe5c7d7b87d8a81a1e6bc8e9c015ce163a87811225c3170961db25",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2
+        ]
+      },
+      "native_rule": "elixir-deprecated-use-bitwise",
+      "path": "deprecated-use-bitwise.fixed.exs",
+      "upstream_rule": "deprecated_use_bitwise"
+    },
+    {
+      "definition_sha256": "ed18347d722aa0ab7367417b0b6e07cd16042faa7ffa59e4792ac817f7b88727",
+      "fixture_sha256": "832877df9030cf3e33f98cdcc9ba3a5f9482ca4ac2a7f67ee21d33bf4e69e24d",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          5,
+          9
+        ]
+      },
+      "native_rule": "elixir-enum-map-then-into-map",
+      "path": "enum-map-into.exs",
+      "upstream_rule": "enum_map_into"
+    },
+    {
+      "definition_sha256": "ed18347d722aa0ab7367417b0b6e07cd16042faa7ffa59e4792ac817f7b88727",
+      "fixture_sha256": "7982c06351aa2058474aa096f44d0630c2b403b959f8096964f8a2d38bfd4754",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          6,
+          10
+        ]
+      },
+      "native_rule": "elixir-enum-map-then-into-map",
+      "path": "enum-map-into.fixed.exs",
+      "upstream_rule": "enum_map_into"
+    },
+    {
+      "definition_sha256": "7957b590eb0268866b228500fbc16c2a4b5470d0fa11710326697b5617f277b6",
+      "fixture_sha256": "eb0109cd0c8a5fbab9f22e45f47673e133f63ef11d23e7cefcaceb763c3f464b",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          5,
+          9
+        ]
+      },
+      "native_rule": "elixir-enum-map-then-join",
+      "path": "enum-map-join.exs",
+      "upstream_rule": "enum_map_join"
+    },
+    {
+      "definition_sha256": "7957b590eb0268866b228500fbc16c2a4b5470d0fa11710326697b5617f277b6",
+      "fixture_sha256": "4de36043492a50db496eeea8adc5fa183de764db3ec0f57d23fd3d5bfa2798c2",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          6,
+          10
+        ]
+      },
+      "native_rule": "elixir-enum-map-then-join",
+      "path": "enum-map-join.fixed.exs",
+      "upstream_rule": "enum_map_join"
+    },
+    {
+      "definition_sha256": "bb7c6f4d96c0aca021e5fc021b83ed272180e509be1e0a476945bfc98e4271c3",
+      "fixture_sha256": "96a52d47ce0b817b0ef56e8593c95fe1ca5c48d7127dc77d3a9d79e64712d684",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          4
+        ]
+      },
+      "native_rule": "elixir-request-input-to-atom-creation",
+      "path": "atom-exhaustion.exs",
+      "upstream_rule": "atom_exhaustion"
+    },
+    {
+      "definition_sha256": "bb7c6f4d96c0aca021e5fc021b83ed272180e509be1e0a476945bfc98e4271c3",
+      "fixture_sha256": "d9a1c075ebcfda9d2d89aa7273c5be9d5745643038f5d99951b3992652a251db",
+      "markers": {
+        "ok": [],
+        "ruleid": [
+          2,
+          4
+        ]
+      },
+      "native_rule": "elixir-request-input-to-atom-creation",
+      "path": "atom-exhaustion.fixed.exs",
+      "upstream_rule": "atom_exhaustion"
+    }
+  ],
+  "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
