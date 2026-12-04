@@ -17,7 +17,7 @@ Reuse `Bindings::active_context_binding` to resolve the relevant ancestor contex
 
 `python-socket-close-skipped-after-shutdown-error` reports `controls/sockets.py:9`, related to the skipped close at :10. A stock socket context, a guaranteed `finally` close, and a close after the handler are quiet. A bare socket parameter also stays quiet. Explicit cleanup is the contract: Python also closes the underlying resource at garbage collection, which may occur later. [Python socket.close](https://docs.python.org/3/library/socket.html#socket.socket.close)
 
-A bounded extension can reuse the origin proof for the result of stock `socket.create_connection` at :24. An independent lexical control at :18 uses stock `contextlib.suppress(OSError)` to skip the explicit close, while the custom context at :70 cannot establish its effect. A terminal `return None` after the same swallowed exception at :33 shows another boundary in the current tail-block check. Each candidate needs proof that no later handler or lexical socket manager closes the same resource. [Python socket.create_connection](https://docs.python.org/3/library/socket.html#socket.create_connection) · [Python contextlib.suppress](https://docs.python.org/3/library/contextlib.html#contextlib.suppress)
+A bounded extension can reuse the origin proof for the result of stock `socket.create_connection` at :24. An independent lexical control at :18 uses stock `contextlib.suppress(OSError)` to skip the explicit close, while the custom context at :71 cannot establish its effect. A terminal `return None` after the same swallowed exception at :33 shows another boundary in the current tail-block check. Each candidate needs proof that no later handler or lexical socket manager closes the same resource. [Python socket.create_connection](https://docs.python.org/3/library/socket.html#socket.create_connection) · [Python contextlib.suppress](https://docs.python.org/3/library/contextlib.html#contextlib.suppress)
 
 The archive also reports `project_shadow/job.py:6` with close at :7. That sibling `socket.py` is the imported module when the fixture is directly launched as a script with standard import settings. The shared project shadow check searches sibling modules for allowlisted names and currently omits `socket`. Guard this ownership boundary before expanding matches. External import hooks, unusual search-path configuration, wrapper ownership, and cross-function cleanup remain unresolved.
 
@@ -28,3 +28,7 @@ python3 /workspace/audit-runtime/supervise.py --timeout 60 -- \
   /workspace/audit-runtime/verified-clis/apex-jsp-734771a8 /workspace/semgrep-rules \
   --expected docs/semgrep-audit/python-resource-lifecycle/baseline.json
 ```
+
+## Candidate replay
+
+Run the same command with the test-built CLI and add `--candidate`. It expects three additional executor findings at `controls/executors.py:17`, `adapted/concurrent_python3.py:7`, and `pins/concurrent.py:7`. The candidate socket findings are `controls/sockets.py:18` and `:24`. Add `--socket-shadow-fixed` when the shared module guard is present. That variant also expects the finding at `project_shadow/job.py:6` to disappear.

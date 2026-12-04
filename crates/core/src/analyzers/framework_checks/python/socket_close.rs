@@ -1,6 +1,7 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
+use super::arguments::{argument_at, call_arguments, Argument};
 use super::calls::local_module;
 use super::files::may_access_locals_indirectly;
 use super::{children, descendants, location, text, PythonBindings, Rule};
@@ -27,30 +28,16 @@ pub(super) fn inspect<'tree>(
     {
         return None;
     }
-    let try_body = attempt.child_by_field_name("body")?;
-    let mut handlers = parts(attempt).filter(|node| *node != try_body);
-    let handler = handlers
-        .next()
-        .filter(|node| node.kind() == "except_clause")?;
-    let mut cursor = handler.walk();
-    if handlers.next().is_some()
-        || handler.child_by_field_name("alias").is_some()
-        || handler.children(&mut cursor).any(|node| node.kind() == "*")
-        || !matches!(
-            file.bindings
-                .resolve(handler.child_by_field_name("value")?)?
-                .name
-                .as_str(),
-            "OSError" | "builtins.OSError"
-        )
-        || one(parts(handler).filter(|node| node.kind() == "block"))
-            .and_then(|body| one(parts(body)))?
-            .kind()
-            != "pass_statement"
-    {
-        return None;
-    }
-    let mut statements = parts(try_body);
+    let body = attempt.child_by_field_name("body")?;
+    let context = match attempt.kind() {
+        "try_statement" => {
+            ignores_os_error(file, attempt, body)?;
+            None
+        }
+        "with_statement" => Some(suppresses_os_error(file, attempt)?),
+        _ => return None,
+    };
+    let mut statements = parts(body);
     let shutdown = method_call(statements.next()?, "shutdown", source)?;
     let close = method_call(statements.next()?, "close", source)?;
     if statements.next().is_some()
@@ -72,11 +59,25 @@ pub(super) fn inspect<'tree>(
     }
     let (socket, declarations) = file.bindings.call_origin(shutdown.receiver)?;
     let constructor = socket.child_by_field_name("function")?;
-    let target = file.bindings.resolve(constructor)?;
+    let target = file
+        .bindings
+        .resolve_aliases_with_member_writes(constructor, |_| false)?;
+    let is_factory = match target.name.as_str() {
+        "socket.socket" => false,
+        "socket.create_connection"
+            if matches!(
+                argument_at(socket, 0, "address", source),
+                Some(Argument::Value(_))
+            ) =>
+        {
+            true
+        }
+        _ => return None,
+    };
     let [binding] = declarations.as_slice() else {
         return None;
     };
-    if target.name != "socket.socket"
+    if target.import.is_none()
         || local_module(file.project, file.path, &target.name)
         || file.bindings.has_alias_member_write(constructor)
         || binding.parent()?.parent()? != suite
@@ -96,10 +97,64 @@ pub(super) fn inspect<'tree>(
     {
         return None;
     }
-    Some(RULE.finding(
-        location(file.path, shutdown.call, source),
-        vec![location(file.path, close.call, source)],
-    ))
+    let related = std::iter::once(close.call)
+        .chain(context)
+        .chain(is_factory.then_some(socket))
+        .map(|node| location(file.path, node, source))
+        .collect();
+    Some(RULE.finding(location(file.path, shutdown.call, source), related))
+}
+
+fn ignores_os_error<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    attempt: Node<'tree>,
+    body: Node<'tree>,
+) -> Option<()> {
+    let handler = one(parts(attempt).filter(|node| *node != body))
+        .filter(|node| node.kind() == "except_clause")?;
+    if handler.child_by_field_name("alias").is_some()
+        || handler
+            .children(&mut handler.walk())
+            .any(|node| node.kind() == "*")
+        || !is_os_error(file, handler.child_by_field_name("value")?)
+    {
+        return None;
+    }
+    let handler_body = one(parts(handler).filter(|node| node.kind() == "block"))?;
+    (one(parts(handler_body))?.kind() == "pass_statement").then_some(())
+}
+
+fn suppresses_os_error<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    attempt: Node<'tree>,
+) -> Option<Node<'tree>> {
+    if attempt
+        .children(&mut attempt.walk())
+        .any(|node| node.kind() == "async")
+    {
+        return None;
+    }
+    let clause = parts(attempt).find(|node| node.kind() == "with_clause")?;
+    let call = super::unparenthesized(one(parts(clause))?.child_by_field_name("value")?);
+    let (arguments, keywords) = call_arguments(file.source, call)?;
+    let [error] = arguments.as_slice() else {
+        return None;
+    };
+    let target = file
+        .bindings
+        .resolve_aliases_with_member_writes(call.child_by_field_name("function")?, |_| false)?;
+    (target.name == "contextlib.suppress"
+        && target.import.is_some()
+        && !local_module(file.project, file.path, &target.name)
+        && keywords.is_empty()
+        && is_os_error(file, *error))
+    .then_some(call)
+}
+
+fn is_os_error<'tree>(file: &PythonBindings<'_, 'tree>, error: Node<'tree>) -> bool {
+    file.bindings
+        .resolve(super::unparenthesized(error))
+        .is_some_and(|target| matches!(target.name.as_str(), "OSError" | "builtins.OSError"))
 }
 
 struct MethodCall<'tree> {

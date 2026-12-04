@@ -259,15 +259,35 @@ def observe(cli, repo, report, env, base, head):
     return sorted(hits), coverage
 
 
+def candidate_findings(baseline, socket_shadow_fixed):
+    executor_path = "controls/executors.py"
+    socket_path = "controls/sockets.py"
+    hits = baseline + [
+        [EXECUTOR, executor_path, 17, [[executor_path, 1], [executor_path, 16]]],
+        [SOCKET, socket_path, 18, [[socket_path, 17], [socket_path, 19]]],
+        [SOCKET, socket_path, 24, [[socket_path, 22], [socket_path, 25]]],
+    ]
+    for path in ("adapted/concurrent_python3.py", "pins/concurrent.py"):
+        hits.append([EXECUTOR, path, 7, [[path, 1], [path, 5]]])
+    if socket_shadow_fixed:
+        hits = [hit for hit in hits if hit[1] != "project_shadow/job.py"]
+    return sorted(hits)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("upstream", type=lambda name: Path(name).resolve(strict=True))
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--candidate", action="store_true")
+    parser.add_argument("--socket-shadow-fixed", action="store_true")
     args = parser.parse_args()
+    if args.socket_shadow_fixed and not args.candidate:
+        parser.error("--socket-shadow-fixed requires --candidate")
     with args.cli.open("rb") as file:
         checksum = file_digest(file, "sha256").hexdigest()
-    assert checksum == ARCHIVE_SHA256, checksum
+    if not args.candidate:
+        assert checksum == ARCHIVE_SHA256, checksum
     env = environment()
     with tempfile.TemporaryDirectory(prefix="autoreview-python-resource-lifecycle-") as folder:
         stage = Path(folder)
@@ -285,9 +305,21 @@ def main():
     receipt = {"archive_commit": ARCHIVE, "archive_sha256": checksum, "semgrep_pin": PIN,
                "pins": pins, "source_sha256": dict(sorted(hashes.items())),
                "exact_findings": hits, "analysis_coverage": coverage}
-    if args.expected:
-        expected = json.loads(args.expected.read_bytes())
+    expected_path = args.expected
+    if args.candidate and expected_path is None:
+        expected_path = Path(__file__).with_name("baseline.json")
+    if expected_path:
+        expected = json.loads(expected_path.read_bytes())
+        if args.candidate:
+            expected["archive_sha256"] = checksum
+            expected["exact_findings"] = candidate_findings(
+                expected["exact_findings"], args.socket_shadow_fixed
+            )
         assert receipt == expected, {"expected": expected, "actual": receipt}
+    if args.candidate:
+        receipt["candidate_sha256"] = receipt.pop("archive_sha256")
+        receipt["baseline_archive_commit"] = receipt.pop("archive_commit")
+        receipt["socket_shadow_fixed"] = args.socket_shadow_fixed
     print(json.dumps(receipt, indent=2))
 
 

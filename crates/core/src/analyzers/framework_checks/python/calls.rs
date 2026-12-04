@@ -126,8 +126,13 @@ fn discarded_executor_result<'tree>(
         return None;
     }
     let receiver = unparenthesized(callee.child_by_field_name("object")?);
-    let (initializer, declarations) = bindings.call_origin(receiver)?;
-    let target = bindings.resolve(initializer.child_by_field_name("function")?)?;
+    let (initializer, declarations) = bindings
+        .call_origin(receiver)
+        .or_else(|| lexical_executor_origin(receiver, call, bindings, source))?;
+    let target = bindings
+        .resolve_aliases_with_member_writes(initializer.child_by_field_name("function")?, |_| {
+            false
+        })?;
     if !matches!(
         target.name.as_str(),
         "concurrent.futures.ThreadPoolExecutor"
@@ -136,7 +141,8 @@ fn discarded_executor_result<'tree>(
             | "concurrent.futures.process.ProcessPoolExecutor"
             | "concurrent.futures.InterpreterPoolExecutor"
             | "concurrent.futures.interpreter.InterpreterPoolExecutor"
-    ) || local_module(project, path, &target.name)
+    ) || target.import.is_none()
+        || local_module(project, path, &target.name)
     {
         return None;
     }
@@ -146,6 +152,45 @@ fn discarded_executor_result<'tree>(
         .map(|node| location(path, node, source))
         .collect();
     Some(DISCARDED_EXECUTOR_RESULT.finding(location(path, callee, source), related))
+}
+
+fn lexical_executor_origin<'tree>(
+    receiver: Node<'tree>,
+    call: Node<'tree>,
+    bindings: &Bindings<'_, 'tree>,
+    source: &str,
+) -> Option<(Node<'tree>, Vec<Node<'tree>>)> {
+    if receiver.kind() != "identifier" {
+        return None;
+    }
+    let (manager, false) = bindings.active_context_binding(receiver)? else {
+        return None;
+    };
+    let assignment = manager
+        .parent()
+        .filter(|node| node.kind() == "as_pattern")?;
+    let clause = assignment.parent()?.parent()?;
+    let body = clause.parent()?.child_by_field_name("body")?;
+    let initializer = unparenthesized(manager);
+    let statement = std::iter::successors(call.parent(), Node::parent)
+        .find(|parent| parent.kind() != "parenthesized_expression")?;
+    if initializer.kind() != "call"
+        || statement.parent()? != body
+        || super::children(clause)
+            .filter(|node| !node.is_extra())
+            .count()
+            != 1
+    {
+        return None;
+    }
+    let name = text(receiver, source);
+    let referenced_before_call = super::descendants(body)
+        .take_while(|node| node.start_byte() < statement.start_byte())
+        .any(|node| node.kind() == "identifier" && text(node, source) == name);
+    if referenced_before_call || super::files::may_access_locals_indirectly(body, bindings) {
+        return None;
+    }
+    Some((initializer, vec![assignment]))
 }
 
 fn discarded(call: Node<'_>) -> bool {
