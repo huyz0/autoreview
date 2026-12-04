@@ -1,12 +1,13 @@
 {
-  "cli_sha256": "8b50c5812e67e331d6a5ff9e5e8d204707a8a2ab9b12479e046bfd8dc9f87bb8",
+  "cli_sha256": "89a6c087d270f6b2ee55125d86f543ba579056b3372deeddf603637cf650e5aa",
   "controls_sha256": {
     "dialog.ts": "99bdc76c32b4d72e2f895873290fcc92831f6a13c3658642bc1960e5012cb8d5",
     "overrides.js": "8d1ff0a292b888932c80be13b92d6c45f377b251377f287d992465545f66d11c",
-    "props.tsx": "b675e0e35ad81592b71bd27a449812a7916b1eebf9b2910a49e83be5c7e7d115"
+    "props.tsx": "b675e0e35ad81592b71bd27a449812a7916b1eebf9b2910a49e83be5c7e7d115",
+    "robots.html": "02c6de42844fe76e50095b80ad679ed3636d9592362e975e47ba1cc6310d2437"
   },
   "findings": {
-    "both": [
+    "all": [
       [
         "browser-native-dialog-disallowed",
         "pinned/leftover_debugging.js",
@@ -41,6 +42,21 @@
         "browser-native-dialog-disallowed",
         "ui/dialog.ts",
         5
+      ],
+      [
+        "html-noindex-on-indexable-page",
+        "pinned/robots-denied.html",
+        12
+      ],
+      [
+        "html-noindex-on-indexable-page",
+        "ui/robots.html",
+        3
+      ],
+      [
+        "html-noindex-on-indexable-page",
+        "ui/robots.html",
+        4
       ],
       [
         "javascript-debugger-statement",
@@ -113,6 +129,28 @@
         "browser-native-dialog-disallowed",
         "ui/dialog.ts",
         5
+      ],
+      [
+        "javascript-debugger-statement",
+        "pinned/leftover_debugging.js",
+        13
+      ]
+    ],
+    "indexing": [
+      [
+        "html-noindex-on-indexable-page",
+        "pinned/robots-denied.html",
+        12
+      ],
+      [
+        "html-noindex-on-indexable-page",
+        "ui/robots.html",
+        3
+      ],
+      [
+        "html-noindex-on-indexable-page",
+        "ui/robots.html",
+        4
       ],
       [
         "javascript-debugger-statement",
@@ -236,6 +274,18 @@
         ]
       ],
       "path": "typescript/react/best-practice/react-props-spreading.tsx"
+    },
+    {
+      "definition_sha256": "f75a2d25fc8a59a66ae466ddd3feac5969f939557e332c9d15eec1e5127ec939",
+      "fixture_sha256": "5b52513fe735a2af10315021e6a02d7f7c7a7618264cde623a3b6bd773ca4558",
+      "markers": [
+        [
+          "ruleid",
+          "robots-denied",
+          12
+        ]
+      ],
+      "path": "html/best-practice/robots-denied.html"
     }
   ],
   "upstream_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"

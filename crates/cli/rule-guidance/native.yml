@@ -1333,6 +1333,9 @@ csharp-double-epsilon-as-tolerance: >-
 html-meta-http-equiv-typo: >-
   Change the meta attribute spelling to http-equiv so the browser recognizes
   the directive.
+html-noindex-on-indexable-page: >-
+  Remove the noindex directive from pages that should appear in search results.
+  Check any indexing directives sent in the response headers.
 html-plaintext-http-link: >-
   Use the destination's HTTPS URL if the service supports it. Confirm the
   replacement points to the same resource.

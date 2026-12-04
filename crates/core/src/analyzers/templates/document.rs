@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
 
 use super::{flask, html, issue, read_snapshot_file, source_lines, Review, Rule, TOOL};
+use crate::analyzers::artifact_policy::match_policy_paths;
 
 pub(in crate::analyzers) const META_HTTP_EQUIV: Rule = Rule {
     id: "html-meta-http-equiv-typo",
@@ -28,6 +29,22 @@ pub(in crate::analyzers) const PLAINTEXT_LINK: Rule = Rule {
     enabled_by: "HTML documents",
 };
 
+pub(in crate::analyzers) const ROBOTS_NOINDEX: Rule = Rule {
+    id: "html-noindex-on-indexable-page",
+    category: "correctness",
+    subcategory: "markup.metadata",
+    tool: TOOL,
+    title: "Indexable HTML page requests no indexing",
+    reference: "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag",
+    enabled_by: "artifactChecks.htmlIndexablePaths",
+};
+
+struct DocumentChecks {
+    correctness: bool,
+    security: bool,
+    indexable: bool,
+}
+
 pub fn is_html_document(path: &str) -> bool {
     Path::new(path)
         .extension()
@@ -41,6 +58,16 @@ pub fn run_html(
     correctness: bool,
     security: bool,
 ) -> Result<Review> {
+    run_html_with_indexable_paths(root, paths, correctness, security, &[])
+}
+
+pub fn run_html_with_indexable_paths(
+    root: &Path,
+    paths: &[String],
+    correctness: bool,
+    security: bool,
+    indexable_paths: &[String],
+) -> Result<Review> {
     let mut targets = paths
         .iter()
         .filter(|path| is_html_document(path))
@@ -49,6 +76,8 @@ pub fn run_html(
     if targets.peek().is_none() {
         return Ok(review);
     }
+    let indexable = correctness
+        .then(|| match_policy_paths(indexable_paths, &ROBOTS_NOINDEX, &mut review.coverage));
     let root = root.canonicalize()?;
     let mut parser = Parser::new();
     parser
@@ -105,8 +134,11 @@ pub fn run_html(
             &source,
             markup,
             tree.root_node(),
-            correctness,
-            security,
+            DocumentChecks {
+                correctness,
+                security,
+                indexable: indexable.as_ref().is_some_and(|paths| paths.is_match(path)),
+            },
             &mut review,
         );
     }
@@ -118,8 +150,7 @@ fn inspect(
     source: &str,
     markup: &[u8],
     root: Node<'_>,
-    correctness: bool,
-    security: bool,
+    checks: DocumentChecks,
     review: &mut Review,
 ) {
     let unchanged =
@@ -140,7 +171,7 @@ fn inspect(
         else {
             continue;
         };
-        if correctness && tag.eq_ignore_ascii_case("meta") {
+        if checks.correctness && tag.eq_ignore_ascii_case("meta") {
             if let Some(name) = html::attribute_node(node, source, "https-equiv")
                 .and_then(|attribute| html::child(attribute, "attribute_name"))
                 .filter(|name| unchanged(*name))
@@ -153,7 +184,17 @@ fn inspect(
                 ));
             }
         }
-        if security && tag.eq_ignore_ascii_case("a") {
+        if checks.indexable && tag.eq_ignore_ascii_case("meta") {
+            if let Some(content) = robots_noindex(node, source).filter(|node| unchanged(*node)) {
+                review.findings.push(ROBOTS_NOINDEX.finding(
+                    path,
+                    source_lines(source, &content.byte_range()),
+                    "robots meta tag disallows indexing",
+                    "Remove the noindex directive for this page if it is intended to appear in search results.".into(),
+                ));
+            }
+        }
+        if checks.security && tag.eq_ignore_ascii_case("a") {
             if let Some(attribute) =
                 html::attribute_node(node, source, "href").filter(|attribute| {
                     unchanged(*attribute)
@@ -169,6 +210,38 @@ fn inspect(
             }
         }
     }
+}
+
+fn robots_noindex<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    let name = html::attribute(node, source, "name").flatten()?;
+    if !name.trim().eq_ignore_ascii_case("robots") {
+        return None;
+    }
+    let mut in_head = false;
+    for parent in std::iter::successors(node.parent(), Node::parent) {
+        let Some(name) = html::start_tag(parent)
+            .and_then(|tag| html::child(tag, "tag_name"))
+            .and_then(|tag| tag.utf8_text(source.as_bytes()).ok())
+        else {
+            continue;
+        };
+        if ["body", "template", "noscript", "svg", "math"]
+            .iter()
+            .any(|tag| name.eq_ignore_ascii_case(tag))
+        {
+            return None;
+        }
+        in_head |= name.eq_ignore_ascii_case("head");
+    }
+    let content = html::attribute_node(node, source, "content")?;
+    let denies_index = html::attribute_value(content, source)?
+        .split(',')
+        .flat_map(|part| {
+            part.split_ascii_whitespace()
+                .take_while(|word| !word.contains(':'))
+        })
+        .any(|word| word.eq_ignore_ascii_case("noindex") || word.eq_ignore_ascii_case("none"));
+    (in_head && denies_index).then_some(content)
 }
 
 fn external_http(value: &str) -> bool {

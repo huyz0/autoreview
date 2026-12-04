@@ -1,4 +1,4 @@
-"""Replay the path-scoped browser dialog and JSX prop spread policies."""
+"""Replay path-scoped browser dialog, JSX prop spread, and indexing policies."""
 
 import argparse
 import hashlib
@@ -11,8 +11,10 @@ import tempfile
 PIN = "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
 DIALOG = "browser-native-dialog-disallowed"
 JSX = "jsx-prop-spread-disallowed"
+ROBOTS = "html-noindex-on-indexable-page"
 DEBUGGER = "javascript-debugger-statement"
-SETTINGS = {DIALOG: "browserNoNativeDialogPaths", JSX: "jsxNoPropSpreadPaths"}
+SETTINGS = {DIALOG: "browserNoNativeDialogPaths", JSX: "jsxNoPropSpreadPaths",
+            ROBOTS: "htmlIndexablePaths"}
 FIXTURES = {
     "javascript/lang/best-practice/leftover_debugging.js": {
         "javascript-alert": DIALOG,
@@ -22,6 +24,7 @@ FIXTURES = {
     },
     "typescript/react/best-practice/react-props-spreading.jsx": {"react-props-spreading": JSX},
     "typescript/react/best-practice/react-props-spreading.tsx": {"react-props-spreading": JSX},
+    "html/best-practice/robots-denied.html": {"robots-denied": ROBOTS},
 }
 CONTROLS = {
     "dialog.ts": (
@@ -54,6 +57,17 @@ CONTROLS = {
         'const explicit = <Panel options={{ ...options }}>{[...children]}</Panel>;\n'
         'const object = { ...data };\n',
         JSX, (1, 2),
+    ),
+    "robots.html": (
+        '<!doctype html>\n<html><head>\n'
+        '<meta NAME="ROBOTS" CONTENT="NoIndex, follow">\n'
+        '<meta name=robots content=none>\n'
+        '<meta name=robots content="index, nofollow">\n'
+        '<meta name=robots content="max-snippet: noindex">\n'
+        '<meta name=googlebot content=noindex>\n'
+        '<template><meta name=robots content=noindex></template>\n'
+        '</head><body><meta name=robots content=noindex></body></html>\n',
+        ROBOTS, (3, 4),
     ),
 }
 
@@ -91,7 +105,7 @@ def observe(cli, repo, report, base, head):
     actual = []
     for finding in data["findings"]:
         rule = finding["source"].get("ruleId")
-        if rule not in {DIALOG, JSX, DEBUGGER}:
+        if rule not in {*SETTINGS, DEBUGGER}:
             continue
         site = finding["location"]
         if rule == DIALOG:
@@ -118,7 +132,7 @@ def replay(cli, upstream, directory):
         (repo / path).write_bytes(source)
         markers = []
         for line, text in enumerate(source.decode().splitlines(), 1):
-            tag = re.fullmatch(r"\s*//\s*(ruleid|ok):\s*([\w-]+)\s*", text)
+            tag = re.fullmatch(r"\s*(?://|<!--)\s*(ruleid|ok):\s*([\w-]+)\s*(?:-->)?\s*", text)
             if tag:
                 kind, upstream_rule = tag.groups()
                 assert re.search(rf"^\s*- id: {upstream_rule}\s*$", definition.decode(), re.MULTILINE)
@@ -133,7 +147,8 @@ def replay(cli, upstream, directory):
         expected.extend((rule, f"ui/{name}", line) for line in lines)
 
     state_findings = {}
-    modes = {"off": (), "dialogs": (DIALOG,), "jsx": (JSX,), "both": (DIALOG, JSX)}
+    modes = {"off": (), "dialogs": (DIALOG,), "jsx": (JSX,), "indexing": (ROBOTS,),
+             "all": tuple(SETTINGS)}
     for mode, enabled in modes.items():
         if enabled:
             policy = "".join(f"  {SETTINGS[rule]}: ['pinned/*', 'ui/*']\n" for rule in enabled)

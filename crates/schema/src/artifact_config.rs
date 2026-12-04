@@ -88,6 +88,8 @@ pub struct ArtifactChecksConfig {
     pub browser_no_native_dialog_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jsx_no_prop_spread_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub html_indexable_paths: Vec<String>,
     #[serde(default)]
     pub gitleaks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
