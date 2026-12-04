@@ -173,7 +173,7 @@ impl Module {
                 }
                 let mut finding = RULE.finding(
                     &setting.location.path,
-                    setting.location.range.clone(),
+                    setting.location.range,
                     &name,
                     message.into(),
                 );
