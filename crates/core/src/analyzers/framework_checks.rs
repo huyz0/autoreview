@@ -244,6 +244,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
     .chain(node_security::RULES.iter().copied())
     .chain(rails_config::RULES)
     .chain(java::JDK_TRANSPORT_RULES)
+    .chain(std::iter::once(&java::UNIREST_TRANSPORT_RULE))
     .chain(java::JVM_PLAIN_SOCKET_RULES)
     .chain(java::COMMONS_NET_RULES)
     .chain([&java::SPRING_RESTTEMPLATE_RULE])

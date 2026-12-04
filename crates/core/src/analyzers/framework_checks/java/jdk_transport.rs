@@ -5,7 +5,10 @@ use tree_sitter::Node;
 
 use super::{
     descendants, jdk,
-    transport::{arguments, constructor_of, http_destination, local_origin, one_argument},
+    transport::{
+        arguments, constructor_of, endpoint_text, http_destination, local_origin,
+        local_receiver_updates, one_argument,
+    },
     Hierarchy, Java,
 };
 use crate::analyzers::framework_checks::Rule;
@@ -42,16 +45,18 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
     for call in descendants(java.root)
         .filter(|node| node.kind() == "method_invocation" && !node.has_error())
     {
-        let found = match java.field(call, "name") {
-            Some("send" | "sendAsync") => {
-                client_request(java, types, call).map(|(site, origin)| (&HTTP_CLIENT, site, origin))
-            }
-            Some("connect" | "getInputStream" | "getResponseCode") => {
-                url_connection(java, types, call)
-                    .map(|(site, origin)| (&URL_CONNECTION, site, origin))
-            }
-            _ => None,
-        };
+        let found =
+            match java.field(call, "name") {
+                Some("send" | "sendAsync") => client_request(java, types, call)
+                    .map(|(site, origin)| (&HTTP_CLIENT, site, origin)),
+                Some("connect" | "getInputStream" | "getResponseCode") => {
+                    url_connection(java, types, call)
+                        .map(|(site, origin)| (&URL_CONNECTION, site, origin))
+                }
+                Some("openStream") => url_stream(java, types, call)
+                    .map(|(site, origin)| (&URL_CONNECTION, site, origin)),
+                _ => None,
+            };
         let Some((rule, site, origin)) = found else {
             continue;
         };
@@ -83,7 +88,7 @@ fn client_request<'tree>(
     if !is_static_call(java, types, uri, "java.net.URI", "create") {
         return None;
     }
-    let (value, origin) = local_origin(java, one_argument(uri)?, false)?;
+    let (value, origin) = endpoint_text(java, types, one_argument(uri)?)?;
     let uri_evidence = uri_declaration.or_else(|| {
         (origin.is_none() && value.start_position().row != site.start_position().row)
             .then_some(value)
@@ -138,6 +143,16 @@ fn request_uri<'tree>(
 ) -> Option<(Node<'tree>, Node<'tree>)> {
     let mut builder = built_from(java, request)?;
     let mut uri = None;
+    if builder.kind() == "identifier" {
+        let (initial, _, updates) = local_receiver_updates(java, builder)?;
+        for update in updates {
+            let (_, "uri") = method(java, update)? else {
+                return None;
+            };
+            uri = Some((update.child_by_field_name("name")?, one_argument(update)?));
+        }
+        builder = initial;
+    }
     loop {
         let (owner, name) = method(java, builder)?;
         match name {
@@ -193,10 +208,41 @@ fn url_connection<'tree>(
     if !constructor_of(java, types, constructor, URL) {
         return None;
     }
-    let (value, origin) = local_origin(java, one_argument(constructor)?, false)?;
+    let (value, origin) = endpoint_text(java, types, one_argument(constructor)?)?;
     remote_http_literal(java, value).then_some((
         constructor,
         [origin, declaration.or(Some(open)), None, None],
+    ))
+}
+
+fn url_stream<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    call: Node<'tree>,
+) -> Option<Proof<'tree>> {
+    if !no_arguments(call) {
+        return None;
+    }
+    let (url, declaration) = local_origin(java, call.child_by_field_name("object")?, false)?;
+    let address = if constructor_of(java, types, url, URL) {
+        one_argument(url)?
+    } else {
+        let (owner, "toURL") = method(java, url)? else {
+            return None;
+        };
+        if !no_arguments(url) {
+            return None;
+        }
+        let (uri, _) = local_origin(java, owner, false)?;
+        if !is_static_call(java, types, uri, "java.net.URI", "create") {
+            return None;
+        }
+        one_argument(uri)?
+    };
+    let (literal, origin) = endpoint_text(java, types, address)?;
+    remote_http_literal(java, literal).then_some((
+        call.child_by_field_name("name")?,
+        [origin, declaration.or(Some(url)), None, None],
     ))
 }
 
@@ -237,9 +283,13 @@ fn no_arguments(node: Node<'_>) -> bool {
 }
 
 pub(super) fn remote_http_literal(java: &Java<'_>, literal: Node<'_>) -> bool {
-    let Some(value) = jdk::literal(java, literal).filter(|value| http_destination(value)) else {
+    jdk::literal(java, literal).is_some_and(remote_http_destination)
+}
+
+pub(super) fn remote_http_destination(value: &str) -> bool {
+    if !http_destination(value) {
         return false;
-    };
+    }
     let Some((_, rest)) = value.split_once("://") else {
         return false;
     };

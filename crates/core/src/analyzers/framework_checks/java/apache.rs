@@ -3,7 +3,10 @@ use tree_sitter::Node;
 
 use super::{
     children, descendants, jdk,
-    transport::{arguments, constructor_of, http_destination, local_origin},
+    transport::{
+        arguments, constructor_of, endpoint_text, http_destination, local_origin,
+        local_receiver_updates, one_argument,
+    },
     Hierarchy, Java,
 };
 use crate::analyzers::framework_checks::Rule;
@@ -11,17 +14,18 @@ use crate::analyzers::framework_checks::Rule;
 const DEFAULT_CLIENT: &str = "org.apache.http.impl.client.DefaultHttpClient";
 const SYSTEM_DEFAULT_CLIENT: &str = "org.apache.http.impl.client.SystemDefaultHttpClient";
 const CLIENT_FACTORY: &str = "org.apache.http.impl.client.HttpClients";
+const CLIENT_FACTORY_5: &str = "org.apache.hc.client5.http.impl.classic.HttpClients";
 const CONNECTION_FACTORY: &str = "org.apache.http.conn.ssl.SSLConnectionSocketFactory";
 const APACHE_DOCS: &str =
     "https://hc.apache.org/httpcomponents-client-4.5.x/current/httpclient/apidocs/";
-const REQUEST_TYPES: &[&str] = &[
-    "org.apache.http.client.methods.HttpGet",
-    "org.apache.http.client.methods.HttpPost",
-    "org.apache.http.client.methods.HttpPut",
-    "org.apache.http.client.methods.HttpPatch",
-    "org.apache.http.client.methods.HttpDelete",
-    "org.apache.http.client.methods.HttpHead",
-    "org.apache.http.client.methods.HttpOptions",
+const REQUESTS: &[&str] = &[
+    "HttpGet",
+    "HttpPost",
+    "HttpPut",
+    "HttpPatch",
+    "HttpDelete",
+    "HttpHead",
+    "HttpOptions",
 ];
 
 pub(in crate::analyzers::framework_checks) const DEPRECATED: Rule = Rule {
@@ -118,30 +122,51 @@ fn inspect_constructor<'t>(
 fn inspect_execute<'t>(java: &Java<'t>, types: &Hierarchy, call: Node<'t>) -> Option<AgentFinding> {
     let receiver = call.child_by_field_name("object")?;
     let (client, client_declaration) = local_origin(java, receiver, false)?;
-    if !apache_client(java, types, client) {
+    let apache5 = apache_factory(java, types, client, CLIENT_FACTORY_5);
+    if !apache5 && !apache_client(java, types, client) {
         return None;
     }
 
     let mut execute_arguments = arguments(call)?;
     let request = execute_arguments.next()?;
     // Every argument is evaluated before execute. Calls in later arguments can change the request.
-    if !execute_arguments.all(|argument| matches!(argument.kind(), "identifier" | "null_literal")) {
+    if !execute_arguments.all(|argument| {
+        matches!(argument.kind(), "identifier" | "null_literal")
+            || (apache5 && argument.kind() == "lambda_expression")
+    }) {
         return None;
     }
-    let (constructor, request_declaration) = local_origin(java, request, true)?;
-    if !REQUEST_TYPES
-        .iter()
-        .any(|name| constructor_of(java, types, constructor, name))
-    {
+    let (constructor, request_declaration, new_address) = if request.kind() == "identifier" {
+        let (constructor, declaration, updates) = local_receiver_updates(java, request)?;
+        let mut address = None;
+        for update in updates {
+            if java.field(update, "name") != Some("setURI") {
+                return None;
+            }
+            address = Some(one_argument(update)?);
+        }
+        (constructor, Some(declaration), address)
+    } else {
+        (request, None, None)
+    };
+    let request_package = if apache5 {
+        "org.apache.hc.client5.http.classic.methods"
+    } else {
+        "org.apache.http.client.methods"
+    };
+    if !REQUESTS.iter().any(|name| {
+        constructor_of(
+            java,
+            types,
+            constructor,
+            &format!("{request_package}.{name}"),
+        )
+    }) {
         return None;
     }
-    let mut args = arguments(constructor)?;
-    let address = args.next()?;
-    if args.next().is_some() {
-        return None;
-    }
+    let address = new_address.or_else(|| one_argument(constructor))?;
     let (value, address_declaration) = local_origin(java, address, false)?;
-    let literal = if java.field(value, "name") == Some("create")
+    let string = if java.field(value, "name") == Some("create")
         && value.kind() == "method_invocation"
         && jdk::standard_receiver(
             java,
@@ -149,15 +174,11 @@ fn inspect_execute<'t>(java: &Java<'t>, types: &Hierarchy, call: Node<'t>) -> Op
             value.child_by_field_name("object")?,
             "java.net.URI",
         ) {
-        let mut args = arguments(value)?;
-        let literal = args.next()?;
-        if args.next().is_some() {
-            return None;
-        }
-        literal
+        one_argument(value)?
     } else {
-        value
+        address
     };
+    let (literal, string_declaration) = endpoint_text(java, types, string)?;
     if !jdk::literal(java, literal).is_some_and(http_destination) {
         return None;
     }
@@ -167,6 +188,7 @@ fn inspect_execute<'t>(java: &Java<'t>, types: &Hierarchy, call: Node<'t>) -> Op
         Some(literal),
         request_declaration,
         address_declaration,
+        string_declaration.filter(|binding| Some(*binding) != address_declaration),
         client_declaration,
     ];
     Some(security_finding(
@@ -184,17 +206,26 @@ fn apache_client<'t>(java: &Java<'t>, types: &Hierarchy, node: Node<'t>) -> bool
         "object_creation_expression" => [DEFAULT_CLIENT, SYSTEM_DEFAULT_CLIENT]
             .iter()
             .any(|name| constructor_of(java, types, node, name)),
-        "method_invocation" => {
-            matches!(
-                java.field(node, "name"),
-                Some("createDefault" | "createSystem" | "createMinimal")
-            ) && arguments(node).is_some_and(|mut args| args.next().is_none())
-                && node.child_by_field_name("object").is_some_and(|receiver| {
-                    jdk::standard_receiver(java, types, receiver, CLIENT_FACTORY)
-                })
-        }
+        "method_invocation" => apache_factory(java, types, node, CLIENT_FACTORY),
         _ => false,
     }
+}
+
+fn apache_factory<'tree>(
+    java: &Java<'tree>,
+    types: &Hierarchy,
+    call: Node<'tree>,
+    factory: &str,
+) -> bool {
+    call.kind() == "method_invocation"
+        && matches!(
+            java.field(call, "name"),
+            Some("createDefault" | "createSystem" | "createMinimal")
+        )
+        && arguments(call).is_some_and(|mut args| args.next().is_none())
+        && call
+            .child_by_field_name("object")
+            .is_some_and(|receiver| jdk::standard_receiver(java, types, receiver, factory))
 }
 
 fn security_finding<'t>(
