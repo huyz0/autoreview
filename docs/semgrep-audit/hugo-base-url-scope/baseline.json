@@ -1,0 +1,109 @@
+{
+  "archive_commit": "0de360f4d1dfd4944232a13b7468ef44e3efd4df",
+  "archive_sha256": "2f5c2af021485baa9cabf8300c560e4d0ce2dd4f8e24e6d6a326d8e7cfae8d60",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "base": "41cdb888d1cf0cba59366d8f3d7c9559b166a9a0",
+  "head": "b6e78bf1bc957f2accce2900618b411c56d530ac",
+  "pins": {
+    "localhost-base-url": {
+      "definition": "generic/hugo/best-practice/localhost-base-url.yaml",
+      "source": "generic/hugo/best-practice/localhost-base-url.toml",
+      "fixture_path": "pins/localhost-base-url/hugo.toml",
+      "definition_sha256": "c65ca997e83b0769e6b042bac322d29d429e0fc8a68cfda8b39fec7ba80ebd55",
+      "source_sha256": "7c0801b573e9cd176f90cde9cf7fa0b4fd892c4bbda66bec2c17a66d277fbd42",
+      "markers": {
+        "ruleid": [
+          2
+        ],
+        "ok": []
+      }
+    },
+    "invalid-base-url": {
+      "definition": "generic/hugo/best-practice/invalid-base-url.yaml",
+      "source": "generic/hugo/best-practice/invalid-base-url.toml",
+      "fixture_path": "pins/invalid-base-url/hugo.toml",
+      "definition_sha256": "fc0302a576efd5e17bfe0329bb51a98f24f2fb6bf2b3d60f244524c119f0e4ad",
+      "source_sha256": "70de17b5163311ed1e205118d99beeed746bb76abaf88a37a9aa14c15b270324",
+      "markers": {
+        "ruleid": [
+          2
+        ],
+        "ok": [
+          21,
+          24
+        ]
+      }
+    }
+  },
+  "native_rule": "hugo-base-url-missing-scheme-or-host",
+  "controls_sha256": {
+    "explicit-toml/config/_default/hugo.toml": "099c0ce6b2679c7f6a565673f33588a4920a1bbac32038f10e93b7869f2ee3e7",
+    "explicit-toml/config/development/hugo.toml": "c15dd608c9fc44b3a6891ec9d316f0aab61a26ebef4ed1e42e64efa4874c028a",
+    "explicit-toml/config/production/hugo.toml": "f647ddafc9219bd3c2e280c81505b7c8f5dcc65a855eccc24c46f0334a667c57",
+    "explicit-yaml/config/_default/hugo.yaml": "f9347d149fc348e77a8517ec682e8d28426721a5b5e6d79186d9386fef636516",
+    "explicit-yaml/config/production/hugo.yaml": "2c29bfd5f11ddfc2c0dc4be63a5a8fc9ce02c453c1b8d4f37839a10a408b27ed",
+    "explicit-json/config/_default/hugo.json": "696cd464fb037b9e94fd5fa448484dd4ae1bb24701cfb989374d6695b2ad4e23",
+    "explicit-json/config/production/hugo.json": "c73a91ec2104892007cf09617c087bffc7447fa7849bcde081f6e6a5310b9ab2",
+    "default-inherited/config/_default/hugo.yaml": "3c3b5fc3437a7de621e06d856a3156ef54798c8d4246acbef2439c86e9dbff4d",
+    "default-inherited/config/production/hugo.yaml": "57b046129598584ca89d489824427a1bc36598be48b7a66ee00b9e93c556ad5c",
+    "overridden/config/_default/hugo.toml": "c15dd608c9fc44b3a6891ec9d316f0aab61a26ebef4ed1e42e64efa4874c028a",
+    "overridden/config/production/hugo.toml": "1ea09993f4511f127245709f13d5546ebf25c77f8cb733680926b9f553269720",
+    "dev-only/hugo.toml": "1ea09993f4511f127245709f13d5546ebf25c77f8cb733680926b9f553269720",
+    "dev-only/config/development/hugo.toml": "c60addb2d77c7cbdc395a38556071e7262965219b561e3dad25172ffcedce78b",
+    "preview/config/_default/hugo.json": "696cd464fb037b9e94fd5fa448484dd4ae1bb24701cfb989374d6695b2ad4e23",
+    "preview/config/staging/hugo.json": "9c855d9e366ff9aaa3efb891e3118c99f7bdc822692e2a67d9eb57c34a0510bd",
+    "ci-override/config/_default/hugo.toml": "c15dd608c9fc44b3a6891ec9d316f0aab61a26ebef4ed1e42e64efa4874c028a",
+    "ci-override/config/production/hugo.toml": "b7b6ac3fc735f53c1403ae9b14057ac002b5e7681ff31af82eda95ac09f55be0",
+    "ci-dynamic/hugo.toml": "c15dd608c9fc44b3a6891ec9d316f0aab61a26ebef4ed1e42e64efa4874c028a",
+    ".github/workflows/hugo-preview.yml": "0ed3c01e14f1ee2f8c8bf6b23cbd715eb4f99abdc55ba578499ba9c2f3eb0e4a",
+    "preview-string/hugo.toml": "de0bdcf49434b347f76296b6e385c7e34e12d56e92fda9ec814dd34592567c61",
+    "near-host/hugo.toml": "fddd2bb1a573d908224ef219c32aedf064565ba9628e5bfeeb7c2bf2e95e8a7e",
+    "ambiguous/hugo.toml": "ca4c93cb0dcbd673d5706c83c187e93e76d2910106e687bd84fa325f77a7549f",
+    "ambiguous-json/hugo.json": "d4fb0df9528789d8060982967f62d0a5421f8955b62baf5704c358b157d11afe",
+    "wrong-type/hugo.yaml": "5f3e721e7fcb8f2a40d0daf60bb4f51fe512536dfa887ff88a372e79bf94ab37",
+    "nested/hugo.json": "5d314b88fcc118200cea330073d20f9214dd19e00b47d660bca553ae00607cac",
+    "blank/hugo.yaml": "36b9f321d105c279e87142507b2343abba1b92c4955aa6f3cc1d9774f6bf92ff",
+    "resources/hugo.toml": "1ea09993f4511f127245709f13d5546ebf25c77f8cb733680926b9f553269720",
+    "resources/data/hugo.yaml": "6a2571eb1b1bcbdc2819ee6d1bd6c38eefaebef6fd0f49a36b4161fef8042508",
+    "formats/toml/config/production/hugo.toml": "c9ed73efe84c3084c626abb0abb0a3f3394fcdcc9b8ab187a2dd2f4091517830",
+    "formats/yaml/config/_default/hugo.yaml": "485b3f893d60689b2ce2412e22b48ca1bc080ca759657d1f6c3b6ffbf44bf1d6",
+    "formats/json/config/production/hugo.json": "a22d05e149d23c89746755577c52b42e940594a646aacf5230f2225da44d71de",
+    "formats/dev/hugo.yaml": "b186517fff0f860831013326eb366ece09769690f435a9278c841195a65c7ae1",
+    "formats/dev/config/development/hugo.yaml": "65afa40e96ae44ba0bace63277adc944cbc17ff35a3efed65fe2871f15f04c4c",
+    "formats/overridden/config/_default/hugo.toml": "d91ab4fe0a9bf6343352852408fc82fdd7688ea19ad6d57bb62eef9678cb8682",
+    "formats/overridden/config/production/hugo.yaml": "b186517fff0f860831013326eb366ece09769690f435a9278c841195a65c7ae1"
+  },
+  "exact_findings": {
+    "formats/dev/config/development/hugo.yaml": [
+      [
+        1,
+        1
+      ]
+    ],
+    "formats/json/config/production/hugo.json": [
+      [
+        2,
+        2
+      ]
+    ],
+    "formats/overridden/config/_default/hugo.toml": [
+      [
+        1,
+        1
+      ]
+    ],
+    "formats/toml/config/production/hugo.toml": [
+      [
+        2,
+        2
+      ]
+    ],
+    "formats/yaml/config/_default/hugo.yaml": [
+      [
+        2,
+        3
+      ]
+    ]
+  },
+  "analysis_coverage": []
+}
