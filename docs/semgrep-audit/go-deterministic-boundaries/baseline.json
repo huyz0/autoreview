@@ -1,0 +1,598 @@
+{
+  "authored": {
+    "controls/branches/conditions.go": {
+      "anchors": [
+        {
+          "contract": "repeat-without-initializer",
+          "line": 6
+        },
+        {
+          "contract": "repeat-sees-same-outer-initializer-binding",
+          "line": 15
+        },
+        {
+          "contract": "alternative-initializer-rebinds",
+          "line": 24
+        },
+        {
+          "contract": "two-condition-calls",
+          "line": 33
+        },
+        {
+          "contract": "identical-single-statements-preserve-condition-evaluation",
+          "line": 43
+        },
+        {
+          "contract": "identical-straight-line-sequence",
+          "line": 52
+        },
+        {
+          "contract": "different-observable-order",
+          "line": 62
+        },
+        {
+          "contract": "predeclared-constant-condition",
+          "line": 68
+        },
+        {
+          "contract": "boolean-identifier-bound-to-parameter",
+          "line": 74
+        }
+      ],
+      "sha256": "408f90a55c4f872aba10835a4107a98182f85539363143ef8974d141af11656f"
+    },
+    "controls/equality/comparisons.go": {
+      "anchors": [
+        {
+          "contract": "stable-reflexive-equality",
+          "line": 6
+        },
+        {
+          "contract": "stable-irreflexive-inequality",
+          "line": 10
+        },
+        {
+          "contract": "nonreflexive-floating-value",
+          "line": 14
+        },
+        {
+          "contract": "explicit-nan-api",
+          "line": 18
+        },
+        {
+          "contract": "evaluations-can-return-different-values",
+          "line": 22
+        },
+        {
+          "contract": "independent-channel-receives",
+          "line": 26
+        },
+        {
+          "contract": "dynamic-comparability-and-nan-context",
+          "line": 30
+        },
+        {
+          "contract": "pinned-exclusion-for-literal-sentinel",
+          "line": 34
+        }
+      ],
+      "sha256": "9dba819bd6694d874c53c9040e683edac4cf786d1aed3502a4c20284fffe6e67"
+    },
+    "controls/paths/paths.go": {
+      "anchors": [
+        {
+          "contract": "existing-nested-windows-unc",
+          "line": 13
+        },
+        {
+          "contract": "dominating-windows-early-return",
+          "line": 22
+        },
+        {
+          "contract": "dominating-posix-early-return",
+          "line": 29
+        },
+        {
+          "contract": "guard-does-not-restrict-reachability",
+          "line": 36
+        },
+        {
+          "contract": "stock-filesystem-join",
+          "line": 40
+        },
+        {
+          "contract": "url-path-is-not-filesystem",
+          "line": 44
+        },
+        {
+          "contract": "goto-can-bypass-early-return",
+          "line": 55
+        },
+        {
+          "contract": "unrelated-branch-may-skip-guard",
+          "line": 64
+        }
+      ],
+      "sha256": "c9ff755924b2f671dcbfbdca257c8fd452fcf2ae8122e3eb0f46a29d04ecceee"
+    },
+    "controls/paths/paths_alias.go": {
+      "anchors": [
+        {
+          "contract": "aliased-runtime-dominating-else-return",
+          "line": 15
+        }
+      ],
+      "sha256": "b0c02bb9cf9d7ae697028146cfcc8cd7b90f1663764b2e93a422fa0762ec3e7a"
+    },
+    "controls/paths/paths_linux.go": {
+      "anchors": [
+        {
+          "contract": "linux-filename-constraint",
+          "line": 9
+        }
+      ],
+      "sha256": "93b5094454d355a5f5b0e1fb7903b02f8f2ee2e46e5f98fbe5eff668cd846784"
+    }
+  },
+  "cli_sha256": "430e5410101baf398d95f1a687b26afe70866d105f02886192418d7de0be4cc9",
+  "detector_commit": "aa5562c4d3af099f89951b751400adec3de25458",
+  "expected_bounded_improvements": {
+    "outer-initializer": [
+      [
+        "controls/branches/conditions.go",
+        "go-redundant-else-if-condition",
+        15
+      ]
+    ],
+    "windows-early-return": [
+      [
+        "controls/paths/paths.go",
+        "go-filesystem-path-join-windows-semantics",
+        22
+      ],
+      [
+        "controls/paths/paths_alias.go",
+        "go-filesystem-path-join-windows-semantics",
+        15
+      ]
+    ]
+  },
+  "improvements": [],
+  "pins": {
+    "go/lang/correctness/use-filepath-join": {
+      "definition": "go/lang/correctness/use-filepath-join.yaml",
+      "definition_sha256": "f826477c07d3d179b3eb50d3f5d52a089e61fae42c1319502584c31a7a67cc44",
+      "fixture": "go/lang/correctness/use-filepath-join.go",
+      "mappings": {
+        "use-filepath-join": {
+          "clean_lines": [
+            12,
+            14,
+            27,
+            35,
+            38
+          ],
+          "native_rule_id": "go-filesystem-path-join-windows-semantics",
+          "positive_lines": [
+            17,
+            32
+          ]
+        }
+      },
+      "path": "pins/go/lang/correctness/use-filepath-join.go",
+      "raw_sha256": "7c5d56aca3013cfbabf81eb8e270c686623c42d75ff4947f9a87d26888d9f8f1"
+    },
+    "go/lang/correctness/useless-eqeq": {
+      "definition": "go/lang/correctness/useless-eqeq.yaml",
+      "definition_sha256": "8a5f5d13c3e14c2d0deeac6077a80636e61ae330bb7e91ee8c22db04bbd8a64e",
+      "fixture": "go/lang/correctness/useless-eqeq.go",
+      "mappings": {
+        "eqeq-is-bad": {
+          "clean_lines": [
+            10
+          ],
+          "native_rule_id": "go-no-self-comparison",
+          "positive_lines": [
+            8
+          ]
+        },
+        "hardcoded-eq-true-or-false": {
+          "clean_lines": [],
+          "native_rule_id": "go-literal-boolean-condition",
+          "positive_lines": [
+            13
+          ]
+        }
+      },
+      "path": "pins/go/lang/correctness/useless-eqeq.go",
+      "raw_sha256": "8b0a461dfa6d914d4f766f7785597631ecb864c164159822d27c2beb2cf2481f"
+    },
+    "go/lang/maintainability/useless-ifelse": {
+      "definition": "go/lang/maintainability/useless-ifelse.yaml",
+      "definition_sha256": "d2b248fa493d3cb70ee0748c4686dce4cd105c1dfff64473874b7d996c7ab324",
+      "fixture": "go/lang/maintainability/useless-ifelse.go",
+      "mappings": {
+        "useless-if-body": {
+          "clean_lines": [],
+          "native_rule_id": "go-identical-if-branches",
+          "positive_lines": [
+            21
+          ]
+        },
+        "useless-if-conditional": {
+          "clean_lines": [],
+          "native_rule_id": "go-redundant-else-if-condition",
+          "positive_lines": [
+            14
+          ]
+        }
+      },
+      "path": "pins/go/lang/maintainability/useless-ifelse.go",
+      "raw_sha256": "6825925fef6b38bae430e26f0415b1df86dca5141ef978f4185dfada0c894007"
+    }
+  },
+  "runs": {
+    "authored": {
+      "analysis_coverage": [
+        {
+          "analyzer": "call-sequence",
+          "detail": "Go error type verification is not configured; this rule was skipped.",
+          "reason": "typed_go_error_source_unavailable",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "rule"
+        }
+      ],
+      "base": "befab13beecfd2df164f57cc2204d7453f0e63cd",
+      "exact_native_hits": {
+        "controls/branches/conditions.go": {
+          "go-identical-if-branches": [
+            43
+          ],
+          "go-literal-boolean-condition": [
+            68
+          ],
+          "go-redundant-else-if-condition": [
+            6
+          ]
+        },
+        "controls/equality/comparisons.go": {
+          "go-no-self-comparison": [
+            6,
+            22,
+            26,
+            30,
+            34
+          ]
+        },
+        "controls/paths/paths.go": {
+          "go-filesystem-path-join-windows-semantics": [
+            13
+          ]
+        }
+      },
+      "head": "a5d1f401cbdbf90a039a68cff34771adeb2cf92e",
+      "native_evidence": [
+        {
+          "line": 6,
+          "path": "controls/branches/conditions.go",
+          "related": [
+            {
+              "line": 4,
+              "path": "controls/branches/conditions.go"
+            }
+          ],
+          "rule": "go-redundant-else-if-condition"
+        },
+        {
+          "line": 43,
+          "path": "controls/branches/conditions.go",
+          "related": [
+            {
+              "line": 41,
+              "path": "controls/branches/conditions.go"
+            }
+          ],
+          "rule": "go-identical-if-branches"
+        },
+        {
+          "line": 68,
+          "path": "controls/branches/conditions.go",
+          "related": [],
+          "rule": "go-literal-boolean-condition"
+        },
+        {
+          "line": 6,
+          "path": "controls/equality/comparisons.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 22,
+          "path": "controls/equality/comparisons.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 26,
+          "path": "controls/equality/comparisons.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 30,
+          "path": "controls/equality/comparisons.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 34,
+          "path": "controls/equality/comparisons.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 13,
+          "path": "controls/paths/paths.go",
+          "related": [
+            {
+              "line": 13,
+              "path": "controls/paths/paths.go"
+            }
+          ],
+          "rule": "go-filesystem-path-join-windows-semantics"
+        }
+      ],
+      "other_findings": [
+        {
+          "line": 3,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 6,
+          "path": "controls/branches/conditions.go",
+          "rule": "staticcheck"
+        },
+        {
+          "line": 12,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 21,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 30,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 39,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 47,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 57,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 67,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 73,
+          "path": "controls/branches/conditions.go",
+          "rule": "unused"
+        },
+        {
+          "line": 5,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 6,
+          "path": "controls/equality/comparisons.go",
+          "rule": "staticcheck"
+        },
+        {
+          "line": 9,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 10,
+          "path": "controls/equality/comparisons.go",
+          "rule": "staticcheck"
+        },
+        {
+          "line": 13,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 17,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 21,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 22,
+          "path": "controls/equality/comparisons.go",
+          "rule": "staticcheck"
+        },
+        {
+          "line": 25,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 26,
+          "path": "controls/equality/comparisons.go",
+          "rule": "staticcheck"
+        },
+        {
+          "line": 29,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 33,
+          "path": "controls/equality/comparisons.go",
+          "rule": "unused"
+        },
+        {
+          "line": 11,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 18,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 25,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 32,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 39,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 43,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 47,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 58,
+          "path": "controls/paths/paths.go",
+          "rule": "unused"
+        },
+        {
+          "line": 9,
+          "path": "controls/paths/paths_alias.go",
+          "rule": "unused"
+        },
+        {
+          "line": 8,
+          "path": "controls/paths/paths_linux.go",
+          "rule": "unused"
+        }
+      ]
+    },
+    "raw": {
+      "analysis_coverage": [
+        {
+          "analyzer": "golangci-lint",
+          "detail": "golangci-lint run failed: golangci-lint reported a type-check error outside the changed files; package analysis is incomplete: could not import filepath (pins/go/lang/correctness/use-filepath-join.go:4: package filepath is not in std (/workspace/audit-runtime/go/src/filepath))",
+          "reason": "tool_failed",
+          "scope": "analyzer"
+        },
+        {
+          "analyzer": "call-sequence",
+          "detail": "Go error type verification is not configured; this rule was skipped.",
+          "reason": "typed_go_error_source_unavailable",
+          "rule": "go-project-error-result-unobserved",
+          "scope": "rule"
+        }
+      ],
+      "base": "4c48a04bc2ad9272083ac5200379f63183275418",
+      "exact_native_hits": {
+        "pins/go/lang/correctness/useless-eqeq.go": {
+          "go-literal-boolean-condition": [
+            13
+          ],
+          "go-no-self-comparison": [
+            8,
+            10
+          ]
+        },
+        "pins/go/lang/maintainability/useless-ifelse.go": {
+          "go-identical-if-branches": [
+            24
+          ],
+          "go-redundant-else-if-condition": [
+            16
+          ]
+        }
+      },
+      "head": "ff1a100221616b00eb50651a8a1a672ddc2b3d5d",
+      "native_evidence": [
+        {
+          "line": 8,
+          "path": "pins/go/lang/correctness/useless-eqeq.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 10,
+          "path": "pins/go/lang/correctness/useless-eqeq.go",
+          "related": [],
+          "rule": "go-no-self-comparison"
+        },
+        {
+          "line": 13,
+          "path": "pins/go/lang/correctness/useless-eqeq.go",
+          "related": [],
+          "rule": "go-literal-boolean-condition"
+        },
+        {
+          "line": 16,
+          "path": "pins/go/lang/maintainability/useless-ifelse.go",
+          "related": [
+            {
+              "line": 14,
+              "path": "pins/go/lang/maintainability/useless-ifelse.go"
+            }
+          ],
+          "rule": "go-redundant-else-if-condition"
+        },
+        {
+          "line": 24,
+          "path": "pins/go/lang/maintainability/useless-ifelse.go",
+          "related": [
+            {
+              "line": 22,
+              "path": "pins/go/lang/maintainability/useless-ifelse.go"
+            }
+          ],
+          "rule": "go-identical-if-branches"
+        }
+      ],
+      "other_findings": []
+    }
+  },
+  "scan_rule_ids": [
+    "go-no-self-comparison",
+    "go-literal-boolean-condition",
+    "go-identical-if-branches",
+    "go-redundant-else-if-condition",
+    "go-filesystem-path-join-windows-semantics"
+  ],
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
