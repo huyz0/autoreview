@@ -1,0 +1,281 @@
+{
+  "pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "definition": "typescript/react/best-practice/react-props-in-state.yaml",
+    "definition_sha256": "8751c7259a19d927342e65a7b1f44e2588804cdca34c72ddcb8c8c742d19f44e",
+    "fixtures": {
+      "jsx": {
+        "path": "typescript/react/best-practice/react-props-in-state.jsx",
+        "sha256": "ac45c8297e564f0620d15406b6a1ccd1f0dc084b3fa450d4b82d0db244d08b59",
+        "binding_adapted_sha256": "a3768cbc06a3848645914c773990d167c2d9da12a97f60f5dc2ca0d7057d1431",
+        "positive_marker_targets": [
+          4,
+          24,
+          63,
+          69
+        ],
+        "clean_marker_targets": [
+          43,
+          76,
+          89
+        ]
+      },
+      "tsx": {
+        "path": "typescript/react/best-practice/react-props-in-state.tsx",
+        "sha256": "98389921b3e547d222047e2294c2885d842b9e9cdfab8584397522b9401e8c92",
+        "binding_adapted_sha256": "b055d650d5780e9b628086ee3b4edc436b56b0004c56d147bfee39ce76a97517",
+        "positive_marker_targets": [
+          4,
+          24,
+          63,
+          69
+        ],
+        "clean_marker_targets": [
+          43,
+          76,
+          89,
+          103
+        ]
+      }
+    },
+    "prepended_import": "import React, { useState, useMemo } from 'react';"
+  },
+  "archive_source": "aa5562c4d3af099f89951b751400adec3de25458",
+  "cli_sha256": "e7af5bea19278f6be5f72e270f98dc2daaf88730eda59bda107cebb58c4885e5",
+  "candidate": true,
+  "runs": [
+    {
+      "selector": null,
+      "base": "236a537c5c4f3d338e730a8be11efb017569bd06",
+      "head": "9824d5b54745dec8690a1c0074cbfca826a57896",
+      "native": {
+        "controls/constructors.jsx": [
+          6,
+          17
+        ],
+        "controls/fields.tsx": [
+          7
+        ],
+        "imported/react-props-in-state.jsx": [
+          64
+        ],
+        "imported/react-props-in-state.tsx": [
+          64
+        ]
+      },
+      "native_related": [
+        {
+          "path": "controls/constructors.jsx",
+          "line": 6,
+          "locations": [
+            [
+              "controls/constructors.jsx",
+              6,
+              "incoming.title"
+            ],
+            [
+              "controls/constructors.jsx",
+              10,
+              "this.state.display"
+            ]
+          ]
+        },
+        {
+          "path": "controls/constructors.jsx",
+          "line": 17,
+          "locations": [
+            [
+              "controls/constructors.jsx",
+              17,
+              "this.props.subtitle"
+            ],
+            [
+              "controls/constructors.jsx",
+              21,
+              "this.state.display"
+            ]
+          ]
+        },
+        {
+          "path": "controls/fields.tsx",
+          "line": 7,
+          "locations": [
+            [
+              "controls/fields.tsx",
+              7,
+              "this.props.heading"
+            ],
+            [
+              "controls/fields.tsx",
+              10,
+              "this.state.snapshot"
+            ]
+          ]
+        },
+        {
+          "path": "imported/react-props-in-state.jsx",
+          "line": 64,
+          "locations": [
+            [
+              "imported/react-props-in-state.jsx",
+              62,
+              "text"
+            ],
+            [
+              "imported/react-props-in-state.jsx",
+              65,
+              "buttonText"
+            ]
+          ]
+        },
+        {
+          "path": "imported/react-props-in-state.tsx",
+          "line": 64,
+          "locations": [
+            [
+              "imported/react-props-in-state.tsx",
+              62,
+              "text"
+            ],
+            [
+              "imported/react-props-in-state.tsx",
+              65,
+              "buttonText"
+            ]
+          ]
+        }
+      ],
+      "other_rule_counts": {
+        "duplicate-code-block": 9,
+        "duplicate-code-block-cross-file": 11,
+        "typescript-unreferenced-module-declaration": 4
+      },
+      "coverage_skips": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_promise_source_unavailable",
+          "scope": "rule",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "Typed promise source verification is not configured; this rule was skipped."
+        }
+      ]
+    },
+    {
+      "selector": "react-props-in-state,react-prop-state-stale-snapshot",
+      "base": "236a537c5c4f3d338e730a8be11efb017569bd06",
+      "head": "9824d5b54745dec8690a1c0074cbfca826a57896",
+      "native": {
+        "controls/constructors.jsx": [
+          6,
+          17
+        ],
+        "controls/fields.tsx": [
+          7
+        ],
+        "imported/react-props-in-state.jsx": [
+          64
+        ],
+        "imported/react-props-in-state.tsx": [
+          64
+        ]
+      },
+      "native_related": [
+        {
+          "path": "controls/constructors.jsx",
+          "line": 6,
+          "locations": [
+            [
+              "controls/constructors.jsx",
+              6,
+              "incoming.title"
+            ],
+            [
+              "controls/constructors.jsx",
+              10,
+              "this.state.display"
+            ]
+          ]
+        },
+        {
+          "path": "controls/constructors.jsx",
+          "line": 17,
+          "locations": [
+            [
+              "controls/constructors.jsx",
+              17,
+              "this.props.subtitle"
+            ],
+            [
+              "controls/constructors.jsx",
+              21,
+              "this.state.display"
+            ]
+          ]
+        },
+        {
+          "path": "controls/fields.tsx",
+          "line": 7,
+          "locations": [
+            [
+              "controls/fields.tsx",
+              7,
+              "this.props.heading"
+            ],
+            [
+              "controls/fields.tsx",
+              10,
+              "this.state.snapshot"
+            ]
+          ]
+        },
+        {
+          "path": "imported/react-props-in-state.jsx",
+          "line": 64,
+          "locations": [
+            [
+              "imported/react-props-in-state.jsx",
+              62,
+              "text"
+            ],
+            [
+              "imported/react-props-in-state.jsx",
+              65,
+              "buttonText"
+            ]
+          ]
+        },
+        {
+          "path": "imported/react-props-in-state.tsx",
+          "line": 64,
+          "locations": [
+            [
+              "imported/react-props-in-state.tsx",
+              62,
+              "text"
+            ],
+            [
+              "imported/react-props-in-state.tsx",
+              65,
+              "buttonText"
+            ]
+          ]
+        }
+      ],
+      "other_rule_counts": {
+        "duplicate-code-block": 9,
+        "duplicate-code-block-cross-file": 11,
+        "typescript-unreferenced-module-declaration": 4
+      },
+      "coverage_skips": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "typed_promise_source_unavailable",
+          "scope": "rule",
+          "rule": "typescript-factory-promise-unobserved",
+          "detail": "Typed promise source verification is not configured; this rule was skipped."
+        }
+      ]
+    }
+  ],
+  "detector_commit": "fbc62e8a322d1349ae6123a8f812f06107e02180"
+}

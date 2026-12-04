@@ -1,0 +1,199 @@
+{
+  "archive_commit": "aa5562c4d3af099f89951b751400adec3de25458",
+  "archive_sha256": "430e5410101baf398d95f1a687b26afe70866d105f02886192418d7de0be4cc9",
+  "fixture_base": "9a2bbe02371b66298088e15eb9361cbb6f7344ad",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "ftp-use": {
+      "definition": "php/lang/security/ftp-use.yaml",
+      "source": "php/lang/security/ftp-use.php",
+      "fixture": "pins/ftp-use.php",
+      "definition_sha256": "a4a7b1a826c143710e21b65207242c65bfaa7faed8ff61c56fe7335e3b626f9d",
+      "markers": {
+        "ruleid": [
+          4,
+          7
+        ],
+        "ok": [
+          10
+        ]
+      }
+    },
+    "mcrypt-use": {
+      "definition": "php/lang/security/mcrypt-use.yaml",
+      "source": "php/lang/security/mcrypt-use.php",
+      "fixture": "pins/mcrypt-use.php",
+      "definition_sha256": "e195f27213f475d8b99a2eb5ce8a057409b643be593372871f88bca1e29e0b60",
+      "markers": {
+        "ruleid": [
+          4,
+          7,
+          10
+        ],
+        "ok": [
+          13,
+          16
+        ]
+      }
+    },
+    "laravel-active-debug-code": {
+      "definition": "php/laravel/security/laravel-active-debug-code.yaml",
+      "source": "php/laravel/security/laravel-active-debug-code.php",
+      "fixture": "pins/laravel-active-debug-code.php",
+      "definition_sha256": "249d71543c528dd51aa49a120529a8245d3da7a759e32589af19e66087c22b8b",
+      "markers": {
+        "ruleid": [
+          3,
+          6,
+          9
+        ],
+        "ok": [
+          12,
+          15,
+          18,
+          22
+        ]
+      }
+    }
+  },
+  "source_sha256": {
+    "candidate/custom-targets/app/custom_config.php": "bbeb92401d34f568214cc623d592b4ddb306913a6897d9cc7302a08d59d6fc80",
+    "candidate/custom-targets/bootstrap/app.php": "957c73ca81104c0ee8c5f99f97b511f6d58495854165b4494f206a0f921f2b3b",
+    "candidate/custom-targets/composer.json": "814d84332121f3dc3f8f506c651b90bb771e76f38e0ed8ac8fa93955c4e0d2d0",
+    "candidate/custom-targets/routes/web.php": "ae16ae5c8c23b06990706b50670e2a2f5b26e1f45d5b9123e04cbd7351c0d56c",
+    "candidate/no-bootstrap/composer.json": "65dffdb86ff971c73af29a54e069ff855fcfc3341c9a494dada55acd1437b2e5",
+    "candidate/no-bootstrap/routes/web.php": "08cb0eeba7d305a26eaa60ea733aaf76555b37076bb45c4f7891a58da471b78f",
+    "candidate/no-composer/bootstrap/app.php": "957c73ca81104c0ee8c5f99f97b511f6d58495854165b4494f206a0f921f2b3b",
+    "candidate/no-composer/routes/web.php": "08cb0eeba7d305a26eaa60ea733aaf76555b37076bb45c4f7891a58da471b78f",
+    "candidate/unrelated-bootstrap/bootstrap/app.php": "3d434f71fec590f7a87584523c740c6760f454aba027319a2471721e44f7ecea",
+    "candidate/unrelated-bootstrap/composer.json": "65dffdb86ff971c73af29a54e069ff855fcfc3341c9a494dada55acd1437b2e5",
+    "candidate/unrelated-bootstrap/routes/public.php": "c79c856e2d068cb279f276fad2c41d772b14ffb98af03ac1a70499de430e5b86",
+    "candidate/unrelated-bootstrap/routes/web.php": "08cb0eeba7d305a26eaa60ea733aaf76555b37076bb45c4f7891a58da471b78f",
+    "controls/ftp_global.php": "690aa45213f6f4a344f2ed124f9470598400089279c04f48a6d60a0e3f0f8749",
+    "controls/ftp_namespaces.php": "4d852603fd9a8b4bcd486c523725472931ff2398c0ebc8a16d5eb610365e64b4",
+    "controls/ftp_shadow.php": "ea323314df7558f9b941391748036fccfe772249e74f312b7feac1a807d08496",
+    "controls/mcrypt_calls.php": "ac55aec4cbf3be60ba59f7ee3151ddf60e72f94f80ae7f77b2363b3a882c6f66",
+    "laravel/bootstrap/app.php": "957c73ca81104c0ee8c5f99f97b511f6d58495854165b4494f206a0f921f2b3b",
+    "laravel/composer.json": "65dffdb86ff971c73af29a54e069ff855fcfc3341c9a494dada55acd1437b2e5",
+    "laravel/config/app.php": "1aeede53d2561d06e3bac89c7e6bfa714a780b25ace3d1729d6a3d09cc9bb5d7",
+    "laravel/routes/web.php": "0b0daa99b7d007b50c43171166d91626ea52e343cc4a2f34ad42d1fddeb4fa6d",
+    "pins/ftp-use.php": "c52ae930422c8ce0e03faeffbc59dc4ea4da0fd4f375f43cf55fb734ff40d29e",
+    "pins/laravel-active-debug-code.php": "687139c3fd36273543f850e7de15fdcf169b12d4fa326b22c3a175a55e038c06",
+    "pins/mcrypt-use.php": "7be7a8742999591503f61464b36817c4c46c2ab49d2e17c460158a12a8146538",
+    "standalone/config_helper.php": "08590298914fa46d32ec6ec452b59e0ff936064f00ae162b2c729250a926dcbd"
+  },
+  "native_source": {
+    "php-cleartext-ftp-connection": {
+      "path": "crates/core/rules-builtin/php/security/php-cleartext-ftp-connection.yml",
+      "sha256": "f5d42757d00c66cc65a3f6745b9581164557abe97ee3a016a7077565960166f0"
+    },
+    "php-legacy-mcrypt": {
+      "path": "crates/core/rules-builtin/php/security/php-legacy-mcrypt.yml",
+      "sha256": "1f31d28d8b055e7e6abb4821fef0b3cbb1144d1c5dc73e649c0de906df0fca1b"
+    }
+  },
+  "catalog_related_native_ids": [
+    "php-cleartext-ftp-connection",
+    "php-laravel-production-route-enables-debug",
+    "php-legacy-mcrypt"
+  ],
+  "exact_findings": [
+    [
+      "php-cleartext-ftp-connection",
+      "controls/ftp_global.php",
+      3,
+      []
+    ],
+    [
+      "php-cleartext-ftp-connection",
+      "controls/ftp_global.php",
+      23,
+      []
+    ],
+    [
+      "php-cleartext-ftp-connection",
+      "controls/ftp_namespaces.php",
+      8,
+      []
+    ],
+    [
+      "php-cleartext-ftp-connection",
+      "controls/ftp_shadow.php",
+      13,
+      []
+    ],
+    [
+      "php-cleartext-ftp-connection",
+      "pins/ftp-use.php",
+      4,
+      []
+    ],
+    [
+      "php-laravel-production-route-enables-debug",
+      "laravel/routes/web.php",
+      8,
+      [
+        [
+          "laravel/routes/web.php",
+          7
+        ]
+      ]
+    ],
+    [
+      "php-laravel-production-route-enables-debug",
+      "laravel/routes/web.php",
+      15,
+      [
+        [
+          "laravel/routes/web.php",
+          14
+        ]
+      ]
+    ],
+    [
+      "php-laravel-production-route-enables-debug",
+      "laravel/routes/web.php",
+      49,
+      [
+        [
+          "laravel/routes/web.php",
+          48
+        ]
+      ]
+    ],
+    [
+      "php-legacy-mcrypt",
+      "controls/mcrypt_calls.php",
+      8,
+      []
+    ],
+    [
+      "php-legacy-mcrypt",
+      "controls/mcrypt_calls.php",
+      12,
+      []
+    ],
+    [
+      "php-legacy-mcrypt",
+      "pins/mcrypt-use.php",
+      4,
+      []
+    ],
+    [
+      "php-legacy-mcrypt",
+      "pins/mcrypt-use.php",
+      7,
+      []
+    ],
+    [
+      "php-legacy-mcrypt",
+      "pins/mcrypt-use.php",
+      10,
+      []
+    ]
+  ],
+  "analysis_coverage": [],
+  "candidate_source": "fbc62e8a322d1349ae6123a8f812f06107e02180",
+  "candidate_cli_sha256": "e7af5bea19278f6be5f72e270f98dc2daaf88730eda59bda107cebb58c4885e5",
+  "detector_commit": "fbc62e8a322d1349ae6123a8f812f06107e02180"
+}
