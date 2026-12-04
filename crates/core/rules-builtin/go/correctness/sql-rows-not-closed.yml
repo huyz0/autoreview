@@ -23,4 +23,5 @@ rule:
 note: >-
   After QueryContext succeeds, defer rows.Close in the function that owns iteration so
   early returns release the result set. After the loop, check rows.Err so an interrupted
-  iteration does not look like a complete result.
+  iteration does not look like a complete result. If you need to capture a Close error,
+  register a closure immediately after the error check and close the same rows binding.

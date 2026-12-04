@@ -1483,6 +1483,9 @@ ocaml-reference-increment: >-
   Use Stdlib.incr on the same reference where the update uses standard operators.
 ocaml-reference-decrement: >-
   Use Stdlib.decr on the same reference where the update uses standard operators.
+docker-compose-duplicate-environment-name: >-
+  Keep one list entry for each environment name in the service. Choose the intended
+  assignment or host pass-through before removing another entry.
 docker-compose-obsolete-version: >-
   Remove the top-level version field for current Compose clients. Retain it when
   compatibility with a legacy client is part of the deployment contract.
