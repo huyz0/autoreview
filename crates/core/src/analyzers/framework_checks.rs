@@ -1,6 +1,7 @@
 mod angular_sanitizer;
 mod angularjs_sce;
 mod ai_output_budget;
+mod ai_refusal;
 mod ai_system_instructions;
 mod ai_safety_settings;
 mod ai_toolchain_policies;
@@ -104,6 +105,8 @@ use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
 fn rules() -> impl Iterator<Item = &'static Rule> {
     [
         &ai_output_budget::ANTHROPIC_REQUIRED,
+        &ai_refusal::ANTHROPIC_REFUSAL,
+        &ai_refusal::OPENAI_REFUSAL,
         &ai_system_instructions::ANTHROPIC_INSTRUCTION,
         &ai_system_instructions::GEMINI_INSTRUCTION,
         &ai_system_instructions::OPENAI_CHAT_INSTRUCTION,
@@ -674,6 +677,7 @@ fn review_source_checks(
         web_findings.extend(mustache::inspect(path, source, file));
         web_findings.extend(prisma::inspect(path, source, file));
         web_findings.extend(ai_output_budget::inspect_node(path, source, file, config.open_ai_chat_completion_budget));
+        web_findings.extend(ai_refusal::inspect(path, source, file));
         web_findings.extend(rabbitmq::inspect(path, source, file));
         web_findings.extend(aws_cdk::inspect(path, source, file));
         web_findings.extend(jest::inspect(root, path, source, file));

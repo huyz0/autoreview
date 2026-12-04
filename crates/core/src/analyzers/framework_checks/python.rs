@@ -1,5 +1,6 @@
 mod ai_attribution;
 mod ai_output_budget;
+mod ai_refusal;
 mod ai_system_instructions;
 mod ai_safety_settings;
 pub(super) use ai_safety_settings::inspect as inspect_ai_safety_settings;
@@ -706,6 +707,8 @@ pub(super) const RULES: &[&Rule] = &[
     &django_settings::HASHIDS_SECRET_KEY,
     &django_settings::DRF_DEFAULT_THROTTLING,
     &ai_output_budget::LOOP_WITHOUT_EXIT,
+    &ai_refusal::ANTHROPIC_REFUSAL,
+    &ai_refusal::OPENAI_REFUSAL,
     &flask::HASHIDS_SECRET_KEY,
     &pytest_snapshot::PATCHED_PATH,
     &django_urls::DUPLICATE_PATH,
@@ -787,6 +790,8 @@ fn inspect_with_config(
         && (source.contains("fastapi") || source.contains("starlette"));
     let inspect_flask = source.contains("flask");
     let inspect_anthropic = source.contains("anthropic") && source.contains("messages");
+    let inspect_ai_refusal = source.contains("json")
+        && (inspect_anthropic || source.contains("openai"));
     let inspect_ai_loop = ["openai", "anthropic", "genai", "generativeai"]
         .into_iter()
         .any(|name| source.contains(name));
@@ -901,6 +906,9 @@ fn inspect_with_config(
                 findings.extend(conditions::zero_guard(path, source, node));
             }
             "call" if executable => {
+                if inspect_ai_refusal {
+                    findings.extend(ai_refusal::inspect(&file, node));
+                }
                 if inspect_dask {
                     findings.extend(dask::inspect(&file, node));
                 }
