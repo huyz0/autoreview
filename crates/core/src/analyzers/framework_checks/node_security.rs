@@ -4,6 +4,7 @@ mod jwt_packages;
 mod jwt_payload;
 mod passport;
 mod sdk_credentials;
+pub(super) mod session_cookie;
 pub(super) use jwt_packages::falsy_verification_key;
 
 use autoreview_schema::AgentFinding;
@@ -97,6 +98,9 @@ pub(super) const RULES: &[&Rule] = &[
     &VERIFY_NOT_BEFORE,
     &COOKIE_SECURE,
     &COOKIE_HTTP_ONLY,
+    &session_cookie::NAME,
+    &session_cookie::PATH,
+    &session_cookie::MAX_AGE,
     &SESSION_SECRET,
     &JWT_SECRET,
     &jose::HARDCODED_KEY,
@@ -116,6 +120,7 @@ pub(super) const RULES: &[&Rule] = &[
 const SECRET_MODULES: &[&str] = &["express-session", "express-jwt"];
 const TRACKED_SECURITY_MODULES: &[&str] = &[
     "express-session",
+    "cookie-session",
     "express-jwt",
     "jose",
     "jose/jwt/sign",
@@ -145,6 +150,7 @@ pub(super) fn inspect(
     source: &str,
     root: Node<'_>,
     sensitive: &mut SensitiveExcerpts,
+    session_cookies: &session_cookie::Policy<'_>,
 ) -> Vec<AgentFinding> {
     let inspect_aead = source.contains("setAuthTag")
         && source.contains("update")
@@ -170,12 +176,14 @@ pub(super) fn inspect(
         return Vec::new();
     }
     let calls = NodeCalls::new(root, source);
+    let selected_cookies = session_cookies.select(path);
     let writes = (inspect_secrets
         || inspect_jose
         || inspect_jwt_packages
         || inspect_passport
         || inspect_aead
-        || inspect_ai_credentials)
+        || inspect_ai_credentials
+        || !selected_cookies.is_empty())
         .then(|| BindingWrites::new(root, &calls, TRACKED_SECURITY_MODULES));
     let mut findings = Vec::new();
     if inspect_aead {
@@ -201,6 +209,9 @@ pub(super) fn inspect(
         if let Some(writes) = &writes {
             if inspect_secrets {
                 findings.extend(site.express_secret(&calls, writes, sensitive));
+            }
+            if !selected_cookies.is_empty() {
+                findings.extend(selected_cookies.inspect(&site, &calls, writes));
             }
             if inspect_jose {
                 findings.extend(jose::inspect(&site, &calls, writes, sensitive));
@@ -297,11 +308,12 @@ pub(super) fn inspect(
     findings
 }
 
-fn secret_options<'t>(
+fn unescaped_options<'t>(
     calls: &NodeCalls<'t, '_>,
     writes: &BindingWrites<'_>,
     argument: Node<'t>,
     source: &str,
+    tolerated_member: Option<&str>,
 ) -> Option<Node<'t>> {
     if argument.kind() == "object" {
         return Some(argument);
@@ -326,7 +338,7 @@ fn secret_options<'t>(
                     && parent.child_by_field_name("object") == Some(reference)
                     && parent
                         .child_by_field_name("property")
-                        .is_some_and(|property| text(property, source) == "secret")
+                        .is_some_and(|property| Some(text(property, source)) == tolerated_member)
             });
         }
         false
@@ -437,7 +449,13 @@ impl<'t> CallSite<'t, '_> {
         sensitive: &mut SensitiveExcerpts,
     ) -> Option<AgentFinding> {
         let (module, export) = calls.stable_api_method(self.call, SECRET_MODULES, writes)?;
-        let options = secret_options(calls, writes, argument(self.call, 0)?, self.source)?;
+        let options = unescaped_options(
+            calls,
+            writes,
+            argument(self.call, 0)?,
+            self.source,
+            Some("secret"),
+        )?;
         if children(options).any(|member| member.kind() == "method_definition") {
             return None;
         }

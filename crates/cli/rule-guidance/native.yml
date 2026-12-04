@@ -1,8 +1,20 @@
+openai-chat-system-instruction-required: >-
+  Add a nonempty system or developer message supported by the selected model
+  for the scoped Chat Completions request.
+anthropic-messages-system-instruction-required: >-
+  Supply the system instruction for the selected request role using the
+  top-level Anthropic Messages system field.
+gemini-system-instruction-required: >-
+  Supply the required system instruction in the SDK's effective Gemini
+  generation or model configuration.
 anthropic-messages-missing-max-tokens: >-
   Supply max_tokens in the Anthropic Messages create request. Choose a budget
   suitable for the operation and the model's output limit.
 # Fix explanations for built-in checks implemented in Rust.
 # Rule IDs come from the built-in catalog.
+c-unchecked-random-device-read: >-
+  Check how many bytes read returned before using the buffer. Handle errors
+  and incomplete reads, and close the descriptor on every owning exit path.
 go-unreferenced-package-declaration: >-
   Check whether the package should call this helper or use this type. Remove it
   if it has no callers, including build-specific and generated callers.
@@ -311,6 +323,14 @@ express-request-to-pg-query-text: >-
 express-session-cookie-without-http-only: >-
   In a session middleware setup, keep cookie.httpOnly enabled. Expose any UI preference
   the frontend must read through separate data so it never needs the session identifier.
+express-session-cookie-name-policy: >-
+  Use the session cookie name assigned to this application in the selected
+  deployment scope.
+express-session-cookie-path-policy: >-
+  Set the session cookie Path to the configured application path.
+express-session-cookie-max-age-policy: >-
+  Set an explicit maxAge within the configured limit and verify server-side
+  expiry separately.
 express-session-cookie-without-secure: >-
   When deploying Express behind HTTPS, enable cookie.secure and set trust proxy for the
   actual trusted proxy topology. Verify the session response through that proxy includes
@@ -721,6 +741,22 @@ nginx-http-relative-redirect: >-
 nginx-alias-path-boundary: >-
   Use matching slash boundaries for the prefix location and its directory alias.
   Use a root directive where the URI already includes the directory prefix.
+scala-index-of-impossible-bound: >-
+  Check the expected position against the receiver's size. If only membership
+  matters, use contains or test the index against zero inclusively.
+scala-compile-diagnostics-policy: >-
+  Keep verbose compiler diagnostics in the explicitly selected diagnostic
+  build scope.
+apex-native-dml-in-repeated-loop-region: >-
+  Collect records during iteration and perform the DML operation in bulk
+  where the transaction permits it.
+apex-soql-in-repeated-loop-region: >-
+  Load the records in a bulk SOQL query and reuse the result where practical.
+apex-sosl-in-repeated-loop-region: >-
+  Check whether the SOSL search can run once or be batched for this transaction.
+jsp-scripting-prohibited-by-web-xml: >-
+  Move the Java code out of the JSP scripting element and render through the
+  allowed template mechanisms under this JSP property group.
 scala-play-csrf-bypass-header-without-content-type-protection: >-
   Remove the header-based bypass and keep Play's CSRF checks enabled.
 scala-play-session-cookie-secure-disabled: >-

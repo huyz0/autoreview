@@ -1,0 +1,281 @@
+{
+  "archive_commit": "0de360f4d1dfd4944232a13b7468ef44e3efd4df",
+  "cli_sha256": "1ff340b172969fa0852c1b2f7b418207123932caf85cb6ec8bd2818d5b8ed22b",
+  "candidate": true,
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "upstream": {
+    "definition": "javascript/express/security/audit/express-cookie-settings.yaml",
+    "source": "javascript/express/security/audit/express-cookie-settings.js",
+    "definition_sha256": "5454f228b1d91b93c47576d16017e15e332e5ffd13549d0bff8a3745926c0f3e",
+    "source_sha256": "0850bbde0653806ac1de181c2a0561de207146ee31c0bc0a136b5bc20c567aba",
+    "markers": {
+      "express-cookie-session-default-name": [
+        18
+      ],
+      "express-cookie-session-no-domain": [
+        66
+      ],
+      "express-cookie-session-no-expires": [
+        103
+      ],
+      "express-cookie-session-no-httponly": [
+        38
+      ],
+      "express-cookie-session-no-path": [
+        87
+      ],
+      "express-cookie-session-no-secure": [
+        23
+      ]
+    }
+  },
+  "source_sha256": {
+    "selected/express-session.cjs": "d79d8e1ba3f6eaa2580d58e553b8d91abaf72be0f19487ac12508279ed523b44",
+    "selected/cookie-session.mjs": "6c36f495f3b37bf9f3c521edc3d93eca269fb5f579dc9827b02d7112c6eb7d77",
+    "selected/flags.cjs": "81aff06299b3a9d670149d030d70bf03d226aa4fa34456bf391d78be3a8e6463",
+    "defaults/express.cjs": "7016d165d968add22851d30ff3ed42c1a40cb959306cfd4e25bf72dc23bb997c",
+    "defaults/client.mjs": "dd87de2a0c0cdc851634faaff9ec4af1e624bafce403e719f83b208e22f05037",
+    "excluded/app.cjs": "4f17876d7ed0159de67b230447866977753630dc93060c48886f54f9d648e241",
+    "selected/local.mjs": "99daf780ef61c58d59d6af395cd206372db8f1fe5f924a51b98f0715965d8942",
+    "support/session.mjs": "12b4def51c0a2a7d8d746d350f6e7ca2285aaa4627177626c7c8a3897252d9c3"
+  },
+  "candidate_policy_locators": {
+    "express-session-cookie-name-policy": {
+      "selected/express-session.cjs": [
+        6,
+        13
+      ],
+      "selected/cookie-session.mjs": [
+        7,
+        14,
+        27
+      ]
+    },
+    "express-session-cookie-path-policy": {
+      "selected/express-session.cjs": [
+        6,
+        15
+      ],
+      "selected/cookie-session.mjs": [
+        7,
+        15,
+        27
+      ]
+    },
+    "express-session-cookie-max-age-policy": {
+      "selected/express-session.cjs": [
+        6,
+        16
+      ],
+      "selected/cookie-session.mjs": [
+        7,
+        16,
+        27
+      ]
+    }
+  },
+  "scans": {
+    "policy_off": {
+      "base": "f3d053f026e4a3c1d604f9ff86affc86d6c5b59b",
+      "head": "475cf394b1b8a0c658eb2d4a08e20aea5a9f81e3",
+      "exact_findings": {
+        "express-session-cookie-without-secure": {
+          "selected/flags.cjs": [
+            12,
+            19
+          ]
+        },
+        "express-session-cookie-without-http-only": {
+          "selected/flags.cjs": [
+            13,
+            20
+          ]
+        }
+      },
+      "related_locations": {
+        "express-session-cookie-without-secure": {
+          "selected/flags.cjs": {
+            "12": [
+              [
+                "selected/flags.cjs",
+                8
+              ]
+            ],
+            "19": [
+              [
+                "selected/flags.cjs",
+                17
+              ]
+            ]
+          }
+        },
+        "express-session-cookie-without-http-only": {
+          "selected/flags.cjs": {
+            "13": [
+              [
+                "selected/flags.cjs",
+                8
+              ]
+            ],
+            "20": [
+              [
+                "selected/flags.cjs",
+                17
+              ]
+            ]
+          }
+        }
+      },
+      "analysis_coverage": []
+    },
+    "policy_on": {
+      "base": "f3d053f026e4a3c1d604f9ff86affc86d6c5b59b",
+      "head": "3e4fef4577ef3cc9a19299659a6221215897dfc9",
+      "exact_findings": {
+        "express-session-cookie-max-age-policy": {
+          "selected/cookie-session.mjs": [
+            7,
+            16,
+            27
+          ],
+          "selected/express-session.cjs": [
+            6,
+            16
+          ]
+        },
+        "express-session-cookie-name-policy": {
+          "selected/cookie-session.mjs": [
+            7,
+            14,
+            27
+          ],
+          "selected/express-session.cjs": [
+            6,
+            13
+          ]
+        },
+        "express-session-cookie-path-policy": {
+          "selected/cookie-session.mjs": [
+            7,
+            15,
+            27
+          ],
+          "selected/express-session.cjs": [
+            6,
+            15
+          ]
+        },
+        "express-session-cookie-without-secure": {
+          "selected/flags.cjs": [
+            12,
+            19
+          ]
+        },
+        "express-session-cookie-without-http-only": {
+          "selected/flags.cjs": [
+            13,
+            20
+          ]
+        }
+      },
+      "related_locations": {
+        "express-session-cookie-max-age-policy": {
+          "selected/cookie-session.mjs": {
+            "7": [],
+            "16": [
+              [
+                "selected/cookie-session.mjs",
+                19
+              ]
+            ],
+            "27": []
+          },
+          "selected/express-session.cjs": {
+            "6": [],
+            "16": [
+              [
+                "selected/express-session.cjs",
+                11
+              ]
+            ]
+          }
+        },
+        "express-session-cookie-name-policy": {
+          "selected/cookie-session.mjs": {
+            "7": [],
+            "14": [
+              [
+                "selected/cookie-session.mjs",
+                19
+              ]
+            ],
+            "27": []
+          },
+          "selected/express-session.cjs": {
+            "6": [],
+            "13": [
+              [
+                "selected/express-session.cjs",
+                11
+              ]
+            ]
+          }
+        },
+        "express-session-cookie-path-policy": {
+          "selected/cookie-session.mjs": {
+            "7": [],
+            "15": [
+              [
+                "selected/cookie-session.mjs",
+                19
+              ]
+            ],
+            "27": []
+          },
+          "selected/express-session.cjs": {
+            "6": [],
+            "15": [
+              [
+                "selected/express-session.cjs",
+                11
+              ]
+            ]
+          }
+        },
+        "express-session-cookie-without-secure": {
+          "selected/flags.cjs": {
+            "12": [
+              [
+                "selected/flags.cjs",
+                8
+              ]
+            ],
+            "19": [
+              [
+                "selected/flags.cjs",
+                17
+              ]
+            ]
+          }
+        },
+        "express-session-cookie-without-http-only": {
+          "selected/flags.cjs": {
+            "13": [
+              [
+                "selected/flags.cjs",
+                8
+              ]
+            ],
+            "20": [
+              [
+                "selected/flags.cjs",
+                17
+              ]
+            ]
+          }
+        }
+      },
+      "analysis_coverage": []
+    }
+  }
+}

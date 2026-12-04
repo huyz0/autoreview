@@ -681,6 +681,7 @@ verify the configuration. Other artifact settings take these values.
 | `djangoCsrfExemptSessionPosts` | List path globs for active URLConf modules that use Django session authentication in the deployment. The policy checks proved local login-required POST routes that write to the session and explicitly exempt CSRF. |
 | `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
 | `aiSdkAttribution` | Select source path globs and required attribution checks. Supported checks are `openAiResponsesSafetyIdentifier` and `anthropicMessagesUserId`. |
+| `aiSystemInstructionPaths` | Select source path globs for roles that require a nonempty instruction in stock Anthropic Messages, Gemini generation, or OpenAI Chat Completions requests. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
 | `gitleaks` | Set to `true` to scan changed regular files with a Gitleaks executable on `PATH` outside the reviewed repository. The local scan uses the executable's built-in signatures and passes only detector IDs and locations back to AutoReview. |
 | `semgrepConfig` | Path to a local Semgrep Community Edition rule file with unique IDs. AutoReview checks reporting fields on unversioned search and taint rules before invoking `semgrep` on `PATH`. |
@@ -724,6 +725,23 @@ classes. The CSRF check reads the selected configuration's effective literal
 framework options. The CORS check follows direct responses and simple local
 header writes, including later replacements.
 
+Use `artifactChecks.expressSessionCookies` to enforce session cookie
+configuration in selected Express middleware source files.
+
+```yaml
+artifactChecks:
+  expressSessionCookies:
+    - paths: ["apps/accounts/src/session.ts"]
+      expectedName: "accounts.sid"
+      expectedPath: "/accounts"
+      maxAgeMilliseconds: 3600000
+```
+
+Each field after `paths` is optional. The check follows bounded literal or
+local options passed to stock `express-session` or `cookie-session`. Select
+the source scope that corresponds to the relevant deployment. Cookie expiry
+and server-side session retention are separate settings.
+
 Use `artifactChecks.androidPinExpirationPaths` to select Android Network
 Security Config paths where every valid pin set requires a rotation deadline.
 The Android check follows the main manifest's local XML resource on projects
@@ -737,6 +755,10 @@ Select public builds that use the conventional production configuration and
 have no base URL override at invocation. AutoReview checks
 the effective site-wide `baseURL` from the root, `config/_default` and
 `config/production` declarations and reports loopback hosts.
+
+Use `artifactChecks.scalaCompileDiagnosticsPaths` to select sbt files where
+the direct Scala 2.13 compile scope must omit verbose compiler diagnostics.
+The check follows literal option additions, removals and replacements.
 
 ### Check Dockerfiles
 

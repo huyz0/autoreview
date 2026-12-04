@@ -52,6 +52,8 @@ pub struct ArtifactChecksConfig {
     pub open_ai_chat_completion_budget: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_sdk_attribution: Vec<AiSdkAttributionScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ai_system_instruction_paths: Vec<String>,
     #[serde(default)]
     pub django_rest_framework_default_throttling: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -97,6 +99,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hugo_public_production_sites: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scala_compile_diagnostics_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub django_response_cookies: Vec<DjangoResponseCookieScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub django_csrf_exempt_session_posts: Vec<String>,
@@ -125,6 +129,17 @@ pub struct ArtifactChecksConfig {
     pub outbox_operations: Vec<OutboxOperationConfig>,
     #[serde(default)]
     pub express_route_policies: Vec<ExpressRoutePolicy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub express_session_cookies: Vec<ExpressSessionCookieScope>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpressSessionCookieScope {
+    pub paths: Vec<String>,
+    pub expected_name: Option<String>,
+    pub expected_path: Option<String>,
+    pub max_age_milliseconds: Option<std::num::NonZeroU64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

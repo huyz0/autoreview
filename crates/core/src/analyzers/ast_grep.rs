@@ -57,6 +57,7 @@ const RULE_DIR_LANGUAGES: &[(&str, &[Language])] = &[
     ("go", &[Language::Go]),
     ("java", &[Language::Java]),
     ("kotlin", &[Language::Kotlin]),
+    ("scala", &[Language::Scala]),
     ("javascript", &[Language::JavaScript]),
     ("rust", &[Language::Rust]),
     ("python", &[Language::Python]),
@@ -75,7 +76,8 @@ const RULE_DIR_LANGUAGES: &[(&str, &[Language])] = &[
 pub(crate) static BUILTIN_RULES: Dir = include_dir!("$OUT_DIR/compiled-rules");
 
 pub(crate) fn is_relevant_source_file(path: &str) -> bool {
-    autoreview_langsupport::language_for_path(Path::new(path)).is_some()
+    autoreview_langsupport::language_for_path(Path::new(path))
+        .is_some_and(|language| language != Language::Apex)
 }
 
 pub(super) fn pattern_language_applies(

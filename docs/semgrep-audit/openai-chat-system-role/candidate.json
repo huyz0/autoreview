@@ -1,0 +1,139 @@
+{
+  "cli_commit": "844960e9b8c3c567777d9b201f4ba445c909ba50",
+  "cli_sha256": "931712ac02ce5e35b2cd55727a6a0f2ee05b75af2d48ae90de1ef960aff03288",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "openai-missing-system-message-js": {
+      "definition": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-js.yaml",
+      "source": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-js.js",
+      "fixture": "pins/openai-missing-system-message-js.js",
+      "source_sha256": "22ae7eb5398f9a0171044a92270c19bf5e38f8532894b242981a5f0af2de43b1",
+      "definition_sha256": "1b5ab500a8aaa263e7d65781d048377a1e4737f96fbb6f6360f96abc614c5028",
+      "markers": {
+        "ruleid": [
+          5
+        ],
+        "ok": [
+          13
+        ]
+      }
+    },
+    "openai-missing-system-message-python": {
+      "definition": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-python.yaml",
+      "source": "ai/ai-best-practices/openai-missing-system-message/openai-missing-system-message-python.py",
+      "fixture": "pins/openai-missing-system-message-python.py",
+      "source_sha256": "010db5830d2a101a3ad758c9c03b6de31be7524bb497615fd39c589720df7b03",
+      "definition_sha256": "a4ccc9182bf7e5d22d10dff145ed749fc88c2893798900139b7afce35e06dbae",
+      "markers": {
+        "ruleid": [
+          6,
+          14
+        ],
+        "ok": [
+          24,
+          33
+        ]
+      }
+    }
+  },
+  "controls_sha256": {
+    "selected/chat.cjs": "de3b4b25523409d6fbaf244363231baa4d2d5e18fb1b465788f3d5c597827aac",
+    "selected/chat.mjs": "a75735b70a8cf5498e0a9d9405d02a5232709ee913f66b38fcf0c2edc454bbe4",
+    "selected/chat.ts": "6acdb92a522c129e03e89f8b7fd5fd52080e3a688c3446883d3e3486b596c0e8",
+    "selected/chat_requests.py": "ba61b5c586d1d84f2c9cf47a585b568300bd779014918daae6ecdbfe440ffbeb",
+    "calibration/imported_esm.mjs": "77df260c40bde5c002087af7302a0e239bbaf7f6424b83b11b9385e8069d27cf",
+    "calibration/named_ts.ts": "ed18722d3c45b0f64a0ed76efd1ad6c5f09e335a82d24cbb6e445c428eaab40d",
+    "calibration/async_requests.py": "a699a5e7aceab8b9a58f26cdfa6d75a997bb9fc9a329c1508c13b9c369b7b01d",
+    "selected/local/lookalike.py": "bdd2b9fc643b9f8ac58054277a91d0b1918b42ad5dde325149662a50f1376bea",
+    "selected/local/openai.py": "bc51c84ce65ec6a1e38d5f1d12727a2326bd46eec63219a91110f9be22072f00",
+    "utility/hello.cjs": "3200d309fbedebfa034d002b94485b0c6bde4d37aacb52a4ba603274f98d7afe",
+    "utility/hello.py": "72b1d3cfd645335977c1468fff3a9056ad49e46ebb37beb479c404b30702695e",
+    "responses/probe.mjs": "a2ccc7e66816fa1edfdc7ff68f819116b67fb83a278c56090edc88ee0a785a17",
+    "responses/probe.py": "9d8436077bf1b1d0864213bd27ba09c5191d2b1f7545be6e89ac7dd9238491c3",
+    "selected/proved-chat.cjs": "06f05b619d2a9f22c8e05c78a990b02389b7d9df6b5fbe71dbcb99a013aa8dd9",
+    "selected/proved_chat_requests.py": "53802fc67694b15e293dc3a861446bfffcb9e2bd0c78eb0268957b59f62fc4cf"
+  },
+  "runs": {
+    "policy_off": {
+      "base": "77939888e5ce8457f22065d50937e3b00cdbca74",
+      "head": "c8a141afabbf4ef4b9eca8a28cae9b8e2256d2da",
+      "exact_findings": {},
+      "analysis_coverage": []
+    },
+    "budget_policy_on": {
+      "base": "77939888e5ce8457f22065d50937e3b00cdbca74",
+      "head": "fc4d458e968391cc90f640471f5f6d91d9640f59",
+      "exact_findings": {
+        "openai-chat-completion-output-budget-required": {
+          "calibration/async_requests.py": [
+            5
+          ],
+          "calibration/imported_esm.mjs": [
+            4
+          ],
+          "calibration/named_ts.ts": [
+            4
+          ],
+          "pins/openai-missing-system-message-js.js": [
+            5,
+            13
+          ],
+          "pins/openai-missing-system-message-python.py": [
+            6,
+            14,
+            24,
+            33
+          ]
+        }
+      },
+      "analysis_coverage": []
+    },
+    "responses_attribution_on": {
+      "base": "77939888e5ce8457f22065d50937e3b00cdbca74",
+      "head": "7cd15b6fa356dcd45b1ff61fa2b14bbecadaf97b",
+      "exact_findings": {
+        "openai-responses-safety-identifier-required": {
+          "responses/probe.mjs": [
+            5
+          ],
+          "responses/probe.py": [
+            5
+          ]
+        }
+      },
+      "analysis_coverage": []
+    },
+    "instruction_policy_on": {
+      "base": "77939888e5ce8457f22065d50937e3b00cdbca74",
+      "head": "a4a4c5158f9ce581e09ab7f0ff0aee373de78c2e",
+      "exact_findings": {
+        "openai-chat-system-instruction-required": {
+          "pins/openai-missing-system-message-js.js": [
+            5
+          ],
+          "pins/openai-missing-system-message-python.py": [
+            6,
+            14
+          ],
+          "selected/chat.mjs": [
+            9,
+            12
+          ],
+          "selected/chat.ts": [
+            11
+          ],
+          "selected/proved-chat.cjs": [
+            7,
+            8
+          ],
+          "selected/proved_chat_requests.py": [
+            6,
+            7,
+            13
+          ]
+        }
+      },
+      "analysis_coverage": []
+    }
+  }
+}

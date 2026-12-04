@@ -1,4 +1,5 @@
 mod lifetime;
+mod random_device;
 mod strings;
 
 use std::{collections::HashSet, path::Path};
@@ -37,12 +38,13 @@ const GOTO: Rule = Rule {
     reference: "https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/recommendations/expressions/exp19-c/",
 };
 
-pub(super) const RULES: [&Rule; 7] = [
+pub(super) const RULES: [&Rule; 8] = [
     &GETS,
     &ATO,
     &GOTO,
     &lifetime::DOUBLE_FREE,
     &lifetime::USE_AFTER_FREE,
+    &random_device::UNCHECKED_READ,
     &strings::ADDRESS_EQUALITY,
     &strings::NUMERIC_SCAN,
 ];
@@ -142,11 +144,8 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
                     strings.bind(node, declarator, name, source);
                 }
             }
-            "call_expression" if !node.has_error() => {
-                if let Some(callee) = node
-                    .child_by_field_name("function")
-                    .filter(|callee| callee.kind() == "identifier")
-                {
+            "call_expression" => {
+                if let Some(callee) = direct_callee(node) {
                     let name = text(callee, source);
                     if let Some((rule, header)) = standard_library(name) {
                         if includes.contains(header) {
@@ -182,6 +181,21 @@ fn inspect(path: &str, source: &str, root: Node<'_>, findings: &mut Vec<AgentFin
     if includes.contains("<stdlib.h>") && source.contains("free") {
         lifetime::inspect(path, source, root, &shadows, &macros, &functions, findings);
     }
+    if includes.contains("<fcntl.h>")
+        && includes.contains("<unistd.h>")
+        && !shadows.contains("open")
+        && !shadows.contains("read")
+    {
+        random_device::inspect(path, source, root, &macros, findings);
+    }
+}
+
+fn direct_callee(node: Node<'_>) -> Option<Node<'_>> {
+    if node.kind() != "call_expression" || node.has_error() {
+        return None;
+    }
+    node.child_by_field_name("function")
+        .filter(|callee| callee.kind() == "identifier")
 }
 
 fn repeated_goto<'tree>(condition: Node<'tree>, source: &str) -> Option<Node<'tree>> {

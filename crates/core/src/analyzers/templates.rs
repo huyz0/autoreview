@@ -6,6 +6,7 @@ mod flask;
 mod html;
 mod jsf;
 mod jsp;
+mod jsp_policy;
 mod lex;
 
 use std::path::Path;
@@ -19,6 +20,7 @@ use super::artifact_policy::{read_snapshot_file, source_lines, Rule};
 pub(super) use attributes::RULES as ATTRIBUTE_RULES;
 pub(super) use django::RULES as DJANGO_RULES;
 pub use document::{is_html_document, run_html};
+pub use jsp_policy::run as run_jsp_scripting_policy;
 pub(super) use document::{META_HTTP_EQUIV, PLAINTEXT_LINK};
 pub(super) use erb::{SCRIPT as ERB_SCRIPT_OUTPUT, UNESCAPED as ERB_UNESCAPED};
 pub(super) use flask::{
@@ -70,10 +72,11 @@ pub(super) const VUE_HTML: Rule = Rule {
     ..EJS_UNESCAPED
 };
 
-pub(super) const JVM_TEMPLATE_RULES: [&Rule; 3] = [
+pub(super) const JVM_TEMPLATE_RULES: [&Rule; 4] = [
     &jsp::EL_UNESCAPED,
     &jsp::SPRING_EVAL,
     &jsf::OUTPUT_ESCAPE_DISABLED,
+    &jsp_policy::SCRIPTING_INVALID,
 ];
 
 #[derive(Clone, Copy)]

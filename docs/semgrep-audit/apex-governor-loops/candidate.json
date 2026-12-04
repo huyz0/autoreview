@@ -1,0 +1,319 @@
+{
+  "source_checkout": "9d6c09f63dc1c0cfa0bacf6d6fc9f89532567882",
+  "cli_archive_source": "9d6c09f63dc1c0cfa0bacf6d6fc9f89532567882",
+  "cli_sha256": "d1e2da57d9bdef8891984148b66f0f5a3dd145db2727fbfdacb3ca8fef215b30",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "parser_dispatch_evidence": {
+    "language_dispatch_path": "crates/langsupport/src/lib.rs",
+    "language_dispatch_sha256": "843f03363d9e2fc940796e6615f3f4b1d02537b737fa437c4331a1f8bc567559",
+    "symbol_dispatch_path": "crates/symindex/src/extract/mod.rs",
+    "symbol_dispatch_sha256": "4def48c85a6a9d91f2fdde0a645bec5b8581857ddd68c7170fca031194244243",
+    "apex_dispatch": true,
+    "ast_grep_version": "ast-grep 0.51.3",
+    "ast_grep_apex_exit": 2,
+    "ast_grep_apex_diagnostic": "error: invalid value 'apex' for '--lang <LANG>': apex is not supported!",
+    "optional_tools_on_path": {
+      "sf": false,
+      "sfdx": false,
+      "pmd": false,
+      "semgrep": false
+    }
+  },
+  "pins": [
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidNativeDmlInLoops.yaml",
+      "upstream_id": "avoid-native-dml-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "8a7c6bee05db810c7271e06edd735de83a38f26027ea908e695cf3316a65ade8",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidNativeDmlInLoops.cls",
+      "fixture_sha256": "426de84ae4a6e675b250b6a5902477c0cfe1f30b7c20de339adb85a87b6f271b",
+      "replay_path": "pinned/AvoidNativeDmlInLoops.cls",
+      "raw_positive_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34,
+        41,
+        43,
+        50,
+        52,
+        59,
+        61,
+        68,
+        70,
+        77,
+        79,
+        86,
+        88,
+        95,
+        97,
+        104,
+        106,
+        113,
+        115,
+        122,
+        124,
+        131,
+        133,
+        140,
+        142
+      ],
+      "raw_clean_lines": []
+    },
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidOperationsWithLimitsInLoops.yaml",
+      "upstream_id": "avoid-operations-with-limits-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "487e6502844326960b6208cdb4bbad3fc589b294f1202000b8ec24ca9bff2fa8",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidOperationsWithLimitsInLoops.cls",
+      "fixture_sha256": "752a853376b29d806ee7c696453726e96deb54ad2bdf699c7c8ef8d0012c16c9",
+      "replay_path": "pinned/AvoidOperationsWithLimitsInLoops.cls",
+      "raw_positive_lines": [
+        6,
+        14,
+        22,
+        30,
+        37,
+        48,
+        59,
+        70,
+        81,
+        83,
+        85,
+        92,
+        94,
+        96,
+        103,
+        105,
+        107,
+        114,
+        116,
+        118
+      ],
+      "raw_clean_lines": []
+    },
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoqlInLoops.yaml",
+      "upstream_id": "avoid-soql-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "6547aef143d6541e5f47a1d577cfaabba2d2aa2e7a5c1650d91ff53ccec393e2",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoqlInLoops.cls",
+      "fixture_sha256": "22e29d0a6096acd8ab037b71a3d85fdfb5ed42064a406b0bdd6764510ffa2c82",
+      "replay_path": "pinned/AvoidSoqlInLoops.cls",
+      "raw_positive_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34
+      ],
+      "raw_clean_lines": []
+    },
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoslInLoops.yaml",
+      "upstream_id": "avoid-sosl-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "152148182c09a0e8b20569d386f241d1ef29a241549609c03d0dc57579d9485a",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoslInLoops.cls",
+      "fixture_sha256": "acb3f0309bf54a32ab7340ce755525f9053f874ed8f27841e152444762a351d2",
+      "replay_path": "pinned/AvoidSoslInLoops.cls",
+      "raw_positive_lines": [
+        5,
+        9,
+        16,
+        20,
+        27,
+        31,
+        38,
+        42
+      ],
+      "raw_clean_lines": []
+    }
+  ],
+  "controls": {
+    "apex/AccountAuditProbe.trigger": {
+      "hash": "d1e5c78549277dbe91a48cb814e834fb55701c1e845121a6c2585993426203d7",
+      "intended_context": {
+        "positive": {
+          "trigger-dml-shares-transaction": 4
+        },
+        "clean": {}
+      }
+    },
+    "apex/DmlContexts.cls": {
+      "hash": "9d5242d7ed522a684819fbbe100b49bba8c20d991554646b0a64a1df21d82fc9",
+      "intended_context": {
+        "positive": {
+          "native-dml": 5,
+          "database-dml-overload": 13,
+          "enclosing-loop-still-repeats": 44,
+          "repeated-known-count": 52
+        },
+        "clean": {
+          "operation-after-loop": 25,
+          "fixed-at-most-one": 31,
+          "exits-immediately-after-operation": 35
+        }
+      }
+    },
+    "apex/MeteredOperations.cls": {
+      "hash": "9b31da14f0743007ff30d8cc7981759d553604cd1ca623f448be60736aab3e9b",
+      "intended_context": {
+        "positive": {
+          "messaging-send-email": 5,
+          "queue-submission-in-caller-transaction": 17,
+          "schedule-repeated": 24,
+          "batch-schedule-repeated": 31,
+          "actual-approval-submission": 41
+        },
+        "clean": {
+          "batched-messaging-send": 11,
+          "request-construction-no-submission": 38,
+          "local-send-method": 55
+        }
+      }
+    },
+    "apex/QueriesInLoops.cls": {
+      "hash": "dbc13afbfed292b4bb6b9a91595a672264f2f50f6c33b0809c2fa13387bdf8df",
+      "intended_context": {
+        "positive": {
+          "soql-in-loop-body": 5,
+          "nested-soql-for-iterable": 28,
+          "repeated-while-condition": 37,
+          "bound-dynamic-soql": 52
+        },
+        "clean": {
+          "query-before-loop": 12,
+          "outermost-soql-for-iterable": 20,
+          "for-initializer-executes-once": 44
+        }
+      }
+    },
+    "apex/SearchesInLoops.cls": {
+      "hash": "276de58e9272a8cbb6b07b570536ffe2490069ed12a5022759882cdc2a890c1b",
+      "intended_context": {
+        "positive": {
+          "literal-sosl": 5,
+          "bound-dynamic-sosl-search": 13
+        },
+        "clean": {
+          "sosl-once-before-walk": 20,
+          "string-is-not-a-query-execution": 29,
+          "local-query-method": 44
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "label": "exact native Apex region rules",
+      "selector": "apex-native-dml-in-repeated-loop-region,apex-soql-in-repeated-loop-region,apex-sosl-in-repeated-loop-region",
+      "base": "d15a34d5a14afb3cb706ce99301346baad25fc10",
+      "head": "d8cd4930678cc68930a2621124744fe53dc5ca25",
+      "coverage_skips": [],
+      "apex_semantic_findings": {
+        "apex-native-dml-in-repeated-loop-region": {
+          "apex/AccountAuditProbe.trigger": [
+            4
+          ],
+          "apex/DmlContexts.cls": [
+            5,
+            44,
+            52
+          ],
+          "pinned/AvoidNativeDmlInLoops.cls": [
+            5,
+            14,
+            23,
+            32,
+            41,
+            50,
+            59,
+            68,
+            77,
+            86,
+            95,
+            104,
+            113,
+            122,
+            131,
+            140
+          ]
+        },
+        "apex-soql-in-repeated-loop-region": {
+          "apex/QueriesInLoops.cls": [
+            5,
+            28,
+            37
+          ],
+          "pinned/AvoidSoqlInLoops.cls": [
+            5,
+            7,
+            14,
+            16,
+            23,
+            25,
+            32,
+            34
+          ]
+        },
+        "apex-sosl-in-repeated-loop-region": {
+          "apex/SearchesInLoops.cls": [
+            5
+          ],
+          "pinned/AvoidSoslInLoops.cls": [
+            9,
+            20,
+            31,
+            42
+          ]
+        }
+      },
+      "apex_language_agnostic_findings": {
+        "duplicate-code-block": {
+          "pinned/AvoidNativeDmlInLoops.cls": [
+            13,
+            22,
+            49,
+            58,
+            85,
+            94,
+            121,
+            130
+          ],
+          "pinned/AvoidOperationsWithLimitsInLoops.cls": [
+            12,
+            20,
+            47,
+            58,
+            69,
+            91,
+            102,
+            113
+          ],
+          "pinned/AvoidSoqlInLoops.cls": [
+            13,
+            22
+          ],
+          "pinned/AvoidSoslInLoops.cls": [
+            17,
+            26,
+            37
+          ]
+        }
+      },
+      "supported_java_calibration": {
+        "controls/DispatchCalibration.java": [
+          5
+        ]
+      }
+    }
+  ]
+}
