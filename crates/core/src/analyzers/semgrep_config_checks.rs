@@ -22,6 +22,13 @@ const DUPLICATE: Rule = Rule {
     enabled_by: "Semgrep search configuration",
 };
 
+const DUPLICATE_ID: Rule = Rule {
+    id: "semgrep-config-duplicate-rule-id",
+    title: "Semgrep rule ID is repeated in the file",
+    enabled_by: "Semgrep rule declaration",
+    ..DUPLICATE
+};
+
 const CONTRADICTION: Rule = Rule {
     id: "semgrep-config-contradictory-patterns",
     category: "correctness",
@@ -49,15 +56,18 @@ const INTERFILE_METADATA: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) const RULES: [&Rule; 13] = [
+pub(super) const RULES: [&Rule; 16] = [
     &authoring_policy::LANGUAGE,
     &authoring_policy::METADATA,
     &authoring_policy::MESSAGE,
     &DUPLICATE,
+    &DUPLICATE_ID,
     &CONTRADICTION,
     &SINGLE_CHILD,
     &INTERFILE_METADATA,
     &declarations::EMPTY_MESSAGE,
+    &declarations::MISSING_LANGUAGES,
+    &declarations::MISSING_MESSAGE,
     &declarations::FUSED_LIST_ITEM,
     &selectivity::BARE_METAVARIABLE,
     &selectivity::TOP_ELLIPSIS,
@@ -124,45 +134,84 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
         if rules.is_tagged() {
             continue;
         }
+        let mut ids = HashMap::new();
         for rule in rules.sequence() {
-            let Some(id_key) = rule_identity(rule) else {
+            let Some((id_key, id)) = rule_identity(rule) else {
                 continue;
             };
-            if !checks.is_empty() && has_matching_formula(rule) {
-                authoring_policy::inspect(path, rule, id_key, &checks, findings);
+            let matching_formula = has_matching_formula(rule);
+            if !checks.is_empty() {
+                if matching_formula {
+                    authoring_policy::inspect(path, rule, id_key, &checks, findings);
+                } else if yaml && has_draft_search_formula(rule) {
+                    authoring_policy::inspect_metadata(path, rule, id_key, &checks, findings);
+                }
             }
             if !yaml {
                 continue;
             }
-            declarations::inspect(path, rule, id_key, findings);
-            if !has_complete_header(rule) {
+            declarations::inspect(path, rule, id_key, matching_formula, findings);
+            let languages = rule.field("languages").map(|(_, value)| value);
+            if languages.is_some_and(|languages| !valid_languages(languages)) {
                 continue;
             }
-            if let Some(hit) = misplaced_interfile(path, rule, id_key) {
-                findings.push(hit);
+            if matching_formula {
+                record_occurrence(&mut ids, id, id_key, |primary, related| {
+                    findings.push(finding(
+                        &DUPLICATE_ID,
+                        path,
+                        primary,
+                        related,
+                        "Use a distinct ID for each Semgrep rule in this file.",
+                    ));
+                });
             }
-            let formula = search_formula(rule, yaml_string);
-            if let Some(formula) = formula.as_ref() {
-                inspect_group(path, formula, findings);
-            }
-            if let Some((_, languages)) = rule.field("languages") {
-                // Selectivity reads the block text without extending equality checks.
-                let formula = formula.or_else(|| search_formula(rule, pattern_text));
-                if let Some(formula) = formula.as_ref() {
-                    selectivity::inspect(path, formula, languages, findings);
-                }
-            }
+            inspect_formulas(path, rule, id_key, languages, findings);
         }
     }
     review
 }
 
-fn rule_identity(rule: &Node) -> Option<&Node> {
+fn inspect_formulas(
+    path: &str,
+    rule: &Node,
+    id_key: &Node,
+    languages: Option<&Node>,
+    findings: &mut Vec<AgentFinding>,
+) {
+    if rule
+        .field("message")
+        .and_then(|(_, value)| yaml_string(value))
+        .is_none()
+    {
+        return;
+    }
+    if let Some(hit) = languages.and_then(|_| misplaced_interfile(path, rule, id_key)) {
+        findings.push(hit);
+    }
+    let formula = search_formula(rule, yaml_string);
+    if let Some(formula) = formula.as_ref() {
+        inspect_group(path, formula, languages.is_some(), findings);
+    }
+    if let Some(languages) = languages {
+        // Selectivity reads the block text without extending equality checks.
+        let formula = formula.or_else(|| search_formula(rule, pattern_text));
+        if let Some(formula) = formula.as_ref() {
+            selectivity::inspect(path, formula, languages, findings);
+        }
+    }
+}
+
+fn rule_identity(rule: &Node) -> Option<(&Node, &str)> {
     if !rule.has_unique_direct_fields() {
         return None;
     }
     let (id_key, id) = rule.field("id")?;
-    if !yaml_string(id)?
+    if id_key.is_tagged() || id.is_tagged() {
+        return None;
+    }
+    let id = yaml_string(id)?;
+    if !id
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
     {
@@ -183,15 +232,7 @@ fn rule_identity(rule: &Node) -> Option<&Node> {
     ) {
         return None;
     }
-    Some(id_key)
-}
-
-fn has_complete_header(rule: &Node) -> bool {
-    rule.field("message")
-        .is_some_and(|(_, message)| yaml_string(message).is_some())
-        && rule
-            .field("languages")
-            .is_some_and(|(_, languages)| valid_languages(languages))
+    Some((id_key, id))
 }
 
 fn valid_languages(languages: &Node) -> bool {
@@ -201,6 +242,43 @@ fn valid_languages(languages: &Node) -> bool {
             .sequence()
             .iter()
             .all(|language| yaml_string(language).is_some())
+}
+
+fn search_formula_fields(rule: &Node) -> impl Iterator<Item = &(Node, Node)> {
+    rule.fields().iter().filter(|(key, _)| {
+        matches!(
+            key.text(),
+            Some("match" | "pattern" | "patterns" | "pattern-either" | "pattern-regex")
+        )
+    })
+}
+
+fn has_draft_search_formula(rule: &Node) -> bool {
+    let mut fields = search_formula_fields(rule);
+    let (Some((key, value)), None) = (fields.next(), fields.next()) else {
+        return false;
+    };
+    key.text() == Some("patterns")
+        && !value.is_tagged()
+        && value.is_null()
+        && rule
+            .field("mode")
+            .is_none_or(|(_, value)| yaml_string(value) == Some("search"))
+        && [
+            "taint",
+            "pattern-sources",
+            "pattern-sinks",
+            "r2c-internal-project-depends-on",
+        ]
+        .iter()
+        .all(|field| rule.field(field).is_none())
+        && rule
+            .field("languages")
+            .is_some_and(|(_, value)| valid_languages(value))
+        && rule
+            .field("message")
+            .and_then(|(_, value)| yaml_string(value))
+            .is_some()
 }
 
 fn misplaced_interfile(path: &str, rule: &Node, id_key: &Node) -> Option<AgentFinding> {
@@ -238,12 +316,7 @@ fn has_matching_formula(rule: &Node) -> bool {
     let mode = rule.field("mode").map(|(_, mode)| yaml_string(mode));
     let legacy_taint =
         rule.field("pattern-sources").is_some() || rule.field("pattern-sinks").is_some();
-    let mut search = rule.fields().iter().filter(|(key, _)| {
-        matches!(
-            key.text(),
-            Some("match" | "pattern" | "patterns" | "pattern-either" | "pattern-regex")
-        )
-    });
+    let mut search = search_formula_fields(rule);
     let search_root = search.next();
     if search.next().is_some() {
         return false;
@@ -434,12 +507,40 @@ fn pattern_text(node: &Node) -> Option<&str> {
     }
 }
 
-fn inspect_group(path: &str, clause: &Clause<'_>, findings: &mut Vec<AgentFinding>) {
+fn record_occurrence<'a>(
+    occurrences: &mut HashMap<&'a str, (&'a Node, bool)>,
+    value: &'a str,
+    node: &'a Node,
+    mut report: impl FnMut(&Node, &Node),
+) {
+    match occurrences.entry(value) {
+        std::collections::hash_map::Entry::Occupied(mut entry) => {
+            let (first, reported) = entry.get_mut();
+            if !*reported {
+                report(first, node);
+                *reported = true;
+            }
+            report(node, first);
+        }
+        std::collections::hash_map::Entry::Vacant(entry) => {
+            entry.insert((node, false));
+        }
+    }
+}
+
+fn inspect_group(
+    path: &str,
+    clause: &Clause<'_>,
+    complete_header: bool,
+    findings: &mut Vec<AgentFinding>,
+) {
     let Formula::Group { all, clauses } = &clause.formula else {
         return;
     };
     if let [child] = clauses.as_slice() {
-        if matches!(child.formula, Formula::Pattern(pattern) if !bare_metavariable(pattern)) {
+        if complete_header
+            && matches!(child.formula, Formula::Pattern(pattern) if !bare_metavariable(pattern))
+        {
             findings.push(finding(
                 &SINGLE_CHILD,
                 path,
@@ -448,33 +549,34 @@ fn inspect_group(path: &str, clause: &Clause<'_>, findings: &mut Vec<AgentFindin
                 "Use the plain pattern at this level. The group adds no other condition.",
             ));
         }
-        inspect_group(path, child, findings);
+        inspect_group(path, child, complete_header, findings);
         return;
     }
-    let mut first_positive: HashMap<&str, &Node> = HashMap::new();
+    let mut first_positive = HashMap::new();
     for child in clauses {
         if let Formula::Pattern(pattern) = child.formula {
             if !bare_metavariable(pattern) {
-                match first_positive.entry(pattern) {
-                    std::collections::hash_map::Entry::Occupied(first) => {
+                record_occurrence(
+                    &mut first_positive,
+                    pattern,
+                    child.key,
+                    |primary, related| {
                         findings.push(finding(
                             &DUPLICATE,
                             path,
-                            child.key,
-                            first.get(),
-                            "Remove the repeated pattern from this group.",
+                            primary,
+                            related,
+                            "Keep only one copy of the repeated pattern in this group.",
                         ));
-                    }
-                    std::collections::hash_map::Entry::Vacant(first) => {
-                        first.insert(child.key);
-                    }
-                }
+                    },
+                );
             }
         }
-        inspect_group(path, child, findings);
+        inspect_group(path, child, complete_header, findings);
     }
 
-    if !all
+    if !complete_header
+        || !all
         || first_positive.len() != 1
         || !clauses.iter().all(|child| {
             matches!(child.formula, Formula::Pattern(pattern) if !bare_metavariable(pattern))
@@ -486,7 +588,7 @@ fn inspect_group(path: &str, clause: &Clause<'_>, findings: &mut Vec<AgentFindin
     {
         return;
     }
-    let Some((pattern, source)) = first_positive.into_iter().next() else {
+    let Some((pattern, (source, _))) = first_positive.into_iter().next() else {
         return;
     };
     if let Some(exclusion) = clauses
@@ -709,8 +811,8 @@ rules:
     patterns:
       - pattern: 1
       - pattern: "1"
-  - id: valid-root-without-languages
-    message: Inspect expression
+  - id: valid-root-without-languages # no-languages
+    message: Inspect expression # valid-message
     severity: WARNING
     patterns:
       - pattern: emit($VALUE)
@@ -733,9 +835,15 @@ rules:
                 + 1
         };
         let expected = [
+            (DUPLICATE.id, line("# first-copy"), line("# duplicate")),
             (DUPLICATE.id, line("# duplicate"), line("# first-copy")),
             (CONTRADICTION.id, line("# contradiction"), line("# driver")),
             (SINGLE_CHILD.id, line("# unary"), line("# only-child")),
+            (
+                super::declarations::MISSING_LANGUAGES.id,
+                line("# no-languages"),
+                line("# valid-message"),
+            ),
         ];
         let findings = run(directory.path(), &[filename.into()]);
         let actual: Vec<_> = findings

@@ -130,9 +130,9 @@ def collect_fixture(repo, upstream, name, check, rule, anchors, adapt, scopes, u
     (repo / "examples" / f"{name}.yaml").write_bytes(original)
     upstream_paths[selected] = upstream_path
     scopes.append({"paths": [selected], "checks": [check]})
+    expected.setdefault(rule, {})[selected] = anchors
     if adapt:
-        # Several pinned structural metadata fixtures end in a null patterns
-        # declaration. Preserve anchors while adding a recognizable search rule.
+        # Replay the original draft declaration and the completed search rule.
         rows = original.decode().splitlines()
         match = [index for index, line in enumerate(rows) if line.strip() == "patterns:"]
         assert len(match) == 2, upstream_path

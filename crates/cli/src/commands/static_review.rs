@@ -1130,9 +1130,15 @@ mod tests {
         )]);
         let checks = ArtifactChecksConfig::default();
         let path = "rules.yaml".to_owned();
-        for (category, rule) in [
-            ("performance", "semgrep-config-bare-metavariable"),
-            ("correctness", "semgrep-config-duplicate-pattern"),
+        for (category, expected) in [
+            ("performance", &["semgrep-config-bare-metavariable"][..]),
+            (
+                "correctness",
+                &[
+                    "semgrep-config-duplicate-pattern",
+                    "semgrep-config-duplicate-pattern",
+                ][..],
+            ),
         ] {
             let aspects = [category.to_owned()];
             let input = ReviewInput {
@@ -1156,7 +1162,7 @@ mod tests {
                 .iter()
                 .filter_map(|hit| hit.source.rule_id.as_deref())
                 .collect();
-            assert_eq!(rules, [rule]);
+            assert_eq!(rules, expected);
         }
     }
 

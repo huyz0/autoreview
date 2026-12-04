@@ -771,6 +771,8 @@ apex-soql-in-repeated-loop-region: >-
   Load the records in a bulk SOQL query and reuse the result where practical.
 apex-sosl-in-repeated-loop-region: >-
   Check whether the SOSL search can run once or be batched for this transaction.
+apex-governor-metered-call-in-repeated-loop-region: >-
+  Move the metered call outside the repeated region or use a supported bulk operation.
 jsp-scripting-prohibited-by-web-xml: >-
   Move the Java code out of the JSP scripting element and render through the
   allowed template mechanisms under this JSP property group.
@@ -2156,6 +2158,9 @@ react-i18next-key-format: >-
 react-unlocalized-user-text: >-
   Pass user-facing React text and configured labels through the translation
   function.
+react-next-client-imports-server-only: >-
+  Move the server-only import into a Server Component or a server module.
+  Pass serializable data from that boundary to the Client Component.
 semgrep-config-canonical-language: >-
   Use the repository's configured canonical spelling for recognized Semgrep
   language aliases.
@@ -2167,6 +2172,12 @@ semgrep-config-contradictory-patterns: >-
   Remove or narrow the exclusion so the intended positive matches can survive.
 semgrep-config-duplicate-pattern: >-
   Keep one copy of the repeated pattern in the group.
+semgrep-config-duplicate-rule-id: >-
+  Give each Semgrep rule in the file a distinct ID.
+semgrep-config-missing-rule-languages: >-
+  Declare the languages that this Semgrep rule analyzes.
+semgrep-config-missing-rule-message: >-
+  Write a message that describes the finding and the expected remediation.
 semgrep-config-bare-metavariable: >-
   Start with a concrete expression that binds the metavariable and constrain
   or focus that bound value.
