@@ -23,6 +23,10 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub go_private_path_permissions: Vec<GoPrivatePathScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub go_explicit_listener_bind_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub go_listener_tls_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub python_private_path_permissions: Vec<PrivatePathScope>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,

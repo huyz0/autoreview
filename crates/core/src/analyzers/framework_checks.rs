@@ -122,6 +122,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::CIPHER_RULE,
         &go_cancel::PROTOCOL_RULE,
         &go_cancel::GRPC_TRANSPORT_RULE,
+        &go_cancel::listeners::EXPLICIT_BIND,
+        &go_cancel::listeners::HTTP_TLS,
+        &go_cancel::listeners::GRPC_TLS,
         &go_cancel::DES_RULE,
         &go_cancel::HASH_RULE,
         &go_cancel::RC4_RULE,
@@ -466,6 +469,7 @@ fn review_source_checks(
         &config.go_private_path_permissions,
         &mut coverage,
     ));
+    findings.extend(go_cancel::listeners::run(root, changed, config, &mut coverage));
     findings.extend(python::run_private_path_permissions(
         root,
         changed,
