@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::process::Command;
 
 use autoreview_core::analyzers::framework_checks::{review_framework_checks, FrameworkReview};
 
@@ -106,6 +107,10 @@ export function reads(input: Payload) { return input.token; }
     assert!(ts
         .iter()
         .all(|finding| finding.location.path == "module.ts"));
+    assert!(review.coverage.iter().any(|issue| {
+        issue.path.as_deref() == Some("Reflective.java")
+            && issue.reason == "declaration_references_unresolved"
+    }));
 }
 
 #[test]
@@ -216,4 +221,26 @@ export function fetchRow(client: Db, id: number) {
         .coverage
         .iter()
         .any(|issue| issue.reason == "query_helper_unresolved"));
+}
+
+#[test]
+fn go_query_fixture_measures_the_query_count_difference() {
+    if !Command::new("go")
+        .arg("version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+    {
+        return;
+    }
+    let result = Command::new("go")
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cross_file_smells"))
+        .args(["test", "loops.go", "queries.go", "query_counts_test.go"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
