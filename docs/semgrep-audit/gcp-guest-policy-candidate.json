@@ -1,0 +1,2014 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_checkpoint": "d325497e81517c9d2446851ac2e6eb6a63c921e4",
+  "cli_commit": "a913cb23441cb74f159f62b84cf6e2219343ea81",
+  "cli_sha256": "64ceac9b150d13c276d02cb3e4e275cad3ff62992375065d6b9735efdf467086",
+  "pins": [
+    {
+      "upstream_path": "terraform/gcp/best-practice/gcp-compute-shielded-vm.yaml",
+      "upstream_id": "gcp-compute-shielded-vm",
+      "definition_sha256": "17a4d11ecbf20b23c5d066a73f4b7b9ba16ac0dd8d2d1dd0d937b70842e5fdc8",
+      "fixture_path": "terraform/gcp/best-practice/gcp-compute-shielded-vm.tf",
+      "fixture_sha256": "b889bebcc89f2ff49a76a4afec32161e9b25d2bdcca9b960de978b1acabf6546",
+      "native_id": "terraform-gcp-shielded-integrity-monitoring-disabled",
+      "replay_path": "pinned/gcp-compute-shielded-vm/main.tf",
+      "pinned_marker_lines": {
+        "ruleid": [
+          3,
+          12
+        ],
+        "ok": [
+          23
+        ]
+      },
+      "expected_native_lines": [
+        18
+      ]
+    },
+    {
+      "upstream_path": "terraform/gcp/best-practice/gcp-compute-template-shielded-vm.yaml",
+      "upstream_id": "gcp-compute-template-shielded-vm",
+      "definition_sha256": "58471d6d3606f5243326a25b86c020a5ecf14430c7b2995d3d63b07d755241ea",
+      "fixture_path": "terraform/gcp/best-practice/gcp-compute-template-shielded-vm.tf",
+      "fixture_sha256": "8057dc0d710523138f3d248b00e42e7f7834a6b07ce03a98f8011d58db25fff1",
+      "native_id": "terraform-gcp-shielded-integrity-monitoring-disabled",
+      "replay_path": "pinned/gcp-compute-template-shielded-vm/main.tf",
+      "pinned_marker_lines": {
+        "ruleid": [
+          3
+        ],
+        "ok": [
+          14,
+          23
+        ]
+      },
+      "expected_native_lines": [
+        9
+      ]
+    },
+    {
+      "upstream_path": "terraform/gcp/security/gcp-compute-os-login.yaml",
+      "upstream_id": "gcp-compute-os-login",
+      "definition_sha256": "a97f9f321123d2689f8fc9ed0cf50842fad9eb69247431f37751a9a0bbab36d5",
+      "fixture_path": "terraform/gcp/security/gcp-compute-os-login.tf",
+      "fixture_sha256": "ae6217227b8683a815894f44b5fbc0c937e8abadf257f35df05e858085fe4a46",
+      "native_id": "terraform-gcp-instance-disables-os-login",
+      "replay_path": "pinned/gcp-compute-os-login/main.tf",
+      "pinned_marker_lines": {
+        "ruleid": [
+          3
+        ],
+        "ok": [
+          14,
+          25
+        ]
+      },
+      "expected_native_lines": [
+        9
+      ]
+    },
+    {
+      "upstream_path": "terraform/gcp/security/gcp-compute-serial-ports.yaml",
+      "upstream_id": "gcp-compute-serial-ports",
+      "definition_sha256": "a156fb4c4023c4a26111ba4bccd600c76e2ae7fe2737ac01cc80d43b25492009",
+      "fixture_path": "terraform/gcp/security/gcp-compute-serial-ports.tf",
+      "fixture_sha256": "691087eb2747e2fd8f1719b63bd06f3891e06fd8282297b092beba0d1accf98c",
+      "native_id": "terraform-gcp-instance-enables-serial-console",
+      "replay_path": "pinned/gcp-compute-serial-ports/main.tf",
+      "pinned_marker_lines": {
+        "ruleid": [
+          3
+        ],
+        "ok": [
+          14,
+          22
+        ]
+      },
+      "expected_native_lines": [
+        9
+      ]
+    }
+  ],
+  "control_fixtures": {
+    "prod/current/shielded-disabled-integrity/vm.tf": {
+      "sha256": "a38d7bf82e38576c9419dc0b6795e6087860bbc0b43fbb17f6f62b5caa22a449",
+      "proposed_hits": {}
+    },
+    "prod/current/shielded-plain-omit/vm.tf": {
+      "sha256": "61a39b38c39cb725b798589dd49e60f77809992ec504d4fc5fa6dd0f2446f7c0",
+      "proposed_hits": {
+        "shieldedSecureBoot": [
+          1
+        ]
+      }
+    },
+    "prod/current/shielded-explicit-opt-out/vm.tf": {
+      "sha256": "97df35ec2513b43eca16d661470b84c1182b23358cb0bfd21f151e29e8227874",
+      "proposed_hits": {
+        "shieldedSecureBoot": [
+          15
+        ]
+      }
+    },
+    "prod/current/shielded-explicit-clean/vm.tf": {
+      "sha256": "a4a4c0138d7c335b2b1cfa705859fa87e12301b473bbaebe17c2c5b02413f1d4",
+      "proposed_hits": {}
+    },
+    "prod/current/shielded-vtpm-disabled/vm.tf": {
+      "sha256": "20ec2972343a6c545fcc21cd8ecacac183b8eefeb4912d57dff862edac354125",
+      "proposed_hits": {
+        "shieldedVtpm": [
+          15
+        ]
+      }
+    },
+    "prod/current/shielded-regional-default/template.tf": {
+      "sha256": "39327a96e7b4e03d71b521563b2d36d4cf8854fc0a7865fb4158698bd8db3ae2",
+      "proposed_hits": {
+        "shieldedSecureBoot": [
+          1
+        ]
+      }
+    },
+    "prod/current/shielded-global-default/template.tf": {
+      "sha256": "2e19874d14dc0e79d9de6be265765e42bba4b7e53ebbfb2d1e9a14b6a71c6591",
+      "proposed_hits": {
+        "shieldedSecureBoot": [
+          1
+        ]
+      }
+    },
+    "prod/current/shielded-template-disabled-integrity/template.tf": {
+      "sha256": "308a4d0961435a1351e550889b40ac4e7303cf8a4bc8dbe286dfa6fb76a89504",
+      "proposed_hits": {}
+    },
+    "prod/current/shielded-inherited-template/main.tf": {
+      "sha256": "983584d5da4b36f413d010dc70fb4a09522fe0562462842b37d8d5892f6b4238",
+      "proposed_hits": {}
+    },
+    "prod/current/shielded-computed-image/vm.tf": {
+      "sha256": "03dfd0c9b30b06a450091459009eb30e3d732285a580b8a59a0cda74db33507f",
+      "proposed_hits": {}
+    },
+    "prod/current/shielded-computed-secure-boot/vm.tf": {
+      "sha256": "c57cb5e92d7e9a2455b6d99e01eb804f96bd0dd70595e489cb1b9c94a1640085",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-explicit-override/project.tf": {
+      "sha256": "7254e72357a19e0485ee243d9509b8bdd9c4fe73996750e7f94f95dd79fd11e3",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-explicit-override/vm.tf": {
+      "sha256": "1172262c453e8397ef6c59ba2380dc2e7f766a1a1b92c2a0a27ee320af96f3d7",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-inherits-project-enabled/project.tf": {
+      "sha256": "7254e72357a19e0485ee243d9509b8bdd9c4fe73996750e7f94f95dd79fd11e3",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-inherits-project-enabled/vm.tf": {
+      "sha256": "7c2146ae00e0ef0cdda8e9ca375698e0f4ff9c872980bf8ecd9035386ba0b922",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-inherits-project-disabled/project.tf": {
+      "sha256": "dd3be044bb1a0ba92e4f9d57003cbae23f849961180529af70bf2df5e89d8f52",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-inherits-project-disabled/vm.tf": {
+      "sha256": "33bd8aa6760e3939be5ccc40c025f0c445e4591c8f6c7e125fe10cd20b41a1ee",
+      "proposed_hits": {
+        "inheritedOsLogin": [
+          1
+        ]
+      }
+    },
+    "prod/current/oslogin-instance-enables/project.tf": {
+      "sha256": "d09cd45b4b10d17d88657e9eb40e51826ff89a576f1fb187548788fb5e572acc",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-instance-enables/vm.tf": {
+      "sha256": "03b5fd36c46d2ea6e269bbbbfdc252a6834037be22b8c17f5f29e570debe719c",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-windows-nonapplicable/project.tf": {
+      "sha256": "dd3be044bb1a0ba92e4f9d57003cbae23f849961180529af70bf2df5e89d8f52",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-windows-nonapplicable/vm.tf": {
+      "sha256": "31651ab63b7317efad19f9fbc4802cf4c97350179721839883f9ffa70596c181",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": {
+      "sha256": "2764abb19e178c9388c4a3c4be297b51c94ae20529b02ba89fa9a7903c2029b1",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-unresolved-project/project.tf": {
+      "sha256": "dd3be044bb1a0ba92e4f9d57003cbae23f849961180529af70bf2df5e89d8f52",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-unresolved-project/vm.tf": {
+      "sha256": "adc096c7502cf275b4fa9e776e8b07dbf6355a8be3f283ba3a32f234455cad60",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-project-settings-outside-module/vm.tf": {
+      "sha256": "ce36b4839aec9267b4d350855ae224ca9976d5d7e76c817499c2e222aeb66dda",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-different-project/project.tf": {
+      "sha256": "76195001e45835a189fc27745768e5904da86f77d96267b656f97a1a10c2d717",
+      "proposed_hits": {}
+    },
+    "prod/current/oslogin-different-project/vm.tf": {
+      "sha256": "7c2146ae00e0ef0cdda8e9ca375698e0f4ff9c872980bf8ecd9035386ba0b922",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-directly-on/vm.tf": {
+      "sha256": "913ab3f2a82bbab48b8eff45806a2961a5a09cad0286b3874a1294305d21aad7",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-directly-off/vm.tf": {
+      "sha256": "036b208d5013992f0ca9507a837bd7aa9665692549ae25dd59237bc0bd91fefc",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-logging-only/vm.tf": {
+      "sha256": "8ba452729140835342fdf32a342b7e04c7486402161ff5e00aeea993de88e9fe",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-inherits-project-enabled/project.tf": {
+      "sha256": "c77e835ce6d3aa01606025e97c66f78cd9065e9c26e86ea398d71023034d66af",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-inherits-project-enabled/vm.tf": {
+      "sha256": "389a1781f02295917bc60389070e939de4d7083eebda6e03324559ff26fe15cd",
+      "proposed_hits": {
+        "inheritedSerialConsole": [
+          1
+        ]
+      }
+    },
+    "prod/current/serial-explicit-disable-overrides-project/project.tf": {
+      "sha256": "49677a83ad44fdf8a6d42ca37b80aad49f9019b11a9d38103ed5f6eac7c05c43",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-explicit-disable-overrides-project/vm.tf": {
+      "sha256": "036b208d5013992f0ca9507a837bd7aa9665692549ae25dd59237bc0bd91fefc",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-computed-instance-override/project.tf": {
+      "sha256": "49677a83ad44fdf8a6d42ca37b80aad49f9019b11a9d38103ed5f6eac7c05c43",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-computed-instance-override/vm.tf": {
+      "sha256": "5dd6641e15dd8080694ff3dcf0f408d1397ce693601eb28dcd0f815ec2b21bc4",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-overridden-project/project.tf": {
+      "sha256": "49677a83ad44fdf8a6d42ca37b80aad49f9019b11a9d38103ed5f6eac7c05c43",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-overridden-project/vm.tf": {
+      "sha256": "7c2146ae00e0ef0cdda8e9ca375698e0f4ff9c872980bf8ecd9035386ba0b922",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-overridden-project/project_override.tf": {
+      "sha256": "7c04818c4882d4ae48fd1844a4ac8aeb555fb24b649f2a05b62add6f351fd1ba",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-different-project/project.tf": {
+      "sha256": "b0e5856433eca33ebacd9ce4ee2ba8d3ba993628f4ca54ae7991003c92fef791",
+      "proposed_hits": {}
+    },
+    "prod/current/serial-different-project/vm.tf": {
+      "sha256": "7c2146ae00e0ef0cdda8e9ca375698e0f4ff9c872980bf8ecd9035386ba0b922",
+      "proposed_hits": {}
+    },
+    "prod/current/unrelated-oslogin-variable/settings.tf": {
+      "sha256": "76081063bc3266fbd87df1015711b33002f799584c657a24b00bd1ec25a71088",
+      "proposed_hits": {}
+    }
+  },
+  "cases": [
+    {
+      "label": "all IDs, project policy off",
+      "exact_selector": null,
+      "fixture_head": "d2fc785c02a9b9f0e6a0e7b34c2d4e20a7d6bc00",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact terraform-gcp-shielded-integrity-monitoring-disabled, policy off",
+      "exact_selector": "terraform-gcp-shielded-integrity-monitoring-disabled",
+      "fixture_head": "f10739ba728e1765c5b8708cad6309e0f74ba2a0",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact terraform-gcp-instance-disables-os-login, policy off",
+      "exact_selector": "terraform-gcp-instance-disables-os-login",
+      "fixture_head": "e0bf68d6dc520baf85feac363b2b82df0972376f",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "exact terraform-gcp-instance-enables-serial-console, policy off",
+      "exact_selector": "terraform-gcp-instance-enables-serial-console",
+      "fixture_head": "f8c6c160339765cbd1a01df83bcd2774a030057f",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "project OS Login scope on",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "33c52e855b195e6813593c17b8629f0a4039499b",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/oslogin-different-project/project.tf": [
+            4
+          ],
+          "prod/current/oslogin-inherits-project-disabled/project.tf": [
+            4
+          ],
+          "prod/current/oslogin-instance-enables/project.tf": [
+            4
+          ],
+          "prod/current/oslogin-unresolved-project/project.tf": [
+            4
+          ],
+          "prod/current/oslogin-windows-nonapplicable/project.tf": [
+            4
+          ],
+          "prod/current/serial-computed-instance-override/project.tf": [
+            3
+          ],
+          "prod/current/serial-different-project/project.tf": [
+            3
+          ],
+          "prod/current/serial-explicit-disable-overrides-project/project.tf": [
+            3
+          ],
+          "prod/current/serial-overridden-project/project.tf": [
+            3
+          ]
+        }
+      }
+    },
+    {
+      "label": "project OS Login scope unrelated path",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "a0e8429ff9869acc47dc78d4858d17d0ebea83cc",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "project OS Login scope unrelated kind",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "1f9a88075a0f4acf11a1485a95a87dc3f5df2996",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedSecureBoot off",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "2352804fe1d6c35f599518ab884e8f626053165a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedSecureBoot on",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "242dfd46f3cd0b09568a127bdda5eb90df70b649",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/shielded-explicit-opt-out/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-global-default/template.tf": [
+            1
+          ],
+          "prod/current/shielded-plain-omit/vm.tf": [
+            1
+          ],
+          "prod/current/shielded-regional-default/template.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedSecureBoot excluded path",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "6881aa2998272d3fab41b45bf9536feeb36bb3f6",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedSecureBoot excluded kind",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "b6806fd3a57383476bfc9d299d02a7a91b08ba95",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedSecureBoot inferred kinds",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "fc251f5d41e9641e8e82eaa621cbd98e826d2220",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/shielded-explicit-opt-out/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-global-default/template.tf": [
+            1
+          ],
+          "prod/current/shielded-plain-omit/vm.tf": [
+            1
+          ],
+          "prod/current/shielded-regional-default/template.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedVtpm off",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "4f61160f1baf8d54949c893882c849546cf70dcf",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedVtpm on",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "36dc66df49b2011841b63678ea59f765f984e97f",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/shielded-vtpm-disabled/vm.tf": [
+            15
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedVtpm excluded path",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "59b9713c3ac7b30f422484d1a87e96f6877f21c7",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedVtpm excluded kind",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "5f19f5b78c8cb21f1279103c6dd702c083d44f75",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "shieldedVtpm inferred kinds",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "9976f6d3f2413f537a49e721fbe1168e4e9ef06a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/shielded-vtpm-disabled/vm.tf": [
+            15
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedOsLogin off",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "39f0b9ae1f2b56767f076f5d53e144a364e0c205",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedOsLogin on",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "8d6b9eaace5a29b37c7af9bfc38912edf44a87a2",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/oslogin-inherits-project-disabled/vm.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedOsLogin excluded path",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "55cac39f0f9146e708437d529a2dbf6e15f8ee30",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedOsLogin excluded kind",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "a50e5d186dca08b82483b043a152843fcc2c431c",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedOsLogin inferred kinds",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "bd62ad0d49b935dca48568a0eabaff6a04e32702",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/oslogin-inherits-project-disabled/vm.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedSerialConsole off",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "d6fcdd03c8860b604efa66c2e28c7d5043df7537",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedSerialConsole on",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "a7ff6302213270d0ddf67b76270ba1e045925b7c",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/serial-inherits-project-enabled/vm.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedSerialConsole excluded path",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "de7a86eb6e1b53b9be3e4a84f02555e07f55d17a",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedSerialConsole excluded kind",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "a4500ac57b668610b263aefd1a34f3e5c49c9e97",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        }
+      }
+    },
+    {
+      "label": "inheritedSerialConsole inferred kinds",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "1bc7b8fd1aa55634be6dc35ecd3bb049351577a5",
+      "analysis_coverage": [],
+      "other_finding_counts": {
+        "duplicate-code-block": 4,
+        "duplicate-code-block-cross-file": 90
+      },
+      "native_hits": {
+        "terraform-gcp-instance-disables-os-login": {
+          "dev/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "dev/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-os-login/main.tf": [
+            9
+          ],
+          "prod/current/oslogin-explicit-override/vm.tf": [
+            15
+          ],
+          "prod/current/oslogin-windows-explicit-inapplicable/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-instance-enables-serial-console": {
+          "dev/current/serial-directly-on/vm.tf": [
+            15
+          ],
+          "pinned/gcp-compute-serial-ports/main.tf": [
+            9
+          ],
+          "prod/current/serial-directly-on/vm.tf": [
+            15
+          ]
+        },
+        "terraform-gcp-shielded-integrity-monitoring-disabled": {
+          "dev/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "dev/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ],
+          "pinned/gcp-compute-shielded-vm/main.tf": [
+            18
+          ],
+          "pinned/gcp-compute-template-shielded-vm/main.tf": [
+            9
+          ],
+          "prod/current/shielded-disabled-integrity/vm.tf": [
+            15
+          ],
+          "prod/current/shielded-template-disabled-integrity/template.tf": [
+            13
+          ]
+        },
+        "terraform-gcp-compute-requirements": {
+          "prod/current/serial-inherits-project-enabled/vm.tf": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "label": "only VM changes; explicit project setting stays in same module",
+      "exact_selector": "terraform-gcp-compute-requirements",
+      "fixture_head": "ed612fe5df888b3bc178f14888ee1c37a869a9b0",
+      "analysis_coverage": [],
+      "other_finding_counts": {},
+      "native_hits": {
+        "terraform-gcp-compute-requirements": {
+          "prod/current/oslogin-inherits-project-disabled/vm.tf": [
+            1
+          ]
+        }
+      },
+      "fixture_base": "9a62a84d714cff2d2831b24a8dcb4b4c3897194e"
+    }
+  ]
+}
