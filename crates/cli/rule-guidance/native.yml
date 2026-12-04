@@ -1046,6 +1046,10 @@ csharp-aspnet-unguarded-developer-exception-page: >-
 csharp-aspnet-directory-browsing-enabled: >-
   Remove directory browsing from production startup or limit it to the intended
   environment and protect the route that exposes files.
+csharp-aspnet-mvc-cookie-form-missing-antiforgery: >-
+  Apply AutoValidateAntiforgeryToken to MVC cookie forms that change state,
+  or use ValidateAntiforgeryToken on the action. Remove ineffective overrides
+  and have the form send the antiforgery request token.
 csharp-identity-password-failure-lockout-disabled: >-
   Set lockoutOnFailure to true when failed password attempts should count
   toward the configured Identity lockout policy.

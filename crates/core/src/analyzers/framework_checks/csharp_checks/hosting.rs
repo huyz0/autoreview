@@ -10,6 +10,7 @@ use super::{
 };
 
 mod developer_exceptions;
+mod mvc_antiforgery;
 mod pipeline;
 
 const DIRECTORY: Rule = Rule {
@@ -38,8 +39,13 @@ const LISTENER: Rule = Rule {
     ..DIRECTORY
 };
 
-pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 4] =
-    [&DIRECTORY, &LOCKOUT, &LISTENER, &developer_exceptions::RULE];
+pub(in crate::analyzers::framework_checks) const RULES: [&Rule; 5] = [
+    &DIRECTORY,
+    &LOCKOUT,
+    &LISTENER,
+    &developer_exceptions::RULE,
+    &mvc_antiforgery::RULE,
+];
 
 pub(super) fn inspect(
     workspace: &Path,
@@ -72,6 +78,7 @@ pub(super) fn inspect(
     let mut findings: Vec<_> = developer_exceptions::inspect(workspace, path, source, tree)
         .into_iter()
         .collect();
+    findings.extend(mvc_antiforgery::findings(workspace, path, source, tree));
     if let Some(names) = &directory {
         findings.extend(minimal_directory_findings(path, source, tree, names));
     }

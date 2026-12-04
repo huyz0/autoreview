@@ -18,6 +18,7 @@ CHECKPOINT = "474e7aa0d627b446f0cfdad49def653c3e177052"
 CLI_SHA256 = "f7c2d2f49c4a3e52ad741d419e592dd31880f1d8da54313ae043c6cac6f3b5d2"
 UPSTREAM = "csharp/dotnet/security/mvc-missing-antiforgery"
 RULE = "mvc-missing-antiforgery"
+NATIVE = "csharp-aspnet-mvc-cookie-form-missing-antiforgery"
 
 
 def digest(source):
@@ -53,12 +54,14 @@ def repo_at(output, name):
     return repo
 
 
-def report(cli, repo, root, base, note):
+def report(cli, repo, root, base, note, candidate):
     head = commit(repo, note)
     report_file = root / "report.json"
     report_file.unlink(missing_ok=True)
     env = dict(os.environ, XDG_CACHE_HOME=str(root / "cache"))
     env.pop("AUTOREVIEW_FIXTURE_RULE_IDS", None)
+    if candidate:
+        env["AUTOREVIEW_FIXTURE_RULE_IDS"] = NATIVE
     scan = subprocess.run(
         [cli, "diff", "--base", base, "--head", head, "--expected-head", head,
          "--static-only", "--report-json", report_file],
@@ -89,7 +92,7 @@ def markers(source, label):
             if marker.search(line)]
 
 
-def authored_replay(cli, output):
+def authored_replay(cli, output, candidate):
     repo = repo_at(output, "authored")
     evidence = {}
     for name, files in CASES.items():
@@ -110,7 +113,7 @@ def authored_replay(cli, output):
                     "framework_contract": line.partition("// control: ")[2],
                 } for idx, line in enumerate(source.splitlines(), 1) if "// control: " in line],
             }
-    return evidence, report(cli, repo, output, base, "Static MVC and minimal route controls")
+    return evidence, report(cli, repo, output, base, "Static MVC and minimal route controls", candidate)
 
 
 def main():
@@ -118,10 +121,12 @@ def main():
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--candidate")
     args = parser.parse_args()
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA256, checksum
+    if not args.candidate:
+        assert checksum == CLI_SHA256, checksum
     source = git(args.upstream, "show", f"{PIN}:{UPSTREAM}.cs")
     definition = git(args.upstream, "show", f"{PIN}:{UPSTREAM}.yaml")
     assert re.search(rb"\bid:\s*" + RULE.encode() + rb"[ \t]*$", definition, re.MULTILINE)
@@ -130,7 +135,8 @@ def main():
         "upstream_definition": UPSTREAM + ".yaml",
         "upstream_fixture": UPSTREAM + ".cs",
         "definition_sha256": digest(definition), "fixture_sha256": digest(source),
-        "upstream_rule": RULE, "replay_path": pin_path, "mapped_native_rule_ids": [],
+        "upstream_rule": RULE, "replay_path": pin_path,
+        "mapped_native_rule_ids": [NATIVE] if args.candidate else [],
         "positive_anchors": markers(source, "ruleid"), "clean_anchors": markers(source, "ok"),
     }
     assert pin["positive_anchors"] == [20, 26] and pin["clean_anchors"] == [32, 39, 47], pin
@@ -139,9 +145,21 @@ def main():
         raw = repo_at(output, "pinned")
         base = commit(raw, "Unmodified pinned example base")
         put(raw, pin_path, source)
-        baseline = report(args.cli, raw, output, base, "Unmodified pinned MVC controller")
-        controls, authored = authored_replay(args.cli, output)
-    result = {"semgrep_pin": PIN, "detector_commit": CHECKPOINT, "cli_sha256": checksum,
+        baseline = report(args.cli, raw, output, base, "Unmodified pinned MVC controller", args.candidate)
+        controls, authored = authored_replay(args.cli, output, args.candidate)
+    if args.candidate:
+        def hits(report):
+            return [(item["path"], item["line"]) for item in report["other_findings"]
+                    if item["rule"] == NATIVE]
+
+        expected = [(f"{case}/Controllers/PreferencesController.cs", line) for case, line in (
+            ("mvc-action-policies", 18), ("mvc-action-policies", 41), ("mvc-global-policy", 25),
+            ("mvc-lookalike-filter", 18), ("mvc-web-template", 18),
+        )]
+        assert not hits(baseline), hits(baseline)
+        assert hits(authored) == expected, (hits(authored), expected)
+        assert not baseline["analysis_coverage"] and not authored["analysis_coverage"]
+    result = {"semgrep_pin": PIN, "detector_commit": args.candidate or CHECKPOINT, "cli_sha256": checksum,
               "pin": pin, "controls": controls,
               "runs": {"pinned": baseline, "authored": authored}}
     if args.compare:
