@@ -12,7 +12,7 @@ use yaml_rust2::Yaml;
 
 use super::{
     artifact_policy::{match_policy_paths, read_snapshot_file, Rule},
-    container_paths::is_docker_unix_socket,
+    container_paths::{is_docker_unix_socket, is_docker_unix_socket_parent},
     marked_yaml::{documents, Aliases, Resolved, Unresolved},
     sensitive_excerpts::SensitiveExcerpts,
 };
@@ -225,6 +225,11 @@ fn issue(path: &str, line: u32, reason: &str, argo: bool) -> AnalysisCoverageIss
         rule: argo.then(|| ARGO_EVENT_KEY_RULE_ID.into()),
         detail: format!("Could not fully inspect the {context} in {path}."),
     }
+}
+
+struct SocketVolume<'a> {
+    path: Resolved<'a>,
+    sub_path: Option<&'static str>,
 }
 
 struct Manifest<'a, 'scope> {
@@ -606,7 +611,7 @@ impl<'a> Manifest<'a, '_> {
     fn socket_volumes(
         &self,
         pod: &Resolved<'a>,
-    ) -> Result<BTreeMap<&'a str, Resolved<'a>>, Unresolved> {
+    ) -> Result<BTreeMap<&'a str, SocketVolume<'a>>, Unresolved> {
         let mut sockets = BTreeMap::new();
         let mut names = BTreeSet::new();
         for volume in self.list(self.field(pod, &["volumes"])?)? {
@@ -623,18 +628,26 @@ impl<'a> Manifest<'a, '_> {
                 continue;
             };
             let kind = self.field(&volume, &["hostPath", "type"])?;
-            if path.node.text().is_some_and(is_docker_unix_socket)
-                && (kind.is_none()
-                    || matches!(
-                        kind.as_ref().and_then(|value| value.node.text()),
-                        Some("" | "Socket")
-                    ))
+            let kind_text = kind.as_ref().and_then(|value| value.node.text());
+            let untyped = kind.is_none() || kind_text == Some("");
+            let Some(path_text) = path.node.text() else {
+                continue;
+            };
+            let sub_path = if (untyped || kind_text == Some("Socket"))
+                && is_docker_unix_socket(path_text)
             {
-                path.evidence.extend(kind.map(|kind| kind.node));
-                path.evidence.extend(name.evidence);
-                path.evidence.push(name.node);
-                sockets.insert(name_text, path);
-            }
+                None
+            } else if (untyped || matches!(kind_text, Some("Directory" | "DirectoryOrCreate")))
+                && is_docker_unix_socket_parent(path_text)
+            {
+                Some("docker.sock")
+            } else {
+                continue;
+            };
+            path.evidence.extend(kind.map(|kind| kind.node));
+            path.evidence.extend(name.evidence);
+            path.evidence.push(name.node);
+            sockets.insert(name_text, SocketVolume { path, sub_path });
         }
         Ok(sockets)
     }
@@ -644,7 +657,7 @@ impl<'a> Manifest<'a, '_> {
         container: &Resolved<'a>,
         name: &str,
         pod_seccomp: Option<&Resolved<'a>>,
-        sockets: &BTreeMap<&str, Resolved<'a>>,
+        sockets: &BTreeMap<&str, SocketVolume<'a>>,
         findings: &mut Vec<AgentFinding>,
     ) -> Result<(), Unresolved> {
         if self.policies.read_only_root {
@@ -711,25 +724,38 @@ impl<'a> Manifest<'a, '_> {
                 let Some(mut target) = self.field(&mount, &["mountPath"])? else {
                     continue;
                 };
-                if target.node.text().is_some_and(|text| !text.is_empty())
-                    && self
-                        .field(&mount, &["subPath"])?
-                        .is_none_or(|v| v.node.text() == Some(""))
-                    && self
-                        .field(&mount, &["subPathExpr"])?
-                        .is_none_or(|v| v.node.text() == Some(""))
-                {
-                    target.evidence.extend(volume.evidence);
-                    target.evidence.push(volume.node);
-                    target.evidence.extend(&source.evidence);
-                    target.evidence.push(source.node);
-                    findings.push(self.finding(
-                        &SOCKET,
-                        target,
-                        name,
-                        "Remove the socket mount or restrict the workload's Docker API access.",
-                    ));
+                if target.node.text().is_none_or(str::is_empty) {
+                    continue;
                 }
+                let sub_path = self.field(&mount, &["subPath"])?;
+                let valid_sub_path = match (source.sub_path, sub_path.as_ref()) {
+                    (None, None) => true,
+                    (None, Some(value)) => value.node.text() == Some(""),
+                    (Some(expected), Some(value)) => value.node.string_text() == Some(expected),
+                    (Some(_), None) => false,
+                };
+                if !valid_sub_path
+                    || self
+                        .field(&mount, &["subPathExpr"])?
+                        .is_some_and(|v| v.node.text() != Some(""))
+                {
+                    continue;
+                }
+
+                target.evidence.extend(volume.evidence);
+                target.evidence.push(volume.node);
+                target.evidence.extend(&source.path.evidence);
+                target.evidence.push(source.path.node);
+                if let Some(path) = sub_path.filter(|_| source.sub_path.is_some()) {
+                    target.evidence.extend(path.evidence);
+                    target.evidence.push(path.node);
+                }
+                findings.push(self.finding(
+                    &SOCKET,
+                    target,
+                    name,
+                    "Remove the socket mount or restrict the workload's Docker API access.",
+                ));
             }
         }
         Ok(())
