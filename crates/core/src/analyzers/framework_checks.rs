@@ -88,6 +88,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &ai_attribution::OPENAI_SAFETY_IDENTIFIER,
         &ai_attribution::ANTHROPIC_USER_ID,
         &go_cancel::RULE,
+        &go_cancel::CHANNEL_MUTEX_RULE,
         &go_cancel::SPAN_RULE,
         &go_cancel::TRACE_PARENT_RULE,
         &go_cancel::TRANSACTION_RULE,
