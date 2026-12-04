@@ -1,0 +1,100 @@
+{
+  "detector_commit": "3d6c63c5bab3b550d51a1b37f27e6d37ba2e75b1",
+  "cli_sha256": "ff0ef064ca5cc8d31c05478ca02a2c391baa63d95398a72bb1fc6a5599660ffe",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned": {
+    "django-using-request-post-after-is-valid": {
+      "upstream_path": "python/django/security/django-using-request-post-after-is-valid.yaml",
+      "fixture_path": "pinned/django-using-request-post-after-is-valid.py",
+      "markers": {
+        "ruleid": [
+          18
+        ],
+        "ok": [
+          31
+        ],
+        "informal_ok": []
+      },
+      "definition_sha256": "72d79451a45886f217e3b2f06632a47e329bb2d8d185269fa15366b484316811",
+      "fixture_sha256": "147f5f960c74efaf599b79ac0f397e0fddb8ff3aa9b2f13578e4fbdbc3671d7c"
+    }
+  },
+  "controls": {
+    "controls/form_registered_same_field.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "contextual_hit"
+    },
+    "controls/form_early_return_alias.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 14,
+      "proposed_scope": "contextual_hit"
+    },
+    "controls/form_cleaned_data.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_extra_field.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet_without_field_contract"
+    },
+    "controls/form_different_data.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_writes_on_invalid_branch.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_identity_changed.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 13,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_unproved_class.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 4,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_view_class.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 15,
+      "proposed_scope": "contextual_hit"
+    }
+  },
+  "supplemental_clean": [
+    "alternate_post_alias",
+    "delayed_read",
+    "different_guard",
+    "different_request",
+    "disabled",
+    "field_override",
+    "form_or_request_may_have_changed",
+    "optional",
+    "prefix",
+    "without_same_guard"
+  ],
+  "exact_findings": [
+    [
+      "python-django-raw-post-after-form-validation",
+      "controls/form_early_return_alias.py",
+      14
+    ],
+    [
+      "python-django-raw-post-after-form-validation",
+      "controls/form_registered_same_field.py",
+      12
+    ],
+    [
+      "python-django-raw-post-after-form-validation",
+      "controls/form_view_class.py",
+      15
+    ]
+  ],
+  "analysis_coverage": [],
+  "fixture_head": "7a4e3131eb39a9538f160e67d31cfe192988bdc1"
+}

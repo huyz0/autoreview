@@ -1,0 +1,547 @@
+{
+  "cli_sha256": "a26ef314346019a2396e968fc0f93079fcaeb098149a3501da5853546fdb7ec5",
+  "controls": {
+    "src/main/java/audit/cookies/CookieFlags.java": {
+      "anchors": {
+        "both-missing-by-configured-name": 15,
+        "both-missing-by-provenance": 10,
+        "expired-cookie": 76,
+        "explicit-flags-covered-by-generic": 58,
+        "false-literal-http-only": 56,
+        "false-literal-secure": 57,
+        "final-state-protected": 66,
+        "generic-even-when-overwritten": 63,
+        "http-only-missing": 21,
+        "not-effective-after-commit": 82,
+        "protected-emission": 36,
+        "protected-generic-attributes": 51,
+        "removed-secure": 44,
+        "secure-missing": 28,
+        "unknown-branch-state": 91,
+        "unrelated-cookie": 70,
+        "unrelated-homonym": 99
+      },
+      "sha256": "fc195bae3b866a69ab5956a8292e8e8bb2e6b310e913f96f6e3ad1146cdf91ad"
+    },
+    "src/main/java/audit/headers/ResponseHeaders.java": {
+      "anchors": {
+        "different-header": 27,
+        "duplicate-field-not-valid-origin": 37,
+        "dynamic-origin": 26,
+        "invalid-subdomain-glob": 20,
+        "invalid-uppercase-null": 21,
+        "literal-null-origin": 16,
+        "named-origin": 25,
+        "replaced-before-response": 31,
+        "unrelated-homonym": 45,
+        "wildcard-add-case-insensitive": 12,
+        "wildcard-set": 7
+      },
+      "sha256": "f7763d517bfdfca920c241bf8523716734830e7121627e5fd7da23f1a142c2c0"
+    },
+    "src/main/java/audit/numeric/Equality.java": {
+      "anchors": {
+        "assertion-contract": 19,
+        "distinct-operand": 24,
+        "explicit-nan": 36,
+        "explicit-upstream-exclusion": 48,
+        "floating-equality-nan-test": 28,
+        "floating-inequality-nan-test": 32,
+        "primitive-self-equality": 7,
+        "primitive-self-inequality": 11,
+        "reference-self-inequality": 15,
+        "repeated-side-effects": 40,
+        "repeated-update": 44
+      },
+      "sha256": "d49c131f171d3dfc645efa82ddfa2c29cfb898c9067b5cd1d069495d3d68cbd2"
+    },
+    "src/main/java/audit/web/SessionLinks.java": {
+      "anchors": {
+        "emitted-link": 21,
+        "emitted-redirect": 14,
+        "no-session-on-branch": 31,
+        "unrelated-homonym": 40,
+        "unused-encoding": 26
+      },
+      "sha256": "7057391d0a3d6e1ec7091a26aeefac88e56ba2807c495375c6be69f3180a63ae"
+    }
+  },
+  "detector_commit": "8c9742e69033c595a9530091f3dc91ec71474c1f",
+  "exact_fixture_rule_ids": [
+    "java-insecure-cookie",
+    "java-permissive-cors",
+    "java-self-comparison",
+    "java-servlet-session-cookie-missing-http-only",
+    "java-servlet-session-cookie-missing-secure"
+  ],
+  "pins": {
+    "cookie-missing-httponly": {
+      "clean_markers": [
+        24,
+        41,
+        70,
+        111
+      ],
+      "definition_sha256": "98585b19eb3d3adadae7a70881158a73cae72f27235c9186787f8ad1e5e3b0a3",
+      "fixture_sha256": "7e5cacebd3a60bab545127a9c6444d3d9e6f4f422e8322e89af4afe30a91e89e",
+      "mapped_native_ids": [
+        "java-insecure-cookie",
+        "java-servlet-session-cookie-missing-http-only"
+      ],
+      "positive_markers": [
+        7,
+        15,
+        32,
+        64,
+        84,
+        99
+      ],
+      "prefix_lines": 4,
+      "prefixed_fixture_sha256": "27098eef98226f1db914b8ba95b537da3f8645e1a623419fd53338c0a7db9267",
+      "replay_path": "upstream/cookie-missing-httponly.java",
+      "upstream_definition": "java/lang/security/audit/cookie-missing-httponly.yaml",
+      "upstream_fixture": "java/lang/security/audit/cookie-missing-httponly.java"
+    },
+    "cookie-missing-secure-flag": {
+      "clean_markers": [
+        14,
+        22,
+        41,
+        63,
+        69,
+        82,
+        96,
+        108
+      ],
+      "definition_sha256": "944e2c63cfd3cbfd47af97128d12502b16302ef61a76c2cde9f66fdb24ac15fe",
+      "fixture_sha256": "f81a0b93697aa966d0a7d27c85d02e6564d9129d256846d637e823242e16cca3",
+      "mapped_native_ids": [
+        "java-insecure-cookie",
+        "java-servlet-session-cookie-missing-secure"
+      ],
+      "positive_markers": [
+        7,
+        31
+      ],
+      "prefix_lines": 4,
+      "prefixed_fixture_sha256": "653e8d028dfe169453317abccbf8e238a520e484b24ca8bc1ee77d3ea5d32fb2",
+      "replay_path": "upstream/cookie-missing-secure-flag.java",
+      "upstream_definition": "java/lang/security/audit/cookie-missing-secure-flag.yaml",
+      "upstream_fixture": "java/lang/security/audit/cookie-missing-secure-flag.java"
+    },
+    "eqeq": {
+      "clean_markers": [],
+      "definition_sha256": "24eb2f1337fe76d773e2f6616896cfa2984cd6c671adfc8a4e74bb578ce81b38",
+      "fixture_sha256": "a49c71cad5c4dc6b99881fe3ec6e2bbeab5961919aca2d719be46a95e5f39ade",
+      "mapped_native_ids": [
+        "java-self-comparison"
+      ],
+      "positive_markers": [
+        7,
+        12,
+        18
+      ],
+      "replay_path": "upstream/eqeq.java",
+      "upstream_definition": "java/lang/correctness/eqeq.yaml",
+      "upstream_fixture": "java/lang/correctness/eqeq.java"
+    },
+    "permissive-cors": {
+      "clean_markers": [
+        123,
+        129,
+        138
+      ],
+      "definition_sha256": "0d94df280577537b9b4fcc5588bf523a7336101613deede2dc1897794bbe62c3",
+      "fixture_sha256": "f0d3fb2be2aca848e7a40264094bf086dde3bf141b781b340a47aa5baa8328f7",
+      "mapped_native_ids": [
+        "java-permissive-cors"
+      ],
+      "positive_markers": [
+        23,
+        29,
+        41,
+        60,
+        70,
+        82,
+        91,
+        101,
+        108,
+        114
+      ],
+      "replay_path": "upstream/permissive-cors.java",
+      "upstream_definition": "java/lang/security/audit/permissive-cors.yaml",
+      "upstream_fixture": "java/lang/security/audit/permissive-cors.java"
+    },
+    "url-rewriting": {
+      "clean_markers": [
+        36,
+        41
+      ],
+      "definition_sha256": "f686499e5d68257b82b5e5666e6ae7f7e498af64f9c6e6630375d5570b192308",
+      "fixture_sha256": "cf85e80d15cd257f0a88f41969ab1c732e516db677dd8f47f1aa5673904e2e95",
+      "mapped_native_ids": [],
+      "positive_markers": [
+        16,
+        21,
+        26,
+        31
+      ],
+      "replay_path": "upstream/url-rewriting.java",
+      "upstream_definition": "java/lang/security/audit/url-rewriting.yaml",
+      "upstream_fixture": "java/lang/security/audit/url-rewriting.java"
+    }
+  },
+  "runs": {
+    "authored-name-off-url-enabled": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "configured_names": [],
+      "descriptor_sha256": "2af7cf006663ece39d1c937791beaabef2bd4531c9b2be7445e8809c495df021",
+      "descriptor_url_tracking": true,
+      "exact_native_hits": {
+        "src/main/java/audit/cookies/CookieFlags.java": {
+          "java-insecure-cookie": [
+            56,
+            57,
+            63,
+            99
+          ],
+          "java-servlet-session-cookie-missing-http-only": [
+            10,
+            21
+          ],
+          "java-servlet-session-cookie-missing-secure": [
+            10,
+            28,
+            44
+          ]
+        },
+        "src/main/java/audit/headers/ResponseHeaders.java": {
+          "java-permissive-cors": [
+            7,
+            31,
+            45
+          ]
+        },
+        "src/main/java/audit/numeric/Equality.java": {
+          "java-self-comparison": [
+            7,
+            19,
+            28,
+            40,
+            44,
+            48
+          ]
+        }
+      },
+      "head": "3781c55c208739b5626b354b93c51aaf3dd7326f",
+      "other_finding_counts": {
+        "duplicate-string-literal": 4
+      }
+    },
+    "authored-name-on-cookie-only": {
+      "analysis_coverage": [],
+      "base": "b70b2ec2b3cf50519fe9594b6cde993441fe7fc2",
+      "configured_names": [
+        "APP_SESSION"
+      ],
+      "descriptor_sha256": "0184e5f40e6512047182d7072b3708349597295012f7e2b3d0813454b5a8a119",
+      "descriptor_url_tracking": false,
+      "exact_native_hits": {
+        "src/main/java/audit/cookies/CookieFlags.java": {
+          "java-insecure-cookie": [
+            56,
+            57,
+            63,
+            99
+          ],
+          "java-servlet-session-cookie-missing-http-only": [
+            10,
+            15,
+            21
+          ],
+          "java-servlet-session-cookie-missing-secure": [
+            10,
+            15,
+            28,
+            44
+          ]
+        },
+        "src/main/java/audit/headers/ResponseHeaders.java": {
+          "java-permissive-cors": [
+            7,
+            31,
+            45
+          ]
+        },
+        "src/main/java/audit/numeric/Equality.java": {
+          "java-self-comparison": [
+            7,
+            19,
+            28,
+            40,
+            44,
+            48
+          ]
+        }
+      },
+      "head": "ea6cc9120a28c2ec91df14c2e835e56b17be56a5",
+      "other_finding_counts": {
+        "duplicate-string-literal": 4
+      }
+    },
+    "authored-name-on-url-enabled": {
+      "analysis_coverage": [],
+      "base": "b70b2ec2b3cf50519fe9594b6cde993441fe7fc2",
+      "configured_names": [
+        "APP_SESSION"
+      ],
+      "descriptor_sha256": "2af7cf006663ece39d1c937791beaabef2bd4531c9b2be7445e8809c495df021",
+      "descriptor_url_tracking": true,
+      "exact_native_hits": {
+        "src/main/java/audit/cookies/CookieFlags.java": {
+          "java-insecure-cookie": [
+            56,
+            57,
+            63,
+            99
+          ],
+          "java-servlet-session-cookie-missing-http-only": [
+            10,
+            15,
+            21
+          ],
+          "java-servlet-session-cookie-missing-secure": [
+            10,
+            15,
+            28,
+            44
+          ]
+        },
+        "src/main/java/audit/headers/ResponseHeaders.java": {
+          "java-permissive-cors": [
+            7,
+            31,
+            45
+          ]
+        },
+        "src/main/java/audit/numeric/Equality.java": {
+          "java-self-comparison": [
+            7,
+            19,
+            28,
+            40,
+            44,
+            48
+          ]
+        }
+      },
+      "head": "d1494fe25f27c03f7bb80a7a223b9f2ba7663918",
+      "other_finding_counts": {
+        "duplicate-string-literal": 4
+      }
+    },
+    "authored-name-wrong-case-no-descriptor": {
+      "analysis_coverage": [],
+      "base": "26a2dda6600f120844c1ded811456ce32dda5fe4",
+      "configured_names": [
+        "app_session"
+      ],
+      "descriptor_url_tracking": null,
+      "exact_native_hits": {
+        "src/main/java/audit/cookies/CookieFlags.java": {
+          "java-insecure-cookie": [
+            56,
+            57,
+            63,
+            99
+          ],
+          "java-servlet-session-cookie-missing-http-only": [
+            10,
+            21
+          ],
+          "java-servlet-session-cookie-missing-secure": [
+            10,
+            28,
+            44
+          ]
+        },
+        "src/main/java/audit/headers/ResponseHeaders.java": {
+          "java-permissive-cors": [
+            7,
+            31,
+            45
+          ]
+        },
+        "src/main/java/audit/numeric/Equality.java": {
+          "java-self-comparison": [
+            7,
+            19,
+            28,
+            40,
+            44,
+            48
+          ]
+        }
+      },
+      "head": "da528d16056a99cf0466e21c3ee9a79e39ba9f1d",
+      "other_finding_counts": {
+        "duplicate-string-literal": 4
+      }
+    },
+    "bound-cookie-missing-httponly-off": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {
+        "upstream/cookie-missing-httponly.java": {
+          "java-insecure-cookie": [
+            35,
+            37
+          ]
+        }
+      },
+      "head": "487d9a0de41802b3c119d436dfe3448214d593db",
+      "other_finding_counts": {
+        "cognitive-complexity": 1,
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1
+      }
+    },
+    "bound-cookie-missing-httponly-on": {
+      "analysis_coverage": [],
+      "base": "563eeb2f38278690a544ea2991ca39ce43622526",
+      "exact_native_hits": {
+        "upstream/cookie-missing-httponly.java": {
+          "java-insecure-cookie": [
+            35,
+            37
+          ],
+          "java-servlet-session-cookie-missing-http-only": [
+            12,
+            20
+          ],
+          "java-servlet-session-cookie-missing-secure": [
+            12
+          ]
+        }
+      },
+      "head": "0b35bc78b0d7bc218f8c0d2825f084eb71d2c684",
+      "other_finding_counts": {
+        "cognitive-complexity": 1,
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1
+      }
+    },
+    "bound-cookie-missing-secure-flag-off": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {
+        "upstream/cookie-missing-secure-flag.java": {
+          "java-insecure-cookie": [
+            36,
+            37
+          ]
+        }
+      },
+      "head": "8cf17f114c0ff3a2e7bfe3f5c667cd99eaf7d4c5",
+      "other_finding_counts": {
+        "cognitive-complexity": 1,
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1
+      }
+    },
+    "bound-cookie-missing-secure-flag-on": {
+      "analysis_coverage": [],
+      "base": "563eeb2f38278690a544ea2991ca39ce43622526",
+      "exact_native_hits": {
+        "upstream/cookie-missing-secure-flag.java": {
+          "java-insecure-cookie": [
+            36,
+            37
+          ],
+          "java-servlet-session-cookie-missing-http-only": [
+            12,
+            20
+          ],
+          "java-servlet-session-cookie-missing-secure": [
+            12
+          ]
+        }
+      },
+      "head": "94a15a5ebcb8414ec47c38d8e2b35ced80e29e29",
+      "other_finding_counts": {
+        "cognitive-complexity": 1,
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1
+      }
+    },
+    "raw-cookie-missing-httponly": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {
+        "upstream/cookie-missing-httponly.java": {
+          "java-insecure-cookie": [
+            31,
+            33
+          ]
+        }
+      },
+      "head": "084ff8bf3c58d1db5eb844e4b9dd8bb2bde54bb4",
+      "other_finding_counts": {
+        "cognitive-complexity": 1,
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1
+      }
+    },
+    "raw-cookie-missing-secure-flag": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {
+        "upstream/cookie-missing-secure-flag.java": {
+          "java-insecure-cookie": [
+            32,
+            33
+          ]
+        }
+      },
+      "head": "912e624edc7c121f341bd405684d39ee1fbe4d1a",
+      "other_finding_counts": {
+        "cognitive-complexity": 1,
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1
+      }
+    },
+    "raw-eqeq": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {
+        "upstream/eqeq.java": {
+          "java-self-comparison": [
+            8
+          ]
+        }
+      },
+      "head": "939b487512cc190870bafb07646dbc7d40e67c5e",
+      "other_finding_counts": {}
+    },
+    "raw-permissive-cors": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {},
+      "head": "f9756a480cad1769b3c3be49c737aebceeceea1f",
+      "other_finding_counts": {
+        "duplicate-code-block": 1,
+        "duplicate-string-literal": 1,
+        "message-chain": 6
+      }
+    },
+    "raw-url-rewriting": {
+      "analysis_coverage": [],
+      "base": "57f182f2284d2c149e4c14138a99aa62ed2b912d",
+      "exact_native_hits": {},
+      "head": "b732239f0d7dba62322b4e74b2a822fdd0b65f2f",
+      "other_finding_counts": {}
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

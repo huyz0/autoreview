@@ -1625,7 +1625,23 @@ example = [register("example/", local_view), register("example/", local_view)]
     let local_framework = "fake/django.py";
     let fixtures = [
         (path, source),
-        ("app/views.py", "def listing(request): pass"),
+        (
+            "app/views.py",
+            r#"from django.views.decorators.http import require_safe
+
+def listing(request): pass
+
+@require_safe
+def home(request): pass
+
+def alternate(request): pass
+def product(request): pass
+def detail(request): pass
+def fallback(request): pass
+def index(request): pass
+def optional(request): pass
+"#,
+        ),
         ("fake/urls.py", source),
         (local_framework, "pass"),
         (

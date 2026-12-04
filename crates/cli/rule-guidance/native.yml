@@ -1625,6 +1625,9 @@ python-flask-cors-wildcard-credentials: >-
 php-laravel-session-cookie-disables-http-only: >-
   Set http_only to true in the Laravel session configuration unless browser
   scripts need access to the session cookie.
+python-django-response-cookie-security-policy: >-
+  Apply the selected security setting to this cookie. Preserve the application's
+  expected HTTPS, browser scripting, and cross-site behavior when updating it.
 php-laravel-session-cookie-incompatible-same-site: >-
   Use a supported SameSite setting. A cookie that uses None for cross-site
   requests also needs Secure to be accepted by browsers.
@@ -1747,6 +1750,13 @@ java-servlet-session-cookie-missing-http-only: >-
 java-servlet-session-cookie-missing-secure: >-
   Set Secure on the session cookie before adding it to an HTTPS response.
   Verify any response policy that sets this attribute centrally.
+java-self-comparison: >-
+  Use the two intended values in the comparison. For revision checks, compare
+  the stored revision with the requested revision.
+java-permissive-cors: >-
+  For an API used by a known frontend, configure the expected origins and
+  apply the same policy to each response. A deliberate wildcard can serve
+  public, credential-free reads.
 agent-instructions-invisible-unicode: >-
   Inspect the reported code point in the instruction file and remove it if
   it is unnecessary. Use a visible notation for code point examples.
@@ -2195,6 +2205,9 @@ django-manual-json-response: >-
 django-queryset-nonexistent-len-method: >-
   Use QuerySet.count() for a record count. If the rows are also needed, use
   Python's len(queryset) on the materialized result instead.
+python-django-raw-post-after-form-validation: >-
+  Read the field from the validated form's cleaned_data mapping. Preserve
+  the field's normalized value and type in the rest of the view.
 
 terraform-azure-app-service-logging-policy: >-
   Configure the logging channel required by repository policy. Select an
@@ -2352,6 +2365,13 @@ terraform-aws-service-requirements: >-
 terraform-azure-deployment-requirements: >-
   Apply the selected deployment requirements to the scoped Azure resource
   and use the field spelling supported by the pinned AzureRM provider.
+terraform-azure-perimeter-requirements: >-
+  Apply an enabled WAF policy to the selected gateway listener or gateway.
+  Verify which association applies and choose a supported WAF tier.
+terraform-azure-front-door-waf-association: >-
+  Associate an enabled Front Door WAF policy with the affected route
+  domain on its profile. Verify the association covers the intended paths
+  and that the policy uses the profile's tier.
 terraform-azure-key-vault-requirements: >-
   Apply the selected metadata, expiration, or key protection requirement to
   the scoped Key Vault object. Coordinate expiration and key replacement with

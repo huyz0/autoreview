@@ -1,0 +1,856 @@
+{
+  "cli_sha256": "67a6813a72ba16b5bdb5285da52bb687b0bb3304a5d98d7db04c002a7644fa62",
+  "controls": {
+    "boot-four-heapdump-default": {
+      "boot_manifest_sha256": "b88c9a5fa77000fedb59614759f98afbbda871b2282fcf6627baa2ca2c4f6111",
+      "boot_parent_version": "4.0.0",
+      "changed_path": "boot-four-heapdump-default/src/main/resources/application.properties",
+      "changed_sha256": "a862ac752defda42f35164ea871891342d3a1ff310d87a7036ac7a96e1147470",
+      "framework_contract": "Boot 4 changes stock heapdump access to none by default",
+      "unchanged_sources": {}
+    },
+    "boot-four-heapdump-opt-in": {
+      "boot_manifest_sha256": "9153c010967aa9e17d38b1e94df7b0fc68863ee4a13c1cc8a2a999a690314cc6",
+      "boot_parent_version": "4.0.0",
+      "changed_path": "boot-four-heapdump-opt-in/src/main/resources/application.properties",
+      "changed_sha256": "492cdf7ecc053d781ba9ba32ef3a36076c46795de5f280d07ac2960d89c89686",
+      "framework_contract": "Boot 4 explicitly opts in to the heapdump read operation",
+      "unchanged_sources": {}
+    },
+    "boot-three-five-heapdump-default": {
+      "boot_manifest_sha256": "b5ce91029cdff0907fc9f4e678a1de970593c9400f7294daba972d5cb7b9df9d",
+      "boot_parent_version": "3.5.0",
+      "changed_path": "boot-three-five-heapdump-default/src/main/resources/application.properties",
+      "changed_sha256": "a862ac752defda42f35164ea871891342d3a1ff310d87a7036ac7a96e1147470",
+      "framework_contract": "Boot 3.5.0 changes the stock heapdump default access to none",
+      "unchanged_sources": {}
+    },
+    "docs-file-non-applicable": {
+      "boot_manifest_sha256": "a25274e74bdc65b04bc6975fac3c2fbd1692568c484cf08078d9d1ddcf17bc0b",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "docs-file-non-applicable/docs/application.yaml",
+      "changed_sha256": "c56d1bdef2bc911f8f3c8a3dd98f6cb292e7754ed5a6410f2b76c111da41c6f1",
+      "framework_contract": "documentation example absent conventional config ownership",
+      "unchanged_sources": {}
+    },
+    "legacy-default-denies-env": {
+      "boot_manifest_sha256": "4cf33d1907995acf1babf46366e13bf0d4edef979ae287ea65bf74e8a8744ebe",
+      "boot_parent_version": "3.3.13",
+      "changed_path": "legacy-default-denies-env/src/main/resources/application.properties",
+      "changed_sha256": "7fd122c674c0f94446fff216ab0c1503442dd169fd67caef25be3e619bee0ae1",
+      "framework_contract": "legacy global deny without env opt-in",
+      "unchanged_sources": {}
+    },
+    "legacy-default-opt-in-shutdown": {
+      "boot_manifest_sha256": "b2a75da2fa0b88f63a80453628b938afa59bdc1ea2b4ffc03605a4e0ee211a71",
+      "boot_parent_version": "3.3.13",
+      "changed_path": "legacy-default-opt-in-shutdown/src/main/resources/application.properties",
+      "changed_sha256": "01eb466d834d5d938c0a58b7bfa749fcfa801f4f4486fdc9f56865e65e31085f",
+      "framework_contract": "explicit true legacy default applies to shutdown in jar packaging",
+      "unchanged_sources": {}
+    },
+    "legacy-endpoint-over-modern-default": {
+      "boot_manifest_sha256": "b2b07074a7b273faf8abb3439607f7b6ef1ae24a2ffe9cbea2a4029b3e3900a8",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "legacy-endpoint-over-modern-default/src/main/resources/application.properties",
+      "changed_sha256": "cb65b311223989710c0f445950e119a272de2434f694e8fceb315beca33200cc",
+      "framework_contract": "legacy env flag opts in under a global modern deny",
+      "unchanged_sources": {}
+    },
+    "legacy-endpoint-over-modern-read-only-default": {
+      "boot_manifest_sha256": "b09eb895061d390734e3be3872863eac6cfd7d19a209f8909dc49be28df41631",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "legacy-endpoint-over-modern-read-only-default/src/main/resources/application.properties",
+      "changed_sha256": "0b46fc61d6c948bfc8ae49c6b20b78e4ec186fd377c35db16f38da09975802c7",
+      "framework_contract": "endpoint-specific legacy opt-in is unrestricted despite read-only default",
+      "unchanged_sources": {}
+    },
+    "modern-default-opt-in-shutdown": {
+      "boot_manifest_sha256": "d65468b952cd5fea4f98acab81e0ffb22ffebe907031c90358c302d1ec3fcd2d",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-default-opt-in-shutdown/src/main/resources/application.properties",
+      "changed_sha256": "2b76f859736722251e530396f1c107378694d49efcadcb98bc3f65175f795ca1",
+      "framework_contract": "explicit unrestricted default applies to shutdown in jar packaging",
+      "unchanged_sources": {}
+    },
+    "modern-endpoint-effective-exclusion": {
+      "boot_manifest_sha256": "063387db1c3eb2f4d7c8509a6fbb9171fd268b558dd9ba59a026856349ff387b",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-endpoint-effective-exclusion/src/main/resources/application.yaml",
+      "changed_sha256": "df60ba012291e49df7d7febb69c1a3242af781b21b28d314d0492d5fcf3cc0ae",
+      "framework_contract": "exclude removes env and access none independently removes logfile",
+      "unchanged_sources": {}
+    },
+    "modern-endpoint-over-legacy-default": {
+      "boot_manifest_sha256": "6b3bc80747c30cbf0e3aa5f45843cf238dfe19caf02c2059929299c27bd0b956",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-endpoint-over-legacy-default/src/main/resources/application.yaml",
+      "changed_sha256": "52cc36cee0e7d3a601502a3690b6d92e7da01411e5ab3740755e7da8e548d063",
+      "framework_contract": "env is opted in under a global legacy deny",
+      "unchanged_sources": {}
+    },
+    "modern-endpoint-read-only": {
+      "boot_manifest_sha256": "9c54448b34cc87eecd44fa63277f8f8fb078b80a96a75ac2876cb76fec086a09",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-endpoint-read-only/src/main/resources/application.yaml",
+      "changed_sha256": "d69173f79c7a73d18dc140a4bddd12a99f63e4faa5fe99b0539cdbc81a287ab4",
+      "framework_contract": "modern env opt-in allows read access",
+      "unchanged_sources": {}
+    },
+    "modern-env-maximum-none": {
+      "boot_manifest_sha256": "51e9ce222fbc3665d379d5c710702dee94ed9b737b37f4a62a8816fe7c7e3cf7",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-env-maximum-none/src/main/resources/application.properties",
+      "changed_sha256": "2bf843578aab68b35d283e386ddaec3c3c917a2d3a5ab187e4103e5346f4a7d6",
+      "framework_contract": "maximum cap prevents endpoint access",
+      "unchanged_sources": {}
+    },
+    "modern-env-sanitized": {
+      "boot_manifest_sha256": "71f8260f2a4ce891fb1ce91f538d5c68ac54ba8ce3f98ab8ed0e2814b8cd7a3d",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-env-sanitized/src/main/resources/application.properties",
+      "changed_sha256": "93a51480e94f44e35629c9fdd6fcbb17bcaae338ab67a456f372c96fc7b693a7",
+      "framework_contract": "env metadata still selected with its values sanitized",
+      "unchanged_sources": {}
+    },
+    "modern-heapdump-default": {
+      "boot_manifest_sha256": "040771ae7adb651630afb0fc5843712bcab3af01accad74fc27f6f1d8009c15a",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-heapdump-default/src/main/resources/application.properties",
+      "changed_sha256": "a862ac752defda42f35164ea871891342d3a1ff310d87a7036ac7a96e1147470",
+      "framework_contract": "Boot 3.4 retains stock heapdump enabled by default",
+      "unchanged_sources": {}
+    },
+    "modern-intentional-metrics": {
+      "boot_manifest_sha256": "4992da81b73b78c4bd151863f00dc86c2d3053cef15eefbec03695fddfe5d43c",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-intentional-metrics/src/main/resources/application.yaml",
+      "changed_sha256": "5ca84fcc164ea8e5976c7981396b196b72c4b9f8543972b425d6a61213d5e483",
+      "framework_contract": "observability inventory outside the native sensitive subset",
+      "unchanged_sources": {}
+    },
+    "modern-jmx-only": {
+      "boot_manifest_sha256": "cda1e8fbc28fc9e36a3389cc5d292eb287c090ddb4da8f1ebbda36a4acdfeba3",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-jmx-only/src/main/resources/application.properties",
+      "changed_sha256": "78e6f7cd6434cabf6e6bd365988737951ce1914e3d19a427e3e2bdf42a61582b",
+      "framework_contract": "JMX declaration has no Actuator HTTP include",
+      "unchanged_sources": {}
+    },
+    "modern-list-known-alias": {
+      "boot_manifest_sha256": "5f41e6a1dca973548dfbd54921cffc8a27bff2aa5714954d0936de66679d7e0d",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-list-known-alias/src/main/resources/application.yaml",
+      "changed_sha256": "72b9d892d0c1babb038ae46d41a4fe20508ea2088759f8be3e18e0aba5c6b9ef",
+      "framework_contract": "local YAML alias resolves to the actual list",
+      "unchanged_sources": {}
+    },
+    "modern-shutdown-read-only-cap": {
+      "boot_manifest_sha256": "bdec3a69a5363abbb5b234440d444cb9f5d754b7d3e773e76e38134f3e489d60",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-shutdown-read-only-cap/src/main/resources/application.yaml",
+      "changed_sha256": "1f4ab4459099312744d34606493e2c92a79083114b746d24f945a85e7edc4529",
+      "framework_contract": "maximum cap blocks shutdown write operation",
+      "unchanged_sources": {}
+    },
+    "modern-unresolved-environment": {
+      "boot_manifest_sha256": "c22179065ca9a6193c193eb48f61a67f2c4941d4f49e20ab84c9019bf96f2cfe",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "modern-unresolved-environment/src/main/resources/application.properties",
+      "changed_sha256": "8a4ce91e04a8bf9350b0366a727af0de7fd492ad6260b2ba163d966e4d9d587c",
+      "framework_contract": "environment property can override the fallback",
+      "unchanged_sources": {}
+    },
+    "multi-document-properties-cap": {
+      "boot_manifest_sha256": "99fc16d3e34b9c01b6cbb7d047ece253bdf64b5878be6a23ce984718ea690e87",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "multi-document-properties-cap/src/main/resources/application.properties",
+      "changed_sha256": "cb7b34272b115b44aba42b751caad2a47f6212312914a0570271d22c53c89bd8",
+      "framework_contract": "second unconditional document supplies the global cap",
+      "unchanged_sources": {}
+    },
+    "multi-document-yaml-exclude": {
+      "boot_manifest_sha256": "2d370e30ad4d1c41df9b088d9eb93a224958737071bf987904ed8bbbbdcb4840",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "multi-document-yaml-exclude/src/main/resources/application.yaml",
+      "changed_sha256": "0ba421cac5ef67fd3ab57ebc11101a9838f397c8024bbd68047bb981208c818a",
+      "framework_contract": "second unconditional document excludes env even though the first includes it",
+      "unchanged_sources": {}
+    },
+    "multi-document-yaml-opt-in": {
+      "boot_manifest_sha256": "351d1f13e041ba90a34b96a9754fc8bb47a45022340d3ac6fbf1f1361cd3d9cf",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "multi-document-yaml-opt-in/src/main/resources/application.yaml",
+      "changed_sha256": "a5fc5f8f5ef5ca66bbc9d0583bde64931da0f5eac121b68ec686ded3e982a2b3",
+      "framework_contract": "second unconditional document opts in the inherited env inclusion",
+      "unchanged_sources": {}
+    },
+    "profile-conditional-separate-list": {
+      "boot_manifest_sha256": "540dec567bd240586ac9413bb7e04193e7e40111a7be33988dd53b94f9751bc1",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "profile-conditional-separate-list/src/main/resources/application.yaml",
+      "changed_sha256": "f7d5cf007f4d142d7d3056c1d2a229ba9f2a5a403df6d3070d13e942fb260b9f",
+      "framework_contract": "base remains applicable outside the prod profile",
+      "unchanged_sources": {}
+    },
+    "profile-inherits-unchanged-disabled-port": {
+      "boot_manifest_sha256": "193feff4304f3a9864fdbc8a089fbcc5a00ef0f04ad6b4b56f5f83adebacd8e4",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "profile-inherits-unchanged-disabled-port/src/main/resources/application-prod.yaml",
+      "changed_sha256": "0bb1e386bc0d6ddc0bde7a89a1ecf533f07d93fb4edad98acf89b7cb2de9d8b2",
+      "framework_contract": "profile via normal config data inherits the base port of -1",
+      "unchanged_sources": {
+        "profile-inherits-unchanged-disabled-port/src/main/resources/application.properties": "7461fba6405777d6c3a8d1034fe3cb99efe3daed6b0773af254ee12fcb34beda"
+      }
+    },
+    "same-document-http-disabled": {
+      "boot_manifest_sha256": "5421c6d2e135ef17e80fb803108016b68ced59c3ff8567cabdef456dc28a7978",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "same-document-http-disabled/src/main/resources/application.properties",
+      "changed_sha256": "55ae913037217898e5c43657ce36e0a98b4f7c1ba6d15ba612726b4b5d719fc6",
+      "framework_contract": "disabled Actuator HTTP listener",
+      "unchanged_sources": {}
+    },
+    "same-location-properties-before-yaml": {
+      "boot_manifest_sha256": "79ad77fb5169bb6cb7237313e4e395632c20ef71013485c3c3d1373334eec530",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "same-location-properties-before-yaml/src/main/resources/application.yaml",
+      "changed_sha256": "0bb1e386bc0d6ddc0bde7a89a1ecf533f07d93fb4edad98acf89b7cb2de9d8b2",
+      "framework_contract": "unchanged same-location properties include setting takes precedence",
+      "unchanged_sources": {
+        "same-location-properties-before-yaml/src/main/resources/application.properties": "57c3c6facbc9d5535577f6048085a98dbde208b3191152f015a91b130cafee12"
+      }
+    },
+    "same-scope-alternative-defaults": {
+      "boot_manifest_sha256": "b3020b22e6c1128ad12b9812ace5c1b9610083d3ae844c88a715b20a9e2fbb06",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "same-scope-alternative-defaults/src/main/resources/application.properties",
+      "changed_sha256": "c870776a485f2bd18afd6352492f5e76095ab886c291e773baa4fba9aabbb761",
+      "framework_contract": "Boot 3.4 rejects simultaneous modern and legacy default keys",
+      "unchanged_sources": {}
+    },
+    "same-scope-alternative-endpoint": {
+      "boot_manifest_sha256": "1a0adb126b06da7921cc0b5e8b89779863982f120eee7cd4bbf79e719cf21ba3",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "same-scope-alternative-endpoint/src/main/resources/application.properties",
+      "changed_sha256": "5a2e3b4869d117ad3275ebd4b8c948742528ab8165f486396c77f964e891eadb",
+      "framework_contract": "Boot 3.4 rejects simultaneous modern and legacy endpoint keys",
+      "unchanged_sources": {}
+    },
+    "separate-loopback-listener": {
+      "boot_manifest_sha256": "518533ef0f64ac67ceeb2a1f17b69d81d51c7d69149058b196f42ef2cb16056f",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "separate-loopback-listener/src/main/resources/application.properties",
+      "changed_sha256": "c7d13d6961a163967fb98c9c2f3ab1cf442fa20a02a0052da6e4357fea7e4ce1",
+      "framework_contract": "declared HTTP endpoint selection on a separate loopback listener",
+      "unchanged_sources": {}
+    },
+    "test-resource-non-applicable": {
+      "boot_manifest_sha256": "8330b561c562a80f6ffc79b8ea889979eb0ffdbe6cf2ff05669f4615aaa53c72",
+      "boot_parent_version": "3.4.13",
+      "changed_path": "test-resource-non-applicable/src/test/resources/application.yaml",
+      "changed_sha256": "c56d1bdef2bc911f8f3c8a3dd98f6cb292e7754ed5a6410f2b76c111da41c6f1",
+      "framework_contract": "test resources are outside production configuration scanning",
+      "unchanged_sources": {}
+    }
+  },
+  "detector_commit": "9438fd6843a1942497cb04cea89d0477a20804c8",
+  "exact_fixture_rule_ids": [
+    "spring-actuator-sensitive-web-exposure"
+  ],
+  "pins": {
+    "spring-actuator-dangerous-endpoints-enabled": {
+      "clean_lines": [
+        2,
+        6,
+        8
+      ],
+      "conventional_replay_path": "pins/spring-actuator-non-health-enabled/src/main/resources/application.properties",
+      "definition_sha256": "bfe20a918331f45f71d3de983c956fbf2aef8435e4c942263e17b65845d916b7",
+      "fixture_sha256": "91ab1fc887f36ca1b0e8811e1144a4e5560923eac30bb8a150937969296afe06",
+      "positive_lines": [
+        4
+      ],
+      "raw_replay_path": "upstream/spring-actuator-non-health-enabled.properties",
+      "split_replay_path": "src/main/resources/application.properties",
+      "split_sha256": "b9521a3534fe9ba1dd59a11871be9bb0b2a918dbf2d609dffb829440a3557ad3",
+      "upstream_definition": "java/spring/security/audit/spring-actuator-non-health-enabled.yaml",
+      "upstream_fixture": "java/spring/security/audit/spring-actuator-non-health-enabled.properties"
+    },
+    "spring-actuator-dangerous-endpoints-enabled-yaml": {
+      "clean_lines": [
+        7
+      ],
+      "conventional_replay_path": "pins/spring-actuator-non-health-enabled-yaml/src/main/resources/application.yaml",
+      "definition_sha256": "10ffe1b75c5f6837f3d5e7f5e5222e16e6a382cc6673b40d3a02bb05d441198a",
+      "fixture_sha256": "60ce98f497a7cd2d4b0679c63608269259ffde75c73a46c1a2ad56ed3670b006",
+      "positive_lines": [
+        10
+      ],
+      "raw_replay_path": "upstream/spring-actuator-non-health-enabled-yaml.test.yaml",
+      "upstream_definition": "java/spring/security/audit/spring-actuator-non-health-enabled-yaml.yaml",
+      "upstream_fixture": "java/spring/security/audit/spring-actuator-non-health-enabled-yaml.test.yaml"
+    },
+    "spring-actuator-fully-enabled": {
+      "clean_lines": [
+        2
+      ],
+      "conventional_replay_path": "pins/spring-actuator-fully-enabled/src/main/resources/application.properties",
+      "definition_sha256": "7f681d6e601fde44571ad86971c73f11ffb0c6c28d44437c495fac489b5d8b15",
+      "fixture_sha256": "933417246d62760b3807026bb34c7df9043dae63c1106299984ac8e69b4b50cb",
+      "positive_lines": [
+        4
+      ],
+      "raw_replay_path": "upstream/spring-actuator-fully-enabled.properties",
+      "upstream_definition": "java/spring/security/audit/spring-actuator-fully-enabled.yaml",
+      "upstream_fixture": "java/spring/security/audit/spring-actuator-fully-enabled.properties"
+    },
+    "spring-actuator-fully-enabled-yaml": {
+      "clean_lines": [
+        7
+      ],
+      "conventional_replay_path": "pins/spring-actuator-fully-enabled-yaml/src/main/resources/application.yaml",
+      "definition_sha256": "9d359af28339a151b92bf19e4361eecc8200d448852eb2e49341128704a20abd",
+      "fixture_sha256": "3ee0d45171b6ca1bc40289f2aa10201b577c8b1564fad24ecf68d2964948c365",
+      "positive_lines": [
+        10
+      ],
+      "raw_replay_path": "upstream/spring-actuator-fully-enabled-yaml.test.yaml",
+      "upstream_definition": "java/spring/security/audit/spring-actuator-fully-enabled-yaml.yaml",
+      "upstream_fixture": "java/spring/security/audit/spring-actuator-fully-enabled-yaml.test.yaml"
+    }
+  },
+  "runs": {
+    "authored_version_and_ownership_controls": {
+      "analysis_coverage": [],
+      "base": "c8760c8356f2f1d98529edbe108c67a657cce033",
+      "head": "feac323edfd55291c5b75ae5301649675c9a5fed",
+      "hits": [
+        {
+          "message": "This document declares Actuator web exposure for heapdump. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "boot-four-heapdump-opt-in/src/main/resources/application.properties",
+          "range": {
+            "startLine": 1
+          },
+          "related": [
+            {
+              "path": "boot-four-heapdump-opt-in/src/main/resources/application.properties",
+              "range": {
+                "startLine": 2
+              }
+            },
+            {
+              "path": "boot-four-heapdump-opt-in/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for shutdown. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "legacy-default-opt-in-shutdown/src/main/resources/application.properties",
+          "range": {
+            "startLine": 2
+          },
+          "related": [
+            {
+              "path": "legacy-default-opt-in-shutdown/src/main/resources/application.properties",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "legacy-default-opt-in-shutdown/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "legacy-endpoint-over-modern-default/src/main/resources/application.properties",
+          "range": {
+            "startLine": 2
+          },
+          "related": [
+            {
+              "path": "legacy-endpoint-over-modern-default/src/main/resources/application.properties",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "legacy-endpoint-over-modern-default/src/main/resources/application.properties",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "legacy-endpoint-over-modern-default/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for shutdown. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "legacy-endpoint-over-modern-read-only-default/src/main/resources/application.properties",
+          "range": {
+            "startLine": 2
+          },
+          "related": [
+            {
+              "path": "legacy-endpoint-over-modern-read-only-default/src/main/resources/application.properties",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "legacy-endpoint-over-modern-read-only-default/src/main/resources/application.properties",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "legacy-endpoint-over-modern-read-only-default/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for shutdown. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "modern-default-opt-in-shutdown/src/main/resources/application.properties",
+          "range": {
+            "startLine": 2
+          },
+          "related": [
+            {
+              "path": "modern-default-opt-in-shutdown/src/main/resources/application.properties",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "modern-default-opt-in-shutdown/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "modern-endpoint-over-legacy-default/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 4
+          },
+          "related": [
+            {
+              "path": "modern-endpoint-over-legacy-default/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "modern-endpoint-over-legacy-default/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 2
+              }
+            },
+            {
+              "path": "modern-endpoint-over-legacy-default/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "modern-endpoint-over-legacy-default/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 5
+              }
+            },
+            {
+              "path": "modern-endpoint-over-legacy-default/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "modern-endpoint-read-only/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 4
+          },
+          "related": [
+            {
+              "path": "modern-endpoint-read-only/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "modern-endpoint-read-only/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 2
+              }
+            },
+            {
+              "path": "modern-endpoint-read-only/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "modern-endpoint-read-only/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 5
+              }
+            },
+            {
+              "path": "modern-endpoint-read-only/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "modern-env-sanitized/src/main/resources/application.properties",
+          "range": {
+            "startLine": 1
+          },
+          "related": [
+            {
+              "path": "modern-env-sanitized/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for heapdump. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "modern-heapdump-default/src/main/resources/application.properties",
+          "range": {
+            "startLine": 1
+          },
+          "related": [
+            {
+              "path": "modern-heapdump-default/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "modern-list-known-alias/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 2
+          },
+          "related": [
+            {
+              "path": "modern-list-known-alias/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "modern-list-known-alias/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "modern-list-known-alias/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "multi-document-yaml-opt-in/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 2
+          },
+          "related": [
+            {
+              "path": "multi-document-yaml-opt-in/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 1
+              }
+            },
+            {
+              "path": "multi-document-yaml-opt-in/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 4
+              }
+            },
+            {
+              "path": "multi-document-yaml-opt-in/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "profile-conditional-separate-list/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 1
+          },
+          "related": [
+            {
+              "path": "profile-conditional-separate-list/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "profile-inherits-unchanged-disabled-port/src/main/resources/application-prod.yaml",
+          "range": {
+            "startLine": 1
+          },
+          "related": [
+            {
+              "path": "profile-inherits-unchanged-disabled-port/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "same-location-properties-before-yaml/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 1
+          },
+          "related": [
+            {
+              "path": "same-location-properties-before-yaml/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for env. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "separate-loopback-listener/src/main/resources/application.properties",
+          "range": {
+            "startLine": 4
+          },
+          "related": [
+            {
+              "path": "separate-loopback-listener/src/main/resources/application.properties",
+              "range": {
+                "startLine": 2
+              }
+            },
+            {
+              "path": "separate-loopback-listener/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        }
+      ],
+      "native": "spring-actuator-sensitive-web-exposure",
+      "other_finding_counts": {
+        "shotgun-surgery": 1
+      }
+    },
+    "conventional_pin_paths": {
+      "analysis_coverage": [],
+      "base": "a8833940ea1c4b263cf50743667f47f097017f35",
+      "head": "c1b9c82f3632cb2a4f6a2ca981aa89780afd1091",
+      "hits": [
+        {
+          "message": "This document uses a wildcard for Actuator web exposure. Limit the list to required endpoints and verify access controls on the management listener.",
+          "path": "pins/spring-actuator-fully-enabled-yaml/src/main/resources/application.yaml",
+          "range": {
+            "startLine": 10
+          },
+          "related": [
+            {
+              "path": "pins/spring-actuator-fully-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "pins/spring-actuator-fully-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 4
+              }
+            },
+            {
+              "path": "pins/spring-actuator-fully-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 5
+              }
+            },
+            {
+              "path": "pins/spring-actuator-fully-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 8
+              }
+            },
+            {
+              "path": "pins/spring-actuator-fully-enabled-yaml/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document uses a wildcard for Actuator web exposure. Limit the list to required endpoints and verify access controls on the management listener.",
+          "path": "pins/spring-actuator-fully-enabled/src/main/resources/application.properties",
+          "range": {
+            "startLine": 4
+          },
+          "related": [
+            {
+              "path": "pins/spring-actuator-fully-enabled/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document declares Actuator web exposure for logfile. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "pins/spring-actuator-non-health-enabled-yaml/src/main/resources/application.yaml",
+          "range": {
+            "endLine": 13,
+            "startLine": 10
+          },
+          "related": [
+            {
+              "path": "pins/spring-actuator-non-health-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 3
+              }
+            },
+            {
+              "path": "pins/spring-actuator-non-health-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 4
+              }
+            },
+            {
+              "path": "pins/spring-actuator-non-health-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 5
+              }
+            },
+            {
+              "path": "pins/spring-actuator-non-health-enabled-yaml/src/main/resources/application.yaml",
+              "range": {
+                "startLine": 8
+              }
+            },
+            {
+              "path": "pins/spring-actuator-non-health-enabled-yaml/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        },
+        {
+          "message": "This document uses a wildcard for Actuator web exposure. Limit the list to required endpoints and verify access controls on the management listener.",
+          "path": "pins/spring-actuator-non-health-enabled/src/main/resources/application.properties",
+          "range": {
+            "startLine": 8
+          },
+          "related": [
+            {
+              "path": "pins/spring-actuator-non-health-enabled/pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        }
+      ],
+      "native": "spring-actuator-sensitive-web-exposure",
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 1
+      }
+    },
+    "split_named_endpoint_positive": {
+      "analysis_coverage": [],
+      "base": "272d68c4cfb42b5109424d03335dd3221f177c95",
+      "head": "3caab3511b0ff860ef86cb3126dfa7742fb0a30e",
+      "hits": [
+        {
+          "message": "This document declares Actuator web exposure for env, logfile. Exclude endpoints that operators do not need and verify access controls on the management listener.",
+          "path": "src/main/resources/application.properties",
+          "range": {
+            "startLine": 4
+          },
+          "related": [
+            {
+              "path": "pom.xml",
+              "range": {
+                "endLine": 6,
+                "startLine": 6
+              }
+            }
+          ]
+        }
+      ],
+      "native": "spring-actuator-sensitive-web-exposure",
+      "other_finding_counts": {}
+    },
+    "unmodified_pin_names": {
+      "analysis_coverage": [],
+      "base": "0e47585fa7503389e01244165afe3c08c50b0907",
+      "head": "6c7202515ebec912731a4f930e1156e63bc207d4",
+      "hits": [],
+      "native": "spring-actuator-sensitive-web-exposure",
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 1
+      }
+    }
+  },
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}

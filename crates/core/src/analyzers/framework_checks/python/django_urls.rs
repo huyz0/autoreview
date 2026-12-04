@@ -1,16 +1,18 @@
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::Path;
 
 use tree_sitter::Node;
 
-use super::arguments::{argument_at, plain_string, Argument};
+use super::arguments::{Argument, argument_at, call_arguments, plain_string};
+use super::compatibility::imported;
 use super::django::{
-    assigned_value, imported_view, pattern_kind, url_pattern_list, view_target, PatternKind,
+    PatternKind, assigned_value, imported_view, pattern_kind, url_pattern_list, view_target,
 };
+use super::django_view_import_identity::{Identity, resolve as canonical_import};
 use super::{
-    children, descendants, location, scopes, text, unparenthesized, AgentFinding, PythonBindings,
-    Rule, Scope,
+    AgentFinding, PythonBindings, Rule, Scope, children, descendants, location, scopes, text,
+    unparenthesized,
 };
 
 pub(super) const DUPLICATE_PATH: Rule = Rule {
@@ -56,6 +58,7 @@ struct Route<'file, 'tree> {
 enum View {
     File(String, String),
     Import(String),
+    Template(String),
 }
 
 type Capture<'file> = (&'file str, &'file str);
@@ -131,15 +134,21 @@ fn resolve_route<'file, 'tree>(
         Argument::Value(value) => literal(assigned_value(file, value), file.source, false),
         Argument::Omitted => None,
     };
-    let (target, external) = view_target(file, call)?;
-    let view = if external {
-        root.and_then(|root| imported_view(root, Path::new(file.path), &target))
-            .map_or_else(
-                || View::Import(target),
-                |(file, name)| View::File(file, name),
-            )
-    } else {
-        View::File(file.path.to_owned(), target)
+    let view = match view_target(file, call) {
+        Some((target, false)) => View::File(file.path.to_owned(), target),
+        Some((target, true)) => {
+            if let Some((root, initial)) = root.and_then(|root| {
+                imported_view(root, Path::new(file.path), &target).map(|initial| (root, initial))
+            }) {
+                match canonical_import(root, initial) {
+                    Identity::Local(path, name) => View::File(path, name),
+                    Identity::Unresolved => return None,
+                }
+            } else {
+                View::Import(target)
+            }
+        }
+        None => template_view(file, call)?,
     };
     Some(Route {
         pattern,
@@ -148,6 +157,32 @@ fn resolve_route<'file, 'tree>(
         name,
         call,
     })
+}
+
+fn template_view<'tree>(file: &PythonBindings<'_, 'tree>, route: Node<'tree>) -> Option<View> {
+    let Argument::Value(view) = argument_at(route, 1, "view", file.source)? else {
+        return None;
+    };
+    let view = assigned_value(file, view);
+    let callee = unparenthesized(view.child_by_field_name("function")?);
+    let method = callee.child_by_field_name("attribute")?;
+    if text(method, file.source) != "as_view" {
+        return None;
+    }
+    let class = unparenthesized(callee.child_by_field_name("object")?);
+    if !matches!(
+        imported(file, class).as_deref(),
+        Some("django.views.generic.TemplateView" | "django.views.generic.base.TemplateView")
+    ) || file.bindings.has_alias_member_write(class)
+    {
+        return None;
+    }
+    let (args, keywords) = call_arguments(file.source, view)?;
+    if !args.is_empty() || keywords.len() != 1 {
+        return None;
+    }
+    let template = literal(*keywords.get("template_name")?, file.source, false)?;
+    (!template.is_empty()).then(|| View::Template(template.to_owned()))
 }
 
 fn literal<'file>(node: Node<'_>, source: &'file str, raw_regex: bool) -> Option<&'file str> {

@@ -676,6 +676,7 @@ verify the configuration. Other artifact settings take these values.
 | `dockerfileAptRetainedArchives` | List Dockerfile path globs for builds where APT retains downloaded package archives in its default location. |
 | `terraformS3VersioningRequired` | Set to `true` when the repository requires S3 object versioning for recovery. Reports explicit inline disablement and `Suspended` or `Disabled` declarations linked to a bucket in the same Terraform module. Buckets whose versioning setting is omitted, dynamic, or managed outside the module remain unresolved. |
 | `djangoRestFrameworkDefaultThrottling` | Set to `true` when the project requires default throttling in its Django REST framework settings. Checks final literal `REST_FRAMEWORK` declarations for default classes and matching rates for built-in user and anonymous scopes. |
+| `djangoResponseCookies` | Select deployment paths and exact cookie names for `secure`, `httpOnly`, and `sameSite` checks on bound Django responses. |
 | `openAiChatCompletionBudget` | Set to `true` to require an output budget on resolved OpenAI Chat Completions calls in JavaScript, TypeScript, and Python. The check accepts `max_completion_tokens` and legacy `max_tokens`. |
 | `aiSdkAttribution` | Select source path globs and required attribution checks. Supported checks are `openAiResponsesSafetyIdentifier` and `anthropicMessagesUserId`. |
 | `javaServletSessionCookieNames` | List exact, case-sensitive names for manually issued servlet session cookies. AutoReview checks their `HttpOnly` and `Secure` flags at `addCookie`. Cookies whose value is directly established as a servlet session ID are checked without this setting. |
@@ -1119,11 +1120,50 @@ artifactChecks:
         resourceTypes: ["azurerm_data_factory", "azurerm_mssql_server"]
 ```
 
-Also supported are Cognitive Services accounts, Azure Redis caches, and
-Azure Search services. An omitted value uses the provider's enabled
+Also supported are Cognitive Services accounts, Azure Event Grid domains,
+Azure Redis caches, and Azure Search services. An omitted value uses the provider's enabled
 default for these resource types. Verify private connections and DNS
 independently before disabling the public endpoint.
 [Azure Private Link endpoints](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview)
+
+Use `azureDeploymentRequirements` for Azure Container Group ingress and
+classic API Management network injection requirements.
+Use `azurePerimeterRequirements` to require WAF for selected Azure
+Application Gateways and Front Door routes.
+
+```yaml
+artifactChecks:
+  terraformPolicies:
+    azureDeploymentRequirements:
+      - paths: ["infra/prod/azure/containers/**/*.tf"]
+        checks: ["containerGroupPrivateNetwork"]
+      - paths: ["infra/prod/azure/api/**/*.tf"]
+        checks: ["apiManagementClassicVnetInjection"]
+    azurePerimeterRequirements:
+      - paths: ["infra/prod/azure/gateway/**/*.tf"]
+        checks: ["applicationGatewayWaf"]
+      - paths: ["infra/prod/azure/frontdoor/**/*.tf"]
+        checks: ["frontDoorWafAssociation"]
+```
+
+The Container Group check reports current public ingress declarations without
+a subnet. Groups with no inbound IP stay quiet. The API Management check
+reports classic Developer and Premium deployments that omit injection.
+Choose the approved injection mode and a valid subnet for these services.
+[Azure Container Groups in virtual networks](https://learn.microsoft.com/en-us/azure/container-instances/container-instances-virtual-network-concepts) · [API Management network options](https://learn.microsoft.com/en-us/azure/api-management/virtual-network-concepts)
+
+The Application Gateway check covers a proven Basic backend route with one HTTP listener.
+It reports Standard_v2 without WAF, an explicit inline disable on WAF_v2,
+and an explicitly disabled linked policy. A listener policy takes
+precedence over the gateway policy. Computed associations, external
+policies, and path-based routing require separate evidence.
+[Application Gateway WAF policies](https://learn.microsoft.com/en-us/azure/web-application-firewall/ag/policy-overview)
+
+The Front Door check resolves a selected enabled Standard or Premium route
+and its declared endpoint and custom domains. It looks for an enabled
+same-profile WAF policy whose association covers the route domains.
+Computed, external, or partially resolved associations stay quiet.
+[Azure Front Door WAF](https://learn.microsoft.com/en-us/azure/frontdoor/secure-front-door)
 
 Use `azureAppServiceLogging` to require selected logging channels on
 Windows Web Apps and slots. Legacy App Service resources also match when

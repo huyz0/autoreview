@@ -1,7 +1,7 @@
 use autoreview_schema::{
     artifact_config::{
         AppServiceLoggingChannel, AwsAthenaResultCheck, AwsNetworkAclCheck, AwsNetworkCheck, AwsServiceCheck, AzureAppServiceCheck, AzureDeploymentCheck,
-        AzureFlexibleDatabaseCheck, AzureKeyVaultCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
+        AzureFlexibleDatabaseCheck, AzureKeyVaultCheck, AzurePerimeterCheck, AzureSecurityNotificationCheck, GcpComputeCheck, GcpIamCheck,
         GcpServiceConfigurationCheck, GcpStorageProtectionCheck, GkeOperationCheck,
         TerraformCheckScope, TerraformPolicies, TerraformResourcePolicyScope,
     },
@@ -173,29 +173,26 @@ impl<T: Copy + Ord> ScopedChecks<T> {
         self.0.iter().filter(|(scope, _)| scope.matches(path, Some(kind)))
             .flat_map(|(_, checks)| checks.iter().copied()).collect()
     }
-}
 
-fn compile_aws_acl_checks(
-    scopes: &[TerraformCheckScope<AwsNetworkAclCheck>],
-    coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> ScopedChecks<AwsNetworkAclCheck> {
-    let mut compiled = Vec::new();
-    for scope in scopes {
-        for check in scope.checks.iter().copied().collect::<BTreeSet<_>>() {
-            let rule = match check {
-                AwsNetworkAclCheck::NoEffectiveAllProtocols => &super::aws_network_acl::ALL_PROTOCOLS,
-                AwsNetworkAclCheck::NoWorldSensitiveIngress => &super::aws_network_acl::WORLD_INGRESS,
-            };
-            compiled.push((
-                ResourceScope {
-                    paths: matcher(&scope.paths, rule, coverage),
-                    resource_types: scope.resource_types.clone(),
-                },
-                vec![check],
-            ));
+    fn compile_per_rule(
+        scopes: &[TerraformCheckScope<T>],
+        rule_for: impl Fn(T) -> &'static Rule,
+        coverage: &mut Vec<AnalysisCoverageIssue>,
+    ) -> Self {
+        let mut compiled = Vec::new();
+        for scope in scopes {
+            for check in scope.checks.iter().copied().collect::<BTreeSet<_>>() {
+                compiled.push((
+                    ResourceScope {
+                        paths: matcher(&scope.paths, rule_for(check), coverage),
+                        resource_types: scope.resource_types.clone(),
+                    },
+                    vec![check],
+                ));
+            }
         }
+        Self(compiled)
     }
-    ScopedChecks(compiled)
 }
 
 #[derive(Default)]
@@ -223,6 +220,7 @@ pub(super) struct Policies {
     aws_network_acl_requirements: ScopedChecks<AwsNetworkAclCheck>,
     azure_flexible_database_settings: ScopedChecks<AzureFlexibleDatabaseCheck>,
     azure_deployment_requirements: ScopedChecks<AzureDeploymentCheck>,
+    azure_perimeter_requirements: ScopedChecks<AzurePerimeterCheck>,
     azure_security_notifications: ScopedChecks<AzureSecurityNotificationCheck>,
     azure_key_vault_requirements: ScopedChecks<AzureKeyVaultCheck>,
 }
@@ -310,8 +308,12 @@ impl Policies {
                 &aws_network_policy::RULE,
                 coverage,
             ),
-            aws_network_acl_requirements: compile_aws_acl_checks(
+            aws_network_acl_requirements: ScopedChecks::compile_per_rule(
                 &config.aws_network_acl_requirements,
+                |check| match check {
+                    AwsNetworkAclCheck::NoEffectiveAllProtocols => &super::aws_network_acl::ALL_PROTOCOLS,
+                    AwsNetworkAclCheck::NoWorldSensitiveIngress => &super::aws_network_acl::WORLD_INGRESS,
+                },
                 coverage,
             ),
             azure_flexible_database_settings: ScopedChecks::compile(
@@ -322,6 +324,14 @@ impl Policies {
             azure_deployment_requirements: ScopedChecks::compile(
                 &config.azure_deployment_requirements,
                 &azure_deployment_policy::RULE,
+                coverage,
+            ),
+            azure_perimeter_requirements: ScopedChecks::compile_per_rule(
+                &config.azure_perimeter_requirements,
+                |check| match check {
+                    AzurePerimeterCheck::ApplicationGatewayWaf => &super::azure_gateway_waf::RULE,
+                    AzurePerimeterCheck::FrontDoorWafAssociation => &super::azure_frontdoor_waf::RULE,
+                },
                 coverage,
             ),
             azure_security_notifications: ScopedChecks::compile(
@@ -381,6 +391,14 @@ impl Policies {
 
     pub(super) fn has_azure_database_checks(&self) -> bool {
         !self.azure_flexible_database_settings.0.is_empty()
+    }
+
+    pub(super) fn has_azure_perimeter_checks(&self) -> bool {
+        !self.azure_perimeter_requirements.0.is_empty()
+    }
+
+    pub(super) fn azure_perimeter_checks(&self, path: &str, kind: &str) -> BTreeSet<AzurePerimeterCheck> {
+        self.azure_perimeter_requirements.selected(path, kind)
     }
 
     pub(super) fn azure_database_checks(&self, path: &str, kind: &str) -> BTreeSet<AzureFlexibleDatabaseCheck> {
@@ -628,6 +646,7 @@ impl ActivePolicies<'_> {
         let setting = match kind {
             "azurerm_data_factory" => "public_network_enabled",
             "azurerm_cognitive_account"
+            | "azurerm_eventgrid_domain"
             | "azurerm_redis_cache"
             | "azurerm_search_service"
             | "azurerm_mssql_server" => "public_network_access_enabled",

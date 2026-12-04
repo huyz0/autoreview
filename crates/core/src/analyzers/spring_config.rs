@@ -16,14 +16,23 @@ pub(super) fn application_format(path: &Path) -> Option<Format> {
     if stem != "application" && stem.strip_prefix("application-").is_none_or(str::is_empty) {
         return None;
     }
-    let mut parent = path.components().rev().skip(1).peekable();
-    if parent.peek() == Some(&Component::Normal("config".as_ref())) {
-        parent.next();
+    application_module(path).map(|_| format)
+}
+
+pub(super) fn application_module(path: &Path) -> Option<&Path> {
+    let mut directory = path.parent()?;
+    for component in ["config", "resources", "main", "src"] {
+        if component == "config"
+            && directory.components().next_back() != Some(Component::Normal(component.as_ref()))
+        {
+            continue;
+        }
+        if directory.components().next_back() != Some(Component::Normal(component.as_ref())) {
+            return None;
+        }
+        directory = directory.parent()?;
     }
-    ["resources", "main", "src"]
-        .iter()
-        .all(|part| parent.next() == Some(Component::Normal(part.as_ref())))
-        .then_some(format)
+    Some(directory)
 }
 
 pub(super) fn property(line: &str) -> (&str, &str) {

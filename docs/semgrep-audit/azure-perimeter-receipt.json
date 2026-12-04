@@ -1,0 +1,1040 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "source_checkpoint": "5499f7c79e4be074144b8e606739da0668d94b33",
+  "cli_commit": "da04df967a6bc00e48bd431e4235586e336ff22a",
+  "cli_sha256": "1f54e7e51050c81ea5ea87fd885a3dc10ea76e8ebf8cd4670fba149f07f65741",
+  "pinned_fixtures": [
+    {
+      "upstream_definition": "terraform/azure/best-practice/azure-appgateway-enables-waf.yaml",
+      "upstream_id": "azure-appgateway-enables-waf",
+      "definition_sha256": "768d5ee43ac7000d0fbff98f6fd983de9d0c20ef2a25a2dfdfc9be525f01838c",
+      "fixture_path": "terraform/azure/best-practice/azure-appgateway-enables-waf.tf",
+      "fixture_sha256": "7d0b5de150ccac0f0523ee3648d292e6b3fc7edf2fc12d92f9c1b955b101416f",
+      "replay_path": "pinned/azure-appgateway-enables-waf/main.tf",
+      "pinned_positive_lines": [
+        3,
+        60
+      ],
+      "pinned_clean_resource_lines": [
+        118
+      ]
+    },
+    {
+      "upstream_definition": "terraform/azure/best-practice/azure-frontdoor-enables-waf.yaml",
+      "upstream_id": "azure-frontdoor-enables-waf",
+      "definition_sha256": "4210b8b7e29cc7c5e92211d71081a5de6bf64f71aa1f71a466d8878faa072b16",
+      "fixture_path": "terraform/azure/best-practice/azure-frontdoor-enables-waf.tf",
+      "fixture_sha256": "d63e617e6a9001ca2f0f3f8b1b792fc73c6ae6489fab30f03ecd126ae60099b2",
+      "replay_path": "pinned/azure-frontdoor-enables-waf/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_resource_lines": [
+        49
+      ]
+    },
+    {
+      "upstream_definition": "terraform/azure/best-practice/azure-frontdoor-use-wafmode.yaml",
+      "upstream_id": "azure-frontdoor-use-wafmode",
+      "definition_sha256": "5757c1fd38a32e4eaf4aa2e9ee9215ee845e735b04bfe48b282677f44897dc95",
+      "fixture_path": "terraform/azure/best-practice/azure-frontdoor-use-wafmode.tf",
+      "fixture_sha256": "af1e71b1b8973ad1fe78e128e29eedfd1ae19f0f99363bf14cd33d9cf2c8b818",
+      "replay_path": "pinned/azure-frontdoor-use-wafmode/main.tf",
+      "pinned_positive_lines": [
+        3,
+        90
+      ],
+      "pinned_clean_resource_lines": [
+        177,
+        264,
+        350,
+        436
+      ]
+    },
+    {
+      "upstream_definition": "terraform/azure/security/azure-containergroup-deployed-into-virtualnetwork.yaml",
+      "upstream_id": "azure-containergroup-deployed-into-virtualnetwork",
+      "definition_sha256": "3237056ffb2775cf965fd880ad60604a3921469e6b9224fee79aa7f983ae69ab",
+      "fixture_path": "terraform/azure/security/azure-containergroup-deployed-into-virtualnetwork.tf",
+      "fixture_sha256": "e991f21140be221b1026e143d9a209444a0e71082b03d730625adde96295b9d2",
+      "replay_path": "pinned/azure-containergroup-deployed-into-virtualnetwork/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_resource_lines": [
+        32
+      ]
+    },
+    {
+      "upstream_definition": "terraform/azure/security/azure-eventgrid-domain-network-access.yaml",
+      "upstream_id": "azure-eventgrid-domain-network-access",
+      "definition_sha256": "9933e971bdabe4ecf15404f66d7fe3b3937ca22bc36d0a61f2d323a94758707a",
+      "fixture_path": "terraform/azure/security/azure-eventgrid-domain-network-access.tf",
+      "fixture_sha256": "954cb6bed5039c866958e0b736433071a7f30745f675665338c0360885b60fe7",
+      "replay_path": "pinned/azure-eventgrid-domain-network-access/main.tf",
+      "pinned_positive_lines": [
+        3,
+        11
+      ],
+      "pinned_clean_resource_lines": [
+        20
+      ]
+    },
+    {
+      "upstream_definition": "terraform/azure/security/apiservice/azure-apiservices-use-virtualnetwork.yaml",
+      "upstream_id": "azure-apiservices-use-virtualnetwork",
+      "definition_sha256": "5cc47038544d264ce3cf154f40a82c43d337ac05fa2fb3613e644b877171caa9",
+      "fixture_path": "terraform/azure/security/apiservice/azure-apiservices-use-virtualnetwork.tf",
+      "fixture_sha256": "21da0652cd1dc23fd7793006dda72fe4fb60b052d5a0753b97ef1af40f902e90",
+      "replay_path": "pinned/azure-apiservices-use-virtualnetwork/main.tf",
+      "pinned_positive_lines": [
+        3
+      ],
+      "pinned_clean_resource_lines": [
+        26
+      ]
+    }
+  ],
+  "control_fixtures": {
+    "prod/current/gateway-no-waf-standard-v2/gateway.tf": {
+      "sha256": "4917237a668a9860c5c2a0b02908e5f02db6d921f00d3d2b0ad607384bb57f4c",
+      "proposed_hits": {
+        "applicationGatewayWaf": [
+          1
+        ]
+      }
+    },
+    "prod/current/gateway-global-policy/gateway.tf": {
+      "sha256": "9fc1b5fd6784f63631458b0c4512ba89cfcb548404b8d4572c366f75c06f9313",
+      "proposed_hits": {}
+    },
+    "prod/current/gateway-global-policy/policy.tf": {
+      "sha256": "ca2e1b1e8a7f4b63a69bad0e9a740340ad7070dcb6d45dfb0684cb620f088b13",
+      "proposed_hits": {}
+    },
+    "prod/current/gateway-listener-policy/gateway.tf": {
+      "sha256": "0a52dbb97de76cb6bd00ee8745a5050e3eb13ee315fc4af12a1eaf2aa0c33fc4",
+      "proposed_hits": {}
+    },
+    "prod/current/gateway-listener-policy/policy.tf": {
+      "sha256": "ca2e1b1e8a7f4b63a69bad0e9a740340ad7070dcb6d45dfb0684cb620f088b13",
+      "proposed_hits": {}
+    },
+    "prod/current/gateway-externally-managed-policy/gateway.tf": {
+      "sha256": "e435120d21146c419c36d1daff6860389a9cfe4ec5967b704be240976b4978ac",
+      "proposed_hits": {}
+    },
+    "prod/current/gateway-native-disabled-policy/policy.tf": {
+      "sha256": "da07c6a45c5d72063ef7a1f8cb246f61590fd22ac3150f17875ecefb8392b995",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-no-policy/route.tf": {
+      "sha256": "7b1500f849b36da9b8c53ec890ce1eac69a4ec607c113f480194880bbeac1339",
+      "proposed_hits": {
+        "frontDoorWafAssociation": [
+          22
+        ]
+      }
+    },
+    "prod/current/frontdoor-policy-covered/route.tf": {
+      "sha256": "9a2b146b48030021338b10530ddebf178f91123d62f4371eecb8379b94f16a47",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-covered/policy.tf": {
+      "sha256": "443ca8890bcb30702ff6dc011aa45c2bdcd38f83877c0dff3273c26070bfff8f",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-covered/binding.tf": {
+      "sha256": "cdbdd7f406342ad19a9ad67a2fd3e7fcd303e96840262e97838ed74ae9d84952",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-unrelated-endpoint/route.tf": {
+      "sha256": "2872483e1f1e3d6b5141ac1c395c123e08d8882f977fe60874cf8225d59ca31d",
+      "proposed_hits": {
+        "frontDoorWafAssociation": [
+          22
+        ]
+      }
+    },
+    "prod/current/frontdoor-policy-unrelated-endpoint/policy.tf": {
+      "sha256": "443ca8890bcb30702ff6dc011aa45c2bdcd38f83877c0dff3273c26070bfff8f",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-unrelated-endpoint/binding.tf": {
+      "sha256": "4fdd8f07834837fd910526d65e45f3aff79b6dd73ce71278b057672fa7f469fe",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-detection-covered/route.tf": {
+      "sha256": "9a2b146b48030021338b10530ddebf178f91123d62f4371eecb8379b94f16a47",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-detection-covered/policy.tf": {
+      "sha256": "0e84ff1d9f973c9e8bc3180e7ac5df4bea6c89108613438a2d252901aeedd98e",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-policy-detection-covered/binding.tf": {
+      "sha256": "cdbdd7f406342ad19a9ad67a2fd3e7fcd303e96840262e97838ed74ae9d84952",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-native-disabled-policy/policy.tf": {
+      "sha256": "7debaf74618d198cd06134c203134393dfde12594e1b034b00621b093b336a69",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": {
+      "sha256": "fa2810d1c0c2fb8a33f0cc0c4fee891ec7dfbb3c8a6770709b3dc02e8352e7b0",
+      "proposed_hits": {}
+    },
+    "prod/current/frontdoor-native-computed-policy/policy.tf": {
+      "sha256": "d916400dc61e411eb1636cd8d62bed6f38ba126523647edfd7a0f709bbf9d7ea",
+      "proposed_hits": {}
+    },
+    "prod/current/aci-public/container.tf": {
+      "sha256": "c90b18624149d4e7dcf24ccaa30bd8026ac0554d3fc5da73fc25ce8957a52de4",
+      "proposed_hits": {
+        "containerGroupPrivateNetwork": [
+          1
+        ]
+      }
+    },
+    "prod/current/aci-provider-default-public/container.tf": {
+      "sha256": "d569948929d6568a238ef1fb760002d46fd8b14110fc9abdb2dc0888e5a7dc49",
+      "proposed_hits": {
+        "containerGroupPrivateNetwork": [
+          1
+        ]
+      }
+    },
+    "prod/current/aci-private/container.tf": {
+      "sha256": "c1292ea2d9a91f3df30ec0b6800b5201fa9e7710d444cb8b30a9506ebb3232ec",
+      "proposed_hits": {}
+    },
+    "prod/current/aci-private/network.tf": {
+      "sha256": "9311bc92ac80bc926897dc2e47f8df847e1b4d0b84dce5718e03c79f07b57334",
+      "proposed_hits": {}
+    },
+    "prod/current/aci-private-external-subnet/container.tf": {
+      "sha256": "5a71d7bbc0335ac269117118422d378fb8850b13efd79513ea00ba708627f494",
+      "proposed_hits": {}
+    },
+    "prod/current/aci-private-computed-subnets/container.tf": {
+      "sha256": "47f974dae47cc6ce601a07fa1a3a8586161b9892e71656c7162deaaa8b72c791",
+      "proposed_hits": {}
+    },
+    "prod/current/aci-computed-ip-type/container.tf": {
+      "sha256": "12172df3dbb404172c4720fd3bd3e6859e0702f20e0362a3336d9204ad4cf278",
+      "proposed_hits": {}
+    },
+    "prod/current/aci-no-inbound-ip/container.tf": {
+      "sha256": "7ec4c15990aa037b53a8faacd4d44636c42170e9ae3879aaf7e063b7068b5e68",
+      "proposed_hits": {}
+    },
+    "prod/current/eventgrid-public-omitted/domain.tf": {
+      "sha256": "1b5dc3d69b5c73d1253fb8c0e705f5f63cf21206b6a1bfea306105f6ebe90910",
+      "proposed_hits": {
+        "eventGridDomainPrivate": [
+          1
+        ]
+      }
+    },
+    "prod/current/eventgrid-public-true/domain.tf": {
+      "sha256": "87c168edcd15c4d8011797b1fcea3292fff3255de785584388714ff6768131ae",
+      "proposed_hits": {
+        "eventGridDomainPrivate": [
+          5
+        ]
+      }
+    },
+    "prod/current/eventgrid-public-allowlisted/domain.tf": {
+      "sha256": "1a7cff48a2aff9e69ebe4d72471da570dcceee45c9ab9c814f9f18ab435716dc",
+      "proposed_hits": {
+        "eventGridDomainPrivate": [
+          5
+        ]
+      }
+    },
+    "prod/current/eventgrid-private/domain.tf": {
+      "sha256": "6aef891e119586557a599b91e7a963b6af88b545d7a4207dd95836ab1604d080",
+      "proposed_hits": {}
+    },
+    "prod/current/eventgrid-private/endpoint.tf": {
+      "sha256": "16ebc14e0b2ce108d4eb5cb835b0020ffcfd207f426f767c138ddf0a7b636c05",
+      "proposed_hits": {}
+    },
+    "prod/current/eventgrid-computed/domain.tf": {
+      "sha256": "735d8be9fcc3f9dac6cd8d4551d2cc13915d148616e4d038093009ae2ec0930a",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-classic-none/apim.tf": {
+      "sha256": "d02c3a318c448fa4bc98a703ac09957e65104b671002091a2d8ed66d4d7dcf20",
+      "proposed_hits": {
+        "apiManagementClassicVnetInjection": [
+          1
+        ]
+      }
+    },
+    "prod/current/apim-classic-explicit-none/apim.tf": {
+      "sha256": "228705440c53789d74d8b0dc8bf3de517823531628265126ba2000488f67b2d9",
+      "proposed_hits": {
+        "apiManagementClassicVnetInjection": [
+          1
+        ]
+      }
+    },
+    "prod/current/apim-classic-internal/apim.tf": {
+      "sha256": "397bc9f7f785ba33014c25fd9cabf62b80b925426049909cc699b1d105fd54c9",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-classic-external/apim.tf": {
+      "sha256": "97f795f970f352226ab1499dc7fe69515ac74a2a024d83e62064757c71ff8df7",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-basic-private-endpoint/apim.tf": {
+      "sha256": "6684381dfea4b7a9ef07e8a80a5a4499b6a6531a0217cd9351f96a5296a4155b",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-basic-private-endpoint/endpoint.tf": {
+      "sha256": "02162c89d3bd4b8c299de1f0bb1bd3c8a1dcf0c64c71d6181a349babb80c8a9d",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-consumption-not-injectable/apim.tf": {
+      "sha256": "61d39c807f4268b55718e6596e963479f9c1a8f60e5fb183faa12284380b5492",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-standard-v2-outbound-only/apim.tf": {
+      "sha256": "0090551595cc0b6b2536c1740c7ba2c74d5ecaf516df08cc2b274117f69f5fbc",
+      "proposed_hits": {}
+    },
+    "prod/current/apim-computed-network-mode/apim.tf": {
+      "sha256": "b537f45861a8102f62cbb7f2c26ca58d172e99d7478927da31a6625245c65b35",
+      "proposed_hits": {}
+    },
+    "prod/current/shipped-private-endpoint-positive/search.tf": {
+      "sha256": "7374a48ebd98984a5b4e4d41122bd97168b760526bc86b1c064da367303efce4",
+      "proposed_hits": {}
+    }
+  },
+  "cases": [
+    {
+      "label": "all native IDs, private endpoint policy off",
+      "exact_selector": null,
+      "fixture_head": "3097f117665797949297ecd9926ca31b25c7ce1f",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "exact WAF disabled ID, policy off",
+      "exact_selector": "terraform-azure-waf-policy-disabled",
+      "fixture_head": "8555392098b04d003d9dd5830bfa748bd566225c",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "exact private endpoint policy on",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "fb4e609957f9b2dd0c9831394338b93582ce9eeb",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-private-endpoint-policy": {
+          "prod/current/shipped-private-endpoint-positive/search.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "private endpoint policy excluded path",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "ac701701d284e97527f21fca6ede2813972c8262",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "private endpoint policy only unaudited kinds",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "33844f6da911fe16f1642830e627f1f4a76e3b36",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate eventGridDomainPrivate off",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "fd9869ae13530765fefab4fc26066b1be0141585",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate eventGridDomainPrivate on",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "cd71aac2ead4d622fa2a8ea556d34a2955ce998e",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-private-endpoint-policy": {
+          "pinned/azure-eventgrid-domain-network-access/main.tf": [
+            3,
+            16
+          ],
+          "prod/current/eventgrid-public-allowlisted/domain.tf": [
+            5
+          ],
+          "prod/current/eventgrid-public-omitted/domain.tf": [
+            1
+          ],
+          "prod/current/eventgrid-public-true/domain.tf": [
+            5
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate eventGridDomainPrivate excluded path",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "619662e94ff00e61e742ea19eb57cfe6836dc067",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate eventGridDomainPrivate excluded kind",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "3f7b63c74a654b2ba3c431ad2ac5588a13344422",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate eventGridDomainPrivate inferred kinds",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "d389f96cebf59e0ebf20e71a64832ee4cb9faca2",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-private-endpoint-policy": {
+          "pinned/azure-eventgrid-domain-network-access/main.tf": [
+            3,
+            16
+          ],
+          "prod/current/eventgrid-public-allowlisted/domain.tf": [
+            5
+          ],
+          "prod/current/eventgrid-public-omitted/domain.tf": [
+            1
+          ],
+          "prod/current/eventgrid-public-true/domain.tf": [
+            5
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate containerGroupPrivateNetwork off",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "541548458830b6bcb908a962c737f88af25175f3",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate containerGroupPrivateNetwork on",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "cd8f6875e61e289d243d058bfa18af898af9c1d8",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-deployment-requirements": {
+          "prod/current/aci-provider-default-public/container.tf": [
+            1
+          ],
+          "prod/current/aci-public/container.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate containerGroupPrivateNetwork excluded path",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "670f6038bdbe0100cdc69177341b4c1160b1703d",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate containerGroupPrivateNetwork excluded kind",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "80cba9a86e632394066e64a0c564d1df494dbe19",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate containerGroupPrivateNetwork inferred kinds",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "2601f3f371a000bb581cf40dfe25a698a41da88d",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-deployment-requirements": {
+          "prod/current/aci-provider-default-public/container.tf": [
+            1
+          ],
+          "prod/current/aci-public/container.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate apiManagementClassicVnetInjection off",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "43c35046ce1ae5f87c9383b5d1ccb5b2cee8ccdf",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate apiManagementClassicVnetInjection on",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "722e11a448a5bbf2d01468e324ca5b8a23914f61",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-deployment-requirements": {
+          "pinned/azure-apiservices-use-virtualnetwork/main.tf": [
+            3
+          ],
+          "prod/current/apim-classic-explicit-none/apim.tf": [
+            1
+          ],
+          "prod/current/apim-classic-none/apim.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate apiManagementClassicVnetInjection excluded path",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "d6413a93ace80d4a96ea1b7a87b40504a54fcb35",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate apiManagementClassicVnetInjection excluded kind",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "f5d018fe5a6a90de2a7dc4b5bcad45faaa95e654",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "candidate apiManagementClassicVnetInjection inferred kinds",
+      "exact_selector": "terraform-azure-deployment-requirements",
+      "fixture_head": "932d3750db190b778bf09cda89888696dbb718bb",
+      "analysis_coverage": [],
+      "native_hits": {
+        "terraform-azure-waf-policy-disabled": {
+          "dev/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "dev/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "dev/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ],
+          "prod/current/frontdoor-classic-native-disabled-policy/classic.tf": [
+            4
+          ],
+          "prod/current/frontdoor-native-disabled-policy/policy.tf": [
+            5
+          ],
+          "prod/current/gateway-native-disabled-policy/policy.tf": [
+            6
+          ]
+        },
+        "terraform-azure-deployment-requirements": {
+          "pinned/azure-apiservices-use-virtualnetwork/main.tf": [
+            3
+          ],
+          "prod/current/apim-classic-explicit-none/apim.tf": [
+            1
+          ],
+          "prod/current/apim-classic-none/apim.tf": [
+            1
+          ]
+        }
+      },
+      "other_finding_counts": {
+        "duplicate-code-block-cross-file": 153,
+        "duplicate-code-block": 20
+      }
+    },
+    {
+      "label": "Front Door route changes with existing policy association",
+      "exact_selector": "terraform-azure-private-endpoint-policy",
+      "fixture_head": "0ad6d118e494f74500744a2b29e9d4552d077f7a",
+      "analysis_coverage": [],
+      "native_hits": {},
+      "fixture_base": "4a5fbfadbb6a3dac9d722f46644970d885f427dd",
+      "other_finding_counts": {}
+    }
+  ]
+}

@@ -1,0 +1,553 @@
+{
+  "detector_commit": "5499f7c79e4be074144b8e606739da0668d94b33",
+  "cli_sha256": "c2143417497e9b32deae8d9923a6978a56db4a0af2082e74580c9a48f53cc568",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "native_mapping_ids": [],
+  "comparator_rule_ids": [
+    "django-queryset-nonexistent-len-method",
+    "python-flask-cookie-security-flags",
+    "python-pyramid-cookie-policy"
+  ],
+  "pinned": {
+    "use-earliest-or-latest": {
+      "upstream_path": "python/django/performance/upsell_earliest_latest.yaml",
+      "fixture_path": "pinned/upsell_earliest_latest.py",
+      "markers": {
+        "ruleid": [
+          2,
+          7,
+          12
+        ],
+        "ok": [],
+        "informal_ok": [
+          4,
+          9,
+          14,
+          18
+        ]
+      },
+      "definition_sha256": "6b91d2642e314a6145975dae2656d683b75471f913f31cbbb24f37c90e5e9f38",
+      "fixture_sha256": "f6e87d1b693187faa13446892276c8f87776fa2b42ff766dce8f0c156cd0901c"
+    },
+    "django-using-request-post-after-is-valid": {
+      "upstream_path": "python/django/security/django-using-request-post-after-is-valid.yaml",
+      "fixture_path": "pinned/django-using-request-post-after-is-valid.py",
+      "markers": {
+        "ruleid": [
+          18
+        ],
+        "ok": [
+          31
+        ],
+        "informal_ok": []
+      },
+      "definition_sha256": "72d79451a45886f217e3b2f06632a47e329bb2d8d185269fa15366b484316811",
+      "fixture_sha256": "147f5f960c74efaf599b79ac0f397e0fddb8ff3aa9b2f13578e4fbdbc3671d7c"
+    },
+    "django-secure-set-cookie": {
+      "upstream_path": "python/django/security/audit/secure-cookies.yaml",
+      "fixture_path": "pinned/secure-cookies.py",
+      "markers": {
+        "ruleid": [
+          55
+        ],
+        "ok": [
+          14,
+          28,
+          31,
+          34,
+          44
+        ],
+        "informal_ok": []
+      },
+      "definition_sha256": "7949ce241ad33a1bca83375099ca9a5cdb20c4cf4409ca7c97e6e521a67b9e63",
+      "fixture_sha256": "8cef4914c21a32e47516ec688ca8c5d61cd1fc00409ec6be47ffee4964cf3981"
+    }
+  },
+  "controls": {
+    "controls/query_ordered_positive.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 11,
+      "proposed_scope": "advisory_preserve_empty_result"
+    },
+    "controls/query_filtered_descending.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 11,
+      "proposed_scope": "advisory_preserve_empty_result"
+    },
+    "controls/query_alias.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 12,
+      "proposed_scope": "advisory_preserve_empty_result"
+    },
+    "controls/query_explicit_earliest.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 11,
+      "proposed_scope": "quiet"
+    },
+    "controls/query_order_cleared.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 11,
+      "proposed_scope": "quiet"
+    },
+    "controls/query_handles_index_error.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 12,
+      "proposed_scope": "quiet_without_compatible_rewrite"
+    },
+    "controls/query_second_row.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 11,
+      "proposed_scope": "quiet"
+    },
+    "controls/query_materialized.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/query_local_manager.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 9,
+      "proposed_scope": "quiet"
+    },
+    "controls/query_existing_orm_binding.py": {
+      "upstream_id": "use-earliest-or-latest",
+      "target_line": 11,
+      "proposed_scope": "existing_orm_comparator"
+    },
+    "controls/form_registered_same_field.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "contextual_hit"
+    },
+    "controls/form_early_return_alias.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 14,
+      "proposed_scope": "contextual_hit"
+    },
+    "controls/form_cleaned_data.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_extra_field.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet_without_field_contract"
+    },
+    "controls/form_different_data.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_writes_on_invalid_branch.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 12,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_identity_changed.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 13,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_unproved_class.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 4,
+      "proposed_scope": "quiet"
+    },
+    "controls/form_view_class.py": {
+      "upstream_id": "django-using-request-post-after-is-valid",
+      "target_line": 15,
+      "proposed_scope": "contextual_hit"
+    },
+    "controls/cookie_django_missing_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_json_response.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_template_response.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_render.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_approved_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_django_explicit_http_preference.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_quiet_values_policy_dependent"
+    },
+    "controls/cookie_django_cross_site_string_none.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_quiet_values_policy_dependent"
+    },
+    "controls/cookie_django_known_kwarg_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 6,
+      "proposed_scope": "quiet_if_unpacked_values_proved"
+    },
+    "controls/cookie_django_unknown_kwarg_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet_without_contract"
+    },
+    "controls/cookie_django_managed_cookie_name.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 6,
+      "proposed_scope": "upstream_managed_name_exception"
+    },
+    "controls/cookie_django_delete.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_django_shadowed_constructor.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_unresolved_response.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 2,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_pyramid_control.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 4,
+      "proposed_scope": "other_framework_policy_only"
+    }
+  },
+  "runs": {
+    "stock": {
+      "exact_comparators": [
+        [
+          "django-queryset-nonexistent-len-method",
+          "controls/query_existing_orm_binding.py",
+          11,
+          "Use count() for a record count, or len(queryset) when you also need the loaded results."
+        ]
+      ],
+      "all_findings": [
+        [
+          "django-queryset-nonexistent-len-method",
+          "controls/query_existing_orm_binding.py",
+          11,
+          "Use count() for a record count, or len(queryset) when you also need the loaded results."
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/django-using-request-post-after-is-valid.py",
+          32,
+          "This block duplicates code already at pinned/django-using-request-post-after-is-valid.py:19 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_different_data.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_early_return_alias.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_extra_field.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_identity_changed.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_registered_same_field.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_view_class.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_writes_on_invalid_branch.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_existing_orm_binding.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_explicit_earliest.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_filtered_descending.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_handles_index_error.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_materialized.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_order_cleared.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_ordered_positive.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_second_row.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ]
+      ],
+      "finding_counts": {
+        "duplicate-code-block-cross-file": 15,
+        "django-queryset-nonexistent-len-method": 1,
+        "duplicate-code-block": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "a8970a35367d3ddaad892f14fbddf66937c31bd5"
+    },
+    "pyramid_policy_on": {
+      "exact_comparators": [
+        [
+          "django-queryset-nonexistent-len-method",
+          "controls/query_existing_orm_binding.py",
+          11,
+          "Use count() for a record count, or len(queryset) when you also need the loaded results."
+        ],
+        [
+          "python-pyramid-cookie-policy",
+          "controls/cookie_pyramid_control.py",
+          4,
+          "Set httponly=True for this scoped response cookie."
+        ],
+        [
+          "python-pyramid-cookie-policy",
+          "controls/cookie_pyramid_control.py",
+          4,
+          "Set samesite to Lax or Strict for this scoped response cookie."
+        ],
+        [
+          "python-pyramid-cookie-policy",
+          "controls/cookie_pyramid_control.py",
+          4,
+          "Set secure=True for this scoped response cookie."
+        ]
+      ],
+      "all_findings": [
+        [
+          "django-queryset-nonexistent-len-method",
+          "controls/query_existing_orm_binding.py",
+          11,
+          "Use count() for a record count, or len(queryset) when you also need the loaded results."
+        ],
+        [
+          "duplicate-code-block",
+          "pinned/django-using-request-post-after-is-valid.py",
+          32,
+          "This block duplicates code already at pinned/django-using-request-post-after-is-valid.py:19 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_different_data.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_early_return_alias.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_extra_field.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_identity_changed.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_registered_same_field.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_view_class.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/form_writes_on_invalid_branch.py",
+          1,
+          "This block duplicates code already at controls/form_cleaned_data.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_existing_orm_binding.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_explicit_earliest.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_filtered_descending.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_handles_index_error.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_materialized.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_order_cleared.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_ordered_positive.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "duplicate-code-block-cross-file",
+          "controls/query_second_row.py",
+          1,
+          "This block duplicates code already at controls/query_alias.py:1 \u2014 consider extracting a shared function."
+        ],
+        [
+          "python-pyramid-cookie-policy",
+          "controls/cookie_pyramid_control.py",
+          4,
+          "Set httponly=True for this scoped response cookie."
+        ],
+        [
+          "python-pyramid-cookie-policy",
+          "controls/cookie_pyramid_control.py",
+          4,
+          "Set samesite to Lax or Strict for this scoped response cookie."
+        ],
+        [
+          "python-pyramid-cookie-policy",
+          "controls/cookie_pyramid_control.py",
+          4,
+          "Set secure=True for this scoped response cookie."
+        ]
+      ],
+      "finding_counts": {
+        "python-pyramid-cookie-policy": 3,
+        "duplicate-code-block-cross-file": 15,
+        "django-queryset-nonexistent-len-method": 1,
+        "duplicate-code-block": 1
+      },
+      "coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "62c600a4feef5e397c36aeb09dd8daa5ced8e142"
+    }
+  }
+}

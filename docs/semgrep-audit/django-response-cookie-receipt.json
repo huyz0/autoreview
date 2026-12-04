@@ -1,0 +1,496 @@
+{
+  "detector_commit": "4b8a61f7ea21629d6b3f2fb4bb9cad0ec0af2be3",
+  "cli_sha256": "52dc9a23669cf7730694df4e05f51cd7aeaa45d2035530581715e6bdb2c4dafd",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pinned": {
+    "django-secure-set-cookie": {
+      "upstream_path": "python/django/security/audit/secure-cookies.yaml",
+      "fixture_path": "pinned/secure-cookies.py",
+      "markers": {
+        "ruleid": [
+          55
+        ],
+        "ok": [
+          14,
+          28,
+          31,
+          34,
+          44
+        ],
+        "informal_ok": []
+      },
+      "definition_sha256": "7949ce241ad33a1bca83375099ca9a5cdb20c4cf4409ca7c97e6e521a67b9e63",
+      "fixture_sha256": "8cef4914c21a32e47516ec688ca8c5d61cd1fc00409ec6be47ffee4964cf3981"
+    }
+  },
+  "controls": {
+    "controls/cookie_django_missing_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_json_response.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_template_response.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_render.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_advisory"
+    },
+    "controls/cookie_django_approved_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_django_explicit_http_preference.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_quiet_values_policy_dependent"
+    },
+    "controls/cookie_django_cross_site_string_none.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "explicit_flags_quiet_values_policy_dependent"
+    },
+    "controls/cookie_django_known_kwarg_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 6,
+      "proposed_scope": "quiet_if_unpacked_values_proved"
+    },
+    "controls/cookie_django_unknown_kwarg_flags.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet_without_contract"
+    },
+    "controls/cookie_django_managed_cookie_name.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 6,
+      "proposed_scope": "upstream_managed_name_exception"
+    },
+    "controls/cookie_django_delete.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_django_shadowed_constructor.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 5,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_unresolved_response.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 2,
+      "proposed_scope": "quiet"
+    },
+    "controls/cookie_pyramid_control.py": {
+      "upstream_id": "django-secure-set-cookie",
+      "target_line": 4,
+      "proposed_scope": "other_framework_policy_only"
+    }
+  },
+  "supplemental_controls": [
+    "controls/cookie_dynamic_name.py",
+    "controls/cookie_expiration_only.py",
+    "controls/cookie_invalid_mode.py",
+    "controls/cookie_local_domain.py",
+    "controls/cookie_mixed_dynamic.py",
+    "controls/cookie_multiline.py",
+    "controls/cookie_mutated_alias.py",
+    "controls/cookie_other_name.py",
+    "controls/cookie_positional.py",
+    "controls/cookie_rebound_response.py",
+    "controls/cookie_unit_case.py",
+    "controls/tests/nondeployment.py",
+    "other_scope/production.py"
+  ],
+  "expected_policy_on": [
+    [
+      "controls/cookie_django_cross_site_string_none.py",
+      5,
+      "sameSite"
+    ],
+    [
+      "controls/cookie_django_explicit_http_preference.py",
+      5,
+      "httpOnly"
+    ],
+    [
+      "controls/cookie_django_explicit_http_preference.py",
+      5,
+      "sameSite"
+    ],
+    [
+      "controls/cookie_django_explicit_http_preference.py",
+      5,
+      "secure"
+    ],
+    [
+      "controls/cookie_django_json_response.py",
+      5,
+      "httpOnly"
+    ],
+    [
+      "controls/cookie_django_json_response.py",
+      5,
+      "sameSite"
+    ],
+    [
+      "controls/cookie_django_json_response.py",
+      5,
+      "secure"
+    ],
+    [
+      "controls/cookie_django_missing_flags.py",
+      5,
+      "httpOnly"
+    ],
+    [
+      "controls/cookie_django_missing_flags.py",
+      5,
+      "sameSite"
+    ],
+    [
+      "controls/cookie_django_missing_flags.py",
+      5,
+      "secure"
+    ],
+    [
+      "controls/cookie_mixed_dynamic.py",
+      5,
+      "httpOnly"
+    ],
+    [
+      "controls/cookie_multiline.py",
+      5,
+      "sameSite"
+    ],
+    [
+      "controls/cookie_multiline.py",
+      8,
+      "secure"
+    ],
+    [
+      "controls/cookie_multiline.py",
+      9,
+      "httpOnly"
+    ],
+    [
+      "controls/cookie_positional.py",
+      5,
+      "httpOnly"
+    ],
+    [
+      "controls/cookie_positional.py",
+      5,
+      "sameSite"
+    ],
+    [
+      "controls/cookie_positional.py",
+      5,
+      "secure"
+    ]
+  ],
+  "cases": {
+    "policy_off": {
+      "exact_findings": [],
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "604b93c07fdb6e0fcae40628262181831094f075"
+    },
+    "policy_on": {
+      "exact_findings": [
+        [
+          "controls/cookie_django_cross_site_string_none.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_explicit_http_preference.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_django_explicit_http_preference.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_explicit_http_preference.py",
+          5,
+          "secure"
+        ],
+        [
+          "controls/cookie_django_json_response.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_django_json_response.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_json_response.py",
+          5,
+          "secure"
+        ],
+        [
+          "controls/cookie_django_missing_flags.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_django_missing_flags.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_missing_flags.py",
+          5,
+          "secure"
+        ],
+        [
+          "controls/cookie_mixed_dynamic.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_multiline.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_multiline.py",
+          8,
+          "secure"
+        ],
+        [
+          "controls/cookie_multiline.py",
+          9,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_positional.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_positional.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_positional.py",
+          5,
+          "secure"
+        ]
+      ],
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "6d2fa4f84fa2d003ba74ccd31eb87968c79bdec3"
+    },
+    "secure_only": {
+      "exact_findings": [
+        [
+          "controls/cookie_django_explicit_http_preference.py",
+          5,
+          "secure"
+        ],
+        [
+          "controls/cookie_django_json_response.py",
+          5,
+          "secure"
+        ],
+        [
+          "controls/cookie_django_missing_flags.py",
+          5,
+          "secure"
+        ],
+        [
+          "controls/cookie_multiline.py",
+          8,
+          "secure"
+        ],
+        [
+          "controls/cookie_positional.py",
+          5,
+          "secure"
+        ]
+      ],
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "8af3802f437f61a902da1fe4fe1c86b439bc7ec7"
+    },
+    "http_only_only": {
+      "exact_findings": [
+        [
+          "controls/cookie_django_explicit_http_preference.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_django_json_response.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_django_missing_flags.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_mixed_dynamic.py",
+          5,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_multiline.py",
+          9,
+          "httpOnly"
+        ],
+        [
+          "controls/cookie_positional.py",
+          5,
+          "httpOnly"
+        ]
+      ],
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "8c2fdab925e2c747662dbbb59c3dc081a6a2139d"
+    },
+    "same_site_only": {
+      "exact_findings": [
+        [
+          "controls/cookie_django_cross_site_string_none.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_explicit_http_preference.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_json_response.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_django_missing_flags.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_multiline.py",
+          5,
+          "sameSite"
+        ],
+        [
+          "controls/cookie_positional.py",
+          5,
+          "sameSite"
+        ]
+      ],
+      "analysis_coverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_known_kwarg_flags.py",
+          "line": 6,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        },
+        {
+          "analyzer": "dataflow",
+          "reason": "unsupported_python_flow",
+          "scope": "function",
+          "path": "controls/cookie_django_unknown_kwarg_flags.py",
+          "line": 5,
+          "rule": "python-django-request-to-html-response",
+          "detail": "Python dataflow cannot analyze dictionary_splat in this function."
+        }
+      ],
+      "fixture_head": "0affe977ccbac308f1332792e98d3b64578367af"
+    }
+  }
+}

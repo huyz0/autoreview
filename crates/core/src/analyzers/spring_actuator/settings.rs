@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::analyzers::{
     marked_yaml::{self, Aliases, Resolved, Unresolved},
-    spring_config::{property, property_space, Format},
+    spring_config::{Format, property, property_space},
 };
 
 pub(super) struct Setting {
@@ -47,8 +47,9 @@ pub(super) fn parse(source: &str, format: Format, keys: &[String]) -> Vec<Docume
             .map(|roots| {
                 roots
                     .iter()
-                    .filter_map(|root| yaml_document(root, keys))
-                    .collect()
+                    .map(|root| yaml_document(root, keys))
+                    .collect::<Option<Vec<_>>>()
+                    .unwrap_or_default()
             })
             .unwrap_or_default(),
         Format::Properties => properties(source, keys).unwrap_or_default(),
