@@ -61,7 +61,7 @@ pub(super) use permissions::{run as run_private_path_permissions, POLICY as PERM
 pub(super) use permissions::RULE as PRIVATE_PATH_PERMISSIONS;
 pub(super) use range_assert::RULE as RANGE_ASSERT_RULE;
 pub(super) use reverse_proxy::RULE as REVERSE_PROXY_DIRECTOR_RULE;
-pub(super) use sdk_credentials::{GO_ASSIGNMENT, GO_SDK};
+pub(super) use sdk_credentials::GO_SDK;
 pub(super) use shared_url::RULE as SHARED_HTTP_URL;
 pub(super) use span::RULE as SPAN_RULE;
 pub(super) use span::TRACE_PARENT_RULE;

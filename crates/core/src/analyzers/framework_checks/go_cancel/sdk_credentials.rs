@@ -1,6 +1,7 @@
 use autoreview_schema::AgentFinding;
 
 use super::super::super::sensitive_excerpts::SensitiveExcerpts;
+use super::super::sdk_credentials::SourceKey;
 use super::super::{children, descendants, sdk_credentials, Rule};
 use super::package::{local_names, ordinary_children, package_alias, File};
 use super::package_calls::selector;
@@ -11,40 +12,6 @@ pub(in crate::analyzers::framework_checks) const GO_SDK: Rule = Rule {
     ..sdk_credentials::PYTHON
 };
 
-pub(in crate::analyzers::framework_checks) const GO_ASSIGNMENT: Rule = Rule {
-    id: "go-provider-literal-credential-assignment",
-    title: "An assignment contains a hardcoded AI provider credential",
-    ..GO_SDK
-};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Provider {
-    Anthropic,
-    Google,
-    OpenAi,
-    HuggingFace,
-}
-
-impl Provider {
-    fn literal(value: &str, in_sdk: bool) -> Option<Self> {
-        let (provider, body, minimum, punctuation) =
-            if let Some(body) = value.strip_prefix("sk-ant-api03-") {
-                (Self::Anthropic, body, if in_sdk { 16 } else { 20 }, true)
-            } else if let Some(body) = value.strip_prefix("sk-ant-") {
-                (Self::Anthropic, body, 20, true)
-            } else if let Some(body) = value.strip_prefix("sk-proj-") {
-                (Self::OpenAi, body, 20, true)
-            } else if let Some(body) = value.strip_prefix("sk-") {
-                (Self::OpenAi, body, if in_sdk { 16 } else { 20 }, false)
-            } else if let Some(body) = value.strip_prefix("AIza") {
-                (Self::Google, body, 30, true)
-            } else {
-                (Self::HuggingFace, value.strip_prefix("hf_")?, 20, false)
-            };
-        (body.len() >= minimum && sdk_credentials::key_body(body, punctuation)).then_some(provider)
-    }
-}
-
 pub(super) fn findings(file: &File, sensitive: &mut SensitiveExcerpts) -> Vec<AgentFinding> {
     let source = &file.source;
     let mut findings = Vec::new();
@@ -53,37 +20,37 @@ pub(super) fn findings(file: &File, sensitive: &mut SensitiveExcerpts) -> Vec<Ag
             "github.com/anthropics/anthropic-sdk-go/option",
             "option",
             "WithAPIKey",
-            Provider::Anthropic,
+            SourceKey::Anthropic,
         ),
         (
             "google.golang.org/api/option",
             "option",
             "WithAPIKey",
-            Provider::Google,
+            SourceKey::Google,
         ),
         (
             "github.com/sashabaranov/go-openai",
             "openai",
             "NewClient",
-            Provider::OpenAi,
+            SourceKey::OpenAi,
         ),
         (
             "github.com/openai/openai-go/option",
             "option",
             "WithAPIKey",
-            Provider::OpenAi,
+            SourceKey::OpenAi,
         ),
         (
             "github.com/openai/openai-go/v2/option",
             "option",
             "WithAPIKey",
-            Provider::OpenAi,
+            SourceKey::OpenAi,
         ),
         (
             "github.com/openai/openai-go/v3/option",
             "option",
             "WithAPIKey",
-            Provider::OpenAi,
+            SourceKey::OpenAi,
         ),
     ];
     let imports: Vec<_> = bindings
@@ -109,17 +76,11 @@ pub(super) fn findings(file: &File, sensitive: &mut SensitiveExcerpts) -> Vec<Ag
                 continue;
             };
             if string(origin, source)
-                .and_then(|value| Provider::literal(&value, false))
+                .and_then(|value| SourceKey::literal(&value, false))
                 .is_some()
             {
-                findings.push(sdk_credentials::literal_finding(
-                    &GO_ASSIGNMENT,
-                    &file.path,
-                    source,
-                    assignment,
-                    origin,
-                    "Provider credential assignment",
-                    sensitive,
+                findings.push(sdk_credentials::assignment_finding(
+                    &file.path, source, assignment, origin, sensitive,
                 ));
             }
         }
@@ -155,7 +116,7 @@ pub(super) fn findings(file: &File, sensitive: &mut SensitiveExcerpts) -> Vec<Ag
             else {
                 continue;
             };
-            if string(origin, source).and_then(|value| Provider::literal(&value, true))
+            if string(origin, source).and_then(|value| SourceKey::literal(&value, true))
                 == Some(*provider)
             {
                 findings.push(sdk_credentials::finding(

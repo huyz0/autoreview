@@ -309,7 +309,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &sdk_credentials::PYTHON,
         &sdk_credentials::NODE,
         &go_cancel::GO_SDK,
-        &go_cancel::GO_ASSIGNMENT,
+        &sdk_credentials::ASSIGNMENT,
     ])
     .chain(rails_config::RULES)
     .chain([&ruby_integer::RULE, &rails_config::MODEL_FORMAT_RULE])
@@ -543,6 +543,7 @@ fn review_source_checks(
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
+                findings.extend(sdk_credentials::assignment_findings(path, source, syntax, &mut sensitive));
                 findings.extend(rails_config::inspect(path, source, syntax));
                 findings.extend(rails_config::inspect_model_format(
                     root, path, source, syntax,
@@ -613,6 +614,7 @@ fn review_source_checks(
         node_security::session_cookie::Policy::new(&config.express_session_cookies, &mut coverage);
     findings.extend(web::run(root, changed, |path, source, file| {
         let mut web_findings = react::inspect(path, source, file);
+        web_findings.extend(sdk_credentials::assignment_findings(path, source, file, &mut sensitive));
         if let Some(queries) = &mut web_queries {
             web_findings.extend(queries.inspect(path, source, file, &mut coverage));
         }

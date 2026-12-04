@@ -854,6 +854,7 @@ fn inspect_with_config(
             &file, root,
         ));
     }
+    findings.extend(super::sdk_credentials::assignment_findings(path, source, root, sensitive));
     for node in descendants(root) {
         match node.kind() {
             "return_statement" | "break_statement" | "continue_statement" => {
