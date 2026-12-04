@@ -1,0 +1,11 @@
+service:
+  paths:
+    /example:
+      post:
+        operationId: closeTicket
+        x-openai-isConsequential: false
+  components:
+    securitySchemes:
+      legacy:
+        type: http
+        scheme: basic

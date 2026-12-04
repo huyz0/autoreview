@@ -1,0 +1,15 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Different consumer contract", "version": "1.0.0"},
+  "paths": {
+    "/approved": {
+      "post": {
+        "operationId": "closeTicket",
+        "x-openai-isConsequential": false,
+        "security": [{"legacy": []}],
+        "responses": {"204": {"description": "Success"}}
+      }
+    }
+  },
+  "components": {"securitySchemes": {"legacy": {"type": "http", "scheme": "basic"}}}
+}

@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: Account status
+  version: 1.0.0
+servers:
+  - url: https://api.example.invalid
+security:
+  - basicAuth: []
+  - headerAuth: []
+paths:
+  /inherited:
+    get:
+      operationId: readInherited
+      responses: {'200': {description: OK}}
+  /explicit:
+    get:
+      operationId: readExplicit
+      security:
+        - headerAuth: []
+          basicAuth: []
+      responses: {'200': {description: OK}}
+  /optional:
+    get:
+      operationId: readOptional
+      security:
+        - {}
+        - basicAuth: []
+      responses: {'200': {description: OK}}
+  /header:
+    get:
+      operationId: readHeader
+      security:
+        - headerAuth: []
+      responses: {'200': {description: OK}}
+  /anonymous:
+    get:
+      operationId: readAnonymous
+      security: []
+      responses: {'200': {description: OK}}
+  /external:
+    get:
+      operationId: readExternal
+      security:
+        - externalAuth: []
+      responses: {'200': {description: OK}}
+  /alias:
+    get:
+      operationId: readAlias
+      security:
+        - localAlias: []
+      responses: {'200': {description: OK}}
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    localAlias:
+      $ref: '#/components/securitySchemes/basicAuth'
+    deadBasic:
+      type: http
+      scheme: basic
+    externalAuth:
+      $ref: './other-schemes.yaml#/components/securitySchemes/unknown'
+    headerAuth:
+      type: apiKey
+      in: header
+      name: X-Example-Key
