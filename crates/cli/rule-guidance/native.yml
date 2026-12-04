@@ -2158,6 +2158,9 @@ react-i18next-key-format: >-
 react-unlocalized-user-text: >-
   Pass user-facing React text and configured labels through the translation
   function.
+react-next-client-imports-server-only: >-
+  Move the server-only import into a Server Component or a server module.
+  Pass serializable data from that boundary to the Client Component.
 semgrep-config-canonical-language: >-
   Use the repository's configured canonical spelling for recognized Semgrep
   language aliases.
