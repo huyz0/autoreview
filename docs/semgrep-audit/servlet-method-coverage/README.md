@@ -23,7 +23,15 @@ The test-built CLI from `8fa137b4082abc79f752406b7613080dd7752e59` produced 10 e
 
 For an effective coverage finding, first bind the descriptor to the selected application. Preserve coverage calculation by exact pattern and combine only sources selected by deployment metadata. An independent narrow improvement can distinguish a real authorization or transport requirement from a structural coverage notice and distinguish a selected WAR descriptor from a documentary suffix match. A bounded fragment extension can resolve a direct local dependency, controlled fragment ordering and complete metadata before adopting complement coverage. Leave external JARs, overlays and unknown container defaults contextual. Any annotation extension needs stock Servlet namespace, a proven mapping and descriptor precedence. A missing method constraint alone does not establish application reachability or runtime access. [Servlet 6.0 specification, §§8.2 and 13.4.1](https://jakarta.ee/specifications/servlet/6.0/jakarta-servlet-spec-6.0) · [Servlet 6.0 uncovered methods, §13.8.4](https://jakarta.ee/specifications/servlet/6.0/jakarta-servlet-spec-6.0#uncovered-http-protocol-methods)
 
-Replay from a checkout containing this directory:
+## Narrowed native candidate
+
+The candidate requires an effectively protected method in the exact descriptor constraint. A named authorization role or explicit empty authorization constraint can provide that protection, as can INTEGRAL or CONFIDENTIAL transport. All declarations still contribute to method coverage. If another constraint permits unauthenticated or cleartext access for the same methods, that dimension of protection is relaxed. An explicit denial retains precedence over a permissive declaration.
+
+The candidate replay expects nine exact authored findings. It removes only `no-protection:8` from the archived receipt and preserves the canonical anchor at 69 with related method lines 71 and 73. The analyzer still accepts the established `WEB-INF/web.xml` suffix because no available project helper can prove Servlet descriptor selection while preserving the canonical fixture. The documentary and included-fragment findings therefore remain. Effective fragment ordering, annotation-only constraints and container overrides still require application binding.
+
+## Replay
+
+Replay the archived baseline from a checkout containing this directory:
 
 ~~~sh
 source /workspace/audit-runtime/conformance-env.sh
@@ -34,3 +42,5 @@ python3 /workspace/audit-runtime/supervise.py --timeout 45 -- \
     /workspace/semgrep-rules \
     --compare docs/semgrep-audit/servlet-method-coverage/baseline.json
 ~~~
+
+To verify the native candidate, pass the test-built CLI in place of the archived CLI, pass its source SHA using `--candidate-commit`, and emit a separate receipt.

@@ -116,8 +116,10 @@ def report(cli, output, phase, before, after, expected):
             "other_findings": sorted(others, key=lambda item: (item["path"], item["line"], item["rule"] or ""))}
 
 
-def authored_hits():
+def authored_hits(protected_only=False):
     for case, related in CURRENT_AUTHORED.items():
+        if protected_only and case == "no-protection":
+            continue
         descriptor = "docs/examples/WEB-INF/web.xml" if case == "documentary" else WEB_XML
         yield f"modules/{case}/{descriptor}", 8, related
 
@@ -126,11 +128,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("upstream", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--candidate-commit", metavar="SHA",
+                        help="verify the narrowed descriptor rule with a test-built candidate CLI")
     parser.add_argument("--compare", type=Path)
     args = parser.parse_args()
+    if args.candidate_commit and not re.fullmatch(r"[0-9a-f]{40}", args.candidate_commit):
+        parser.error("--candidate-commit requires a full Git commit SHA")
     with args.cli.open("rb") as binary:
         checksum = hashlib.file_digest(binary, "sha256").hexdigest()
-    assert checksum == CLI_SHA, checksum
+    if not args.candidate_commit:
+        assert checksum == CLI_SHA, checksum
     raw = git(args.upstream, "show", f"{PIN}:{STEM}.xml")
     yaml = git(args.upstream, "show", f"{PIN}:{STEM}.yaml")
     assert re.search(rb"\bid:\s*" + UPSTREAM.encode() + rb"[ \t]*$", yaml, re.MULTILINE)
@@ -151,7 +158,8 @@ def main():
             assert document.findtext("{*}name") == FRAGMENT_NAME
     with tempfile.TemporaryDirectory(prefix="autoreview-servlet-method-") as directory:
         output = Path(directory)
-        result = {"semgrep_pin": PIN, "detector_commit": DETECTOR, "cli_sha256": checksum,
+        result = {"semgrep_pin": PIN, "detector_commit": args.candidate_commit or DETECTOR,
+                  "cli_sha256": checksum,
                   "scan_rule_ids": [NATIVE],
                   "pinned": {"definition": STEM + ".yaml", "fixture": STEM + ".xml",
                              "upstream_rule_id": UPSTREAM, "raw_path": RAW, "bound_path": BOUND,
@@ -162,7 +170,8 @@ def main():
                   "runs": {"raw": report(args.cli, output, "raw", {}, {RAW: raw}, []),
                            "canonical": report(args.cli, output, "canonical", {}, {BOUND: raw},
                                                [(BOUND, 69, [71, 73])]),
-                           "authored": report(args.cli, output, "authored", base, head, authored_hits())}}
+                           "authored": report(args.cli, output, "authored", base, head,
+                                              authored_hits(protected_only=bool(args.candidate_commit)))}}
     if args.compare:
         assert json.loads(json.dumps(result)) == json.loads(args.compare.read_bytes()), "Receipt changed"
     print(json.dumps(result, indent=2, sort_keys=True))
