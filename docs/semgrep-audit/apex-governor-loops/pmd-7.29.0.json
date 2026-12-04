@@ -1,0 +1,1529 @@
+{
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "distribution_sha256": "d27177c185b837fa57f097e482d1253468aa035379c5eb2671fa0a279109b179",
+  "runtime": [
+    "PMD 7.29.0 (47b3135b2cdd4afa0b4447da91786497b58bc10b, 2026-10-30T08:20:47Z)",
+    "Java version: 21.0.13, vendor: Debian, runtime: /usr/lib/jvm/java-21-openjdk-amd64"
+  ],
+  "command_options": [
+    "--file-list",
+    "inputs.txt",
+    "--rulesets",
+    "category/apex/performance.xml/OperationWithLimitsInLoop",
+    "--format",
+    "json",
+    "--threads",
+    "1",
+    "--no-cache",
+    "--no-progress",
+    "--debug"
+  ],
+  "java_options": "-XX:ActiveProcessorCount=2",
+  "exit": 4,
+  "staged_apex_paths": [
+    "apex/AccountAuditProbe.trigger",
+    "apex/DmlContexts.cls",
+    "apex/MeteredOperations.cls",
+    "apex/QueriesInLoops.cls",
+    "apex/SearchesInLoops.cls",
+    "pinned/AvoidNativeDmlInLoops.cls",
+    "pinned/AvoidOperationsWithLimitsInLoops.cls",
+    "pinned/AvoidSoqlInLoops.cls",
+    "pinned/AvoidSoslInLoops.cls"
+  ],
+  "processed_apex_paths": [
+    "apex/AccountAuditProbe.trigger",
+    "apex/DmlContexts.cls",
+    "apex/MeteredOperations.cls",
+    "apex/QueriesInLoops.cls",
+    "apex/SearchesInLoops.cls",
+    "pinned/AvoidNativeDmlInLoops.cls",
+    "pinned/AvoidOperationsWithLimitsInLoops.cls",
+    "pinned/AvoidSoqlInLoops.cls",
+    "pinned/AvoidSoslInLoops.cls"
+  ],
+  "parse_processing_errors": [],
+  "configuration_errors": [],
+  "suppressed_violations": [],
+  "pins": [
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidNativeDmlInLoops.yaml",
+      "upstream_id": "avoid-native-dml-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "8a7c6bee05db810c7271e06edd735de83a38f26027ea908e695cf3316a65ade8",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidNativeDmlInLoops.cls",
+      "fixture_sha256": "426de84ae4a6e675b250b6a5902477c0cfe1f30b7c20de339adb85a87b6f271b",
+      "replay_path": "pinned/AvoidNativeDmlInLoops.cls",
+      "raw_positive_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34,
+        41,
+        43,
+        50,
+        52,
+        59,
+        61,
+        68,
+        70,
+        77,
+        79,
+        86,
+        88,
+        95,
+        97,
+        104,
+        106,
+        113,
+        115,
+        122,
+        124,
+        131,
+        133,
+        140,
+        142
+      ],
+      "raw_clean_lines": []
+    },
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidOperationsWithLimitsInLoops.yaml",
+      "upstream_id": "avoid-operations-with-limits-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "487e6502844326960b6208cdb4bbad3fc589b294f1202000b8ec24ca9bff2fa8",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidOperationsWithLimitsInLoops.cls",
+      "fixture_sha256": "752a853376b29d806ee7c696453726e96deb54ad2bdf699c7c8ef8d0012c16c9",
+      "replay_path": "pinned/AvoidOperationsWithLimitsInLoops.cls",
+      "raw_positive_lines": [
+        6,
+        14,
+        22,
+        30,
+        37,
+        48,
+        59,
+        70,
+        81,
+        83,
+        85,
+        92,
+        94,
+        96,
+        103,
+        105,
+        107,
+        114,
+        116,
+        118
+      ],
+      "raw_clean_lines": []
+    },
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoqlInLoops.yaml",
+      "upstream_id": "avoid-soql-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "6547aef143d6541e5f47a1d577cfaabba2d2aa2e7a5c1650d91ff53ccec393e2",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoqlInLoops.cls",
+      "fixture_sha256": "22e29d0a6096acd8ab037b71a3d85fdfb5ed42064a406b0bdd6764510ffa2c82",
+      "replay_path": "pinned/AvoidSoqlInLoops.cls",
+      "raw_positive_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34
+      ],
+      "raw_clean_lines": []
+    },
+    {
+      "upstream_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoslInLoops.yaml",
+      "upstream_id": "avoid-sosl-in-loops",
+      "engine_language": "generic",
+      "definition_sha256": "152148182c09a0e8b20569d386f241d1ef29a241549609c03d0dc57579d9485a",
+      "raw_fixture_path": "apex/lang/performance/ncino/operationsInLoops/AvoidSoslInLoops.cls",
+      "fixture_sha256": "acb3f0309bf54a32ab7340ce755525f9053f874ed8f27841e152444762a351d2",
+      "replay_path": "pinned/AvoidSoslInLoops.cls",
+      "raw_positive_lines": [
+        5,
+        9,
+        16,
+        20,
+        27,
+        31,
+        38,
+        42
+      ],
+      "raw_clean_lines": []
+    }
+  ],
+  "controls": {
+    "apex/AccountAuditProbe.trigger": {
+      "hash": "d1e5c78549277dbe91a48cb814e834fb55701c1e845121a6c2585993426203d7",
+      "intended_context": {
+        "positive": {
+          "trigger-dml-shares-transaction": 4
+        },
+        "clean": {}
+      }
+    },
+    "apex/DmlContexts.cls": {
+      "hash": "9d5242d7ed522a684819fbbe100b49bba8c20d991554646b0a64a1df21d82fc9",
+      "intended_context": {
+        "positive": {
+          "native-dml": 5,
+          "database-dml-overload": 13,
+          "enclosing-loop-still-repeats": 44,
+          "repeated-known-count": 52
+        },
+        "clean": {
+          "operation-after-loop": 25,
+          "fixed-at-most-one": 31,
+          "exits-immediately-after-operation": 35
+        }
+      }
+    },
+    "apex/MeteredOperations.cls": {
+      "hash": "9b31da14f0743007ff30d8cc7981759d553604cd1ca623f448be60736aab3e9b",
+      "intended_context": {
+        "positive": {
+          "messaging-send-email": 5,
+          "queue-submission-in-caller-transaction": 17,
+          "schedule-repeated": 24,
+          "batch-schedule-repeated": 31,
+          "actual-approval-submission": 41
+        },
+        "clean": {
+          "batched-messaging-send": 11,
+          "request-construction-no-submission": 38,
+          "local-send-method": 55
+        }
+      }
+    },
+    "apex/QueriesInLoops.cls": {
+      "hash": "dbc13afbfed292b4bb6b9a91595a672264f2f50f6c33b0809c2fa13387bdf8df",
+      "intended_context": {
+        "positive": {
+          "soql-in-loop-body": 5,
+          "nested-soql-for-iterable": 28,
+          "repeated-while-condition": 37,
+          "bound-dynamic-soql": 52
+        },
+        "clean": {
+          "query-before-loop": 12,
+          "outermost-soql-for-iterable": 20,
+          "for-initializer-executes-once": 44
+        }
+      }
+    },
+    "apex/SearchesInLoops.cls": {
+      "hash": "276de58e9272a8cbb6b07b570536ffe2490069ed12a5022759882cdc2a890c1b",
+      "intended_context": {
+        "positive": {
+          "literal-sosl": 5,
+          "bound-dynamic-sosl-search": 13
+        },
+        "clean": {
+          "sosl-once-before-walk": 20,
+          "string-is-not-a-query-execution": 29,
+          "local-query-method": 44
+        }
+      }
+    }
+  },
+  "matched_pins": {
+    "avoid-native-dml-in-loops": {
+      "path": "pinned/AvoidNativeDmlInLoops.cls",
+      "annotated_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34,
+        41,
+        43,
+        50,
+        52,
+        59,
+        61,
+        68,
+        70,
+        77,
+        79,
+        86,
+        88,
+        95,
+        97,
+        104,
+        106,
+        113,
+        115,
+        122,
+        124,
+        131,
+        133,
+        140,
+        142
+      ],
+      "matched_annotated_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34,
+        41,
+        43,
+        50,
+        52,
+        59,
+        61,
+        68,
+        70,
+        77,
+        79,
+        86,
+        88,
+        95,
+        97,
+        104,
+        106,
+        113,
+        115,
+        122,
+        124,
+        131,
+        133,
+        140,
+        142
+      ],
+      "missed_annotated_lines": [],
+      "other_reported_lines": []
+    },
+    "avoid-operations-with-limits-in-loops": {
+      "path": "pinned/AvoidOperationsWithLimitsInLoops.cls",
+      "annotated_lines": [
+        6,
+        14,
+        22,
+        30,
+        37,
+        48,
+        59,
+        70,
+        81,
+        83,
+        85,
+        92,
+        94,
+        96,
+        103,
+        105,
+        107,
+        114,
+        116,
+        118
+      ],
+      "matched_annotated_lines": [
+        6,
+        14,
+        22,
+        30,
+        81,
+        83,
+        85,
+        92,
+        94,
+        96,
+        103,
+        105,
+        107,
+        114,
+        116,
+        118
+      ],
+      "missed_annotated_lines": [
+        37,
+        48,
+        59,
+        70
+      ],
+      "other_reported_lines": [
+        39,
+        40,
+        41,
+        50,
+        51,
+        52,
+        61,
+        62,
+        63,
+        72,
+        73,
+        74
+      ]
+    },
+    "avoid-soql-in-loops": {
+      "path": "pinned/AvoidSoqlInLoops.cls",
+      "annotated_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34
+      ],
+      "matched_annotated_lines": [
+        5,
+        7,
+        14,
+        16,
+        23,
+        25,
+        32,
+        34
+      ],
+      "missed_annotated_lines": [],
+      "other_reported_lines": []
+    },
+    "avoid-sosl-in-loops": {
+      "path": "pinned/AvoidSoslInLoops.cls",
+      "annotated_lines": [
+        5,
+        9,
+        16,
+        20,
+        27,
+        31,
+        38,
+        42
+      ],
+      "matched_annotated_lines": [
+        9,
+        20,
+        31,
+        42
+      ],
+      "missed_annotated_lines": [
+        5,
+        16,
+        27,
+        38
+      ],
+      "other_reported_lines": []
+    }
+  },
+  "matched_controls": {
+    "apex/AccountAuditProbe.trigger": {
+      "matched_positives": {
+        "trigger-dml-shares-transaction": 4
+      },
+      "missed_positives": {},
+      "reported_clean_controls": {},
+      "quiet_clean_controls": {},
+      "other_reported_lines": []
+    },
+    "apex/DmlContexts.cls": {
+      "matched_positives": {
+        "native-dml": 5,
+        "database-dml-overload": 13,
+        "enclosing-loop-still-repeats": 44,
+        "repeated-known-count": 52
+      },
+      "missed_positives": {},
+      "reported_clean_controls": {
+        "fixed-at-most-one": 31,
+        "exits-immediately-after-operation": 35
+      },
+      "quiet_clean_controls": {
+        "operation-after-loop": 25
+      },
+      "other_reported_lines": []
+    },
+    "apex/MeteredOperations.cls": {
+      "matched_positives": {
+        "messaging-send-email": 5,
+        "queue-submission-in-caller-transaction": 17,
+        "schedule-repeated": 24,
+        "batch-schedule-repeated": 31,
+        "actual-approval-submission": 41
+      },
+      "missed_positives": {},
+      "reported_clean_controls": {
+        "local-send-method": 55
+      },
+      "quiet_clean_controls": {
+        "batched-messaging-send": 11,
+        "request-construction-no-submission": 38
+      },
+      "other_reported_lines": []
+    },
+    "apex/QueriesInLoops.cls": {
+      "matched_positives": {
+        "soql-in-loop-body": 5,
+        "nested-soql-for-iterable": 28,
+        "repeated-while-condition": 37,
+        "bound-dynamic-soql": 52
+      },
+      "missed_positives": {},
+      "reported_clean_controls": {
+        "for-initializer-executes-once": 44
+      },
+      "quiet_clean_controls": {
+        "query-before-loop": 12,
+        "outermost-soql-for-iterable": 20
+      },
+      "other_reported_lines": []
+    },
+    "apex/SearchesInLoops.cls": {
+      "matched_positives": {
+        "literal-sosl": 5
+      },
+      "missed_positives": {
+        "bound-dynamic-sosl-search": 13
+      },
+      "reported_clean_controls": {},
+      "quiet_clean_controls": {
+        "sosl-once-before-walk": 20,
+        "string-is-not-a-query-execution": 29,
+        "local-query-method": 44
+      },
+      "other_reported_lines": []
+    }
+  },
+  "findings": {
+    "apex/AccountAuditProbe.trigger": [
+      {
+        "beginline": 4,
+        "begincolumn": 9,
+        "endline": 4,
+        "endcolumn": 78,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "apex/DmlContexts.cls": [
+      {
+        "beginline": 5,
+        "begincolumn": 13,
+        "endline": 5,
+        "endcolumn": 24,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 13,
+        "begincolumn": 13,
+        "endline": 13,
+        "endcolumn": 48,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 31,
+        "begincolumn": 13,
+        "endline": 31,
+        "endcolumn": 32,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 35,
+        "begincolumn": 13,
+        "endline": 35,
+        "endcolumn": 24,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 44,
+        "begincolumn": 17,
+        "endline": 44,
+        "endcolumn": 28,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 52,
+        "begincolumn": 13,
+        "endline": 52,
+        "endcolumn": 32,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "apex/MeteredOperations.cls": [
+      {
+        "beginline": 5,
+        "begincolumn": 13,
+        "endline": 5,
+        "endcolumn": 78,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 17,
+        "begincolumn": 13,
+        "endline": 17,
+        "endcolumn": 35,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 24,
+        "begincolumn": 13,
+        "endline": 24,
+        "endcolumn": 59,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 31,
+        "begincolumn": 13,
+        "endline": 31,
+        "endcolumn": 47,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 41,
+        "begincolumn": 13,
+        "endline": 41,
+        "endcolumn": 38,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 55,
+        "begincolumn": 13,
+        "endline": 55,
+        "endcolumn": 39,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "apex/QueriesInLoops.cls": [
+      {
+        "beginline": 5,
+        "begincolumn": 37,
+        "endline": 5,
+        "endcolumn": 87,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 28,
+        "begincolumn": 36,
+        "endline": 28,
+        "endcolumn": 86,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 37,
+        "begincolumn": 40,
+        "endline": 37,
+        "endcolumn": 69,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 44,
+        "begincolumn": 34,
+        "endline": 44,
+        "endcolumn": 63,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 52,
+        "begincolumn": 35,
+        "endline": 52,
+        "endcolumn": 96,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "apex/SearchesInLoops.cls": [
+      {
+        "beginline": 5,
+        "begincolumn": 43,
+        "endline": 5,
+        "endcolumn": 91,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "pinned/AvoidNativeDmlInLoops.cls": [
+      {
+        "beginline": 5,
+        "begincolumn": 4,
+        "endline": 5,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 7,
+        "begincolumn": 4,
+        "endline": 7,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 14,
+        "begincolumn": 4,
+        "endline": 14,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 16,
+        "begincolumn": 4,
+        "endline": 16,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 23,
+        "begincolumn": 4,
+        "endline": 23,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 25,
+        "begincolumn": 4,
+        "endline": 25,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 32,
+        "begincolumn": 4,
+        "endline": 32,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 34,
+        "begincolumn": 4,
+        "endline": 34,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 41,
+        "begincolumn": 4,
+        "endline": 41,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 43,
+        "begincolumn": 4,
+        "endline": 43,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 50,
+        "begincolumn": 4,
+        "endline": 50,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 52,
+        "begincolumn": 4,
+        "endline": 52,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 59,
+        "begincolumn": 4,
+        "endline": 59,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 61,
+        "begincolumn": 4,
+        "endline": 61,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 68,
+        "begincolumn": 4,
+        "endline": 68,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 70,
+        "begincolumn": 4,
+        "endline": 70,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 77,
+        "begincolumn": 4,
+        "endline": 77,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 79,
+        "begincolumn": 4,
+        "endline": 79,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 86,
+        "begincolumn": 4,
+        "endline": 86,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 88,
+        "begincolumn": 4,
+        "endline": 88,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 95,
+        "begincolumn": 4,
+        "endline": 95,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 97,
+        "begincolumn": 4,
+        "endline": 97,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 104,
+        "begincolumn": 4,
+        "endline": 104,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 106,
+        "begincolumn": 4,
+        "endline": 106,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 113,
+        "begincolumn": 4,
+        "endline": 113,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 115,
+        "begincolumn": 4,
+        "endline": 115,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 122,
+        "begincolumn": 4,
+        "endline": 122,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 124,
+        "begincolumn": 4,
+        "endline": 124,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 131,
+        "begincolumn": 4,
+        "endline": 131,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 133,
+        "begincolumn": 4,
+        "endline": 133,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 140,
+        "begincolumn": 4,
+        "endline": 140,
+        "endcolumn": 19,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 142,
+        "begincolumn": 4,
+        "endline": 142,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "pinned/AvoidOperationsWithLimitsInLoops.cls": [
+      {
+        "beginline": 6,
+        "begincolumn": 4,
+        "endline": 6,
+        "endcolumn": 66,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 14,
+        "begincolumn": 4,
+        "endline": 14,
+        "endcolumn": 66,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 22,
+        "begincolumn": 4,
+        "endline": 22,
+        "endcolumn": 66,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 30,
+        "begincolumn": 4,
+        "endline": 30,
+        "endcolumn": 66,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 39,
+        "begincolumn": 4,
+        "endline": 39,
+        "endcolumn": 25,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 40,
+        "begincolumn": 4,
+        "endline": 40,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 41,
+        "begincolumn": 4,
+        "endline": 41,
+        "endcolumn": 24,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 50,
+        "begincolumn": 4,
+        "endline": 50,
+        "endcolumn": 25,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 51,
+        "begincolumn": 4,
+        "endline": 51,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 52,
+        "begincolumn": 4,
+        "endline": 52,
+        "endcolumn": 24,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 61,
+        "begincolumn": 4,
+        "endline": 61,
+        "endcolumn": 25,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 62,
+        "begincolumn": 4,
+        "endline": 62,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 63,
+        "begincolumn": 4,
+        "endline": 63,
+        "endcolumn": 24,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 72,
+        "begincolumn": 4,
+        "endline": 72,
+        "endcolumn": 25,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 73,
+        "begincolumn": 4,
+        "endline": 73,
+        "endcolumn": 22,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 74,
+        "begincolumn": 4,
+        "endline": 74,
+        "endcolumn": 24,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 81,
+        "begincolumn": 4,
+        "endline": 81,
+        "endcolumn": 40,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 83,
+        "begincolumn": 4,
+        "endline": 83,
+        "endcolumn": 57,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 85,
+        "begincolumn": 4,
+        "endline": 85,
+        "endcolumn": 47,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 92,
+        "begincolumn": 4,
+        "endline": 92,
+        "endcolumn": 40,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 94,
+        "begincolumn": 4,
+        "endline": 94,
+        "endcolumn": 57,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 96,
+        "begincolumn": 4,
+        "endline": 96,
+        "endcolumn": 47,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 103,
+        "begincolumn": 4,
+        "endline": 103,
+        "endcolumn": 40,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 105,
+        "begincolumn": 4,
+        "endline": 105,
+        "endcolumn": 57,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 107,
+        "begincolumn": 4,
+        "endline": 107,
+        "endcolumn": 47,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 114,
+        "begincolumn": 4,
+        "endline": 114,
+        "endcolumn": 40,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 116,
+        "begincolumn": 4,
+        "endline": 116,
+        "endcolumn": 57,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 118,
+        "begincolumn": 4,
+        "endline": 118,
+        "endcolumn": 47,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "pinned/AvoidSoqlInLoops.cls": [
+      {
+        "beginline": 5,
+        "begincolumn": 29,
+        "endline": 5,
+        "endcolumn": 53,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 7,
+        "begincolumn": 25,
+        "endline": 7,
+        "endcolumn": 49,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 14,
+        "begincolumn": 29,
+        "endline": 14,
+        "endcolumn": 53,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 16,
+        "begincolumn": 25,
+        "endline": 16,
+        "endcolumn": 49,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 23,
+        "begincolumn": 29,
+        "endline": 23,
+        "endcolumn": 53,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 25,
+        "begincolumn": 25,
+        "endline": 25,
+        "endcolumn": 49,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 32,
+        "begincolumn": 29,
+        "endline": 32,
+        "endcolumn": 53,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 34,
+        "begincolumn": 25,
+        "endline": 34,
+        "endcolumn": 49,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ],
+    "pinned/AvoidSoslInLoops.cls": [
+      {
+        "beginline": 9,
+        "begincolumn": 37,
+        "endline": 9,
+        "endcolumn": 121,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 20,
+        "begincolumn": 37,
+        "endline": 20,
+        "endcolumn": 121,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 31,
+        "begincolumn": 37,
+        "endline": 31,
+        "endcolumn": 121,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      },
+      {
+        "beginline": 42,
+        "begincolumn": 37,
+        "endline": 42,
+        "endcolumn": 121,
+        "description": "Avoid operations in loops that may hit governor limits",
+        "rule": "OperationWithLimitsInLoop",
+        "ruleset": "Performance",
+        "priority": 3,
+        "externalInfoUrl": "https://docs.pmd-code.org/snapshot/pmd_rules_apex_performance.html#operationwithlimitsinloop"
+      }
+    ]
+  },
+  "warnings": []
+}
