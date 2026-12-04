@@ -278,3 +278,85 @@ func ReadLockBlocksPeerWriter() string {
     return <-result // mutex-contract: extension
 }
 """
+
+LOCKS = """package locks
+
+import (
+    "sync"
+)
+
+type WorkerState struct {
+    mu sync.Mutex
+}
+
+func (state *WorkerState) finish(result chan<- string) {
+    state.mu.Lock()
+    defer state.mu.Unlock()
+    result <- "ready"
+}
+
+func SameLockViaReceiver() string {
+    state := &WorkerState{}
+    owner := state
+    result := make(chan string, 1)
+    owner.mu.Lock()
+    go state.finish(result)
+    value := <-result
+    owner.mu.Unlock()
+    return value
+}
+
+func Prefetched() string {
+    state := &WorkerState{}
+    result := make(chan string, 1)
+    result <- "ready"
+    state.mu.Lock()
+    value := <-result
+    state.mu.Unlock()
+    return value
+}
+
+func SeparatePeerLock() string {
+    state := &WorkerState{}
+    peer := &WorkerState{}
+    result := make(chan string)
+    state.mu.Lock()
+    go peer.finish(result)
+    value := <-result
+    state.mu.Unlock()
+    return value
+}
+
+func ShutdownReady() string {
+    state := &WorkerState{}
+    result := make(chan string, 1)
+    done := make(chan struct{})
+    close(done)
+    state.mu.Lock()
+    go state.finish(result)
+    defer state.mu.Unlock()
+    select {
+    case value := <-result:
+        return value
+    case <-done:
+        return ""
+    }
+}
+
+func ExternalPeer(owner sync.Locker, result <-chan string) string {
+    owner.Lock()
+    defer owner.Unlock()
+    return <-result
+}
+
+func ProtectsState(channel chan<- string, state *WorkerState, next string) bool {
+    state.mu.Lock()
+    defer state.mu.Unlock()
+    select {
+    case channel <- next:
+        return true
+    default:
+        return false
+    }
+}
+"""

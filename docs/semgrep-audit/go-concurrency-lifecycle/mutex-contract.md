@@ -41,4 +41,4 @@ python3 /workspace/audit-runtime/supervise.py --timeout 150 -- \
     --compare docs/semgrep-audit/go-concurrency-lifecycle/mutex-baseline.json
 ~~~
 
-Pass an integrated test-built binary and --candidate-commit with its exact source SHA to assert the four primary results and every quiet control. Add --include-extensions only after proving all four additional anchors. The runner checks Go syntax and performs static review without running fixture bodies.
+Pass an integrated test-built binary, `--candidate-commit` with its exact source SHA, and `--upstream` with the Semgrep checkout. The replay expects four findings in authored controls and none in the unchanged pin. It records two unrelated result-use coverage skips for `fmt.Println` at lines 17 and 32 in the raw pin. Add `--include-extensions` only after proving all four additional anchors. The runner checks Go syntax and performs static review without running fixture bodies.
