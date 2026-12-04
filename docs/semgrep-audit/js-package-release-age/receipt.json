@@ -1,0 +1,499 @@
+{
+  "controls": {
+    "pnpm-below": {
+      "policy_off": {},
+      "policy_on": {
+        "pnpm-workspace-minimum-release-age-policy": [
+          1
+        ]
+      },
+      "source_sha256": "5de34c41f393f35f29a62f60f7fc64bcc220d20f4a8d921cacf7a421fd8cb0d9",
+      "version": "pnpm@11.2.0"
+    },
+    "pnpm-inherited": {
+      "policy_off": {},
+      "policy_on": {},
+      "source_sha256": "f63f63b08744521707aaab9d70e101f58d24405f539171609fbb6dad3d9e39b8",
+      "version": "pnpm@10.26.0"
+    },
+    "pnpm-invalid": {
+      "policy_off": {},
+      "policy_on": {
+        "pnpm-workspace-minimum-release-age-policy": [
+          1
+        ]
+      },
+      "source_sha256": "815f39256ca7a765b1cea7bbe1b15fec068cebb110bcb3a2a8be228e5b2a658b",
+      "version": "pnpm@10.26.0"
+    },
+    "pnpm-old": {
+      "policy_off": {},
+      "policy_on": {},
+      "source_sha256": "2a7f239f84e07bb898945b86ec21f57a2079618cde48071b0e42f7cf24da3146",
+      "version": "pnpm@10.15.0"
+    },
+    "yarn-environment": {
+      "policy_off": {},
+      "policy_on": {},
+      "source_sha256": "db09aeb2067f37c0a2ffcc12831633383d89c0d337af95781cdc4b7cb0a89af8",
+      "version": "yarn@4.15.0"
+    },
+    "yarn-explicit-early-version": {
+      "policy_off": {},
+      "policy_on": {
+        "yarn-project-minimum-release-age-policy": [
+          1
+        ]
+      },
+      "source_sha256": "37136379977c3f11eec45e3031cc3ad1df88d6cd6e19374cb1099935659dde80",
+      "version": "yarn@4.12.0"
+    },
+    "yarn-fraction": {
+      "policy_off": {},
+      "policy_on": {
+        "yarn-project-minimum-release-age-policy": [
+          1
+        ]
+      },
+      "source_sha256": "a25b8e59ab14661af5c06201c9d3054738a3f018cdd68770c7b4b6dca8970e93",
+      "version": "yarn@4.15.0"
+    },
+    "yarn-minutes": {
+      "policy_off": {},
+      "policy_on": {},
+      "source_sha256": "26597c8c7cc02ab21e5d5f4f0253c271c1a43cd3acbd81dfd41f4f3cfcaa1908",
+      "version": "yarn@4.15.0"
+    },
+    "yarn-old": {
+      "policy_off": {},
+      "policy_on": {},
+      "source_sha256": "fc9307aa0c2d4818405d5345d79224f870c7b081e8ce1db75b84a087b3df66de",
+      "version": "yarn@4.9.0"
+    },
+    "yarn-seconds": {
+      "policy_off": {},
+      "policy_on": {
+        "yarn-project-minimum-release-age-policy": [
+          1
+        ]
+      },
+      "source_sha256": "f3d39aeddd456f47b3d6f19a6a21aea098a3c82fc54c49e51926e2544fc99f3c",
+      "version": "yarn@4.15.0"
+    }
+  },
+  "pins": {
+    "pnpm": {
+      "definition_sha256": "be512048a5aa24b6c03d7b5a1e3093df63c29becdeca083b5943e255aa40456a",
+      "documents": [
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 2,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "69b1a72e958fcb4c361ef3950d6a91dec9eed259c9c3d1c01f2a686ee74561a9"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 6,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "738b47bcb5b6c77c7ca650f47ad2bcc9b0b5d5f2015bb432460b9516f976daf2"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 10,
+          "policy_off": {},
+          "policy_on": {
+            "pnpm-workspace-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            11
+          ],
+          "source_sha256": "f8f9c08412a64785935a3d1bf584c0554276e2706ac45fd772ab1d178fd93c7f"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 14,
+          "policy_off": {},
+          "policy_on": {
+            "pnpm-workspace-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            15
+          ],
+          "source_sha256": "40dee54de579a1b69f9b365d3dfadc69598659175d051eb65fd679e8ab3beb2a"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 18,
+          "policy_off": {
+            "pnpm-release-age-gate-disabled": [
+              2
+            ]
+          },
+          "policy_on": {
+            "pnpm-release-age-gate-disabled": [
+              2
+            ]
+          },
+          "raw_positive": [
+            19
+          ],
+          "source_sha256": "8a4664216ccceafe91432ba44403669e81b310336c5ea6a87fcc10e5e9816db3"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 22,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "c0ee1a579c1372d8c8c41d332c1bffff21c448b987f5382e459da5a442e879ca"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 30,
+          "policy_off": {},
+          "policy_on": {
+            "pnpm-workspace-minimum-release-age-policy": [
+              4
+            ]
+          },
+          "raw_positive": [
+            33
+          ],
+          "source_sha256": "f508d8e4a82a932c7c0931b9d538a9e89f6771daaa971eaa8e0946f9f7dfed03"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 38,
+          "policy_off": {},
+          "policy_on": {
+            "pnpm-workspace-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            39
+          ],
+          "source_sha256": "a118fb96ebeae8890daee1de80a8f6cbdcfb32208748757327c7feec9e9eea5b"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 43,
+          "policy_off": {},
+          "policy_on": {
+            "pnpm-workspace-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            44
+          ],
+          "source_sha256": "6cb24976b55c98edd15166519b293e690bfb1261edcb1962bc3243c27e102e2c"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 49,
+          "policy_off": {},
+          "policy_on": {
+            "pnpm-workspace-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            50
+          ],
+          "source_sha256": "c3a68a6dcf18ad22780eaacf87c2cb923940801034ae6157dc11164cea1616ab"
+        }
+      ],
+      "fixture_sha256": "b54613660ca223760c4d94d73b3090f5649955d69595d6bc88dbf5cc8b7c47ae"
+    },
+    "yarn": {
+      "definition_sha256": "6ef3d15355fd709b441f19a6cc0d56680eb6eaee6dd86b8dc65dea808122ab10",
+      "documents": [
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 2,
+          "policy_off": {},
+          "policy_on": {
+            "yarn-project-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            3
+          ],
+          "source_sha256": "fe71608a33fb858dd354811a2b3f11672dd87713e6d2b89ad48de458e32ddfe0"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 6,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "8e51e64baa8df03e3876d8b3f7570dd84411f3753304a4220cf40984c0880bcf"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 10,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "1f60bc995b39961fc774c1a6de211b7aaac0f78119d51ad4637c3f9f67b4b1f9"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 14,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "6e1f4bb64df2a598227b966e0fb87f9ac0ad089fd506cff13f88bc24f808683a"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 18,
+          "policy_off": {},
+          "policy_on": {
+            "yarn-project-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            19
+          ],
+          "source_sha256": "f8a1350c613a659d34f15514ea30dfe94bb97af6bed2ad65f9228e671e6149ac"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 22,
+          "policy_off": {
+            "yarn-explicit-minimal-release-age-disabled": [
+              2
+            ]
+          },
+          "policy_on": {
+            "yarn-explicit-minimal-release-age-disabled": [
+              2
+            ]
+          },
+          "raw_positive": [
+            23
+          ],
+          "source_sha256": "e1079ded0e1a059d52c8c8a6154e66ba4bd46dd028356232b79ed0b937dea19a"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 26,
+          "policy_off": {},
+          "policy_on": {
+            "yarn-project-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            27
+          ],
+          "source_sha256": "4079580dafe659115c56331721a2be8a03cc9e052b87352a0e738687930586ee"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 30,
+          "policy_off": {},
+          "policy_on": {
+            "yarn-project-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            31
+          ],
+          "source_sha256": "b0330aafd8d1255aa03c0e1fad20213fa41519ce3646706b112e5d0388c16333"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 34,
+          "policy_off": {},
+          "policy_on": {
+            "yarn-project-minimum-release-age-policy": [
+              2
+            ]
+          },
+          "raw_positive": [
+            35
+          ],
+          "source_sha256": "7b7f6cbcab9ab3767cb4f823ef417dad31bdd92a7d81e60cd2875c1a204118c3"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 38,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "04d4110a87f2205969d1fcb89cb7c16ea7c822397a5009a58efd3593beebba8a"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 45,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "f1778904d6a1126faccf0b51876393fcdd6cd8e1b6e64a32ccd7e7a52fd41bd3"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 51,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "daf716ead6097a3270e35c8346c250da2f4f92175d44c437e074bacd1e14d958"
+        },
+        {
+          "expected_unmatched_positive": {
+            "59": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 58,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            59
+          ],
+          "source_sha256": "1dbd8c5d5eff93e22ded4a0516612cc65c1aab22965c65438755f9260203b6c9"
+        },
+        {
+          "expected_unmatched_positive": {
+            "67": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 64,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            67
+          ],
+          "source_sha256": "50eaeb1f6281b4be3b3e59814ecf810fcdbf26185bd2790ba19eb2a2ed7e4358"
+        },
+        {
+          "expected_unmatched_positive": {
+            "72": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 71,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            72
+          ],
+          "source_sha256": "d325200841327426691be513ae69436e4813876621db30913160c5741e117be0"
+        },
+        {
+          "expected_unmatched_positive": {
+            "79": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 77,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            79
+          ],
+          "source_sha256": "4d42708545e4ee929c26485a939629fff53dc4709f4bfd64c836bcfef9de5830"
+        },
+        {
+          "expected_unmatched_positive": {
+            "86": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 83,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            86
+          ],
+          "source_sha256": "4598b16a32383a954f9d7d74e7df2bf680141efd98084c4fa71c4d7f39478b38"
+        },
+        {
+          "expected_unmatched_positive": {
+            "92": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 90,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            92
+          ],
+          "source_sha256": "47deb0808f2f875defa54ebe42feda88b4c14674ddf61f755750592371c400fa"
+        },
+        {
+          "expected_unmatched_positive": {
+            "99": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 96,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            99
+          ],
+          "source_sha256": "809b0f9e8e32b3848df4ebffb959744ddc7e9c82c521eda9970c020b10f7e0e8"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 103,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "1f67109eeb7aca175e7e0df7d228b882b1ce5f8f7ae3aa4877b639ebca7db5e1"
+        },
+        {
+          "expected_unmatched_positive": {
+            "112": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 111,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            112
+          ],
+          "source_sha256": "d3a158ce238124734a1c8f261889ee3ff40c746d283a6722606fb0f9ce47f0d2"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 118,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [],
+          "source_sha256": "cba12207d5a19bbf48cd91f2751e451fafcf8d1db88fc9a4641f4eca1011c119"
+        },
+        {
+          "expected_unmatched_positive": {
+            "128": "yarnPath overrides the pinned Yarn version"
+          },
+          "first_source_line": 127,
+          "policy_off": {},
+          "policy_on": {},
+          "raw_positive": [
+            128
+          ],
+          "source_sha256": "09d7ae4052d282a7c1495e54d91f20bd7e3ef61952d9b4815f8dcaf7b18bea76"
+        },
+        {
+          "expected_unmatched_positive": {},
+          "first_source_line": 136,
+          "policy_off": {},
+          "policy_on": {
+            "yarn-project-minimum-release-age-policy": [
+              3
+            ]
+          },
+          "raw_positive": [
+            138
+          ],
+          "source_sha256": "dbcb1845e4740cc0d62ab156cb3f4f8882d358bf620e50e999f50a078008210e"
+        }
+      ],
+      "fixture_sha256": "c5652e2e2e1a1cc0b76acd239cc3890bf268d0c376d340eb76bbdffd87e0cb76"
+    }
+  },
+  "upstream_commit": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2"
+}
