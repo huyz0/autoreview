@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::Path};
 
-use autoreview_schema::artifact_config::{SemgrepAuthoringCheck, SemgrepAuthoringScope};
+use autoreview_schema::artifact_config::{SemgrepAuthoringCheck, SemgrepAuthoringScope, SemgrepRegistryPolicyScope};
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Location, LocationRange, Side};
 
 use super::artifact_policy::{read_snapshot_file, Rule};
@@ -8,6 +8,7 @@ use super::marked_yaml::{document, Node};
 
 mod authoring_policy;
 mod declarations;
+mod registry_policies;
 mod selectivity;
 
 const REFERENCE: &str = "https://semgrep.dev/docs/writing-rules/rule-syntax";
@@ -49,10 +50,12 @@ const INTERFILE_METADATA: Rule = Rule {
     ..SINGLE_CHILD
 };
 
-pub(super) const RULES: [&Rule; 13] = [
+pub(super) const RULES: [&Rule; 15] = [
     &authoring_policy::LANGUAGE,
     &authoring_policy::METADATA,
     &authoring_policy::MESSAGE,
+    &registry_policies::UNKNOWN_ENGINE_OPTION,
+    &registry_policies::RESTRICTED_CWE,
     &DUPLICATE,
     &CONTRADICTION,
     &SINGLE_CHILD,
@@ -76,11 +79,21 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
 }
 
 pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoringScope]) -> Review {
+    run_with_policies(root, paths, scopes, &[])
+}
+
+pub fn run_with_policies(
+    root: &Path,
+    paths: &[String],
+    scopes: &[SemgrepAuthoringScope],
+    registry_scopes: &[SemgrepRegistryPolicyScope],
+) -> Review {
     let Ok(root) = root.canonicalize() else {
         return Review::default();
     };
     let mut review = Review::default();
     let policies = authoring_policy::compile(scopes, &mut review.coverage);
+    let registry = registry_policies::compile(registry_scopes, &mut review.coverage);
     let findings = &mut review.findings;
     for path in paths {
         let yaml = path.ends_with(".yaml") || path.ends_with(".yml");
@@ -88,6 +101,7 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
             continue;
         }
         let mut checks = authoring_policy::selected(&policies, path);
+        let registry = registry_policies::selected(&registry, path);
         if !yaml {
             checks.retain(|check| {
                 matches!(
@@ -95,7 +109,7 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
                     SemgrepAuthoringCheck::References | SemgrepAuthoringCheck::OwaspFormat
                 )
             });
-            if checks.is_empty() {
+            if checks.is_empty() && registry.is_empty() {
                 continue;
             }
         }
@@ -128,8 +142,9 @@ pub fn run_with_policy(root: &Path, paths: &[String], scopes: &[SemgrepAuthoring
             let Some(id_key) = rule_identity(rule) else {
                 continue;
             };
-            if !checks.is_empty() && has_matching_formula(rule) {
+            if (!checks.is_empty() || !registry.is_empty()) && has_matching_formula(rule) {
                 authoring_policy::inspect(path, rule, id_key, &checks, findings);
+                registry.inspect(path, rule, id_key, findings);
             }
             if !yaml {
                 continue;

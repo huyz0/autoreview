@@ -369,10 +369,16 @@ fn artifact_findings(
         } else {
             &[]
         };
-        let review = autoreview_core::analyzers::semgrep_config_checks::run_with_policy(
+        let registry_policies = if input.wants("correctness") {
+            &checks.semgrep_registry_policies[..]
+        } else {
+            &[]
+        };
+        let review = autoreview_core::analyzers::semgrep_config_checks::run_with_policies(
             root,
             paths,
             semgrep_policies,
+            registry_policies,
         );
         findings.extend(
             review

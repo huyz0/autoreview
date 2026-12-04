@@ -85,6 +85,8 @@ pub struct ArtifactChecksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub semgrep_authoring: Vec<SemgrepAuthoringScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub semgrep_registry_policies: Vec<SemgrepRegistryPolicyScope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub react_localization: Vec<ReactLocalizationScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pyramid_cookies: Vec<PyramidCookieScope>,
@@ -355,6 +357,26 @@ pub struct ReactLocalizationImport {
 pub struct SemgrepAuthoringScope {
     pub paths: Vec<String>,
     pub checks: Vec<SemgrepAuthoringCheck>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SemgrepRegistryPolicyScope {
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semgrep_ce_version: Option<SemgrepCeVersion>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prohibited_cwe_ids: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discouraged_cwe_ids: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum SemgrepCeVersion {
+    #[serde(rename = "1.100.0")]
+    V1_100_0,
+    #[serde(rename = "1.150.0")]
+    V1_150_0,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

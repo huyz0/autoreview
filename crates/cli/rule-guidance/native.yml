@@ -2164,6 +2164,12 @@ semgrep-config-canonical-language: >-
   language aliases.
 semgrep-config-registry-metadata: >-
   Match the selected publishing registry's metadata requirements for this rule.
+semgrep-config-engine-option-unknown: >-
+  Use an exact option name supported by the selected Semgrep CE release.
+  Check the deployed engine version before changing rule behavior.
+semgrep-config-cwe-mapping-restricted: >-
+  Choose a permitted CWE that accurately describes the weakness. Check the
+  repository policy and the CWE mapping guidance for its intended use.
 semgrep-config-message-format: >-
   Inspect the rendered rule message for newline or spacing requirements.
 semgrep-config-contradictory-patterns: >-
