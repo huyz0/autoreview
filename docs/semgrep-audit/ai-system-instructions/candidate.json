@@ -1,0 +1,196 @@
+{
+  "archive_commit": "0629e506e7167845ace8111b22d2faba25a39563",
+  "archive_sha256": "f110f2135e6d4e2765767b8deae9d3b0fcbb3012bfd89db9329e29698600760f",
+  "semgrep_pin": "a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2",
+  "pins": {
+    "anthropic-missing-system-prompt-javascript": {
+      "definition": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-javascript.yaml",
+      "source": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-javascript.js",
+      "fixture": "pins/anthropic-missing-system-prompt-javascript.js",
+      "definition_sha256": "7c1fb8f3f1bb70900f1cb338daf4b2c799547d26fa37862a49652d6cea083992",
+      "source_sha256": "856bcf0e33d935cd3f493060bd8ed1b52a5942ac13c1b93d3bdc90f56d1b0a28",
+      "markers": {
+        "ruleid": [
+          7
+        ],
+        "ok": [
+          14
+        ]
+      }
+    },
+    "anthropic-missing-system-prompt-python": {
+      "definition": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-python.yaml",
+      "source": "ai/ai-best-practices/anthropic-missing-system-prompt/anthropic-missing-system-prompt-python.py",
+      "fixture": "pins/anthropic-missing-system-prompt-python.py",
+      "definition_sha256": "9887a2c49806fe07e43f8f8fc4c694f4f91a142010808225d2f955022bf25d9d",
+      "source_sha256": "d210cbb66277be914d059e6e1bc88d3e3bfbd7b2170bd93b739c4f0b98157caf",
+      "markers": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          13
+        ]
+      }
+    },
+    "gemini-missing-system-instruction-javascript": {
+      "definition": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-javascript.yaml",
+      "source": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-javascript.js",
+      "fixture": "pins/gemini-missing-system-instruction-javascript.js",
+      "definition_sha256": "b9ff86e296e29351ff03c8c4dffb1aa9cdc441622b221e6e66830810eea1c106",
+      "source_sha256": "f7f5df91399bb734fa6ba275e10e12da6223ed8ae1bd9aeef7f131b192d7b9b1",
+      "markers": {
+        "ruleid": [
+          6
+        ],
+        "ok": [
+          11
+        ]
+      }
+    },
+    "gemini-missing-system-instruction-python": {
+      "definition": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-python.yaml",
+      "source": "ai/ai-best-practices/gemini-missing-system-instruction/gemini-missing-system-instruction-python.py",
+      "fixture": "pins/gemini-missing-system-instruction-python.py",
+      "definition_sha256": "cc1b3713665aa373d87707ee702185592faa0ec6b3f5792a763d2ec283445895",
+      "source_sha256": "4520bd3f0f26a0a152752f74485c34998afd03aa9044b5ef4edd40623849e878",
+      "markers": {
+        "ruleid": [
+          4,
+          7
+        ],
+        "ok": [
+          13,
+          19
+        ]
+      }
+    }
+  },
+  "control_sha256": {
+    "selected/anthropic.js": "269fb525ce309513fddf3af1cec16469a4da6b17c3d1274f7344c0babf5f6e94",
+    "selected/anthropic_requests.py": "75957b211db03fc621fd6cb493012433d05e1c48cdd75e3e0c1f147397077db8",
+    "selected/gemini_legacy.js": "60dd0cd66f8f67373fe0426a3a3f1c7870c213c7b3deaa57c7da48b0507d728c",
+    "selected/gemini_legacy.py": "f0cf77ec69a8548290eefb5fa2c12f84645d591352fae6bb025c6eef086af81f",
+    "selected/gemini_modern.js": "34ad44790d85b24888af6c2d1df70a9bec912605e120b4598dc548e55e878718",
+    "selected/gemini_modern.py": "3ceda46b67fbe6ee44b8dfb381b3a2df1b88e9bc078b793ac33592b1c6ffaac9",
+    "utility/simple.py": "5064f5313d42a95a38f9c3462476045135f1b625a743638fa951e66ae4782688",
+    "utility/simple.mjs": "a61f2f775d5bc8c8a3e5823e7175fb87bc321f5f836b4e77bf65117a912ed4a3",
+    "policy-probe/anthropic.js": "db5ca53dd365f9a83f12e025c99c630e94dbccc66663f1de0fdcb61a0c748949",
+    "policy-probe/anthropic_requests.py": "6ca894361fe61dc8032c52ab7e645339f65f0968fee46786443579fc0ce6ea12",
+    "comparators/budget.py": "dfac7011f19de8669bd3b249ee8de0ead582aa83396e626e37bf8f6b8f81ec88",
+    "comparators/loops.py": "0fe7468eb4e49b0fc3f9d4ab499a9cd19a49bf8a85a55e3f6dfd0a0cf893c75a"
+  },
+  "runs": {
+    "policy_off": {
+      "base": "48ba839250208e8dd2d762c8894d12db06bc8337",
+      "head": "7e8e066e260e7ecd08437aefbaccbe265ccdcd4a",
+      "exact_findings": {
+        "anthropic-messages-missing-max-tokens": {
+          "comparators/budget.py": [
+            5
+          ]
+        },
+        "python-ai-sdk-call-in-loop-without-exit": {
+          "comparators/loops.py": [
+            7,
+            12
+          ]
+        }
+      },
+      "analysis_coverage": []
+    },
+    "attribution_policy_on": {
+      "base": "48ba839250208e8dd2d762c8894d12db06bc8337",
+      "head": "57ea5fb05c11890f8df28909ce9200f08d3f157d",
+      "exact_findings": {
+        "anthropic-messages-missing-max-tokens": {
+          "comparators/budget.py": [
+            5
+          ]
+        },
+        "python-ai-sdk-call-in-loop-without-exit": {
+          "comparators/loops.py": [
+            7,
+            12
+          ]
+        },
+        "anthropic-messages-user-id-required": {
+          "policy-probe/anthropic.js": [
+            4
+          ],
+          "policy-probe/anthropic_requests.py": [
+            5
+          ]
+        }
+      },
+      "analysis_coverage": []
+    },
+    "system_policy_on": {
+      "base": "48ba839250208e8dd2d762c8894d12db06bc8337",
+      "head": "0f9620d18fb277a11bf124b5fe922a09cd048b98",
+      "exact_findings": {
+        "anthropic-messages-missing-max-tokens": {
+          "comparators/budget.py": [
+            5
+          ]
+        },
+        "python-ai-sdk-call-in-loop-without-exit": {
+          "comparators/loops.py": [
+            7,
+            12
+          ]
+        },
+        "anthropic-messages-system-instruction-required": {
+          "pins/anthropic-missing-system-prompt-javascript.js": [
+            7
+          ],
+          "pins/anthropic-missing-system-prompt-python.py": [
+            6
+          ],
+          "selected/anthropic.js": [
+            11,
+            13,
+            14,
+            16
+          ],
+          "selected/anthropic_requests.py": [
+            9,
+            11,
+            12,
+            16
+          ]
+        },
+        "anthropic-messages-user-id-required": {
+          "policy-probe/anthropic.js": [
+            4
+          ],
+          "policy-probe/anthropic_requests.py": [
+            5
+          ]
+        },
+        "gemini-system-instruction-required": {
+          "selected/gemini_legacy.js": [
+            10,
+            12
+          ],
+          "selected/gemini_legacy.py": [
+            7,
+            13
+          ],
+          "selected/gemini_modern.js": [
+            9,
+            11,
+            12
+          ],
+          "selected/gemini_modern.py": [
+            11,
+            13,
+            14,
+            23
+          ]
+        }
+      },
+      "analysis_coverage": []
+    }
+  }
+}
