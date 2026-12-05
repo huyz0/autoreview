@@ -1,0 +1,35 @@
+use std::sync::{Arc, Mutex, Weak, mpsc};
+use std::thread;
+
+static CONTEXT: Mutex<Weak<()>> = Mutex::new(Weak::new());
+
+extern "C" fn callback_context_alive() -> bool {
+    CONTEXT
+        .lock()
+        .is_ok_and(|context| context.upgrade().is_some())
+}
+
+pub fn check_callback_lifetime() {
+    for drain_first in [false, true] {
+        let mut owner = Some(Arc::new(()));
+        *CONTEXT.lock().unwrap() = Arc::downgrade(owner.as_ref().unwrap());
+        let (entered, in_flight) = mpsc::channel();
+        let (continue_callback, resume) = mpsc::channel();
+        let callback: extern "C" fn() -> bool = callback_context_alive;
+        let native_worker = thread::spawn(move || {
+            entered.send(()).unwrap();
+            resume.recv().unwrap();
+            callback()
+        });
+        // The fixture's unregister begins after native code has accepted the callback.
+        in_flight.recv().unwrap();
+        if !drain_first {
+            drop(owner.take());
+        }
+        continue_callback.send(()).unwrap();
+        let observed_alive = native_worker.join().unwrap();
+        drop(owner.take());
+        assert_eq!(observed_alive, drain_first);
+        println!("R20 drain_first={drain_first} callback_context_alive={observed_alive}");
+    }
+}

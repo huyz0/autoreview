@@ -1,0 +1,11 @@
+mod callback;
+mod criterion_probe;
+mod storage;
+
+fn main() -> std::io::Result<()> {
+    storage::check_mapped_range()?;
+    criterion_probe::check_criterion_timing();
+    storage::check_cache_weight();
+    callback::check_callback_lifetime();
+    Ok(())
+}

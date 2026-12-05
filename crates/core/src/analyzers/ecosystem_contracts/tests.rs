@@ -288,6 +288,31 @@ fn jvm_runtime_cases() -> [Qualification; 2] {
     ]
 }
 
+fn rust_runtime_cases() -> [Qualification; 4] {
+    [
+        (
+            json!({"kind":"rust-runtime","contract":"mapped-range","sameMappingAndFormat":true,"malformedHeaderReachesInputConsumer":true,"consumedRangeViolatesHeaderBounds":true,"exactFormatRangeValidatedBeforeUse":false}),
+            "exactFormatRangeValidatedBeforeUse",
+            json!(true),
+        ),
+        (
+            json!({"kind":"rust-runtime","contract":"criterion-boundary","sameBenchmarkAndOperation":true,"operationExcludesSetupOrTeardown":true,"effectiveMeasurementBoundaryResolved":true,"excludedWorkMeasuredPerIteration":true}),
+            "excludedWorkMeasuredPerIteration",
+            json!(false),
+        ),
+        (
+            json!({"kind":"rust-runtime","contract":"moka-weight","sameCacheAndWorkload":true,"retainedWeightBudget":8,"observedRetainedWeight":12,"effectiveCapacityCountsEntries":true}),
+            "observedRetainedWeight",
+            json!(8),
+        ),
+        (
+            json!({"kind":"rust-runtime","contract":"ffi-callback-drain","sameRegistrationAndContext":true,"nativeContractAllowsInflightCallbackDuringUnregister":true,"unregisterHasStarted":true,"contextReleasedBeforeCallbackFinishes":true,"callbackHasNoCompatibleRetainedContext":true}),
+            "contextReleasedBeforeCallbackFinishes",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -296,6 +321,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(payload_cases())
         .chain(go_service_cases())
         .chain(jvm_runtime_cases())
+        .chain(rust_runtime_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

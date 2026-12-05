@@ -5,6 +5,7 @@ mod jvm_runtime;
 mod lifecycle;
 mod messaging;
 mod payload;
+mod rust_runtime;
 mod transport;
 
 use serde::Deserialize;
@@ -63,6 +64,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &go_service::METRIC_CARDINALITY,
     &jvm_runtime::PGJDBC_CURSOR,
     &jvm_runtime::STOPPED_TESTCONTAINER,
+    &rust_runtime::MAPPED_RANGE,
+    &rust_runtime::CRITERION_BOUNDARY,
+    &rust_runtime::MOKA_WEIGHT,
+    &rust_runtime::FFI_CALLBACK_DRAIN,
 ];
 
 #[derive(Deserialize)]
@@ -156,6 +161,7 @@ impl ServiceFact {
 pub(super) enum RuntimeFact {
     Payload(payload::Payload),
     JvmRuntime(jvm_runtime::JvmRuntime),
+    RustRuntime(rust_runtime::RustRuntime),
 }
 
 impl RuntimeFact {
@@ -163,6 +169,7 @@ impl RuntimeFact {
         match self {
             Self::Payload(fact) => fact.rule(),
             Self::JvmRuntime(fact) => fact.rule(),
+            Self::RustRuntime(fact) => fact.rule(),
         }
     }
 
@@ -170,6 +177,7 @@ impl RuntimeFact {
         match self {
             Self::Payload(fact) => fact.verdict(),
             Self::JvmRuntime(fact) => fact.verdict(),
+            Self::RustRuntime(fact) => fact.verdict(),
         }
     }
 
@@ -177,6 +185,7 @@ impl RuntimeFact {
         match self {
             Self::Payload(fact) => fact.message(),
             Self::JvmRuntime(fact) => fact.message(),
+            Self::RustRuntime(fact) => fact.message(),
         }
     }
 }

@@ -168,3 +168,16 @@ context across test classes.
 | --- | --- |
 | `pgjdbc-cursor` | `sameQueryAndDriverProfile`, `cursorRequiredByReadContract` and `effectiveCursorSettingsIncompatible` are true. `configuredFetchSize` is positive and `observedInitialBufferedRows` exceeds `maxInitialBufferedRows`. |
 | `stopped-testcontainer` | `sameCachedContextUsedByLaterTest`, `earlierJunitManagedContainerStopped`, `cachedEndpointBelongsToStoppedContainer`, `requiredConnectionToCachedEndpointFails` and `currentContainerEndpointWorks` are true. |
+
+### Rust runtime contract facts
+
+Rust runtime observations use `"kind": "rust-runtime"`. Bind the observation
+to the effective input format, measurement profile, cache configuration, or
+native registration contract.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `mapped-range` | `sameMappingAndFormat`, `malformedHeaderReachesInputConsumer` and `consumedRangeViolatesHeaderBounds` are true. `exactFormatRangeValidatedBeforeUse` is false. |
+| `criterion-boundary` | `sameBenchmarkAndOperation`, `operationExcludesSetupOrTeardown`, `effectiveMeasurementBoundaryResolved` and `excludedWorkMeasuredPerIteration` are true. |
+| `moka-weight` | `sameCacheAndWorkload` and `effectiveCapacityCountsEntries` are true. `observedRetainedWeight` exceeds `retainedWeightBudget`. |
+| `ffi-callback-drain` | `sameRegistrationAndContext`, `nativeContractAllowsInflightCallbackDuringUnregister`, `unregisterHasStarted`, `contextReleasedBeforeCallbackFinishes` and `callbackHasNoCompatibleRetainedContext` are true. |
