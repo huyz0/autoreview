@@ -60,7 +60,7 @@ pub(in crate::analyzers::ecosystem_contracts) const RESOURCE_TIMEOUT: Rule = Rul
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
-pub(super) enum LifecycleFact {
+pub(in crate::analyzers::ecosystem_contracts) enum LifecycleFact {
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
