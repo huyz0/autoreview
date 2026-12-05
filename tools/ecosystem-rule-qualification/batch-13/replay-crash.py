@@ -8,6 +8,11 @@ from tempfile import TemporaryDirectory
 
 SUCCESSFUL_SYNC = re.compile(r"\b(?:fsync|fdatasync)\(\d+<(.+?)>\)\s+= 0\b")
 
+def successful_replacement(line: str, staged: Path, destination: Path) -> bool:
+    renamed = re.search(r"\brename(?:at2?)?\(.*\)\s+= 0\b", line)
+    return renamed is not None and all(f'"{path}"' in line for path in (staged, destination))
+
+
 def replay(trace: str, directory: Path) -> str:
     staged = directory / "state.next"
     destination = directory / "current.state"
@@ -21,9 +26,7 @@ def replay(trace: str, directory: Path) -> str:
             staged_at_barrier = True
         elif sync and Path(sync[1]) == directory and pending_entry is not None:
             durable_entry = pending_entry
-        elif re.search(r"rename(?:at2?)?\(", line) and all(
-            f'"{path}"' in line for path in (staged, destination)
-        ) and re.search(r"\)\s+= 0\b", line):
+        elif successful_replacement(line, staged, destination):
             if not staged_at_barrier:
                 raise AssertionError("file byte persistence was missing from the fixture")
             renamed = True
