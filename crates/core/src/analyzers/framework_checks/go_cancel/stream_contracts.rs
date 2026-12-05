@@ -2,8 +2,8 @@ use tree_sitter::Node;
 
 use super::super::{AgentFinding, Rule, location, text};
 use super::package::{
-    File, direct_statements, local_names, only_named_child, ordinary_children, package_alias,
-    unsigned_integer,
+    File, direct_statements, item_declares_nil, local_names, only_named_child, ordinary_children,
+    package_alias, package_declares_nil, unsigned_integer,
 };
 
 const GRPC: &str = "google.golang.org/grpc";
@@ -38,7 +38,19 @@ pub(in crate::analyzers::framework_checks) const PGX_BATCH: Rule = Rule {
     reference: "https://pkg.go.dev/github.com/jackc/pgx/v5#Conn.SendBatch",
 };
 
-pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
+pub(in crate::analyzers::framework_checks) const PGX_COMMIT_ROLLBACK: Rule = Rule {
+    id: "go-pgx-commit-rollback-reported-as-success",
+    category: "correctness",
+    subcategories: &[
+        "persistence.transaction-boundaries",
+        "persistence.data-integrity",
+    ],
+    title: "pgx commit reports success after the transaction rolls back",
+    message: "ErrTxCommitRollback means the transaction's changes did not commit. Returning nil turns that rolled-back write into success for the caller. Preserve the error or verify a successful retry.",
+    reference: "https://pkg.go.dev/github.com/jackc/pgx/v5#ErrTxCommitRollback",
+};
+
+pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
     let grpc = package_alias(file, GRPC, "grpc");
     let pgx = package_alias(file, PGX, "pgx");
     let ctrl = package_alias(file, CONTROLLER, "ctrl");
@@ -46,6 +58,7 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     if [grpc, pgx, ctrl, reconcile].iter().all(Option::is_none) {
         return Vec::new();
     }
+    let builtin_nil = !peers.iter().any(|peer| package_declares_nil(peer));
     let mut found = Vec::new();
     for function in file.functions() {
         let cx = Function {
@@ -68,6 +81,13 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         }
         if let Some((at, batch)) = cx.alias(pgx).and_then(|alias| cx.pgx_batch(alias, &body)) {
             found.push(cx.finding(&PGX_BATCH, at, batch));
+        }
+        if let Some((at, commit)) = cx
+            .alias(pgx)
+            .filter(|_| builtin_nil && !item_declares_nil(function, &file.source))
+            .and_then(|alias| cx.pgx_rollback(alias, &body))
+        {
+            found.push(cx.finding(&PGX_COMMIT_ROLLBACK, at, commit));
         }
     }
     found
@@ -94,7 +114,10 @@ impl Function<'_> {
     }
 
     fn has_pointer_parameter(&self, name: Node<'_>, alias: &str, ty: &str) -> bool {
-        let expected = format!("*{alias}.{ty}");
+        self.has_parameter(name, &format!("*{alias}.{ty}"))
+    }
+
+    fn has_parameter(&self, name: Node<'_>, qualified_type: &str) -> bool {
         self.function
             .child_by_field_name("parameters")
             .into_iter()
@@ -102,7 +125,7 @@ impl Function<'_> {
             .any(|parameter| {
                 parameter
                     .child_by_field_name("type")
-                    .is_some_and(|node| self.string(node) == expected)
+                    .is_some_and(|node| self.string(node) == qualified_type)
                     && ordinary_children(parameter).any(|node| {
                         node.kind() == "identifier" && self.string(node) == self.string(name)
                     })
@@ -262,6 +285,42 @@ impl Function<'_> {
         }
         let (owner, args) = self.method(close, "Close")?;
         (self.string(owner) == self.string(results) && args.is_empty()).then_some(())
+    }
+
+    fn pgx_rollback<'t>(&self, pgx: &str, statements: &[Node<'t>]) -> Option<(Node<'t>, Node<'t>)> {
+        let [commit, branch, tail] = statements else {
+            return None;
+        };
+        let (bindings, commit) = assignment(*commit)?;
+        let [error] = bindings.as_slice() else {
+            return None;
+        };
+        let (tx, args) = self.method(commit, "Commit")?;
+        if args.len() != 1
+            || !self.has_parameter(tx, &format!("{pgx}.Tx"))
+            || self.string(single_return(*tail)?) != self.string(*error)
+            || branch.kind() != "if_statement"
+            || branch.child_by_field_name("initializer").is_some()
+            || branch.child_by_field_name("alternative").is_some()
+        {
+            return None;
+        }
+        let condition = branch.child_by_field_name("condition")?;
+        let (errors, args) = self.method(condition, "Is")?;
+        let [tested, sentinel] = args.as_slice() else {
+            return None;
+        };
+        if self.string(*tested) != self.string(*error)
+            || self.string(*sentinel) != format!("{pgx}.ErrTxCommitRollback")
+            || self.string(errors) != self.alias(package_alias(self.file, "errors", "errors"))?
+        {
+            return None;
+        }
+        let success = direct_statements(branch.child_by_field_name("consequence")?)?;
+        let [returned] = success.as_slice() else {
+            return None;
+        };
+        (single_return(*returned)?.kind() == "nil").then_some((*returned, commit))
     }
 }
 

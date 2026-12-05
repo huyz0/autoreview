@@ -65,3 +65,19 @@ Set an unproved field or an unrecognized framework version to `null`. A missing 
 | `tokio-resource-timeout` | `timeoutOwnsJoinHandle`, `cleanupOnTimeout`, and `workerCanUseSameResource` are true. `workerStoppedBeforeCleanup` is false. Anchor the observation on the timeout and include the cleanup and worker locations. |
 
 The local source rules and the evidence rules are listed in the [ecosystem coverage ledger](ecosystem-rule-roadmap.md).
+
+### Database contract facts
+
+Database observations use `"kind": "database"` and select a contract with
+the `contract` field. The same base, head, profile, locations and unresolved
+controls apply.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `hibernate-read-only` | `sameManagedEntity`, `simpleMappedProperty`, `effectivelyReadOnlyAtMutation` and `requiredWriteReliesOnDirtyCheck` are true. |
+| `r2dbc-connection` | `transactionActiveInPublisher`, `rawConnectionIsSeparate` and `requiredWriteUsesRawConnection` are true. Obtain connection identity from the effective factory, accounting for transaction-aware proxies. |
+| `jooq-outer-context` | `callbackTransactionActive`, `outerAndScopedConnectionsDiffer` and `requiredWriteUsesOuterContext` are true. Account for the actual transaction and connection providers. |
+| `exposed-query` | `sameLazyQuery` and `evaluatedAfterOriginalTransactionEnds` are true. `compatibleTransactionActiveAtEvaluation` is false. |
+| `go-transaction-pool` | `maxConnections` is one. `samePool`, `transactionHoldsLeaseUntilFollowupFinishes` and `readQueryRequiresAnotherLease` are true. |
+| `sqlx-stream-pool` | `maxConnections` is one. `samePool`, `streamHoldsLeaseUntilFollowupFinishes` and `followupRequiresAnotherLease` are true. |
+| `diesel-optimistic-write` | `optimisticWriteRequired`, `updateReturnsNoMatchingRow`, `optionalMapsNoRowToNone` and `noneIsReportedAsSuccess` are true. |

@@ -1,0 +1,118 @@
+import java.time.Duration;
+import io.r2dbc.h2.H2ConnectionFactory;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import org.hibernate.cfg.Configuration;
+import org.jooq.SQLDialect;
+import org.jooq.impl.DSL;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import reactor.core.publisher.Mono;
+
+public final class TransactionProbe {
+    private static final Duration WAIT = Duration.ofSeconds(10);
+
+    @Entity(name = "Tracked")
+    public static class Tracked {
+        @Id int id;
+        @Column(name = "item_value") int value;
+        public Tracked() {}
+        Tracked(int id) {
+            this.id = id;
+            this.value = 10;
+        }
+    }
+
+    private static final class Rollback extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    static void check(boolean condition, String failure) {
+        if (!condition) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    static void hibernate() {
+        try (var factory = new Configuration()
+                .addAnnotatedClass(Tracked.class)
+                .setProperty("jakarta.persistence.jdbc.url", "jdbc:h2:mem:readonly;DB_CLOSE_DELAY=-1")
+                .setProperty("jakarta.persistence.jdbc.driver", "org.h2.Driver")
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .buildSessionFactory()) {
+            factory.inTransaction(session -> {
+                session.persist(new Tracked(1));
+                session.persist(new Tracked(2));
+            });
+            factory.inTransaction(session -> {
+                var readOnly = session.find(Tracked.class, 1);
+                session.setReadOnly(readOnly, true);
+                readOnly.value = 20;
+                var writable = session.find(Tracked.class, 2);
+                session.setReadOnly(writable, true);
+                session.setReadOnly(writable, false);
+                writable.value = 20;
+                session.flush();
+            });
+            factory.inTransaction(session -> {
+                check(session.find(Tracked.class, 1).value == 10, "J08 read-only update persisted");
+                check(session.find(Tracked.class, 2).value == 20, "J08 writable update was lost");
+            });
+        }
+    }
+
+    static void r2dbc() {
+        var factory = H2ConnectionFactory.inMemory("reactive-contract");
+        var client = DatabaseClient.create(factory);
+        var operator = TransactionalOperator.create(new R2dbcTransactionManager(factory));
+        client.sql("create table events(id integer)").then().block(WAIT);
+
+        Mono<Void> rawInsert = Mono.usingWhen(
+                Mono.from(factory.create()),
+                conn -> Mono.from(conn.createStatement("insert into events values (1)").execute())
+                        .flatMap(result -> Mono.from(result.getRowsUpdated())).then(),
+                conn -> Mono.from(conn.close()));
+        rollback(operator, rawInsert);
+        rollback(operator, client.sql("insert into events values (2)").then());
+
+        var ids = client.sql("select id from events order by id")
+                .map(row -> row.get(0, Integer.class)).all().collectList().block(WAIT);
+        check(ids != null && ids.equals(java.util.List.of(1)), "J09 only the independent write should survive");
+    }
+
+    static void rollback(TransactionalOperator operator, Mono<Void> update) {
+        operator.transactional(update.then(Mono.<Void>error(new Rollback())))
+                .onErrorResume(Rollback.class, ignored -> Mono.empty())
+                .block(WAIT);
+    }
+
+    static void jooq() {
+        var source = new DriverManagerDataSource("jdbc:h2:mem:jooq;DB_CLOSE_DELAY=-1");
+        var outer = DSL.using(source, SQLDialect.H2);
+        outer.execute("create table events(id integer)");
+        for (boolean scoped : new boolean[]{false, true}) {
+            try {
+                outer.transaction(config -> {
+                    var context = scoped ? config.dsl() : outer;
+                    context.execute("insert into events values (?)", scoped ? 2 : 1);
+                    throw new Rollback();
+                });
+            } catch (Rollback expected) {
+                // Observe persisted state after the transaction's rollback.
+            }
+        }
+        var rows = outer.fetch("select id from events order by id");
+        check(rows.size() == 1 && rows.get(0).get(0, Integer.class) == 1,
+                "J20 only the write through the outside connection should survive");
+    }
+
+    public static void main(String[] args) {
+        hibernate();
+        r2dbc();
+        jooq();
+        System.out.println("J08, J09 and J20 runtime checks passed");
+    }
+}

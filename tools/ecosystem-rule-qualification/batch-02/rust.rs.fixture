@@ -1,0 +1,85 @@
+use diesel::{
+    Connection, QueryableByName, RunQueryDsl, SqliteConnection,
+    result::{Error, OptionalExtension},
+    sql_types::Integer,
+};
+use futures_util::TryStreamExt;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use std::time::Duration;
+use tokio::time::timeout;
+
+async fn single_connection() -> sqlx::Result<()> {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(":memory:")
+                .row_buffer_size(1),
+        )
+        .await?;
+    let mut rows = sqlx::query("with recursive nums(n) as (select 1 union all select n + 1 from nums where n < 128) select n from nums")
+        .fetch(&pool);
+    assert!(rows.try_next().await?.is_some());
+
+    assert!(
+        timeout(
+            Duration::from_millis(100),
+            sqlx::query("select 1").execute(&pool)
+        )
+        .await
+        .is_err()
+    );
+    drop(rows);
+
+    timeout(
+        Duration::from_secs(5),
+        sqlx::query("select 1").execute(&pool),
+    )
+    .await
+    .unwrap()?;
+    Ok(())
+}
+
+#[derive(QueryableByName)]
+struct Item {
+    #[diesel(sql_type = Integer)]
+    id: i32,
+}
+
+fn ignores_conflict(conn: &mut SqliteConnection) -> diesel::QueryResult<()> {
+    diesel::sql_query("update items set version = 2 where id = 1 and version = 0 returning id")
+        .get_result::<Item>(conn)
+        .optional()
+        .map(|_| ())
+}
+
+fn handles_conflict(conn: &mut SqliteConnection, predecessor: i32) -> diesel::QueryResult<i32> {
+    let row =
+        diesel::sql_query("update items set version = 2 where id = 1 and version = ? returning id")
+            .bind::<Integer, _>(predecessor)
+            .get_result::<Item>(conn)
+            .optional()?
+            .ok_or(Error::NotFound)?;
+    Ok(row.id)
+}
+
+fn optimistic_write() -> diesel::QueryResult<()> {
+    let mut conn = SqliteConnection::establish(":memory:").unwrap();
+    diesel::sql_query("create table items(id integer primary key, version integer)")
+        .execute(&mut conn)?;
+    diesel::sql_query("insert into items values (1, 1)").execute(&mut conn)?;
+    assert!(ignores_conflict(&mut conn).is_ok());
+    assert!(matches!(
+        handles_conflict(&mut conn, 0),
+        Err(Error::NotFound)
+    ));
+    assert_eq!(handles_conflict(&mut conn, 1)?, 1);
+    Ok(())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    single_connection().await.unwrap();
+    optimistic_write().unwrap();
+    println!("R11 and R12 runtime checks passed");
+}

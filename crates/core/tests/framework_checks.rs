@@ -6903,3 +6903,42 @@ func (unknown Other) Reconcile(ctx context.Context, req MyRequest) (MyResult, er
     let findings = scan(&[("effects.go", source)], &["effects.go"]);
     assert_rule_markers(source, &findings, &["go-grpc-closes-send-without-terminal-status", "go-pgx-reuses-connection-before-batch-close", "go-controller-runtime-error-overrides-requeue-after"]);
 }
+
+#[test]
+fn pgx_rollback_requires_the_commit_error_and_the_real_sentinel() {
+    let source = r#"
+package data
+
+import (
+    "context"
+    "errors"
+    database "github.com/jackc/pgx/v5"
+)
+
+func bad(ctx context.Context, tx database.Tx) error {
+    err := tx.Commit(ctx)
+    if errors.Is(err, database.ErrTxCommitRollback) {
+        return nil // report
+    }
+    return err
+}
+
+func passes(ctx context.Context, tx database.Tx) error {
+    err := tx.Commit(ctx)
+    if errors.Is(err, database.ErrTxCommitRollback) {
+        return errors.Join(err, errors.New("write rolled back"))
+    }
+    return err
+}
+
+func unresolved(ctx context.Context, tx LocalTx) error {
+    err := tx.Commit(ctx)
+    if errors.Is(err, database.ErrTxCommitRollback) {
+        return nil
+    }
+    return err
+}
+"#;
+    let findings = scan(&[("data.go", source)], &["data.go"]);
+    assert_rule_markers(source, &findings, &["go-pgx-commit-rollback-reported-as-success"]);
+}
