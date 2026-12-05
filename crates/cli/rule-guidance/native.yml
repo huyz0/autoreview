@@ -3245,3 +3245,19 @@ rust-rdkafka-commit-skips-unfinished-record: >-
   Store or commit only a verified contiguous completion frontier in the effective offset mode.
 go-jetstream-ack-precedes-required-durable-effect: >-
   Acknowledge delivery after the required effect commits or after a verified durable handoff.
+java-reactor-retry-replays-cached-file-read-failure: >-
+  Retry the file operation before caching its outcome, or set an error expiry that permits a later read.
+java-executor-task-closes-own-executor: >-
+  Close the executor from an outer owner after the submitted work has finished.
+kotlin-flow-on-completion-emits-after-failure: >-
+  Use catch for the intended upstream failure so the fallback is emitted by an active collector.
+kotlin-coroutine-test-advances-different-scheduler: >-
+  Give the worker and the test the same scheduler before advancing virtual time.
+go-http-returned-body-loses-live-context: >-
+  Consume and close the body inside the helper, or give the caller responsibility for its cancellation.
+go-errgroup-reenters-its-only-slot: >-
+  Submit nested work separately or handle an unsuccessful TryGo without waiting on the current slot.
+rust-tokio-private-semaphore-acquisition-exceeds-capacity: >-
+  Request no more permits than this private semaphore can supply.
+rust-tokio-runtime-block-on-reenters-active-runtime: >-
+  Await the operation on the runtime that already drives the current async block.

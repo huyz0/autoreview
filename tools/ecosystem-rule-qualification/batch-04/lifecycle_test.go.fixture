@@ -1,0 +1,123 @@
+package lifecycleprobe
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+)
+
+func bodyLosesContext(ctx context.Context, client *http.Client, req *http.Request) (io.ReadCloser, error) {
+	stream, cancel := context.WithCancel(ctx)
+	defer cancel()
+	response, err := client.Do(req.WithContext(stream))
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
+func transfersContext(ctx context.Context, client *http.Client, req *http.Request) (io.ReadCloser, context.CancelFunc, error) {
+	stream, cancel := context.WithCancel(ctx)
+	response, err := client.Do(req.WithContext(stream))
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return response.Body, cancel, nil
+}
+
+func TestBodyContextFollowsCaller(t *testing.T) {
+	for _, premature := range []bool{true, false} {
+		ready := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+			case <-ready:
+				if _, err := w.Write([]byte("live body")); err != nil {
+					t.Error(err)
+				}
+			}
+		}))
+		t.Cleanup(server.Close)
+		ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		req, err := http.NewRequest(http.MethodGet, server.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var body io.ReadCloser
+		if premature {
+			body, err = bodyLosesContext(ctx, server.Client(), req)
+		} else {
+			var cancel context.CancelFunc
+			body, cancel, err = transfersContext(ctx, server.Client(), req)
+			if err == nil {
+				defer cancel()
+			}
+			close(ready)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents, readErr := io.ReadAll(body)
+		if err := body.Close(); err != nil {
+			t.Error(err)
+		}
+		if premature {
+			if !errors.Is(readErr, context.Canceled) {
+				t.Fatalf("the returned stream should be cancelled, got %v", readErr)
+			}
+		} else if readErr != nil || string(contents) != "live body" {
+			t.Fatalf("the caller should retain the stream, got %q and %v", contents, readErr)
+		}
+	}
+}
+
+func oneSlot() error {
+	var group errgroup.Group
+	group.SetLimit(1)
+	group.Go(func() error {
+		group.Go(func() error { return nil })
+		return nil
+	})
+	return group.Wait()
+}
+
+func availableSlot() error {
+	var group errgroup.Group
+	group.SetLimit(2)
+	group.Go(func() error {
+		group.Go(func() error { return nil })
+		return nil
+	})
+	return group.Wait()
+}
+
+func TestNestedGroupCapacity(t *testing.T) {
+	blocked := make(chan error, 1)
+	go func() { blocked <- oneSlot() }()
+	select {
+	case err := <-blocked:
+		t.Fatalf("expected the private group to wait for its only slot, got %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	done := make(chan error, 1)
+	go func() { done <- availableSlot() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a free slot should allow the group to finish")
+	}
+}

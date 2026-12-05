@@ -1,5 +1,9 @@
+mod group;
+mod http_body;
 mod pgx;
 
+pub(in crate::analyzers::framework_checks) use group::REENTRANT_GROUP;
+pub(in crate::analyzers::framework_checks) use http_body::RETURNED_BODY;
 pub(in crate::analyzers::framework_checks) use pgx::{PGX_BATCH, PGX_COMMIT_ROLLBACK};
 
 use tree_sitter::Node;
@@ -38,7 +42,12 @@ pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<Ag
     let pgx = package_alias(file, PGX, "pgx");
     let ctrl = package_alias(file, CONTROLLER, "ctrl");
     let reconcile = package_alias(file, RECONCILE, "reconcile");
-    if [grpc, pgx, ctrl, reconcile].iter().all(Option::is_none) {
+    let http = package_alias(file, "net/http", "http");
+    let errgroup = package_alias(file, "golang.org/x/sync/errgroup", "errgroup");
+    if [grpc, pgx, ctrl, reconcile, http, errgroup]
+        .iter()
+        .all(Option::is_none)
+    {
         return Vec::new();
     }
     let builtin_nil = !incomplete && !peers.iter().any(|peer| package_declares_nil(peer));
@@ -55,23 +64,44 @@ pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<Ag
         else {
             continue;
         };
-        if let Some((at, new_stream)) = cx.alias(grpc).and_then(|alias| cx.half_close(alias, &body))
-        {
-            found.push(cx.finding(&GRPC_STATUS, at, new_stream));
-        }
-        if let Some((at, error)) = cx.requeue([cx.alias(ctrl), cx.alias(reconcile)], &body) {
-            found.push(cx.finding(&REQUEUE_ERROR, at, error));
-        }
-        if let Some((at, batch)) = cx.alias(pgx).and_then(|alias| cx.pgx_batch(alias, &body)) {
-            found.push(cx.finding(&PGX_BATCH, at, batch));
-        }
-        if let Some((at, commit)) = cx
-            .alias(pgx)
-            .filter(|_| builtin_nil && !item_declares_nil(function, &file.source))
-            .and_then(|alias| cx.pgx_rollback(alias, &body))
-        {
-            found.push(cx.finding(&PGX_COMMIT_ROLLBACK, at, commit));
-        }
+        let literal_nil = builtin_nil
+            && [pgx, http].iter().any(Option::is_some)
+            && !item_declares_nil(function, &file.source);
+        let matches = [
+            (
+                &GRPC_STATUS,
+                cx.alias(grpc).and_then(|alias| cx.half_close(alias, &body)),
+            ),
+            (
+                &REQUEUE_ERROR,
+                cx.requeue([cx.alias(ctrl), cx.alias(reconcile)], &body),
+            ),
+            (
+                &PGX_BATCH,
+                cx.alias(pgx).and_then(|alias| cx.pgx_batch(alias, &body)),
+            ),
+            (
+                &REENTRANT_GROUP,
+                cx.alias(errgroup)
+                    .and_then(|alias| group::saturated_call(&cx, alias, &body)),
+            ),
+            (
+                &RETURNED_BODY,
+                cx.alias(http)
+                    .filter(|_| literal_nil)
+                    .and_then(|alias| http_body::cancelled_body(&cx, alias, &body)),
+            ),
+            (
+                &PGX_COMMIT_ROLLBACK,
+                cx.alias(pgx)
+                    .filter(|_| literal_nil)
+                    .and_then(|alias| cx.pgx_rollback(alias, &body)),
+            ),
+        ];
+        found.extend(matches.into_iter().filter_map(|(rule, witness)| {
+            let (at, related) = witness?;
+            Some(cx.finding(rule, at, related))
+        }));
     }
     found
 }

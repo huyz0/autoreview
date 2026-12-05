@@ -24,14 +24,26 @@ pub(in crate::analyzers::framework_checks) const UPDATE: Rule = Rule {
     reference: "https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/update.html",
 };
 
+pub(in crate::analyzers::framework_checks) const COMPLETION_EMISSION: Rule = Rule {
+    id: "kotlin-flow-on-completion-emits-after-failure",
+    category: "correctness",
+    subcategories: &["reliability.error-handling"],
+    title: "Flow onCompletion tries to emit from a failed flow",
+    message: "The onCompletion collector rejects emissions after the upstream flow fails or is cancelled. A catch operator can emit a fallback for the intended upstream failure.",
+    reference: "https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/on-completion.html",
+};
+
 pub(super) fn inspect<'t>(
     file: &File<'_>,
     call: Node<'t>,
 ) -> Option<(&'static Rule, Node<'t>, [Node<'t>; 3])> {
     if let Some((emit, related)) = startup_event(file, call) {
         Some((&STARTUP, emit, related))
+    } else if let Some(related) = repeated_append(file, call) {
+        Some((&UPDATE, call, related))
     } else {
-        Some((&UPDATE, call, repeated_append(file, call)?))
+        let (emit, related) = failed_completion(file, call)?;
+        Some((&COMPLETION_EMISSION, emit, related))
     }
 }
 
@@ -72,7 +84,7 @@ fn repeated_append<'t>(file: &File<'_>, update: Node<'t>) -> Option<[Node<'t>; 3
     if file.resolve(method)? != "kotlinx.coroutines.flow.update" {
         return None;
     }
-    let parameter = state_flow_parameter(file, function, update, owner)?;
+    let parameter = flow_parameter(file, function, update, owner, MUTABLE_FLOW)?;
     let append = statements(lambda).next()?;
     let (factory, args) = call_arguments(append)?;
     let (owner, method) = navigation(factory)?;
@@ -88,11 +100,12 @@ fn repeated_append<'t>(file: &File<'_>, update: Node<'t>) -> Option<[Node<'t>; 3
         .then_some([parameter, method, append])
 }
 
-fn state_flow_parameter<'t>(
+fn flow_parameter<'t>(
     file: &File<'_>,
     function: Node<'t>,
     update: Node<'t>,
     owner: Node<'t>,
+    expected: &str,
 ) -> Option<Node<'t>> {
     if std::iter::successors(previous(update), |node| previous(*node))
         .flat_map(super::descendants)
@@ -106,5 +119,60 @@ fn state_flow_parameter<'t>(
     let parameter = statements(parameters)
         .find(|node| declared_name(*node).is_some_and(|name| file.same_identifier(name, owner)))?;
     let ty = statements(parameter).find(|node| node.kind() == "user_type")?;
-    (file.generic_name(ty)?.0 == MUTABLE_FLOW).then_some(ty)
+    (file.generic_name(ty)?.0 == expected).then_some(ty)
+}
+
+fn failed_completion<'t>(
+    file: &File<'_>,
+    completion: Node<'t>,
+) -> Option<(Node<'t>, [Node<'t>; 3])> {
+    let declaration = completion.parent()?;
+    let function = function_for(declaration)?;
+    let (_, _, initializer) = local_call_binding(declaration)?;
+    if initializer != completion || file.declarations.contains("emit") {
+        return None;
+    }
+    let (callee, lambda) = lambda_call(completion)?;
+    let (owner, method) = navigation(callee)?;
+    if file.resolve(method)? != "kotlinx.coroutines.flow.onCompletion" {
+        return None;
+    }
+    let source = flow_parameter(
+        file,
+        function,
+        declaration,
+        owner,
+        "kotlinx.coroutines.flow.Flow",
+    )?;
+    let [parameter, branch]: [Node<'t>; 2] =
+        statements(lambda).collect::<Vec<_>>().try_into().ok()?;
+    let cause = declared_name(only_statement(parameter)?)?;
+    let (emit, condition) = failure_branch(file, branch, cause)?;
+    Some((emit, [source, completion, condition]))
+}
+
+fn failure_branch<'t>(
+    file: &File<'_>,
+    branch: Node<'t>,
+    cause: Node<'t>,
+) -> Option<(Node<'t>, Node<'t>)> {
+    let condition = branch.child_by_field_name("condition")?;
+    let [guard, body]: [Node<'t>; 2] = statements(branch).collect::<Vec<_>>().try_into().ok()?;
+    if branch.kind() != "if_expression"
+        || guard != condition
+        || condition.child_by_field_name("operator")?.kind() != "!="
+        || !file.same_identifier(condition.child_by_field_name("left")?, cause)
+        || file.string(condition.child_by_field_name("right")?) != "null"
+    {
+        return None;
+    }
+    let emit = if body.kind() == "block" {
+        only_statement(body)?
+    } else {
+        body
+    };
+    let (callee, args) = call_arguments(emit)?;
+    (file.string(callee) == "emit"
+        && matches!(args.as_slice(), [payload] if payload.kind() == "string_literal"))
+    .then_some((emit, condition))
 }

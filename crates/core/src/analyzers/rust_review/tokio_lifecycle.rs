@@ -1,4 +1,5 @@
 mod mpsc;
+mod runtime;
 mod watch;
 
 use autoreview_schema::Severity;
@@ -67,11 +68,45 @@ pub(super) const WATCH: RustReviewRule = RustReviewRule {
     cwe: None,
 };
 
+pub(super) const SEMAPHORE: RustReviewRule = RustReviewRule {
+    id: "rust-tokio-private-semaphore-acquisition-exceeds-capacity",
+    category: "correctness",
+    severity: Severity::Medium,
+    semantic: false,
+    title: "Tokio semaphore acquisition exceeds its private capacity",
+    message: "This fresh semaphore has fewer permits than the acquisition requests. The semaphore is still private and the wait can never finish. Use a smaller request or capacity that can satisfy it.",
+    reference: "https://docs.rs/tokio/latest/tokio/sync/struct.Semaphore.html#method.acquire_many",
+    cwe: None,
+};
+
+pub(super) const NESTED_RUNTIME: RustReviewRule = RustReviewRule {
+    id: "rust-tokio-runtime-block-on-reenters-active-runtime",
+    category: "correctness",
+    severity: Severity::Medium,
+    semantic: false,
+    title: "Tokio block_on starts inside an active Tokio runtime",
+    message: "The outer runtime is already driving this async block. Starting another Runtime::block_on on the same thread panics. Await the nested operation on the current runtime.",
+    reference: "https://docs.rs/tokio/latest/tokio/runtime/struct.Runtime.html#method.block_on",
+    cwe: None,
+};
+
+pub(super) fn subcategories(id: &str) -> Option<&'static [&'static str]> {
+    Some(match id {
+        "rust-tokio-task-tracker-waits-before-close" => &["concurrency.task-lifecycle"],
+        "rust-tokio-mpsc-drain-waits-on-local-permit"
+        | "rust-tokio-watch-send-holds-own-borrow" => &["concurrency.channel-lifecycle"],
+        "rust-tokio-interval-restarts-before-delayed-tick"
+        | "rust-tokio-private-semaphore-acquisition-exceeds-capacity"
+        | "rust-tokio-runtime-block-on-reenters-active-runtime" => &["concurrency.scheduling"],
+        _ => return None,
+    })
+}
+
 pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
-    let source = &review.source;
+    runtime::check(review, node);
     match node.kind() {
         "await_expression" => {
-            if let Some(related) = interval_tick(source, node) {
+            if let Some(related) = interval_tick(&review.source, node) {
                 review.report_related(&INTERVAL, node, &related);
             }
             if let Some(related) = tracker_wait(&review.source, node) {
@@ -79,17 +114,17 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
             }
         }
         "while_expression" => {
-            if let Some((receive, related)) = mpsc::drain_with_permit(source, node) {
+            if let Some((receive, related)) = mpsc::drain_with_permit(&review.source, node) {
                 review.report_related(&DRAIN, receive, &related);
             }
         }
         "try_expression" => {
-            if let Some((write, related)) = dropped_buffer(source, node) {
+            if let Some((write, related)) = dropped_buffer(&review.source, node) {
                 review.report_related(&BUFFER, write, &related);
             }
         }
         "call_expression" => {
-            if let Some(related) = watch::held_watch_borrow(source, node) {
+            if let Some(related) = watch::held_watch_borrow(&review.source, node) {
                 review.report_related(&WATCH, node, &related);
             }
         }
@@ -272,6 +307,53 @@ fn statement_expression(statement: Node<'_>) -> Option<Node<'_>> {
 mod tests {
     use super::super::test_support::count_rule;
     use super::*;
+
+    #[test]
+    fn fresh_semaphore_cannot_satisfy_a_larger_acquisition() {
+        let source = r#"
+use tokio::sync::Semaphore;
+async fn oversubscribed() {
+    let permits = Semaphore::new(1);
+    let _permit = permits.acquire_many(2).await.unwrap();
+}
+async fn within_capacity() {
+    let permits = Semaphore::new(2);
+    let _permit = permits.acquire_many(2).await.unwrap();
+}
+async fn supplies_more() {
+    let permits = Semaphore::new(1);
+    permits.add_permits(1);
+    let _permit = permits.acquire_many(2).await.unwrap();
+}
+async fn unresolved() {
+    let permits = FakeSemaphore::new(1);
+    let _permit = permits.acquire_many(2).await.unwrap();
+}
+"#;
+        assert_eq!(count_rule(source, SEMAPHORE.id), 1);
+    }
+
+    #[test]
+    fn block_on_is_nested_only_inside_a_proven_tokio_runtime() {
+        let source = r#"
+use tokio::runtime::Runtime;
+fn reentered() {
+    let outer = Runtime::new().unwrap();
+    let nested = Runtime::new().unwrap();
+    outer.block_on(async { nested.block_on(async { 1 }) });
+}
+fn awaited() {
+    let outer = Runtime::new().unwrap();
+    outer.block_on(async { async { 1 }.await });
+}
+fn unresolved() {
+    let outer = LocalRuntime::new().unwrap();
+    let nested = Runtime::new().unwrap();
+    outer.block_on(async { nested.block_on(async { 1 }) });
+}
+"#;
+        assert_eq!(count_rule(source, NESTED_RUNTIME.id), 1);
+    }
 
     #[test]
     fn finds_send_before_drop_on_the_same_channel_only() {

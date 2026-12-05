@@ -69,6 +69,9 @@ pub struct RustReviewRule {
 
 impl RustReviewRule {
     pub(super) fn subcategories(&self) -> &'static [&'static str] {
+        if let Some(category) = tokio_lifecycle::subcategories(self.id) {
+            return category;
+        }
         match self.id {
             "rust-map-scans-for-exact-key"
             | "rust-loop-sorts-for-one-extremum"
@@ -104,10 +107,6 @@ impl RustReviewRule {
             "rust-gzip-drop-hides-finalization-error"
             | "rust-tokio-buffered-writer-drops-pending-output"
             | "rust-tokio-buffered-shutdown-error-becomes-success" => &["io.finalization"],
-            "rust-tokio-task-tracker-waits-before-close" => &["concurrency.task-lifecycle"],
-            "rust-tokio-mpsc-drain-waits-on-local-permit"
-            | "rust-tokio-watch-send-holds-own-borrow" => &["concurrency.channel-lifecycle"],
-            "rust-tokio-interval-restarts-before-delayed-tick" => &["concurrency.scheduling"],
             "rust-file-create-truncates-before-utf8-validation" => &["filesystem.data-integrity"],
             "rust-signature-verification-error-becomes-success" => &["cryptography.verification"],
             "rust-read-converts-retryable-error-to-eof"
@@ -179,6 +178,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
             &tokio_lifecycle::DRAIN,
             &tokio_lifecycle::BUFFER,
             &tokio_lifecycle::WATCH,
+            &tokio_lifecycle::SEMAPHORE,
+            &tokio_lifecycle::NESTED_RUNTIME,
             &tower_ready::RULE,
             &buffered_input::DISCARD,
             &buffered_input::BYPASS,
