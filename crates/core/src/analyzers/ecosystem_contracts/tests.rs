@@ -165,7 +165,7 @@ fn transport_cases() -> [(Value, &'static str, Value); 8] {
 
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
-    for (fact, control, pass) in cases().into_iter().chain(transport_cases()) {
+    for (fact, control, pass) in cases().chain(transport_cases()) {
         let mut before = fact.clone();
         before[control] = pass;
         let mut evidence = json!({"version":1,"base":"old","head":"new","producer":"ci-fixture", "scopes":[{
