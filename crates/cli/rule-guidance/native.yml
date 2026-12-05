@@ -3330,3 +3330,9 @@ rust-moka-cache-retained-weight-exceeds-budget: >-
   Resolve the effective weight function and validate observed retained weight for the same cache workload.
 rust-ffi-callback-context-released-before-drain: >-
   Verify completion of callbacks accepted before native unregistration and retain the context until completion.
+rust-reqwest-redirect-forwards-protected-header-beyond-origin: >-
+  Match the effective redirect policy and the destination's receipt of a header protected by the application's origin contract.
+rust-rustls-deployed-chain-loses-required-intermediate: >-
+  Attribute generic chain validation diagnostics to the TLS verifier, and compare the chain actually presented by the same deployed listener.
+rust-cargo-feature-change-regresses-deployed-adapter-contract: >-
+  Compare CI-resolved Cargo features for the same deployment and require an observed adapter trust or timeout contract violation.

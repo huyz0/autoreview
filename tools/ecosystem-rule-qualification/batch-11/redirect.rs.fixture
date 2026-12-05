@@ -1,0 +1,77 @@
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+use std::time::Duration;
+
+use reqwest::blocking::Client;
+use reqwest::header::LOCATION;
+use reqwest::redirect::Policy;
+
+const FIELD: &str = "x-fixture-internal-token";
+const MARKER: &str = "local-fixture-marker";
+
+pub fn check_redirect() -> Result<(), Box<dyn std::error::Error>> {
+    for forward in [true, false] {
+        let first = TcpListener::bind(("127.0.0.1", 0))?;
+        let second = TcpListener::bind(("127.0.0.1", 0))?;
+        let request = format!("http://{}/", first.local_addr()?);
+        let target = format!("http://{}/", second.local_addr()?);
+        let redirect_target = target.clone();
+        let origin = thread::spawn(move || {
+            let (mut stream, _) = first.accept().unwrap();
+            assert!(has_marker(&mut stream));
+            write!(
+                stream,
+                "HTTP/1.1 302 Found\r\nLocation: {redirect_target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            ).unwrap();
+        });
+        let recipient = thread::spawn(move || {
+            let (mut stream, _) = second.accept().unwrap();
+            let received = has_marker(&mut stream);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            received
+        });
+        let policy = if forward {
+            Policy::limited(3)
+        } else {
+            Policy::none()
+        };
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .redirect(policy)
+            .build()?;
+        let response = client.get(request).header(FIELD, MARKER).send()?;
+        if !forward {
+            assert_eq!(response.headers().get(LOCATION).unwrap().to_str()?, target);
+            assert!(client.get(target).send()?.status().is_success());
+        } else {
+            assert!(response.status().is_success());
+        }
+        origin.join().unwrap();
+        let delivered = recipient.join().unwrap();
+        assert_eq!(delivered, forward);
+        println!("R08 automatic_redirect={forward} outside_origin_received_marker={delivered}");
+    }
+    Ok(())
+}
+
+fn has_marker(stream: &mut TcpStream) -> bool {
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut headers = BufReader::new(stream);
+    let mut line = String::new();
+    let mut found = false;
+    loop {
+        line.clear();
+        if headers.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+            return found;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            found |= name.eq_ignore_ascii_case(FIELD) && value.trim() == MARKER;
+        }
+    }
+}

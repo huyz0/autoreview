@@ -6,6 +6,7 @@ mod lifecycle;
 mod messaging;
 mod payload;
 mod rust_runtime;
+mod rust_transport;
 mod transport;
 
 use serde::Deserialize;
@@ -68,6 +69,9 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &rust_runtime::CRITERION_BOUNDARY,
     &rust_runtime::MOKA_WEIGHT,
     &rust_runtime::FFI_CALLBACK_DRAIN,
+    &rust_transport::PROTECTED_REDIRECT_HEADER,
+    &rust_transport::TLS_INTERMEDIATE,
+    &rust_transport::CARGO_FEATURE_CONTRACT,
 ];
 
 #[derive(Deserialize)]
@@ -162,6 +166,7 @@ pub(super) enum RuntimeFact {
     Payload(payload::Payload),
     JvmRuntime(jvm_runtime::JvmRuntime),
     RustRuntime(rust_runtime::RustRuntime),
+    RustTransport(rust_transport::RustTransport),
 }
 
 impl RuntimeFact {
@@ -170,6 +175,7 @@ impl RuntimeFact {
             Self::Payload(fact) => fact.rule(),
             Self::JvmRuntime(fact) => fact.rule(),
             Self::RustRuntime(fact) => fact.rule(),
+            Self::RustTransport(fact) => fact.rule(),
         }
     }
 
@@ -178,6 +184,7 @@ impl RuntimeFact {
             Self::Payload(fact) => fact.verdict(),
             Self::JvmRuntime(fact) => fact.verdict(),
             Self::RustRuntime(fact) => fact.verdict(),
+            Self::RustTransport(fact) => fact.verdict(),
         }
     }
 
@@ -186,6 +193,7 @@ impl RuntimeFact {
             Self::Payload(fact) => fact.message(),
             Self::JvmRuntime(fact) => fact.message(),
             Self::RustRuntime(fact) => fact.message(),
+            Self::RustTransport(fact) => fact.message(),
         }
     }
 }

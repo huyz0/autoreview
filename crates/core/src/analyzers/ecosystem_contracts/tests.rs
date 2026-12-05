@@ -313,6 +313,26 @@ fn rust_runtime_cases() -> [Qualification; 4] {
     ]
 }
 
+fn rust_transport_cases() -> [Qualification; 3] {
+    [
+        (
+            json!({"kind":"rust-transport","contract":"reqwest-redirect","sameClientAndRedirect":true,"effectiveForwardingPolicyResolved":true,"headerProtectedByOriginContract":true,"destinationOutsidePermittedOrigin":true,"headerReceivedByDestination":true}),
+            "headerReceivedByDestination",
+            json!(false),
+        ),
+        (
+            json!({"kind":"rust-transport","contract":"rustls-chain","sameDeployedListenerAndExpectedTrust":true,"baselineServedRequiredChain":true,"configuredChainContainsRequiredIntermediate":true,"runtimePresentsIntermediate":false,"handshakeFailsForMissingIntermediate":true}),
+            "runtimePresentsIntermediate",
+            json!(true),
+        ),
+        (
+            json!({"kind":"rust-transport","contract":"cargo-feature-contract","sameDeployedTargetProfileAndAdapter":true,"cargoResolvedFeaturesCompared":true,"effectiveFeatureChangeControlsAdapter":true,"baselineEnforcedDeclaredTrustOrTimeout":true,"observedAdapterBreaksDeclaredContract":true}),
+            "observedAdapterBreaksDeclaredContract",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -322,6 +342,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(go_service_cases())
         .chain(jvm_runtime_cases())
         .chain(rust_runtime_cases())
+        .chain(rust_transport_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

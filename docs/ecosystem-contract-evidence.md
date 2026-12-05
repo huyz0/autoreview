@@ -181,3 +181,15 @@ native registration contract.
 | `criterion-boundary` | `sameBenchmarkAndOperation`, `operationExcludesSetupOrTeardown`, `effectiveMeasurementBoundaryResolved` and `excludedWorkMeasuredPerIteration` are true. |
 | `moka-weight` | `sameCacheAndWorkload` and `effectiveCapacityCountsEntries` are true. `observedRetainedWeight` exceeds `retainedWeightBudget`. |
 | `ffi-callback-drain` | `sameRegistrationAndContext`, `nativeContractAllowsInflightCallbackDuringUnregister`, `unregisterHasStarted`, `contextReleasedBeforeCallbackFinishes` and `callbackHasNoCompatibleRetainedContext` are true. |
+
+### Rust transport contract facts
+
+Rust transport observations use `"kind": "rust-transport"`. Use the same
+logical redirect, listener or target and deployment profile on both sides.
+Keep verifier errors and dependency resolution with the independent producer.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `reqwest-redirect` | `sameClientAndRedirect`, `effectiveForwardingPolicyResolved`, `headerProtectedByOriginContract`, `destinationOutsidePermittedOrigin` and `headerReceivedByDestination` are true. |
+| `rustls-chain` | `sameDeployedListenerAndExpectedTrust`, `baselineServedRequiredChain`, `configuredChainContainsRequiredIntermediate` and `handshakeFailsForMissingIntermediate` are true. `runtimePresentsIntermediate` is false. |
+| `cargo-feature-contract` | `sameDeployedTargetProfileAndAdapter`, `cargoResolvedFeaturesCompared`, `effectiveFeatureChangeControlsAdapter`, `baselineEnforcedDeclaredTrustOrTimeout` and `observedAdapterBreaksDeclaredContract` are true. |
