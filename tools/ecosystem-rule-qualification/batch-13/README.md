@@ -33,4 +33,4 @@ The replacement driver records successful file synchronization, rename, and
 directory synchronization from the real JVM. The deterministic replay models
 a power-loss outcome allowed by the selected Linux filesystem profile by
 discarding unsynced directory entries. The output is a model result tied to
-the traced profile. The runner does not physically power-cycle the host.
+the traced profile.
