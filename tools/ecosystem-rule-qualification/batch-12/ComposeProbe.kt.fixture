@@ -1,0 +1,171 @@
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import java.io.ByteArrayOutputStream
+import java.io.ObjectOutputStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+private object FixtureClock : MonotonicFrameClock {
+    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(System.nanoTime())
+}
+
+private class EmptyApplier : AbstractApplier<Unit>(Unit) {
+    override fun onClear() = Unit
+    override fun insertTopDown(index: Int, instance: Unit) = Unit
+    override fun insertBottomUp(index: Int, instance: Unit) = Unit
+    override fun remove(index: Int, count: Int) = Unit
+    override fun move(from: Int, to: Int, count: Int) = Unit
+}
+
+private suspend fun withComposition(
+    verify: suspend (Composition) -> Unit,
+) = coroutineScope {
+    val recomposer = Recomposer(coroutineContext + FixtureClock)
+    val worker = launch(FixtureClock, start = CoroutineStart.UNDISPATCHED) {
+        recomposer.runRecomposeAndApplyChanges()
+    }
+    val composition = Composition(EmptyApplier(), recomposer)
+    try {
+        withTimeout(5_000) { verify(composition) }
+    } finally {
+        composition.dispose()
+        recomposer.close()
+        worker.join()
+    }
+}
+
+private suspend fun checkCallback() {
+    for (updated in listOf(false, true)) {
+        withComposition { composition ->
+            val trigger = Channel<Unit>(1)
+            val seen = CompletableDeferred<String>()
+            var callback by mutableStateOf<() -> Unit>({ seen.complete("first") })
+            val rebound = CompletableDeferred<Unit>()
+            val replacement: () -> Unit = { seen.complete("second") }
+            composition.setContent {
+                val captured = callback
+                val current by rememberUpdatedState(captured)
+                SideEffect {
+                    if (captured === replacement) rebound.complete(Unit)
+                }
+                LaunchedEffect(Unit) {
+                    trigger.receive()
+                    if (updated) current() else captured()
+                }
+            }
+            Snapshot.withMutableSnapshot { callback = replacement }
+            rebound.await()
+            trigger.send(Unit)
+            val observed = seen.await()
+            check(observed == if (updated) "second" else "first") { observed }
+            println("K11 useUpdatedCallback=$updated observed=$observed")
+        }
+    }
+}
+
+private suspend fun checkListIdentity() {
+    for (stable in listOf(false, true)) {
+        withComposition { composition ->
+            var items by mutableStateOf(listOf("A", "B"))
+            val observations = Channel<Map<String, MutableState<Boolean>>>(4)
+            composition.setContent {
+                val controls = linkedMapOf<String, MutableState<Boolean>>()
+                val visible = items
+                if (stable) {
+                    for (item in visible) {
+                        key(item) { controls[item] = rememberToggle() }
+                    }
+                } else {
+                    for (item in visible) controls[item] = rememberToggle()
+                }
+                SideEffect { observations.trySend(controls) }
+            }
+            val initial = observations.receive()
+            check(initial.keys.toList() == listOf("A", "B"))
+            initial.getValue("A").value = true
+            Snapshot.withMutableSnapshot { items = listOf("B", "A") }
+            val reordered = observations.receive()
+            check(reordered.keys.toList() == listOf("B", "A"))
+            val selected = reordered.filterValues { it.value }.keys.single()
+            check(selected == if (stable) "A" else "B")
+            println("K12 stableKeys=$stable selected=$selected")
+        }
+    }
+}
+
+@Composable
+private fun rememberToggle(): MutableState<Boolean> = remember { mutableStateOf(false) }
+
+private fun byteSize(state: Map<String, List<Any?>>): Int {
+    val output = ByteArrayOutputStream()
+    ObjectOutputStream(output).use { it.writeObject(state) }
+    return output.size()
+}
+
+private suspend fun checkSavedState() {
+    val payload = "x".repeat(8_192)
+    val budget = 512
+    for (savePayload in listOf(true, false)) {
+        lateinit var saved: Map<String, List<Any?>>
+        withComposition { composition ->
+            val registry = SaveableStateRegistry(restoredValues = null, canBeSaved = { true })
+            val loaded = CompletableDeferred<String>()
+            renderDocument(composition, registry, { if (savePayload) payload else "document-42" }, loaded)
+            check(loaded.await().isNotEmpty())
+            saved = registry.performSave()
+            check(saved.values.flatten().single() == if (savePayload) payload else "document-42")
+            val measured = byteSize(saved)
+            check((measured > budget) == savePayload) { "saved $measured bytes" }
+            println("K13 payload=$savePayload saved=$measured budget=$budget")
+        }
+        withComposition { composition ->
+            val registry = SaveableStateRegistry(restoredValues = saved, canBeSaved = { true })
+            val restoredDocument = CompletableDeferred<String>()
+            renderDocument(composition, registry, { error("saved state must restore") }, restoredDocument)
+            val restored = restoredDocument.await()
+            check((if (savePayload) restored else mapOf("document-42" to payload).getValue(restored)) == payload)
+        }
+    }
+}
+
+private fun renderDocument(
+    composition: Composition,
+    registry: SaveableStateRegistry,
+    initial: () -> String,
+    observed: CompletableDeferred<String>,
+) {
+    composition.setContent {
+        CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+            val saved = rememberSaveable(init = initial)
+            SideEffect { observed.complete(saved) }
+        }
+    }
+}
+
+fun main() = runBlocking {
+    checkCallback()
+    checkListIdentity()
+    checkSavedState()
+}

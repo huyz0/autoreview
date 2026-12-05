@@ -1,0 +1,11 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>local</groupId><artifactId>autoreview-compose-probes</artifactId><version>1</version>
+  <repositories><repository><id>google</id><url>https://dl.google.com/dl/android/maven2</url></repository></repositories>
+  <dependencies>
+    <dependency><groupId>org.jetbrains.compose.runtime</groupId><artifactId>runtime-desktop</artifactId><version>1.9.3</version></dependency>
+    <dependency><groupId>org.jetbrains.compose.runtime</groupId><artifactId>runtime-saveable-desktop</artifactId><version>1.9.3</version></dependency>
+    <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-coroutines-core-jvm</artifactId><version>1.10.2</version></dependency>
+    <dependency><groupId>io.insert-koin</groupId><artifactId>koin-core-jvm</artifactId><version>4.1.1</version></dependency>
+  </dependencies>
+</project>
