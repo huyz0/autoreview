@@ -149,8 +149,7 @@ func serveProtocol(t *testing.T, conn net.Conn) {
 	backend.Send(&pgproto3.ParameterStatus{Name: "server_version", Value: "16.0"})
 	backend.Send(&pgproto3.ParameterStatus{Name: "standard_conforming_strings", Value: "on"})
 	backend.Send(&pgproto3.ParameterStatus{Name: "client_encoding", Value: "UTF8"})
-	backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
-	if err := backend.Flush(); err != nil {
+	if err := flushReady(backend); err != nil {
 		t.Error(err)
 		return
 	}
@@ -166,8 +165,7 @@ func serveProtocol(t *testing.T, conn net.Conn) {
 		switch message.(type) {
 		case *pgproto3.Query:
 			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
-			backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
-			if err := backend.Flush(); err != nil {
+			if err := flushReady(backend); err != nil {
 				t.Error(err)
 				return
 			}
@@ -178,6 +176,11 @@ func serveProtocol(t *testing.T, conn net.Conn) {
 			return
 		}
 	}
+}
+
+func flushReady(backend *pgproto3.Backend) error {
+	backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+	return backend.Flush()
 }
 
 func beforeClose(ctx context.Context, conn *pgx.Conn, operations *pgx.Batch) error {

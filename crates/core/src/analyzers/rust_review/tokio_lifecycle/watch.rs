@@ -15,19 +15,7 @@ pub(super) fn held_watch_borrow<'t>(
     if source.text(name) != "send" || one_argument(send)?.kind() != "integer_literal" {
         return None;
     }
-    let parent = send.parent()?;
-    let operation = match parent.kind() {
-        "field_expression" => parent.parent()?,
-        "try_expression" => parent,
-        _ => send,
-    };
-    if operation != send && direct_result_call(source, operation) != Some(send) {
-        return None;
-    }
-    let statement = direct_block_statement(operation)?;
-    if statement_expression(statement)? != operation {
-        return None;
-    }
+    let statement = send_statement(source, send)?;
     let guard = preceding(statement)?;
     let borrow = initializer(guard)?;
     let (receiver, name) = method_call(borrow)?;
@@ -59,34 +47,16 @@ pub(super) fn held_watch_borrow<'t>(
     Some([channel, borrow, drop])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::super::super::test_support::count_rule;
-    use super::super::WATCH;
-
-    #[test]
-    fn finds_send_before_drop_on_the_same_channel_only() {
-        let source = r#"
-use tokio::sync::watch::channel as watch;
-fn bad() {
-    let (tx, rx) = watch(0);
-    let current = rx.borrow();
-    tx.send(1).unwrap();
-    drop(current);
-}
-fn fixed() {
-    let (tx, rx) = watch(0);
-    let current = rx.borrow();
-    drop(current);
-    tx.send(1).unwrap();
-}
-fn unknown() {
-    let (tx, rx) = my_channel(0);
-    let current = rx.borrow();
-    tx.send(1).unwrap();
-    drop(current);
-}
-"#;
-        assert_eq!(count_rule(source, WATCH.id), 1);
+fn send_statement<'t>(source: &Source<'t, '_>, send: Node<'t>) -> Option<Node<'t>> {
+    let parent = send.parent()?;
+    let operation = match parent.kind() {
+        "field_expression" => parent.parent()?,
+        "try_expression" => parent,
+        _ => send,
+    };
+    if operation != send && direct_result_call(source, operation) != Some(send) {
+        return None;
     }
+    let statement = direct_block_statement(operation)?;
+    (statement_expression(statement)? == operation).then_some(statement)
 }

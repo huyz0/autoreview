@@ -65,21 +65,17 @@ pub(super) fn prefer_resource_timeout(findings: &mut Vec<AgentFinding>, evidence
     let proved: BTreeSet<_> = evidence
         .iter()
         .filter(|finding| finding.source.rule_id.as_deref() == Some(RESOURCE_TIMEOUT))
-        .map(|finding| {
-            (
-                finding.location.path.as_str(),
-                finding.location.range.start_line,
-            )
-        })
+        .map(anchor)
         .collect();
     if proved.is_empty() {
         return;
     }
     findings.retain(|finding| {
         finding.source.rule_id.as_deref() != Some("rust-timeout-consumes-join-handle")
-            || !proved.contains(&(
-                finding.location.path.as_str(),
-                finding.location.range.start_line,
-            ))
+            || !proved.contains(&anchor(finding))
     });
+}
+
+fn anchor(finding: &AgentFinding) -> (&str, u32) {
+    (&finding.location.path, finding.location.range.start_line)
 }

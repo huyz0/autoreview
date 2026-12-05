@@ -38,16 +38,12 @@ pub(super) fn inspect<'t>(
 fn startup_event<'t>(file: &File<'_>, check: Node<'t>) -> Option<(Node<'t>, [Node<'t>; 3])> {
     function_for(check)?;
     let (name, args) = call_arguments(check)?;
-    let [emit] = args.as_slice() else {
-        return None;
-    };
+    let [emit] = args.try_into().ok()?;
     if file.resolve(name)? != "kotlin.check" {
         return None;
     }
-    let (member, args) = call_arguments(*emit)?;
-    let [event] = args.as_slice() else {
-        return None;
-    };
+    let (member, args) = call_arguments(emit)?;
+    let [event]: [Node<'t>; 1] = args.try_into().ok()?;
     let (owner, method) = navigation(member)?;
     if file.string(method) != "tryEmit"
         || !matches!(event.kind(), "number_literal" | "string_literal")
@@ -66,7 +62,7 @@ fn startup_event<'t>(file: &File<'_>, check: Node<'t>) -> Option<(Node<'t>, [Nod
     let returned = next(check)?;
     (returned.kind() == "return_expression"
         && file.same_identifier(only_statement(returned)?, flow))
-    .then_some((*emit, [prior, check, returned]))
+    .then_some((emit, [prior, check, returned]))
 }
 
 fn repeated_append<'t>(file: &File<'_>, update: Node<'t>) -> Option<[Node<'t>; 3]> {

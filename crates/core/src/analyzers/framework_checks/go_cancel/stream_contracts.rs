@@ -164,30 +164,28 @@ impl Function<'_> {
         aliases: [Option<&str>; 2],
         statements: &[Node<'t>],
     ) -> Option<(Node<'t>, Node<'t>)> {
-        if self.function.kind() != "method_declaration"
-            || self
-                .function
-                .child_by_field_name("name")
-                .map(|node| self.string(node))
-                != Some("Reconcile")
-        {
-            return None;
-        }
-        let [returned] = statements else {
-            return None;
-        };
-        let [result, error] = return_values(*returned)?.as_slice().try_into().ok()?;
-        let errors = self.alias(package_alias(self.file, "errors", "errors"))?;
-        let (owner, args) = self.method(error, "New")?;
-        if self.string(owner) != errors
-            || !matches!(args.as_slice(), [message] if message.kind() == "interpreted_string_literal")
-        {
-            return None;
-        }
+        let name = self.function.child_by_field_name("name")?;
+        (self.function.kind() == "method_declaration" && self.string(name) == "Reconcile")
+            .then_some(())?;
+        let [returned]: [Node<'t>; 1] = statements.try_into().ok()?;
+        let [result, error] = return_values(returned)?.as_slice().try_into().ok()?;
         let alias = aliases
             .into_iter()
             .flatten()
             .find(|alias| self.reconciler_signature(alias))?;
+        self.literal_error(error)?;
+        Some((self.requeue_after(result, alias)?, error))
+    }
+
+    fn literal_error(&self, error: Node<'_>) -> Option<()> {
+        let errors = self.alias(package_alias(self.file, "errors", "errors"))?;
+        let (owner, args) = self.method(error, "New")?;
+        (self.string(owner) == errors
+            && matches!(args.as_slice(), [message] if message.kind() == "interpreted_string_literal"))
+        .then_some(())
+    }
+
+    fn requeue_after<'t>(&self, result: Node<'t>, alias: &str) -> Option<Node<'t>> {
         let ty = result.child_by_field_name("type")?;
         if self.string(ty) != format!("{alias}.Result") {
             return None;
@@ -197,7 +195,7 @@ impl Function<'_> {
             let key = only_named_child(field.child_by_field_name("key")?)?;
             let value = only_named_child(field.child_by_field_name("value")?)?;
             if self.string(key) == "RequeueAfter" && self.positive_delay(value) {
-                return Some((field, error));
+                return Some(field);
             }
         }
         None
@@ -235,21 +233,15 @@ impl Function<'_> {
     }
 
     fn pgx_batch<'t>(&self, pgx: &str, statements: &[Node<'t>]) -> Option<(Node<'t>, Node<'t>)> {
-        let [queued, queried, returned] = statements else {
-            return None;
-        };
-        let (names, batch) = assignment(*queued)?;
-        let [results] = names.as_slice() else {
-            return None;
-        };
+        let [queued, queried, returned]: [Node<'t>; 3] = statements.try_into().ok()?;
+        let (names, batch) = assignment(queued)?;
+        let [results] = names.try_into().ok()?;
         let (conn, args) = self.method(batch, "SendBatch")?;
         if args.len() != 2 || !self.has_pointer_parameter(conn, pgx, "Conn") {
             return None;
         }
-        let (names, query) = assignment(*queried)?;
-        let [_, err] = names.as_slice() else {
-            return None;
-        };
+        let (names, query) = assignment(queried)?;
+        let [_, err] = names.try_into().ok()?;
         let (owner, args) = self.method(query, "Exec")?;
         if self.string(owner) != self.string(conn)
             || args.len() != 2
@@ -257,16 +249,19 @@ impl Function<'_> {
         {
             return None;
         }
+        self.batch_result(returned, results, err)?;
+        Some((query, batch))
+    }
+
+    fn batch_result(&self, returned: Node<'_>, results: Node<'_>, err: Node<'_>) -> Option<()> {
         let errors = self.alias(package_alias(self.file, "errors", "errors"))?;
-        let (owner, args) = self.method(single_return(*returned)?, "Join")?;
-        let [observed, close] = args.as_slice() else {
-            return None;
-        };
-        if self.string(owner) != errors || self.string(*observed) != self.string(*err) {
+        let (owner, args) = self.method(single_return(returned)?, "Join")?;
+        let [observed, close] = args.try_into().ok()?;
+        if self.string(owner) != errors || self.string(observed) != self.string(err) {
             return None;
         }
-        let (owner, args) = self.method(*close, "Close")?;
-        (self.string(owner) == self.string(*results) && args.is_empty()).then_some((query, batch))
+        let (owner, args) = self.method(close, "Close")?;
+        (self.string(owner) == self.string(results) && args.is_empty()).then_some(())
     }
 }
 

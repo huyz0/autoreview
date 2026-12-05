@@ -37,16 +37,7 @@ fn released_response_buffer<'t>(
     returned: Node<'t>,
 ) -> Option<(Node<'t>, Node<'t>, Node<'t>)> {
     let write = only_statement(returned)?;
-    let response = receiver(java, write, "writeWith")?;
-    if !typed_receiver(java, hierarchy, response, RESPONSE) {
-        return None;
-    }
-    let just = one_argument(write)?;
-    let owner = receiver(java, just, "just")?;
-    if !jdk::standard_receiver(java, hierarchy, owner, MONO) {
-        return None;
-    }
-    let output = one_argument(just)?;
+    let output = response_buffer(java, hierarchy, write)?;
     let release = only_statement(adjacent_statement(returned, Node::prev_named_sibling)?)?;
     let owner = receiver(java, release, "release")?;
     if !jdk::standard_receiver(java, hierarchy, owner, UTIL) {
@@ -71,6 +62,23 @@ fn released_response_buffer<'t>(
         return None;
     }
     Some((allocation, release, write))
+}
+
+fn response_buffer<'t>(
+    java: &Java<'t>,
+    hierarchy: &Hierarchy,
+    write: Node<'t>,
+) -> Option<Node<'t>> {
+    let response = receiver(java, write, "writeWith")?;
+    if !typed_receiver(java, hierarchy, response, RESPONSE) {
+        return None;
+    }
+    let just = one_argument(write)?;
+    let owner = receiver(java, just, "just")?;
+    if !jdk::standard_receiver(java, hierarchy, owner, MONO) {
+        return None;
+    }
+    one_argument(just)
 }
 
 fn allocates_fresh_buffer(java: &Java<'_>, allocation: Node<'_>) -> Option<bool> {

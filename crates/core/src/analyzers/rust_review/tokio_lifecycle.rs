@@ -274,6 +274,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn finds_send_before_drop_on_the_same_channel_only() {
+        let source = r#"
+use tokio::sync::watch::channel as watch;
+fn bad() {
+    let (tx, rx) = watch(0);
+    let current = rx.borrow();
+    tx.send(1).unwrap();
+    drop(current);
+}
+fn fixed() {
+    let (tx, rx) = watch(0);
+    let current = rx.borrow();
+    drop(current);
+    tx.send(1).unwrap();
+}
+fn unknown() {
+    let (tx, rx) = my_channel(0);
+    let current = rx.borrow();
+    tx.send(1).unwrap();
+    drop(current);
+}
+"#;
+        assert_eq!(count_rule(source, WATCH.id), 1);
+    }
+
+    #[test]
     fn interval_must_be_fresh_and_have_only_one_tick() {
         let source = r#"
 use std::time::Duration;
