@@ -3059,3 +3059,9 @@ javascript-fetch-clears-deadline-before-body-read: >-
 javascript-node-pipeline-error-reports-success: >-
   Preserve the pipeline rejection or return an explicit error outcome before
   returning success to the caller.
+javascript-node-concat-recopies-growing-buffer: >-
+  Keep the chunks and concatenate once, or copy into a buffer allocated for
+  the final size. Preserve chunk order and any required ownership semantics.
+javascript-loop-rebuilds-literal-membership-set: >-
+  Construct the set once before the loop when it consists of the same fixed
+  primitive values and each iteration only queries membership.

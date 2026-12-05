@@ -5973,3 +5973,75 @@ async function custom(transfer: Function, source: Readable, output: Writable) {
         .collect();
     assert_eq!(actual, expected, "{findings:#?}");
 }
+
+#[test]
+fn js_loop_checks_require_exact_buffer_and_set_identities() {
+    let source = r#"
+import { Buffer as Bytes } from 'node:buffer';
+function pack(chunks: Bytes[]) {
+    let body = Bytes.alloc(0);
+    for (const chunk of chunks) {
+        body = Bytes.concat([body, chunk]); // report
+    }
+    return body;
+}
+function once(chunks: Bytes[]) {
+    return Bytes.concat(chunks);
+}
+function otherPrefix(chunks: Bytes[], prefix: Bytes) {
+    let body = Bytes.alloc(0);
+    for (const chunk of chunks) {
+        body = Bytes.concat([prefix, chunk]);
+    }
+    return body;
+}
+function shadowedBuffer(Bytes: typeof Buffer, chunks: Buffer[]) {
+    let body = Bytes.alloc(0);
+    for (const chunk of chunks) {
+        body = Bytes.concat([body, chunk]);
+    }
+    return body;
+}
+function tags(values: string[]) {
+    for (const key of values) {
+        if (new Set(['ready', 'done']).has(key)) record(key); // report
+    }
+}
+function cached(values: string[]) {
+    const allowed = new Set(['ready', 'done']);
+    for (const key of values) {
+        if (allowed.has(key)) record(key);
+    }
+}
+function changing(values: string[]) {
+    for (const key of values) {
+        if (new Set(['ready', current()]).has(key)) record(key);
+    }
+}
+function shadowedSet(Set: typeof globalThis.Set, values: string[]) {
+    for (const key of values) {
+        if (new Set(['ready', 'done']).has(key)) record(key);
+    }
+}
+"#;
+    let findings = scan(&[("loop-work.ts", source)], &["loop-work.ts"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-node-concat-recopies-growing-buffer"
+                        | "javascript-loop-rebuilds-literal-membership-set"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}

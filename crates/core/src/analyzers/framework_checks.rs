@@ -31,6 +31,7 @@ mod jest;
 mod json_config;
 mod npm_dependency_versions;
 mod jquery_markup;
+mod js_loop_work;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
 mod node_security;
@@ -289,6 +290,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_streams::BACKPRESSURE,
         &async_io::BODY_DEADLINE,
         &async_io::PIPELINE_SUCCESS,
+        &js_loop_work::BUFFER_COPY,
+        &js_loop_work::SET_REBUILD,
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
@@ -708,6 +711,7 @@ fn review_source_checks(
         web_findings.extend(node_zlib::inspect(path, source, file));
         web_findings.extend(node_streams::inspect(path, source, file));
         web_findings.extend(async_io::inspect(path, source, file));
+        web_findings.extend(js_loop_work::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_http(path, source, file));
