@@ -110,7 +110,13 @@ fn resource_timeout_evidence_replaces_only_the_matching_detachment_finding() {
     )
     .unwrap();
 
-    let report = review(repo.path(), true);
+    let report = review(repo.path(), false);
+    assert!(
+        report
+            .analysis_coverage
+            .iter()
+            .all(|issue| issue.analyzer != "autoreview-ecosystem-contracts")
+    );
     let timeouts: Vec<_> = report
         .findings
         .iter()
