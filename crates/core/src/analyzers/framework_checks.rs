@@ -1,6 +1,7 @@
 mod angular_sanitizer;
 mod angularjs_sce;
 mod async_io;
+mod browser_lifecycle;
 mod ai_output_budget;
 mod ai_refusal;
 mod ai_system_instructions;
@@ -292,6 +293,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &async_io::PIPELINE_SUCCESS,
         &js_loop_work::BUFFER_COPY,
         &js_loop_work::SET_REBUILD,
+        &browser_lifecycle::OBJECT_URL,
+        &browser_lifecycle::ABORT_LISTENER,
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
@@ -712,6 +715,7 @@ fn review_source_checks(
         web_findings.extend(node_streams::inspect(path, source, file));
         web_findings.extend(async_io::inspect(path, source, file));
         web_findings.extend(js_loop_work::inspect(path, source, file));
+        web_findings.extend(browser_lifecycle::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_http(path, source, file));

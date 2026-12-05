@@ -3065,3 +3065,9 @@ javascript-node-concat-recopies-growing-buffer: >-
 javascript-loop-rebuilds-literal-membership-set: >-
   Construct the set once before the loop when it consists of the same fixed
   primitive values and each iteration only queries membership.
+javascript-object-url-overwritten-before-revocation: >-
+  Revoke the original object URL after its last use and before overwriting
+  the binding. Revoke the replacement separately after use.
+javascript-abort-listener-cleanup-uses-new-callback: >-
+  Bind the abort listener once and use the same callback object and capture
+  mode to remove it from the same signal.

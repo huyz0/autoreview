@@ -77,7 +77,7 @@ fn early_timeout_clear<'t>(
     writes: &BindingWrites<'_>,
 ) -> Option<(Node<'t>, [Node<'t>; 3])> {
     let body = awaited_call(only_child(result)?)?;
-    let (response, kind) = call_member(body, calls)?;
+    let (response, kind) = calls.direct_member_call(body)?;
     if !matches!(
         kind,
         "json" | "text" | "arrayBuffer" | "blob" | "formData" | "bytes"
@@ -157,7 +157,7 @@ fn abort_timer<'t>(
         return None;
     }
     let abort = handler.child_by_field_name("body")?;
-    let (receiver, "abort") = call_member(abort, calls)? else {
+    let (receiver, "abort") = calls.direct_member_call(abort)? else {
         return None;
     };
     (calls.unique_binding(receiver)? == controller
@@ -181,7 +181,7 @@ fn discarded_pipeline_error<'t>(
         return None;
     }
     let catch = awaited_call(expression_statement(previous(result)?)?)?;
-    let (run, "catch") = call_member(catch, calls)? else {
+    let (run, "catch") = calls.direct_member_call(catch)? else {
         return None;
     };
     let (_, "pipeline") = calls.stable_api_method(run, STREAM_PROMISES, writes)? else {
@@ -224,17 +224,6 @@ fn awaited_call(expression: Node<'_>) -> Option<Node<'_>> {
     }
     let call = only_child(expression)?;
     (call.kind() == "call_expression").then_some(call)
-}
-
-fn call_member<'t, 's>(call: Node<'t>, calls: &NodeCalls<'t, 's>) -> Option<(Node<'t>, &'s str)> {
-    if call.kind() != "call_expression" || call.child_by_field_name("optional_chain").is_some() {
-        return None;
-    }
-    let callee = call.child_by_field_name("function")?;
-    if callee.child_by_field_name("optional_chain").is_some() {
-        return None;
-    }
-    calls.member(callee)
 }
 
 fn only_child(node: Node<'_>) -> Option<Node<'_>> {

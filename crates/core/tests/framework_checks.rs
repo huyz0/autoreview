@@ -6045,3 +6045,77 @@ function shadowedSet(Set: typeof globalThis.Set, values: string[]) {
         .collect();
     assert_eq!(actual, expected, "{findings:#?}");
 }
+
+#[test]
+fn browser_lifecycle_checks_requires_the_same_url_binding_and_signal() {
+    let source = r#"
+function replace(blob: Blob, next: Blob) {
+    let url = URL.createObjectURL(blob);
+    url = URL.createObjectURL(next);
+    URL.revokeObjectURL(url); // report
+}
+function preserved(blob: Blob, next: Blob) {
+    let url = URL.createObjectURL(blob);
+    const previous = url;
+    url = URL.createObjectURL(next);
+    URL.revokeObjectURL(previous);
+    URL.revokeObjectURL(url);
+}
+function custom(URL: typeof globalThis.URL, blob: Blob, next: Blob) {
+    let url = URL.createObjectURL(blob);
+    url = URL.createObjectURL(next);
+    URL.revokeObjectURL(url);
+}
+function install() {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    signal.addEventListener('abort', () => observe());
+    signal.removeEventListener('abort', () => observe()); // report
+    return controller;
+}
+function removed() {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const callback = () => observe();
+    signal.addEventListener('abort', callback);
+    signal.removeEventListener('abort', callback);
+    return controller;
+}
+function different(other: AbortSignal) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    signal.addEventListener('abort', () => observe());
+    other.removeEventListener('abort', () => observe());
+    return controller;
+}
+function customSignal(AbortController: typeof globalThis.AbortController) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    signal.addEventListener('abort', () => observe());
+    signal.removeEventListener('abort', () => observe());
+}
+"#;
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let findings = scan(
+        &[("browser-lifecycle.ts", source)],
+        &["browser-lifecycle.ts"],
+    );
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-object-url-overwritten-before-revocation"
+                        | "javascript-abort-listener-cleanup-uses-new-callback"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}

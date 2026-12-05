@@ -58,7 +58,7 @@ fn decodes_data_event<'t>(
     calls: &NodeCalls<'t, '_>,
     writes: &BindingWrites<'_>,
 ) -> Option<(Node<'t>, Node<'t>)> {
-    let (stream, "on") = call_member(on, calls)? else {
+    let (stream, "on") = calls.direct_member_call(on)? else {
         return None;
     };
     let (_, "createReadStream") = calls.stable_api_method(stream, FILESYSTEM, writes)? else {
@@ -103,7 +103,7 @@ fn decodes_data_event<'t>(
         }
         _ => return None,
     };
-    let (buffer, "toString") = call_member(decode, calls)? else {
+    let (buffer, "toString") = calls.direct_member_call(decode)? else {
         return None;
     };
     if calls.unique_binding(buffer)? != parameter {
@@ -144,7 +144,7 @@ fn ignores_write_signal<'t>(
         return None;
     }
     let write = single_action(repeat.child_by_field_name("body")?)?;
-    let (writer, "write") = call_member(write, calls)? else {
+    let (writer, "write") = calls.direct_member_call(write)? else {
         return None;
     };
     let chunk = only_child(write.child_by_field_name("arguments")?)?;
@@ -177,17 +177,6 @@ fn single_action(body: Node<'_>) -> Option<Node<'_>> {
     } else {
         Some(statement)
     }
-}
-
-fn call_member<'t, 's>(call: Node<'t>, calls: &NodeCalls<'t, 's>) -> Option<(Node<'t>, &'s str)> {
-    if call.kind() != "call_expression" || call.child_by_field_name("optional_chain").is_some() {
-        return None;
-    }
-    let callee = call.child_by_field_name("function")?;
-    if callee.child_by_field_name("optional_chain").is_some() {
-        return None;
-    }
-    calls.member(callee)
 }
 
 fn only_child(node: Node<'_>) -> Option<Node<'_>> {
