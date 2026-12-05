@@ -1,0 +1,14 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>local</groupId><artifactId>autoreview-transport-probes</artifactId><version>1</version>
+  <dependencies>
+    <dependency><groupId>org.glassfish.jersey.containers</groupId><artifactId>jersey-container-jdk-http</artifactId><version>3.1.11</version></dependency>
+    <dependency><groupId>org.glassfish.jersey.inject</groupId><artifactId>jersey-hk2</artifactId><version>3.1.11</version></dependency>
+    <dependency><groupId>io.grpc</groupId><artifactId>grpc-inprocess</artifactId><version>1.75.0</version></dependency>
+    <dependency><groupId>io.grpc</groupId><artifactId>grpc-stub</artifactId><version>1.75.0</version></dependency>
+    <dependency><groupId>io.grpc</groupId><artifactId>grpc-protobuf</artifactId><version>1.75.0</version></dependency>
+    <dependency><groupId>io.ktor</groupId><artifactId>ktor-client-cio-jvm</artifactId><version>3.3.3</version></dependency>
+    <dependency><groupId>io.ktor</groupId><artifactId>ktor-client-java-jvm</artifactId><version>3.3.3</version></dependency>
+    <dependency><groupId>io.ktor</groupId><artifactId>ktor-client-mock-jvm</artifactId><version>3.3.3</version></dependency>
+  </dependencies>
+</project>

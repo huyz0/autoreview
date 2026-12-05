@@ -1,0 +1,133 @@
+use std::{
+    convert::Infallible,
+    future::{Ready, ready},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    net::TcpListener,
+    sync::oneshot,
+    time::{Instant, pause, resume, sleep},
+};
+use tokio_stream::wrappers::TcpListenerStream;
+use tonic::{
+    Request,
+    service::InterceptorLayer,
+    transport::{Endpoint, Server},
+};
+use tonic_health::{
+    ServingStatus,
+    pb::{HealthCheckRequest, health_client::HealthClient},
+    server::health_reporter,
+};
+use tower::{BoxError, ServiceBuilder, ServiceExt, retry::Policy, service_fn};
+
+#[derive(Clone)]
+struct RetryOnce(bool);
+
+impl Policy<(), (), BoxError> for RetryOnce {
+    type Future = Ready<()>;
+
+    fn retry(&mut self, _: &mut (), result: &mut Result<(), BoxError>) -> Option<Self::Future> {
+        if self.0 && result.is_err() {
+            self.0 = false;
+            Some(ready(()))
+        } else {
+            None
+        }
+    }
+
+    fn clone_request(&mut self, _: &()) -> Option<()> {
+        Some(())
+    }
+}
+
+async fn slow(_: ()) -> Result<(), Infallible> {
+    sleep(Duration::from_millis(100)).await;
+    Ok(())
+}
+
+async fn retries() {
+    pause();
+    let per_attempt = Duration::from_millis(40);
+    let deadline = Duration::from_millis(60);
+    let budget = Duration::from_millis(70);
+    let start = Instant::now();
+    let result = ServiceBuilder::new()
+        .retry(RetryOnce(true))
+        .timeout(per_attempt)
+        .service(service_fn(slow))
+        .oneshot(())
+        .await;
+    assert!(result.is_err());
+    assert!(start.elapsed() >= per_attempt * 2 && start.elapsed() > budget);
+
+    let start = Instant::now();
+    let result = ServiceBuilder::new()
+        .timeout(deadline)
+        .retry(RetryOnce(true))
+        .timeout(per_attempt)
+        .service(service_fn(slow))
+        .oneshot(())
+        .await;
+    assert!(result.is_err());
+    assert!(start.elapsed() >= deadline && start.elapsed() <= budget);
+    resume();
+}
+
+async fn remote_timeout() {
+    let incoming = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = incoming.local_addr().unwrap();
+    let (stop, signal) = oneshot::channel();
+    let (reporter, health) = health_reporter();
+    reporter
+        .set_service_status("", ServingStatus::Serving)
+        .await;
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let incoming_headers = observed.clone();
+    let served = tokio::spawn(async move {
+        Server::builder()
+            .layer(InterceptorLayer::new(move |request: Request<()>| {
+                incoming_headers
+                    .lock()
+                    .unwrap()
+                    .push(request.metadata().contains_key("grpc-timeout"));
+                Ok(request)
+            }))
+            .add_service(health)
+            .serve_with_incoming_shutdown(TcpListenerStream::new(incoming), async {
+                signal.await.unwrap();
+            })
+            .await
+            .unwrap();
+    });
+
+    let deadline = Duration::from_secs(5);
+    let channel = Endpoint::from_shared(format!("http://{address}"))
+        .unwrap()
+        .timeout(deadline)
+        .connect()
+        .await
+        .unwrap();
+    let mut client = HealthClient::new(channel);
+    let request = || {
+        Request::new(HealthCheckRequest {
+            service: String::new(),
+        })
+    };
+    client.check(request()).await.unwrap();
+    let mut request = request();
+    request.set_timeout(deadline);
+    client.check(request).await.unwrap();
+    assert_eq!(*observed.lock().unwrap(), [false, true]);
+    drop(client);
+    stop.send(()).unwrap();
+    served.await.unwrap();
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    retries().await;
+    remote_timeout().await;
+    println!("R06 and R07 runtime checks passed");
+}
