@@ -1,0 +1,85 @@
+use rdkafka::{
+    ClientConfig, Message, Offset, TopicPartitionList,
+    consumer::{BaseConsumer, CommitMode, Consumer},
+    message::BorrowedMessage,
+    producer::{BaseProducer, BaseRecord, Producer},
+};
+use std::{
+    env,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+const WAIT: Duration = Duration::from_secs(20);
+
+fn consumer(broker: &str, group: &str, topic: &str) -> BaseConsumer {
+    let consumer: BaseConsumer = ClientConfig::new()
+        .set("bootstrap.servers", broker)
+        .set("group.id", group)
+        .set("auto.offset.reset", "earliest")
+        .set("enable.auto.commit", "false")
+        .set("enable.auto.offset.store", "false")
+        .create()
+        .unwrap();
+    consumer.subscribe(&[topic]).unwrap();
+    consumer
+}
+
+fn receive(consumer: &BaseConsumer) -> BorrowedMessage<'_> {
+    let deadline = Instant::now() + WAIT;
+    while Instant::now() < deadline {
+        if let Some(message) = consumer.poll(Duration::from_millis(200)) {
+            return message.unwrap();
+        }
+    }
+    panic!("broker delivery did not arrive before the fixture deadline");
+}
+
+fn committed_after_work(broker: &str, topic: &str, group: &str, skips_unfinished: bool) {
+    let worker = consumer(broker, group, topic);
+    let unfinished = receive(&worker);
+    let completed = receive(&worker);
+    assert_eq!(unfinished.partition(), completed.partition());
+    assert_eq!(unfinished.payload(), Some(b"unfinished".as_slice()));
+    assert_eq!(completed.payload(), Some(b"complete".as_slice()));
+
+    if skips_unfinished {
+        worker.commit_message(&completed, CommitMode::Sync).unwrap();
+    } else {
+        let mut frontier = TopicPartitionList::new();
+        frontier
+            .add_partition_offset(
+                topic,
+                unfinished.partition(),
+                Offset::Offset(unfinished.offset()),
+            )
+            .unwrap();
+        worker.commit(&frontier, CommitMode::Sync).unwrap();
+    }
+}
+
+fn main() {
+    let broker = env::var("KAFKA_PROBE_BROKER").expect("local probe broker");
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let topic = format!("rust-delivery-{nonce}");
+    let producer: BaseProducer = ClientConfig::new()
+        .set("bootstrap.servers", &broker)
+        .create()
+        .unwrap();
+    for value in ["unfinished", "complete", "after"] {
+        producer
+            .send(BaseRecord::to(&topic).key("one partition").payload(value))
+            .unwrap();
+    }
+    producer.flush(WAIT).unwrap();
+
+    for (skips, expected) in [(true, "after"), (false, "unfinished")] {
+        let group = format!("rdkafka-frontier-{nonce}-{skips}");
+        committed_after_work(&broker, &topic, &group, skips);
+        let successor = consumer(&broker, &group, &topic);
+        assert_eq!(receive(&successor).payload(), Some(expected.as_bytes()));
+    }
+    println!("R13 runtime check passed");
+}

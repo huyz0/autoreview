@@ -1,4 +1,5 @@
 mod database;
+mod messaging;
 
 use serde::Deserialize;
 
@@ -71,6 +72,11 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &database::GO_SINGLE_CONNECTION,
     &database::SQLX_SINGLE_CONNECTION,
     &database::DIESEL_CONFLICT,
+    &messaging::JAVA_KAFKA_REWIND,
+    &messaging::JAVA_KAFKA_POLL_LEASE,
+    &messaging::GO_KAFKA_FRONTIER,
+    &messaging::RUST_KAFKA_FRONTIER,
+    &messaging::GO_JETSTREAM_ACK,
 ];
 
 #[derive(Deserialize)]
@@ -82,6 +88,7 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
 )]
 pub(super) enum Fact {
     Database(database::Database),
+    Messaging(messaging::Messaging),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -117,6 +124,7 @@ impl Fact {
     pub(super) fn rule(&self) -> &'static Rule {
         match self {
             Self::Database(fact) => fact.rule(),
+            Self::Messaging(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -128,6 +136,7 @@ impl Fact {
     pub(super) fn verdict(&self) -> Option<bool> {
         match self {
             Self::Database(fact) => fact.verdict(),
+            Self::Messaging(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -188,6 +197,7 @@ impl Fact {
     pub(super) fn message(&self) -> &'static str {
         match self {
             Self::Database(fact) => fact.message(),
+            Self::Messaging(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }

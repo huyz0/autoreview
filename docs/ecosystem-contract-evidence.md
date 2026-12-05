@@ -81,3 +81,17 @@ controls apply.
 | `go-transaction-pool` | `maxConnections` is one. `samePool`, `transactionHoldsLeaseUntilFollowupFinishes` and `readQueryRequiresAnotherLease` are true. |
 | `sqlx-stream-pool` | `maxConnections` is one. `samePool`, `streamHoldsLeaseUntilFollowupFinishes` and `followupRequiresAnotherLease` are true. |
 | `diesel-optimistic-write` | `optimisticWriteRequired`, `updateReturnsNoMatchingRow`, `optionalMapsNoRowToNone` and `noneIsReportedAsSuccess` are true. |
+
+### Messaging contract facts
+
+Messaging observations use `"kind": "messaging"`. Collect broker outcomes and
+the application's completion or delivery contract for the same partition,
+consumer group, workload or acknowledgement. Kafka offsets in these facts
+are the next offsets to consume.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `kafka-retry-rewind` | `sameConsumerPartition`, `monotonicCommitRequired` and `failedEarlierOffsetRetried` are true. The broker's `acceptedRetryOffset` is below `lastCommittedOffsetBeforeRetry`. |
+| `kafka-poll-lease` | `sameConsumerProfile` and `pollLeaseCausedAssignmentLoss` are true. `measuredBatchWorkMs` is greater than `effectivePollLeaseMs`. |
+| `kafka-commit-frontier` | `client` is `go-franz` or `rust-rdkafka`. `sameConsumerPartition`, `completionContractApplies` and `unfinishedRecordSkipped` are true. `acceptedCommittedNextOffset` exceeds `contiguousCompletedNextOffset`. Resolve the effective commit or store mode. |
+| `jetstream-ack` | `sameDeliveryAndEffect`, `effectRequiredBeforeAck` and `ackConfirmed` are true. `effectCommittedBeforeAck` and `durableHandoffBeforeAck` are false. |

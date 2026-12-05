@@ -1,0 +1,122 @@
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.CommitFailedException;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.consumer.OffsetCommitCallback;
+import org.apache.kafka.clients.consumer.RetriableCommitFailedException;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.RebalanceInProgressException;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
+
+public final class KafkaProbe {
+    private static final Duration WAIT = Duration.ofSeconds(10);
+
+    static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    static KafkaConsumer<String, String> consumer(String broker, int leaseMs) {
+        var config = new Properties();
+        config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, broker);
+        config.put(ConsumerConfig.GROUP_ID_CONFIG, "java-contract-" + UUID.randomUUID());
+        config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+        config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+        config.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, leaseMs);
+        config.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, 6000);
+        config.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, 200);
+        return new KafkaConsumer<>(config);
+    }
+
+    static void rewind(String broker, TopicPartition partition) {
+        for (boolean guarded : List.of(false, true)) {
+            try (var consumer = consumer(broker, 10000)) {
+                consumer.assign(List.of(partition));
+                var frontier = new AtomicLong();
+                OffsetCommitCallback retry = (failed, failure) -> {
+                    if (failure != null) {
+                        long oldOffset = failed.get(partition).offset();
+                        if (!guarded || oldOffset >= frontier.get()) {
+                            consumer.commitSync(failed, WAIT);
+                        }
+                    }
+                };
+
+                var older = Map.of(partition, new OffsetAndMetadata(1));
+                consumer.commitSync(Map.of(partition, new OffsetAndMetadata(2)), WAIT);
+                frontier.set(2);
+                // Inject the failure at the callback boundary after the newer commit succeeds.
+                retry.onComplete(older, new RetriableCommitFailedException("fixture failure"));
+                var stored = consumer.committed(Set.of(partition), WAIT).get(partition);
+                check(stored.offset() == (guarded ? 2 : 1), "J10 unexpected persisted offset");
+            }
+        }
+    }
+
+    static void pollLease(String broker, String topic) throws InterruptedException {
+        int workMs = 1800;
+        for (int leaseMs : new int[] {1000, 10000}) {
+            try (var consumer = consumer(broker, leaseMs)) {
+                consumer.subscribe(List.of(topic));
+                long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+                var batch = consumer.poll(Duration.ofMillis(250));
+                while (batch.isEmpty() && System.nanoTime() < deadline) {
+                    batch = consumer.poll(Duration.ofMillis(250));
+                }
+                check(!batch.isEmpty(), "fixture consumer did not receive a batch");
+                long start = System.nanoTime();
+                Thread.sleep(workMs);
+                long measuredWorkMs = Duration.ofNanos(System.nanoTime() - start).toMillis();
+                check((measuredWorkMs > leaseMs) == (workMs > leaseMs),
+                        "fixture runtime changed the poll lease comparison");
+                boolean retired = false;
+                try {
+                    consumer.commitSync(WAIT);
+                } catch (CommitFailedException | RebalanceInProgressException expected) {
+                    retired = true;
+                }
+                check(retired == (measuredWorkMs > leaseMs), "J11 unexpected poll lease outcome");
+            }
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        String broker = args[0];
+        String topic = "java-contract-" + UUID.randomUUID();
+        try (var admin = Admin.create(Map.of("bootstrap.servers", broker))) {
+            admin.createTopics(List.of(new NewTopic(topic, 1, (short) 1)))
+                    .all().get(20, TimeUnit.SECONDS);
+            try {
+                var config = Map.<String, Object>of(
+                    "bootstrap.servers", broker, "key.serializer", StringSerializer.class,
+                    "value.serializer", StringSerializer.class);
+                try (var publisher = new KafkaProducer<String, String>(config)) {
+                    for (String value : List.of("first", "second", "third")) {
+                        publisher.send(new ProducerRecord<>(topic, value)).get(10, TimeUnit.SECONDS);
+                    }
+                }
+                rewind(broker, new TopicPartition(topic, 0));
+                pollLease(broker, topic);
+            } finally {
+                admin.deleteTopics(List.of(topic)).all().get(20, TimeUnit.SECONDS);
+            }
+        }
+        System.out.println("J10 and J11 runtime checks passed");
+    }
+}

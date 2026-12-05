@@ -3235,3 +3235,13 @@ rust-sqlx-active-stream-starves-same-pool: >-
   Finish the row stream or drop it before awaiting another connection from the same pool.
 rust-diesel-optimistic-write-conflict-reported-as-success: >-
   Treat a conditional write that matches no row as a conflict and verify any retry.
+java-kafka-retried-commit-rewinds-partition-offset: >-
+  Maintain the latest accepted offset for each assigned partition and skip retries for older offsets.
+java-kafka-processing-exceeds-poll-lease: >-
+  Bound the work between polls or move it to a worker strategy that maintains the consumer's assignment.
+go-kafka-commit-skips-unfinished-record: >-
+  Commit the contiguous completed prefix and keep unfinished records eligible for redelivery.
+rust-rdkafka-commit-skips-unfinished-record: >-
+  Store or commit only a verified contiguous completion frontier in the effective offset mode.
+go-jetstream-ack-precedes-required-durable-effect: >-
+  Acknowledge delivery after the required effect commits or after a verified durable handoff.
