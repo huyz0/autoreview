@@ -1,5 +1,8 @@
 mod angular_sanitizer;
 mod angularjs_sce;
+mod async_io;
+mod async_scheduling;
+mod browser_lifecycle;
 mod ai_output_budget;
 mod ai_refusal;
 mod ai_system_instructions;
@@ -30,9 +33,13 @@ mod jest;
 mod json_config;
 mod npm_dependency_versions;
 mod jquery_markup;
+mod js_loop_work;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
+mod node_boundaries;
+mod node_io_boundaries;
 mod node_security;
+mod node_streams;
 mod sdk_credentials;
 mod node_tls;
 mod node_zlib;
@@ -283,6 +290,20 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_syntax::STABLE_SELF_COMPARISON,
         &web_syntax::STRINGIFIED_OBJECT_KEY,
         &node_zlib::RULE,
+        &node_streams::CHUNK_DECODING,
+        &node_streams::BACKPRESSURE,
+        &async_io::BODY_DEADLINE,
+        &async_io::PIPELINE_SUCCESS,
+        &js_loop_work::BUFFER_COPY,
+        &js_loop_work::SET_REBUILD,
+        &browser_lifecycle::OBJECT_URL,
+        &browser_lifecycle::ABORT_LISTENER,
+        &node_boundaries::CREDENTIAL_LOG,
+        &node_boundaries::RACE_TIMER,
+        &async_scheduling::LIMIT_AFTER_FETCH,
+        &async_scheduling::EXIT_DURING_TERMINATION,
+        &node_io_boundaries::DECODED_LIMIT,
+        &node_io_boundaries::EARLY_RESPONSE,
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
@@ -700,6 +721,13 @@ fn review_source_checks(
         web_findings.extend(node_tls::sequelize::inspect(root, path, source, file));
         web_findings.extend(web::grpc::inspect(path, source, file));
         web_findings.extend(node_zlib::inspect(path, source, file));
+        web_findings.extend(node_streams::inspect(path, source, file));
+        web_findings.extend(async_io::inspect(path, source, file));
+        web_findings.extend(js_loop_work::inspect(path, source, file));
+        web_findings.extend(browser_lifecycle::inspect(path, source, file));
+        web_findings.extend(node_boundaries::inspect(path, source, file));
+        web_findings.extend(async_scheduling::inspect(path, source, file));
+        web_findings.extend(node_io_boundaries::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_http(path, source, file));

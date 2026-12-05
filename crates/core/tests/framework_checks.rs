@@ -5854,3 +5854,411 @@ while True:
     }).map(|finding| finding.location.range.start_line).collect();
     assert_eq!(hits, [7, 12]);
 }
+
+fn assert_rule_markers(source: &str, findings: &[autoreview_schema::AgentFinding], rules: &[&str]) {
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref().is_some_and(|id| rules.contains(&id)))
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}
+
+#[test]
+fn node_stream_checks_resolve_the_file_api_and_local_chunk() {
+    let source = r#"
+import { createReadStream as open, createWriteStream } from 'node:fs';
+open(path).on('data', chunk => consume(chunk.toString('utf8'))); // report
+open(path).on('data', (chunk: Buffer) => { result += chunk.toString(); }); // report
+open(path, { encoding: 'utf8' }).on('data', chunk => consume(chunk.toString()));
+open(path).setEncoding('utf8').on('data', chunk => consume(chunk.toString()));
+open(path).on('data', chunk => consume(another.toString()));
+open(path).on('data', chunk => consume(chunk.toString('hex')));
+function custom(open) {
+    open(path).on('data', chunk => consume(chunk.toString()));
+}
+function write(chunks: Buffer[]) {
+    const sink = createWriteStream(path);
+    for (const chunk of chunks) {
+        sink.write(chunk); // report
+    }
+}
+function drain(chunks: Buffer[]) {
+    const sink = createWriteStream(path);
+    for (const chunk of chunks) {
+        if (!sink.write(chunk)) awaitDrain(sink);
+    }
+}
+function unrelated(createWriteStream, chunks) {
+    const sink = createWriteStream(path);
+    for (const chunk of chunks) sink.write(chunk);
+}
+"#;
+    let findings = scan(&[("streams.ts", source)], &["streams.ts"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-stream-decodes-utf8-per-chunk",
+            "javascript-node-file-write-loop-ignores-backpressure",
+        ],
+    );
+}
+
+#[test]
+fn async_io_checks_follow_the_same_deadline_and_pipeline_result() {
+    let source = r#"
+import { pipeline as transfer } from 'node:stream/promises';
+async function load(url: string) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    return await response.text(); // report
+}
+async function keepDeadline(url: string) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+        const response = await fetch(url, { signal: controller.signal });
+        return await response.text();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+async function otherTimer(url: string, other: ReturnType<typeof setTimeout>) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(other);
+    return await response.text();
+}
+async function run(input: Readable, output: Writable) {
+    await transfer(input, output).catch(() => {}); // report
+    return {ok: true};
+}
+async function checked(input: Readable, output: Writable) {
+    await transfer(input, output);
+    return {ok: true};
+}
+async function recovery(input: Readable, output: Writable) {
+    await transfer(input, output).catch(() => {});
+    return {queued: true};
+}
+async function custom(transfer: Function, source: Readable, output: Writable) {
+    await transfer(source, output).catch(() => {});
+    return {ok: true};
+}
+"#;
+    let findings = scan(&[("async_io.ts", source)], &["async_io.ts"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-fetch-clears-deadline-before-body-read",
+            "javascript-node-pipeline-error-reports-success",
+        ],
+    );
+}
+
+#[test]
+fn js_loop_checks_require_exact_buffer_and_set_identities() {
+    let source = r#"
+import { Buffer as Bytes } from 'node:buffer';
+function pack(chunks: Bytes[]) {
+    let body = Bytes.alloc(0);
+    for (const chunk of chunks) {
+        body = Bytes.concat([body, chunk]); // report
+    }
+    return body;
+}
+function once(chunks: Bytes[]) {
+    return Bytes.concat(chunks);
+}
+function otherPrefix(chunks: Bytes[], prefix: Bytes) {
+    let body = Bytes.alloc(0);
+    for (const chunk of chunks) {
+        body = Bytes.concat([prefix, chunk]);
+    }
+    return body;
+}
+function shadowedBuffer(Bytes: typeof Buffer, chunks: Buffer[]) {
+    let body = Bytes.alloc(0);
+    for (const chunk of chunks) {
+        body = Bytes.concat([body, chunk]);
+    }
+    return body;
+}
+function tags(values: string[]) {
+    for (const key of values) {
+        if (new Set(['ready', 'done']).has(key)) record(key); // report
+    }
+}
+function cached(values: string[]) {
+    const allowed = new Set(['ready', 'done']);
+    for (const key of values) {
+        if (allowed.has(key)) record(key);
+    }
+}
+function changing(values: string[]) {
+    for (const key of values) {
+        if (new Set(['ready', current()]).has(key)) record(key);
+    }
+}
+function shadowedSet(Set: typeof globalThis.Set, values: string[]) {
+    for (const key of values) {
+        if (new Set(['ready', 'done']).has(key)) record(key);
+    }
+}
+"#;
+    let findings = scan(&[("loop-work.ts", source)], &["loop-work.ts"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-concat-recopies-growing-buffer",
+            "javascript-loop-rebuilds-literal-membership-set",
+        ],
+    );
+}
+
+#[test]
+fn browser_lifecycle_checks_requires_the_same_url_binding_and_signal() {
+    let source = r#"
+function replace(blob: Blob, next: Blob) {
+    let url = URL.createObjectURL(blob);
+    url = URL.createObjectURL(next);
+    URL.revokeObjectURL(url); // report
+}
+function preserved(blob: Blob, next: Blob) {
+    let url = URL.createObjectURL(blob);
+    const previous = url;
+    url = URL.createObjectURL(next);
+    URL.revokeObjectURL(previous);
+    URL.revokeObjectURL(url);
+}
+function custom(URL: typeof globalThis.URL, blob: Blob, next: Blob) {
+    let url = URL.createObjectURL(blob);
+    url = URL.createObjectURL(next);
+    URL.revokeObjectURL(url);
+}
+function install() {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    signal.addEventListener('abort', () => observe());
+    signal.removeEventListener('abort', () => observe()); // report
+    return controller;
+}
+function removed() {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const callback = () => observe();
+    signal.addEventListener('abort', callback);
+    signal.removeEventListener('abort', callback);
+    return controller;
+}
+function different(other: AbortSignal) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    signal.addEventListener('abort', () => observe());
+    other.removeEventListener('abort', () => observe());
+    return controller;
+}
+function customSignal(AbortController: typeof globalThis.AbortController) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    signal.addEventListener('abort', () => observe());
+    signal.removeEventListener('abort', () => observe());
+}
+"#;
+    let findings = scan(
+        &[("browser-lifecycle.ts", source)],
+        &["browser-lifecycle.ts"],
+    );
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-object-url-overwritten-before-revocation",
+            "javascript-abort-listener-cleanup-uses-new-callback",
+        ],
+    );
+}
+
+#[test]
+fn node_boundary_checks_follow_credentials_and_owned_race_timer() {
+    let source = r#"
+import { env as runtime } from 'node:process';
+import { log as report } from 'node:console';
+import { setTimeout as queueTimeout } from 'node:timers';
+function emit() {
+    const credential = runtime.GITHUB_TOKEN;
+    report('provider connected', credential); // report
+    report('provider known', Boolean(credential));
+    report(runtime.LOG_LEVEL);
+}
+function shadow(report: (...args: unknown[]) => void) {
+    report(runtime.GITHUB_TOKEN);
+}
+function other(runtime: Record<string, string>) {
+    report(runtime.GITHUB_TOKEN);
+}
+function download(url: string) {
+    return Promise.race([fetch(url), new Promise((resolve, reject) => {
+        queueTimeout(() => reject(new Error('deadline expired')), 250); // report
+    })]);
+}
+function kept(url: string) {
+    let timer: ReturnType<typeof queueTimeout>;
+    const timeout = new Promise((resolve, reject) => {
+        timer = queueTimeout(() => reject(new Error('deadline expired')), 250);
+    });
+    return Promise.race([fetch(url), timeout]).finally(() => clearTimeout(timer));
+}
+function custom(url: string, queueTimeout: typeof globalThis.setTimeout) {
+    return Promise.race([fetch(url), new Promise((resolve, reject) => {
+        queueTimeout(() => reject(new Error('deadline expired')), 250);
+    })]);
+}
+"#;
+    let findings = scan(&[("node-boundaries.ts", source)], &["node-boundaries.ts"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-console-logs-environment-credential",
+            "javascript-node-fetch-race-discards-timeout-handle",
+        ],
+    );
+    let finding = findings
+        .iter()
+        .find(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("javascript-node-console-logs-environment-credential")
+        })
+        .unwrap();
+    assert!(!format!("{finding:#?}").contains("provider connected"));
+    assert!(!format!("{finding:#?}").contains("GITHUB_TOKEN"));
+}
+
+#[test]
+fn async_scheduling_checks_prove_the_limiter_and_forced_exit_apis() {
+    let source = r#"
+import cap from 'p-limit';
+import { Worker as Job } from 'node:worker_threads';
+import { exit as stop } from 'node:process';
+const gate = cap(2);
+function eager(url: string) {
+    const request = fetch(url);
+    return gate(() => request); // report
+}
+function deferred(url: string) {
+    return gate(() => fetch(url));
+}
+function shadowed(url: string, gate: (fn: Function) => unknown) {
+    const request = fetch(url);
+    return gate(() => request);
+}
+function different(url: string, other: Promise<Response>) {
+    const request = fetch(url);
+    return gate(() => other);
+}
+function forced(path: string) {
+    const worker = new Job(path);
+    void worker.terminate();
+    stop(0); // report
+}
+async function settled(path: string) {
+    const worker = new Job(path);
+    await worker.terminate();
+    stop(0);
+}
+function shadowedExit(path: string, stop: (code: number) => void) {
+    const worker = new Job(path);
+    void worker.terminate();
+    stop(0);
+}
+function otherWorker(path: string, other: Job) {
+    const worker = new Job(path);
+    void other.terminate();
+    stop(0);
+}
+"#;
+    let findings = scan(&[("scheduling.ts", source)], &["scheduling.ts"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-p-limit-wraps-started-fetch",
+            "javascript-node-exits-before-worker-termination",
+        ],
+    );
+}
+
+#[test]
+fn node_io_checks_prove_the_decoded_limit_and_file_response_boundaries() {
+    let source = r#"
+import { readFileSync as read, createWriteStream } from 'node:fs';
+import { createServer as serve } from 'node:http';
+import { gunzipSync as decode } from 'node:zlib';
+function unpack(path: string) {
+    const bytes = read(path);
+    if (bytes.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes); // report
+}
+function capped(path: string) {
+    const bytes = read(path);
+    if (bytes.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes, { maxOutputLength: 4096 });
+}
+function different(path: string, other: Buffer) {
+    const bytes = read(path);
+    if (other.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes);
+}
+function custom(path: string, decode: (bytes: Buffer) => Buffer) {
+    const bytes = read(path);
+    if (bytes.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes);
+}
+serve((req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    res.writeHead(201);
+    res.end('Saved'); // report
+});
+serve(async (req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    await finished(file);
+    res.writeHead(201);
+    res.end('Saved');
+});
+serve((req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    res.writeHead(202);
+    res.end('Scheduled');
+});
+serve((req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    res.writeHead(201);
+    other.end('Saved');
+});
+"#;
+    let findings = scan(&[("node-io.ts", source)], &["node-io.ts"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-compressed-limit-leaves-decoded-output-uncapped",
+            "javascript-node-http-success-before-file-write-finishes",
+        ],
+    );
+}

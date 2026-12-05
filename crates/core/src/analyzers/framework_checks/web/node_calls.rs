@@ -422,6 +422,18 @@ impl<'t, 's> NodeCalls<'t, 's> {
         bindings.next().is_none().then_some(binding)
     }
 
+    pub fn direct_member_call(&self, call: Node<'t>) -> Option<(Node<'t>, &'s str)> {
+        if call.kind() != "call_expression" || call.child_by_field_name("optional_chain").is_some()
+        {
+            return None;
+        }
+        let callee = call.child_by_field_name("function")?;
+        if callee.child_by_field_name("optional_chain").is_some() {
+            return None;
+        }
+        self.member(callee)
+    }
+
     pub fn member(&self, node: Node<'t>) -> Option<(Node<'t>, &'s str)> {
         (node.kind() == "member_expression").then_some(())?;
         Some((

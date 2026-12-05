@@ -3047,3 +3047,46 @@ rust-sparse-ids-size-dense-byte-vector: >-
   Size the collection by the number of IDs or keep the original IDs as keys
   when the lookup interface permits it. Preserve a fixed dense layout where
   the caller requires one.
+javascript-node-stream-decodes-utf8-per-chunk: >-
+  Configure the stream encoding or reuse a streaming decoder so a partial
+  UTF-8 character is completed by the next buffer.
+javascript-node-file-write-loop-ignores-backpressure: >-
+  Stop submitting chunks until the stream drains after a false write result,
+  or use stream.pipeline to propagate backpressure and errors.
+javascript-fetch-clears-deadline-before-body-read: >-
+  Keep the abort timer active through the response body read and clear it
+  after the body settles. Use finally so failure paths also release the timer.
+javascript-node-pipeline-error-reports-success: >-
+  Preserve the pipeline rejection or return an explicit error outcome before
+  returning success to the caller.
+javascript-node-concat-recopies-growing-buffer: >-
+  Keep the chunks and concatenate once, or copy into a buffer allocated for
+  the final size. Preserve chunk order and any required ownership semantics.
+javascript-loop-rebuilds-literal-membership-set: >-
+  Construct the set once before the loop when it consists of the same fixed
+  primitive values and each iteration only queries membership.
+javascript-object-url-overwritten-before-revocation: >-
+  Revoke the original object URL after its last use and before overwriting
+  the binding. Revoke the replacement separately after use.
+javascript-abort-listener-cleanup-uses-new-callback: >-
+  Bind the abort listener once and use the same callback object and capture
+  mode to remove it from the same signal.
+javascript-node-console-logs-environment-credential: >-
+  Keep the runtime credential out of console arguments. Provide an opaque
+  diagnostic or a redacted value with only the information operators need.
+javascript-node-fetch-race-discards-timeout-handle: >-
+  Retain and clear the timeout handle when the race settles. To stop the
+  request itself when the deadline expires, use an abort signal.
+javascript-p-limit-wraps-started-fetch: >-
+  Construct the Fetch request inside the callback passed to p-limit so it
+  starts only after the limiter grants a slot.
+javascript-node-exits-before-worker-termination: >-
+  Await worker termination before calling process.exit, or allow the
+  process to exit naturally once cleanup completes.
+javascript-node-compressed-limit-leaves-decoded-output-uncapped: >-
+  Apply a decoded-output budget in addition to the compressed-input limit.
+  Use maxOutputLength for supported convenience APIs or enforce a limit as
+  decoded chunks arrive.
+javascript-node-http-success-before-file-write-finishes: >-
+  Await successful completion of the file stream and handle its errors before
+  sending a response that represents a completed write.
