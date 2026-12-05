@@ -9,7 +9,16 @@ fn observation(id: &str, fact: Value) -> Value {
     })
 }
 
-fn cases() -> [(Value, &'static str, Value); 17] {
+type Qualification = (Value, &'static str, Value);
+
+fn cases() -> impl Iterator<Item = Qualification> {
+    initial_cases()
+        .into_iter()
+        .chain(database_cases())
+        .chain(messaging_cases())
+}
+
+fn initial_cases() -> [Qualification; 5] {
     [
         (
             json!({"kind":"spring-post-commit", "synchronous":true,"afterCommit":true,"writeUsesCompletedTransaction":true}),
@@ -36,6 +45,11 @@ fn cases() -> [(Value, &'static str, Value); 17] {
             "workerStoppedBeforeCleanup",
             json!(true),
         ),
+    ]
+}
+
+fn database_cases() -> [Qualification; 7] {
+    [
         (
             json!({"kind":"database","contract":"hibernate-read-only","sameManagedEntity":true,"simpleMappedProperty":true,"effectivelyReadOnlyAtMutation":true,"requiredWriteReliesOnDirtyCheck":true}),
             "effectivelyReadOnlyAtMutation",
@@ -71,6 +85,11 @@ fn cases() -> [(Value, &'static str, Value); 17] {
             "noneIsReportedAsSuccess",
             json!(false),
         ),
+    ]
+}
+
+fn messaging_cases() -> [Qualification; 5] {
+    [
         (
             json!({"kind":"messaging","contract":"kafka-retry-rewind","sameConsumerPartition":true,"monotonicCommitRequired":true,"failedEarlierOffsetRetried":true,"lastCommittedOffsetBeforeRetry":2,"acceptedRetryOffset":1}),
             "acceptedRetryOffset",
@@ -135,7 +154,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
 
 #[test]
 fn rejects_stale_artifacts_and_ignores_unchanged_or_preexisting_contracts() {
-    let [(fact, control, pass), ..] = cases();
+    let (fact, control, pass) = cases().next().unwrap();
     let mut evidence = json!({"version":1,"base":"old","head":"new","producer":"ci-fixture", "scopes":[{
         "module":"demo","profile":"test","before":[observation("site", fact.clone())], "after":[observation("site", fact.clone())]
     }]});
