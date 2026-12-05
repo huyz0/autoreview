@@ -3108,3 +3108,6 @@ java-nio-clears-buffer-after-partial-write: >-
 java-httpclient-status-path-abandons-body: >-
   Acquire the streaming response body in a try-with-resources block and check
   the status inside it, so early returns close the body too.
+java-completable-future-cancel-closes-active-resource: >-
+  Let the supplier own the stream or wait for a producer completion signal
+  before closing it. A canceled CompletableFuture can finish before its supplier exits.

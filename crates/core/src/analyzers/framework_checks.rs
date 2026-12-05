@@ -232,6 +232,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::KOTLIN_JDBC_REEXECUTION,
         &java::NIO_PARTIAL_WRITE,
         &java::HTTP_BODY_OWNERSHIP,
+        &java::FUTURE_CLOSE_RULE,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,

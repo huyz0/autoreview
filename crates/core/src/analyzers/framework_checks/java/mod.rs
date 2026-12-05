@@ -9,6 +9,7 @@ mod digest;
 mod executor_shutdown;
 mod expression_evaluators;
 mod fixed_size_list;
+mod future_close;
 mod hibernate;
 mod hierarchy;
 mod http_body;
@@ -73,6 +74,7 @@ pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
     &expression_evaluators::EL_RULE,
 ];
 pub(super) use fixed_size_list::RULE as FIXED_SIZE_LIST_RULE;
+pub(super) use future_close::RULE as FUTURE_CLOSE_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
 pub(super) use http_body::RULE as HTTP_BODY_OWNERSHIP;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
@@ -160,6 +162,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("ofInputStream") && source.contains("statusCode") {
             findings.extend(http_body::findings(&java, types));
+        }
+        if source.contains("supplyAsync") && source.contains("cancel") && source.contains("close") {
+            findings.extend(future_close::findings(&java, types));
         }
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));

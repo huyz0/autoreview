@@ -6527,3 +6527,71 @@ class Download {
     let findings = scan(&[("Download.java", source)], &["Download.java"]);
     assert_rule_markers(source, &findings, &["java-httpclient-status-path-abandons-body"]);
 }
+
+#[test]
+fn completable_future_cancel_does_not_end_the_bound_stream_supplier() {
+    let source = r#"
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
+class Lines {
+    void early(Path path) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        result.cancel(true);
+        lines.close(); // report
+    }
+
+    void earlyInsideScope(Path path) throws Exception {
+        try (Stream<String> lines = Files.lines(path)) {
+            CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+            result.cancel(false);
+            lines.close(); // report
+        }
+    }
+
+    void completed(Path path) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        result.join();
+        result.cancel(true);
+        lines.close();
+    }
+
+    void differentFuture(Path path, CompletableFuture<Long> other) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        other.cancel(true);
+        lines.close();
+    }
+
+    void differentResource(Path path, Stream<String> other) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(other::count);
+        result.cancel(true);
+        lines.close();
+    }
+
+    void directExecutor(Path path) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count, Runnable::run);
+        result.cancel(true);
+        lines.close();
+    }
+
+    void inMemory() throws Exception {
+        Stream<String> lines = Stream.of("text");
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        result.cancel(true);
+        lines.close();
+    }
+}
+"#;
+    let findings = scan(&[("Lines.java", source)], &["Lines.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-completable-future-cancel-closes-active-resource"],
+    );
+}
