@@ -160,7 +160,7 @@ fn compare_scope(
         if let Some(message) = item.violation() {
             analysis
                 .findings
-                .push(item.finding(evidence, after, message));
+                .push(after.finding(evidence, item, message));
         }
     }
     Ok(())
@@ -218,6 +218,34 @@ fn index_observations(
     Ok(index)
 }
 
+impl Scope {
+    fn finding(
+        &self,
+        evidence: &Bundle,
+        observation: &Observation,
+        message: String,
+    ) -> AgentFinding {
+        let site = observation.site();
+        let mut finding = observation
+            .rule()
+            .finding(&site.at.path, site.at.range(), "", message);
+        if !site.related.is_empty() {
+            finding.related_locations =
+                Some(site.related.iter().map(EvidenceSpan::location).collect());
+        }
+        finding.meta.get_or_insert_with(Default::default).extend([
+            ("evidenceProducer".into(), evidence.producer.as_str().into()),
+            ("evidenceBase".into(), evidence.base.as_str().into()),
+            ("evidenceHead".into(), evidence.head.as_str().into()),
+            ("package".into(), self.package.as_str().into()),
+            ("target".into(), self.target.as_str().into()),
+            ("profile".into(), self.profile.as_str().into()),
+            ("workload".into(), self.workload.as_str().into()),
+        ]);
+        finding
+    }
+}
+
 impl Observation {
     fn rule(&self) -> &'static Rule {
         match self {
@@ -230,27 +258,6 @@ impl Observation {
         match self {
             Self::BytesView { site, .. } | Self::SequentialRequests { site, .. } => site,
         }
-    }
-
-    fn finding(&self, evidence: &Bundle, scope: &Scope, message: String) -> AgentFinding {
-        let site = self.site();
-        let mut finding = self
-            .rule()
-            .finding(&site.at.path, site.at.range(), "", message);
-        if !site.related.is_empty() {
-            finding.related_locations =
-                Some(site.related.iter().map(EvidenceSpan::location).collect());
-        }
-        finding.meta.get_or_insert_with(Default::default).extend([
-            ("evidenceProducer".into(), evidence.producer.as_str().into()),
-            ("evidenceBase".into(), evidence.base.as_str().into()),
-            ("evidenceHead".into(), evidence.head.as_str().into()),
-            ("package".into(), scope.package.as_str().into()),
-            ("target".into(), scope.target.as_str().into()),
-            ("profile".into(), scope.profile.as_str().into()),
-            ("workload".into(), scope.workload.as_str().into()),
-        ]);
-        finding
     }
 
     fn policy(&self) -> (u64, u64) {
