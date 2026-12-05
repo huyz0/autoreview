@@ -52,7 +52,7 @@ printf '%s  compiler.tar.gz\n%s  coroutines.klib\n%s  atomicfu.klib\n%s  atomicf
 tar -xzf compiler.tar.gz
 "$work/$compiler/bin/kotlinc-native" -version
 xcrun swiftc --version
-"$work/$compiler/bin/kotlinc-native" -Werror -target "$target" -produce framework \
+"$work/$compiler/bin/kotlinc-native" -Werror -target "$target" -produce framework -Xbinary=bundleId=local.autoreview.ProbeRuntime \
     -library atomicfu-interop.klib -library atomicfu.klib -library coroutines.klib \
     -o ProbeRuntime "$fixtures/NativeJob.kt"
 xcrun swiftc -parse-as-library -warnings-as-errors -F "$work" -framework ProbeRuntime \
