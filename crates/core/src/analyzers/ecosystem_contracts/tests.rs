@@ -163,9 +163,49 @@ fn transport_cases() -> [(Value, &'static str, Value); 8] {
     ]
 }
 
+fn dispatch_cases() -> [Qualification; 7] {
+    [
+        (
+            json!({"kind":"dispatch","contract":"scoped-value-handoff","sameScopedKey":true,"callerBindingActive":true,"executorHandoff":true,"workerReadHasNoCompatibleBinding":true}),
+            "workerReadHasNoCompatibleBinding",
+            json!(false),
+        ),
+        (
+            json!({"kind":"dispatch","contract":"reactive-route","framework":"quarkus","sameRouteAndProfile":true,"effectiveDispatch":"event-loop","blockingOperationReached":true,"offloadedBeforeOperation":false}),
+            "effectiveDispatch",
+            json!("worker"),
+        ),
+        (
+            json!({"kind":"dispatch","contract":"reactive-route","framework":"micronaut","sameRouteAndProfile":true,"effectiveDispatch":"event-loop","blockingOperationReached":true,"offloadedBeforeOperation":false}),
+            "effectiveDispatch",
+            json!("worker"),
+        ),
+        (
+            json!({"kind":"dispatch","contract":"collect-latest-effect","replacementCancelledPreviousItem":true,"effectRequiredByDeliveryContract":true,"effectLeftPartlyCompleted":true,"compensatedOrResumed":false}),
+            "effectLeftPartlyCompleted",
+            json!(false),
+        ),
+        (
+            json!({"kind":"dispatch","contract":"supervised-deferred","sameSupervisedDeferred":true,"computationFailed":true,"joinedWithoutObservingResult":true,"requiredResultReportedAsSuccess":true}),
+            "requiredResultReportedAsSuccess",
+            json!(false),
+        ),
+        (
+            json!({"kind":"dispatch","contract":"singleflight-waiter","sameInflightGroupAndKey":true,"sharedWorkUsesFirstWaiterContext":true,"firstWaiterCancellationAbortsSharedWork":true,"laterWaiterStillEligible":true}),
+            "sharedWorkUsesFirstWaiterContext",
+            json!(false),
+        ),
+        (
+            json!({"kind":"dispatch","contract":"broadcast-lag","sameReceiverAndChannel":true,"lagOccurredWhileChannelOpen":true,"resumeRequiredByPolicy":true,"lagCausedPermanentExit":true}),
+            "lagCausedPermanentExit",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
-    for (fact, control, pass) in cases().chain(transport_cases()) {
+    for (fact, control, pass) in cases().chain(transport_cases()).chain(dispatch_cases()) {
         let mut before = fact.clone();
         before[control] = pass;
         let mut evidence = json!({"version":1,"base":"old","head":"new","producer":"ci-fixture", "scopes":[{

@@ -1,0 +1,28 @@
+use tokio::sync::broadcast::{self, Receiver, error::RecvError};
+
+async fn before_lag_handling(mut receiver: Receiver<u32>) -> Option<u32> {
+    receiver.recv().await.ok()
+}
+
+async fn resumes_after_lag(mut receiver: Receiver<u32>) -> Option<u32> {
+    loop {
+        match receiver.recv().await {
+            Ok(event) => return Some(event),
+            Err(RecvError::Closed) => return None,
+            Err(RecvError::Lagged(_)) => {}
+        }
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let (producer, bad) = broadcast::channel(1);
+    let passing = producer.subscribe();
+    for value in 1..=3 {
+        assert_eq!(producer.send(value).unwrap(), 2);
+    }
+    assert_eq!(before_lag_handling(bad).await, None);
+    assert_eq!(producer.receiver_count(), 1);
+    assert_eq!(resumes_after_lag(passing).await, Some(3));
+    println!("R05 runtime check passed");
+}

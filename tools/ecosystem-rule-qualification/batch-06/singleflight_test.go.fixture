@@ -1,0 +1,62 @@
+package singleflightprobe
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+)
+
+func TestSharedWorkKeepsLaterWaiter(t *testing.T) {
+	for _, firstOwnsWork := range []bool{true, false} {
+		var group singleflight.Group
+		first, cancelFirst := context.WithCancel(context.Background())
+		independent, cancelWorker := context.WithTimeout(context.Background(), 5*time.Second)
+		later, cancelLater := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancelFirst()
+		defer cancelWorker()
+		defer cancelLater()
+
+		workContext := independent
+		if firstOwnsWork {
+			workContext = first
+		}
+		started := make(chan struct{})
+		released := make(chan struct{})
+		initial := group.DoChan("same", func() (any, error) {
+			close(started)
+			select {
+			case <-workContext.Done():
+				return nil, workContext.Err()
+			case <-released:
+				return "complete", nil
+			}
+		})
+		<-started
+		shared := group.DoChan("same", func() (any, error) {
+			return nil, errors.New("duplicate operation executed")
+		})
+		cancelFirst()
+		if !firstOwnsWork {
+			close(released)
+		}
+
+		select {
+		case result := <-shared:
+			if !result.Shared || later.Err() != nil {
+				t.Fatal("the later caller should share the operation and still have budget")
+			}
+			if firstOwnsWork && !errors.Is(result.Err, context.Canceled) {
+				t.Fatalf("the first waiter's context should abort shared work, got %v", result.Err)
+			}
+			if !firstOwnsWork && (result.Err != nil || result.Val != "complete") {
+				t.Fatalf("independent work should complete, got %v and %v", result.Val, result.Err)
+			}
+		case <-later.Done():
+			t.Fatal("the later caller exhausted its budget")
+		}
+		<-initial
+	}
+}

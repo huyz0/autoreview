@@ -1,0 +1,56 @@
+package probe;
+
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.netty.util.concurrent.FastThreadLocalThread;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+@Controller("/fixture")
+public class MicronautRoute {
+    @Get("/loop")
+    public CompletableFuture<String> eventLoop() throws IOException {
+        return CompletableFuture.completedFuture(readFile());
+    }
+
+    @Get("/worker")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    public CompletableFuture<String> worker() throws IOException {
+        return CompletableFuture.completedFuture(readFile());
+    }
+
+    private String readFile() throws IOException {
+        var input = java.nio.file.Path.of(System.getProperty("fixture.input"));
+        String value = Files.readString(input);
+        return (Thread.currentThread() instanceof FastThreadLocalThread ? "event-loop" : "worker") + ":" + value;
+    }
+
+    public static void main(String[] args) throws IOException {
+        try (var server = ApplicationContext.run(EmbeddedServer.class, Map.of(
+                    "micronaut.server.host", "127.0.0.1",
+                    "micronaut.server.port", -1
+                ));
+             var http = java.net.http.HttpClient.newHttpClient()) {
+            String loop = http.send(request(server, "/fixture/loop"), java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+            String worker = http.send(request(server, "/fixture/worker"), java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+            if (!loop.equals("event-loop:readable") || !worker.equals("worker:readable")) {
+                throw new AssertionError("unexpected dispatch " + loop + " / " + worker);
+            }
+            System.out.println("J12 Micronaut control passed");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(interrupted);
+        }
+    }
+
+    private static java.net.http.HttpRequest request(EmbeddedServer server, String path) {
+        return java.net.http.HttpRequest.newBuilder(java.net.URI.create(server.getURI() + path))
+                .timeout(java.time.Duration.ofSeconds(5)).build();
+    }
+}
