@@ -1,0 +1,130 @@
+package probe;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+public final class ContextCacheFixture {
+    private static final DockerImageName REDIS = DockerImageName.parse(
+            "redis:7.4.5-alpine@sha256:bb186d083732f669da90be8b0f975a37812b15e913465bb14d845db72a4e3e08");
+    private static final int REDIS_PORT = 6379;
+
+    record Endpoint(String host, int port) {
+        boolean reachable() {
+            try (var socket = new Socket()) {
+                socket.connect(new InetSocketAddress(host, port), 1000);
+                return socket.isConnected();
+            } catch (IOException ex) {
+                return false;
+            }
+        }
+    }
+
+    @Configuration
+    static class ClientConfig {
+        @Bean
+        Endpoint endpoint(Environment environment) {
+            return new Endpoint(environment.getRequiredProperty("fixture.host"),
+                    environment.getRequiredProperty("fixture.port", Integer.class));
+        }
+    }
+
+    @SpringJUnitConfig(ClientConfig.class)
+    @Testcontainers
+    abstract static class Base {
+        @Autowired ApplicationContext context;
+        @Autowired Endpoint endpoint;
+
+        static Endpoint current(GenericContainer<?> container) {
+            return new Endpoint(container.getHost(), container.getMappedPort(REDIS_PORT));
+        }
+
+        static void properties(DynamicPropertyRegistry properties, GenericContainer<?> container) {
+            properties.add("fixture.host", container::getHost);
+            properties.add("fixture.port", () -> container.getMappedPort(REDIS_PORT));
+        }
+    }
+
+    abstract static class Stale extends Base {
+        @Container static final GenericContainer<?> REDIS_CONTAINER = new GenericContainer<>(REDIS).withExposedPorts(REDIS_PORT);
+        static final AtomicReference<ApplicationContext> FIRST = new AtomicReference<>();
+
+        @DynamicPropertySource
+        static void redis(DynamicPropertyRegistry registry) {
+            properties(registry, REDIS_CONTAINER);
+        }
+    }
+
+    abstract static class Clean extends Base {
+        @Container static final GenericContainer<?> REDIS_CONTAINER = new GenericContainer<>(REDIS).withExposedPorts(REDIS_PORT);
+        static final AtomicReference<ApplicationContext> FIRST = new AtomicReference<>();
+
+        @DynamicPropertySource
+        static void redis(DynamicPropertyRegistry registry) {
+            properties(registry, REDIS_CONTAINER);
+        }
+    }
+}
+
+class AStaleContainerTest extends ContextCacheFixture.Stale {
+    @Test
+    void capturesFirstContainerEndpoint() {
+        FIRST.set(context);
+        assertEquals(current(REDIS_CONTAINER), endpoint);
+        assertTrue(endpoint.reachable());
+    }
+}
+
+class BStaleContainerTest extends ContextCacheFixture.Stale {
+    @Test
+    void usesSameContextAfterFirstContainerStops() {
+        assertSame(FIRST.get(), context);
+        assertNotEquals(current(REDIS_CONTAINER), endpoint);
+        assertFalse(endpoint.reachable());
+        assertTrue(current(REDIS_CONTAINER).reachable());
+        System.out.println("J18 cached context resolves the stopped container's endpoint");
+    }
+}
+
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class CCleanContainerTest extends ContextCacheFixture.Clean {
+    @Test
+    void capturesFirstEndpointAndClosesItsContext() {
+        FIRST.set(context);
+        assertEquals(current(REDIS_CONTAINER), endpoint);
+        assertTrue(endpoint.reachable());
+    }
+}
+
+class DCleanContainerTest extends ContextCacheFixture.Clean {
+    @Test
+    void usesNewContextForCurrentContainer() {
+        assertNotSame(FIRST.get(), context);
+        assertEquals(current(REDIS_CONTAINER), endpoint);
+        assertTrue(endpoint.reachable());
+        System.out.println("J18 fresh context resolves the current container endpoint");
+    }
+}

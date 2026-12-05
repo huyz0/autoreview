@@ -157,3 +157,14 @@ protocol errors and SDK results in the independent tool output.
 | `sqs-batch` | `sameBatchEntry`, `topLevelErrorIsNil`, `resultReportsFailedEntry` and `failedEntryLosesRetryEligibility` are true. |
 | `s3-multipart` | `sameUploadInBucket`, `partialUploadFailedWithStoredParts` and `effectiveUploaderLeavesPartsOnError` are true. `bucketAbortsWithinCleanupWindow` and `ownerAbortsWithinCleanupWindow` are false. |
 | `metric-cardinality` | `sameInstrumentAndWorkload` and `newAttributeParticipatesInSeriesIdentity` are true. `observedDistinctSeries` exceeds `seriesBudget`. |
+
+### JVM runtime contract facts
+
+JVM runtime observations use `"kind": "jvm-runtime"`. Compare the same query
+and driver profile or follow the endpoint captured by the actual Spring
+context across test classes.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `pgjdbc-cursor` | `sameQueryAndDriverProfile`, `cursorRequiredByReadContract` and `effectiveCursorSettingsIncompatible` are true. `configuredFetchSize` is positive and `observedInitialBufferedRows` exceeds `maxInitialBufferedRows`. |
+| `stopped-testcontainer` | `sameCachedContextUsedByLaterTest`, `earlierJunitManagedContainerStopped`, `cachedEndpointBelongsToStoppedContainer`, `requiredConnectionToCachedEndpointFails` and `currentContainerEndpointWorks` are true. |
