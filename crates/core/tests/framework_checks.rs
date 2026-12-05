@@ -5854,3 +5854,55 @@ while True:
     }).map(|finding| finding.location.range.start_line).collect();
     assert_eq!(hits, [7, 12]);
 }
+
+#[test]
+fn node_stream_checks_resolve_the_file_api_and_local_chunk() {
+    let source = r#"
+import { createReadStream as open, createWriteStream } from 'node:fs';
+open(path).on('data', chunk => consume(chunk.toString('utf8'))); // report
+open(path).on('data', (chunk: Buffer) => { result += chunk.toString(); }); // report
+open(path, { encoding: 'utf8' }).on('data', chunk => consume(chunk.toString()));
+open(path).setEncoding('utf8').on('data', chunk => consume(chunk.toString()));
+open(path).on('data', chunk => consume(another.toString()));
+open(path).on('data', chunk => consume(chunk.toString('hex')));
+function custom(open) {
+    open(path).on('data', chunk => consume(chunk.toString()));
+}
+function write(chunks: Buffer[]) {
+    const sink = createWriteStream(path);
+    for (const chunk of chunks) {
+        sink.write(chunk); // report
+    }
+}
+function drain(chunks: Buffer[]) {
+    const sink = createWriteStream(path);
+    for (const chunk of chunks) {
+        if (!sink.write(chunk)) awaitDrain(sink);
+    }
+}
+function unrelated(createWriteStream, chunks) {
+    const sink = createWriteStream(path);
+    for (const chunk of chunks) sink.write(chunk);
+}
+"#;
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let findings = scan(&[("streams.ts", source)], &["streams.ts"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-node-stream-decodes-utf8-per-chunk"
+                        | "javascript-node-file-write-loop-ignores-backpressure"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}

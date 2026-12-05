@@ -1,0 +1,76 @@
+# JavaScript and TypeScript review plan
+
+Deliver automatic deterministic checks for JavaScript and TypeScript where AutoReview can prove the API, relevant value, and execution context. Link findings to the changed cause, including a manifest or configuration change where the analyzer can establish that dependency. Land the verified changes through a PR, AutoReview, and GitHub CI.
+
+## Tool and rule-set comparison
+
+| Owner | Scope | AutoReview work |
+| --- | --- | --- |
+| TypeScript compiler | Syntax, assignment and control-flow type errors, configured strictness, module resolution and emit diagnostics | Compare a reviewed change against reviewed source or supplied compiler and resolver evidence. Focus on runtime contracts, affected consumers, and configuration changes with observable effects. |
+| ESLint | Language hazards such as unconditional loops, duplicated conditions, unreachable code, invalid Promise executors, and callback forms | Reuse the review semantics in existing rules. Add a finding when a specific API contract and a local flow establish a distinct consequence. |
+| typescript-eslint | Typed Promise consumption, unnecessary assertions and conditions, unsafe `any` usage, exhaustiveness, and import conventions | Prefer the configured lint for the same proof. Track library lifecycle, resource ownership, and application invariants separately. |
+| Framework tooling | Hooks, Next.js build and runtime boundaries, Angular templates, Vue component checks, accessibility linters | Use installed framework and lint outputs for their diagnostics. Extend verified boundaries, routing or rendering contracts where AutoReview can attribute a change to its cause. |
+| Package manager and CI | Peer compatibility, resolved versions, known advisories, effective production bundle, workload measurements | Use existing lockfile and supplied evidence. Require the exact reviewed revision, relevant targets, and tools before enforcing a repository contract. |
+
+The new rules read source and suitable repository artifacts directly. Existing AutoReview integrations can use standard tooling for their own reports. React-specific planning and existing opt-in packs are described in the linked plan. [TypeScript TSConfig](https://www.typescriptlang.org/tsconfig/) · [ESLint rules](https://eslint.org/docs/latest/rules/) · [typescript-eslint rules](https://typescript-eslint.io/rules/) · [React review plan](react-review-plan.md)
+
+## Candidate inventory
+
+Existing checks have a catalog entry. Open candidates need the trigger and passing control described in the last column. Contract candidates also need project policy or runtime evidence for the reviewed revision.
+
+| Area | Candidate | Status | Trigger and passing control |
+| --- | --- | --- | --- |
+| Language | Async Promise executor | External | ESLint `no-async-promise-executor` owns this syntax. |
+| Language | Async callback passed to an incompatible return contract | External | typescript-eslint `no-misused-promises` owns resolved type-level checks. |
+| Language | Promise extension result discarded | Existing | TypeScript factory and selected MSW and file-operation checks. The typed lint owns generic floating Promises. |
+| Language | Promised digest treated as a byte array | Existing | `javascript-webcrypto-digest-promise-as-array` and its TypeScript counterpart. |
+| Language | Type-only import rewritten to a forbidden runtime dependency | Open | Compare runtime edges under the supported module resolver. Pass type-only imports and unaffected entry points. |
+| Language | Package exports map loses a supported condition | Contract | Compare exact Node or bundler resolution for declared consumer conditions and supported subpaths. Pass intentional retirements. |
+| Async | Race leaves the losing request active | Open | Resolve Promise identity, the timer and the same request's cancellation signal. Pass an aborted or deliberately retained request. |
+| Async | Abort cleanup removes a different listener | Open | Follow one signal, event and callback through acquisition and teardown. Pass identical callbacks or a `once` ownership contract. |
+| Async | Timeout timer survives early completion | Open | Follow the active timer handle across both outcomes. Pass an observed `clearTimeout` or `AbortSignal.timeout` where compatible. |
+| Async | Worker termination loses asynchronous completion | Open | Resolve Node Worker or browser Worker and the lifetime boundary. Pass awaited completion, acknowledged disposal, or explicit ownership transfer. |
+| Async | Concurrency limiter wraps work already started | Open | Resolve the limiter and follow started promises into its callback. Pass deferred creation of each operation. |
+| Async | Independent awaits accidentally serialize | Contract | Prove independence and declared overlap, ordering and rate-limit policy. Pass intentional sequencing. |
+| Performance | Large zlib callback fanout | Existing | `javascript-zlib-large-callback-loop` resolves the Node API and counts an unbounded submission loop with a large literal bound. |
+| Performance | Repeated copy while building a byte buffer | Open | Resolve byte-buffer concatenation, growing accumulator and loop recurrence. Pass one concatenation after collection or a bounded fixed buffer. |
+| Performance | Lookup index rebuilt inside stable loop | Open | Resolve the standard collection and prove immutable input plus membership-only use. Pass changing inputs or observed ordering. |
+| Performance | Deep clone before a read-only consumer | Open | Prove clone identity, only use, and whether getters or ownership can change behavior. Pass a clone that escapes or prevents mutation. |
+| Performance | Full sort just to select one extremum | Open | Resolve array sort and prove remaining order and mutation are unobservable. Pass custom comparator effects or retained order. |
+| Performance | Small view retains a large allocation | Contract | Track typed-array shared backing storage and verify lifetime and size. Pass a copied range or declared retention. |
+| I/O | Per-chunk UTF-8 decode resets state | Implemented | One-argument Node file read stream registers a direct data listener that forwards or appends the result of standard UTF-8 decoding on the same chunk. Pass stream encoding or a streaming decoder. |
+| I/O | File writes bypass backpressure | Implemented | A fresh Node file writable is immediately used in a synchronous loop over parameter-supplied chunks. The sole write's result is ignored. Pass an observed false result or pipeline. |
+| I/O | Pipeline hides asynchronous failure | Open | Resolve a promise pipeline and a success path reached after its rejected result is converted to success. Pass propagated errors or an explicitly different recovery result. |
+| I/O | Sync filesystem call on a request hot path | Contract | Resolve the handler and exact sync API. Require workload and event-loop or latency evidence. Pass initialization or approved bounded work. |
+| I/O | Configured byte limit applies before decoding | Open | Resolve the stream or transform and track limit placement before an unbounded decoded consumer. Pass a limit on expanded bytes. |
+| I/O | Writable finishes after successful response | Open | Resolve the same writable and concrete success path. Pass observed completion or an explicit queued-work response. |
+| I/O | Fetch status and repeated response body reads | Existing | Native web checks cover JSON decoding before status validation and repeated consumption of the same response. |
+| I/O | Header budget leaves body read unbounded | Open | Resolve the same fetch signal and response, and prove the deadline ends before consumption. Pass a response lifetime deadline. |
+| Security | Disabled TLS peer verification | Existing | Native Node TLS rules cover supported client settings, environment overrides and server TLS minimums. |
+| Security | Filesystem paths or evaluation receive request input | Existing | Native request-sink and Node VM checks resolve applicable input and sink APIs in supported shapes. |
+| Security | Redirect forwards credentials across origins | Contract | Resolve the client, effective callback, origins, and header forwarding. Supply a cross-origin control that strips credentials. |
+| Security | Untrusted proxy headers select identity | Contract | Declare trusted ingress topology and verify middleware order plus direct-client and trusted-proxy fixtures. |
+| Security | Secret reaches stdout or structured logs | Open | Use a recognized credential source, prove the same value reaches a known logger, and account for configured redaction. Pass an opaque diagnostic. |
+| Security | Fixed-time comparison replaced with standard equality | Contract | Identify an authentication verdict and approved verifier. Pass an ordinary non-auth comparison or the approved verifier. |
+| Browser | Origin checks around messaging | Existing | Native message receive and outbound `postMessage` checks cover selected origin and source flows. |
+| Browser | Object URL escapes without revocation | Open | Resolve the same object URL across setup and disposal, and follow ownership transfer. Pass a consumed URL with matched revocation. |
+| Browser | Storage read error becomes authorization success | Contract | Declare the authorization decision and trusted stored identity. Verify refusal for corrupt or unavailable state. |
+| Browser | Private content receives shared cache directives | Contract | Link the protected resource to the effective headers and declared cache policy. Pass a private response or public-only content. |
+| Framework | Reachable server-only module from a client entry | Existing | Configured React and Next.js runtime import coverage. Extend only with supported resolver evidence. |
+| Framework | Hook setup returns inappropriate cleanup | Existing | Native checks cover async and nonfunction setup returns and selected resource ownership. React's lint owns ordering and dependency checks. |
+| Framework | Stale query invalidation or optimistic data | Contract | Resolve query, mutation, key and cache scopes. Supply a race or read-after-write fixture and intentional cache policy. |
+| Framework | Request transaction uses an unrelated data client | Open | Resolve the framework's transaction callback and the operation's client identity. Pass the callback client or a deliberately isolated operation. |
+| Framework | Route or middleware protection is bypassed | Contract | Identify the route, framework version, resolved middleware and protected resource. Verify allowed and denied requests. |
+
+## Delivery and verification
+
+1. Start with local source evidence for Node I/O. Expand to async lifecycle, collection performance, and browser resources where exact bindings and contextual controls are available.
+2. Use changed-line related spans for the relevant declaration, acquisition, guard, callback, or dependency. Report a source-grounded finding only when its required evidence survives aliasing and shadowing.
+3. Verify applicable grammars with positive fixtures, API lookalikes, passing controls, and actual CLI replay or diff. Keep the new rules in the native catalog and guidance.
+4. Keep unresolved candidates tied to a specific next proof or supplied repository contract. Record exact test and review outcomes before merging.
+
+Node documents both streaming UTF-8 state and the writable backpressure signal. ESLint's generic async and loop checks do not model either file stream contract. [Node string decoders](https://nodejs.org/api/string_decoder.html) · [Node writable write](https://nodejs.org/api/stream.html#writablewritechunk-encoding-callback)
+
+## Verification log
+
+The first batch added `javascript-node-stream-decodes-utf8-per-chunk` and `javascript-node-file-write-loop-ignores-backpressure`. All 94 framework integration tests passed. JavaScript CLI replay and complete changed-line review found both positives and kept their controls quiet. TypeScript integration tests exercised import aliasing, typed parameters, shadowed APIs and backpressure controls. The catalog and guidance describe both rules. Node 24 runtime fixtures demonstrated split-character decoding and a false write result while a write was still pending.

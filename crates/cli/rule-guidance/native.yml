@@ -3047,3 +3047,9 @@ rust-sparse-ids-size-dense-byte-vector: >-
   Size the collection by the number of IDs or keep the original IDs as keys
   when the lookup interface permits it. Preserve a fixed dense layout where
   the caller requires one.
+javascript-node-stream-decodes-utf8-per-chunk: >-
+  Configure the stream encoding or reuse a streaming decoder so a partial
+  UTF-8 character is completed by the next buffer.
+javascript-node-file-write-loop-ignores-backpressure: >-
+  Stop submitting chunks until the stream drains after a false write result,
+  or use stream.pipeline to propagate backpressure and errors.

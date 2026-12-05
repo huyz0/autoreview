@@ -33,6 +33,7 @@ mod jquery_markup;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
 mod node_security;
+mod node_streams;
 mod sdk_credentials;
 mod node_tls;
 mod node_zlib;
@@ -283,6 +284,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &web_syntax::STABLE_SELF_COMPARISON,
         &web_syntax::STRINGIFIED_OBJECT_KEY,
         &node_zlib::RULE,
+        &node_streams::CHUNK_DECODING,
+        &node_streams::BACKPRESSURE,
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
@@ -700,6 +703,7 @@ fn review_source_checks(
         web_findings.extend(node_tls::sequelize::inspect(root, path, source, file));
         web_findings.extend(web::grpc::inspect(path, source, file));
         web_findings.extend(node_zlib::inspect(path, source, file));
+        web_findings.extend(node_streams::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_http(path, source, file));
