@@ -4,9 +4,22 @@ use super::super::async_shutdown::await_operand;
 use super::super::syntax::{
     Source, direct_block_statement, direct_result_call, method_call, only_expression, preceding,
 };
-use super::{call_path, decimal, initializer, one_argument};
+use super::{NESTED_RUNTIME, Review, SEMAPHORE, call_path, decimal, initializer, one_argument};
 
-pub(super) fn exhausted_semaphore<'t>(source: &Source<'t, '_>, wait: Node<'t>) -> Option<Node<'t>> {
+pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
+    let witness = match node.kind() {
+        "await_expression" => exhausted_semaphore(&review.source, node).map(|at| (&SEMAPHORE, at)),
+        "call_expression" => {
+            reentered_runtime(&review.source, node).map(|at| (&NESTED_RUNTIME, at))
+        }
+        _ => None,
+    };
+    if let Some((rule, related)) = witness {
+        review.report_related(rule, node, &[related]);
+    }
+}
+
+fn exhausted_semaphore<'t>(source: &Source<'t, '_>, wait: Node<'t>) -> Option<Node<'t>> {
     let acquire = await_operand(wait)?;
     let (owner, method) = method_call(acquire)?;
     if source.text(method) != "acquire_many" {
@@ -30,7 +43,7 @@ pub(super) fn exhausted_semaphore<'t>(source: &Source<'t, '_>, wait: Node<'t>) -
     .then_some(constructor)
 }
 
-pub(super) fn reentered_runtime<'t>(source: &Source<'t, '_>, call: Node<'t>) -> Option<Node<'t>> {
+fn reentered_runtime<'t>(source: &Source<'t, '_>, call: Node<'t>) -> Option<Node<'t>> {
     let (captured, method) = method_call(call)?;
     if captured.kind() != "identifier" || source.text(method) != "block_on" {
         return None;

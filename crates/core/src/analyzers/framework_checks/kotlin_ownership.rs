@@ -51,9 +51,11 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     let timeout = source.contains("withTimeout") && source.contains("java.nio.file.Files");
     let state = source.contains("MutableStateFlow") && source.contains("value");
     let callback = source.contains("callbackFlow") && source.contains("PropertyChangeSupport");
-    let ownership = source.contains("MutableSharedFlow") || source.contains("kotlinx.coroutines.flow.update") || source.contains("onCompletion");
+    let ownership = ["MutableSharedFlow", "kotlinx.coroutines.flow.update", "onCompletion"]
+        .iter()
+        .any(|api| source.contains(api));
     let test_scheduler = source.contains("TestCoroutineScheduler") && source.contains("advanceUntilIdle");
-    if root.has_error() || !(timeout || state || callback || ownership || test_scheduler) {
+    if root.has_error() || ![timeout, state, callback, ownership, test_scheduler].into_iter().any(|applicable| applicable) {
         return Vec::new();
     }
     let file = File {
@@ -72,16 +74,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                     let related = file.republished_list(node)?;
                     (&STATE_FLOW, node, related)
                 }
-                "call_expression" if callback || ownership || test_scheduler => {
-                    ownership.then(|| flow::inspect(&file, node)).flatten().or_else(|| {
-                        if !test_scheduler { return None; }
-                        Some((&WRONG_SCHEDULER, node, coroutine_test::inspect(&file, node)?))
-                    }).or_else(|| {
-                        if !callback { return None; }
-                        let (anchor, related) = file.callback(node)?;
-                        Some((&CALLBACK_FLOW, anchor, related))
-                    })?
-                }
+                "call_expression" => file.call_finding(node, ownership, test_scheduler, callback)?,
                 _ => return None,
             };
             Some(rule.finding_at(path, source, anchor, related))
@@ -96,6 +89,23 @@ struct File<'s> {
 }
 
 impl<'s> File<'s> {
+    fn call_finding<'t>(
+        &self,
+        node: Node<'t>,
+        ownership: bool,
+        test_scheduler: bool,
+        callback: bool,
+    ) -> Option<(&'static Rule, Node<'t>, [Node<'t>; 3])> {
+        if let Some(found) = ownership.then(|| flow::inspect(self, node)).flatten() {
+            return Some(found);
+        }
+        if let Some(related) = test_scheduler.then(|| coroutine_test::inspect(self, node)).flatten() {
+            return Some((&WRONG_SCHEDULER, node, related));
+        }
+        let (anchor, related) = callback.then(|| self.callback(node)).flatten()?;
+        Some((&CALLBACK_FLOW, anchor, related))
+    }
+
     fn timeout<'t>(&self, declaration: Node<'t>) -> Option<(Node<'t>, [Node<'t>; 3])> {
         function_for(declaration)?;
         let (variable, _, call) = local_call_binding(declaration)?;
