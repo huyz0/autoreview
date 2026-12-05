@@ -381,6 +381,26 @@ fn kotlin_native_case() -> [Qualification; 1] {
     )]
 }
 
+fn android_lifecycle_cases() -> [Qualification; 3] {
+    [
+        (
+            json!({"kind":"android-lifecycle","contract":"workmanager-completion","sameWorkAndRequiredResult":true,"workmanagerReportsSuccess":true,"requiredCallbackPendingAtSuccess":true,"requiredCallbackFailedAfterSuccess":true,"verifiedDurableHandoffBeforeSuccess":false}),
+            "requiredCallbackPendingAtSuccess",
+            json!(false),
+        ),
+        (
+            json!({"kind":"android-lifecycle","contract":"room-invalidation","sameDatabaseFileAndObservedTable":true,"writeFromSeparateLiveDatabaseInstance":true,"requiredObservationDependsOnExternalWrite":true,"effectivePathInvalidatesObserverAfterExternalWrite":false,"verifiedObservationMissingUnderDeclaredWindow":true}),
+            "effectivePathInvalidatesObserverAfterExternalWrite",
+            json!(true),
+        ),
+        (
+            json!({"kind":"android-lifecycle","contract":"hilt-retained-activity","sameRetainedComponentAndWrapper":true,"effectiveWrapperScopeOutlivesActivity":true,"originalActivityDestroyedAfterRecreation":true,"wrapperStillReachesDestroyedActivity":true}),
+            "wrapperStillReachesDestroyedActivity",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -394,6 +414,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(kotlin_ui_cases())
         .chain(jvm_deployment_cases())
         .chain(kotlin_native_case())
+        .chain(android_lifecycle_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;
