@@ -333,6 +333,31 @@ fn rust_transport_cases() -> [Qualification; 3] {
     ]
 }
 
+fn kotlin_ui_cases() -> [Qualification; 4] {
+    [
+        (
+            json!({"kind":"kotlin-ui","contract":"compose-callback","sameEffectAndParent":true,"effectKeysDeliberatelyUnchanged":true,"parentRecomposedWithReplacementCallback":true,"effectInvokesOldCallback":true}),
+            "effectInvokesOldCallback",
+            json!(false),
+        ),
+        (
+            json!({"kind":"kotlin-ui","contract":"compose-item-state","sameListAndInteraction":true,"reorderedItemsUsePositionalIdentity":true,"interactionStatePersistsAcrossReorder":true,"stateObservedOnDifferentItem":true}),
+            "stateObservedOnDifferentItem",
+            json!(false),
+        ),
+        (
+            json!({"kind":"kotlin-ui","contract":"compose-saved-state","sameScreenAndNavigationProfile":true,"effectiveRegistryIncludesRememberSaveablePayload":true,"savedStateBudgetBytes":512,"observedSavedStateBytes":8347}),
+            "observedSavedStateBytes",
+            json!(166),
+        ),
+        (
+            json!({"kind":"kotlin-ui","contract":"koin-scope-capture","sameSingletonAndResolvedScope":true,"effectiveOwnerLifetimeExceedsScope":true,"shorterLivedInstanceReplacedOrClosed":true,"singletonStillReachesOldInstance":true}),
+            "singletonStillReachesOldInstance",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -343,6 +368,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(jvm_runtime_cases())
         .chain(rust_runtime_cases())
         .chain(rust_transport_cases())
+        .chain(kotlin_ui_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

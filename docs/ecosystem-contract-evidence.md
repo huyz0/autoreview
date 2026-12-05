@@ -193,3 +193,17 @@ Keep verifier errors and dependency resolution with the independent producer.
 | `reqwest-redirect` | `sameClientAndRedirect`, `effectiveForwardingPolicyResolved`, `headerProtectedByOriginContract`, `destinationOutsidePermittedOrigin` and `headerReceivedByDestination` are true. |
 | `rustls-chain` | `sameDeployedListenerAndExpectedTrust`, `baselineServedRequiredChain`, `configuredChainContainsRequiredIntermediate` and `handshakeFailsForMissingIntermediate` are true. `runtimePresentsIntermediate` is false. |
 | `cargo-feature-contract` | `sameDeployedTargetProfileAndAdapter`, `cargoResolvedFeaturesCompared`, `effectiveFeatureChangeControlsAdapter`, `baselineEnforcedDeclaredTrustOrTimeout` and `observedAdapterBreaksDeclaredContract` are true. |
+
+### Kotlin UI and injection contract facts
+
+Kotlin UI and injection observations use `"kind": "kotlin-ui"`. Tie the
+interaction, navigation or scope replacement to the same resolved application
+profile on both sides. Compare bytes in the registry format specified by
+the application.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `compose-callback` | `sameEffectAndParent`, `effectKeysDeliberatelyUnchanged`, `parentRecomposedWithReplacementCallback` and `effectInvokesOldCallback` are true. |
+| `compose-item-state` | `sameListAndInteraction`, `reorderedItemsUsePositionalIdentity`, `interactionStatePersistsAcrossReorder` and `stateObservedOnDifferentItem` are true. |
+| `compose-saved-state` | `sameScreenAndNavigationProfile` and `effectiveRegistryIncludesRememberSaveablePayload` are true. `observedSavedStateBytes` exceeds `savedStateBudgetBytes`. |
+| `koin-scope-capture` | `sameSingletonAndResolvedScope`, `effectiveOwnerLifetimeExceedsScope`, `shorterLivedInstanceReplacedOrClosed` and `singletonStillReachesOldInstance` are true. |

@@ -2,6 +2,7 @@ mod database;
 mod dispatch;
 mod go_service;
 mod jvm_runtime;
+mod kotlin_ui;
 mod messaging;
 mod payload;
 mod rust_runtime;
@@ -119,6 +120,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &rust_transport::PROTECTED_REDIRECT_HEADER,
     &rust_transport::TLS_INTERMEDIATE,
     &rust_transport::CARGO_FEATURE_CONTRACT,
+    &kotlin_ui::STALE_COMPOSE_CALLBACK,
+    &kotlin_ui::COMPOSE_ITEM_STATE,
+    &kotlin_ui::COMPOSE_STATE_BUDGET,
+    &kotlin_ui::KOIN_SCOPE_CAPTURE,
 ];
 
 #[derive(Deserialize)]
@@ -138,6 +143,7 @@ pub(super) enum Fact {
     JvmRuntime(jvm_runtime::JvmRuntime),
     RustRuntime(rust_runtime::RustRuntime),
     RustTransport(rust_transport::RustTransport),
+    KotlinUi(kotlin_ui::KotlinUi),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -181,6 +187,7 @@ impl Fact {
             Self::JvmRuntime(fact) => fact.rule(),
             Self::RustRuntime(fact) => fact.rule(),
             Self::RustTransport(fact) => fact.rule(),
+            Self::KotlinUi(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -200,6 +207,7 @@ impl Fact {
             Self::JvmRuntime(fact) => fact.verdict(),
             Self::RustRuntime(fact) => fact.verdict(),
             Self::RustTransport(fact) => fact.verdict(),
+            Self::KotlinUi(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -268,6 +276,7 @@ impl Fact {
             Self::JvmRuntime(fact) => fact.message(),
             Self::RustRuntime(fact) => fact.message(),
             Self::RustTransport(fact) => fact.message(),
+            Self::KotlinUi(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }

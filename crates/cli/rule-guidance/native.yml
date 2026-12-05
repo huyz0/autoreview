@@ -3336,3 +3336,11 @@ rust-rustls-deployed-chain-loses-required-intermediate: >-
   Attribute generic chain validation diagnostics to the TLS verifier, and compare the chain actually presented by the same deployed listener.
 rust-cargo-feature-change-regresses-deployed-adapter-contract: >-
   Compare CI-resolved Cargo features for the same deployment and require an observed adapter trust or timeout contract violation.
+kotlin-compose-effect-invokes-stale-callback: >-
+  Require a replacement callback to have reached recomposition and a same-key effect to have invoked the stale callback.
+kotlin-compose-reorder-moves-state-to-different-item: >-
+  Verify that the same credited interaction state reaches a different item after the list reorder.
+kotlin-compose-saved-state-exceeds-screen-budget: >-
+  Compare the actual saved registry payload with the declared per-screen budget for the same navigation scenario.
+kotlin-koin-singleton-retains-shorter-lived-scope: >-
+  Resolve the application singleton and verify its use of the old instance after the short-lived scope changes.

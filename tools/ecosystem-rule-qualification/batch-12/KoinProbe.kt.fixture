@@ -1,0 +1,42 @@
+import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+
+private data class Session(val id: String)
+private class CapturingOwner(val session: Session)
+private class ProviderOwner(val resolve: () -> Session)
+
+fun main() {
+    val sessionScope = named("session")
+    var activeId = "first"
+    val app = koinApplication {
+        modules(module {
+            scope(sessionScope) {
+                scoped { (id: String) -> Session(id) }
+            }
+            single {
+                CapturingOwner(getKoin().getScope(activeId).get { parametersOf(activeId) })
+            }
+            single {
+                val container = getKoin()
+                ProviderOwner { container.getScope(activeId).get { parametersOf(activeId) } }
+            }
+        })
+    }
+    try {
+        val first = app.koin.createScope(activeId, sessionScope)
+        val captured = app.koin.get<CapturingOwner>()
+        val provider = app.koin.get<ProviderOwner>()
+        check(captured.session === provider.resolve())
+        first.close()
+        activeId = "second"
+        val second = app.koin.createScope(activeId, sessionScope)
+        check(captured.session.id == "first" && provider.resolve().id == "second")
+        check(captured.session !== provider.resolve())
+        second.close()
+        println("K14 singleton retained a closed scope while the provider resolves the current scope")
+    } finally {
+        app.close()
+    }
+}
