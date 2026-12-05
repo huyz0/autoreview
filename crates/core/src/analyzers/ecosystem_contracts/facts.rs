@@ -1,5 +1,6 @@
 mod database;
 mod dispatch;
+mod go_service;
 mod messaging;
 mod payload;
 mod transport;
@@ -99,6 +100,13 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &payload::KOTLIN_COERCION,
     &payload::SERDE_UNTAGGED,
     &payload::MERGE_PATCH_CLEAR,
+    &go_service::REDIS_WATCH,
+    &go_service::CONTROLLER_FINALIZER,
+    &go_service::CONTROLLER_CACHE_INDEX,
+    &go_service::FIBER_LIFETIME,
+    &go_service::SQS_BATCH,
+    &go_service::S3_MULTIPART,
+    &go_service::METRIC_CARDINALITY,
 ];
 
 #[derive(Deserialize)]
@@ -114,6 +122,7 @@ pub(super) enum Fact {
     Transport(transport::Transport),
     Dispatch(dispatch::Dispatch),
     Payload(payload::Payload),
+    GoService(go_service::GoService),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -153,6 +162,7 @@ impl Fact {
             Self::Transport(fact) => fact.rule(),
             Self::Dispatch(fact) => fact.rule(),
             Self::Payload(fact) => fact.rule(),
+            Self::GoService(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -168,6 +178,7 @@ impl Fact {
             Self::Transport(fact) => fact.verdict(),
             Self::Dispatch(fact) => fact.verdict(),
             Self::Payload(fact) => fact.verdict(),
+            Self::GoService(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -232,6 +243,7 @@ impl Fact {
             Self::Transport(fact) => fact.message(),
             Self::Dispatch(fact) => fact.message(),
             Self::Payload(fact) => fact.message(),
+            Self::GoService(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }

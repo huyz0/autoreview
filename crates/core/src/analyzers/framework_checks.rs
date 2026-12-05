@@ -164,6 +164,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &go_cancel::stream_contracts::PGX_COMMIT_ROLLBACK,
         &go_cancel::stream_contracts::REENTRANT_GROUP,
         &go_cancel::stream_contracts::RETURNED_BODY,
+        &go_cancel::stream_contracts::GIN_COPIED_RESPONSE,
         &go_cancel::listeners::EXPLICIT_BIND,
         &go_cancel::listeners::HTTP_TLS,
         &go_cancel::listeners::GRPC_TLS,

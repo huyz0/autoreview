@@ -233,12 +233,53 @@ fn payload_cases() -> [Qualification; 5] {
     ]
 }
 
+fn go_service_cases() -> [Qualification; 7] {
+    [
+        (
+            json!({"kind":"go-service","contract":"redis-watch","sameWatchedKey":true,"retriedConflictedAttempt":true,"retryReusesExternalValue":true,"committedWriteLosesConcurrentUpdate":true}),
+            "retryReusesExternalValue",
+            json!(false),
+        ),
+        (
+            json!({"kind":"go-service","contract":"controller-finalizer","sameDeletionAndFinalizer":true,"requiredCleanupFailed":true,"finalizerRemovalPersisted":true,"cleanupRecoveredBeforeRemoval":false}),
+            "finalizerRemovalPersisted",
+            json!(false),
+        ),
+        (
+            json!({"kind":"go-service","contract":"controller-cache-index","sameResourceAndSelector":true,"registeredLocalIndexExists":true,"effectiveClientBypassesIndex":true,"apiRejectsFieldSelector":true}),
+            "effectiveClientBypassesIndex",
+            json!(false),
+        ),
+        (
+            json!({"kind":"go-service","contract":"fiber-lifetime","sameRequestBackedData":true,"effectiveConfigurationCopiesData":false,"consumerRunsAfterRequestReturns":true,"retainedDataChangesOnReuse":true}),
+            "effectiveConfigurationCopiesData",
+            json!(true),
+        ),
+        (
+            json!({"kind":"go-service","contract":"sqs-batch","sameBatchEntry":true,"topLevelErrorIsNil":true,"resultReportsFailedEntry":true,"failedEntryLosesRetryEligibility":true}),
+            "failedEntryLosesRetryEligibility",
+            json!(false),
+        ),
+        (
+            json!({"kind":"go-service","contract":"s3-multipart","sameUploadInBucket":true,"partialUploadFailedWithStoredParts":true,"effectiveUploaderLeavesPartsOnError":true,"bucketAbortsWithinCleanupWindow":false,"ownerAbortsWithinCleanupWindow":false}),
+            "effectiveUploaderLeavesPartsOnError",
+            json!(false),
+        ),
+        (
+            json!({"kind":"go-service","contract":"metric-cardinality","sameInstrumentAndWorkload":true,"newAttributeParticipatesInSeriesIdentity":true,"observedDistinctSeries":8,"seriesBudget":2}),
+            "observedDistinctSeries",
+            json!(2),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
         .chain(transport_cases())
         .chain(dispatch_cases())
         .chain(payload_cases())
+        .chain(go_service_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

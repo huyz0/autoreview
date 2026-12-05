@@ -3301,3 +3301,20 @@ rust-serde-untagged-change-reinterprets-supported-payload: >-
   Preserve variant selection for the supported payloads or coordinate a data migration.
 rust-json-merge-patch-omits-required-null: >-
   Serialize an explicit null when the merge patch must clear the existing field.
+go-redis-watch-retry-reuses-stale-value: >-
+  The retried update commits a value computed from the read made before the watch. Read the same key again within each watched attempt.
+go-controller-removes-finalizer-after-failed-cleanup: >-
+  The deletion removes its guarding finalizer after the required external cleanup fails. Keep the finalizer until cleanup succeeds so reconciliation can retry.
+go-controller-uncached-client-uses-cache-only-index: >-
+  The resolved client sends the local-only selector to the API server and receives a rejection. Use the indexed cache or an API-supported field selector.
+go-fiber-request-backed-data-outlives-handler: >-
+  The asynchronous consumer reads request-backed data after Fiber releases the request. Copy the value before it leaves the handler or enable verified immutable mode.
+go-sqs-batch-acknowledges-failed-entry: >-
+  The SDK returns success for the batch operation while reporting this entry as failed. Use the per-entry result before acknowledging work and retain the failed entry for retry.
+go-s3-multipart-failure-leaves-unowned-parts: >-
+  The uploader leaves partial data after a failed multipart upload and the declared cleanup window has no eligible abort path. Abort on failure or verify that the bucket lifecycle covers this upload.
+go-otel-metric-attributes-exceed-cardinality-budget: >-
+  The new metric attribute contributes to more live series than the declared budget for this instrument. Use a bounded attribute or establish a passing metric profile.
+go-gin-writes-response-through-copied-context: >-
+  Resolve a Gin Context copy and a write through that detached context in the goroutine.
+  Keep response writes with the live request owner.

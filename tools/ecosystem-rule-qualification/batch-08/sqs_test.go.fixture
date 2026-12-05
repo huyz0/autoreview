@@ -1,0 +1,65 @@
+package probe
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
+	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
+)
+
+func TestSQSBatchEntryResults(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if target := request.Header.Get("X-Amz-Target"); target != "AmazonSQS.SendMessageBatch" {
+			t.Errorf("unexpected target %q", target)
+			http.Error(w, "unexpected target", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+		_, err := fmt.Fprint(w, `{"Successful":[{"Id":"first","MessageId":"m1"}],"Failed":[{"Id":"second","SenderFault":false,"Code":"InternalError"}]}`)
+		if err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(server.Close)
+	service := sqs.New(sqs.Options{
+		Region:       "us-east-1",
+		BaseEndpoint: aws.String(server.URL),
+		Credentials:  aws.AnonymousCredentials{},
+		HTTPClient:   server.Client(),
+	})
+	entries := []types.SendMessageBatchRequestEntry{
+		{Id: aws.String("first"), MessageBody: aws.String("a")},
+		{Id: aws.String("second"), MessageBody: aws.String("b")},
+	}
+	result, err := service.SendMessageBatch(context.Background(), &sqs.SendMessageBatchInput{
+		QueueUrl: aws.String(server.URL + "/queue"), Entries: entries,
+	})
+	if err != nil || len(result.Failed) != 1 || aws.ToString(result.Failed[0].Id) != "second" {
+		t.Fatalf("expected SDK success with a failed entry, got %v and %v", result, err)
+	}
+	for _, useResults := range []bool{false, true} {
+		var acknowledged []string
+		if useResults {
+			for _, entry := range result.Successful {
+				acknowledged = append(acknowledged, aws.ToString(entry.Id))
+			}
+		} else {
+			for _, entry := range entries {
+				acknowledged = append(acknowledged, aws.ToString(entry.Id))
+			}
+		}
+		want := []string{"first", "second"}
+		if useResults {
+			want = []string{"first"}
+		}
+		if !reflect.DeepEqual(acknowledged, want) {
+			t.Fatalf("reconcile results=%v: got %v, want %v", useResults, acknowledged, want)
+		}
+	}
+}

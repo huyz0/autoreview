@@ -7154,3 +7154,42 @@ class PayloadReader {
         &["java-jackson-reader-retains-stale-mapper-configuration"],
     );
 }
+
+#[test]
+fn gin_copy_cannot_write_a_response_in_a_goroutine() {
+    let source = r#"
+package app
+import g "github.com/gin-gonic/gin"
+func detached(ctx *g.Context) {
+    copied := ctx.Copy()
+    go func() {
+        copied.String(200, "done") // report
+    }()
+}
+func workerOnlyReads(ctx *g.Context) {
+    copied := ctx.Copy()
+    go func() { _ = copied.FullPath() }()
+    ctx.String(200, "done")
+}
+func shadowedCopy(ctx *g.Context) {
+    copied := ctx.Copy()
+    go func(copied *g.Context) { copied.String(200, "done") }(ctx)
+    _ = copied
+}
+func reassignsCopy(ctx *g.Context) {
+    copied := ctx.Copy()
+    go func() { copied.String(200, "done") }()
+    copied = ctx
+}
+func otherLibrary(ctx *Context) {
+    copied := ctx.Copy()
+    go func() { copied.String(200, "done") }()
+}
+"#;
+    let findings = scan(&[("handler.go", source)], &["handler.go"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["go-gin-writes-response-through-copied-context"],
+    );
+}

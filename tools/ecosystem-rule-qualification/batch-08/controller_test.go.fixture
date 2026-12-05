@@ -1,0 +1,130 @@
+package probe
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+)
+
+func TestControllerContracts(t *testing.T) {
+	server := &envtest.Environment{}
+	config, err := server.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := server.Stop(); err != nil {
+			t.Error(err)
+		}
+	})
+	api, err := client.New(config, client.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "autoreview-probe"}}
+	if err := api.Create(context.Background(), namespace); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("Finalizer", func(t *testing.T) { checkFinalizer(t, api, namespace.Name) })
+	t.Run("CacheIndex", func(t *testing.T) { checkCacheIndex(t, api, config, namespace.Name) })
+}
+
+func checkFinalizer(t *testing.T, api client.Client, namespace string) {
+	ctx := context.Background()
+	const finalizer = "autoreview.example/cleanup"
+	cleanupErr := errors.New("required external cleanup failed")
+	for _, retain := range []bool{false, true} {
+		name := "drop"
+		if retain {
+			name = "retain"
+		}
+		resource := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+			Namespace: namespace, Name: name, Finalizers: []string{finalizer},
+		}}
+		if err := api.Create(ctx, resource); err != nil {
+			t.Fatal(err)
+		}
+		if err := api.Delete(ctx, resource); err != nil {
+			t.Fatal(err)
+		}
+		key := client.ObjectKeyFromObject(resource)
+		if err := api.Get(ctx, key, resource); err != nil || resource.DeletionTimestamp.IsZero() {
+			t.Fatalf("expected deletion pending: %v", err)
+		}
+		err := reconcileDeletion(ctx, api, resource, finalizer, func() error { return cleanupErr }, retain)
+		readErr := api.Get(ctx, key, resource)
+		if retain {
+			if !errors.Is(err, cleanupErr) || readErr != nil || !controllerutil.ContainsFinalizer(resource, finalizer) {
+				t.Fatalf("required retry lost its finalizer: %v, %v", err, readErr)
+			}
+		} else if err != nil || !apierrors.IsNotFound(readErr) {
+			t.Fatalf("expected pending resource to disappear after failed cleanup: %v, %v", err, readErr)
+		}
+	}
+}
+
+func reconcileDeletion(ctx context.Context, api client.Client, resource *corev1.ConfigMap, finalizer string, cleanup func() error, retain bool) error {
+	if resource.DeletionTimestamp.IsZero() {
+		return nil
+	}
+	if err := cleanup(); err != nil && retain {
+		return err
+	}
+	before := resource.DeepCopy()
+	controllerutil.RemoveFinalizer(resource, finalizer)
+	return api.Patch(ctx, resource, client.MergeFrom(before))
+}
+
+func checkCacheIndex(t *testing.T, api client.Client, config *rest.Config, namespace string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	const index = "fixture.owner"
+	resource := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "indexed"},
+		Data:       map[string]string{"owner": "team"},
+	}
+	if err := api.Create(ctx, resource); err != nil {
+		t.Fatal(err)
+	}
+	indexed, err := cache.New(config, cache.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := indexed.IndexField(ctx, &corev1.ConfigMap{}, index, func(object client.Object) []string {
+		if config, ok := object.(*corev1.ConfigMap); ok {
+			return []string{config.Data["owner"]}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- indexed.Start(ctx) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	if !indexed.WaitForCacheSync(ctx) {
+		t.Fatal("index failed to synchronize")
+	}
+	var list corev1.ConfigMapList
+	opts := []client.ListOption{client.InNamespace(namespace), client.MatchingFields{index: "team"}}
+	if err := api.List(ctx, &list, opts...); !apierrors.IsBadRequest(err) {
+		t.Fatalf("API accepted a cache-only selector or returned an unexpected error: %v", err)
+	}
+	if err := indexed.List(ctx, &list, opts...); err != nil || len(list.Items) != 1 || list.Items[0].Name != resource.Name {
+		t.Fatalf("indexed cache failed to resolve the same selector: %v, %v", list.Items, err)
+	}
+}

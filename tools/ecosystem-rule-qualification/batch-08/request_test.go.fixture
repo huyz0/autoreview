@@ -1,0 +1,85 @@
+package probe
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gofiber/fiber/v2"
+	"github.com/valyala/fasthttp"
+)
+
+func TestGinCopiedResponse(t *testing.T) {
+	for _, copied := range []bool{true, false} {
+		engine := gin.New()
+		var panicked bool
+		engine.GET("/response", func(c *gin.Context) {
+			if copied {
+				detached := c.Copy()
+				result := make(chan bool, 1)
+				go func() {
+					defer func() { result <- recover() != nil }()
+					detached.String(http.StatusAccepted, "done")
+				}()
+				panicked = <-result
+				return
+			}
+			result := make(chan string, 1)
+			go func() { result <- "done" }()
+			c.String(http.StatusAccepted, <-result)
+		})
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/response", nil))
+		if copied && (!panicked || response.Body.Len() != 0) {
+			t.Fatal("copied context did not lose its response writer")
+		}
+		if !copied && (response.Code != http.StatusAccepted || response.Body.String() != "done") {
+			t.Fatalf("request owner returned %d and %q", response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestFiberRetainedRequestData(t *testing.T) {
+	for _, copyBody := range []bool{false, true} {
+		app := fiber.New()
+		release := make(chan struct{})
+		result := make(chan string, 1)
+		app.Post("/first", func(c *fiber.Ctx) error {
+			body := c.BodyRaw()
+			if copyBody {
+				body = bytes.Clone(body)
+			}
+			go func() {
+				<-release
+				result <- string(body)
+			}()
+			return c.SendStatus(http.StatusAccepted)
+		})
+		app.Post("/next", func(c *fiber.Ctx) error {
+			return c.SendStatus(http.StatusNoContent)
+		})
+		var ctx fasthttp.RequestCtx
+		ctx.Request.Header.SetMethod(http.MethodPost)
+		ctx.Request.SetRequestURI("/first")
+		ctx.Request.SetBodyString("alpha")
+		handler := app.Handler()
+		handler(&ctx)
+		if ctx.Response.StatusCode() != http.StatusAccepted {
+			t.Fatalf("first request returned %d", ctx.Response.StatusCode())
+		}
+		ctx.Response.Reset()
+		ctx.Request.SetRequestURI("/next")
+		ctx.Request.SetBodyString("bravo")
+		handler(&ctx)
+		close(release)
+		expected := "bravo"
+		if copyBody {
+			expected = "alpha"
+		}
+		if got := <-result; got != expected {
+			t.Fatalf("copy=%v: retained %q, want %q", copyBody, got, expected)
+		}
+	}
+}

@@ -1,0 +1,85 @@
+package probe
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+)
+
+func TestS3FailedMultipartCleanup(t *testing.T) {
+	for _, leaveParts := range []bool{true, false} {
+		var aborts atomic.Int32
+		var parts atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+			args := request.URL.Query()
+			var body string
+			switch {
+			case request.Method == http.MethodPost && args.Has("uploads"):
+				body = "<InitiateMultipartUploadResult><UploadId>fixture</UploadId></InitiateMultipartUploadResult>"
+			case request.Method == http.MethodPut && args.Get("partNumber") == "1":
+				if _, err := io.Copy(io.Discard, request.Body); err != nil {
+					t.Error(err)
+				}
+				parts.Add(1)
+				w.Header().Set("ETag", `"first"`)
+			case request.Method == http.MethodPut && args.Get("partNumber") == "2":
+				w.WriteHeader(http.StatusForbidden)
+				body = "<Error><Code>AccessDenied</Code><Message>fixture failure</Message></Error>"
+			case request.Method == http.MethodDelete && args.Get("uploadId") == "fixture":
+				aborts.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			case request.Method == http.MethodGet && args.Has("lifecycle"):
+				w.WriteHeader(http.StatusNotFound)
+				body = "<Error><Code>NoSuchLifecycleConfiguration</Code></Error>"
+			default:
+				t.Errorf("unexpected operation %s %s", request.Method, request.URL)
+				w.WriteHeader(http.StatusBadRequest)
+			}
+			if body != "" {
+				if _, err := fmt.Fprint(w, body); err != nil {
+					t.Error(err)
+				}
+			}
+		}))
+		defer server.Close()
+		service := s3.New(s3.Options{
+			Region: "us-east-1", BaseEndpoint: aws.String(server.URL),
+			Credentials: aws.AnonymousCredentials{}, UsePathStyle: true, HTTPClient: server.Client(),
+		})
+		ctx := context.Background()
+		bucket := aws.String("fixture")
+		_, err := service.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: bucket})
+		if err == nil || !strings.Contains(err.Error(), "NoSuchLifecycleConfiguration") {
+			t.Fatalf("expected a bucket without a cleanup policy, got %v", err)
+		}
+		uploader := manager.NewUploader(service, func(options *manager.Uploader) {
+			options.Concurrency = 1
+			options.LeavePartsOnError = leaveParts
+		})
+		_, err = uploader.Upload(ctx, &s3.PutObjectInput{
+			Bucket: bucket, Key: aws.String("object"), Body: bytes.NewReader(make([]byte, manager.MinUploadPartSize+1)),
+			ChecksumAlgorithm: types.ChecksumAlgorithmCrc32,
+		})
+		if err == nil || !strings.Contains(err.Error(), "AccessDenied") || parts.Load() != 1 {
+			t.Fatalf("fixture did not fail after one successful part: %v, parts=%d", err, parts.Load())
+		}
+		want := int32(1)
+		if leaveParts {
+			want = 0
+		}
+		if got := aborts.Load(); got != want {
+			t.Fatalf("leaveParts=%v: got %d aborts, want %d", leaveParts, got, want)
+		}
+	}
+}
