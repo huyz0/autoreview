@@ -118,21 +118,47 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
 ];
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Fact {
+    Lifecycle(LifecycleFact),
+    Service(ServiceFact),
+    Runtime(RuntimeFact),
+}
+
+impl Fact {
+    pub(super) fn rule(&self) -> &'static Rule {
+        match self {
+            Self::Lifecycle(fact) => fact.rule(),
+            Self::Service(fact) => fact.rule(),
+            Self::Runtime(fact) => fact.rule(),
+        }
+    }
+
+    pub(super) fn verdict(&self) -> Option<bool> {
+        match self {
+            Self::Lifecycle(fact) => fact.verdict(),
+            Self::Service(fact) => fact.verdict(),
+            Self::Runtime(fact) => fact.verdict(),
+        }
+    }
+
+    pub(super) fn message(&self) -> &'static str {
+        match self {
+            Self::Lifecycle(fact) => fact.message(),
+            Self::Service(fact) => fact.message(),
+            Self::Runtime(fact) => fact.message(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "kebab-case",
     rename_all_fields = "camelCase",
     deny_unknown_fields
 )]
-pub(super) enum Fact {
-    Database(database::Database),
-    Messaging(messaging::Messaging),
-    Transport(transport::Transport),
-    Dispatch(dispatch::Dispatch),
-    Payload(payload::Payload),
-    GoService(go_service::GoService),
-    JvmRuntime(jvm_runtime::JvmRuntime),
-    RustRuntime(rust_runtime::RustRuntime),
+pub(super) enum LifecycleFact {
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -164,17 +190,9 @@ pub(super) enum Fact {
     },
 }
 
-impl Fact {
-    pub(super) fn rule(&self) -> &'static Rule {
+impl LifecycleFact {
+    fn rule(&self) -> &'static Rule {
         match self {
-            Self::Database(fact) => fact.rule(),
-            Self::Messaging(fact) => fact.rule(),
-            Self::Transport(fact) => fact.rule(),
-            Self::Dispatch(fact) => fact.rule(),
-            Self::Payload(fact) => fact.rule(),
-            Self::GoService(fact) => fact.rule(),
-            Self::JvmRuntime(fact) => fact.rule(),
-            Self::RustRuntime(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -183,16 +201,8 @@ impl Fact {
         }
     }
 
-    pub(super) fn verdict(&self) -> Option<bool> {
+    fn verdict(&self) -> Option<bool> {
         match self {
-            Self::Database(fact) => fact.verdict(),
-            Self::Messaging(fact) => fact.verdict(),
-            Self::Transport(fact) => fact.verdict(),
-            Self::Dispatch(fact) => fact.verdict(),
-            Self::Payload(fact) => fact.verdict(),
-            Self::GoService(fact) => fact.verdict(),
-            Self::JvmRuntime(fact) => fact.verdict(),
-            Self::RustRuntime(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -250,16 +260,8 @@ impl Fact {
         }
     }
 
-    pub(super) fn message(&self) -> &'static str {
+    fn message(&self) -> &'static str {
         match self {
-            Self::Database(fact) => fact.message(),
-            Self::Messaging(fact) => fact.message(),
-            Self::Transport(fact) => fact.message(),
-            Self::Dispatch(fact) => fact.message(),
-            Self::Payload(fact) => fact.message(),
-            Self::GoService(fact) => fact.message(),
-            Self::JvmRuntime(fact) => fact.message(),
-            Self::RustRuntime(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }
@@ -275,6 +277,92 @@ impl Fact {
             Self::TokioResourceTimeout { .. } => {
                 "The timeout owns the join handle, and the expiry path begins cleanup while that worker can still use the same resource. Retain the handle and confirm completion before cleanup."
             }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(super) enum ServiceFact {
+    Database(database::Database),
+    Messaging(messaging::Messaging),
+    Transport(transport::Transport),
+    Dispatch(dispatch::Dispatch),
+    GoService(go_service::GoService),
+}
+
+impl ServiceFact {
+    fn rule(&self) -> &'static Rule {
+        match self {
+            Self::Database(fact) => fact.rule(),
+            Self::Messaging(fact) => fact.rule(),
+            Self::Transport(fact) => fact.rule(),
+            Self::Dispatch(fact) => fact.rule(),
+            Self::GoService(fact) => fact.rule(),
+        }
+    }
+
+    fn verdict(&self) -> Option<bool> {
+        match self {
+            Self::Database(fact) => fact.verdict(),
+            Self::Messaging(fact) => fact.verdict(),
+            Self::Transport(fact) => fact.verdict(),
+            Self::Dispatch(fact) => fact.verdict(),
+            Self::GoService(fact) => fact.verdict(),
+        }
+    }
+
+    fn message(&self) -> &'static str {
+        match self {
+            Self::Database(fact) => fact.message(),
+            Self::Messaging(fact) => fact.message(),
+            Self::Transport(fact) => fact.message(),
+            Self::Dispatch(fact) => fact.message(),
+            Self::GoService(fact) => fact.message(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(super) enum RuntimeFact {
+    Payload(payload::Payload),
+    JvmRuntime(jvm_runtime::JvmRuntime),
+    RustRuntime(rust_runtime::RustRuntime),
+}
+
+impl RuntimeFact {
+    fn rule(&self) -> &'static Rule {
+        match self {
+            Self::Payload(fact) => fact.rule(),
+            Self::JvmRuntime(fact) => fact.rule(),
+            Self::RustRuntime(fact) => fact.rule(),
+        }
+    }
+
+    fn verdict(&self) -> Option<bool> {
+        match self {
+            Self::Payload(fact) => fact.verdict(),
+            Self::JvmRuntime(fact) => fact.verdict(),
+            Self::RustRuntime(fact) => fact.verdict(),
+        }
+    }
+
+    fn message(&self) -> &'static str {
+        match self {
+            Self::Payload(fact) => fact.message(),
+            Self::JvmRuntime(fact) => fact.message(),
+            Self::RustRuntime(fact) => fact.message(),
         }
     }
 }
