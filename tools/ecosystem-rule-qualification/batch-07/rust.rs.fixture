@@ -1,0 +1,92 @@
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+#[derive(Deserialize)]
+struct Detailed {
+    id: u32,
+    label: String,
+}
+
+#[derive(Deserialize)]
+struct General {
+    id: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StrictGeneral {
+    id: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Baseline {
+    Detailed(Detailed),
+    General(General),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Reordered {
+    General(General),
+    Detailed(Detailed),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Compatible {
+    General(StrictGeneral),
+    Detailed(Detailed),
+}
+
+fn check_detailed(event: Detailed) {
+    assert_eq!((event.id, event.label.as_str()), (1, "supported"));
+}
+
+fn variants() {
+    let wire = r#"{"id":1,"label":"supported"}"#;
+    match serde_json::from_str::<Baseline>(wire).unwrap() {
+        Baseline::Detailed(event) => check_detailed(event),
+        Baseline::General(event) => panic!("unexpected baseline variant {}", event.id),
+    }
+    match serde_json::from_str::<Reordered>(wire).unwrap() {
+        Reordered::General(event) => assert_eq!(event.id, 1),
+        Reordered::Detailed(event) => {
+            panic!("broad alternative should match before {}", event.label)
+        }
+    }
+    match serde_json::from_str::<Compatible>(wire).unwrap() {
+        Compatible::Detailed(event) => check_detailed(event),
+        Compatible::General(event) => panic!("unexpected compatible variant {}", event.id),
+    }
+}
+
+#[derive(Serialize)]
+struct OmitsNone {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SendsNull {
+    label: Option<String>,
+}
+
+fn merge_clear() {
+    let before = json!({"label":"present"});
+    let mut failed = before.clone();
+    let omitted = serde_json::to_value(OmitsNone { label: None }).unwrap();
+    json_patch::merge(&mut failed, &omitted);
+    assert_eq!(failed, before);
+
+    let mut cleared = before;
+    let explicit = serde_json::to_value(SendsNull { label: None }).unwrap();
+    json_patch::merge(&mut cleared, &explicit);
+    assert!(cleared.get("label").is_none());
+}
+
+fn main() {
+    variants();
+    merge_clear();
+    println!("R09 and R10 runtime checks passed");
+}

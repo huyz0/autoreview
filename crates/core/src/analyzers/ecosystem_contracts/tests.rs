@@ -203,9 +203,43 @@ fn dispatch_cases() -> [Qualification; 7] {
     ]
 }
 
+fn payload_cases() -> [Qualification; 5] {
+    [
+        (
+            json!({"kind":"payload","contract":"shaded-provider","packagedClasspathValid":true,"baselineConsumerResolvesRequiredProvider":true,"sameConsumerExpectedAfterShading":true,"packagedDescriptorLosesProvider":true,"requiredProviderResolvesAfterShading":false}),
+            "requiredProviderResolvesAfterShading",
+            json!(true),
+        ),
+        (
+            json!({"kind":"payload","contract":"kotlin-subtype","legacyDecoderInSupportedRelease":true,"effectivePolymorphicSettingsResolved":true,"newDiscriminatorReachesLegacyDecoder":true,"legacyDecoderRejectsSupportedPayload":true}),
+            "legacyDecoderRejectsSupportedPayload",
+            json!(false),
+        ),
+        (
+            json!({"kind":"payload","contract":"kotlin-coercion","effectiveCoercionEnabled":true,"exactInputMustBeRejected":true,"invalidValueCoercedToDomainDefault":true,"boundaryAcceptsCoercedDefault":true}),
+            "effectiveCoercionEnabled",
+            json!(false),
+        ),
+        (
+            json!({"kind":"payload","contract":"serde-untagged","sameSupportedPayload":true,"oldVariant":"Detailed","newVariant":"General","variantChangeAltersRequiredInterpretation":true}),
+            "newVariant",
+            json!("Detailed"),
+        ),
+        (
+            json!({"kind":"payload","contract":"merge-patch-clear","sameResourceAndField":true,"operationRequiresClearingExistingField":true,"serdeOmitsNullField":true,"mergePatchPreservesPriorField":true}),
+            "serdeOmitsNullField",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
-    for (fact, control, pass) in cases().chain(transport_cases()).chain(dispatch_cases()) {
+    for (fact, control, pass) in cases()
+        .chain(transport_cases())
+        .chain(dispatch_cases())
+        .chain(payload_cases())
+    {
         let mut before = fact.clone();
         before[control] = pass;
         let mut evidence = json!({"version":1,"base":"old","head":"new","producer":"ci-fixture", "scopes":[{

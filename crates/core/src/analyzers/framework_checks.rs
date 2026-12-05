@@ -235,6 +235,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::EXECUTOR_SHUTDOWN_RULE,
         &java::CACHED_FAILURE,
         &java::CLOSE_FROM_TASK,
+        &java::STALE_READER,
         &java::JDBC_WRONG_COLUMN,
         &java::JDBC_REEXECUTED,
         &java::KOTLIN_JDBC_NULL_CHECK,

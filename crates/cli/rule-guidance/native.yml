@@ -3289,3 +3289,15 @@ go-singleflight-first-waiter-cancels-shared-work: >-
   Give the shared operation a bounded context owned separately from the first caller.
 rust-tokio-broadcast-lag-ends-required-subscription: >-
   Handle Lagged separately from Closed and resume or resynchronize the open subscription.
+java-jackson-reader-retains-stale-mapper-configuration: >-
+  Finish configuring the mapper before capturing the reader, or configure that reader explicitly.
+java-shaded-jar-loses-required-service-provider: >-
+  Merge service descriptors and verify that the packaged application still loads the required provider.
+kotlin-serialization-subtype-breaks-legacy-decoder: >-
+  Preserve the supported old decoder's behavior with a compatible fallback or a coordinated release.
+kotlin-serialization-coercion-accepts-invalid-domain-input: >-
+  Reject the invalid raw value before applying a default for missing values.
+rust-serde-untagged-change-reinterprets-supported-payload: >-
+  Preserve variant selection for the supported payloads or coordinate a data migration.
+rust-json-merge-patch-omits-required-null: >-
+  Serialize an explicit null when the merge patch must clear the existing field.

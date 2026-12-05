@@ -1,6 +1,7 @@
 mod database;
 mod dispatch;
 mod messaging;
+mod payload;
 mod transport;
 
 use serde::Deserialize;
@@ -93,6 +94,11 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &dispatch::SUPERVISED_DEFERRED,
     &dispatch::SINGLEFLIGHT_CANCELLATION,
     &dispatch::BROADCAST_LAG,
+    &payload::SHADED_PROVIDER,
+    &payload::KOTLIN_SUBTYPE,
+    &payload::KOTLIN_COERCION,
+    &payload::SERDE_UNTAGGED,
+    &payload::MERGE_PATCH_CLEAR,
 ];
 
 #[derive(Deserialize)]
@@ -107,6 +113,7 @@ pub(super) enum Fact {
     Messaging(messaging::Messaging),
     Transport(transport::Transport),
     Dispatch(dispatch::Dispatch),
+    Payload(payload::Payload),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -145,6 +152,7 @@ impl Fact {
             Self::Messaging(fact) => fact.rule(),
             Self::Transport(fact) => fact.rule(),
             Self::Dispatch(fact) => fact.rule(),
+            Self::Payload(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -159,6 +167,7 @@ impl Fact {
             Self::Messaging(fact) => fact.verdict(),
             Self::Transport(fact) => fact.verdict(),
             Self::Dispatch(fact) => fact.verdict(),
+            Self::Payload(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -222,6 +231,7 @@ impl Fact {
             Self::Messaging(fact) => fact.message(),
             Self::Transport(fact) => fact.message(),
             Self::Dispatch(fact) => fact.message(),
+            Self::Payload(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }
