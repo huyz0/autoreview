@@ -1,0 +1,31 @@
+package probe;
+
+import android.content.Context;
+import androidx.activity.ComponentActivity;
+import dagger.hilt.android.AndroidEntryPoint;
+import dagger.hilt.android.scopes.ActivityRetainedScoped;
+import javax.inject.Inject;
+
+@AndroidEntryPoint
+public final class RetainedActivity extends ComponentActivity {
+    @Inject public Holder holder;
+
+    @ActivityRetainedScoped
+    public static final class Holder {
+        private Reference reference;
+
+        @Inject public Holder() {}
+
+        public void remember(Context context) {
+            if (reference == null) {
+                reference = new Reference(context);
+            }
+        }
+
+        public Context retainedContext() {
+            return reference.context;
+        }
+    }
+
+    private record Reference(Context context) {}
+}

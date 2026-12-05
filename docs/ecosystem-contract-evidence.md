@@ -229,3 +229,15 @@ job across the cancellation boundary.
 | Contract | Required evidence for a finding |
 | --- | --- |
 | `swift-cancellation` | `sameSwiftWrapperAndReturnedNativeJob`, `cancellationRequiredByBridgeContract`, `callerCancellationObservedByWrapper` and `nativeJobRemainsActiveAfterWrapperReturns` are true. |
+
+### Android lifecycle contract facts
+
+Android lifecycle observations use `"kind": "android-lifecycle"`. Tie the
+observation to the same work record and callback, the same observed
+database and table, or the same retained component and recreated activity.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `workmanager-completion` | `sameWorkAndRequiredResult`, `workmanagerReportsSuccess`, `requiredCallbackPendingAtSuccess` and `requiredCallbackFailedAfterSuccess` are true. `verifiedDurableHandoffBeforeSuccess` is false. |
+| `room-invalidation` | `sameDatabaseFileAndObservedTable`, `writeFromSeparateLiveDatabaseInstance`, `requiredObservationDependsOnExternalWrite` and `verifiedObservationMissingUnderDeclaredWindow` are true. `effectivePathInvalidatesObserverAfterExternalWrite` is false. |
+| `hilt-retained-activity` | `sameRetainedComponentAndWrapper`, `effectiveWrapperScopeOutlivesActivity`, `originalActivityDestroyedAfterRecreation` and `wrapperStillReachesDestroyedActivity` are true. |

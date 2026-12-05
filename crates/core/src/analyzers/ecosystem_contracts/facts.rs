@@ -1,3 +1,4 @@
+mod android_lifecycle;
 mod database;
 mod dispatch;
 mod go_service;
@@ -82,6 +83,9 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &jvm_deployment::NATIVE_RESOURCE,
     &jvm_deployment::DURABLE_REPLACEMENT,
     &kotlin_native::SWIFT_CANCELLATION,
+    &android_lifecycle::WORKMANAGER_COMPLETION,
+    &android_lifecycle::ROOM_INVALIDATION,
+    &android_lifecycle::HILT_RETAINED_ACTIVITY,
 ];
 
 #[derive(Deserialize)]
@@ -180,6 +184,7 @@ pub(super) enum RuntimeFact {
     KotlinUi(kotlin_ui::KotlinUi),
     JvmDeployment(jvm_deployment::JvmDeployment),
     KotlinNative(kotlin_native::KotlinNative),
+    AndroidLifecycle(android_lifecycle::AndroidLifecycle),
 }
 
 impl RuntimeFact {
@@ -192,6 +197,7 @@ impl RuntimeFact {
             Self::KotlinUi(fact) => fact.rule(),
             Self::JvmDeployment(fact) => fact.rule(),
             Self::KotlinNative(fact) => fact.rule(),
+            Self::AndroidLifecycle(fact) => fact.rule(),
         }
     }
 
@@ -204,6 +210,7 @@ impl RuntimeFact {
             Self::KotlinUi(fact) => fact.verdict(),
             Self::JvmDeployment(fact) => fact.verdict(),
             Self::KotlinNative(fact) => fact.verdict(),
+            Self::AndroidLifecycle(fact) => fact.verdict(),
         }
     }
 
@@ -216,6 +223,7 @@ impl RuntimeFact {
             Self::KotlinUi(fact) => fact.message(),
             Self::JvmDeployment(fact) => fact.message(),
             Self::KotlinNative(fact) => fact.message(),
+            Self::AndroidLifecycle(fact) => fact.message(),
         }
     }
 }

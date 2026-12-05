@@ -3350,3 +3350,9 @@ java-file-replacement-reports-success-before-required-durability: >-
   Require a declared durability contract and observe the replacement outcome under a fault applicable to the supported filesystem profile.
 kotlin-native-swift-cancellation-leaves-required-job-running: >-
   Match the Swift caller cancellation and the resulting lifetime of the same Kotlin job in the pinned native deployment.
+kotlin-workmanager-reports-success-before-required-callback: >-
+  Follow the same work record and the application-required callback through WorkManager's terminal result.
+kotlin-room-observer-misses-required-external-write: >-
+  Observe the actual Room invalidation path for the same database file and an external write required by the observer.
+kotlin-hilt-retained-wrapper-keeps-destroyed-activity: >-
+  Verify identity of the retained wrapper and the destroyed activity across a real recreation boundary.
