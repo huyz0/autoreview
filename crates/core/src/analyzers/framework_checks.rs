@@ -232,6 +232,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::KOTLIN_JDBC_NULL_CHECK,
         &java::KOTLIN_JDBC_REEXECUTION,
         &java::NIO_PARTIAL_WRITE,
+        &java::NIO_ACTIVE_VIEW,
+        &java::DECOMPRESSION_RULE,
         &java::HTTP_BODY_OWNERSHIP,
         &java::FUTURE_CLOSE_RULE,
         &kotlin_ownership::TIMEOUT,

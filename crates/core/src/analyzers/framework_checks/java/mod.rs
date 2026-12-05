@@ -5,6 +5,7 @@ mod commons_net;
 mod smtp_session;
 mod conditions;
 mod constructor;
+mod decompression;
 mod digest;
 mod executor_shutdown;
 mod expression_evaluators;
@@ -65,6 +66,7 @@ pub(super) use commons_net::RULES as COMMONS_NET_RULES;
 pub(super) use smtp_session::RULE as SMTP_SESSION_RULE;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE, SELF_COMPARISON_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
+pub(super) use decompression::RULE as DECOMPRESSION_RULE;
 pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
 pub(super) use digest::{PASSWORD_MD5 as SPRING_PASSWORD_MD5_RULE, RULE as WEAK_HASH_RULE};
 pub(super) use digest::digest_224_findings;
@@ -103,7 +105,7 @@ pub(super) use ldap::{
     EMPTY_SIMPLE_PASSWORD as JNDI_EMPTY_SIMPLE_PASSWORD, RULE as JNDI_CONSTRUCTED_FILTER_RULE,
 };
 pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
-pub(super) use nio_transfer::PARTIAL_WRITE as NIO_PARTIAL_WRITE;
+pub(super) use nio_transfer::{ACTIVE_VIEW as NIO_ACTIVE_VIEW, PARTIAL_WRITE as NIO_PARTIAL_WRITE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
@@ -159,6 +161,12 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("ByteBuffer") && source.contains("hasRemaining") {
             findings.extend(nio_transfer::findings(&java, types));
+        }
+        if source.contains("AsynchronousFileChannel") && source.contains("isDone") {
+            findings.extend(nio_transfer::async_findings(&java, types));
+        }
+        if source.contains("readAllBytes") && source.contains("readNBytes") {
+            findings.extend(decompression::findings(&java, types));
         }
         if source.contains("ofInputStream") && source.contains("statusCode") {
             findings.extend(http_body::findings(&java, types));

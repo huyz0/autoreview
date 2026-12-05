@@ -6667,3 +6667,91 @@ fun alias(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
         ],
     );
 }
+
+#[test]
+fn java_decompression_checks_which_side_of_the_decoder_is_bounded() {
+    let source = r#"
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.InflaterInputStream;
+class Decode {
+    byte[] gzip(InputStream wire, int encodedCap) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(encodedCap)))) {
+            return decoded.readAllBytes(); // report
+        }
+    }
+    byte[] deflate(InputStream wire) throws Exception {
+        try (InflaterInputStream decoded = new InflaterInputStream(new ByteArrayInputStream(wire.readNBytes(2048)))) {
+            return decoded.readAllBytes(); // report
+        }
+    }
+    byte[] bounded(InputStream wire, int encodedCap, int decodedCap) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(encodedCap)))) {
+            return decoded.readNBytes(decodedCap);
+        }
+    }
+    byte[] distinct(InputStream wire, InputStream other) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(2048)))) {
+            return other.readAllBytes();
+        }
+    }
+    byte[] limitedToEmpty(InputStream wire) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(0)))) {
+            return decoded.readAllBytes();
+        }
+    }
+}
+"#;
+    let findings = scan(&[("Decode.java", source)], &["Decode.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-encoded-input-limit-leaves-decoded-bytes-uncapped"],
+    );
+}
+
+#[test]
+fn java_async_write_keeps_the_submitted_buffer_view_live_until_completion() {
+    let source = r#"
+import java.nio.ByteBuffer;
+import java.nio.channels.AsynchronousFileChannel;
+import java.util.concurrent.Future;
+class Write {
+    void partial(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.slice(), 0L);
+        if (!pending.isDone()) {
+            buffer.put((byte) 1); // report
+        }
+    }
+    void duplicate(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.asReadOnlyBuffer(), 0L);
+        if (!pending.isDone()) buffer.put((byte) 1); // report
+    }
+    void separate(AsynchronousFileChannel file, ByteBuffer buffer, ByteBuffer other) {
+        Future<Integer> pending = file.write(other.slice(), 0L);
+        if (!pending.isDone()) {
+            buffer.put((byte) 1);
+        }
+    }
+    void completed(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.slice(), 0L);
+        if (pending.isDone()) {
+            buffer.put((byte) 1);
+        }
+    }
+    void clearIsNotWrite(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.slice(), 0L);
+        if (!pending.isDone()) {
+            buffer.clear();
+        }
+    }
+}
+"#;
+    let findings = scan(&[("Write.java", source)], &["Write.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-async-channel-write-shares-reused-buffer"],
+    );
+}

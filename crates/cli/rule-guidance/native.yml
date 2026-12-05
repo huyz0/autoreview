@@ -3105,6 +3105,12 @@ kotlin-jdbc-statement-reexecution-closes-result: >-
 java-nio-clears-buffer-after-partial-write: >-
   Keep the remaining bytes until the channel accepts them. Drain the buffer
   before clearing it or compact it to retain pending bytes before the next read.
+java-async-channel-write-shares-reused-buffer: >-
+  Give the write its own copy of the bytes or wait for completion before
+  mutating the storage shared with the submitted buffer view.
+java-encoded-input-limit-leaves-decoded-bytes-uncapped: >-
+  Enforce a limit on decoded bytes after the decoder and reject inputs that
+  exceed that limit before returning or accumulating the full output.
 java-httpclient-status-path-abandons-body: >-
   Acquire the streaming response body in a try-with-resources block and check
   the status inside it, so early returns close the body too.

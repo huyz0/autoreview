@@ -13,6 +13,15 @@ pub(in crate::analyzers::framework_checks) const PARTIAL_WRITE: Rule = Rule {
     reference: "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/ByteBuffer.html#compact()",
 };
 
+pub(in crate::analyzers::framework_checks) const ACTIVE_VIEW: Rule = Rule {
+    id: "java-async-channel-write-shares-reused-buffer",
+    category: "correctness",
+    subcategories: &["persistence.data-integrity"],
+    title: "Pending asynchronous write shares the buffer being modified",
+    message: "The submitted ByteBuffer view shares storage with this buffer. The pending path modifies the same bytes before write completion is observed. Pass an independent copy or wait for the write to finish before modifying the buffer.",
+    reference: "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/AsynchronousFileChannel.html#write(java.nio.ByteBuffer,long)",
+};
+
 const BUFFER: &[&str] = &["java.nio.ByteBuffer"];
 const DUPLEX: &[&str] = &[
     "java.nio.channels.ByteChannel",
@@ -72,6 +81,120 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
             )
         })
         .collect()
+}
+
+pub(super) fn async_findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
+    if java.root.has_error() {
+        return Vec::new();
+    }
+    descendants(java.root)
+        .filter(|node| node.kind() == "if_statement")
+        .filter_map(|guard| {
+            let pending = sql::unwrap(guard.child_by_field_name("condition")?);
+            let future = incomplete_future(java, types, pending)?;
+            let declaration = adjacent_statement(guard, Node::prev_named_sibling)?;
+            if future.parent()? != declaration
+                || declaration.kind() != "local_variable_declaration"
+                || children(declaration)
+                    .filter(|part| part.kind() == "variable_declarator")
+                    .count()
+                    != 1
+            {
+                return None;
+            }
+            let submit = future.child_by_field_name("value")?;
+            let (view, buffer) = async_write(java, types, submit)?;
+            let body = guard.child_by_field_name("consequence")?;
+            let head = if body.kind() == "block" {
+                children(body).find(|part| !part.is_extra())?
+            } else {
+                body
+            };
+            let reuse = statement_call(head)?;
+            if modified_byte(java, types, reuse)? != buffer {
+                return None;
+            }
+            Some(
+                ACTIVE_VIEW.finding(
+                    java.location(reuse),
+                    [submit, view, pending]
+                        .into_iter()
+                        .map(|part| java.location(part))
+                        .collect(),
+                ),
+            )
+        })
+        .collect()
+}
+
+fn incomplete_future<'t>(
+    java: &Java<'t>,
+    types: &Hierarchy,
+    pending: Node<'t>,
+) -> Option<Node<'t>> {
+    if pending.kind() != "unary_expression" || java.field(pending, "operator") != Some("!") {
+        return None;
+    }
+    let test = sql::unwrap(pending.child_by_field_name("operand")?);
+    if test.kind() != "method_invocation"
+        || java.field(test, "name") != Some("isDone")
+        || transport::arguments(test)?.next().is_some()
+    {
+        return None;
+    }
+    local_of_type(
+        java,
+        types,
+        test.child_by_field_name("object")?,
+        &["java.util.concurrent.Future"],
+    )
+}
+
+fn async_write<'t>(
+    java: &Java<'t>,
+    types: &Hierarchy,
+    submit: Node<'t>,
+) -> Option<(Node<'t>, Node<'t>)> {
+    if submit.kind() != "method_invocation" || java.field(submit, "name") != Some("write") {
+        return None;
+    }
+    let receiver = submit.child_by_field_name("object")?;
+    local_of_type(
+        java,
+        types,
+        receiver,
+        &["java.nio.channels.AsynchronousFileChannel"],
+    )?;
+    let mut args = transport::arguments(submit)?;
+    let view = args.next()?;
+    let position = args.next()?;
+    if args.next().is_some()
+        || position.kind() != "decimal_integer_literal"
+        || view.kind() != "method_invocation"
+        || !matches!(
+            java.field(view, "name")?,
+            "slice" | "duplicate" | "asReadOnlyBuffer"
+        )
+        || transport::arguments(view)?.next().is_some()
+    {
+        return None;
+    }
+    let owner = local_of_type(java, types, view.child_by_field_name("object")?, BUFFER)?;
+    Some((view, owner))
+}
+
+fn modified_byte<'t>(java: &Java<'t>, types: &Hierarchy, call: Node<'t>) -> Option<Node<'t>> {
+    if call.kind() != "method_invocation" || java.field(call, "name") != Some("put") {
+        return None;
+    }
+    let byte = transport::one_argument(call)?;
+    if byte.kind() != "cast_expression"
+        || java.field(byte, "type") != Some("byte")
+        || byte.child_by_field_name("value")?.kind() != "decimal_integer_literal"
+    {
+        return None;
+    }
+    local_of_type(java, types, call.child_by_field_name("object")?, BUFFER)
 }
 
 fn buffer_operation<'t>(
