@@ -1,0 +1,10 @@
+[package]
+name = "autoreview-database-probe"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+diesel = { version = "=2.3.3", default-features = false, features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
+futures-util = "=0.3.34"
+sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "=1.54.1", features = ["macros", "rt", "time"] }

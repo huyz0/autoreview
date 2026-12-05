@@ -1,3 +1,5 @@
+mod database;
+
 use serde::Deserialize;
 
 use crate::analyzers::artifact_policy::Rule;
@@ -62,6 +64,13 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &KTOR_REPEAT,
     &AXUM_ORDER,
     &RESOURCE_TIMEOUT,
+    &database::HIBERNATE_READ_ONLY,
+    &database::R2DBC_CONNECTION,
+    &database::JOOQ_OUTER_CONTEXT,
+    &database::EXPOSED_QUERY,
+    &database::GO_SINGLE_CONNECTION,
+    &database::SQLX_SINGLE_CONNECTION,
+    &database::DIESEL_CONFLICT,
 ];
 
 #[derive(Deserialize)]
@@ -72,6 +81,7 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     deny_unknown_fields
 )]
 pub(super) enum Fact {
+    Database(database::Database),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -106,6 +116,7 @@ pub(super) enum Fact {
 impl Fact {
     pub(super) fn rule(&self) -> &'static Rule {
         match self {
+            Self::Database(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -116,6 +127,7 @@ impl Fact {
 
     pub(super) fn verdict(&self) -> Option<bool> {
         match self {
+            Self::Database(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -175,6 +187,7 @@ impl Fact {
 
     pub(super) fn message(&self) -> &'static str {
         match self {
+            Self::Database(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }

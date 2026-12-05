@@ -1,0 +1,103 @@
+package probe
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func reportsRollbackAsSuccess(ctx context.Context, tx pgx.Tx) error {
+	err := tx.Commit(ctx)
+	if errors.Is(err, pgx.ErrTxCommitRollback) {
+		return nil
+	}
+	return err
+}
+
+func TestRollbackOnCommitIsStillFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn := openConnection(ctx, t)
+	bad, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reportsRollbackAsSuccess(ctx, bad); err != nil {
+		t.Fatal("positive fixture should mask the rolled-back commit", err)
+	}
+	passing, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := passing.Commit(ctx); !errors.Is(err, pgx.ErrTxCommitRollback) {
+		t.Fatal("the driver should expose the rolled-back commit", err)
+	}
+}
+
+type sqlConnector struct{}
+type sqlDriver struct{}
+type sqlConn struct{}
+type sqlTx struct{}
+type sqlRows struct{ sent bool }
+
+func (sqlConnector) Driver() driver.Driver                        { return sqlDriver{} }
+func (sqlConnector) Connect(context.Context) (driver.Conn, error) { return sqlConn{}, nil }
+func (sqlDriver) Open(string) (driver.Conn, error)                { return sqlConn{}, nil }
+func (sqlConn) Close() error                                      { return nil }
+func (sqlConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("prepared statements unavailable in fixture")
+}
+func (sqlConn) Begin() (driver.Tx, error) { return sqlTx{}, nil }
+func (sqlConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return &sqlRows{}, nil
+}
+func (*sqlRows) Columns() []string { return []string{"result"} }
+func (*sqlRows) Close() error      { return nil }
+func (rows *sqlRows) Next(dest []driver.Value) error {
+	if rows.sent {
+		return io.EOF
+	}
+	rows.sent = true
+	dest[0] = int64(1)
+	return nil
+}
+func (sqlTx) Commit() error   { return nil }
+func (sqlTx) Rollback() error { return nil }
+
+func TestFollowupWaitsForLeasedConnection(t *testing.T) {
+	db := sql.OpenDB(sqlConnector{})
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	db.SetMaxOpenConns(1)
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			t.Error(err)
+		}
+	})
+	deadline, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	var ignored int
+	if err := db.QueryRowContext(deadline, "select 1").Scan(&ignored); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the second acquisition should wait until its deadline, got %v", err)
+	}
+	if db.Stats().WaitCount != 1 {
+		t.Fatalf("the pool must record a wait, got %+v", db.Stats())
+	}
+	var result int
+	if err := tx.QueryRowContext(context.Background(), "select 1").Scan(&result); err != nil || result != 1 {
+		t.Fatalf("query on the owned transaction should succeed, got %d, %v", result, err)
+	}
+}

@@ -3219,3 +3219,19 @@ rust-axum-protected-route-added-after-layer: >-
   Register the protected route before its required route layer or add equivalent protection.
 rust-tokio-timeout-cleans-up-resource-with-worker-active: >-
   Retain the worker handle and confirm completion before cleaning up the shared resource.
+go-pgx-commit-rollback-reported-as-success: >-
+  Return a failure for a rolled-back commit or explicitly verify that a retry succeeded.
+java-hibernate-read-only-entity-mutation-lost: >-
+  Set the entity writable before changing the property, or issue an explicit write.
+java-r2dbc-write-escapes-reactive-transaction: >-
+  Use the reactive transaction's connection for the required write.
+java-jooq-scoped-write-uses-outer-connection: >-
+  Use the DSLContext from the configuration passed to the transaction callback.
+kotlin-exposed-query-evaluated-after-transaction: >-
+  Materialize results inside the transaction or establish a compatible transaction for evaluation.
+go-sql-transaction-starves-same-pool: >-
+  Run the follow-up on the active transaction or release its connection before acquiring again.
+rust-sqlx-active-stream-starves-same-pool: >-
+  Finish the row stream or drop it before awaiting another connection from the same pool.
+rust-diesel-optimistic-write-conflict-reported-as-success: >-
+  Treat a conditional write that matches no row as a conflict and verify any retry.

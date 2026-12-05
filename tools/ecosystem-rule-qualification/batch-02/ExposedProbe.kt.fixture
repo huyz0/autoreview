@@ -1,0 +1,26 @@
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+
+object Events : Table("events") {
+    val id = integer("id")
+}
+
+fun main() {
+    val db = Database.connect("jdbc:h2:mem:exposed-contract;DB_CLOSE_DELAY=-1", driver = "org.h2.Driver")
+    transaction(db) {
+        SchemaUtils.create(Events)
+        Events.insert { it[id] = 100 }
+    }
+
+    val escaped = transaction(db) { Events.selectAll() }
+    val failure = runCatching { escaped.first()[Events.id] }.exceptionOrNull()
+    check(failure is IllegalStateException && failure.message == "No transaction in context.")
+
+    val materialized = transaction(db) { Events.selectAll().map { it[Events.id] } }
+    check(materialized.single() == 100)
+    println("K10 runtime check passed")
+}

@@ -1,9 +1,13 @@
+mod pgx;
+
+pub(in crate::analyzers::framework_checks) use pgx::{PGX_BATCH, PGX_COMMIT_ROLLBACK};
+
 use tree_sitter::Node;
 
 use super::super::{AgentFinding, Rule, location, text};
 use super::package::{
-    File, direct_statements, local_names, only_named_child, ordinary_children, package_alias,
-    unsigned_integer,
+    File, direct_statements, item_declares_nil, local_names, only_named_child, ordinary_children,
+    package_alias, package_declares_nil, unsigned_integer,
 };
 
 const GRPC: &str = "google.golang.org/grpc";
@@ -29,16 +33,7 @@ pub(in crate::analyzers::framework_checks) const REQUEUE_ERROR: Rule = Rule {
     reference: "https://pkg.go.dev/sigs.k8s.io/controller-runtime/pkg/reconcile#Reconciler",
 };
 
-pub(in crate::analyzers::framework_checks) const PGX_BATCH: Rule = Rule {
-    id: "go-pgx-reuses-connection-before-batch-close",
-    category: "correctness",
-    subcategories: &["resource.lifecycle"],
-    title: "pgx connection is reused before its batch is closed",
-    message: "The preceding SendBatch still owns this connection's protocol exchange. Consume the batch results and close them before executing another query on this connection.",
-    reference: "https://pkg.go.dev/github.com/jackc/pgx/v5#Conn.SendBatch",
-};
-
-pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
+pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<AgentFinding> {
     let grpc = package_alias(file, GRPC, "grpc");
     let pgx = package_alias(file, PGX, "pgx");
     let ctrl = package_alias(file, CONTROLLER, "ctrl");
@@ -46,6 +41,7 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
     if [grpc, pgx, ctrl, reconcile].iter().all(Option::is_none) {
         return Vec::new();
     }
+    let builtin_nil = !incomplete && !peers.iter().any(|peer| package_declares_nil(peer));
     let mut found = Vec::new();
     for function in file.functions() {
         let cx = Function {
@@ -68,6 +64,13 @@ pub(super) fn findings(file: &File) -> Vec<AgentFinding> {
         }
         if let Some((at, batch)) = cx.alias(pgx).and_then(|alias| cx.pgx_batch(alias, &body)) {
             found.push(cx.finding(&PGX_BATCH, at, batch));
+        }
+        if let Some((at, commit)) = cx
+            .alias(pgx)
+            .filter(|_| builtin_nil && !item_declares_nil(function, &file.source))
+            .and_then(|alias| cx.pgx_rollback(alias, &body))
+        {
+            found.push(cx.finding(&PGX_COMMIT_ROLLBACK, at, commit));
         }
     }
     found
@@ -94,7 +97,10 @@ impl Function<'_> {
     }
 
     fn has_pointer_parameter(&self, name: Node<'_>, alias: &str, ty: &str) -> bool {
-        let expected = format!("*{alias}.{ty}");
+        self.has_parameter(name, &format!("*{alias}.{ty}"))
+    }
+
+    fn has_parameter(&self, name: Node<'_>, qualified_type: &str) -> bool {
         self.function
             .child_by_field_name("parameters")
             .into_iter()
@@ -102,7 +108,7 @@ impl Function<'_> {
             .any(|parameter| {
                 parameter
                     .child_by_field_name("type")
-                    .is_some_and(|node| self.string(node) == expected)
+                    .is_some_and(|node| self.string(node) == qualified_type)
                     && ordinary_children(parameter).any(|node| {
                         node.kind() == "identifier" && self.string(node) == self.string(name)
                     })
@@ -230,38 +236,6 @@ impl Function<'_> {
         self.string(value).strip_prefix(time).is_some_and(|suffix| {
             matches!(suffix, ".Millisecond" | ".Second" | ".Minute" | ".Hour")
         })
-    }
-
-    fn pgx_batch<'t>(&self, pgx: &str, statements: &[Node<'t>]) -> Option<(Node<'t>, Node<'t>)> {
-        let [queued, queried, returned]: [Node<'t>; 3] = statements.try_into().ok()?;
-        let (names, batch) = assignment(queued)?;
-        let [results] = names.try_into().ok()?;
-        let (conn, args) = self.method(batch, "SendBatch")?;
-        if args.len() != 2 || !self.has_pointer_parameter(conn, pgx, "Conn") {
-            return None;
-        }
-        let (names, query) = assignment(queried)?;
-        let [_, err] = names.try_into().ok()?;
-        let (owner, args) = self.method(query, "Exec")?;
-        if self.string(owner) != self.string(conn)
-            || args.len() != 2
-            || args[1].kind() != "interpreted_string_literal"
-        {
-            return None;
-        }
-        self.batch_result(returned, results, err)?;
-        Some((query, batch))
-    }
-
-    fn batch_result(&self, returned: Node<'_>, results: Node<'_>, err: Node<'_>) -> Option<()> {
-        let errors = self.alias(package_alias(self.file, "errors", "errors"))?;
-        let (owner, args) = self.method(single_return(returned)?, "Join")?;
-        let [observed, close] = args.try_into().ok()?;
-        if self.string(owner) != errors || self.string(observed) != self.string(err) {
-            return None;
-        }
-        let (owner, args) = self.method(close, "Close")?;
-        (self.string(owner) == self.string(results) && args.is_empty()).then_some(())
     }
 }
 

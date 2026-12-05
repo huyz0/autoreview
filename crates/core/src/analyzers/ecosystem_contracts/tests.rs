@@ -9,7 +9,7 @@ fn observation(id: &str, fact: Value) -> Value {
     })
 }
 
-fn cases() -> [(Value, &'static str, Value); 5] {
+fn cases() -> [(Value, &'static str, Value); 12] {
     [
         (
             json!({"kind":"spring-post-commit", "synchronous":true,"afterCommit":true,"writeUsesCompletedTransaction":true}),
@@ -35,6 +35,41 @@ fn cases() -> [(Value, &'static str, Value); 5] {
             json!({"kind":"tokio-resource-timeout", "timeoutOwnsJoinHandle":true,"cleanupOnTimeout":true,"workerCanUseSameResource":true,"workerStoppedBeforeCleanup":false}),
             "workerStoppedBeforeCleanup",
             json!(true),
+        ),
+        (
+            json!({"kind":"database","contract":"hibernate-read-only","sameManagedEntity":true,"simpleMappedProperty":true,"effectivelyReadOnlyAtMutation":true,"requiredWriteReliesOnDirtyCheck":true}),
+            "effectivelyReadOnlyAtMutation",
+            json!(false),
+        ),
+        (
+            json!({"kind":"database","contract":"r2dbc-connection","transactionActiveInPublisher":true,"rawConnectionIsSeparate":true,"requiredWriteUsesRawConnection":true}),
+            "rawConnectionIsSeparate",
+            json!(false),
+        ),
+        (
+            json!({"kind":"database","contract":"jooq-outer-context","callbackTransactionActive":true,"outerAndScopedConnectionsDiffer":true,"requiredWriteUsesOuterContext":true}),
+            "requiredWriteUsesOuterContext",
+            json!(false),
+        ),
+        (
+            json!({"kind":"database","contract":"exposed-query","sameLazyQuery":true,"evaluatedAfterOriginalTransactionEnds":true,"compatibleTransactionActiveAtEvaluation":false}),
+            "evaluatedAfterOriginalTransactionEnds",
+            json!(false),
+        ),
+        (
+            json!({"kind":"database","contract":"go-transaction-pool","samePool":true,"maxConnections":1,"transactionHoldsLeaseUntilFollowupFinishes":true,"readQueryRequiresAnotherLease":true}),
+            "readQueryRequiresAnotherLease",
+            json!(false),
+        ),
+        (
+            json!({"kind":"database","contract":"sqlx-stream-pool","samePool":true,"maxConnections":1,"streamHoldsLeaseUntilFollowupFinishes":true,"followupRequiresAnotherLease":true}),
+            "streamHoldsLeaseUntilFollowupFinishes",
+            json!(false),
+        ),
+        (
+            json!({"kind":"database","contract":"diesel-optimistic-write","optimisticWriteRequired":true,"updateReturnsNoMatchingRow":true,"optionalMapsNoRowToNone":true,"noneIsReportedAsSuccess":true}),
+            "noneIsReportedAsSuccess",
+            json!(false),
         ),
     ]
 }
