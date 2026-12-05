@@ -42,8 +42,8 @@ Existing checks have a catalog entry. Open candidates need the trigger and passi
 | I/O | File writes bypass backpressure | Implemented | A fresh Node file writable is immediately used in a synchronous loop over parameter-supplied chunks. The sole write's result is ignored. Pass an observed false result or pipeline. |
 | I/O | Pipeline hides asynchronous failure | Implemented | An awaited Node promise pipeline discards rejection in an empty catch callback before returning a literal success object. Pass a propagated rejection or a distinct recovery result. |
 | I/O | Sync filesystem call on a request hot path | Contract | Resolve the handler and exact sync API. Require workload and event-loop or latency evidence. Pass initialization or approved bounded work. |
-| I/O | Configured byte limit applies before decoding | Open | Resolve the stream or transform and track limit placement before an unbounded decoded consumer. Pass a limit on expanded bytes. |
-| I/O | Writable finishes after successful response | Open | Resolve the same writable and concrete success path. Pass observed completion or an explicit queued-work response. |
+| I/O | Configured byte limit applies before decoding | Implemented | Standard Node file I/O produces a buffer. A preceding guard rejects its compressed byte length above a literal threshold. A resolved synchronous decoder receives that same buffer without an output cap. Pass a configured decoded-byte limit. |
+| I/O | Writable finishes after successful response | Implemented | In a resolved Node HTTP server callback, stock file stream end is immediately followed by a 201 response on that callback's response object. Pass observed completion or a 202 queued response. |
 | I/O | Fetch status and repeated response body reads | Existing | Native web checks cover JSON decoding before status validation and repeated consumption of the same response. |
 | I/O | Header budget leaves body read unbounded | Implemented | A local abort timer feeds the same Fetch request. Consecutive statements clear the timer before awaiting the body on that response. Pass cleanup in finally after body consumption. |
 | Security | Disabled TLS peer verification | Existing | Native Node TLS rules cover supported client settings, environment overrides and server TLS minimums. |
@@ -94,3 +94,29 @@ All 98 framework integration tests passed in the fifth batch. JavaScript CLI rep
 The sixth batch covers a configured concurrency limit and an explicit process exit. Generic Promise lints can check whether a Promise is consumed or explicitly discarded. They do not identify that a consumed Fetch started outside a specific limiter, or that a forced exit follows a termination whose result was intentionally discarded. [p-limit callback semantics](https://github.com/sindresorhus/p-limit#limitfn-args) · [Node worker termination](https://nodejs.org/api/worker_threads.html#workerterminate) · [Node forced exit](https://nodejs.org/api/process.html#processexitcode)
 
 All 99 framework integration tests passed in the sixth batch. Native CLI replay found both rules and kept their controls quiet. Changed-line review reproduced the findings and reported the unchanged limiter call when only its factory argument changed. The existing `javascript-node-worker-outlives-owner` call-sequence rule reported one incomplete cleanup path on the forced-exit fixture. The new worker rule completed in native replay. Node 24 fixtures with p-limit 7.2.0 observed a peak of three active requests in the eager case and one in the deferred case. A separate worker fixture observed termination before exit only in the passing control.
+
+The seventh batch distinguishes compressed input length from decoded output size, and ending a writable from successful finalization. ESLint and TypeScript can validate the calls without linking the runtime contracts. The existing Node backpressure rule covers a separate capacity signal on writable writes. [Node zlib options](https://nodejs.org/api/zlib.html#class-options) · [Writable finish event](https://nodejs.org/api/stream.html#event-finish) · [HTTP 201 semantics](https://www.rfc-editor.org/rfc/rfc9110.html#name-201-created)
+
+All 100 framework integration tests passed in the seventh batch. Native replay and complete changed-line review found both issues and kept the passing cases quiet. Changing only the compressed-size guard reported the issue at the unchanged decoder. Node 24 fixtures verified enforcement of a decoded-output budget and successful response ordering with a controlled pending file write.
+
+## Prerequisites for the remaining candidates
+
+The following cases require additional semantic evidence or project facts before they can support a dependable finding. Supply evidence for the reviewed revision and the deployed targets. A source check can establish the trigger when all of the required facts are available in the supported snapshot.
+
+| Candidate | Additional evidence |
+| --- | --- |
+| Type-only import rewritten to a forbidden runtime dependency | An effective resolver snapshot and a declared forbidden edge for the deployed entry point. Existing Next.js client-to-server checks cover their configured boundary. |
+| Package exports map loses a supported condition | The supported conditions and public package subpaths, plus resolver output for the consumer versions and targets. |
+| Race leaves the losing request active | Evidence that a competing outcome can win, the losing request must stop, and the signal belongs to the same request. A race that retains the request has a different lifecycle contract. |
+| Independent awaits accidentally serialize | The data and side effects shared by both operations, with the concurrency, ordering, and rate-limit policy for the caller. |
+| Deep clone before a read-only consumer | The exact clone implementation, reachable consumer uses and ownership requirements, and proof that the cloned shape's getters or serialization behavior cannot affect the result. |
+| Full sort just to select one extremum | The key domain and comparator, including NaN, holes, ties or custom effects where relevant. Prove that earlier or later code cannot observe mutation or sorted order. |
+| Small view retains a large allocation | The backing allocation size, view bounds, ownership path and a sufficiently long retention interval. Use a heap snapshot or workload evidence for engine-dependent cases. |
+| Sync filesystem call on a request hot path | A resolved request handler and API call, its warm-path execution frequency, and the service's event-loop or latency budget. |
+| Redirect forwards credentials across origins | The client version and effective redirect callback, the protected header policy, and a test of what arrives at a distinct origin. |
+| Untrusted proxy headers select identity | Trusted ingress hops, effective middleware order, and direct-client and trusted-proxy fixtures reaching the same decision. |
+| Fixed-time comparison replaced with standard equality | The authenticated value and verifier contract, together with the declared policy for comparisons on that route. |
+| Storage read error becomes authorization success | The declared authorization decision, the trusted identity source, and passing fixtures for corrupt or unavailable storage. |
+| Private content receives shared cache directives | Effective response headers after middleware and a policy for shared caches on the protected response. |
+| Stale query invalidation or optimistic data | Pinned library APIs, key and cache scopes, and fixtures for read-after-write behavior, racing results or rollback. |
+| Route or middleware protection is bypassed | Resolved route and middleware identities, the protected resource and expected ordering, plus allowed and denied request fixtures. |

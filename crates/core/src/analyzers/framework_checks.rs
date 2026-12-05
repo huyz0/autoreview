@@ -37,6 +37,7 @@ mod js_loop_work;
 mod mcp_config;
 pub(super) mod kotlin_syntax;
 mod node_boundaries;
+mod node_io_boundaries;
 mod node_security;
 mod node_streams;
 mod sdk_credentials;
@@ -301,6 +302,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &node_boundaries::RACE_TIMER,
         &async_scheduling::LIMIT_AFTER_FETCH,
         &async_scheduling::EXIT_DURING_TERMINATION,
+        &node_io_boundaries::DECODED_LIMIT,
+        &node_io_boundaries::EARLY_RESPONSE,
         &node_tls::server::RULE,
         &node_tls::sequelize::CERTIFICATE,
         &node_tls::sequelize::MINIMUM,
@@ -724,6 +727,7 @@ fn review_source_checks(
         web_findings.extend(browser_lifecycle::inspect(path, source, file));
         web_findings.extend(node_boundaries::inspect(path, source, file));
         web_findings.extend(async_scheduling::inspect(path, source, file));
+        web_findings.extend(node_io_boundaries::inspect(path, source, file));
         web_findings.extend(fetch::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect(path, source, file));
         web_findings.extend(web_cleartext::inspect_node_http(path, source, file));

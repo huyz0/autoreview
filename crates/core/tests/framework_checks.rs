@@ -6251,3 +6251,77 @@ function otherWorker(path: string, other: Job) {
         .collect();
     assert_eq!(actual, expected, "{findings:#?}");
 }
+
+#[test]
+fn node_io_checks_prove_the_decoded_limit_and_file_response_boundaries() {
+    let source = r#"
+import { readFileSync as read, createWriteStream } from 'node:fs';
+import { createServer as serve } from 'node:http';
+import { gunzipSync as decode } from 'node:zlib';
+function unpack(path: string) {
+    const bytes = read(path);
+    if (bytes.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes); // report
+}
+function capped(path: string) {
+    const bytes = read(path);
+    if (bytes.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes, { maxOutputLength: 4096 });
+}
+function different(path: string, other: Buffer) {
+    const bytes = read(path);
+    if (other.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes);
+}
+function custom(path: string, decode: (bytes: Buffer) => Buffer) {
+    const bytes = read(path);
+    if (bytes.byteLength > 1024) throw new RangeError('input budget');
+    return decode(bytes);
+}
+serve((req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    res.writeHead(201);
+    res.end('Saved'); // report
+});
+serve(async (req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    await finished(file);
+    res.writeHead(201);
+    res.end('Saved');
+});
+serve((req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    res.writeHead(202);
+    res.end('Scheduled');
+});
+serve((req, res) => {
+    const file = createWriteStream(path);
+    file.end(payload);
+    res.writeHead(201);
+    other.end('Saved');
+});
+"#;
+    let findings = scan(&[("node-io.ts", source)], &["node-io.ts"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-node-compressed-limit-leaves-decoded-output-uncapped"
+                        | "javascript-node-http-success-before-file-write-finishes"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}

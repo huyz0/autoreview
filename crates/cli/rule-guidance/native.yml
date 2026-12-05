@@ -3083,3 +3083,10 @@ javascript-p-limit-wraps-started-fetch: >-
 javascript-node-exits-before-worker-termination: >-
   Await worker termination before calling process.exit, or allow the
   process to exit naturally once cleanup completes.
+javascript-node-compressed-limit-leaves-decoded-output-uncapped: >-
+  Apply a decoded-output budget in addition to the compressed-input limit.
+  Use maxOutputLength for supported convenience APIs or enforce a limit as
+  decoded chunks arrive.
+javascript-node-http-success-before-file-write-finishes: >-
+  Await successful completion of the file stream and handle its errors before
+  sending a response that represents a completed write.
