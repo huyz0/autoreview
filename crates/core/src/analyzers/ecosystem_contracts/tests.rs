@@ -373,6 +373,14 @@ fn jvm_deployment_cases() -> [Qualification; 2] {
     ]
 }
 
+fn kotlin_native_case() -> [Qualification; 1] {
+    [(
+        json!({"kind":"kotlin-native","contract":"swift-cancellation","sameSwiftWrapperAndReturnedNativeJob":true,"cancellationRequiredByBridgeContract":true,"callerCancellationObservedByWrapper":true,"nativeJobRemainsActiveAfterWrapperReturns":true}),
+        "nativeJobRemainsActiveAfterWrapperReturns",
+        json!(false),
+    )]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -385,6 +393,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(rust_transport_cases())
         .chain(kotlin_ui_cases())
         .chain(jvm_deployment_cases())
+        .chain(kotlin_native_case())
     {
         let mut before = fact.clone();
         before[control] = pass;

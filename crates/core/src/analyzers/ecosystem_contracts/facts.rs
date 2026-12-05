@@ -3,6 +3,7 @@ mod dispatch;
 mod go_service;
 mod jvm_deployment;
 mod jvm_runtime;
+mod kotlin_native;
 mod kotlin_ui;
 mod messaging;
 mod payload;
@@ -127,6 +128,7 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &kotlin_ui::KOIN_SCOPE_CAPTURE,
     &jvm_deployment::NATIVE_RESOURCE,
     &jvm_deployment::DURABLE_REPLACEMENT,
+    &kotlin_native::SWIFT_CANCELLATION,
 ];
 
 #[derive(Deserialize)]
@@ -354,6 +356,7 @@ pub(super) enum RuntimeFact {
     RustTransport(rust_transport::RustTransport),
     KotlinUi(kotlin_ui::KotlinUi),
     JvmDeployment(jvm_deployment::JvmDeployment),
+    KotlinNative(kotlin_native::KotlinNative),
 }
 
 impl RuntimeFact {
@@ -365,6 +368,7 @@ impl RuntimeFact {
             Self::RustTransport(fact) => fact.rule(),
             Self::KotlinUi(fact) => fact.rule(),
             Self::JvmDeployment(fact) => fact.rule(),
+            Self::KotlinNative(fact) => fact.rule(),
         }
     }
 
@@ -376,6 +380,7 @@ impl RuntimeFact {
             Self::RustTransport(fact) => fact.verdict(),
             Self::KotlinUi(fact) => fact.verdict(),
             Self::JvmDeployment(fact) => fact.verdict(),
+            Self::KotlinNative(fact) => fact.verdict(),
         }
     }
 
@@ -387,6 +392,7 @@ impl RuntimeFact {
             Self::RustTransport(fact) => fact.message(),
             Self::KotlinUi(fact) => fact.message(),
             Self::JvmDeployment(fact) => fact.message(),
+            Self::KotlinNative(fact) => fact.message(),
         }
     }
 }

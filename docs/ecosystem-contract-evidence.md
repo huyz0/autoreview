@@ -219,3 +219,13 @@ with the independent tool.
 | --- | --- |
 | `native-resource` | `sameNativeReleaseTargetAndHandler`, `nativeArtifactBuildsForTarget`, `baselineHandlerReadsRequiredResource`, `equivalentRuntimeResourceLookupResolved` and `headHandlerFailsToReadRequiredResource` are true. |
 | `durable-replacement` | `sameOperationAndSupportedFilesystemProfile`, `replacementContractRequiresDurability`, `replacementReturnsSuccess`, `requiredPersistenceBarrierMissing` and `faultRecoveryLosesReplacement` are true. |
+
+### Kotlin Native contract facts
+
+Kotlin Native observations use `"kind": "kotlin-native"`. Compare the same
+Swift-facing wrapper and native target while following the actual returned
+job across the cancellation boundary.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `swift-cancellation` | `sameSwiftWrapperAndReturnedNativeJob`, `cancellationRequiredByBridgeContract`, `callerCancellationObservedByWrapper` and `nativeJobRemainsActiveAfterWrapperReturns` are true. |
