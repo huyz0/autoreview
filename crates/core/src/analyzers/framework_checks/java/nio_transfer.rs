@@ -2,7 +2,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::{adjacent_statement, Rule};
-use super::{bindings, children, descendants, jdk, sql, transport, Hierarchy, Java};
+use super::{bindings, children, jdk, sql, transport, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const PARTIAL_WRITE: Rule = Rule {
     id: "java-nio-clears-buffer-after-partial-write",
@@ -32,11 +32,7 @@ const DUPLEX: &[&str] = &[
 ];
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
-    if java.root.has_error() {
-        return Vec::new();
-    }
-    descendants(java.root)
-        .filter(|node| node.kind() == "if_statement")
+    java.parsed_nodes("if_statement")
         .filter_map(|guard| {
             let remaining = sql::unwrap(guard.child_by_field_name("condition")?);
             let buffer = buffer_operation(java, types, remaining, "hasRemaining")?;
@@ -70,36 +66,22 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
             {
                 return None;
             }
-            Some(
-                PARTIAL_WRITE.finding(
-                    java.location(clear),
-                    [flip, write, remaining, read, buffer]
-                        .into_iter()
-                        .map(|node| java.location(node))
-                        .collect(),
-                ),
-            )
+            Some(java.finding(
+                &PARTIAL_WRITE,
+                clear,
+                [flip, write, remaining, read, buffer],
+            ))
         })
         .collect()
 }
 
 pub(super) fn async_findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
-    if java.root.has_error() {
-        return Vec::new();
-    }
-    descendants(java.root)
-        .filter(|node| node.kind() == "if_statement")
+    java.parsed_nodes("if_statement")
         .filter_map(|guard| {
             let pending = sql::unwrap(guard.child_by_field_name("condition")?);
             let future = incomplete_future(java, types, pending)?;
             let declaration = adjacent_statement(guard, Node::prev_named_sibling)?;
-            if future.parent()? != declaration
-                || declaration.kind() != "local_variable_declaration"
-                || children(declaration)
-                    .filter(|part| part.kind() == "variable_declarator")
-                    .count()
-                    != 1
-            {
+            if !bindings::is_single_local(future, declaration) {
                 return None;
             }
             let submit = future.child_by_field_name("value")?;
@@ -114,15 +96,7 @@ pub(super) fn async_findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFin
             if modified_byte(java, types, reuse)? != buffer {
                 return None;
             }
-            Some(
-                ACTIVE_VIEW.finding(
-                    java.location(reuse),
-                    [submit, view, pending]
-                        .into_iter()
-                        .map(|part| java.location(part))
-                        .collect(),
-                ),
-            )
+            Some(java.finding(&ACTIVE_VIEW, reuse, [submit, view, pending]))
         })
         .collect()
 }
@@ -179,7 +153,7 @@ fn async_write<'t>(
     {
         return None;
     }
-    let owner = local_of_type(java, types, view.child_by_field_name("object")?, BUFFER)?;
+    let owner = buffer_binding(java, types, view)?;
     Some((view, owner))
 }
 
@@ -194,7 +168,7 @@ fn modified_byte<'t>(java: &Java<'t>, types: &Hierarchy, call: Node<'t>) -> Opti
     {
         return None;
     }
-    local_of_type(java, types, call.child_by_field_name("object")?, BUFFER)
+    buffer_binding(java, types, call)
 }
 
 fn buffer_operation<'t>(
@@ -209,6 +183,10 @@ fn buffer_operation<'t>(
     {
         return None;
     }
+    buffer_binding(java, types, call)
+}
+
+fn buffer_binding<'t>(java: &Java<'t>, types: &Hierarchy, call: Node<'t>) -> Option<Node<'t>> {
     local_of_type(java, types, call.child_by_field_name("object")?, BUFFER)
 }
 

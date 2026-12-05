@@ -2,7 +2,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::{adjacent_statement, Rule};
-use super::{bindings, children, descendants, jdk, transport, Hierarchy, Java};
+use super::{bindings, children, jdk, transport, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "java-completable-future-cancel-closes-active-resource",
@@ -18,11 +18,7 @@ const STREAM: &str = "java.util.stream.Stream";
 const FILES: &str = "java.nio.file.Files";
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
-    if java.root.has_error() {
-        return Vec::new();
-    }
-    descendants(java.root)
-        .filter(|node| node.kind() == "expression_statement")
+    java.parsed_nodes("expression_statement")
         .filter_map(|statement| {
             let close = call_statement(java, statement, "close")?;
             if transport::arguments(close)?.next().is_some() {
@@ -32,12 +28,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
             let cancel = call_statement(java, cancel_statement, "cancel")?;
             let (future, future_type) = binding(java, cancel.child_by_field_name("object")?)?;
             let declaration = adjacent_statement(cancel_statement, Node::prev_named_sibling)?;
-            if future.parent()? != declaration
-                || declaration.kind() != "local_variable_declaration"
-                || children(declaration)
-                    .filter(|part| part.kind() == "variable_declarator")
-                    .count()
-                    != 1
+            if !bindings::is_single_local(future, declaration)
                 || !jdk::type_name_is(java, types, future_type, FUTURE)
                 || !matches!(transport::one_argument(cancel)?.kind(), "true" | "false")
             {
@@ -52,15 +43,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
                 return None;
             }
             let opened = stream_origin(java, types, stream, declaration)?;
-            Some(
-                RULE.finding(
-                    java.location(close),
-                    [opened, launch, cancel]
-                        .into_iter()
-                        .map(|node| java.location(node))
-                        .collect(),
-                ),
-            )
+            Some(java.finding(&RULE, close, [opened, launch, cancel]))
         })
         .collect()
 }
@@ -100,12 +83,8 @@ fn stream_origin<'t>(
             .filter(|part| part.kind() == "resource")
             .count()
             == 1;
-    let adjacent_local = declaration.kind() == "local_variable_declaration"
-        && children(declaration)
-            .filter(|part| part.kind() == "variable_declarator")
-            .count()
-            == 1
-        && adjacent_statement(launch_declaration, Node::prev_named_sibling) == Some(declaration);
+    let adjacent_local = adjacent_statement(launch_declaration, Node::prev_named_sibling)
+        .is_some_and(|local| bindings::is_single_local(stream, local));
     (sole_resource || adjacent_local).then_some(())?;
     let open = stream.child_by_field_name("value")?;
     let owner = open.child_by_field_name("object")?;

@@ -789,6 +789,19 @@ struct Rule {
 }
 
 impl Rule {
+    fn finding_at<'tree>(
+        &self,
+        path: &str,
+        source: &str,
+        anchor: Node<'tree>,
+        evidence: impl IntoIterator<Item = Node<'tree>>,
+    ) -> AgentFinding {
+        self.finding(
+            location(path, anchor, source),
+            evidence.into_iter().map(|node| location(path, node, source)).collect(),
+        )
+    }
+
     fn metadata(&self) -> std::collections::HashMap<String, serde_json::Value> {
         super::artifact_policy::rule_metadata(self.reference, self.subcategories)
     }
@@ -883,6 +896,12 @@ fn adjacent_statement<'tree>(
     advance: fn(&Node<'tree>) -> Option<Node<'tree>>,
 ) -> Option<Node<'tree>> {
     std::iter::successors(advance(&node), advance).find(|part| !part.is_extra())
+}
+
+fn only_statement(node: Node<'_>) -> Option<Node<'_>> {
+    let mut children = children(node).filter(|node| !node.is_extra());
+    let first = children.next()?;
+    children.next().is_none().then_some(first)
 }
 
 pub(super) fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {

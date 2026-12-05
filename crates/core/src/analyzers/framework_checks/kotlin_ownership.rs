@@ -6,10 +6,10 @@ use tree_sitter::Node;
 use super::{
     adjacent_statement, descendants,
     kotlin_syntax::{
-        call_arguments, declared_name, explicit_imports, imported_name, local_call_binding,
-        local_val, named_declarations, statements,
+        call_arguments, call_parts, declared_name, explicit_imports, imported_name,
+        local_call_binding, local_val, named_declarations, same_identifier, statements,
     },
-    location, text, Rule,
+    only_statement, text, Rule,
 };
 
 pub(super) const TIMEOUT: Rule = Rule {
@@ -71,15 +71,7 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                 }
                 _ => return None,
             };
-            Some(
-                rule.finding(
-                    location(path, anchor, source),
-                    related
-                        .into_iter()
-                        .map(|node| location(path, node, source))
-                        .collect(),
-                ),
-            )
+            Some(rule.finding_at(path, source, anchor, related))
         })
         .collect()
 }
@@ -109,7 +101,7 @@ impl<'s> File<'s> {
         {
             return None;
         }
-        let acquired = only_child(block)?;
+        let acquired = only_statement(block)?;
         let (factory, args) = self.member_call(acquired)?;
         let (owner, method) = navigation(factory)?;
         if self.resolve(owner)? != "java.nio.file.Files"
@@ -124,7 +116,7 @@ impl<'s> File<'s> {
 
     fn stream_cleanup<'t>(&self, statement: Node<'t>, variable: Node<'t>) -> Option<Node<'t>> {
         let call = if statement.kind() == "return_expression" {
-            only_child(statement)?
+            only_statement(statement)?
         } else {
             statement
         };
@@ -199,10 +191,10 @@ impl<'s> File<'s> {
             .source
             .get(ty.start_byte()..arguments.start_byte())?
             .trim_end();
-        let projection = only_child(arguments)?;
+        let projection = only_statement(arguments)?;
         Some((
             imported_name(name, &self.imports, &self.declarations)?,
-            only_child(projection)?,
+            only_statement(projection)?,
         ))
     }
 
@@ -237,7 +229,7 @@ impl<'s> File<'s> {
         if self.resolve(function)? != "kotlinx.coroutines.channels.awaitClose" {
             return None;
         }
-        let remove = only_child(body)?;
+        let remove = only_statement(body)?;
         let (owner, listener) = self.listener_call(register, "addPropertyChangeListener")?;
         let (target, removed) = self.listener_call(remove, "removePropertyChangeListener")?;
         let different = (self.same_identifier(owner, first)
@@ -279,9 +271,7 @@ impl<'s> File<'s> {
     }
 
     fn same_identifier(&self, left: Node<'_>, right: Node<'_>) -> bool {
-        left.kind() == "identifier"
-            && right.kind() == "identifier"
-            && self.string(left).trim_matches('`') == self.string(right).trim_matches('`')
+        same_identifier(self.source, left, right)
     }
 }
 
@@ -299,22 +289,10 @@ fn navigation(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
 }
 
 fn lambda_call(call: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
-    if call.kind() != "call_expression" {
-        return None;
-    }
-    let mut parts = statements(call);
-    let callee = parts.next()?;
-    let lambda = parts
-        .next()
-        .filter(|node| node.kind() == "annotated_lambda")?;
-    let body = only_child(lambda)?;
-    (body.kind() == "lambda_literal" && parts.next().is_none()).then_some((callee, body))
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut nodes = statements(node);
-    let first = nodes.next()?;
-    nodes.next().is_none().then_some(first)
+    let (callee, lambda) = call_parts(call)?;
+    let body = only_statement(lambda)?;
+    (lambda.kind() == "annotated_lambda" && body.kind() == "lambda_literal")
+        .then_some((callee, body))
 }
 
 fn previous(node: Node<'_>) -> Option<Node<'_>> {

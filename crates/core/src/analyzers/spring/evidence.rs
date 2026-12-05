@@ -1,4 +1,5 @@
 mod ecosystem;
+pub(in crate::analyzers) use ecosystem::{ARCHIVE_BUDGET, GRADLE_ORIGIN, JDBC_BATCH_SENTINEL, REACTOR_REPLAY};
 mod jvm;
 #[cfg(test)]
 mod tests;

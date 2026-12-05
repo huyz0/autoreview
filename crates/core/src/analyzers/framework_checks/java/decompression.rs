@@ -1,8 +1,8 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::Rule;
-use super::{bindings, children, descendants, jdk, transport, Hierarchy, Java};
+use super::super::{only_statement, Rule};
+use super::{bindings, children, jdk, transport, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "java-encoded-input-limit-leaves-decoded-bytes-uncapped",
@@ -14,13 +14,9 @@ pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
 };
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
-    if java.root.has_error() {
-        return Vec::new();
-    }
-    descendants(java.root)
-        .filter(|node| node.kind() == "return_statement")
+    java.parsed_nodes("return_statement")
         .filter_map(|returned| {
-            let read = sole_child(returned)?;
+            let read = only_statement(returned)?;
             if read.kind() != "method_invocation"
                 || java.field(read, "name") != Some("readAllBytes")
                 || transport::arguments(read)?.next().is_some()
@@ -32,9 +28,9 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
             let managed = body.parent()?;
             if decoded.kind() != "resource"
                 || managed.kind() != "try_with_resources_statement"
-                || sole_child(body)? != returned
+                || only_statement(body)? != returned
                 || decoded.parent()?.parent()? != managed
-                || sole_child(decoded.parent()?)? != decoded
+                || only_statement(decoded.parent()?)? != decoded
             {
                 return None;
             }
@@ -61,15 +57,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
             {
                 return None;
             }
-            Some(
-                RULE.finding(
-                    java.location(read),
-                    [factory, cap]
-                        .into_iter()
-                        .map(|node| java.location(node))
-                        .collect(),
-                ),
-            )
+            Some(java.finding(&RULE, read, [factory, cap]))
         })
         .collect()
 }
@@ -102,10 +90,4 @@ fn positive_count(java: &Java<'_>, count: Node<'_>) -> bool {
             .is_some_and(|(_, ty)| java.text(ty) == "int"),
         _ => false,
     }
-}
-
-fn sole_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = children(node).filter(|part| !part.is_extra());
-    let only = parts.next()?;
-    parts.next().is_none().then_some(only)
 }

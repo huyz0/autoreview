@@ -374,6 +374,22 @@ impl<'a> Java<'a> {
     fn location(&self, node: Node<'_>) -> autoreview_schema::Location {
         location(self.path, node, self.source)
     }
+
+    fn parsed_nodes(&self, kind: &'static str) -> impl Iterator<Item = Node<'a>> {
+        std::iter::once(self.root)
+            .filter(|root| !root.has_error())
+            .flat_map(descendants)
+            .filter(move |node| node.kind() == kind)
+    }
+
+    fn finding(
+        &self,
+        rule: &super::Rule,
+        anchor: Node<'a>,
+        evidence: impl IntoIterator<Item = Node<'a>>,
+    ) -> AgentFinding {
+        rule.finding_at(self.path, self.source, anchor, evidence)
+    }
 }
 
 fn annotations(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {

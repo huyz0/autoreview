@@ -3,8 +3,8 @@ pub(super) mod kotlin;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{adjacent_statement, Rule};
-use super::{bindings, children, descendants, jdk, Hierarchy, Java};
+use super::super::{adjacent_statement, only_statement, Rule};
+use super::{bindings, children, jdk, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const WRONG_COLUMN: Rule = Rule {
     id: "java-jdbc-was-null-checks-later-column",
@@ -29,13 +29,9 @@ const STATEMENT: &str = "java.sql.Statement";
 const PREPARED: &str = "java.sql.PreparedStatement";
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
-    if java.root.has_error() {
-        return Vec::new();
-    }
-    descendants(java.root)
-        .filter(|node| node.kind() == "return_statement")
+    java.parsed_nodes("return_statement")
         .filter_map(|returned| {
-            let value = only_child(returned)?;
+            let value = only_statement(returned)?;
             let (rule, primary, evidence) = match value.kind() {
                 "ternary_expression" => {
                     let (check, first, later) = wrong_column(java, types, returned, value)?;
@@ -47,15 +43,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
                 }
                 _ => return None,
             };
-            Some(
-                rule.finding(
-                    java.location(primary),
-                    evidence
-                        .into_iter()
-                        .map(|node| java.location(node))
-                        .collect(),
-                ),
-            )
+            Some(java.finding(rule, primary, evidence))
         })
         .collect()
 }
@@ -200,7 +188,7 @@ fn local_initializer(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
 
 fn statement_call(statement: Node<'_>) -> Option<Node<'_>> {
     let value = match statement.kind() {
-        "expression_statement" => only_child(statement)?,
+        "expression_statement" => only_statement(statement)?,
         "local_variable_declaration" => local_initializer(statement)?.1,
         _ => return None,
     };
@@ -212,11 +200,5 @@ fn args(node: Node<'_>) -> Option<impl Iterator<Item = Node<'_>>> {
 }
 
 fn only_argument(node: Node<'_>) -> Option<Node<'_>> {
-    only_child(node.child_by_field_name("arguments")?)
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = children(node).filter(|part| !part.is_extra());
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
+    only_statement(node.child_by_field_name("arguments")?)
 }

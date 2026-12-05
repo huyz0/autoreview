@@ -143,23 +143,31 @@ pub(in crate::analyzers) fn named_declarations<'s>(
 }
 
 pub(in crate::analyzers) fn call_arguments(call: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
+    let (callee, values) = call_parts(call)?;
+    if values.kind() != "value_arguments" {
+        return None;
+    }
+    let arguments = statements(values)
+        .map(|arg| {
+            let value = super::only_statement(arg)?;
+            (arg.kind() == "value_argument").then_some(value)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((callee, arguments))
+}
+
+pub(in crate::analyzers) fn call_parts(call: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     if call.kind() != "call_expression" {
         return None;
     }
     let mut parts = statements(call);
     let callee = parts.next()?;
-    let values = parts
-        .next()
-        .filter(|node| node.kind() == "value_arguments")?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let arguments = statements(values)
-        .map(|arg| {
-            let mut values = statements(arg);
-            let value = values.next()?;
-            (arg.kind() == "value_argument" && values.next().is_none()).then_some(value)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some((callee, arguments))
+    let tail = parts.next()?;
+    parts.next().is_none().then_some((callee, tail))
+}
+
+pub(in crate::analyzers) fn same_identifier(source: &str, left: Node<'_>, right: Node<'_>) -> bool {
+    left.kind() == "identifier"
+        && right.kind() == "identifier"
+        && text(left, source).trim_matches('`') == text(right, source).trim_matches('`')
 }

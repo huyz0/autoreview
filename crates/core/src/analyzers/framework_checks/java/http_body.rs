@@ -1,8 +1,8 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{adjacent_statement, Rule};
-use super::{bindings, children, descendants, jdk, sql, transport, Hierarchy, Java};
+use super::super::{adjacent_statement, only_statement, Rule};
+use super::{bindings, children, jdk, sql, transport, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "java-httpclient-status-path-abandons-body",
@@ -19,11 +19,7 @@ const HANDLERS: &str = "java.net.http.HttpResponse.BodyHandlers";
 const INPUT_STREAM: &str = "java.io.InputStream";
 
 pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> {
-    if java.root.has_error() {
-        return Vec::new();
-    }
-    descendants(java.root)
-        .filter(|node| node.kind() == "if_statement")
+    java.parsed_nodes("if_statement")
         .filter_map(|guard| {
             let status = error_status(java, guard)?;
             let (response, ty) = receiver_binding(java, status, "statusCode")?;
@@ -38,7 +34,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
 
             let branch = guard.child_by_field_name("consequence")?;
             let returned = if branch.kind() == "block" {
-                only_node(branch)?
+                only_statement(branch)?
             } else {
                 branch
             };
@@ -72,15 +68,7 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
                     let (owner, _) = receiver_binding(java, call, "body")?;
                     (owner == response).then_some(call)
                 })?;
-            Some(
-                RULE.finding(
-                    java.location(returned),
-                    [handler, status, body]
-                        .into_iter()
-                        .map(|node| java.location(node))
-                        .collect(),
-                ),
-            )
+            Some(java.finding(&RULE, returned, [handler, status, body]))
         })
         .collect()
 }
@@ -96,7 +84,7 @@ fn method_response<'t>(
         && jdk::type_name_is(java, types, ty, RESPONSE)
         && children(ty)
             .find(|node| node.kind() == "type_arguments")
-            .and_then(only_node)
+            .and_then(only_statement)
             .is_some_and(|ty| jdk::type_name_is(java, types, ty, INPUT_STREAM))
         && binding
             .parent()
@@ -134,18 +122,27 @@ fn streaming_handler<'t>(java: &Java<'t>, types: &Hierarchy, send: Node<'t>) -> 
     }
     let mut args = transport::arguments(send)?;
     let handler = args.nth(1)?;
-    if args.next().is_some()
-        || handler.kind() != "method_invocation"
+    (args.next().is_none() && owns_stream(java, types, handler)?).then_some(handler)
+}
+
+fn owns_stream<'t>(java: &Java<'t>, types: &Hierarchy, handler: Node<'t>) -> Option<bool> {
+    if handler.kind() != "method_invocation"
         || java.field(handler, "name") != Some("ofInputStream")
         || transport::arguments(handler)?.next().is_some()
     {
         return None;
     }
     let owner = handler.child_by_field_name("object")?;
-    let is_jdk_handler = jdk::standard_receiver(java, types, owner, HANDLERS)
-        || (java.text(owner) == "HttpResponse.BodyHandlers"
-            && jdk::standard_receiver(java, types, owner.child_by_field_name("object")?, RESPONSE));
-    is_jdk_handler.then_some(handler)
+    Some(
+        jdk::standard_receiver(java, types, owner, HANDLERS)
+            || (java.text(owner) == "HttpResponse.BodyHandlers"
+                && jdk::standard_receiver(
+                    java,
+                    types,
+                    owner.child_by_field_name("object")?,
+                    RESPONSE,
+                )),
+    )
 }
 
 fn receiver_binding<'t>(
@@ -162,10 +159,4 @@ fn receiver_binding<'t>(
     let ident = call.child_by_field_name("object")?;
     (ident.kind() == "identifier").then_some(())?;
     bindings::visible_value(java, ident, java.text(ident))
-}
-
-fn only_node(node: Node<'_>) -> Option<Node<'_>> {
-    let mut children = children(node).filter(|part| !part.is_extra());
-    let first = children.next()?;
-    children.next().is_none().then_some(first)
 }

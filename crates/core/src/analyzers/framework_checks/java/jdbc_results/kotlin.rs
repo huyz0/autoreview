@@ -10,9 +10,9 @@ use crate::analyzers::framework_checks::{
     adjacent_statement, descendants,
     kotlin_syntax::{
         call_arguments, declared_name, explicit_imports, imported_name, local_call_binding,
-        statements,
+        same_identifier, statements,
     },
-    location, text, Rule,
+    only_statement, text, Rule,
 };
 
 pub(in crate::analyzers::framework_checks) const NULL_CHECK: Rule = Rule {
@@ -45,7 +45,7 @@ pub(in crate::analyzers::framework_checks) fn inspect(
             if function.kind() != "function_declaration" {
                 return None;
             }
-            let value = only_child(returned)?;
+            let value = only_statement(returned)?;
             let (rule, anchor, evidence) = match value.kind() {
                 "if_expression" => {
                     let (check, evidence) = wrong_column(value, returned, function, &types)?;
@@ -57,15 +57,7 @@ pub(in crate::analyzers::framework_checks) fn inspect(
                 }
                 _ => return None,
             };
-            Some(
-                rule.finding(
-                    location(path, anchor, source),
-                    evidence
-                        .into_iter()
-                        .map(|node| location(path, node, source))
-                        .collect(),
-                ),
-            )
+            Some(rule.finding_at(path, source, anchor, evidence))
         })
         .collect()
 }
@@ -226,9 +218,7 @@ impl<'s> JdbcImports<'s> {
     }
 
     fn matches_identifier(&self, left: Node<'_>, right: Node<'_>) -> bool {
-        left.kind() == "identifier"
-            && right.kind() == "identifier"
-            && self.source_text(left).trim_matches('`') == self.source_text(right).trim_matches('`')
+        same_identifier(self.source, left, right)
     }
 
     fn member_call<'t>(&self, call: Node<'t>) -> Option<MemberCall<'t, 's>> {
@@ -295,10 +285,4 @@ fn call_value(statement: Node<'_>) -> Option<Node<'_>> {
 
 fn previous(node: Node<'_>) -> Option<Node<'_>> {
     adjacent_statement(node, Node::prev_named_sibling)
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut children = statements(node);
-    let child = children.next()?;
-    children.next().is_none().then_some(child)
 }
