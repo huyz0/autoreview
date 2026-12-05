@@ -16,7 +16,7 @@ runtime_url="https://repo.maven.apache.org/maven2/org/robolectric/android-all-in
 mkdir "$scratch/runtime"
 curl --fail --location --retry 5 --retry-all-errors --max-time 180 \
     -o "$scratch/runtime/$runtime_jar" "$runtime_url"
-printf '%s  %s\n' 06c4c8602d6db7486266a982bc55834ed6dfebd62a0b88daca204139ecf142cb27 \
+printf '%s  %s\n' 06c4c8602d6db7486266a982bc55834ed6dfebd62a0b88daca204139ecf142cb \
     "$scratch/runtime/$runtime_jar" | sha256sum --check
 export AUTOREVIEW_ANDROID_FIXTURE_RUNTIME="$scratch/runtime"
 gradle --project-dir "$scratch" --no-daemon --stacktrace --continue \
