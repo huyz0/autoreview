@@ -1,0 +1,29 @@
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+
+public final class DurableReplace {
+    public static void main(String[] args) throws Exception {
+        Path directory = Path.of(args[0]);
+        Path staged = directory.resolve("state.next");
+        Path destination = directory.resolve("current.state");
+        try (var stagedFile = FileChannel.open(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            var state = ByteBuffer.wrap("new".getBytes(StandardCharsets.UTF_8));
+            while (state.hasRemaining()) {
+                stagedFile.write(state);
+            }
+            stagedFile.force(true);
+        }
+        Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        if (args[1].equals("sync-directory")) {
+            try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
+                parent.force(true);
+            }
+        }
+        System.out.println("replacement reported as successful");
+    }
+}

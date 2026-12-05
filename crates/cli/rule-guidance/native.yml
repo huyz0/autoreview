@@ -3344,3 +3344,7 @@ kotlin-compose-saved-state-exceeds-screen-budget: >-
   Compare the actual saved registry payload with the declared per-screen budget for the same navigation scenario.
 kotlin-koin-singleton-retains-shorter-lived-scope: >-
   Resolve the application singleton and verify its use of the old instance after the short-lived scope changes.
+java-native-image-loses-required-handler-resource: >-
+  Compare packaged executables on the same native target and verify the handler's required runtime resource lookup.
+java-file-replacement-reports-success-before-required-durability: >-
+  Require a declared durability contract and observe the replacement outcome under a fault applicable to the supported filesystem profile.

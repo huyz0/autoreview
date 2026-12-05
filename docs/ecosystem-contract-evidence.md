@@ -207,3 +207,15 @@ the application.
 | `compose-item-state` | `sameListAndInteraction`, `reorderedItemsUsePositionalIdentity`, `interactionStatePersistsAcrossReorder` and `stateObservedOnDifferentItem` are true. |
 | `compose-saved-state` | `sameScreenAndNavigationProfile` and `effectiveRegistryIncludesRememberSaveablePayload` are true. `observedSavedStateBytes` exceeds `savedStateBudgetBytes`. |
 | `koin-scope-capture` | `sameSingletonAndResolvedScope`, `effectiveOwnerLifetimeExceedsScope`, `shorterLivedInstanceReplacedOrClosed` and `singletonStillReachesOldInstance` are true. |
+
+### JVM deployment contract facts
+
+JVM deployment observations use `"kind": "jvm-deployment"`. Use the same
+native release target or supported filesystem profile and its applicable
+fault model on both sides. Format diagnostics and syscall observations stay
+with the independent tool.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `native-resource` | `sameNativeReleaseTargetAndHandler`, `nativeArtifactBuildsForTarget`, `baselineHandlerReadsRequiredResource`, `equivalentRuntimeResourceLookupResolved` and `headHandlerFailsToReadRequiredResource` are true. |
+| `durable-replacement` | `sameOperationAndSupportedFilesystemProfile`, `replacementContractRequiresDurability`, `replacementReturnsSuccess`, `requiredPersistenceBarrierMissing` and `faultRecoveryLosesReplacement` are true. |

@@ -1,6 +1,7 @@
 mod database;
 mod dispatch;
 mod go_service;
+mod jvm_deployment;
 mod jvm_runtime;
 mod kotlin_ui;
 mod lifecycle;
@@ -77,6 +78,8 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &kotlin_ui::COMPOSE_ITEM_STATE,
     &kotlin_ui::COMPOSE_STATE_BUDGET,
     &kotlin_ui::KOIN_SCOPE_CAPTURE,
+    &jvm_deployment::NATIVE_RESOURCE,
+    &jvm_deployment::DURABLE_REPLACEMENT,
 ];
 
 #[derive(Deserialize)]
@@ -173,6 +176,7 @@ pub(super) enum RuntimeFact {
     RustRuntime(rust_runtime::RustRuntime),
     RustTransport(rust_transport::RustTransport),
     KotlinUi(kotlin_ui::KotlinUi),
+    JvmDeployment(jvm_deployment::JvmDeployment),
 }
 
 impl RuntimeFact {
@@ -183,6 +187,7 @@ impl RuntimeFact {
             Self::RustRuntime(fact) => fact.rule(),
             Self::RustTransport(fact) => fact.rule(),
             Self::KotlinUi(fact) => fact.rule(),
+            Self::JvmDeployment(fact) => fact.rule(),
         }
     }
 
@@ -193,6 +198,7 @@ impl RuntimeFact {
             Self::RustRuntime(fact) => fact.verdict(),
             Self::RustTransport(fact) => fact.verdict(),
             Self::KotlinUi(fact) => fact.verdict(),
+            Self::JvmDeployment(fact) => fact.verdict(),
         }
     }
 
@@ -203,6 +209,7 @@ impl RuntimeFact {
             Self::RustRuntime(fact) => fact.message(),
             Self::RustTransport(fact) => fact.message(),
             Self::KotlinUi(fact) => fact.message(),
+            Self::JvmDeployment(fact) => fact.message(),
         }
     }
 }

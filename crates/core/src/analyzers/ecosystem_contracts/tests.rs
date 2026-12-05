@@ -358,6 +358,21 @@ fn kotlin_ui_cases() -> [Qualification; 4] {
     ]
 }
 
+fn jvm_deployment_cases() -> [Qualification; 2] {
+    [
+        (
+            json!({"kind":"jvm-deployment","contract":"native-resource","sameNativeReleaseTargetAndHandler":true,"nativeArtifactBuildsForTarget":true,"baselineHandlerReadsRequiredResource":true,"equivalentRuntimeResourceLookupResolved":true,"headHandlerFailsToReadRequiredResource":true}),
+            "headHandlerFailsToReadRequiredResource",
+            json!(false),
+        ),
+        (
+            json!({"kind":"jvm-deployment","contract":"durable-replacement","sameOperationAndSupportedFilesystemProfile":true,"replacementContractRequiresDurability":true,"replacementReturnsSuccess":true,"requiredPersistenceBarrierMissing":true,"faultRecoveryLosesReplacement":true}),
+            "faultRecoveryLosesReplacement",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -369,6 +384,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(rust_runtime_cases())
         .chain(rust_transport_cases())
         .chain(kotlin_ui_cases())
+        .chain(jvm_deployment_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;
