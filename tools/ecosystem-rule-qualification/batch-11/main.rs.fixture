@@ -1,0 +1,9 @@
+mod redirect;
+mod tls;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    redirect::check_redirect()?;
+    tls::check_chain()?;
+    tls::check_feature_trust()?;
+    Ok(())
+}

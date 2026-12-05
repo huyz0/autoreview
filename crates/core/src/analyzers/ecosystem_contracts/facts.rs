@@ -5,6 +5,7 @@ mod jvm_runtime;
 mod messaging;
 mod payload;
 mod rust_runtime;
+mod rust_transport;
 mod transport;
 
 use serde::Deserialize;
@@ -115,6 +116,9 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &rust_runtime::CRITERION_BOUNDARY,
     &rust_runtime::MOKA_WEIGHT,
     &rust_runtime::FFI_CALLBACK_DRAIN,
+    &rust_transport::PROTECTED_REDIRECT_HEADER,
+    &rust_transport::TLS_INTERMEDIATE,
+    &rust_transport::CARGO_FEATURE_CONTRACT,
 ];
 
 #[derive(Deserialize)]
@@ -133,6 +137,7 @@ pub(super) enum Fact {
     GoService(go_service::GoService),
     JvmRuntime(jvm_runtime::JvmRuntime),
     RustRuntime(rust_runtime::RustRuntime),
+    RustTransport(rust_transport::RustTransport),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -175,6 +180,7 @@ impl Fact {
             Self::GoService(fact) => fact.rule(),
             Self::JvmRuntime(fact) => fact.rule(),
             Self::RustRuntime(fact) => fact.rule(),
+            Self::RustTransport(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -193,6 +199,7 @@ impl Fact {
             Self::GoService(fact) => fact.verdict(),
             Self::JvmRuntime(fact) => fact.verdict(),
             Self::RustRuntime(fact) => fact.verdict(),
+            Self::RustTransport(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -260,6 +267,7 @@ impl Fact {
             Self::GoService(fact) => fact.message(),
             Self::JvmRuntime(fact) => fact.message(),
             Self::RustRuntime(fact) => fact.message(),
+            Self::RustTransport(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }

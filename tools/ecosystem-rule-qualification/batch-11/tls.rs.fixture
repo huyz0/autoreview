@@ -1,0 +1,109 @@
+use std::fs::File;
+use std::io::BufReader;
+use std::sync::Arc;
+
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use rustls::{
+    CertificateError, ClientConfig, ClientConnection, Error, RootCertStore, ServerConfig,
+    ServerConnection,
+};
+
+pub fn check_chain() -> Result<(), Box<dyn std::error::Error>> {
+    let mut trusted = RootCertStore::empty();
+    trusted.add(certificates("certs/root.pem")?.remove(0))?;
+    for include_intermediate in [false, true] {
+        let mut chain = certificates("certs/leaf.pem")?;
+        chain.extend(certificates("certs/intermediate.pem")?);
+        if !include_intermediate {
+            chain.truncate(1);
+        }
+        let outcome = handshake(trusted.clone(), chain, key("certs/leaf.key")?)?;
+        if include_intermediate {
+            assert_eq!(outcome, Ok(()));
+        } else {
+            assert_eq!(
+                outcome,
+                Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+            );
+        }
+        println!("R14 sent_intermediate={include_intermediate} handshake={outcome:?}");
+    }
+    Ok(())
+}
+
+pub fn check_feature_trust() -> Result<(), Box<dyn std::error::Error>> {
+    let mut roots = RootCertStore::empty();
+    roots.add(certificates("certs/root.pem")?.remove(0))?;
+    if cfg!(feature = "partner-trust") {
+        roots.add(certificates("certs/partner-root.pem")?.remove(0))?;
+    }
+    let primary = certificates("certs/leaf.pem")?
+        .into_iter()
+        .chain(certificates("certs/intermediate.pem")?)
+        .collect();
+    assert_eq!(
+        handshake(roots.clone(), primary, key("certs/leaf.key")?)?,
+        Ok(())
+    );
+    let partner = handshake(
+        roots,
+        certificates("certs/partner-leaf.pem")?,
+        key("certs/partner-leaf.key")?,
+    )?;
+    assert_eq!(partner.is_ok(), cfg!(feature = "partner-trust"));
+    println!(
+        "R19 partner_trust={} partner_handshake={partner:?}",
+        cfg!(feature = "partner-trust")
+    );
+    Ok(())
+}
+
+fn certificates(path: &str) -> std::io::Result<Vec<CertificateDer<'static>>> {
+    rustls_pemfile::certs(&mut BufReader::new(File::open(path)?)).collect()
+}
+
+fn key(path: &str) -> std::io::Result<PrivateKeyDer<'static>> {
+    rustls_pemfile::private_key(&mut BufReader::new(File::open(path)?))?.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "fixture private key missing",
+        )
+    })
+}
+
+fn handshake(
+    roots: RootCertStore,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+) -> Result<Result<(), Error>, Box<dyn std::error::Error>> {
+    let server = ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(chain, key)?;
+    let client = ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let mut server = ServerConnection::new(Arc::new(server))?;
+    let mut client = ClientConnection::new(Arc::new(client), ServerName::try_from("localhost")?)?;
+    for _ in 0..8 {
+        let mut bytes = Vec::new();
+        client.write_tls(&mut bytes)?;
+        if !bytes.is_empty() {
+            server.read_tls(&mut bytes.as_slice())?;
+            if let Err(error) = server.process_new_packets() {
+                return Ok(Err(error));
+            }
+        }
+        bytes.clear();
+        server.write_tls(&mut bytes)?;
+        if !bytes.is_empty() {
+            client.read_tls(&mut bytes.as_slice())?;
+            if let Err(error) = client.process_new_packets() {
+                return Ok(Err(error));
+            }
+        }
+        if !client.is_handshaking() && !server.is_handshaking() {
+            return Ok(Ok(()));
+        }
+    }
+    Err("fixture handshake did not finish".into())
+}
