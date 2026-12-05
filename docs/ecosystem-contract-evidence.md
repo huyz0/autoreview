@@ -112,3 +112,18 @@ the affected route, RPC, response, stream, or cleanup.
 | `go-http-retry-body` | `sameRequestAndBody`, `firstAttemptConsumedBody` and `replayRequiredOriginalPayload` are true. `retryRebuiltOrRewoundBody` is false. |
 | `tower-retry-deadline` | `sameServiceConfiguration` and `retryRestartsInnerTimer` are true. `observedElapsedMs` is greater than `totalDeadlineMs`. |
 | `tonic-remote-deadline` | `sameOutgoingRpc`, `localEndpointTimeoutConfigured` and `remoteDeadlineRequired` are true. `emittedRemoteDeadline` is false. |
+
+### Dispatch and concurrency contract facts
+
+Dispatch observations use `"kind": "dispatch"`. Resolve the work,
+binding, receiver, or event-loop dispatch from the same application
+profile on both sides of the review.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `scoped-value-handoff` | `sameScopedKey`, `callerBindingActive`, `executorHandoff` and `workerReadHasNoCompatibleBinding` are true. |
+| `reactive-route` | `framework` is `quarkus` or `micronaut`. `sameRouteAndProfile` and `blockingOperationReached` are true, `effectiveDispatch` is `event-loop`, and `offloadedBeforeOperation` is false. |
+| `collect-latest-effect` | `replacementCancelledPreviousItem`, `effectRequiredByDeliveryContract` and `effectLeftPartlyCompleted` are true. `compensatedOrResumed` is false. |
+| `supervised-deferred` | `sameSupervisedDeferred`, `computationFailed`, `joinedWithoutObservingResult` and `requiredResultReportedAsSuccess` are true. |
+| `singleflight-waiter` | `sameInflightGroupAndKey`, `sharedWorkUsesFirstWaiterContext`, `firstWaiterCancellationAbortsSharedWork` and `laterWaiterStillEligible` are true. |
+| `broadcast-lag` | `sameReceiverAndChannel`, `lagOccurredWhileChannelOpen`, `resumeRequiredByPolicy` and `lagCausedPermanentExit` are true. |

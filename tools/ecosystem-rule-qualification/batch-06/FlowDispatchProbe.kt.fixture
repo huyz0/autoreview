@@ -1,0 +1,68 @@
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.APPEND
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
+
+suspend fun partialEffect(path: Path, latest: Boolean) = coroutineScope {
+    val started = CompletableDeferred<Unit>()
+    val resumeFirst = CompletableDeferred<Unit>()
+    val incoming = flow {
+        emit(1)
+        started.await()
+        emit(2)
+        resumeFirst.complete(Unit)
+    }
+    val effect: suspend (Int) -> Unit = { value ->
+        Files.writeString(path, "start:$value\n", APPEND)
+        if (value == 1) {
+            started.complete(Unit)
+            resumeFirst.await()
+        }
+        Files.writeString(path, "done:$value\n", APPEND)
+    }
+    if (latest) {
+        incoming.collectLatest(effect)
+    } else {
+        launch {
+            started.await()
+            resumeFirst.complete(Unit)
+        }
+        incoming.collect(effect)
+    }
+}
+
+suspend fun joinedFailure(): Boolean = supervisorScope {
+    val result = async<Int> { error("required result") }
+    result.join()
+    true
+}
+
+suspend fun awaitedFailure(): Boolean = supervisorScope {
+    val result = async<Int> { error("required result") }
+    runCatching { result.await() }.isSuccess
+}
+
+fun main() {
+    runBlocking {
+        val target = Files.createTempFile("effect", ".txt")
+        try {
+            partialEffect(target, true)
+            check(Files.readAllLines(target) == listOf("start:1", "start:2", "done:2"))
+            Files.writeString(target, "")
+            partialEffect(target, false)
+            check(Files.readAllLines(target) == listOf("start:1", "done:1", "start:2", "done:2"))
+            check(joinedFailure() && !awaitedFailure())
+        } finally {
+            Files.deleteIfExists(target)
+        }
+    }
+    println("K05 and K06 runtime checks passed")
+}

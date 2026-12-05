@@ -1,0 +1,31 @@
+package probe;
+
+import io.smallrye.common.annotation.Blocking;
+import io.smallrye.mutiny.Uni;
+import io.vertx.core.Context;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import java.io.IOException;
+import java.nio.file.Files;
+
+@Path("/fixture")
+public class DispatchRoute {
+    @GET
+    @Path("/loop")
+    public Uni<String> eventLoop() throws IOException {
+        return Uni.createFrom().item(readFile());
+    }
+
+    @GET
+    @Path("/worker")
+    @Blocking
+    public Uni<String> worker() throws IOException {
+        return Uni.createFrom().item(readFile());
+    }
+
+    private String readFile() throws IOException {
+        var input = java.nio.file.Path.of(System.getProperty("fixture.input"));
+        String value = Files.readString(input);
+        return (Context.isOnEventLoopThread() ? "event-loop" : "worker") + ":" + value;
+    }
+}

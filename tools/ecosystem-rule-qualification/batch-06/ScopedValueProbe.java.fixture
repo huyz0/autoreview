@@ -1,0 +1,33 @@
+import java.util.NoSuchElementException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public final class ScopedValueProbe {
+    private static final ScopedValue<String> KEY = ScopedValue.newInstance();
+
+    public static void main(String[] args) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            ScopedValue.where(KEY, "profile").call(() -> {
+                if (!KEY.isBound()) {
+                    throw new AssertionError("the caller must have an active binding");
+                }
+                try {
+                    executor.submit(KEY::get).get(5, TimeUnit.SECONDS);
+                    throw new AssertionError("J06 worker unexpectedly inherited the binding");
+                } catch (ExecutionException failure) {
+                    if (!(failure.getCause() instanceof NoSuchElementException)) {
+                        throw failure;
+                    }
+                }
+                String value = KEY.get();
+                var copied = executor.submit(() -> value).get(5, TimeUnit.SECONDS);
+                if (!"profile".equals(copied)) {
+                    throw new AssertionError("J06 explicit transfer failed");
+                }
+                return value;
+            });
+        }
+        System.out.println("J06 runtime check passed");
+    }
+}

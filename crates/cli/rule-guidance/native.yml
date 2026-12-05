@@ -3277,3 +3277,15 @@ rust-tower-retries-exceed-overall-deadline: >-
   Enforce the declared overall deadline outside the retry layer.
 rust-tonic-local-timeout-omits-required-remote-deadline: >-
   Set a timeout on the request so the server receives its required remote deadline.
+java-scoped-value-binding-lost-at-executor-handoff: >-
+  Pass the scoped value explicitly through the handoff or bind it in the worker's execution scope.
+java-reactive-route-performs-blocking-event-loop-operation: >-
+  Offload the resolved blocking operation before it runs or choose a worker dispatcher for the route.
+kotlin-flow-collect-latest-leaves-required-effect-incomplete: >-
+  Serialize required effects or ensure cancellation restores or resumes a partially completed effect.
+kotlin-supervised-deferred-join-masks-failure: >-
+  Observe the Deferred result and map its failure before reporting success.
+go-singleflight-first-waiter-cancels-shared-work: >-
+  Give the shared operation a bounded context owned separately from the first caller.
+rust-tokio-broadcast-lag-ends-required-subscription: >-
+  Handle Lagged separately from Closed and resume or resynchronize the open subscription.
