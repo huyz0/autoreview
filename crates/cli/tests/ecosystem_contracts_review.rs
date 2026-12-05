@@ -81,6 +81,53 @@ fn effective_contract_regression_is_attributed_to_the_changed_old_configuration(
     );
 }
 
+#[test]
+fn resource_timeout_evidence_replaces_only_the_matching_detachment_finding() {
+    let repo = init_repo(&[("worker.rs", "use tokio::{spawn, time::timeout};\n")]);
+    repo.commit(
+        &[(
+            "worker.rs",
+            "use tokio::{spawn, time::timeout};\nasync fn example() {\n    let joined = spawn(work());\n    let _ = timeout(duration(), joined).await;\n    cleanup();\n    let unrelated = spawn(other_work());\n    let _ = timeout(duration(), unrelated).await;\n}\n",
+        )],
+        "Add two owned timeouts",
+    );
+    let evidence = json!({
+        "version":1, "base":sha(repo.path(), "HEAD~1"), "head":sha(repo.path(), "HEAD"),
+        "producer":"ci:task-ownership",
+        "scopes":[{"module":"worker","profile":"test","before":[],"after":[{
+            "site":{"id":"cleanup","at":{"path":"worker.rs","line":4},
+                "related":[{"path":"worker.rs","line":5}]},
+            "frameworkVersion":"1.54.1",
+            "fact":{"kind":"tokio-resource-timeout","timeoutOwnsJoinHandle":true,
+                "cleanupOnTimeout":true,"workerCanUseSameResource":true,
+                "workerStoppedBeforeCleanup":false}
+        }]}]
+    });
+    std::fs::create_dir_all(repo.path().join(".autoreview")).unwrap();
+    std::fs::write(
+        repo.path().join(".autoreview/ecosystem-contracts.json"),
+        evidence.to_string(),
+    )
+    .unwrap();
+
+    let report = review(repo.path(), true);
+    let timeouts: Vec<_> = report
+        .findings
+        .iter()
+        .filter_map(|finding| {
+            let rule = finding.source.rule_id.as_deref()?;
+            rule.contains("timeout")
+                .then_some((rule, finding.location.range.start_line))
+        })
+        .collect();
+    assert_eq!(timeouts.len(), 2, "{timeouts:?}");
+    assert!(timeouts.contains(&(
+        "rust-tokio-timeout-cleans-up-resource-with-worker-active",
+        4
+    )));
+    assert!(timeouts.contains(&("rust-timeout-consumes-join-handle", 7)));
+}
+
 fn sha(repo: &Path, reference: &str) -> String {
     let output = std::process::Command::new("git")
         .args(["rev-parse", reference])

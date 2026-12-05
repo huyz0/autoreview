@@ -25,8 +25,8 @@ fn watch_send() {
     let (ready, started) = mpsc::channel();
     let (done, completed) = mpsc::channel();
     thread::spawn(move || {
-        let (tx, rx) = watch::channel(0);
         ready.send(()).unwrap();
+        let (tx, rx) = watch::channel(0);
         let current = rx.borrow();
         tx.send(1).unwrap();
         drop(current);
