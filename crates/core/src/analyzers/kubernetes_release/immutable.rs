@@ -105,12 +105,15 @@ pub struct PlainManifest {
 }
 
 pub fn collect_plain_manifests(root: &Path, changes: &[FileChange]) -> Vec<PlainManifest> {
+    let Ok(root) = root.canonicalize() else {
+        return Vec::new();
+    };
     changes
         .iter()
         .filter(|change| change.additions > 0 || change.deletions > 0)
         .flat_map(|change| {
             parse_file(
-                root,
+                &root,
                 &change.path,
                 change.old_path.as_deref().unwrap_or(&change.path),
             )
@@ -119,6 +122,9 @@ pub fn collect_plain_manifests(root: &Path, changes: &[FileChange]) -> Vec<Plain
 }
 
 pub fn compare_plain(base: &Path, after: &[PlainManifest]) -> Vec<AgentFinding> {
+    let Ok(base) = base.canonicalize() else {
+        return Vec::new();
+    };
     let mut by_path = BTreeMap::<&str, Vec<&PlainManifest>>::new();
     for resource in after {
         by_path
@@ -128,7 +134,7 @@ pub fn compare_plain(base: &Path, after: &[PlainManifest]) -> Vec<AgentFinding> 
     }
     by_path
         .into_iter()
-        .flat_map(|(path, candidates)| compare_file(base, path, candidates))
+        .flat_map(|(path, candidates)| compare_file(&base, path, candidates))
         .collect()
 }
 
@@ -192,17 +198,16 @@ fn parse_file(root: &Path, path: &str, previous_path: &str) -> Vec<PlainManifest
     if !source.contains("apiVersion") || !source.contains("kind") || source.contains("{{") {
         return Vec::new();
     }
+    parse_documents(&source, path, previous_path).unwrap_or_default()
+}
+
+fn parse_documents(source: &str, path: &str, previous_path: &str) -> Option<Vec<PlainManifest>> {
     let mut candidates = Vec::new();
-    let mut marked = marked_yaml::documents(&source);
-    for document in serde_yaml::Deserializer::from_str(&source) {
-        let (Some(Ok(marked)), Ok(value)) =
-            (marked.next(), serde_yaml::Value::deserialize(document))
-        else {
-            return Vec::new();
-        };
-        let Ok(object) = serde_json::to_value(value) else {
-            return Vec::new();
-        };
+    let mut marked = marked_yaml::documents(source);
+    for document in serde_yaml::Deserializer::from_str(source) {
+        let marked = marked.next()?.ok()?;
+        let value = serde_yaml::Value::deserialize(document).ok()?;
+        let object = serde_json::to_value(value).ok()?;
         if let Some(resource) = plain_resource(path, previous_path, object, &marked) {
             candidates.push(resource);
         }
@@ -212,7 +217,7 @@ fn parse_file(root: &Path, path: &str, previous_path: &str) -> Vec<PlainManifest
         *counts.entry(candidate.id.clone()).or_insert(0) += 1;
     }
     candidates.retain(|candidate| counts[&candidate.id] == 1);
-    candidates
+    Some(candidates)
 }
 
 fn plain_resource(

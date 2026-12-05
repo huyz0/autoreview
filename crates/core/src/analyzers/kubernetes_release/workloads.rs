@@ -25,8 +25,8 @@ pub(super) fn check(before: &Inventory<'_>, after: &Inventory<'_>, review: &mut 
             let previous_hpa = before
                 .get(hpa_id)
                 .filter(|hpa| scale_target(hpa_id, hpa).as_ref() == Some(&target));
-            replica_ownership(previous_hpa, hpa, &target, old, new, review);
-            utilization_requests(previous_hpa, hpa, &target, old, new, review);
+            replica_ownership(previous_hpa, hpa, &target, (old, new), review);
+            utilization_requests(previous_hpa, hpa, &target, (old, new), review);
         }
     }
     for id in &scope.contracts.drain_workloads {
@@ -42,20 +42,19 @@ fn scale_target(id: &Id, hpa: &Resource) -> Option<Id> {
     if group != "apps" || version != "v1" || !matches!(kind, "Deployment" | "StatefulSet") {
         return None;
     }
-    Some(Id {
-        group: group.into(),
-        kind: kind.into(),
-        namespace: id.namespace.clone(),
-        name: target.get("name")?.as_str()?.into(),
-    })
+    Some(Id::new(
+        group,
+        kind,
+        &id.namespace,
+        target.get("name")?.as_str()?,
+    ))
 }
 
 fn replica_ownership(
     previous_hpa: Option<&Resource>,
     hpa: &Resource,
     target: &Id,
-    before: &Resource,
-    after: &Resource,
+    (before, after): (&Resource, &Resource),
     review: &mut Review<'_>,
 ) {
     let replicas = after.field("/spec/replicas");
@@ -110,8 +109,7 @@ fn utilization_requests(
     previous: Option<&Resource>,
     hpa: &Resource,
     target: &Id,
-    old: &Resource,
-    new: &Resource,
+    (old, new): (&Resource, &Resource),
     review: &mut Review<'_>,
 ) {
     let Some(previous) = previous else {
@@ -141,6 +139,11 @@ fn utilization_requests(
 
 fn missing_requests(resource: &Resource, metric: Metric<'_>) -> Vec<String> {
     let spec = resource.field("/spec/template/spec");
+    if metric.container.is_none()
+        && positive_quantity(&spec["resources"]["requests"][metric.resource])
+    {
+        return Vec::new();
+    }
     let mut missing = Vec::new();
     let mut matched = 0;
     for group in ["containers", "initContainers"] {
@@ -291,21 +294,17 @@ fn service_backends(before: &Inventory<'_>, after: &Inventory<'_>, review: &mut 
         let Some(prior) = before.get(service_id) else {
             continue;
         };
-        for (target, workload) in after.unique() {
-            if target.namespace != service_id.namespace
-                || !workload
+        for (target, workload) in after.unique().filter(|(target, workload)| {
+            target.namespace == service_id.namespace
+                && workload
                     .owner
                     .as_ref()
                     .is_some_and(|owner| owner != &scope.release)
-                || !service_selects(service, target, workload)
-            {
-                continue;
-            }
-            if before.get(target).is_some_and(|old| {
-                old.owner == workload.owner && service_selects(prior, target, old)
-            }) {
-                continue;
-            }
+                && service_selects(service, target, workload)
+                && !before.get(target).is_some_and(|old| {
+                    old.owner == workload.owner && service_selects(prior, target, old)
+                })
+        }) {
             if !scope.contracts.complete_workloads {
                 review.incomplete(
                     &FOREIGN_SERVICE,
@@ -336,6 +335,12 @@ fn service_backends(before: &Inventory<'_>, after: &Inventory<'_>, review: &mut 
 }
 
 fn service_selects(service: &Resource, target: &Id, workload: &Resource) -> bool {
+    if workload.field("/spec/replicas").as_u64() == Some(0)
+        || workload.field("/spec/suspend").as_bool() == Some(true)
+        || workload.hook_events().next().is_some()
+    {
+        return false;
+    }
     let Some(template) = pod_template(target) else {
         return false;
     };

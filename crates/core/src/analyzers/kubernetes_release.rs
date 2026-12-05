@@ -83,8 +83,14 @@ struct Snapshot {
 #[derive(Default)]
 pub struct Analysis {
     pub findings: Vec<AgentFinding>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<CoverageGap>,
     covered_manifests: BTreeSet<(String, inventory::Id)>,
+}
+
+#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct CoverageGap {
+    pub category: &'static str,
+    pub message: String,
 }
 
 pub fn compare(
@@ -217,7 +223,7 @@ struct Review<'a> {
     bundle: &'a Bundle,
     changed: &'a BTreeSet<&'a str>,
     analysis: &'a mut Analysis,
-    warnings: BTreeSet<String>,
+    warnings: BTreeSet<CoverageGap>,
 }
 
 impl Review<'_> {
@@ -251,10 +257,13 @@ impl Review<'_> {
     }
 
     fn incomplete(&mut self, rule: &Rule, detail: &str) {
-        self.warnings.insert(format!(
-            "{} has partial coverage for release {} in namespace {} ({}): {detail}",
-            rule.id, self.scope.release, self.scope.namespace, self.scope.values_profile
-        ));
+        self.warnings.insert(CoverageGap {
+            category: rule.category,
+            message: format!(
+                "{} has partial coverage for release {} in namespace {} ({}): {detail}",
+                rule.id, self.scope.release, self.scope.namespace, self.scope.values_profile
+            ),
+        });
     }
 }
 

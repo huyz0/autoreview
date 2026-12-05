@@ -4,7 +4,7 @@ use autoreview_schema::{Location, Side};
 use serde_json::Value;
 
 use super::{
-    inventory::{list, selector_matches, Id, Inventory, Resource},
+    inventory::{list, Id, Inventory, Resource},
     rules::GATEWAY_LOSS,
     Review,
 };
@@ -33,40 +33,60 @@ pub(super) fn check(before: &Inventory<'_>, after: &Inventory<'_>, review: &mut 
             continue;
         };
         let old = links(id, prior);
+        let transition = RouteTransition {
+            id,
+            before,
+            after,
+            prior,
+            route,
+        };
         for (link, field) in links(id, route) {
-            let Some(old_field) = old.get(&link) else {
-                continue;
-            };
-            if !scope.contracts.complete_gateways {
-                if route.touches(review.changed)
-                    || endpoint_changed(&link, before, after, review.changed)
-                {
-                    review.incomplete(
-                        &GATEWAY_LOSS,
-                        "Gateway, Service, Namespace and ReferenceGrant inventory is incomplete",
-                    );
-                }
-                continue;
+            if let Some(old_field) = old.get(&link) {
+                transition.compare_link(&link, old_field, &field, review);
             }
-            let previous = verdict(&link, before, id, prior, Side::Old);
-            if previous.allowed != Some(true) {
-                continue;
-            }
-            let current = verdict(&link, after, id, route, Side::New);
-            match current.allowed {
-                Some(false) => {
-                    let mut related = previous.locations;
-                    related.extend(current.locations);
-                    related.push(prior.site(old_field, Side::Old));
-                    let name = link.destination();
-                    review.report(&GATEWAY_LOSS, route.site(&field, Side::New), related, format!("HTTPRoute {} can no longer use {} {}/{} under the supplied listener, Service and reference rules.", id.name, name.kind, name.namespace, name.name));
-                }
-                None => review.incomplete(
+        }
+    }
+}
+
+struct RouteTransition<'a> {
+    id: &'a Id,
+    before: &'a Inventory<'a>,
+    after: &'a Inventory<'a>,
+    prior: &'a Resource,
+    route: &'a Resource,
+}
+
+impl RouteTransition<'_> {
+    fn compare_link(&self, link: &Link, old_field: &str, field: &str, review: &mut Review<'_>) {
+        if !review.scope.contracts.complete_gateways {
+            if self.route.touches(review.changed)
+                || dependency_changed(link, self.id, self.before, self.after, review.changed)
+            {
+                review.incomplete(
                     &GATEWAY_LOSS,
-                    "a route reference depends on an unresolved listener, namespace or backend",
-                ),
-                Some(true) => {}
+                    "Gateway, Service, Namespace and ReferenceGrant inventory is incomplete",
+                );
             }
+            return;
+        }
+        let previous = verdict(link, self.before, self.id, self.prior, Side::Old);
+        if previous.allowed != Some(true) {
+            return;
+        }
+        let current = verdict(link, self.after, self.id, self.route, Side::New);
+        match current.allowed {
+            Some(false) => {
+                let mut related = previous.locations;
+                related.extend(current.locations);
+                related.push(self.prior.site(old_field, Side::Old));
+                let name = link.destination();
+                review.report(&GATEWAY_LOSS, self.route.site(field, Side::New), related, format!("HTTPRoute {} can no longer use {} {}/{} under the supplied listener, Service and reference rules.", self.id.name, name.kind, name.namespace, name.name));
+            }
+            None => review.incomplete(
+                &GATEWAY_LOSS,
+                "a route reference depends on an unresolved listener, namespace or backend",
+            ),
+            Some(true) => {}
         }
     }
 }
@@ -79,16 +99,30 @@ impl Link {
     }
 }
 
-fn endpoint_changed(
+fn dependency_changed(
     link: &Link,
+    route: &Id,
     before: &Inventory<'_>,
     after: &Inventory<'_>,
     changed: &std::collections::BTreeSet<&str>,
 ) -> bool {
     [before, after].iter().any(|inventory| {
-        inventory
-            .get(link.destination())
-            .is_some_and(|resource| resource.touches(changed))
+        let destination = link.destination();
+        inventory.unique().any(|(id, resource)| {
+            let relevant = id == destination
+                || match link {
+                    Link::Parent { .. } => {
+                        id.group.is_empty() && id.kind == "Namespace" && id.name == route.namespace
+                    }
+                    Link::Backend { .. } => {
+                        id.group == GROUP
+                            && id.kind == "ReferenceGrant"
+                            && id.namespace == destination.namespace
+                            && allows(resource, route, destination)
+                    }
+                };
+            relevant && resource.touches(changed)
+        })
     })
 }
 
@@ -133,14 +167,13 @@ fn reference_id(
     let group = reference["group"].as_str().unwrap_or(expected_group);
     let kind = reference["kind"].as_str().unwrap_or(expected_kind);
     let name = reference["name"].as_str()?;
-    (group == expected_group && kind == expected_kind).then(|| Id {
-        group: group.into(),
-        kind: kind.into(),
-        name: name.into(),
-        namespace: reference["namespace"]
-            .as_str()
-            .unwrap_or(&owner.namespace)
-            .into(),
+    (group == expected_group && kind == expected_kind).then(|| {
+        Id::new(
+            group,
+            kind,
+            reference["namespace"].as_str().unwrap_or(&owner.namespace),
+            name,
+        )
     })
 }
 
@@ -167,12 +200,11 @@ fn verdict(
                 inventory,
                 (endpoint, resource),
                 (route_id, route),
-                section.as_deref(),
-                *port,
+                (section.as_deref(), *port),
                 side,
             ),
             Link::Backend { port, .. } => {
-                backend(inventory, route_id, endpoint, resource, *port, side)
+                backend(inventory, route_id, (endpoint, resource), *port, side)
             }
         },
         _ => Verdict {
@@ -186,8 +218,7 @@ fn listener(
     inventory: &Inventory<'_>,
     (gateway_id, gateway): (&Id, &Resource),
     (route_id, route): (&Id, &Resource),
-    section: Option<&str>,
-    port: Option<u64>,
+    (section, port): (Option<&str>, Option<u64>),
     side: Side,
 ) -> Verdict {
     let mut allowed = Some(false);
@@ -248,10 +279,7 @@ fn listener_accepts(
     match namespaces["from"].as_str().unwrap_or("Same") {
         "Same" => Some(route_id.namespace == gateway.namespace),
         "All" => Some(true),
-        "Selector" => selector_matches(
-            &namespaces["selector"],
-            inventory.namespace_labels(&route_id.namespace)?,
-        ),
+        "Selector" => inventory.namespace_matches(&route_id.namespace, &namespaces["selector"]),
         _ => None,
     }
 }
@@ -277,8 +305,7 @@ fn wildcard_match(pattern: &str, name: &str) -> bool {
 fn backend(
     inventory: &Inventory<'_>,
     route: &Id,
-    target: &Id,
-    service: &Resource,
+    (target, service): (&Id, &Resource),
     port: u64,
     side: Side,
 ) -> Verdict {

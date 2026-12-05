@@ -62,6 +62,17 @@ fn deleted_reference_grant_is_attributed_to_an_unchanged_route() {
         .any(|location| location.path == "deploy/grant.json" && location.side == Side::Old));
     assert!(report.analysis_coverage.is_empty());
 
+    artifact["scopes"][0]["contracts"]["completeGateways"] = json!(false);
+    write_artifact(repo.path(), &artifact);
+    let partial = review(repo.path(), false);
+    assert!(partial
+        .findings
+        .iter()
+        .all(|finding| finding.source.tool != "autoreview-kubernetes-release"));
+    assert!(partial.analysis_coverage.iter().any(|issue| issue
+        .detail
+        .contains("kubernetes-gateway-route-loses-reference")));
+
     artifact["head"] = json!(sha(repo.path(), "HEAD~1"));
     write_artifact(repo.path(), &artifact);
     let stale = review(repo.path(), false);

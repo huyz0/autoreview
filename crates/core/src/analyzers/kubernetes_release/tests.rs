@@ -58,6 +58,15 @@ fn bundle_fixture() -> Value {
 }
 
 fn snapshot(after: bool) -> Vec<Value> {
+    [
+        workload_snapshot(after),
+        network_snapshot(after),
+        chart_snapshot(after),
+    ]
+    .concat()
+}
+
+fn workload_snapshot(after: bool) -> Vec<Value> {
     let labels = json!({"workload": "app", "track": "stable"});
     let mut app = deployment(
         "app",
@@ -102,6 +111,17 @@ fn snapshot(after: bool) -> Vec<Value> {
         "web",
         json!({"selector": if after {json!({"route": "blue"})} else {json!({"route": "blue", "release": "app"})}, "ports": [{"port": 80}]}),
     );
+    vec![
+        resource(app, "app", "app"),
+        resource(reader, "reader", "app"),
+        resource(foreign, "foreign", "other"),
+        resource(hpa, "hpa", "app"),
+        resource(budget, "pdb", "app"),
+        resource(service, "service", "app"),
+    ]
+}
+
+fn network_snapshot(after: bool) -> Vec<Value> {
     let mut gateway = object(
         "gateway.networking.k8s.io/v1",
         "Gateway",
@@ -124,6 +144,20 @@ fn snapshot(after: bool) -> Vec<Value> {
             "ingress": if after { json!([{"from": [{"podSelector": {"matchLabels": {"role": "client"}}}], "ports": [{"port": 443}]}]) } else { json!([]) }
         }),
     );
+    vec![
+        resource(gateway, "gateway", "infra"),
+        resource(route, "route", "app"),
+        resource(net, "network", "app"),
+        resource(pod("caller", json!({"role": "client"})), "caller", "other"),
+        resource(
+            pod("receiver", json!({"role": "server"})),
+            "receiver",
+            "app",
+        ),
+    ]
+}
+
+fn chart_snapshot(after: bool) -> Vec<Value> {
     let mut opts = deployment("opts", json!({"workload": "opts"}), json!({"name": "app"}));
     opts["spec"]["template"]["spec"]["enableServiceLinks"] = json!(after);
     let mut secret = object("v1", "Secret", "repeat", Value::Null);
@@ -144,21 +178,6 @@ fn snapshot(after: bool) -> Vec<Value> {
     );
     hook["metadata"]["annotations"] = json!({"helm.sh/hook": "pre-upgrade"});
     let mut resources = vec![
-        resource(app, "app", "app"),
-        resource(reader, "reader", "app"),
-        resource(foreign, "foreign", "other"),
-        resource(hpa, "hpa", "app"),
-        resource(budget, "pdb", "app"),
-        resource(service, "service", "app"),
-        resource(gateway, "gateway", "infra"),
-        resource(route, "route", "app"),
-        resource(net, "network", "app"),
-        resource(pod("caller", json!({"role": "client"})), "caller", "other"),
-        resource(
-            pod("receiver", json!({"role": "server"})),
-            "receiver",
-            "app",
-        ),
         resource(opts, "options", "app"),
         resource(secret, "repeat", "app"),
         store,
@@ -284,7 +303,7 @@ fn declared_inventory_and_passing_controls_prevent_findings() {
             result
                 .warnings
                 .iter()
-                .any(|warning| warning.starts_with(rule.id)),
+                .any(|warning| warning.message.starts_with(rule.id)),
             "{rule_id}",
             rule_id = rule.id
         );
@@ -313,6 +332,39 @@ fn ingress_allow_does_not_open_a_path_denied_by_egress() {
 }
 
 #[test]
+fn empty_namespace_selector_matches_without_namespace_labels() {
+    let mut fixture = bundle_fixture();
+    let resources = fixture["scopes"][0]["after"]["resources"]
+        .as_array_mut()
+        .unwrap();
+    let policy = resources
+        .iter_mut()
+        .find(|item| item["object"]["kind"] == "NetworkPolicy")
+        .unwrap();
+    policy["object"]["spec"]["ingress"][0]["from"][0]["namespaceSelector"] = json!({});
+    let result = analyze(fixture, &changed());
+    assert!(rule_ids(&result).contains(rules::NEW_NETWORK_PATH.id));
+    assert!(result.warnings.is_empty());
+}
+
+#[test]
+fn effective_pod_request_keeps_resource_utilization_defined() {
+    let mut fixture = bundle_fixture();
+    let resources = fixture["scopes"][0]["after"]["resources"]
+        .as_array_mut()
+        .unwrap();
+    let deployment = resources
+        .iter_mut()
+        .find(|item| {
+            item["object"]["kind"] == "Deployment" && item["object"]["metadata"]["name"] == "app"
+        })
+        .unwrap();
+    deployment["object"]["spec"]["template"]["spec"]["resources"] =
+        json!({"requests":{"cpu":"250m"}});
+    assert!(!rule_ids(&analyze(fixture, &changed())).contains(rules::HPA_REQUEST.id));
+}
+
+#[test]
 fn plain_manifest_immutable_changes_keep_the_field_location() {
     let base = tempfile::tempdir().unwrap();
     let head = tempfile::tempdir().unwrap();
@@ -329,7 +381,19 @@ fn plain_manifest_immutable_changes_keep_the_field_location() {
         additions: 1,
         deletions: 1,
     }];
-    let findings = compare_plain(base.path(), &collect_plain_manifests(head.path(), &changes));
+    #[cfg(unix)]
+    let links = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    let (base_path, head_path) = {
+        let base_link = links.path().join("base");
+        let head_link = links.path().join("head");
+        std::os::unix::fs::symlink(base.path(), &base_link).unwrap();
+        std::os::unix::fs::symlink(head.path(), &head_link).unwrap();
+        (base_link, head_link)
+    };
+    #[cfg(not(unix))]
+    let (base_path, head_path) = (base.path().to_owned(), head.path().to_owned());
+    let findings = compare_plain(&base_path, &collect_plain_manifests(&head_path, &changes));
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].location.range.start_line, 6);
     assert!(findings[0].location.range.end_line.unwrap() >= 7);

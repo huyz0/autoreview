@@ -18,6 +18,17 @@ pub(super) struct Id {
     pub name: String,
 }
 
+impl Id {
+    pub fn new(group: &str, kind: &str, namespace: &str, name: &str) -> Self {
+        Self {
+            group: group.into(),
+            kind: kind.into(),
+            namespace: namespace.into(),
+            name: name.into(),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Resource {
@@ -74,19 +85,18 @@ impl Resource {
         if cluster_scoped && namespace.is_some_and(|ns| !ns.is_empty()) {
             return None;
         }
-        Some(Id {
-            group: group.into(),
-            kind: kind.into(),
-            namespace: if cluster_scoped {
+        Some(Id::new(
+            group,
+            kind,
+            if cluster_scoped {
                 ""
             } else {
                 namespace
                     .filter(|ns| !ns.is_empty())
                     .unwrap_or(default_namespace)
-            }
-            .into(),
-            name: name.into(),
-        })
+            },
+            name,
+        ))
     }
 
     pub fn field(&self, pointer: &str) -> &Value {
@@ -201,15 +211,17 @@ impl<'a> Inventory<'a> {
         Some(*resource)
     }
 
-    pub fn namespace_labels(&self, name: &str) -> Option<&'a Value> {
+    pub fn namespace_matches(&self, name: &str, selector: &Value) -> Option<bool> {
+        if selector.as_object()?.is_empty() {
+            return Some(true);
+        }
         let id = Id {
             group: String::new(),
             kind: "Namespace".into(),
             namespace: String::new(),
             name: name.into(),
         };
-        self.get(&id)
-            .map(|resource| resource.field("/metadata/labels"))
+        selector_matches(selector, self.get(&id)?.field("/metadata/labels"))
     }
 }
 

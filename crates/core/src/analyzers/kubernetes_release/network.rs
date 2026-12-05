@@ -206,59 +206,32 @@ fn direction(
     let mut allowed = Some(false);
     let mut uncertain_selection = false;
     let mut locations = Vec::new();
-    for (id, candidates) in inventory.entries() {
-        if id.group != "networking.k8s.io"
-            || id.kind != "NetworkPolicy"
-            || id.namespace != subject.id.namespace
-        {
-            continue;
-        }
-        let [policy] = candidates else {
-            uncertain_selection = true;
-            continue;
-        };
-        if policy.field("/apiVersion").as_str() != Some("networking.k8s.io/v1") {
-            uncertain_selection = true;
-            continue;
-        }
-        if !direction.selects(policy) {
-            continue;
-        }
-        match selector_matches(
-            policy.field("/spec/podSelector"),
-            subject.resource.field("/metadata/labels"),
-        ) {
-            Some(true) => isolates = true,
-            Some(false) => continue,
-            None => {
+    let policies = inventory.entries().filter(|(id, _)| {
+        id.group == "networking.k8s.io"
+            && id.kind == "NetworkPolicy"
+            && id.namespace == subject.id.namespace
+    });
+    for (_, candidates) in policies {
+        let policy = match selects_subject(candidates, direction, subject) {
+            PolicySelection::Selected(policy) => policy,
+            PolicySelection::Unselected => continue,
+            PolicySelection::Unresolved => {
                 uncertain_selection = true;
                 continue;
             }
-        }
+        };
+        isolates = true;
         let field = format!("/spec/{}", direction.rule_field());
-        locations.extend(policy.proof(&field, side));
-        locations.extend(policy.proof("/spec/podSelector", side));
-        locations.extend(policy.proof("/spec/policyTypes", side));
-        let accepted = any(list(policy.field(&field)).iter().map(|rule| {
-            let peers = list(&rule[direction.peer_field()]);
-            let ports = list(&rule["ports"]);
-            both(
-                if peers.is_empty() {
-                    Some(true)
-                } else {
-                    any(peers
-                        .iter()
-                        .map(|candidate| peer_matches(candidate, subject, peer, inventory)))
-                },
-                if ports.is_empty() {
-                    Some(true)
-                } else {
-                    any(ports
-                        .iter()
-                        .map(|entry| port_matches(entry, &pods.target, link)))
-                },
-            )
-        }));
+        for pointer in [&field, "/spec/podSelector", "/spec/policyTypes"] {
+            locations.extend(policy.proof(pointer, side));
+        }
+        let accepted = matches_rules(
+            policy.field(&field),
+            direction,
+            inventory,
+            (subject, peer),
+            (&pods.target, link),
+        );
         allowed = any([allowed, accepted]);
     }
     if uncertain_selection && allowed != Some(true) {
@@ -268,6 +241,62 @@ fn direction(
         allowed = Some(true);
     }
     Reachability { allowed, locations }
+}
+
+enum PolicySelection<'a> {
+    Selected(&'a Resource),
+    Unselected,
+    Unresolved,
+}
+
+fn selects_subject<'a>(
+    candidates: &[&'a Resource],
+    direction: Direction,
+    subject: &Pod<'_>,
+) -> PolicySelection<'a> {
+    let [policy] = candidates else {
+        return PolicySelection::Unresolved;
+    };
+    if policy.field("/apiVersion").as_str() != Some("networking.k8s.io/v1") {
+        return PolicySelection::Unresolved;
+    }
+    if !direction.selects(policy) {
+        return PolicySelection::Unselected;
+    }
+    match selector_matches(
+        policy.field("/spec/podSelector"),
+        subject.resource.field("/metadata/labels"),
+    ) {
+        Some(true) => PolicySelection::Selected(policy),
+        Some(false) => PolicySelection::Unselected,
+        None => PolicySelection::Unresolved,
+    }
+}
+
+fn matches_rules(
+    rules: &Value,
+    direction: Direction,
+    inventory: &Inventory<'_>,
+    (subject, peer): (&Pod<'_>, &Pod<'_>),
+    (target, link): (&Pod<'_>, &Connection),
+) -> Option<bool> {
+    any(list(rules).iter().map(|rule| {
+        both(
+            matches_terms(&rule[direction.peer_field()], |candidate| {
+                peer_matches(candidate, subject, peer, inventory)
+            }),
+            matches_terms(&rule["ports"], |entry| port_matches(entry, target, link)),
+        )
+    }))
+}
+
+fn matches_terms(value: &Value, predicate: impl FnMut(&Value) -> Option<bool>) -> Option<bool> {
+    let terms = list(value);
+    if terms.is_empty() {
+        Some(true)
+    } else {
+        any(terms.iter().map(predicate))
+    }
 }
 
 fn peer_matches(
@@ -287,9 +316,7 @@ fn peer_matches(
     let namespace_matches = if names.is_null() {
         Some(subject.id.namespace == peer.id.namespace)
     } else {
-        inventory
-            .namespace_labels(&peer.id.namespace)
-            .and_then(|labels| selector_matches(names, labels))
+        inventory.namespace_matches(&peer.id.namespace, names)
     };
     let pod_matches = if pods.is_null() {
         Some(true)
@@ -318,13 +345,11 @@ fn port_matches(entry: &Value, target: &Pod<'_>, link: &Connection) -> Option<bo
             port["name"].as_str() == Some(name)
                 && port["protocol"].as_str().unwrap_or("TCP") == link.protocol.api_name()
         });
-    let Some(port) = matches.next() else {
-        return Some(false);
-    };
-    if matches.next().is_some() {
-        return None;
+    match (matches.next(), matches.next()) {
+        (Some(port), None) => Some(port["containerPort"].as_u64()? == u64::from(link.port)),
+        (None, _) => Some(false),
+        _ => None,
     }
-    Some(port["containerPort"].as_u64()? == u64::from(link.port))
 }
 
 fn any(values: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {

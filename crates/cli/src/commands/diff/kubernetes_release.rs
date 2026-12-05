@@ -11,22 +11,29 @@ pub(super) fn analyze(run: &ReviewRun<'_>) -> (Vec<AgentFinding>, Vec<String>) {
     if run.facts.files.is_empty() || !wants(run, "correctness") && !wants(run, "security") {
         return (Vec::new(), Vec::new());
     }
+    let mut warnings = Vec::new();
     let mut result = release_evidence(run).unwrap_or_else(|error| {
-        let mut result = Analysis::default();
-        result.warnings.push(format!(
+        warnings.push(format!(
             "Kubernetes release evidence could not be compared: {error:#}"
         ));
-        result
+        Analysis::default()
     });
     if wants(run, "correctness") {
         match plain_manifests(run, &result) {
             Ok(findings) => result.findings.extend(findings),
-            Err(error) => result.warnings.push(format!(
+            Err(error) => warnings.push(format!(
                 "Kubernetes manifest revisions could not be compared: {error:#}"
             )),
         }
     }
-    (result.findings, result.warnings)
+    warnings.extend(
+        result
+            .warnings
+            .into_iter()
+            .filter(|gap| wants(run, gap.category))
+            .map(|gap| gap.message),
+    );
+    (result.findings, warnings)
 }
 
 fn wants(run: &ReviewRun<'_>, aspect: &str) -> bool {

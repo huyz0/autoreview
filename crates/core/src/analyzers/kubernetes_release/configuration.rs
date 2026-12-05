@@ -16,46 +16,47 @@ pub(super) struct Reference {
 }
 
 pub(super) fn check(before: &Inventory<'_>, after: &Inventory<'_>, review: &mut Review<'_>) {
-    for (id, workload) in after
-        .unique()
-        .filter(|(_, resource)| resource.managed_by(&review.scope.release))
-    {
-        let Some(template) = pod_template(id).filter(|template| !template.is_empty()) else {
-            continue;
-        };
-        let Some(prior) = before.get(id) else {
-            continue;
-        };
-        if prior.field(template) != workload.field(template)
-            || workload.field("/spec/replicas").as_u64() == Some(0)
-        {
-            continue;
-        }
+    let release = &review.scope.release;
+    for (id, workload) in after.unique().filter(|(id, resource)| {
+        resource.managed_by(release) && unchanged_template(before, id, resource)
+    }) {
         for reference in pod_references(workload, id)
             .into_iter()
             .filter(|r| r.refresh_requires_pod)
         {
-            let (Some(old_config), Some(new_config), Some(key)) = (
-                before.get(&reference.id),
-                after.get(&reference.id),
-                &reference.key,
-            ) else {
-                continue;
-            };
-            let Some(old_value) = config_value(old_config, &reference.id, key) else {
-                continue;
-            };
-            let Some(new_value) = config_value(new_config, &reference.id, key) else {
-                continue;
-            };
-            if old_value != new_value {
-                let data_field = config_pointer(new_config, &reference.id, key);
-                review.report(&STALE_CONFIG, workload.site(&reference.field, Side::New), vec![
-                    new_config.site(&data_field, Side::New), old_config.site(&config_pointer(old_config, &reference.id, key), Side::Old),
-                ], format!("{} {} changes a referenced key while {} {} keeps its pod template. Existing pods need a refresh to read the new value.", reference.id.kind, reference.id.name, id.kind, id.name));
+            if let Some(related) = changed_config(before, after, &reference) {
+                review.report(&STALE_CONFIG, workload.site(&reference.field, Side::New), related, format!("{} {} changes a referenced key while {} {} keeps its pod template. Existing pods need a refresh to read the new value.", reference.id.kind, reference.id.name, id.kind, id.name));
             }
         }
     }
+}
+
+fn unchanged_template(before: &Inventory<'_>, id: &Id, workload: &Resource) -> bool {
+    let Some(template) = pod_template(id).filter(|template| !template.is_empty()) else {
+        return false;
+    };
+    workload.field("/spec/replicas").as_u64() != Some(0)
+        && before
+            .get(id)
+            .is_some_and(|prior| prior.field(template) == workload.field(template))
+}
+
+fn changed_config(
+    before: &Inventory<'_>,
+    after: &Inventory<'_>,
+    reference: &Reference,
+) -> Option<Vec<autoreview_schema::Location>> {
+    let old = before.get(&reference.id)?;
+    let new = after.get(&reference.id)?;
+    let key = reference.key.as_deref()?;
+    let old_pointer = config_pointer(old, &reference.id, key);
+    let new_pointer = config_pointer(new, &reference.id, key);
+    (old.object.pointer(&old_pointer)? != new.object.pointer(&new_pointer)?).then(|| {
+        vec![
+            new.site(&new_pointer, Side::New),
+            old.site(&old_pointer, Side::Old),
+        ]
+    })
 }
 
 pub(super) fn contains_config(resource: &Resource, reference: &Reference) -> bool {
@@ -108,12 +109,12 @@ fn environment_refs(container: &Value, namespace: &str, path: &str) -> Vec<Refer
     for (index, variable) in list(&container["env"]).iter().enumerate() {
         for (source, kind) in [("configMapKeyRef", "ConfigMap"), ("secretKeyRef", "Secret")] {
             let input = &variable["valueFrom"][source];
-            if let Some(key) = input["key"].as_str() {
-                references.extend(make_ref(
-                    input,
-                    kind,
+            if let (Some(key), Some(config)) = (
+                input["key"].as_str(),
+                ConfigSource::new(input, kind, "name"),
+            ) {
+                references.push(config.reference(
                     namespace,
-                    "name",
                     Some(key),
                     format!("{path}/env/{index}/valueFrom/{source}"),
                     true,
@@ -123,15 +124,14 @@ fn environment_refs(container: &Value, namespace: &str, path: &str) -> Vec<Refer
     }
     for (index, variable) in list(&container["envFrom"]).iter().enumerate() {
         for (source, kind) in [("configMapRef", "ConfigMap"), ("secretRef", "Secret")] {
-            references.extend(make_ref(
-                &variable[source],
-                kind,
-                namespace,
-                "name",
-                None,
-                format!("{path}/envFrom/{index}/{source}"),
-                false,
-            ));
+            if let Some(config) = ConfigSource::new(&variable[source], kind, "name") {
+                references.push(config.reference(
+                    namespace,
+                    None,
+                    format!("{path}/envFrom/{index}/{source}"),
+                    false,
+                ));
+            }
         }
     }
     references
@@ -150,47 +150,13 @@ fn volume_refs(container: &Value, volumes: &Value, namespace: &str, path: &str) 
             continue;
         };
         let mount_path = format!("{path}/volumeMounts/{index}");
+        let sub_path = mount["subPath"].as_str().filter(|item| !item.is_empty());
         for (source, kind, name_field) in [
             ("configMap", "ConfigMap", "name"),
             ("secret", "Secret", "secretName"),
         ] {
-            let input = &volume[source];
-            if let Some(sub_path) = mount["subPath"].as_str().filter(|item| !item.is_empty()) {
-                if let Some(key) = mounted_key(input, sub_path) {
-                    references.extend(make_ref(
-                        input,
-                        kind,
-                        namespace,
-                        name_field,
-                        Some(key),
-                        format!("{mount_path}/subPath"),
-                        true,
-                    ));
-                }
-            }
-            let items = list(&input["items"]);
-            if items.is_empty() {
-                references.extend(make_ref(
-                    input,
-                    kind,
-                    namespace,
-                    name_field,
-                    None,
-                    mount_path.clone(),
-                    false,
-                ));
-            } else {
-                for key in items.iter().filter_map(|item| item["key"].as_str()) {
-                    references.extend(make_ref(
-                        input,
-                        kind,
-                        namespace,
-                        name_field,
-                        Some(key),
-                        mount_path.clone(),
-                        false,
-                    ));
-                }
+            if let Some(config) = ConfigSource::new(&volume[source], kind, name_field) {
+                references.extend(config.mounted_references(namespace, &mount_path, sub_path));
             }
         }
     }
@@ -207,27 +173,52 @@ fn mounted_key<'a>(input: &'a Value, sub_path: &'a str) -> Option<&'a str> {
         .as_str()
 }
 
-fn make_ref(
-    input: &Value,
-    kind: &str,
-    namespace: &str,
-    name_field: &str,
-    key: Option<&str>,
-    field: String,
-    refresh_requires_pod: bool,
-) -> Option<Reference> {
-    if input["optional"].as_bool() == Some(true) {
-        return None;
+struct ConfigSource<'a> {
+    object: &'a Value,
+    kind: &'static str,
+    name: &'a str,
+}
+
+impl<'a> ConfigSource<'a> {
+    fn new(object: &'a Value, kind: &'static str, name_field: &str) -> Option<Self> {
+        let name = object[name_field].as_str()?;
+        (object["optional"].as_bool() != Some(true)).then_some(Self { object, kind, name })
     }
-    Some(Reference {
-        id: Id {
-            group: String::new(),
-            kind: kind.into(),
-            namespace: namespace.into(),
-            name: input[name_field].as_str()?.into(),
-        },
-        key: key.map(str::to_owned),
-        field,
-        refresh_requires_pod,
-    })
+
+    fn reference(
+        &self,
+        namespace: &str,
+        key: Option<&str>,
+        field: String,
+        refresh_requires_pod: bool,
+    ) -> Reference {
+        Reference {
+            id: Id::new("", self.kind, namespace, self.name),
+            key: key.map(str::to_owned),
+            field,
+            refresh_requires_pod,
+        }
+    }
+
+    fn mounted_references(
+        &self,
+        namespace: &str,
+        path: &str,
+        sub_path: Option<&str>,
+    ) -> Vec<Reference> {
+        let items = list(&self.object["items"]);
+        let mut references = if items.is_empty() {
+            vec![self.reference(namespace, None, path.into(), false)]
+        } else {
+            items
+                .iter()
+                .filter_map(|item| item["key"].as_str())
+                .map(|key| self.reference(namespace, Some(key), path.into(), false))
+                .collect()
+        };
+        if let Some(key) = sub_path.and_then(|sub_path| mounted_key(self.object, sub_path)) {
+            references.push(self.reference(namespace, Some(key), format!("{path}/subPath"), true));
+        }
+        references
+    }
 }
