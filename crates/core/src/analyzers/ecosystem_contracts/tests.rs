@@ -273,6 +273,21 @@ fn go_service_cases() -> [Qualification; 7] {
     ]
 }
 
+fn jvm_runtime_cases() -> [Qualification; 2] {
+    [
+        (
+            json!({"kind":"jvm-runtime","contract":"pgjdbc-cursor","sameQueryAndDriverProfile":true,"cursorRequiredByReadContract":true,"effectiveCursorSettingsIncompatible":true,"configuredFetchSize":25,"maxInitialBufferedRows":25,"observedInitialBufferedRows":1000}),
+            "observedInitialBufferedRows",
+            json!(25),
+        ),
+        (
+            json!({"kind":"jvm-runtime","contract":"stopped-testcontainer","sameCachedContextUsedByLaterTest":true,"earlierJunitManagedContainerStopped":true,"cachedEndpointBelongsToStoppedContainer":true,"requiredConnectionToCachedEndpointFails":true,"currentContainerEndpointWorks":true}),
+            "cachedEndpointBelongsToStoppedContainer",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -280,6 +295,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(dispatch_cases())
         .chain(payload_cases())
         .chain(go_service_cases())
+        .chain(jvm_runtime_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

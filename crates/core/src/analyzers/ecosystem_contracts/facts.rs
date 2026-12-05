@@ -1,6 +1,7 @@
 mod database;
 mod dispatch;
 mod go_service;
+mod jvm_runtime;
 mod messaging;
 mod payload;
 mod transport;
@@ -107,6 +108,8 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &go_service::SQS_BATCH,
     &go_service::S3_MULTIPART,
     &go_service::METRIC_CARDINALITY,
+    &jvm_runtime::PGJDBC_CURSOR,
+    &jvm_runtime::STOPPED_TESTCONTAINER,
 ];
 
 #[derive(Deserialize)]
@@ -123,6 +126,7 @@ pub(super) enum Fact {
     Dispatch(dispatch::Dispatch),
     Payload(payload::Payload),
     GoService(go_service::GoService),
+    JvmRuntime(jvm_runtime::JvmRuntime),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -163,6 +167,7 @@ impl Fact {
             Self::Dispatch(fact) => fact.rule(),
             Self::Payload(fact) => fact.rule(),
             Self::GoService(fact) => fact.rule(),
+            Self::JvmRuntime(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -179,6 +184,7 @@ impl Fact {
             Self::Dispatch(fact) => fact.verdict(),
             Self::Payload(fact) => fact.verdict(),
             Self::GoService(fact) => fact.verdict(),
+            Self::JvmRuntime(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -244,6 +250,7 @@ impl Fact {
             Self::Dispatch(fact) => fact.message(),
             Self::Payload(fact) => fact.message(),
             Self::GoService(fact) => fact.message(),
+            Self::JvmRuntime(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }
