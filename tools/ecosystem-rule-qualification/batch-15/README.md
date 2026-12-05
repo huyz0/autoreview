@@ -1,0 +1,11 @@
+# Batch 15 qualification
+
+Run `sh run-android.sh` on Linux with JDK 21, Gradle 8.13 and Android SDK
+platform 36. The fixtures use Android Gradle Plugin 8.13.2 and Robolectric
+4.16.1 with Android API 35. The application dependencies are resolved
+from Google Maven and Maven Central.
+
+WorkManager delivers a controlled failed callback, Room uses two database
+instances and the configured invalidation service, and Hilt recreates an
+activity while retaining the component that owns its wrapper. The same build
+runs Android lint, Java compilation and the three framework probes.

@@ -1,0 +1,51 @@
+package probe;
+
+import android.app.Application;
+import androidx.test.core.app.ApplicationProvider;
+import dagger.hilt.android.testing.HiltAndroidRule;
+import dagger.hilt.android.testing.HiltAndroidTest;
+import dagger.hilt.android.testing.HiltTestApplication;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+@HiltAndroidTest
+@Config(sdk = 35, application = HiltTestApplication.class)
+@RunWith(RobolectricTestRunner.class)
+public class HiltActivityProbeTest {
+    @Rule public final HiltAndroidRule hilt = new HiltAndroidRule(this);
+
+    @Before public void bindTestApplication() {
+        hilt.inject();
+    }
+
+    @Test public void retainedWrapperCanHoldTheDestroyedActivity() {
+        runRecreation(true);
+        runRecreation(false);
+    }
+
+    private void runRecreation(boolean captureActivity) {
+        try (var controller = Robolectric.buildActivity(RetainedActivity.class).setup()) {
+            var first = controller.get();
+            var retained = first.holder;
+            Application app = ApplicationProvider.getApplicationContext();
+            retained.remember(captureActivity ? first : app);
+            controller.recreate();
+            var replacement = controller.get();
+            assertTrue(first.isDestroyed());
+            assertNotSame(first, replacement);
+            assertSame(retained, replacement.holder);
+            assertSame(captureActivity ? first : app, retained.retainedContext());
+            System.out.println("K15 capturesActivity=" + captureActivity
+                    + " retainedDestroyedActivity=" + (retained.retainedContext() == first));
+        }
+    }
+}

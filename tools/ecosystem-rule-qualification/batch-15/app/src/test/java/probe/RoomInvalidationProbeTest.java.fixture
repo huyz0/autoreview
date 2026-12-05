@@ -1,0 +1,100 @@
+package probe;
+
+import android.content.Context;
+import androidx.annotation.NonNull;
+import androidx.room.Dao;
+import androidx.room.Database;
+import androidx.room.Entity;
+import androidx.room.Insert;
+import androidx.room.InvalidationTracker;
+import androidx.room.PrimaryKey;
+import androidx.room.Room;
+import androidx.room.RoomDatabase;
+import androidx.test.core.app.ApplicationProvider;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+
+import static org.junit.Assert.assertEquals;
+
+@Config(sdk = 35)
+@RunWith(RobolectricTestRunner.class)
+public class RoomInvalidationProbeTest {
+    @Entity(tableName = "entries")
+    public static class Entry {
+        @PrimaryKey public int id;
+        public Entry(int id) { this.id = id; }
+    }
+
+    @Dao public interface Entries {
+        @Insert void put(Entry entry);
+    }
+
+    @Database(entities = Entry.class, version = 1, exportSchema = false)
+    public abstract static class Store extends RoomDatabase {
+        public abstract Entries entries();
+    }
+
+    @Test public void separateDatabaseInstancesNeedAnInvalidationPath() throws Exception {
+        var app = ApplicationProvider.<Context>getApplicationContext();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            checkInstances(app, executor, false);
+            checkInstances(app, executor, true);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void checkInstances(Context app, ExecutorService executor, boolean multiInstance) throws Exception {
+        String dbName = "room-invalidation-" + multiInstance;
+        app.deleteDatabase(dbName);
+        try (var observed = build(app, executor, dbName, multiInstance);
+             var writer = build(app, executor, dbName, multiInstance)) {
+            observed.getOpenHelper().getWritableDatabase();
+            writer.getOpenHelper().getWritableDatabase();
+            // Deliver asynchronous service bindings before making the observed write.
+            awaitUi(() -> false, 400);
+            var changed = new CountDownLatch(1);
+            var observer = new InvalidationTracker.Observer("entries") {
+                @Override public void onInvalidated(@NonNull Set<String> tables) {
+                    if (tables.contains("entries")) changed.countDown();
+                }
+            };
+            observed.getInvalidationTracker().addObserver(observer);
+            writer.entries().put(new Entry(1));
+            assertEquals(multiInstance, awaitUi(() -> changed.getCount() == 0, 2000));
+            observed.getInvalidationTracker().removeObserver(observer);
+            System.out.println("K09 multiInstanceInvalidation=" + multiInstance
+                    + " externalWriteObserved=" + (changed.getCount() == 0));
+        } finally {
+            app.deleteDatabase(dbName);
+        }
+    }
+
+    private static Store build(Context app, ExecutorService executor, String name, boolean multiInstance) {
+        var builder = Room.databaseBuilder(app, Store.class, name)
+                .allowMainThreadQueries().setQueryExecutor(executor).setTransactionExecutor(executor);
+        if (multiInstance) builder.enableMultiInstanceInvalidation();
+        return builder.build();
+    }
+
+    private static boolean awaitUi(BooleanSupplier ready, long timeoutMillis) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        do {
+            ShadowLooper.runUiThreadTasks();
+            if (ready.getAsBoolean()) return true;
+            Thread.sleep(10);
+        } while (System.nanoTime() < deadline);
+        return ready.getAsBoolean();
+    }
+}

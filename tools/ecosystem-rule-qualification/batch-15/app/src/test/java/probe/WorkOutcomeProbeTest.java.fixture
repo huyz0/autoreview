@@ -1,0 +1,81 @@
+package probe;
+
+import android.content.Context;
+import androidx.annotation.NonNull;
+import androidx.concurrent.futures.CallbackToFutureAdapter;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.work.Configuration;
+import androidx.work.Data;
+import androidx.work.ListenableWorker;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
+import androidx.work.WorkerParameters;
+import androidx.work.testing.SynchronousExecutor;
+import androidx.work.testing.WorkManagerTestInitHelper;
+import com.google.common.util.concurrent.ListenableFuture;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+
+@Config(sdk = 35)
+@RunWith(RobolectricTestRunner.class)
+public class WorkOutcomeProbeTest {
+    private static final ConcurrentHashMap<UUID, Consumer<Boolean>> pending = new ConcurrentHashMap<>();
+
+    public static final class CallbackWorker extends ListenableWorker {
+        public CallbackWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+            super(context, params);
+        }
+
+        @Override @NonNull public ListenableFuture<Result> startWork() {
+            boolean waitForResult = getInputData().getBoolean("wait", false);
+            return CallbackToFutureAdapter.getFuture(completer -> {
+                pending.put(getId(), ok -> {
+                    if (waitForResult) {
+                        completer.set(ok ? Result.success() : Result.failure());
+                    }
+                });
+                if (!waitForResult) {
+                    completer.set(Result.success());
+                }
+                return "fixture callback result";
+            });
+        }
+    }
+
+    @Test public void requiredCompletionMustPrecedeTheTerminalWorkResult() throws Exception {
+        Context app = ApplicationProvider.getApplicationContext();
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, new Configuration.Builder()
+                .setExecutor(new SynchronousExecutor())
+                .setTaskExecutor(new SynchronousExecutor())
+                .build());
+        var manager = WorkManager.getInstance(app);
+        for (boolean waitForResult : new boolean[] {false, true}) {
+            var request = new OneTimeWorkRequest.Builder(CallbackWorker.class)
+                    .setInputData(new Data.Builder().putBoolean("wait", waitForResult).build())
+                    .build();
+            manager.enqueue(request).getResult().get(2, TimeUnit.SECONDS);
+            ShadowLooper.runUiThreadTasks();
+            var callback = pending.remove(request.getId());
+            assertNotNull(callback);
+            var before = manager.getWorkInfoById(request.getId()).get(2, TimeUnit.SECONDS).getState();
+            assertEquals(waitForResult ? WorkInfo.State.RUNNING : WorkInfo.State.SUCCEEDED, before);
+            callback.accept(false);
+            ShadowLooper.runUiThreadTasks();
+            var after = manager.getWorkInfoById(request.getId()).get(2, TimeUnit.SECONDS).getState();
+            assertEquals(waitForResult ? WorkInfo.State.FAILED : WorkInfo.State.SUCCEEDED, after);
+            System.out.println("K08 awaitResult=" + waitForResult + " before=" + before + " after=" + after);
+        }
+    }
+}
