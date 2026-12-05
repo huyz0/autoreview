@@ -2,6 +2,7 @@ mod database;
 mod dispatch;
 mod go_service;
 mod jvm_runtime;
+mod lifecycle;
 mod messaging;
 mod payload;
 mod rust_runtime;
@@ -12,64 +13,16 @@ use serde::Deserialize;
 use crate::analyzers::artifact_policy::Rule;
 
 use super::TOOL;
+use lifecycle::LifecycleFact;
+pub(super) use lifecycle::RESOURCE_TIMEOUT;
 
 const CONFIG: &str = "artifactChecks.ecosystemContractsEvidence";
 
-const POST_COMMIT: Rule = Rule {
-    id: "java-spring-post-commit-write-reuses-completed-transaction",
-    category: "correctness",
-    subcategory: "persistence.transaction-boundaries",
-    tool: TOOL,
-    title: "Spring post-commit listener writes in the completed transaction",
-    reference: "https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/support/TransactionSynchronization.html#afterCommit()",
-    enabled_by: CONFIG,
-};
-
-const STALE_ENTITY: Rule = Rule {
-    id: "java-jpa-bulk-update-leaves-read-entity-stale",
-    category: "correctness",
-    subcategory: "persistence.data-integrity",
-    tool: TOOL,
-    title: "JPA bulk update leaves the managed field stale",
-    reference: "https://jakarta.ee/specifications/persistence/",
-    enabled_by: CONFIG,
-};
-
-const KTOR_REPEAT: Rule = Rule {
-    id: "kotlin-ktor-receives-one-shot-body-twice",
-    category: "correctness",
-    subcategory: "resource.lifecycle",
-    tool: TOOL,
-    title: "Ktor receives the same one-shot request body twice",
-    reference: "https://ktor.io/docs/server-double-receive.html",
-    enabled_by: CONFIG,
-};
-
-const AXUM_ORDER: Rule = Rule {
-    id: "rust-axum-protected-route-added-after-layer",
-    category: "security",
-    subcategory: "access-control.authorization",
-    tool: TOOL,
-    title: "Protected Axum route is added after its required layer",
-    reference: "https://docs.rs/axum/latest/axum/struct.Router.html#method.route_layer",
-    enabled_by: CONFIG,
-};
-
-pub(super) const RESOURCE_TIMEOUT: Rule = Rule {
-    id: "rust-tokio-timeout-cleans-up-resource-with-worker-active",
-    category: "correctness",
-    subcategory: "resource.lifecycle",
-    tool: TOOL,
-    title: "Timeout starts cleanup while the worker can still use the resource",
-    reference: "https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html",
-    enabled_by: CONFIG,
-};
-
 pub(in crate::analyzers) const RULES: &[&Rule] = &[
-    &POST_COMMIT,
-    &STALE_ENTITY,
-    &KTOR_REPEAT,
-    &AXUM_ORDER,
+    &lifecycle::POST_COMMIT,
+    &lifecycle::STALE_ENTITY,
+    &lifecycle::KTOR_REPEAT,
+    &lifecycle::AXUM_ORDER,
     &RESOURCE_TIMEOUT,
     &database::HIBERNATE_READ_ONLY,
     &database::R2DBC_CONNECTION,
@@ -147,136 +100,6 @@ impl Fact {
             Self::Lifecycle(fact) => fact.message(),
             Self::Service(fact) => fact.message(),
             Self::Runtime(fact) => fact.message(),
-        }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub(super) enum LifecycleFact {
-    SpringPostCommit {
-        synchronous: Option<bool>,
-        after_commit: Option<bool>,
-        write_uses_completed_transaction: Option<bool>,
-    },
-    JpaBulkUpdate {
-        bulk_targets_loaded_row_and_read_field: Option<bool>,
-        same_managed_entity_read_after_update: Option<bool>,
-        entity_refreshed_before_read: Option<bool>,
-    },
-    KtorReceive {
-        same_server_call: Option<bool>,
-        first_receive_consumes_body: Option<bool>,
-        second_receive_reads_body: Option<bool>,
-        effective_body_cache_supports_repeat: Option<bool>,
-    },
-    AxumRouteLayer {
-        same_router: Option<bool>,
-        requires_layer: Option<bool>,
-        layer_order: Option<u32>,
-        route_order: Option<u32>,
-        equivalent_protection_applied: Option<bool>,
-    },
-    TokioResourceTimeout {
-        timeout_owns_join_handle: Option<bool>,
-        cleanup_on_timeout: Option<bool>,
-        worker_can_use_same_resource: Option<bool>,
-        worker_stopped_before_cleanup: Option<bool>,
-    },
-}
-
-impl LifecycleFact {
-    fn rule(&self) -> &'static Rule {
-        match self {
-            Self::SpringPostCommit { .. } => &POST_COMMIT,
-            Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
-            Self::KtorReceive { .. } => &KTOR_REPEAT,
-            Self::AxumRouteLayer { .. } => &AXUM_ORDER,
-            Self::TokioResourceTimeout { .. } => &RESOURCE_TIMEOUT,
-        }
-    }
-
-    fn verdict(&self) -> Option<bool> {
-        match self {
-            Self::SpringPostCommit {
-                synchronous,
-                after_commit,
-                write_uses_completed_transaction,
-            } => every([
-                *synchronous,
-                *after_commit,
-                *write_uses_completed_transaction,
-            ]),
-            Self::JpaBulkUpdate {
-                bulk_targets_loaded_row_and_read_field,
-                same_managed_entity_read_after_update,
-                entity_refreshed_before_read,
-            } => every([
-                *bulk_targets_loaded_row_and_read_field,
-                *same_managed_entity_read_after_update,
-                entity_refreshed_before_read.map(|value| !value),
-            ]),
-            Self::KtorReceive {
-                same_server_call,
-                first_receive_consumes_body,
-                second_receive_reads_body,
-                effective_body_cache_supports_repeat,
-            } => every([
-                *same_server_call,
-                *first_receive_consumes_body,
-                *second_receive_reads_body,
-                effective_body_cache_supports_repeat.map(|value| !value),
-            ]),
-            Self::AxumRouteLayer {
-                same_router,
-                requires_layer,
-                layer_order,
-                route_order,
-                equivalent_protection_applied,
-            } => every([
-                *same_router,
-                *requires_layer,
-                layer_order
-                    .zip(*route_order)
-                    .map(|(layer, route)| layer < route),
-                equivalent_protection_applied.map(|value| !value),
-            ]),
-            Self::TokioResourceTimeout {
-                timeout_owns_join_handle,
-                cleanup_on_timeout,
-                worker_can_use_same_resource,
-                worker_stopped_before_cleanup,
-            } => every([
-                *timeout_owns_join_handle,
-                *cleanup_on_timeout,
-                *worker_can_use_same_resource,
-                worker_stopped_before_cleanup.map(|value| !value),
-            ]),
-        }
-    }
-
-    fn message(&self) -> &'static str {
-        match self {
-            Self::SpringPostCommit { .. } => {
-                "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
-            }
-            Self::JpaBulkUpdate { .. } => {
-                "The bulk update changes a field on the loaded row, then the same managed entity supplies its previous value. Refresh the entity or read it in a fresh persistence context."
-            }
-            Self::KtorReceive { .. } => {
-                "The first receive consumes this call's body and the effective receive configuration does not replay it for the second read. Reuse the first decoded value or establish a compatible body cache."
-            }
-            Self::AxumRouteLayer { .. } => {
-                "The required layer covers routes registered before it. This protected route is added later on the same router without equivalent protection."
-            }
-            Self::TokioResourceTimeout { .. } => {
-                "The timeout owns the join handle, and the expiry path begins cleanup while that worker can still use the same resource. Retain the handle and confirm completion before cleanup."
-            }
         }
     }
 }
