@@ -10,8 +10,11 @@ impl<'tree> Source<'tree, '_> {
             };
             ty = inner;
         }
-        ty.kind() == "primitive_type" && self.text(ty) == "str"
-            || self.unshadowed_prelude(ty, "String")
+        ty.kind() == "primitive_type" && self.text(ty) == "str" || self.is_owned_string_type(ty)
+    }
+
+    pub(in crate::analyzers::rust_review) fn is_owned_string_type(&self, ty: Node<'tree>) -> bool {
+        self.unshadowed_prelude(ty, "String")
             || matches!(
                 self.external_path(ty).as_deref(),
                 Some("std::string::String" | "alloc::string::String")

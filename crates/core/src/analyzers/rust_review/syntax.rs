@@ -65,6 +65,81 @@ pub(in crate::analyzers) fn is_test_item(node: Node<'_>, text: &str) -> bool {
     })
 }
 
+pub(super) fn only_expression(block: Node<'_>) -> Option<Node<'_>> {
+    let mut statements = children(block).filter(|node| !is_comment(*node));
+    let mut action = statements.next()?;
+    if statements.next().is_some() {
+        return None;
+    }
+    if action.kind() == "expression_statement" {
+        action = action.named_child(0)?;
+    }
+    if action.kind() == "return_expression" {
+        action = children(action).find(|node| !is_comment(*node))?;
+    }
+    Some(action)
+}
+
+pub(super) fn borrowed_binding<'t>(
+    source: &Source<'t, '_>,
+    borrow: Node<'t>,
+    mutable: bool,
+) -> Option<Node<'t>> {
+    if borrow.kind() != "reference_expression"
+        || children(borrow).any(|node| node.kind() == "mutable_specifier") != mutable
+    {
+        return None;
+    }
+    source.declaration(borrow.child_by_field_name("value")?)
+}
+
+pub(super) fn preceding(node: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(node.prev_named_sibling(), |node| node.prev_named_sibling())
+        .find(|node| !is_comment(*node))
+}
+
+pub(super) fn try_operand(node: Node<'_>) -> Option<Node<'_>> {
+    (node.kind() == "try_expression")
+        .then(|| children(node).find(|child| !is_comment(*child)))
+        .flatten()
+}
+
+pub(super) fn byte_slice_method<'t>(
+    source: &Source<'t, '_>,
+    call: Node<'t>,
+    expected: &str,
+) -> bool {
+    (|| {
+        if call.kind() != "call_expression" {
+            return None;
+        }
+        let function = call.child_by_field_name("function")?;
+        let path = function.child_by_field_name("path")?;
+        if path.kind() != "bracketed_type" {
+            return None;
+        }
+        let ty = path.named_child(0)?;
+        let name = function.child_by_field_name("name")?;
+        Some(
+            ty.kind() == "array_type"
+                && ty.child_by_field_name("length").is_none()
+                && source.unshadowed_primitive(ty.child_by_field_name("element")?, "u8")
+                && source.text(name) == expected,
+        )
+    })()
+    .unwrap_or(false)
+}
+
+pub(super) fn visible_first_byte(source: &Source<'_, '_>, bytes: Node<'_>) -> bool {
+    // An escaped line continuation may produce an empty byte string.
+    bytes.kind() == "string_literal"
+        && source
+            .text(bytes)
+            .strip_prefix("b\"")
+            .and_then(|text| text.bytes().next())
+            .is_some_and(|byte| byte.is_ascii_graphic() && !matches!(byte, b'\\' | b'"'))
+}
+
 pub(super) fn direct_result_call<'t>(source: &Source<'t, '_>, node: Node<'t>) -> Option<Node<'t>> {
     match node.kind() {
         "try_expression" => node.named_child(0),
@@ -287,15 +362,25 @@ impl<'tree, 'text> Source<'tree, 'text> {
     pub(super) fn unshadowed_prelude(&self, node: Node<'tree>, name: &str) -> bool {
         matches!(node.kind(), "identifier" | "type_identifier")
             && self.text(node) == name
-            && !ancestors(node).any(|parent| {
-                self.binds_type_parameter(parent, name)
-                    || self.scopes.get(&parent.id()).is_some_and(|scope| {
-                        scope.items.contains(name)
-                            || scope.imports.contains_key(name)
-                            || self.glob_may_shadow(parent, name)
-                            || scope.opaque_macros
-                    })
-            })
+            && self.unshadowed_name(node, name)
+    }
+
+    pub(super) fn unshadowed_primitive(&self, node: Node<'tree>, name: &str) -> bool {
+        node.kind() == "primitive_type"
+            && self.text(node) == name
+            && self.unshadowed_name(node, name)
+    }
+
+    fn unshadowed_name(&self, node: Node<'tree>, name: &str) -> bool {
+        !ancestors(node).any(|parent| {
+            self.binds_type_parameter(parent, name)
+                || self.scopes.get(&parent.id()).is_some_and(|scope| {
+                    scope.items.contains(name)
+                        || scope.imports.contains_key(name)
+                        || self.glob_may_shadow(parent, name)
+                        || scope.opaque_macros
+                })
+        })
     }
 
     // `super::*` has a visible source scope in the same parsed file. Other

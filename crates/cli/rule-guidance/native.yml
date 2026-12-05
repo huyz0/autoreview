@@ -2919,3 +2919,131 @@ go-review-process-not-waited: >-
 go-review-context-nil-done-receive: >-
   Use a cancellable context for an unconditional Done receive, or handle
   an absent Done channel before blocking on it.
+rust-bufreader-discards-buffered-input: >-
+  Pass the BufReader to the next protocol phase or copy its unread buffered
+  bytes before taking the inner stream and replay those bytes first.
+rust-bufread-consumes-beyond-buffer: >-
+  Keep the count returned by the buffer consumer and advance the reader by
+  at most the number of bytes in the last fill_buf result.
+rust-bufreader-raw-read-bypasses-buffer: >-
+  Read the remainder through the BufReader so prefetched bytes reach the same
+  consumer before it reads further bytes from the inner stream.
+rust-loop-copies-byte-buffer-for-index: >-
+  Borrow the existing byte slice and index it directly. Keep the owned copy
+  when the loop needs to mutate its own buffer or pass independent ownership.
+rust-bufwriter-raw-write-overtakes-buffer: >-
+  Send both writes through the buffered writer or successfully flush it before
+  writing directly to its inner writer.
+rust-file-clone-seek-overwrites-cursor: >-
+  Treat the two File values as one cursor. Set the offset immediately before
+  reading, use positional I/O, or open an independent file handle.
+rust-append-write-ignores-checked-position: >-
+  Open the file for writing with append mode disabled when the update must use
+  the checked seek position. Keep append mode for operations that target EOF.
+rust-seek-start-offset-wraps: >-
+  Compute the byte offset with checked arithmetic and reject invalid offsets
+  before passing the result to SeekFrom::Start.
+rust-map-scans-for-exact-key: >-
+  Use get with the requested key to return the map's value directly.
+rust-loop-rebuilds-unchanged-membership-set: >-
+  Build the set from the stable keys before entering the loop and share it
+  across membership tests.
+rust-loop-sorts-for-one-extremum: >-
+  Use iter().copied().min() for the first element in ascending order, or max()
+  for the last. Preserve a sorted collection when another operation needs it.
+rust-loop-reallocates-write-scratch-buffer: >-
+  Allocate the scratch buffer before the loop and clear it between chunks.
+  A copy used only for write_all can be replaced with a borrowed input slice.
+rust-cache-hit-clones-string-for-read: >-
+  Use the String reference returned by the cache directly for len or is_empty.
+  Keep a clone when a later operation requires owned data.
+rust-format-allocates-before-string-write: >-
+  Pass format_args! directly to Write::write_fmt on the existing String to
+  avoid allocating and copying a temporary formatted string.
+rust-read-converts-retryable-error-to-eof: >-
+  Propagate WouldBlock to the readiness loop or retry Interrupted. Reserve
+  zero-byte success on a nonempty buffer for the reader's genuine end state.
+rust-decompression-limit-applies-to-compressed-input: >-
+  Enforce the decoded byte budget after decompression. For example, read at
+  most one byte beyond the budget and reject oversized output. Keep an input
+  limit when the compressed representation also has a budget.
+rust-gzip-drop-hides-finalization-error: >-
+  Call finish or try_finish and handle its error before reporting that gzip
+  output was written successfully.
+rust-signature-verification-error-becomes-success: >-
+  Return false on a verification error, or propagate the error to the caller
+  that makes the trust decision.
+rust-file-create-truncates-before-utf8-validation: >-
+  Complete fallible validation before opening an existing destination for
+  truncation, or stage the validated replacement and commit it afterward.
+rust-shared-temp-symlink-check-reopens-path: >-
+  Open within a private owned directory or enforce the symlink policy during
+  the open with a platform-appropriate API. Keep using the opened handle.
+rust-child-wait-retains-piped-stdin: >-
+  Write the intended input and drop the extracted ChildStdin before waiting
+  for the child. Child::wait can only close the stdin that Child still owns.
+rust-command-argument-exposes-credential: >-
+  Pass the credential through a private input channel that the child supports
+  for secrets and keep it out of the process argument list.
+rust-short-write-retries-written-prefix: >-
+  Resume with the slice starting at the byte count returned by the short
+  write. When the whole slice should be sent, use write_all from the start.
+rust-full-input-buffer-retries-empty-read: >-
+  Consume a complete frame, make more buffer space, or reject an oversized
+  frame before retrying a read into a full buffer.
+rust-partial-input-frame-reports-clean-eof: >-
+  Return a truncation error or an explicit partial result when EOF arrives
+  after part of a required frame. Reserve clean completion for a frame boundary.
+rust-connect-timeout-leaves-blocking-read-unbounded: >-
+  Configure a read timeout on the connected socket when protocol reads need
+  a bound. A whole-request deadline must account for all phases of the request.
+rust-tcp-read-assumes-complete-fixed-width-field: >-
+  Read the exact field width into a fixed-size array or retain partial bytes
+  until the field is complete before decoding it.
+rust-response-read-waits-before-request-eof: >-
+  After sending the request, shut down the socket's write half before reading
+  the response, or use a framing protocol that leaves both halves open.
+rust-directory-verdict-discards-entry-errors: >-
+  Propagate directory entry errors while checking the entries, or explicitly
+  report an incomplete verdict when enumeration fails.
+rust-credential-written-before-private-file-mode: >-
+  Establish owner-only access before writing credentials. Prefer an exclusive
+  private file created in a trusted directory.
+rust-credential-open-private-mode-applies-only-on-create: >-
+  Use exclusive creation with an owner-only mode, or check and restrict the
+  opened file's permissions before writing a credential to an existing path.
+rust-panic-discloses-service-account-token: >-
+  Report the failure using a diagnostic identifier or a redacted value
+  instead of including the contents of the token file.
+rust-credential-verdict-uses-byte-equality: >-
+  Use the approved constant-time comparison or verifier when building an
+  authentication verdict from a credential and caller-controlled bytes.
+rust-command-reintroduces-removed-credential-env: >-
+  Leave the credential variable removed and configure only the environment
+  values the child is authorized to receive.
+rust-bare-command-uses-argument-search-path: >-
+  Resolve a trusted executable using an approved absolute path and configure
+  the child environment separately from caller-supplied search paths.
+rust-recursive-delete-uses-unchecked-temp-path-join: >-
+  Delete only an owned temporary directory or a destination verified against
+  a trusted containment boundary. A pathname join alone permits traversal.
+rust-path-prefix-checked-before-canonical-open: >-
+  Compare the canonical candidate with the canonical trusted root before
+  using it. Keep the directory private or enforce containment during the open
+  when entries can be changed concurrently.
+rust-tokio-buffered-shutdown-error-becomes-success: >-
+  Return the shutdown result from the buffered writer that handled the checked
+  write. Shutdown flushes pending data and can report a delivery failure.
+rust-loop-flattens-byte-slices-before-tcp-write: >-
+  Consider writing the borrowed fragments with IoSlice and a vectored write.
+  Preserve byte order and handle partial writes across slice boundaries.
+rust-cache-hit-recounts-string-characters: >-
+  Return the cached character count if the cache is authoritative. If every
+  call must recompute the count, remove the lookup that has no effect.
+rust-tokio-spawns-blocking-for-each-stdout-chunk: >-
+  Batch the ordered write into one blocking task where the caller can accept
+  its cancellation and buffering behavior. Measure the effect under load.
+rust-sparse-ids-size-dense-byte-vector: >-
+  Size the collection by the number of IDs or keep the original IDs as keys
+  when the lookup interface permits it. Preserve a fixed dense layout where
+  the caller requires one.
