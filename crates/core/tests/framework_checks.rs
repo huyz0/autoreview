@@ -6076,6 +6076,10 @@ function customSignal(AbortController: typeof globalThis.AbortController) {
     signal.removeEventListener('abort', () => observe());
 }
 "#;
+    let findings = scan(
+        &[("browser-lifecycle.ts", source)],
+        &["browser-lifecycle.ts"],
+    );
     assert_rule_markers(
         source,
         &findings,
