@@ -90,6 +90,14 @@ impl<'tree, 'text> Source<'tree, 'text> {
             descendants(pattern)
                 .any(|part| part.kind() == "identifier" && identifier(self.text(part)) == name)
         };
+        let guard_binds = |condition| {
+            descendants(condition)
+                .filter(|part| {
+                    part.kind() == "let_condition" && part.end_byte() <= anchor.start_byte()
+                })
+                .filter_map(|part| part.child_by_field_name("pattern"))
+                .any(matches)
+        };
         match scope.kind() {
             "function_item" | "closure_expression" => scope
                 .child_by_field_name("parameters")
@@ -103,7 +111,11 @@ impl<'tree, 'text> Source<'tree, 'text> {
                     .is_some_and(|body| contains(body, anchor))
                     && scope.child_by_field_name("pattern").is_some_and(matches)
             }
-            "match_arm" => scope.child_by_field_name("pattern").is_some_and(matches),
+            "match_arm" => scope.child_by_field_name("pattern").is_some_and(|pattern| {
+                let guard = pattern.child_by_field_name("condition");
+                children(pattern).any(|part| Some(part) != guard && matches(part))
+                    || guard.is_some_and(guard_binds)
+            }),
             "if_expression" | "while_expression" => {
                 let in_body = ["consequence", "body"]
                     .into_iter()
@@ -112,14 +124,7 @@ impl<'tree, 'text> Source<'tree, 'text> {
                 scope
                     .child_by_field_name("condition")
                     .is_some_and(|condition| {
-                        (in_body || contains(condition, anchor))
-                            && descendants(condition)
-                                .filter(|part| {
-                                    part.kind() == "let_condition"
-                                        && part.end_byte() <= anchor.start_byte()
-                                })
-                                .filter_map(|part| part.child_by_field_name("pattern"))
-                                .any(matches)
+                        (in_body || contains(condition, anchor)) && guard_binds(condition)
                     })
             }
             _ => false,
